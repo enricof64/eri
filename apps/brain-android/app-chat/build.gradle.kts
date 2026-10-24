@@ -82,6 +82,10 @@ dependencies {
     // home-screen widgets «ERI rapido» and «Oggi»
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+    // Glance pulls WorkManager 2.7.1 (Room 2.2.5) transitively; its R8 rule keeps
+    // WorkDatabase_Impl but not the no-arg constructor Room calls by reflection, so
+    // the release crashed at startup. Pin the catalog version, like the other apps.
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(kotlin("test"))
