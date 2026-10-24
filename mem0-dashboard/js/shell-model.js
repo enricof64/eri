@@ -86,6 +86,22 @@ export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x
   || HIDDEN_TABS.find(x => x.id === id) || null;
 
 /**
+ * Sections that always speak as the signed-in person: the conversation with
+ * the assistant (brain-assist authenticates the session itself, it never sees
+ * the admin's user switch). On them the switch would only lie, so it is hidden.
+ */
+export const OWN_IDENTITY_TABS = ['chat', 'eri'];
+
+/**
+ * Is the header's user switch shown? Only with more than one choice, outside a
+ * work space (the archive is the space itself, SPEC §56) and outside the
+ * sections that ignore it.
+ */
+export function userSwitchShown(choices, work, tab) {
+  return choices > 1 && !work && !OWN_IDENTITY_TABS.includes(tab);
+}
+
+/**
  * Sections merged into others by the redesign: an old link or a stored
  * `sb-tab` still lands on the right page. «Voce» is the recorder at the top
  * of Journal now; «Accessi» and «Gestisci utenti» are sub-sections of

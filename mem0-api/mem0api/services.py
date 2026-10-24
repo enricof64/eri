@@ -44,17 +44,21 @@ def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
             out[key] = _instances_view(reg, uid, key)
             continue
         cfg = reg["services"].get((uid, key), {})
-        effective = _with_env(key, cfg) if uid == reg["primary"] else dict(cfg)
-        ran = conn_catalog.source_name(key) in running
+        primary = uid == reg["primary"]
+        effective = _with_env(key, cfg) if primary else dict(cfg)
+        # Server environment and a source that ran describe the instance's own
+        # (primary) account only: for anyone else a per-user connector without
+        # a registry row of their own is simply not configured.
+        env_only = primary and not cfg and conn_catalog.source_name(key) in running
         # Si espone la configurazione *efficace*, non solo la riga di registro:
         # altrimenti un campo che arriva dall'ambiente appare vuoto nella UI e
         # sembra da riempire, quando in realtà è già attivo.
         out[key] = {"config": conn_catalog.mask(key, effective),
                     "locked": list(reg.get("locked", {}).get((uid, key), [])),
-                    "configured": bool(effective) or (ran and uid == reg["primary"]),
+                    "configured": bool(effective) or env_only,
                     "from_env": sorted(k for k in effective if k not in (cfg or {})),
-                    "elsewhere": ran and not cfg,
-                    "missing": [] if (ran and not cfg) else conn_catalog.missing_required(key, effective)}
+                    "elsewhere": env_only,
+                    "missing": [] if env_only else conn_catalog.missing_required(key, effective)}
     # Righe salvate per servizi non più nel catalogo: mostrarle invece di
     # nasconderle, altrimenti restano credenziali orfane invisibili.
     for (u, svc), cfg in reg["services"].items():

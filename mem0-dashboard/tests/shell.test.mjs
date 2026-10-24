@@ -77,3 +77,14 @@ test('no element outside a tab button carries data-tab (the click handler uses c
   assert.doesNotMatch(app, /documentElement\.dataset\.tab\b/);
   assert.doesNotMatch(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /<(html|body|main|div|nav)[^>]*\sdata-tab=/);
 });
+
+test('user switch: hidden on the chat, in a work space and with one choice', () => {
+  assert.equal(SM.userSwitchShown(3, false, 'memorie'), true);
+  assert.equal(SM.userSwitchShown(3, false, 'oggi'), true);
+  // the chat always speaks as the signed-in person (brain-assist)
+  assert.equal(SM.userSwitchShown(3, false, 'chat'), false);
+  assert.equal(SM.userSwitchShown(3, false, 'eri'), false);
+  assert.equal(SM.userSwitchShown(3, true, 'memorie'), false);
+  assert.equal(SM.userSwitchShown(1, false, 'memorie'), false);
+  for (const id of SM.OWN_IDENTITY_TABS) assert.ok(SM.tabDef(id), id);
+});

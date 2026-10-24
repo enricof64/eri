@@ -117,8 +117,9 @@ function renderUserSwitch() {
   // Un selettore con una sola posizione non è un selettore. Se resta un solo
   // utente selezionabile lo nascondiamo del tutto: è anche il segnale visivo
   // corretto in modalità isolata — non deve trapelare che ne esistano altri.
-  // In uno spazio di lavoro l'archivio è lo spazio stesso (SPEC §56).
-  const show = list.length > 1 && !workSpace();
+  // In uno spazio di lavoro l'archivio è lo spazio stesso (SPEC §56), e la
+  // Chat parla sempre come la persona autenticata: lì il selettore mentirebbe.
+  const show = SM.userSwitchShown(list.length, !!workSpace(), state.tab);
   let html = '', prevKind = null;
   for (const u of list) {
     const meta = KIND_META[u.kind] || KIND_META.human;
@@ -215,6 +216,7 @@ export async function showTab(id) {
     id = state.tab && state.tab !== id ? state.tab : 'oggi';
   }
   state.tab = id; localStorage.setItem('sb-tab', id);
+  renderUserSwitch();
   // The dock hides on the Chat tab (the chat is the same conversation, wider).
   // NOT `data-tab`: the click handler finds tabs with closest("[data-tab]"),
   // and <html> would match every click on the page.

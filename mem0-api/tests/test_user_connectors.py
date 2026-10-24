@@ -182,3 +182,51 @@ def test_check_refuses_bad_ports_and_incomplete():
     r = asyncio.run(inst.check({"address": "a@b.example", "password": "p", "imap_host": "h.example",
                                 "smtp_host": "h.example", "imap_port": 25}))
     assert r["reason"] == "bad_config"
+
+
+# ── Single-row per-user connectors: environment and "ran" belong to the primary ──
+
+@pytest.fixture
+def nextcloud_from_env(monkeypatch):
+    """The instance's Nextcloud is configured via environment and has run."""
+    from mem0api import services
+    monkeypatch.setenv("NEXTCLOUD_URL", "https://cloud.example.com")
+    monkeypatch.setenv("NEXTCLOUD_USER", "alice")
+    monkeypatch.setenv("NEXTCLOUD_PASSWORD", "app-pass-1")
+    monkeypatch.setattr(services, "_sources_that_ran", lambda: {"nextcloud"})
+
+
+def test_env_connector_is_active_for_the_primary(client, world, nextcloud_from_env):
+    nc = client.get("/v1/users/alice/services",
+                    headers=CALLERS["oidc-alice"]).json()["services"]["nextcloud"]
+    assert nc["configured"] is True and nc["elsewhere"] is True and nc["missing"] == []
+    assert set(nc["from_env"]) == {"url", "user", "password"}
+    assert "app-pass-1" not in json.dumps(nc)
+
+
+@pytest.mark.parametrize("caller", ["oidc-bob", "oidc-alice"])
+def test_env_connector_is_not_configured_for_another_user(client, world, nextcloud_from_env, caller):
+    """Bob (not the primary) must not see the primary's environment as his."""
+    nc = client.get("/v1/users/bob/services", headers=CALLERS[caller]).json()["services"]["nextcloud"]
+    assert nc["configured"] is False and nc["elsewhere"] is False
+    assert nc["from_env"] == [] and nc["config"] == {}
+    labels = {f["label"] for f in srv.conn_catalog.CONNECTORS["nextcloud"]["fields"] if f["required"]}
+    assert labels and set(nc["missing"]) == labels
+    assert "cloud.example.com" not in json.dumps(nc)
+
+
+def test_another_users_own_row_still_counts(client, world, nextcloud_from_env):
+    world.services[("bob", "nextcloud")] = {"url": "https://bob.example.com", "user": "bob",
+                                            "password": "bob-pass"}
+    nc = client.get("/v1/users/bob/services",
+                    headers=CALLERS["oidc-bob"]).json()["services"]["nextcloud"]
+    assert nc["configured"] is True and nc["elsewhere"] is False and nc["missing"] == []
+    assert nc["from_env"] == []
+
+
+def test_shared_connectors_are_not_listed_per_user(client, world):
+    from mem0api import services
+    shared = set(services.conn_catalog.catalog(services.conn_catalog.SCOPE_SHARED))
+    assert shared, "catalog declares no shared connector"
+    out = client.get("/v1/users/bob/services", headers=CALLERS["oidc-bob"]).json()["services"]
+    assert not shared & set(out)
