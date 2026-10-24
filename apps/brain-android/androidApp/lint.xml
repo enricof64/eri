@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Lint suggerisce di spostare l'icona adattiva da mipmap-anydpi-v26 a
+         mipmap-anydpi perché minSdk è 31: provato il 2026-10-06, con AGP 8.11
+         aapt allora NON trova più @mipmap/ic_launcher e la build fallisce. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+</lint>

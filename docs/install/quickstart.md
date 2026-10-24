@@ -1,0 +1,226 @@
+# Quickstart: ERI Brain on your computer (minimal profile)
+
+*Italiano: [quickstart.it.md](quickstart.it.md)*  
+*Platform-specific notes: [Install by platform](README.md)*
+
+This guide installs the **minimal profile** of ERI Brain on one machine (a Mac
+with Docker Desktop, or Linux) with one command. You bring a language model:
+**any OpenAI-compatible API** (a cloud provider or your own server). No GPU and
+no local model are needed.
+
+Time: about 10 minutes when the images can be downloaded, 15-25 minutes when
+they are built on your machine.
+
+## What you get
+
+The minimal profile is the **core**: it needs only Docker and a model
+endpoint. The rest needs a **provider** (a service you run, linked by each
+person under *Settings → Connected modules*) or an optional **module**.
+
+| Feature | Needs | Provider |
+|---|---|---|
+| Chat with ERI, agents, skills, timers | core | — |
+| Memories, journal, unified search | core | — |
+| Document search (RAG, embeddings) | core; documents come from a source below | — |
+| MCP server for AI clients | core | — |
+| Tasks (ERI Task, task tools) | a task store | **today: Nextcloud** (CalDAV); any CalDAV server or Vikunja |
+| Calendar | CalDAV | any CalDAV server |
+| Files, notes (ERI Note) | Nextcloud | **today: Nextcloud only** |
+| Scanned documents / photos / contacts | Paperless-ngx / Immich / Monica | — |
+| E-mail | IMAP + SMTP | any mail provider |
+| WhatsApp | `wa-bridge` | — |
+| Home | Home Assistant | — |
+| Recipes / finance / health *(experimental)* | `chef` / `finance` / `health` profile + Mealie / Wealthfolio / Open Wearables | — |
+| Web search, voice | SearXNG; an STT/TTS endpoint | any OpenAI-compatible audio API |
+| ERI Code *(experimental)* | `code-runner` stack | — |
+| Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider |
+
+**Without Nextcloud, about half of the features are not available yet.**
+Providers are pluggable (`TaskBackend`, connectors, OIDC providers): Nextcloud
+is the first implementation, and other cloud providers can be added next to
+it. Full table and pointers: [README → What you get](../../README.md#what-you-get),
+[ADR 0001](../adr/0001-eri-task-backbone.md),
+[ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md),
+[CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+The services of the minimal profile:
+
+| Service | What it does |
+|---|---|
+| `mem0-dashboard` | The web interface (http://localhost:8769), with the **Chat** tab |
+| `brain-assist` | The assistant (ERI): chat, tools, tasks, reminders, agents |
+| `mem0-api` | Memories, journal, users, `/v1/ask` |
+| `eri-rag-api` | Document search |
+| `mem0-ingest` | Pulls your connected services (calendar, files…) on a schedule |
+| `mem0-mcp` | MCP server, to use your memories from Claude, Cursor… |
+| `postgres` | The database (pgvector) |
+
+Not in the minimal profile, and how to add them later: the reranker
+(`--with-rerank`), login with your identity provider (`docs/deploy/oidc.md`),
+voice, web search, WhatsApp, the code tools (ERI Code), the Chef / Finance /
+Health agents (experimental, profiles in `docker-compose.yml`).
+
+## What you need
+
+1. **Docker.**
+   - macOS: [Docker Desktop](https://docs.docker.com/desktop/), running.
+   - Linux: Docker Engine with the compose plugin.
+   - Docker Compose **2.24 or newer** (`docker compose version`).
+2. **At least 6 GB of RAM for Docker** and about 15 GB of free disk.
+3. **git**, to clone the repository.
+4. **An OpenAI-compatible endpoint** and four facts about it:
+
+   | What | Example |
+   |---|---|
+   | Base URL, ending in `/v1` | `https://api.example.com/v1` |
+   | API key (may be empty for a server of your own) | `sk-…` |
+   | Chat model name, exactly as the provider calls it | `my-chat-model` |
+   | Embedding model with **1024 dimensions** | `bge-m3` |
+
+   Examples of endpoints:
+
+   - a hosted provider (OpenAI, OpenRouter, Groq, Mistral…);
+   - a gateway you run (LiteLLM);
+   - a model server you run (vLLM, llama.cpp `llama-server`, Ollama).
+
+   The endpoint must be reachable **from the containers**, not only from
+   your browser. If it sits behind a VPN (Tailscale, WireGuard…), keep the
+   VPN on: Docker Desktop uses it.
+
+   Read the embeddings warning below before you choose.
+
+> **Embeddings: 1024 dimensions, chosen once.** ERI stores vectors of exactly
+> 1024 numbers, and the model cannot be changed after the first document is
+> indexed (everything would have to be computed again). `bge-m3` is the
+> reference model. Many providers do not serve it.
+>
+> - OpenAI's `text-embedding-3-*` models return 1536 or 3072 dimensions, so
+>   they do not fit.
+> - If your chat provider has no 1024-dimension model, take the embeddings
+>   from another endpoint: set `EMBED_BASE_URL` and `EMBED_API_KEY` in `.env`.
+>   One option is Ollama on your computer, with `ollama pull bge-m3`.
+>
+> The installer checks the size and stops you before anything is indexed.
+
+## Install
+
+```bash
+git clone https://github.com/enricof64/eri.git
+cd eri
+./install.sh
+```
+
+The installer asks for:
+
+- the endpoint, the key (typed hidden) and the chat model;
+- optionally a reasoning model and a fast model (Enter = same as chat);
+- the embedding model;
+- your user id, name and e-mail;
+- your time zone (detected).
+
+Then it:
+
+1. writes `.env` and `brain-assist.env` (mode 600). The internal secrets are
+   generated on your machine, and nothing secret is printed;
+2. downloads the images, or **builds them on your machine** if the download is
+   refused (for example while the images are not public yet);
+3. starts the seven services and waits for their health checks;
+4. runs the smoke checks:
+   - the dashboard answers;
+   - brain-assist is healthy;
+   - the chat model answers;
+   - the embeddings have 1024 dimensions;
+   - a memory is written, found and deleted;
+5. prints the address and the next steps.
+
+Without questions (all values from the environment):
+
+```bash
+LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=sk-... \
+LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
+```
+
+`./install.sh --help` lists every option: `--build`, `--pull`,
+`--with-rerank`, `--lan`, `--skip-smoke`, `--wait`.
+
+## First steps
+
+1. Open **http://localhost:8769**.
+2. In the **Chat** tab, ask something. Then tell ERI a fact about yourself
+   ("remember that I prefer tea") and ask it back in a new chat.
+3. Connect your services (calendar, files, notes) from the dashboard's
+   settings, under the connected modules. Each person connects their own.
+4. Create a task ("remind me tomorrow at 9 to call the dentist"). This needs
+   a linked task store (Nextcloud or another CalDAV server, or Vikunja): the
+   minimal profile has none.
+
+## Notes for macOS
+
+- **Apple Silicon (M1-M4).**
+  - The installer uses the multi-arch images (`SB_TAG=multiarch`) when they
+    are published.
+  - Otherwise you have two options. `./install.sh --build` builds native
+    arm64 images: slower the first time, fastest afterwards. Without it,
+    Docker Desktop runs the amd64 images emulated, which works but is slower.
+  - For emulation, turn on *Settings → General → Use Rosetta for x86_64/amd64
+    emulation*.
+- **Docker Desktop resources.** Give it at least 6 GB of memory and 4 CPUs
+  (*Settings → Resources*). The installer warns when it sees less.
+- **A model server on the Mac itself** (Ollama, LM Studio, llama.cpp):
+  - inside a container `localhost` is the container, not your Mac. Use
+    `http://host.docker.internal:<port>/v1`.
+  - The installer rewrites `localhost` / `127.0.0.1` to it.
+  - Make the server listen on all interfaces if it only accepts loopback
+    (for Ollama: `OLLAMA_HOST=0.0.0.0`).
+- **bash.** macOS ships bash 3.2. `install.sh` is written for it, so
+  `./install.sh` works with the system shell.
+- **Sleep.** The containers stop while the Mac sleeps and resume when it
+  wakes. The scheduled jobs (morning briefing, ingest) run at the next
+  occasion.
+
+## Day 2
+
+| I want to… | Do this |
+|---|---|
+| see the state | `docker compose ps` |
+| read the logs | `docker compose logs -f brain-assist` (or another service) |
+| stop / start | `docker compose stop` / `./install.sh` (start + checks) |
+| change model, key or endpoint | edit `.env`, then `./install.sh` (it re-syncs `brain-assist.env`). A variable exported in your shell (`LLM_API_KEY`…) wins over `.env` (the installer warns when the two values differ): `unset` it first |
+| free disk space after a build | `docker builder prune` (the build cache can take several GB) |
+| update | `git pull && ./install.sh` |
+| keep a fixed version | `SB_TAG=sha-xxxxxxx` in `.env` |
+| open it to my LAN | read `docs/deploy/reverse-proxy.md` first, then `./install.sh --lan` |
+| back up | `docs/deploy/backup-restore.md` |
+| **start over (deletes ALL data)** | `docker compose down -v`, then delete `.env` and `brain-assist.env` |
+
+Re-running `./install.sh` is always safe:
+
+- it keeps `.env`, the generated secrets and the database;
+- it fills only what is missing;
+- it downloads or builds the images again and repeats every check.
+
+## Troubleshooting
+
+| Message | What it means / what to do |
+|---|---|
+| `Docker is installed but not running` | Open Docker Desktop and wait for "Engine running". |
+| `the pull failed … building locally instead` | Normal while the images are private or the registry is unreachable. The build takes 5-15 minutes. |
+| `FAIL chat … HTTP 401` / `refuses the key` | Wrong or expired API key: fix `LLM_API_KEY` in `.env`, then `./install.sh`. |
+| `FAIL chat … HTTP 404` | Wrong model name for that provider (`LLM_MODEL`). |
+| `FAIL chat … URLError` / `ConnectError` | The containers cannot reach the endpoint. Check the URL from the Mac, use `host.docker.internal` for a server on the Mac, and check that a VPN or firewall is not in the way. |
+| `FAIL embeddings … N dimensions, ERI needs 1024` | Choose a 1024-dimension `EMBED_MODEL` (see above) **before** using ERI. |
+| `not healthy: mem0-api …` | The installer prints the last log lines. `docker compose logs mem0-api` shows the rest. |
+| `a postgres-data volume already exists` | You deleted `.env` but not the database. Restore the old `.env`, or start over (`docker compose down -v`). |
+| port already in use | Change `SB_DASHBOARD_PORT` (e.g. `127.0.0.1:8780`) in `.env`, and `CORS_ORIGINS` with it. |
+| `no task store linked` / tasks list empty | No task store yet: link Nextcloud, CalDAV or Vikunja under *Connected modules*. |
+| `eri` CLI on macOS: `EHOSTUNREACH` to a server on your LAN | macOS «Local Network» privacy. In *System Settings → Privacy & Security → Local Network*, turn your terminal app off and on again, then quit the terminal with Cmd+Q and reopen it. |
+
+## What is not verified
+
+- `install.sh` is exercised in CI on a clean Linux VM. The workflow
+  `install-smoke.yml` builds the images, uses a fake OpenAI-compatible endpoint,
+  runs the installer twice and checks the helpers under bash 3.2.
+- A first install on a clean Apple-Silicon Mac, following only this page,
+  succeeded on 2026-10-21: about 7 minutes, images built locally,
+  every check green. Its findings are folded in here. Other hardware has no
+  report yet.

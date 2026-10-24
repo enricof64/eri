@@ -1,0 +1,3 @@
+# vdirsyncer CLI (the only Python package of the image). Locked with hashes
+# in requirements.lock: scripts/lock-requirements.sh vdirsyncer.
+vdirsyncer>=0.21,<1

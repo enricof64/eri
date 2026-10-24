@@ -1,0 +1,172 @@
+package io.github.enricof64.eri.notes
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.notes.sync.SyncScheduler
+import io.github.enricof64.eri.notes.ui.LocalNoteScale
+import io.github.enricof64.eri.notes.ui.NotesHome
+import io.github.enricof64.eri.profileshare.ImportSharedProfile
+import io.github.enricof64.eri.profileshare.ProfileSharePlatform
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.account.AccountDialogs
+import io.github.enricof64.eri.ui.account.AccountViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.theme.BrainAppTheme
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class MainActivity : ComponentActivity() {
+    /** Text shared from another app, waiting to become a new note. */
+    private val shareRequests = MutableStateFlow<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            BrainAppTheme {
+                // «Dimensione testo» (Settings): the notes' own text, cards and editor
+                val size by NotesPrefs.textSize(this).collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalNoteScale provides (size ?: TextSize.NORMAL).scale) {
+                    Surface(color = BrainTheme.colors.bg) {
+                        NotesApp(notesContainer, shareRequests) { shareRequests.value = null }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        // Back from «Accedi con <provider>»: the onboarding finishes it (SPEC §94.6).
+        if (io.github.enricof64.eri.ui.oidc.OidcRedirects.offer(intent?.dataString)) return
+        if (intent?.action != Intent.ACTION_SEND) return
+        sharedText(intent)?.let { shareRequests.value = it }
+    }
+
+    companion object {
+        /** Subject (if any) as a heading, then the text. Null when nothing usable was shared. */
+        fun sharedText(intent: Intent): String? {
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+            return when {
+                text.isEmpty() && subject.isEmpty() -> null
+                subject.isEmpty() || text.startsWith(subject) -> text
+                text.isEmpty() -> subject
+                else -> "# $subject\n\n$text"
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesApp(app: NotesContainer, shareRequests: MutableStateFlow<String?>, onShareHandled: () -> Unit) {
+    val profiles by app.profiles.state.collectAsStateWithLifecycle()
+    val active = profiles.active
+    // One account view model for the app: the settings section and the 401 banner open the same dialogs.
+    val account = viewModel(key = "account") { AccountViewModel(app.accounts, app.logoutHooks) }
+    AccountDialogs(account, BuildConfig.SECOND_BRAIN_PACKAGE, stringResource(R.string.logout_body))
+    if (active == null) {
+        ProfileOnboarding(app)
+        return
+    }
+    val ctx = LocalContext.current
+    // Logging out of the last profile stops the background sync; a new profile starts it again.
+    LaunchedEffect(active.id) { SyncScheduler.schedulePeriodic(ctx.applicationContext) }
+    // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back.
+    val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
+    var assistantName by remember(active.id) { mutableStateOf(fallbackName) }
+    LaunchedEffect(active.id) {
+        runCatching { app.repository.api().me() }.getOrNull()?.assistantName?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { assistantName = it }
+    }
+    NotesHome(
+        app = app,
+        profile = active,
+        account = account,
+        assistantName = assistantName,
+        shareRequests = shareRequests,
+        onShareHandled = onShareHandled,
+    )
+}
+
+/** Onboarding from core:onboarding, plus "use the Second Brain profile" when that app can share it. */
+@Composable
+private fun ProfileOnboarding(app: NotesContainer) {
+    val ctx = LocalContext.current
+    val localRes = LocalResources.current
+    val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val notShared = stringResource(R.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(R.string.qr_camera_denied)
+
+    val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
+        if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
+    }
+    val canImport = remember { ProfileSharePlatform.canShare(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
+    val scanQr = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> Toast.makeText(ctx, localRes.getString(R.string.qr_invalid, p.reason), Toast.LENGTH_LONG).show()
+            }
+            QrScanResult.CameraDenied -> Toast.makeText(ctx, cameraDenied, Toast.LENGTH_LONG).show()
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+
+    OnboardingScreen(
+        vm = vm,
+        isFirstProfile = true,
+        onDone = { invite = null },
+        onBack = null,
+        onScanQr = scanQr,
+        invite = invite,
+        firstProfileTitle = stringResource(R.string.app_name),
+        firstProfileSubtitle = stringResource(R.string.onboarding_subtitle),
+        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+        oidcApp = "notes",
+        extraAction = if (canImport) {
+            {
+                OutlinedButton(
+                    onClick = { importProfile.launch(Unit) },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) { Text(stringResource(R.string.use_second_brain_profile)) }
+            }
+        } else null,
+    )
+}

@@ -1,0 +1,208 @@
+package io.github.enricof64.eri.shared.history
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// Custom agents API v1 (`/v1/agents`, SPEC §17). Every field the server may
+// omit has a default, like the history models.
+
+/** A reference document of an agent: a document id of the archive, or a Nextcloud folder/file. */
+@Serializable
+data class AgentKnowledge(
+    /** `document` | `nextcloud`. */
+    val type: String = "document",
+    val id: String? = null,
+    val path: String? = null,
+    val title: String? = null,
+) {
+    /** One line of the editor: the path for Nextcloud, the id otherwise. */
+    val line: String get() = if (type == "nextcloud") path.orEmpty() else id.orEmpty()
+
+    companion object {
+        /** `/Folder/sub` = a Nextcloud path, anything else a document id. */
+        fun fromLine(line: String): AgentKnowledge? {
+            val t = line.trim()
+            return when {
+                t.isEmpty() -> null
+                t.startsWith("/") -> AgentKnowledge(type = "nextcloud", path = t)
+                else -> AgentKnowledge(type = "document", id = t)
+            }
+        }
+    }
+}
+
+@Serializable
+data class ChatAgent(
+    val id: String,
+    val owner: String? = null,
+    val name: String = "",
+    val description: String = "",
+    val emoji: String? = null,
+    /** `#rrggbb` or null. */
+    val color: String? = null,
+    val instructions: String = "",
+    /** One of the server's allowed models; null = the server decides. */
+    val model: String? = null,
+    /** null = every tool of the user's role; empty = none; names or patterns (`web_*`, `device:*`). */
+    val tools: List<String>? = null,
+    val knowledge: List<AgentKnowledge> = emptyList(),
+    val starters: List<String> = emptyList(),
+    /** `private` | `everyone`. */
+    val visibility: String = "private",
+    val archived: Boolean = false,
+    /** Belongs to someone else (a shared account, or published to everyone). */
+    val shared: Boolean = false,
+    val editable: Boolean = true,
+    /** May be deleted by this user (owner, shared-account member, or an admin for a public agent); null = [editable]. */
+    val deletable: Boolean? = null,
+    /** Hidden from THIS user's gallery (per person, SPEC §17.6). */
+    val hidden: Boolean = false,
+    /** When this user last talked to it (epoch seconds); null = never. */
+    @SerialName("last_used_at") val lastUsedAt: Double? = null,
+    /** This user's last conversation with it (to resume it from the gallery). */
+    @SerialName("last_conversation_id") val lastConversationId: String? = null,
+    /** `openwebui` for imported agents. */
+    val source: String? = null,
+    @SerialName("unmapped_tools") val unmappedTools: List<String> = emptyList(),
+)
+
+@Serializable
+data class AgentList(val results: List<ChatAgent> = emptyList())
+
+/**
+ * A tool the agent editor offers (`kind`: `server` | `mcp` | `device`). The
+ * Agent Studio (SPEC §17.7) groups them by [group] (`builtin` ·
+ * `<protocol>:<slug>` · `device`); a tool of a connected MCP/OpenAPI server
+ * also says which server it comes from and its approval state.
+ */
+@Serializable
+data class AgentTool(
+    val name: String,
+    val description: String = "",
+    val kind: String = "server",
+    val group: String? = null,
+    /** Server tools: the server's display name. */
+    val server: String? = null,
+    /** Server tools: `mcp` | `openapi`. */
+    val protocol: String? = null,
+    @SerialName("server_id") val serverId: String? = null,
+    @SerialName("server_slug") val serverSlug: String? = null,
+    /** Server tools: the tool's own name on its server. */
+    val tool: String? = null,
+    /** Server tools: `read` | `write`. */
+    val risk: String? = null,
+    @SerialName("needs_approval") val needsApproval: Boolean = false,
+    val trusted: Boolean = false,
+)
+
+/** A model an agent can pin (`kind`: `fast` | `reasoning` | `other`). */
+@Serializable
+data class AgentModel(val id: String, val kind: String = "other")
+
+@Serializable
+data class AgentCatalogue(val tools: List<AgentTool> = emptyList(), val models: List<AgentModel> = emptyList())
+
+/**
+ * Create/update body. [tools] must be able to say "all tools" (JSON null), so
+ * the client builds the body by hand: see `AgentsApi.body`.
+ */
+data class AgentWrite(
+    val name: String,
+    val description: String = "",
+    val emoji: String? = null,
+    val color: String? = null,
+    val instructions: String = "",
+    val model: String? = null,
+    val tools: List<String>? = null,
+    val knowledge: List<AgentKnowledge> = emptyList(),
+    val starters: List<String> = emptyList(),
+    val visibility: String = "private",
+    /** A shared account the user belongs to (create only); null = the user. */
+    val owner: String? = null,
+)
+
+// ── Agent Studio (SPEC §17.7) ───────────────────────────────────────────────
+
+/**
+ * The portable preset of an agent: exactly the JSON of the packaged agents
+ * (`eri-chef.json` …) and of export/import. [tools] null = every tool.
+ */
+@Serializable
+data class AgentPreset(
+    val name: String = "",
+    val emoji: String? = null,
+    val color: String? = null,
+    val description: String = "",
+    val visibility: String = "private",
+    val model: String? = null,
+    val tools: List<String>? = null,
+    val starters: List<String> = emptyList(),
+    val instructions: String = "",
+    val knowledge: List<AgentKnowledge> = emptyList(),
+)
+
+/** An instruction template of the builder (`{name}` in the text = the agent's name). */
+@Serializable
+data class AgentTemplate(
+    val id: String,
+    val emoji: String? = null,
+    val name: String = "",
+    val description: String = "",
+    val instructions: String = "",
+    val starters: List<String> = emptyList(),
+    /** Empty = the template does not choose tools (except the `writer`, which wants none). */
+    val tools: List<String> = emptyList(),
+)
+
+/** A packaged agent of the «Agenti pronti» shelf. */
+@Serializable
+data class AgentPresetCard(
+    val id: String,
+    val name: String = "",
+    val emoji: String? = null,
+    val color: String? = null,
+    val description: String = "",
+    val tools: List<String>? = null,
+    val starters: List<String> = emptyList(),
+    /** Tool servers (slugs) the preset needs … */
+    val servers: List<String> = emptyList(),
+    /** … and those the user has not connected. */
+    @SerialName("missing_servers") val missingServers: List<String> = emptyList(),
+    /** The user's agent installed from it; null = not installed. */
+    @SerialName("installed_id") val installedId: String? = null,
+)
+
+@Serializable
+data class AgentTemplates(
+    val templates: List<AgentTemplate> = emptyList(),
+    val presets: List<AgentPresetCard> = emptyList(),
+)
+
+/** A stored version of an agent (every save is kept, the last 30). */
+@Serializable
+data class AgentVersion(
+    val n: Int,
+    @SerialName("created_at") val createdAt: Double? = null,
+    @SerialName("created_by") val createdBy: String? = null,
+    val note: String? = null,
+    val name: String? = null,
+    val snapshot: AgentPreset = AgentPreset(),
+)
+
+@Serializable
+data class AgentVersionList(val versions: List<AgentVersion> = emptyList())
+
+/** «Aiutami a scriverle»: the fields the model drafts the instructions from (nothing is saved). */
+@Serializable
+data class InstructionsRequest(
+    val name: String? = null,
+    val description: String? = null,
+    val instructions: String? = null,
+    val goal: String? = null,
+    val tools: List<String>? = null,
+    val starters: List<String>? = null,
+    val lang: String = "en",
+)
+
+@Serializable
+data class InstructionsResult(val instructions: String = "")

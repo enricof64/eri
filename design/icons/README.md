@@ -1,0 +1,80 @@
+# App icons
+
+**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for all four apps:
+
+| App | Module | Glyph |
+|---|---|---|
+| Second Brain | `androidApp` | orb + gradient ring |
+| ERI Chat | `app-chat` | orb with a speech-bubble tail |
+| ERI Note | `app-notes` | orb with three text lines |
+| ERI Task | `app-tasks` | orb with a check mark |
+
+The resources live in `src/main/res`, so debug builds (`io.github.enricof64.eri.debug`,
+`….chat.debug`, …, the ones Obtainium installs) get the same icon as release.
+
+## Options
+
+The owner's artwork, 1024×1024, in `options/svg/` and `options/png/`
+(`<option>-<brain|chat|note|task>-<dark|light>`). The embedded C2PA
+metadata was stripped (SVG ~10 KB → ~2 KB, PNG `caBX` chunk removed); the
+artwork is unchanged. `options/contact-sheet.png` shows all of them.
+
+- **A-linea**: gradient line glyphs, no orb (a tiny orb in the chat bubble).
+- **B-orb**: the ERI orb is the icon; each app adds its glyph. ← active
+- **C-inchiostro**: white ink line glyphs with a small orb accent.
+
+Why dark: the orb's pastel gradient and its lavender glow only read on the dark
+tile; on the light tile the glow disappears and the white glyphs of note/task
+on the lavender orb have poor contrast. It matches the apps' dark design
+system and the dark artwork has no SVG filter, so it converts 1:1 to
+VectorDrawable (the light variants use a blurred drop shadow, which does not).
+
+## Switching
+
+```sh
+docker run --rm -v "$PWD":/repo -w /tmp python:3.12 sh -c \
+  "pip -q install pillow==12.3.0 numpy==2.5.4 shapely==2.2.0 svgelements==1.9.6 resvg-py==0.5.0 && \
+   python /repo/design/icons/build_launcher_icons.py --repo /repo \
+     --option B-orb --variant dark --previews /repo/build/icon-previews"
+```
+
+`--option A-linea|B-orb|C-inchiostro`, `--variant dark|light`. Then update the
+"Active" line above. The script rewrites, per app:
+
+| Layer | What | Where |
+|---|---|---|
+| background | the tile's radial gradient + glow, extended to the full 108dp canvas | `drawable/ic_launcher_background.xml` |
+| foreground | orb + glyph, SVG gradients converted 1:1 to VectorDrawable gradients | `drawable/ic_launcher_foreground.xml` |
+| monochrome | silhouette for Android 13+ themed icons: glyph cut out of the orb | `drawable/ic_launcher_monochrome.xml` |
+| adaptive icon | `ic_launcher` + `ic_launcher_round` | `mipmap-anydpi-v26/` |
+
+The 1024 tile is mapped onto the 72dp visible area of the 108dp canvas (18dp
+bleed per side), i.e. the artist's proportions: every glyph stays inside the
+66dp safe circle, so circle / squircle / teardrop masks never clip it. If the
+artwork uses an SVG filter (the light variants), the foreground becomes a PNG
+per density (`drawable-*dpi/ic_launcher_foreground.png`; `--format png` forces
+it). There are no legacy `mipmap-*dpi/ic_launcher.png`: `minSdk` is 31, so
+every device uses the adaptive icon.
+
+The README shows the orb and the four tiles from `docs/img/logo-orb-{dark,light}.svg`
+and `docs/img/apps/*.svg`, cut from `options/svg/B-orb-*` by
+`python3 design/icons/build_readme_images.py .` (no dependencies; rerun after
+changing the artwork).
+
+It also regenerates `<app>/playstore-512.png` (full tile) and
+`<app>/ic_launcher-512.png` (rounded), the dashboard
+favicon/PWA icons in `mem0-dashboard/icons/` (from Second Brain) and
+`eri-chat/web/`, plus previews in `--previews` (every launcher mask and the
+themed icon, light and dark). `previews/` holds those renders for the active
+option plus an emulator screenshot (Android 15 launcher).
+
+## Not touched
+
+Notification small icons: ERI Brain uses the orb v2 silhouette
+`core/designsystem/src/main/res/drawable/ic_stat_eri_orb.xml` (core + halo ring,
+white on transparent: Android draws small icons as an alpha mask), with the
+full-colour orb `eri_orb_color.xml` as large icon / conversation avatar and the
+orb lilac `#B3A6FF` as accent. ERI Chat and ERI Task (`drawable-*dpi/ic_stat_*.png`)
+are still the v1 glyph silhouettes from `legacy-v1/` (the old JPG artwork and its
+`build_icons.py`). Running the legacy script would overwrite the launcher
+icons with v1 again (and its `ic_stat_brain` PNGs are no longer used).

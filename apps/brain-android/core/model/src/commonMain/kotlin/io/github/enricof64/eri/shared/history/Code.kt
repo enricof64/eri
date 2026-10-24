@@ -1,0 +1,761 @@
+package io.github.enricof64.eri.shared.history
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * ERI Code (SPEC §25): the wire format of `/v1/code/…` for the chat app's
+ * «Code» section. Owner only: any other profile gets 403 `code.forbidden`.
+ *
+ * Session status (brain-assist): `starting` · `queued` · `running` ·
+ * `waiting_approval` · `idle` · `pending_approval` (direct mode, waiting for the
+ * phone) · `denied` · `error` · `finished` · `discarded`.
+ */
+@Serializable
+data class CodeSession(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String? = null,
+    /** `worktree` | `new` | `direct`. */
+    val mode: String = "worktree",
+    val path: String? = null,
+    val title: String? = null,
+    val model: String? = null,
+    @SerialName("planner_model") val plannerModel: String? = null,
+    val status: String = "",
+    val created: Double = 0.0,
+    val updated: Double = 0.0,
+    @SerialName("pr_url") val prUrl: String? = null,
+    val branch: String? = null,
+    @SerialName("deep_link") val deepLink: String? = null,
+    /** Runner request id (or `start` / `pr`) → phone approval id (`/v1/app/approvals/{id}`). */
+    val approvals: Map<String, String> = emptyMap(),
+    // live fields (from the runner, on GET /v1/code/sessions/{id})
+    val base: String? = null,
+    val usage: CodeUsage? = null,
+    @SerialName("last_text") val lastText: String? = null,
+    @SerialName("last_outcome") val lastOutcome: String? = null,
+    @SerialName("pending_approvals") val pendingApprovals: List<CodePendingApproval> = emptyList(),
+    val seq: Int? = null,
+    /**
+     * The last failure: `{code, message}` (P3) or a plain string (older servers).
+     * Read it through [lastError].
+     */
+    @SerialName("error") val errorRaw: JsonElement? = null,
+    val commit: String? = null,
+    val runs: Int? = null,
+    val repo: String? = null,
+    /** The check command of the session ("Run the check"), null = none. */
+    val check: String? = null,
+    /** Only in the answer of a create in direct mode: the phone approval to wait for. */
+    @SerialName("approval_id") val approvalId: String? = null,
+    // P3 (all optional: an older server sends none of them)
+    /** Only while `queued`: position and how many are queued. */
+    val queue: CodeQueue? = null,
+    val budget: CodeBudget? = null,
+    /** Only when a paid model was used. */
+    val cost: CodeCost? = null,
+    /** The executor or the planner is a paid API model. */
+    val paid: Boolean = false,
+    /** The last run was interrupted or failed: «Resume» (`POST …/resume`) makes sense. */
+    val resumable: Boolean = false,
+    /** The worktree was archived by the stale-worktree cleanup; the next message restores it. */
+    val parked: Boolean = false,
+    /** End-of-session summary (also written to the coding journal). */
+    val summary: String? = null,
+    /** The project context given to the agent at start. */
+    val memory: CodeMemory? = null,
+    // session modes (SPEC §25.16; an older server sends none of them)
+    /** `classic` | `plan` | `task` | `auto`. */
+    @SerialName("session_mode") val sessionMode: String = "classic",
+    /** The plan's state, in the list rows (the full [plan] is on GET of one session). */
+    @SerialName("plan_state") val planState: String? = null,
+    /** Plan / Task mode only: the OpenSpec change and its tasks. */
+    val plan: CodePlan? = null,
+    /** Auto mode only: the hard caps and what was used of them. */
+    val auto: CodeAuto? = null,
+    // permission modes (SPEC §25.17; an older server sends none of them)
+    /** `ask` | `auto` | `plan` | `bypass`; null = Ask (Auto for an older `session_mode: auto`). */
+    @SerialName("permission_mode") val permissionMode: String? = null,
+    /** The modes this session may switch to (Bypass only where the server allows it). */
+    @SerialName("permission_modes") val permissionModes: List<String> = emptyList(),
+    /** The session has the server tools: writes on the server always ask, in every mode. */
+    @SerialName("host_tools") val hostTools: Boolean = false,
+    /** The runner's full-access regime (internet, GitHub, MCP, gated by approval; SPEC §83, §90.3 banner). */
+    @SerialName("full_access") val fullAccess: Boolean = false,
+    /**
+     * Created without a task (SPEC §28.5): the workspace is ready and nothing ran yet —
+     * the first message the owner writes becomes the task.
+     */
+    @SerialName("awaiting_first_message") val awaitingFirstMessage: Boolean = false,
+    /** The agent's context window in use, last known (the ring); null = nothing ran yet / older server. */
+    @SerialName("context_usage") val contextUsage: CodeContextUsage? = null,
+    // SPEC §55.3: only on work-space sessions (a personal session's JSON is unchanged)
+    @SerialName("space_id") val spaceId: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
+    /** The person who started it. */
+    val author: String? = null,
+    /** `project` (every member with ERI Code in its project) | `private` (its author only). */
+    val visibility: String? = null,
+    /** The caller may delete it or change [visibility] (its author, or a space owner/admin). */
+    @SerialName("can_manage") val canManage: Boolean? = null,
+    /** SPEC §85: the ticket ERI works on in this session, and the way back to it (`brain://work/…`). */
+    @SerialName("ticket_id") val ticketId: String? = null,
+    @SerialName("ticket_link") val ticketLink: String? = null,
+) {
+    /** [errorRaw] read either way: an object `{code, message}` or a bare string (message only). */
+    val lastError: CodeError? get() = when (val e = errorRaw) {
+        null -> null
+        is JsonObject -> {
+            val code = (e["code"] as? JsonPrimitive)?.contentOrNull
+            val msg = (e["message"] as? JsonPrimitive)?.contentOrNull
+            if (code.isNullOrBlank() && msg.isNullOrBlank()) null else CodeError(code.orEmpty(), msg.orEmpty())
+        }
+        is JsonPrimitive -> e.contentOrNull?.takeIf { it.isNotBlank() }?.let { CodeError("", it) }
+        else -> null
+    }
+}
+
+@Serializable
+data class CodeError(val code: String = "", val message: String = "")
+
+/**
+ * How full the agent's context window is (`context_usage` event / session field).
+ * [used] is null when unknown; [estimated] = right after a compaction, until the next answer.
+ * [threshold] = where the engine compacts by itself.
+ */
+@Serializable
+data class CodeContextUsage(
+    val used: Long? = null,
+    val window: Long = 0,
+    val percent: Double? = null,
+    val threshold: Long? = null,
+    val estimated: Boolean = false,
+    val compactions: Int = 0,
+    @SerialName("last_compaction") val lastCompaction: CodeCompaction? = null,
+) {
+    /** 0..100, from [percent] or [used]/[window]; null = unknown. */
+    val pct: Double? get() = percent ?: used?.let { u -> if (window > 0) u * 100.0 / window else null }
+}
+
+@Serializable
+data class CodeCompaction(
+    val reason: String? = null,
+    val before: Long? = null,
+    val after: Long? = null,
+    val ts: Double? = null,
+)
+
+@Serializable
+data class CodeQueue(val position: Int = 0, val length: Int = 0)
+
+/** The limits of one prompt, and how much of them the prompt running now has used (0 when idle). */
+@Serializable
+data class CodeBudget(
+    @SerialName("wall_s") val wallS: Double = 0.0,
+    @SerialName("max_llm_calls") val maxLlmCalls: Int = 0,
+    @SerialName("prompt_llm_calls") val promptLlmCalls: Int = 0,
+    @SerialName("prompt_elapsed_s") val promptElapsedS: Double = 0.0,
+)
+
+/** An estimated amount billed by a paid provider. */
+@Serializable
+data class CodeCost(val amount: Double = 0.0, val currency: String = "USD", val estimated: Boolean = true)
+
+/** What project context the agent got at start (`memory` of the session, `context` event). */
+@Serializable
+data class CodeMemory(
+    val sessions: Int = 0,
+    val graph: Boolean = false,
+    val lessons: Int = 0,
+    val doc: Boolean = false,
+    val chars: Int? = null,
+) {
+    val isEmpty: Boolean get() = sessions == 0 && !graph && lessons == 0 && !doc
+}
+
+@Serializable
+data class CodeUsage(
+    @SerialName("llm_calls") val llmCalls: Int = 0,
+    val input: Long = 0,
+    val output: Long = 0,
+    @SerialName("cache_read") val cacheRead: Long = 0,
+)
+
+@Serializable
+data class CodePendingApproval(
+    @SerialName("request_id") val requestId: String = "",
+    val reason: String = "",
+    val tool: String = "",
+    val args: String = "",
+)
+
+@Serializable
+data class CodeSessionList(val results: List<CodeSession> = emptyList())
+
+/** A top-level folder of the server's projects root (`GET /v1/code/projects?details=true`). */
+@Serializable
+data class CodeProject(
+    val path: String,
+    val git: Boolean = false,
+    /** `repo` | `worktree` | `folder`. */
+    val kind: String = "folder",
+    val branch: String? = null,
+    val dirty: Boolean? = null,
+    /** The project already uses OpenSpec (`openspec/` exists). */
+    val openspec: Boolean = false,
+    @SerialName("openspec_specs") val openspecSpecs: Int = 0,
+    // catalog fields (SPEC §28.1, `GET /v1/code/catalog`); absent in `/v1/code/projects`
+    val badges: CodeBadges? = null,
+    /** Where this local repository lives on the owner's forges (`origin` first). */
+    @SerialName("push_targets") val pushTargets: List<CodePushTarget> = emptyList(),
+    /** Work spaces (SPEC §55.2): the brain project whose primary this folder holds. */
+    @SerialName("project_id") val projectId: String? = null,
+    val project: CodeProjectRef? = null,
+    /** SPEC §86: how many local forks (worktrees, clones of the same remote) this main project has. */
+    val forks: Int = 0,
+)
+
+/** A pull request of a fork's branch, read on the forge (SPEC §86). */
+@Serializable
+data class CodeForkPr(val number: Int = 0, val url: String? = null, val state: String = "")
+
+/**
+ * A local fork of a main project (SPEC §86): a linked worktree or another
+ * clone of the same remote. `state` = `merged` («già unito») | `active` |
+ * `abandoned`; `cleanable` = merged, clean, no session: «Pulisci» may remove it.
+ */
+@Serializable
+data class CodeFork(
+    val path: String,
+    val name: String = "",
+    /** `worktree` | `clone`. */
+    val kind: String = "worktree",
+    val branch: String? = null,
+    val head: String? = null,
+    @SerialName("last_commit") val lastCommit: Long? = null,
+    val ahead: Int? = null,
+    val behind: Int? = null,
+    val dirty: Boolean? = null,
+    val changes: Int? = null,
+    val unpushed: Int = 0,
+    val state: String = "active",
+    @SerialName("merged_by") val mergedBy: String? = null,
+    val pr: CodeForkPr? = null,
+    val cleanable: Boolean = false,
+    /** Why it is kept: `not_merged`, `dirty`, `session`, `locked`, `stash`, … */
+    val blocked: List<String> = emptyList(),
+    /** SPEC §87 (graph): the fork branch this one is built on, and its colour index. */
+    @SerialName("stacked_on") val stackedOn: String? = null,
+    val colour: Int = 0,
+)
+
+/** A branch label on a graph row (SPEC §87): the default branch or a fork's branch. */
+@Serializable
+data class ForkGraphLabel(
+    /** `default` | `fork`. */
+    val kind: String = "fork",
+    val name: String = "",
+    val fork: String? = null,
+    val state: String? = null,
+    val colour: Int = 0,
+    val pr: CodeForkPr? = null,
+    val dirty: Boolean? = null,
+    @SerialName("stacked_on") val stackedOn: String? = null,
+)
+
+/**
+ * One row of the fork graph, laid out by the server (SPEC §87): the node's
+ * lane, and the segments crossing the row as `[x1, y1, x2, y2, colour]` (x a
+ * lane; y 0 top, 1 node, 2 bottom). A `wip` row is a dirty fork's
+ * uncommitted changes, above its head.
+ */
+@Serializable
+data class ForkGraphRow(
+    val sha: String = "",
+    val short: String = "",
+    val lane: Int = 0,
+    val segs: List<List<Int>> = emptyList(),
+    val parents: List<String> = emptyList(),
+    val author: String = "",
+    val time: Long? = null,
+    val subject: String = "",
+    val colour: Int = 0,
+    val wip: Boolean = false,
+    val changes: Int? = null,
+    val labels: List<ForkGraphLabel> = emptyList(),
+)
+
+/** `…/projects/{pid}/forks/graph` (SPEC §87). */
+@Serializable
+data class ForkGraph(
+    val available: Boolean = true,
+    val project: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    val rows: List<ForkGraphRow> = emptyList(),
+    val lanes: Int = 0,
+    val truncated: Boolean = false,
+    val forks: List<CodeFork> = emptyList(),
+    @SerialName("can_clean") val canClean: Boolean = false,
+) {
+    /** The fork a row heads (its first fork label), for the tap → fork card. */
+    fun forkOf(row: ForkGraphRow): CodeFork? {
+        val l = row.labels.firstOrNull { it.kind == "fork" } ?: return null
+        return forks.firstOrNull { it.branch == l.name }
+    }
+}
+
+/** `GET /v1/code/forks?project=` and the Lavoro `…/projects/{pid}/forks` (SPEC §86). */
+@Serializable
+data class CodeForkList(
+    val project: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    val forks: List<CodeFork> = emptyList(),
+    /** Lavoro: false when the server holds no local copy of the project's repo. */
+    val available: Boolean = true,
+    /** Lavoro: the caller may clean (a space owner/admin); personal: the owner always may. */
+    @SerialName("can_clean") val canClean: Boolean = true,
+)
+
+@Serializable
+data class CodeForkCleanupRequest(val project: String? = null, val paths: List<String> = emptyList())
+
+@Serializable
+data class CodeForkOutcome(val path: String = "", val reasons: List<String> = emptyList())
+
+/** What a cleanup did: removed, skipped (with the reasons), failed. */
+@Serializable
+data class CodeForkCleanup(
+    val removed: List<CodeForkOutcome> = emptyList(),
+    val skipped: List<CodeForkOutcome> = emptyList(),
+    val errors: List<CodeForkOutcome> = emptyList(),
+)
+
+/** Pure rules of the fork lists, shared by ERI Chat's picker and Lavoro's project page (SPEC §86). */
+object CodeForks {
+    private val rank = mapOf("merged" to 0, "active" to 1, "abandoned" to 2)
+
+    /** Merged first, then active, then abandoned; the newest commit first inside. */
+    fun sorted(rows: List<CodeFork>): List<CodeFork> =
+        rows.sortedWith(compareBy<CodeFork> { rank[it.state] ?: 1 }.thenByDescending { it.lastCommit ?: 0L }.thenBy { it.path })
+
+    /** What «Pulisci i fork uniti» would remove. */
+    fun cleanable(rows: List<CodeFork>): List<CodeFork> = rows.filter { it.cleanable }
+
+    fun count(rows: List<CodeFork>, state: String): Int = rows.count { it.state == state }
+
+    /** Whole days since the last commit (null when unknown). */
+    fun ageDays(f: CodeFork, nowEpochS: Long): Long? = f.lastCommit?.let { maxOf(0L, (nowEpochS - it) / 86_400L) }
+
+    /** `↑2 ↓5`, or null when the server did not compare. */
+    fun aheadBehind(f: CodeFork): String? =
+        if (f.ahead == null && f.behind == null) null else "↑${f.ahead ?: 0} ↓${f.behind ?: 0}"
+
+    /** The reasons a merged fork is kept, without the obvious `not_merged`. */
+    fun keptBecause(f: CodeFork): List<String> = f.blocked.filter { it != "not_merged" }
+}
+
+/** The brain project of a work-space catalog row. */
+@Serializable
+data class CodeProjectRef(val id: String, val name: String = "", val slug: String? = null, val primary: String? = null)
+
+@Serializable
+data class CodeProjectList(val root: String? = null, val results: List<CodeProject> = emptyList())
+
+/** The badges of a catalog row: present locally, on GitHub / Forgejo, in the code graph. */
+@Serializable
+data class CodeBadges(
+    val local: Boolean = true,
+    val github: Boolean = false,
+    val forgejo: Boolean = false,
+    val graph: Boolean = false,
+)
+
+/** A remote of a local repository that matches one of the owner's forge connections. */
+@Serializable
+data class CodePushTarget(
+    @SerialName("connection_id") val connectionId: String,
+    /** `github` | `forgejo`. */
+    val provider: String = "",
+    val label: String = "",
+    val remote: String? = null,
+    val owner: String = "",
+    val repo: String = "",
+    val url: String? = null,
+)
+
+/** A forge connection usable to clone (`connections` of the catalog); never carries the token. */
+@Serializable
+data class CodeForgeConnection(
+    val id: String,
+    val provider: String = "",
+    val label: String = "",
+    val login: String? = null,
+    @SerialName("web_url") val webUrl: String? = null,
+)
+
+/** `GET /v1/code/catalog` (SPEC §28.1): local projects with forge/graph badges, and the connections. */
+@Serializable
+data class CodeCatalog(
+    val projects: List<CodeProject> = emptyList(),
+    val connections: List<CodeForgeConnection> = emptyList(),
+    /** Work spaces (SPEC §55.2): every code project of the space, with how a session reaches it. */
+    @SerialName("space_projects") val spaceProjects: List<CodeSpaceProject> = emptyList(),
+)
+
+/** A code project of a work space (`GET /v1/code/catalog` → `space_projects`). */
+@Serializable
+data class CodeSpaceProject(
+    val id: String,
+    val name: String = "",
+    val slug: String? = null,
+    /** The primary repository's URL, when the project has one. */
+    val primary: String? = null,
+    /** A local folder holds the primary: a `worktree` session on it. */
+    val local: Boolean = false,
+    /** It can be cloned through a connection of the space. */
+    val clone: Boolean = false,
+)
+
+/** A model of the shared registry usable by Code (`GET /v1/code/models`, SPEC §25.4). */
+@Serializable
+data class CodeModelInfo(
+    val id: String,
+    val label: String = "",
+    val provider: String = "",
+    val kind: String = "",
+    val paid: Boolean = false,
+    val available: Boolean = true,
+    @SerialName("context_window") val contextWindow: Int? = null,
+    /** `executor` and/or `planner`. */
+    @SerialName("code_roles") val codeRoles: List<String> = emptyList(),
+    @SerialName("cost_note") val costNote: String? = null,
+    /** Why it is not available. */
+    val reason: String? = null,
+    /** Paid models: the provider's price per million tokens. */
+    val cost: ModelCost? = null,
+    /** SPEC §73: a cloud model — the turn leaves the server for the provider. */
+    val cloud: Boolean = false,
+    /** `anthropic` | `openai` | `gemini` | `openrouter` (bring-your-own-key models). */
+    val vendor: String? = null,
+    /** Whose key: `own` or `space` (a work space's key). */
+    val key: String? = null,
+)
+
+/** Price of a paid model, per million tokens. */
+@Serializable
+data class ModelCost(
+    @SerialName("input_per_mtok") val inputPerMtok: Double? = null,
+    @SerialName("output_per_mtok") val outputPerMtok: Double? = null,
+    val currency: String = "USD",
+)
+
+/** `GET /v1/models/paid/usage?ref=…`: what a conversation (or a Code session) cost. */
+@Serializable
+data class PaidUsage(
+    val total: PaidAmount? = null,
+    val month: PaidAmount? = null,
+)
+
+@Serializable
+data class PaidAmount(val amount: Double = 0.0, val currency: String = "USD")
+
+@Serializable
+data class CodeModelList(
+    val results: List<CodeModelInfo> = emptyList(),
+    /** `code_executor`, `code_planner`. */
+    val defaults: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class CodeCreateRequest(
+    /** `worktree` | `new` | `direct` | `clone`. */
+    val mode: String,
+    /** Empty = an empty, ready session: the first message is written inside it (SPEC §28.5). */
+    val task: String = "",
+    val path: String? = null,
+    val slug: String? = null,
+    val model: String? = null,
+    @SerialName("planner_model") val plannerModel: String? = null,
+    val check: String? = null,
+    /** `classic` | `plan` | `task` | `auto`; null = the server's default (classic). */
+    @SerialName("session_mode") val sessionMode: String? = null,
+    /** Consent to create `openspec/` in the project (plan/task without OpenSpec, or a new project). */
+    @SerialName("openspec_init") val openspecInit: Boolean? = null,
+    /** Auto mode: the owner confirmed the warning (the server refuses auto without it). */
+    @SerialName("auto_confirmed") val autoConfirmed: Boolean? = null,
+    /** `clone` (and `fetch` from a forge): the connection; `clone` also the repository. */
+    @SerialName("connection_id") val connectionId: String? = null,
+    @SerialName("repo_owner") val repoOwner: String? = null,
+    @SerialName("repo_name") val repoName: String? = null,
+    /** `worktree`: refresh `origin` first and branch off its default branch (SPEC §28). */
+    val fetch: Boolean? = null,
+    /** Work spaces (SPEC §55.2): the project of the session; optional for a worktree. */
+    @SerialName("project_id") val projectId: String? = null,
+    /** Work spaces: `project` (default) | `private`. Refused in the personal space (`code.work_only`). */
+    val visibility: String? = null,
+)
+
+@Serializable
+data class CodeMessageRequest(
+    val text: String,
+    val delivery: String = "prompt",
+    /** SPEC §25.18: the names of already-uploaded files (`.uploads/`) to attach. */
+    val attachments: List<String> = emptyList(),
+)
+
+@Serializable
+data class CodeFinishRequest(
+    /** `keep` | `discard` | `pr` (worktree) | `publish` (new project: create a repo on a forge). */
+    val action: String,
+    val message: String = "",
+    /** `pr` / `publish`: the forge connection (`GET /v1/code/capabilities`); null = the server's default. */
+    @SerialName("connection_id") val connectionId: String? = null,
+    /** `publish`: repository name (default: the project folder) and visibility. */
+    @SerialName("repo_name") val repoName: String? = null,
+    val private: Boolean? = null,
+)
+
+@Serializable
+data class CodeFinishResult(
+    val action: String? = null,
+    val branch: String? = null,
+    val commit: String? = null,
+    @SerialName("pr_url") val prUrl: String? = null,
+    /** `approval_pending` for a draft PR: the phone decides. */
+    val status: String? = null,
+    @SerialName("approval_id") val approvalId: String? = null,
+)
+
+@Serializable
+data class CodeCheckResult(val ok: Boolean? = null, val rc: Int? = null, val output: String = "")
+
+@Serializable
+data class CodeFileStat(
+    val path: String = "",
+    val added: Int? = null,
+    val removed: Int? = null,
+    /** `added` | `modified` | `deleted` | `unchanged`. */
+    val status: String = "modified",
+)
+
+@Serializable
+data class CodeDiff(
+    val base: String? = null,
+    val files: List<CodeFileStat> = emptyList(),
+    val diff: String = "",
+    val truncated: Boolean = false,
+)
+
+/** One forge connection of the owner (managed from the dashboard). */
+@Serializable
+data class CodeConnection(
+    val id: String,
+    val label: String = "",
+    val login: String? = null,
+    @SerialName("web_url") val webUrl: String? = null,
+    /** SPEC §89: the person's «Connetti GitHub» (the GitHub App): pushes and PRs, no new repositories. */
+    val app: Boolean = false,
+)
+
+/** What a forge (`github` | `forgejo`) can do with the owner's connections. */
+@Serializable
+data class CodeForgeCaps(
+    val connected: Boolean = false,
+    /** At least one connection passed its test. */
+    val usable: Boolean = false,
+    val push: Boolean = false,
+    val pr: Boolean = false,
+    @SerialName("create_repo") val createRepo: Boolean = false,
+    @SerialName("pr_kind") val prKind: String? = null,
+    val connections: List<CodeConnection> = emptyList(),
+)
+
+/** `GET /v1/code/capabilities`; a server without the endpoint (404) has no forge. */
+@Serializable
+data class CodeCapabilities(
+    val providers: Map<String, CodeForgeCaps> = emptyMap(),
+    /** mode → the finish actions it offers (`worktree`: keep, discard, pr; `new`: …, publish). */
+    @SerialName("finish_actions") val finishActions: Map<String, List<String>> = emptyMap(),
+) {
+    /** A connection a draft PR (`pr`) or a new repository (`publish`) can go to. */
+    data class Target(val provider: String, val connection: CodeConnection)
+
+    fun targets(action: String): List<Target> = providers.entries.flatMap { (prov, c) ->
+        val ok = c.usable && c.push && (if (action == "publish") c.createRepo else c.pr)
+        // the install's GitHub App (`id = "app"`, SPEC §88) pushes and opens PRs, never creates repositories
+        // and neither does «Connetti GitHub» (`app = true`, SPEC §89)
+        if (ok) c.connections.filter { action != "publish" || (it.id != "app" && !it.app) }.map { Target(prov, it) }
+        else emptyList()
+    }
+
+    /** The server offers [action] for a session in [mode] (true when it does not say). */
+    fun offers(mode: String, action: String): Boolean = finishActions[mode]?.contains(action) ?: true
+}
+
+/** `GET /v1/code/sessions/{id}/events?wait=0`: the events after a seq. */
+@Serializable
+data class CodeEventsSnapshot(val seq: Int = 0, val events: List<JsonObject> = emptyList())
+
+object CodeStatus {
+    const val RUNNING = "running"
+    const val QUEUED = "queued"
+    const val STARTING = "starting"
+    const val WAITING_APPROVAL = "waiting_approval"
+    const val PENDING_APPROVAL = "pending_approval"
+    const val IDLE = "idle"
+    const val FINISHED = "finished"
+    const val DISCARDED = "discarded"
+    const val DENIED = "denied"
+    const val ERROR = "error"
+
+    /** The agent is working (a prompt is in flight). */
+    fun isActive(status: String) = status == RUNNING || status == QUEUED || status == STARTING || status == WAITING_APPROVAL
+
+    /** Nothing more can happen in the session. */
+    fun isClosed(status: String) = status == FINISHED || status == DISCARDED || status == DENIED
+
+}
+
+// ── session modes (SPEC §25.16) ─────────────────────────────────────────────
+
+/** One task of the plan's `tasks.md` («1.2 Add the slug helper»). */
+@Serializable
+data class CodePlanTask(
+    val id: String = "",
+    val text: String = "",
+    val done: Boolean = false,
+    /** The `## heading` of tasks.md it is under; null = none. */
+    val section: String? = null,
+)
+
+/** Why the plan stopped (blocked / failed). */
+@Serializable
+data class CodePlanError(
+    val code: String? = null,
+    val message: String = "",
+    /** The task that failed, if any. */
+    val task: String? = null,
+    /** What failed at verification (`check`, `validate`, `review`, `archive`). */
+    val failed: List<String> = emptyList(),
+)
+
+/** `openspec validate` (and the plan's own validation before review). */
+@Serializable
+data class CodePlanValidation(val ok: Boolean? = null, val output: String = "")
+
+/** The agent's review of the work (Plan mode): ok true / false / null (no verdict). */
+@Serializable
+data class CodePlanReview(val ok: Boolean? = null, val text: String = "")
+
+@Serializable
+data class CodePlanVerify(
+    val check: CodeCheckResult? = null,
+    val validate: CodePlanValidation? = null,
+    val review: CodePlanReview? = null,
+)
+
+/**
+ * The plan of a Plan / Task session. States: `exploring` · `proposed` ·
+ * `revising` · `approved` · `applying` · `blocked` · `verifying` · `archived` ·
+ * `failed` · `rejected` (null before the first message).
+ */
+@Serializable
+data class CodePlan(
+    val state: String? = null,
+    /** The OpenSpec change id. */
+    val change: String? = null,
+    val revision: Int = 0,
+    /** The task running now. */
+    val current: String? = null,
+    val error: CodePlanError? = null,
+    val verify: CodePlanVerify? = null,
+    val validation: CodePlanValidation? = null,
+    @SerialName("archived_as") val archivedAs: String? = null,
+    /** Task mode: a light proposal, no review stop. */
+    val light: Boolean = false,
+    /** The runner will create `openspec/` in the project. */
+    val init: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    /** Absent in the summaries (`done.plan`): keep the ones known. */
+    val tasks: List<CodePlanTask>? = null,
+)
+
+@Serializable
+data class CodeAutoCaps(
+    @SerialName("wall_s") val wallS: Double = 0.0,
+    @SerialName("llm_calls") val llmCalls: Int = 0,
+    val failures: Int = 0,
+    val registries: Boolean = false,
+)
+
+@Serializable
+data class CodeAutoUsed(
+    @SerialName("wall_s") val wallS: Double = 0.0,
+    @SerialName("llm_calls") val llmCalls: Int = 0,
+    val failures: Int = 0,
+    @SerialName("auto_approved") val autoApproved: Int = 0,
+)
+
+/** Auto mode: its hard caps per session and what was used of them. */
+@Serializable
+data class CodeAuto(val caps: CodeAutoCaps = CodeAutoCaps(), val used: CodeAutoUsed = CodeAutoUsed())
+
+@Serializable
+data class CodePlanSpec(val path: String = "", val text: String = "")
+
+/** The change's documents (Markdown), from `GET …/plan`. */
+@Serializable
+data class CodePlanDocs(
+    val change: String? = null,
+    val path: String? = null,
+    val proposal: String? = null,
+    val design: String? = null,
+    val tasks: String? = null,
+    val specs: List<CodePlanSpec> = emptyList(),
+    @SerialName("skip_specs") val skipSpecs: Boolean = false,
+)
+
+/** `GET /v1/code/sessions/{id}/plan`. */
+@Serializable
+data class CodePlanResponse(
+    val plan: CodePlan? = null,
+    @SerialName("session_mode") val sessionMode: String? = null,
+    val docs: CodePlanDocs? = null,
+)
+
+/** `POST …/plan/review`: `approve` | `revise` (feedback required) | `reject`. */
+@Serializable
+data class CodePlanReviewRequest(val action: String, val feedback: String = "")
+
+/** `POST …/mode`: only to a STRICTER mode. */
+@Serializable
+data class CodeModeRequest(
+    @SerialName("session_mode") val sessionMode: String,
+    @SerialName("openspec_init") val openspecInit: Boolean? = null,
+)
+
+/** `POST …/mode` with a permission mode (SPEC §25.17): any time; a looser Auto/Bypass needs [confirmed]. */
+@Serializable
+data class CodePermissionRequest(
+    @SerialName("permission_mode") val permissionMode: String,
+    val confirmed: Boolean? = null,
+)
+
+@Serializable
+data class CodePermissionResult(
+    @SerialName("permission_mode") val permissionMode: String? = null,
+    val from: String? = null,
+    val changed: Boolean = false,
+    @SerialName("permission_modes") val permissionModes: List<String> = emptyList(),
+)
+
+@Serializable
+data class CodeModeResult(
+    @SerialName("session_mode") val sessionMode: String? = null,
+    val from: String? = null,
+)

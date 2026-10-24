@@ -1,0 +1,31 @@
+{
+  "_comment": "privacy-guard repository config (docs/dev/privacy-guard.md). Allowlists here relax the GENERIC rules only, for the paths listed; values on the owner's personal blocklist are reported everywhere and cannot be allowed from the repository. Every entry is reviewed like code.",
+  "allow": [
+    {
+      "rules": ["private-ip", "host-path"],
+      "paths": ["*/tests/*", "*/test/*", "tests/*", "*/test_*", "*Test.kt", "*.test.ts", "*.test.mjs", "*.test.js", "*_test.go"],
+      "reason": "SSRF and path-policy tests need private addresses and host paths as inputs. A REAL address of the owner's network belongs on the personal blocklist, which still applies here."
+    },
+    {
+      "rules": ["private-ip"],
+      "paths": ["*netguard*", "*ssrf*", "*url_policy*", "*UrlPolicy*"],
+      "reason": "SSRF block lists."
+    },
+    {
+      "rules": ["host-path"],
+      "paths": ["docs/install/*", "eri-pi/core/policy/platforms.json", "code-runner/code_runner/hostplatform.py", "code-docker-proxy/docker_proxy/*"],
+      "reason": "The generic Unraid install profile and the host-path policy."
+    },
+    {
+      "rules": ["coordinates"],
+      "paths": ["brain-assist/tests/test_here_places.py"],
+      "reason": "A public landmark (Colosseum, Rome), not a person's location."
+    },
+    {
+      "rules": ["*"],
+      "paths": ["tests/test_privacy_guard.py"],
+      "reason": "The guard's own tests: invented values shaped like real ones, by design."
+    }
+  ],
+  "skip_paths": ["mem0-ingest/fixtures/*"]
+}

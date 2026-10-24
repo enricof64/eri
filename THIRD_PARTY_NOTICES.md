@@ -1,0 +1,352 @@
+# Third-party notices
+
+Second Brain is released under the [MIT licence](LICENSE). It contains, bundles
+or depends on work by other people, released under their own licences. This
+file lists all of it, with the notices those licences ask for.
+
+It answers three questions, in this order:
+
+1. [What is **inside this repository**](#1-inside-this-repository) and was not
+   written here: adapted text and code, vendored libraries, fonts and images.
+2. [What gets **built into the published artefacts**](#2-dependencies) (the
+   container images on GHCR, the Android APKs) from declared dependencies.
+3. [What **runs alongside** Second Brain](#3-runs-alongside-not-included) but is
+   neither in the repository nor in its images: services you deploy yourself,
+   models and data downloaded at runtime.
+
+People, projects and articles whose *ideas* shaped the design are thanked in
+[CREDITS.md](CREDITS.md). Ideas are not licensed; they are credited there.
+
+`.github/scripts/licence-check.py` runs in CI: a dependency declared in a
+`requirements*.txt`, `go.mod`, the Gradle version catalog or a Dockerfile
+`npm install -g` must be listed here, and a new copyleft or non-commercial
+Python licence fails the check until someone decides about it.
+
+---
+
+## 1. Inside this repository
+
+### 1.1 Adapted text and code
+
+| Where | Upstream | Licence | What was taken | Notice |
+|---|---|---|---|---|
+| `brain-assist/assist/skills/builtin/adhd-focus.md` | [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayoub Ghriss | MIT | The behaviour rules of the skill, translated into Italian and adapted to ERI's tools (timers, tasks, agenda) | `brain-assist/assist/skills/builtin/NOTICE` (full MIT text) |
+| `eri-pi/core/prompts/*.md` (also copied into the `code-runner` image) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) 1.14.1, OpenSpec Contributors | MIT | A compact translation of the `opsx-{propose,apply,verify,archive}` workflow prompts, rewritten for a runner-driven flow | `eri-pi/core/prompts/NOTICE` (full MIT text) |
+
+Checked and **not** derived from upstream code (so no notice is required; the
+projects are credited in [CREDITS.md](CREDITS.md)):
+
+- `integrations/hermes/` implements the `MemoryProvider` interface of
+  [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT). Only the
+  hook names and signatures come from Hermes; the bodies are this project's.
+- `noop-bridge/` reads the SQLite store of
+  [noop_sync](https://github.com/bhelm/noop_sync) and the
+  [NOOP push protocol](https://github.com/ryanbr/noop/blob/main/docs/PUSH_PROTOCOL.md).
+  No code was copied (a line-by-line comparison with `noop_sync.py` finds only
+  two generic `with closing(...)` lines in common). Protocol and schema facts
+  are not copyrightable, and NOOP's licence says so explicitly.
+- `agentmemory/` and `agentmemory-gateway/` install
+  [agentmemory](https://github.com/rohitg00/agentmemory) from npm at build time
+  and proxy its HTTP API; the image installs a pinned release and ships its own
+  engine config (`agentmemory/iii-config.yaml`, derived from upstream's).
+  No agentmemory source is in this repository.
+- `brain-assist/assist/importers/owi.py` reads
+  [Open WebUI](https://github.com/open-webui/open-webui)'s export format. The
+  question cards of SPEC §22.1 are a reimplementation of an Open WebUI idea; no
+  Open WebUI code was copied (its licence, BSD-3 plus branding clauses since
+  v0.6.6, would otherwise apply).
+- `apps/brain-android/.../calls/RecordingName.kt` parses the *file names*
+  written by ShizuCallRecorder (GPL-3.0). It reads the naming format only; no
+  code was taken.
+- `.github/scripts/build-una-volta.sh` comes from another repository by the
+  same author (acme-care); same copyright holder.
+- `apps/brain-android/.../offline/ModelFiles.kt` contains the SHA-256 round
+  constants, which are defined by FIPS 180-4 and are not anyone's work.
+
+These were verified with a line-overlap comparison (lines of 45+ characters,
+whitespace-normalised) of every source file against agentmemory, mem0,
+Hermes Agent, CodeGraph, Graphify, Open WebUI and i-have-adhd on 2026-10-14.
+Nothing beyond generic one-liners matched.
+
+### 1.2 Vendored libraries
+
+Served from this repository instead of a CDN. Each keeps its licence file next
+to it.
+
+| Path | Component | Version | Licence | Copyright |
+|---|---|---|---|---|
+| `mem0-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
+| `mem0-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
+| `mem0-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |
+| `mem0-dashboard/vendor/qrcode-generator/` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | © 2009 Kazuhiko Arase (header in the file) |
+| `brain-assist/assist/artifacts/static/mermaid.tiny.js` | [Mermaid](https://mermaid.js.org/) tiny build; bundles DOMPurify (MPL-2.0 or Apache-2.0, used under Apache-2.0), lodash (MIT), d3 (ISC), dagre (MIT), khroma (MIT) and others, whose notices are kept inside the file | 12.1.0 | MIT | © 2014-2022 Knut Sveidqvist (`LICENSE.mermaid`) |
+| `brain-assist/assist/artifacts/static/openui-bundle.min.js`, `openui-styles.css` | [OpenUI](https://github.com/thesysdev/openui) browser bundle (`@openuidev/react-lang` + `@openuidev/react-ui`); bundles React (MIT) and other dependencies whose notices are kept inside the file | 0.2.1 | MIT | © 2011-2024 Thesys Inc. (`LICENSE.openui`) |
+| `brain-assist/assist/artifacts/static/marked.umd.js` | [marked](https://marked.js.org/) | 18.1.0 | MIT (with the BSD-3 notice of the original Markdown by John Gruber) | © 2018+ MarkedJS, © 2011-2018 Christopher Jeffrey (`LICENSE.marked`) |
+| `apps/brain-android/gradle/wrapper/gradle-wrapper.jar`, `gradlew`, `gradlew.bat` | [Gradle](https://gradle.org/) wrapper | — | Apache-2.0 | © 2015-2021 the original authors |
+
+`brain-assist/assist/artifacts/static/chart.js` is not Chart.js: it is a
+minimal SVG renderer written here.
+
+### 1.3 Fonts
+
+| Path | Font | Licence | Notice |
+|---|---|---|---|
+| `apps/brain-android/core/designsystem/src/main/res/font/geist_*.ttf` | [Geist and Geist Mono](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 | © 2024 The Geist Project Authors; licence shipped in the APK as `assets/licenses/Geist-OFL.txt` |
+| `mem0-dashboard/fonts/geist-latin-var.woff2`, `geist-mono-latin-var.woff2` | [Geist and Geist Mono](https://github.com/vercel/geist-font), latin subset as served by Google Fonts | SIL Open Font License 1.1 | © 2024 The Geist Project Authors; `mem0-dashboard/fonts/OFL-Geist.txt` |
+| `mem0-dashboard/fonts/material-symbols-rounded.woff2` | [Material Symbols Rounded](https://github.com/google/material-design-icons), subset to the icons in `fonts/material-symbols.txt` | Apache-2.0 | © Google; `mem0-dashboard/fonts/LICENSE-MaterialSymbols.txt` |
+
+The OFL allows bundling the fonts with software under any licence; the fonts
+themselves stay under the OFL and may not be sold on their own.
+
+### 1.4 Icons, images, sounds, models
+
+- **Icons in the apps**: Material Symbols via
+  `androidx.compose.material:material-icons-extended`
+  ([Google Material icons](https://github.com/google/material-design-icons),
+  Apache-2.0). The dashboard uses the same set as a self-hosted subset of the
+  Material Symbols Rounded font (§1.3).
+- **App icons, the ERI orb, the dashboard favicons** (`design/icons/`,
+  `docs/img/logo-orb-*.svg`, `docs/img/apps/`, `mem0-dashboard/icons/`): the
+  owner's own artwork, MIT like the rest of the repository. The *legacy* v1
+  artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
+  it was created with Google generative AI (with a SynthID watermark); it holds
+  no personal data and is only used for the notification glyphs.
+- **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
+  `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` hold the
+  same pixel rows, approved by the owner. The owner's artwork, MIT like the rest
+  of the repository.
+- **The orb element** of the dashboard (`mem0-dashboard/js/orb.js`) comes from
+  the owner's own design handoff; same holder, same licence.
+- **Diagrams** in `docs/img/` are generated here from the `.mmd` sources.
+- **Sounds, voices and models: none are in the repository**, nor in its
+  history. Earcons are an operator-provided directory (`EARCONS_DIR`), voices
+  and models are downloaded at runtime (see §3).
+
+---
+
+## 2. Dependencies
+
+Declared in the repository and installed when the images or APKs are built.
+They are not copied into this repository, but they are inside the artefacts
+built from it, so their licences apply to those artefacts.
+
+### 2.1 Licences that need a decision before the images are published
+
+These do **not** affect the MIT licence of the source code in this
+repository: MIT code may be combined with them. They do affect the **container
+images** that include them, which as a whole must then be distributed under
+the copyleft terms (source offer included; for AGPL also to users who reach
+the service over a network).
+
+| Dependency | Licence | Image | Used for | Way out |
+|---|---|---|---|---|
+| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole. Keep the Go sources MIT, state it in `wa-bridge/` and in the image labels |
+| `iii` engine (`iiidev/iii:0.22.1`, copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | `agentmemory` (**not published**) | runtime of agentmemory | Decided: agentmemory is a *side dependency*, not one of the published images. CI builds that image only when the repository variable `PRIVATE_IMAGES` lists it (the author's private GHCR package), never for forks; everybody else builds it from upstream with [`docs/agentmemory.md`](docs/agentmemory.md) |
+
+| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` stay MIT). State it in the image labels, or stop publishing the image and let people build it |
+| `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by Second Brain | **needs a decision**: a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
+
+**Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `mem0-ingest` and an
+unused requirement of `eri-rag-api`), `ebooklib` (AGPL-3.0, EPUB) and
+`extract-msg` (GPL-3.0, Outlook `.msg`) are no longer dependencies. They were
+replaced by `mem0-ingest/extractors/` on PDFium/pdfminer.six, zipfile +
+BeautifulSoup and olefile, measured equal or better on the author's documents:
+[`docs/benchmarks/pdf-epub-msg.md`](docs/benchmarks/pdf-epub-msg.md).
+
+**Optional copyleft extras, never in a published image.** `mem0-ingest` can be
+built with `--build-arg INGEST_EXTRAS="pymupdf extract-msg"` and switched to
+them with `PDF_TEXT_ENGINE=pymupdf` / `MSG_ENGINE=extract-msg`. An image built
+that way includes **pymupdf (AGPL-3.0)** and/or **extract-msg (GPL-3.0)** and
+must be distributed (or, for AGPL, served over a network) under those terms.
+The default build and CI never install them.
+
+Other licences of note, acceptable as they are:
+
+- `caldav`, and its dependency `icalendar-searcher`: GPL-3.0-or-later **or**
+  Apache-2.0; used under Apache-2.0.
+- `recurring-ical-events` and `x-wr-timezone` (pulled in by `caldav`, in
+  `mem0-api`): LGPL-3.0-or-later; unmodified Python libraries.
+- `certifi` (pulled in by `httpx` and `requests` almost everywhere): MPL-2.0,
+  unmodified; its source is on PyPI.
+- `@img/sharp-libvips-*` in `code-sandbox` (native libvips of `sharp`, pulled in
+  by agentmemory through `@huggingface/transformers`): LGPL-3.0-or-later,
+  dynamically loaded, unmodified.
+- `psycopg`, `psycopg2-binary`: LGPL-3.0 / LGPL with exceptions; used as
+  unmodified, dynamically loaded libraries.
+- `go.mau.fi/whatsmeow`, `go.mau.fi/util`: MPL-2.0 (file-level copyleft): their
+  source files stay available upstream and are used unmodified.
+- `av`, `imageio-ffmpeg`, and `ffmpeg`/`libreoffice` installed with `apt`/`apk`
+  in some images: the wheels and distribution packages bundle FFmpeg
+  (LGPL/GPL builds) and LibreOffice (MPL-2.0); their source is available from
+  the distributions they come from.
+
+**Transitive scan (2026-10-22).** Every requirements file was installed in a
+clean container and read with `pip-licenses`; `code-sandbox/tools` and
+`eri-pi` were installed with `npm ci --omit=dev` and read with
+`license-checker`; for `wa-bridge`, `go list -deps` gives the modules that are
+actually linked (all in §2.3; the other `go.sum` entries are test and build
+tools). 474 Python rows (180 distinct packages), 347 npm packages in
+`code-sandbox/tools`, 120 in the `eri` CLI. Everything not named in this
+section is permissive (MIT, BSD, ISC, Apache-2.0, PSF, Unlicense, CC0).
+`.github/scripts/licence-check.py` checks the *declared* dependencies only;
+this scan should be repeated before each release.
+
+### 2.2 Python
+
+| Package | Licence | Package | Licence |
+|---|---|---|---|
+| `apscheduler` | MIT | `pdfminer.six` (`pdfminer-six`) | MIT |
+| `av` | BSD-3-Clause | `pgvector` | MIT |
+| `beautifulsoup4` | MIT | `pillow` | MIT-CMU (HPND) |
+| `caldav` | GPL-3.0-or-later OR Apache-2.0 | `psycopg` | LGPL-3.0 |
+| `compressed-rtf` | MIT | `psycopg2-binary` | LGPL with exceptions |
+| `cryptography` | Apache-2.0 OR BSD-3-Clause | `pydantic` | MIT |
+| `curl-cffi` | MIT | `pypdf` | BSD-3-Clause |
+| `fastapi` | MIT | `pypdfium2` | Apache-2.0 OR BSD-3-Clause (bundles PDFium, see below) |
+| `fastmcp` | Apache-2.0 | `pytest` | MIT |
+| `graphifyy` | Apache-2.0 | `python-docx` | MIT |
+| `httpx` | BSD-3-Clause | `python-multipart` | Apache-2.0 |
+| `icalendar` | BSD-2-Clause | `python-pptx` | MIT |
+| `imageio-ffmpeg` | BSD-2-Clause (bundles an FFmpeg binary) | `requests` | Apache-2.0 |
+| `kuzu` | MIT | `striprtf` | BSD-3-Clause |
+| `mem0ai` | Apache-2.0 | `tzdata` | Apache-2.0 |
+| `olefile` | BSD-2-Clause | `uvicorn` | BSD-3-Clause |
+| `ollama` | MIT | `xlrd` | BSD-3-Clause |
+| `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
+| `openpyxl` | MIT |  | |
+
+`pypdfium2` wheels contain a PDFium binary (BSD-3-Clause / Apache-2.0) built
+with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0
+dual licence), libjpeg-turbo, libpng, OpenJPEG, LittleCMS, zlib, ICU, abseil,
+AGG 2.3 and others, all permissive. Their licence texts ship inside the wheel
+(`pypdfium2-*.dist-info/licenses/`), so they are in the `mem0-ingest` image
+as installed.
+
+Also installed by Dockerfiles: `vdirsyncer` (BSD-3-Clause), `ruff` (MIT), and
+[himalaya](https://github.com/pimalaya/himalaya) (Apache-2.0 / MIT) in
+brain-assist.
+
+### 2.3 Go (`wa-bridge`)
+
+| Module | Licence |
+|---|---|
+| `go.mau.fi/whatsmeow` | MPL-2.0 |
+| `go.mau.fi/libsignal` | **GPL-3.0** (§2.1) |
+| `go.mau.fi/util` | MPL-2.0 |
+| `github.com/mdp/qrterminal/v3` | MIT |
+| `google.golang.org/protobuf` | BSD-3-Clause |
+| `modernc.org/sqlite`, `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | BSD-3-Clause |
+| `filippo.io/edwards25519` | BSD-3-Clause |
+| `github.com/beeper/argo-go` | MIT |
+| `github.com/coder/websocket` | ISC |
+| `github.com/dustin/go-humanize` | MIT |
+| `github.com/elliotchance/orderedmap/v3` | MIT |
+| `github.com/google/uuid` | BSD-3-Clause |
+| `github.com/mattn/go-colorable`, `github.com/mattn/go-isatty` | MIT |
+| `github.com/ncruces/go-strftime` | MIT |
+| `github.com/petermattis/goid` | Apache-2.0 |
+| `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
+| `github.com/rs/zerolog` | MIT |
+| `github.com/vektah/gqlparser/v2` | MIT |
+| `golang.org/x/crypto`, `golang.org/x/exp`, `golang.org/x/net`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/term`, `golang.org/x/text` | BSD-3-Clause |
+| `rsc.io/qr` | BSD-3-Clause |
+
+### 2.4 Android (the four APKs)
+
+All Apache-2.0 unless noted.
+
+| Library | Licence |
+|---|---|
+| AndroidX: `androidx.core:core-ktx`, `androidx.activity:activity-compose`, `androidx.lifecycle:lifecycle-runtime-compose`, `androidx.lifecycle:lifecycle-viewmodel-compose`, `androidx.lifecycle:lifecycle-service`, `androidx.work:work-runtime-ktx`, `androidx.glance:glance-appwidget`, `androidx.glance:glance-material3`, `androidx.car.app:app`, `androidx.car.app:app-projected`, `androidx.camera:camera-camera2`, `androidx.camera:camera-lifecycle`, `androidx.camera:camera-view` | Apache-2.0 |
+| Jetpack Compose: `androidx.compose:compose-bom`, `androidx.compose.ui:ui`, `androidx.compose.ui:ui-graphics`, `androidx.compose.ui:ui-tooling`, `androidx.compose.ui:ui-tooling-preview`, `androidx.compose.foundation:foundation`, `androidx.compose.material3:material3`, `androidx.compose.material:material-icons-extended` | Apache-2.0 |
+| Kotlin: `org.jetbrains.kotlinx:kotlinx-coroutines-*`, `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin standard library | Apache-2.0 |
+| Ktor: `io.ktor:ktor-client-core`, `io.ktor:ktor-client-okhttp`, `io.ktor:ktor-client-content-negotiation`, `io.ktor:ktor-client-websockets`, `io.ktor:ktor-serialization-kotlinx-json`, `io.ktor:ktor-client-mock` (tests) — with OkHttp/Okio | Apache-2.0 |
+| `com.google.guava:guava` | Apache-2.0 |
+| `org.apache.commons:commons-compress` | Apache-2.0 (has a NOTICE, see [NOTICE](NOTICE)) |
+| `org.unifiedpush.android:connector` ([UnifiedPush](https://unifiedpush.org/)) | Apache-2.0 |
+| `com.journeyapps:zxing-android-embedded` (with ZXing core) | Apache-2.0 |
+| `org.osmdroid:osmdroid-android` | Apache-2.0 |
+| `com.google.ai.edge.litertlm:litertlm-android` ([LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)) | Apache-2.0 |
+| `com.github.gkonovalov.android-vad:silero` ([android-vad](https://github.com/gkonovalov/android-vad)), with ONNX Runtime | MIT |
+| sherpa-onnx AAR, downloaded and checksum-verified at build time ([k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), with ONNX Runtime statically linked | Apache-2.0 (sherpa-onnx), MIT (ONNX Runtime) |
+
+The APKs exclude the `META-INF/AL2.0` and `META-INF/LGPL2.1` licence files of
+kotlinx-coroutines from packaging, and have no "open-source licences" screen
+yet: see *Follow-ups* in the PR that introduced this file.
+
+### 2.5 npm packages installed in images and by the `eri` CLI
+
+`eri-pi/` also builds with `typescript` (Apache-2.0) and `@types/node` (MIT):
+build tools only, not shipped.
+
+| Package | Image | Licence |
+|---|---|---|
+| `@agentmemory/agentmemory` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `agentmemory` (not published, §2.1) | Apache-2.0 |
+| `@agentmemory/mcp` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `code-sandbox` (MCP server, pinned) | Apache-2.0 |
+| `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
+| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi)) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer and credits it in `eri --version` | MIT |
+| `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
+| `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
+| `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |
+
+### 2.6 Base images
+
+`python:3.14-slim`, `python:3.14-alpine`, `node:20/22`, `golang:1.27-alpine`
+(build stage only), `nginx:alpine`, `alpine:3.24`, `docker:27-cli` (the `docker`
+client binary), `iiidev/iii:0.22.1` (see §2.1). Each image carries the licences
+of its distribution packages under `/usr/share/doc` or equivalent.
+
+---
+
+## 3. Runs alongside, not included
+
+Second Brain talks to these, and `docker-compose.yml` or the docs may reference
+them, but they are **not** in this repository and **not** in its images. Their
+licences bind whoever deploys them; read them before you do.
+
+> **Warning — non-commercial licences.** Two optional pieces are *not* open
+> source: **noop_sync** and **NOOP** are under the PolyForm Noncommercial
+> License 1.0.0, and **Coqui XTTS** models under the Coqui Public Model Licence
+> (non-commercial). Use them only for personal, non-commercial purposes, or
+> leave them out: Second Brain works without them.
+
+| Component | How it is used | Licence |
+|---|---|---|
+| [noop_sync](https://github.com/bhelm/noop_sync) (NoopApp) | Built by `noop-bridge/compose.example.yml` from upstream at a pinned commit; never copied here | **PolyForm Noncommercial 1.0.0** |
+| [NOOP](https://github.com/ryanbr/noop) (Android app) | Pushes WHOOP data to noop_sync | **PolyForm Noncommercial 1.0.0** |
+| Coqui XTTS (if you point the voice at it) | Optional TTS backend | **CPML** (non-commercial) for the models; MPL-2.0 for the code |
+| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai) | Optional TTS backend (a common default) | MIT (code); check the model card for the weights and voices you use |
+| Kokoro-82M, Whisper, Parakeet | STT/TTS endpoints in the evaluation scripts | Apache-2.0 / MIT / CC-BY-4.0 |
+| [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Side dependency**: the agent memory of coding agents, behind `agentmemory-gateway`. You build and run it yourself from upstream: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
+| `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
+| `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |
+| `michaelf34/infinity` | Reranker server | MIT; the model it serves has its own licence |
+| Open Wearables, Mealie, Vikunja, Nextcloud, Paperless-ngx, Immich, Dawarich, Monica, SiYuan, AFFiNE, Linkding, Miniflux, Karakeep, Wealthfolio, Home Assistant, Jellyfin & the media stack, Pocket ID, Hermes Agent, Open WebUI, llama.cpp/LiteLLM | Services Second Brain connects to with your credentials | Their own licences (several are AGPL or carry branding clauses; running them unmodified is unaffected) |
+
+### Models and data downloaded at runtime
+
+- **On the phone**: Gemma 4 E2B/E4B in LiteRT-LM format from Hugging Face
+  ([Gemma Terms of Use](https://ai.google.dev/gemma/docs/gemma_4_license); the
+  app asks the user to accept them before downloading); voice packs from the
+  sherpa-onnx releases, each with its licence recorded in
+  `VoicePacks.kt` (Parakeet TDT 0.6B v3: CC-BY-4.0, NVIDIA; Piper voices: MIT
+  code, voice data under the licence stated per voice).
+- **Search models** (served by your own endpoint, never bundled): the
+  suggested embedding model `bge-m3` (BAAI, MIT) and the reranker default
+  `BAAI/bge-reranker-v2-m3` (Apache-2.0), downloaded by the `rerank` profile.
+- **Voice activity**: the Silero VAD model inside the `android-vad` library
+  (MIT).
+- **Maps and places**: map tiles, Overpass, Nominatim, Photon and OSRM serve
+  [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap
+  contributors, under the ODbL. The Android map shows the attribution; the
+  dashboard takes it from `MAP_TILE_ATTRIBUTION`, which must be set when a tile
+  server is configured. Public instances have usage policies (one request per
+  second, a real User-Agent): `brain-assist/assist/osm.py` follows them.
+- **Weather**: [Open-Meteo](https://open-meteo.com/) (CC-BY-4.0 data).
+- **ERI Chef and ERI Health knowledge**: every source, its licence and how it
+  is used are listed in [`chef-agent/docs/SOURCES.md`](chef-agent/docs/SOURCES.md)
+  and [`health-agent/docs/SOURCES.md`](health-agent/docs/SOURCES.md) (USDA,
+  MedlinePlus and openFDA public domain; Open Food Facts ODbL with
+  attribution; Wikipedia/Wikibooks CC BY-SA 4.0 with per-page attribution;
+  NHS OGL v3.0; FlavorGraph Apache-2.0). Non-reusable sources are linked,
+  never copied.

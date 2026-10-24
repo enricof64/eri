@@ -1,0 +1,203 @@
+Patch di riferimento per il broker hermes-ops (script bash dell'host, NON
+incluso in questo repository). Si applica nella cartella del broker con
+`patch -p1 < hermes-ops-approvazione.patch`. I percorsi predefiniti (/srv/appdata/...) sono
+segnaposto: ogni installazione li imposta con le variabili HERMES_OPS_BROKER,
+HERMES_OPS_APPROVAL_KEY, HERMES_OPS_AUDIT_DIR, HERMES_OPS_PYTHON.
+Reference patch for the host-side hermes-ops broker (not shipped here); the
+default paths are placeholders, override them with the variables above.
+
+--- a/hermes-ops
++++ b/hermes-ops
+@@ -74,6 +74,42 @@
+ # dedicato, perche' un'ondata di tentativi sbagliati e' un fatto che
+ # il proprietario deve vedere sul telefono, non una riga di audit da rileggere.
+ CONFIRM_FAIL_FILE="$AUDIT_DIR/confirm-falliti"
++
++# --- livello 1 APPROVATO dal telefono (brain-assist, 2026-10-07) -------
++# brain-assist (chiamante 'brain-assist') NON puo' chiedere 'restart' &
++# co. direttamente: VERBI_CHIAMANTE gli concede solo la lettura. Puo'
++# chiedere UN verbo di APPROVABILI solo dentro 'approvato', con un
++# gettone che brain-assist conia SOLO dopo che il proprietario ha premuto
++# «Approva» nell'app (endpoint /v1/app/approvals, token dell'app, nonce
++# della notifica). Il modello non vede mai ne' la chiave ne' il nonce:
++# una richiesta generata da un prompt ostile resta una notifica sul
++# telefono e basta.
++#   approvato <id> <scadenza> <firma> <verbo> <argomento>
++#   firma = HMAC-SHA256(chiave, "v1|brain-assist|<id>|<verbo>|<argomento>|<scadenza>")
++# La firma lega verbo, argomento, id e scadenza: cambiare uno solo dei
++# cinque campi la invalida. Uso SINGOLO: l'id si consuma (mkdir atomico
++# in APPROVATI_DIR) appena la firma e' valida, anche se poi l'azione
++# viene rifiutata da un freno o fallisce — come 'confirm'.
++# La chiave sta in un file 600 di root, fuori da ogni mappa di 'logs' e
++# 'read-script': nessun verbo la puo' stampare. Sovrascrivibile SOLO
++# dall'ambiente locale (la suite), come AUDIT_DIR e NTFY_URL.
++APPROVAZIONE_KEY_FILE="${HERMES_OPS_APPROVAL_KEY:-/srv/appdata/hermes-ops/approvazione.key}"
++APPROVATI_DIR="$AUDIT_DIR/approvati"
++# Una firma vale al massimo 5 minuti nel futuro: brain-assist la conia
++# con 60 s di vita al momento dell'approvazione. Una scadenza piu'
++# lontana vuol dire una chiave usata male: si rifiuta.
++APPROVAZIONE_MAX_TTL=300
++# Verbi eseguibili con un'approvazione. SOLO livello 1 con UN argomento
++# da lista bianca: niente pi-session (root per delega), niente
++# llama-test, niente livello 2 (prune-images, compose-down), niente
++# confirm. Il verbo interno ripassa poi da TUTTE le barriere del suo
++# ramo (lista bianca dei container/modelli/progetti, freni anti-raffica).
++APPROVABILI="restart model-load model-unload compose-up"
++# HMAC con python3 (gia' sull'host): openssl vorrebbe la chiave sulla
++# riga di comando, cioe' visibile nella tabella dei processi. Qui la
++# chiave la legge python dal file, e firma e messaggio passano sullo
++# stdin. Percorso assoluto per la stessa ragione di SS_BIN.
++APPROVAZIONE_PY="${HERMES_OPS_PYTHON:-/usr/local/bin/python3}"
+ CONFIRM_FAIL_MAX=3
+ CONFIRM_FAIL_WINDOW=600
+ 
+@@ -202,6 +238,8 @@
+     [prune-images]=0
+     [compose-down]=1
+     [confirm]=1
++    # --- livello 1 approvato dal telefono (solo brain-assist) ---
++    [approvato]=5
+ )
+ 
+ # ---------------------------------------------------------------------
+@@ -386,6 +424,9 @@
+     if [ ! -d "$COOLDOWN_DIR" ]; then
+         mkdir -p "$COOLDOWN_DIR" 2>/dev/null && chmod 700 "$COOLDOWN_DIR" 2>/dev/null
+     fi
++    if [ ! -d "$APPROVATI_DIR" ]; then
++        mkdir -p "$APPROVATI_DIR" 2>/dev/null && chmod 700 "$APPROVATI_DIR" 2>/dev/null
++    fi
+ }
+ 
+ # Rotazione per dimensione: oltre AUDIT_MAX_BYTES il file diventa
+@@ -490,6 +531,11 @@
+ ETICHETTA="$RICHIESTA"
+ case "$RICHIESTA" in
+     confirm|confirm[[:space:]]*) ETICHETTA="confirm <argomento-omesso>" ;;
++    # La firma di un'approvazione e' una credenziale finche' non e' usata,
++    # e 'logs hermes-ops' e' leggibile anche da brain-assist: nessun
++    # rifiuto delle barriere generali deve scriverla. Il ramo 'approvato'
++    # rimette nell'etichetta id, verbo e argomento, mai la firma.
++    approvato|approvato[[:space:]]*) ETICHETTA="approvato <argomenti-omessi>" ;;
+ esac
+ 
+ # ---------------------------------------------------------------------
+@@ -514,7 +560,7 @@
+ # sola lettura (livello 0), senza pi-list: difesa in profondita' rispetto
+ # all'enum dello strumento `stato_server`, che gia' non offre altro.
+ declare -A VERBI_CHIAMANTE=(
+-    [brain-assist]="help status containers container-logs logs disk-status restic-status checks gpu resources models versions health ports cron-list compose-list compose-show read-script"
++    [brain-assist]="help status containers container-logs logs disk-status restic-status checks gpu resources models versions health ports cron-list compose-list compose-show read-script approvato"
+ )
+ CHIAMANTE=hermes
+ if [ "$#" -gt 0 ]; then
+@@ -713,6 +759,11 @@
+     # Stessa igiene per le configurazioni di 'checks': contengono la
+     # chiave di Healthchecks.
+     find "$AUDIT_DIR" -maxdepth 1 -name 'hc.??????' -mmin +5 -delete 2>/dev/null
++    # Id di approvazione consumati: servono solo finche' la firma che li
++    # porta potrebbe ancora essere valida (APPROVAZIONE_MAX_TTL = 5 min).
++    # Dopo 15 minuti nessuna firma per quell'id passa piu' il controllo
++    # della scadenza, quindi l'impronta si puo' togliere.
++    find "$APPROVATI_DIR" -mindepth 1 -maxdepth 1 -mmin +15 -exec rmdir -- {} + 2>/dev/null
+     return 0
+ }
+ 
+@@ -1069,6 +1120,17 @@
+   Dopo 3 codici errati le conferme si SOSPENDONO, tutte le richieste in
+   attesa vengono annullate e al proprietario arriva un allarme sul telefono.
+ 
++--- LIVELLO 1 APPROVATO (solo per il chiamante brain-assist) ---
++
++  approvato <id> <scadenza> <firma> <verbo> <argomento>
++                              esegue restart, model-load, model-unload o
++                              compose-up SOLO con la firma che brain-assist
++                              conia dopo che il proprietario preme «Approva»
++                              sul telefono. Firma legata a id, verbo,
++                              argomento e scadenza; uso singolo; vale al
++                              massimo 5 minuti. Il verbo interno ripassa da
++                              tutte le sue liste bianche e dai freni.
++
+ Si passano solo chiavi simboliche, mai percorsi. Ogni richiesta e' registrata.
+ Codici di uscita: 0 riuscito, 64 rifiutato, 70 fallito, 75 audit non
+ scrivibile (fail-closed), 77 conferma richiesta (nessuna azione compiuta).
+@@ -1940,6 +2002,79 @@
+ garantisci_audit_dir
+ pulisci_pending
+ 
++# ---------------------------------------------------------------------
++# 'approvato': verifica della firma PRIMA del dispatch. Se tutto torna,
++# VERBO e ARG diventano quelli del verbo interno e il case qui sotto li
++# tratta come qualunque altra richiesta: stesse liste bianche, stessi
++# freni, stesso esegui(). Nessun ramo nuovo che esegue qualcosa.
++# ---------------------------------------------------------------------
++approvazione_firma_ok() { # $1=messaggio $2=firma (hex)
++    local k="$APPROVAZIONE_KEY_FILE"
++    # Fail-closed sulla chiave: deve essere un file vero (non un
++    # collegamento), leggibile SOLO dal proprietario. Una chiave 644 e'
++    # una chiave che conosce chiunque abbia una shell: non vale piu'.
++    [ -f "$k" ] && [ ! -L "$k" ] || return 2
++    [ "$(stat -c %a -- "$k" 2>/dev/null)" = 600 ] || return 2
++    [ -x "$APPROVAZIONE_PY" ] || return 2
++    printf '%s\n%s\n' "$1" "$2" | "$APPROVAZIONE_PY" -I -c '
++import hmac, hashlib, sys
++try:
++    raw = open(sys.argv[1], "rb").read().strip()
++    key = bytes.fromhex(raw.decode("ascii"))
++except Exception:
++    sys.exit(2)
++if len(key) < 32:
++    sys.exit(2)
++righe = sys.stdin.read().split("\n")
++if len(righe) < 2:
++    sys.exit(1)
++attesa = hmac.new(key, righe[0].encode(), hashlib.sha256).hexdigest()
++sys.exit(0 if hmac.compare_digest(attesa, righe[1]) else 1)
++' "$k" 2>/dev/null
++}
++
++if [ "$VERBO" = approvato ]; then
++    # Difesa in profondita': VERBI_CHIAMANTE gia' lo concede solo a
++    # brain-assist, ma Hermes non ha voce in quella tabella e quindi
++    # avrebbe tutti i verbi di ARITA. 'approvato' e' di brain-assist.
++    if [ "$CHIAMANTE" != brain-assist ]; then
++        rifiuta "approvato: verbo riservato al chiamante brain-assist"
++    fi
++    ap_id="${ARG[1]}"; ap_scad="${ARG[2]}"; ap_firma="${ARG[3]}"
++    ap_verbo="${ARG[4]}"; ap_arg="${ARG[5]}"
++    # La firma non va nell'audit: da qui in poi l'etichetta ha solo id,
++    # verbo e argomento (gia' passati dalla lista bianca di forma).
++    ETICHETTA="approvato $ap_id -> $ap_verbo $ap_arg"
++    [[ "$ap_id" =~ ^[0-9a-f]{32}$ ]] || rifiuta "approvazione malformata (id)"
++    [[ "$ap_scad" =~ ^[0-9]{10}$ ]] || rifiuta "approvazione malformata (scadenza)"
++    [[ "$ap_firma" =~ ^[0-9a-f]{64}$ ]] || rifiuta "approvazione malformata (firma)"
++    _ap_ok=""
++    for _v in $APPROVABILI; do [ "$_v" = "$ap_verbo" ] && _ap_ok=1; done
++    [ -n "$_ap_ok" ] || rifiuta "verbo non approvabile: $ap_verbo"
++    ap_ora="$(date +%s)"
++    if [ "$ap_ora" -gt "$ap_scad" ]; then
++        rifiuta "approvazione scaduta"
++    fi
++    if [ "$(( ap_scad - ap_ora ))" -gt "$APPROVAZIONE_MAX_TTL" ]; then
++        rifiuta "approvazione con scadenza troppo lontana"
++    fi
++    approvazione_firma_ok "v1|brain-assist|$ap_id|$ap_verbo|$ap_arg|$ap_scad" "$ap_firma"
++    case $? in
++        0) ;;
++        2) rifiuta "chiave di approvazione non disponibile (fail-closed)" ;;
++        *) rifiuta "firma di approvazione non valida" ;;
++    esac
++    # USO SINGOLO: mkdir e' atomico — due richieste con lo stesso id in
++    # parallelo, una sola passa. Si consuma PRIMA di eseguire (come
++    # 'confirm'): un'esecuzione uccisa a meta' non lascia l'id riusabile.
++    if ! mkdir -- "$APPROVATI_DIR/$ap_id" 2>/dev/null; then
++        rifiuta "approvazione gia' usata"
++    fi
++    audita_o_muori "APPROVATO" "$ETICHETTA" "scadenza=$ap_scad"
++    VERBO="$ap_verbo"
++    ARG=("$ap_verbo" "$ap_arg")
++fi
++
+ case "$VERBO" in
+     help)
+         esegui azione_help

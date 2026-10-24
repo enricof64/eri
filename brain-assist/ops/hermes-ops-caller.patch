@@ -1,0 +1,98 @@
+Patch di riferimento per il broker hermes-ops (script bash dell'host, NON
+incluso in questo repository). Si applica nella cartella del broker con
+`patch -p1 < hermes-ops-caller.patch`. I percorsi predefiniti (/srv/appdata/...) sono
+segnaposto: ogni installazione li imposta con le variabili HERMES_OPS_BROKER,
+HERMES_OPS_APPROVAL_KEY, HERMES_OPS_AUDIT_DIR, HERMES_OPS_PYTHON.
+Reference patch for the host-side hermes-ops broker (not shipped here); the
+default paths are placeholders, override them with the variables above.
+
+--- a/hermes-ops
++++ b/hermes-ops
+@@ -433,7 +433,17 @@
+     # ANCORA COLLEGATO al chiamante — cioe' consegna il percorso reale
+     # dell'audit proprio nel caso di guasto. Silenziando stderr PRIMA,
+     # anche l'errore di apertura finisce in /dev/null.
+-    printf '%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$esito" "$cmd" "$motivo" 2>/dev/null >> "$AUDIT"
++    # Quinto campo 'caller=<nome>' SOLO per i chiamanti diversi da Hermes
++    # (vedi CHIAMANTE piu' sotto). Le righe di Hermes restano a 4 campi,
++    # identiche a prima: la sorveglianza oraria e la suite leggono $1/$2 e
++    # contano i campi, e il formato vecchio non deve cambiare sotto i piedi.
++    # Il nome del chiamante viene SOLO dalla tabella chiusa CHIAMANTI (mai
++    # da testo scelto da chi chiama), quindi non porta TAB ne' a capo.
++    if [ "${CHIAMANTE:-hermes}" = hermes ]; then
++        printf '%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$esito" "$cmd" "$motivo" 2>/dev/null >> "$AUDIT"
++    else
++        printf '%s\t%s\t%s\t%s\tcaller=%s\n' "$(date '+%F %T')" "$esito" "$cmd" "$motivo" "$CHIAMANTE" 2>/dev/null >> "$AUDIT"
++    fi
+ }
+ 
+ # Pre-esecuzione: fail-closed. Se l'audit non e' scrivibile il broker si
+@@ -482,6 +492,49 @@
+     confirm|confirm[[:space:]]*) ETICHETTA="confirm <argomento-omesso>" ;;
+ esac
+ 
++# ---------------------------------------------------------------------
++# CHI CHIAMA (P9, 2026-10-07). Due agenti usano lo stesso broker con due
++# chiavi diverse: Hermes (riga storica, nessun argomento) e brain-assist
++# (riga nuova). Il chiamante NON lo dichiara il client: lo scrive la
++# forced command di authorized_keys come ARGOMENTO del broker, es.
++#   command="/usr/local/bin/hermes-ops --caller=brain-assist",restrict ...
++# Il client controlla solo SSH_ORIGINAL_COMMAND, non "$@": non puo'
++# spacciarsi per un altro chiamante. Niente variabile d'ambiente: sshd
++# non ha AcceptEnv ne' PermitUserEnvironment, ma un argomento esplicito
++# non dipende nemmeno da quello.
++# Tabella CHIUSA: un argomento non riconosciuto e' un errore di
++# configurazione e si rifiuta (fail-closed), invece di ripiegare in
++# silenzio sui permessi di Hermes.
++# Sta DOPO la redazione di ETICHETTA: anche un rifiuto per chiamante
++# sconosciuto non deve mai scrivere nell'audit il codice di un 'confirm'.
++# ---------------------------------------------------------------------
++declare -A CHIAMANTI=( [hermes]=1 [brain-assist]=1 )
++# Verbi concessi per chiamante. Hermes non compare: tiene l'elenco
++# completo di ARITA (comportamento invariato). brain-assist ha SOLO la
++# sola lettura (livello 0), senza pi-list: difesa in profondita' rispetto
++# all'enum dello strumento `stato_server`, che gia' non offre altro.
++declare -A VERBI_CHIAMANTE=(
++    [brain-assist]="help status containers container-logs logs disk-status restic-status checks gpu resources models versions health ports cron-list compose-list compose-show read-script"
++)
++CHIAMANTE=hermes
++if [ "$#" -gt 0 ]; then
++    case "$#:${1:-}" in
++        1:--caller=*) _c="${1#--caller=}" ;;
++        *) _c="" ;;
++    esac
++    # Forma prima dell'appartenenza: in bash '@' e '*' come indice di un
++    # array associativo valgono "tutto il contenuto" (vedi la terza
++    # barriera piu' sotto), quindi la chiave si filtra PRIMA del lookup.
++    if [[ "$_c" =~ ^[a-z][a-z-]{0,31}$ ]] && [ -n "${CHIAMANTI[$_c]+x}" ]; then
++        CHIAMANTE="$_c"
++    else
++        # Il nome non riconosciuto non va nell'audit (potrebbe contenere
++        # qualunque cosa): si registra come 'sconosciuto'.
++        CHIAMANTE=sconosciuto
++        rifiuta "chiamante non ammesso nella forced command"
++    fi
++fi
++
+ [ -n "$RICHIESTA" ] || rifiuta "comando vuoto"
+ 
+ # Prima barriera, grezza ed economica: nessuna metasintassi di shell in
+@@ -499,6 +552,18 @@
+ if [ -z "${ARITA[$VERBO]+x}" ]; then
+     rifiuta "verbo sconosciuto: $VERBO"
+ fi
++# Barriera del chiamante: un verbo che esiste ma non e' concesso a CHI
++# chiama si rifiuta qui, prima di arita', argomenti e rami. Hermes non ha
++# voce nella tabella e passa con l'elenco completo.
++if [ -n "${VERBI_CHIAMANTE[$CHIAMANTE]+x}" ]; then
++    _concesso=""
++    for _v in ${VERBI_CHIAMANTE[$CHIAMANTE]}; do
++        [ "$_v" = "$VERBO" ] && _concesso=1
++    done
++    if [ -z "$_concesso" ]; then
++        rifiuta "verbo non concesso al chiamante $CHIAMANTE: $VERBO"
++    fi
++fi
+ attesi="${ARITA[$VERBO]}"
+ extra=$(( ${#ARG[@]} - 1 ))
+ arita_ok=""

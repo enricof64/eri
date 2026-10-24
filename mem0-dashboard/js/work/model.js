@@ -1,0 +1,408 @@
+/**
+ * Lavoro on the web — the pure rules (no DOM, no fetch, no imports), tested in
+ * tests/work.test.mjs. The screens are js/tabs/{lavoro,progetti,ticket,altro}.js
+ * and js/work/*-ui.js; the contracts are SPEC §58–§71.
+ *
+ * Nothing here invents a number: every count comes from an answer of the
+ * server, and a section the server did not answer shows nothing.
+ */
+
+// ── tickets ─────────────────────────────────────────────────────────────────
+
+/** Status categories (SPEC §58.2), in the order a board shows them. */
+export const CATEGORIES = ['backlog', 'unstarted', 'started', 'review', 'done', 'cancelled'];
+export const OPEN_CATEGORIES = ['backlog', 'unstarted', 'started', 'review'];
+export const TYPES = ['task', 'bug', 'feature', 'chore', 'question'];
+export const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'];
+
+/** The default workflow (brain_core.scopes.tickets.DEFAULT_WORKFLOW). */
+export const DEFAULT_WORKFLOW = [
+  { id: 'backlog', name: 'Backlog', category: 'backlog' },
+  { id: 'todo', name: 'Da fare', category: 'unstarted' },
+  { id: 'in_progress', name: 'In corso', category: 'started' },
+  { id: 'in_review', name: 'In revisione', category: 'review' },
+  { id: 'done', name: 'Fatto', category: 'done' },
+  { id: 'cancelled', name: 'Annullato', category: 'cancelled' },
+];
+
+/** The dot's tone of a status category: the only colour a ticket row has. */
+export function categoryTone(cat) {
+  return { started: 'amber', review: 'lilac', done: 'aqua', cancelled: '', backlog: '', unstarted: 'ink' }[cat] ?? '';
+}
+
+export function priorityTone(p) {
+  return p === 'urgent' ? 'rose' : p === 'high' ? 'amber' : '';
+}
+
+export const isOpen = tk => OPEN_CATEGORIES.includes(tk && tk.status_category);
+
+/** Days from `today` (YYYY-MM-DD) to `due` (YYYY-MM-DD); null without a date. */
+export function daysUntil(due, today) {
+  if (!due || !today) return null;
+  const a = Date.parse(String(due).slice(0, 10) + 'T00:00:00Z');
+  const b = Date.parse(String(today).slice(0, 10) + 'T00:00:00Z');
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.round((a - b) / 86400000);
+}
+
+/**
+ * How a due date reads: `{key, tone, days}` where `key` is a locale suffix
+ * (`overdue`, `today`, `tomorrow`, `soon`, `date`) and the tone a dot tone.
+ */
+export function dueInfo(due, today) {
+  const d = daysUntil(due, today);
+  if (d === null) return null;
+  if (d < 0) return { key: 'overdue', tone: 'rose', days: -d };
+  if (d === 0) return { key: 'today', tone: 'rose', days: 0 };
+  if (d === 1) return { key: 'tomorrow', tone: 'amber', days: 1 };
+  if (d <= 6) return { key: 'soon', tone: '', days: d };
+  return { key: 'date', tone: '', days: d };
+}
+
+const PRIO_RANK = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
+
+/** «Assegnati a me»: due first (earliest), then priority, then latest activity. */
+export function sortTickets(list) {
+  return [...(list || [])].sort((a, b) => {
+    const da = a.due ? String(a.due).slice(0, 10) : '9999';
+    const db = b.due ? String(b.due).slice(0, 10) : '9999';
+    if (da !== db) return da < db ? -1 : 1;
+    const pa = PRIO_RANK[a.priority] ?? 5, pb = PRIO_RANK[b.priority] ?? 5;
+    if (pa !== pb) return pa - pb;
+    return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+  });
+}
+
+/**
+ * A board: one column per status of the workflow, in its order. Closed
+ * statuses are left out unless `withClosed`. Tickets whose status is not in
+ * the workflow (a status removed meanwhile) go to the first column of their
+ * category, never lost.
+ */
+export function board(tickets, workflow, { withClosed = false } = {}) {
+  const wf = (workflow && workflow.length ? workflow : DEFAULT_WORKFLOW)
+    .filter(s => withClosed || OPEN_CATEGORIES.includes(s.category));
+  const cols = wf.map(s => ({ ...s, items: [] }));
+  for (const tk of tickets || []) {
+    let col = cols.find(c => c.id === tk.status) || cols.find(c => c.category === tk.status_category);
+    if (col) col.items.push(tk);
+  }
+  return cols;
+}
+
+/** Counts by category, from a list the server answered. */
+export function countByCategory(tickets) {
+  const out = {};
+  for (const tk of tickets || []) out[tk.status_category] = (out[tk.status_category] || 0) + 1;
+  return out;
+}
+
+/** Open tickets per project id. */
+export function openByProject(tickets) {
+  const out = {};
+  for (const tk of tickets || []) if (isOpen(tk)) out[tk.project_id] = (out[tk.project_id] || 0) + 1;
+  return out;
+}
+
+/**
+ * The PATCH of an edit: only the fields that changed, plus the version read
+ * (SPEC §58.3: `version` is required; a stale one answers 409).
+ */
+export function ticketPatch(before, after) {
+  const out = {};
+  for (const k of ['title', 'body', 'type', 'priority', 'assignee', 'due']) {
+    if (!(k in after)) continue;
+    let v = after[k];
+    if (k === 'assignee' || k === 'due') v = v ? String(v) : null;
+    const was = before[k] === undefined || before[k] === '' ? null : before[k];
+    const now = v === '' ? null : v;
+    if ((was === null ? null : String(was).slice(0, k === 'due' ? 10 : undefined)) !== now) out[k] = now;
+  }
+  if ('labels' in after) {
+    const a = [...(before.labels || [])].sort().join('\u0000');
+    const b = [...(after.labels || [])].sort().join('\u0000');
+    if (a !== b) out.labels = after.labels;
+  }
+  if (Object.keys(out).length) out.version = before.version;
+  return out;
+}
+
+// ── ERI on a ticket (SPEC §85) ──────────────────────────────────────────────
+
+/** ERI as an assignee and as the author of its replies: not a person. */
+export const ERI = 'agent:eri';
+export const isEri = who => who === ERI;
+
+/** Session states after which ERI is no longer on the ticket. */
+const ERI_ENDED = ['finished', 'discarded', 'denied', 'deleted', 'error'];
+
+/**
+ * What the drawer shows about ERI, from `GET …/tickets/{ref}/eri` (null = an
+ * older server: nothing). `state`: `plan_ready` · `planning` · `working` ·
+ * `idle` (a session on it) · `start` (the two actions) · `off` (with `reason`).
+ */
+export function eriView(st, ticketOpen) {
+  if (!st) return null;
+  const s = st.session;
+  if (s && !ERI_ENDED.includes(s.status)) {
+    const state = s.can_execute || s.plan_state === 'proposed' ? 'plan_ready'
+      : s.session_mode === 'plan' && [null, undefined, 'exploring', 'revising'].includes(s.plan_state) ? 'planning'
+        : s.working ? 'working' : 'idle';
+    return { state, sessionId: s.can_open ? s.id || null : null, canExecute: !!s.can_execute };
+  }
+  if (!ticketOpen) return null;
+  return st.available ? { state: 'start' } : { state: 'off', reason: st.reason || 'unavailable' };
+}
+
+/**
+ * «Chiudi con PR»: what the person typed, cleaned (the server checks it is a
+ * PR of the project's repo): a number (`12`, `#12`) or an https link to a pull
+ * request; null otherwise.
+ */
+export function prInput(raw) {
+  const v = String(raw || '').trim();
+  if (/^#?\d{1,9}$/.test(v)) return /^#?0+$/.test(v) ? null : v.replace(/^#/, '');
+  if (/^https?:\/\/[^\s/@]+\/[^\s/]+\/[^\s/]+\/pulls?\/\d{1,9}(\/\S*)?$/.test(v)) return v;
+  return null;
+}
+
+/** Labels typed as «ios, paywall» → a clean list (the server re-validates). */
+export function parseLabels(text) {
+  return [...new Set(String(text || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+}
+
+/** A ticket reference that is safe in a path: tk_… id or KEY-12. */
+export const TICKET_REF = /^(tk_[0-9A-HJKMNP-TV-Z]{26}|[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,9})$/;
+export const isTicketRef = r => TICKET_REF.test(String(r || ''));
+
+// ── projects, repos and links ───────────────────────────────────────────────
+
+/** `github.com/acme/app` from any URL form of a repo (https, ssh, .git). */
+export function repoLabel(ref) {
+  let s = String(ref || '').trim();
+  const ssh = s.match(/^[^@\s]+@([^:\s]+):(.+)$/);
+  if (ssh) s = `${ssh[1]}/${ssh[2]}`;
+  s = s.replace(/^[a-z]+:\/\//i, '').replace(/^[^@/]+@/, '').replace(/\.git$/, '').replace(/\/+$/, '');
+  return s;
+}
+
+/** The provider of a repo link: its meta, else guessed from the host. */
+export function repoProvider(link) {
+  const p = link && link.meta && link.meta.provider;
+  if (p) return String(p);
+  return /github\.com/i.test(String(link && link.ref)) ? 'github' : 'git';
+}
+
+/**
+ * Primary and mirrors of a project's repos (SPEC §52): a repo link with
+ * `role: primary`, or the only repo link when none is classified; mirrors are
+ * `role: mirror`. Other unclassified repos are listed as `others`.
+ */
+export function repos(project) {
+  const links = (project && project.links) || [];
+  const all = links.filter(l => l.kind === 'repo');
+  let primary = all.find(l => l.role === 'primary') || null;
+  if (!primary && all.length === 1 && all[0].role !== 'mirror') primary = all[0];
+  const mirrors = all.filter(l => l.role === 'mirror');
+  const others = all.filter(l => l !== primary && l.role !== 'mirror');
+  return { primary, mirrors, others };
+}
+
+export function linkOf(project, kind) {
+  return ((project && project.links) || []).find(l => l.kind === kind) || null;
+}
+
+export function trackers(project) {
+  return ((project && project.links) || []).filter(l => l.kind === 'tracker');
+}
+
+/** Two letters for a project's badge: its key, else its name's initials. */
+export function badge(project) {
+  const key = project && project.key;
+  if (key) return String(key).slice(0, 3).toUpperCase();
+  const words = String((project && project.name) || '?').split(/[\s_-]+/).filter(Boolean);
+  return ((words[0] || '?')[0] + (words[1] ? words[1][0] : (words[0] || '')[1] || '')).toUpperCase();
+}
+
+/** A folder path typed by a person → the form the server stores (SPEC §62). */
+export function folderRef(kind, text) {
+  const parts = String(text || '').split(/[\\/]+/).map(s => s.trim()).filter(Boolean);
+  if (!parts.length || parts.some(p => p === '.' || p === '..')) return '';
+  return kind === 'nextcloud_folder' ? '/' + parts.join('/') : parts.join('/');
+}
+
+// ── code ────────────────────────────────────────────────────────────────────
+
+/** The state of CI from the latest run of the default branch (or any run). */
+export function ciState(forge) {
+  const runs = (forge && forge.ci) || [];
+  if (!runs.length) return null;
+  const branch = forge.repo && forge.repo.default_branch;
+  const run = runs.find(r => branch && r.branch === branch) || runs[0];
+  let state = 'running';
+  if (run.status === 'completed' || run.conclusion) {
+    state = ['success', 'skipped', 'neutral'].includes(run.conclusion) ? 'ok'
+      : ['cancelled'].includes(run.conclusion) ? 'cancelled' : 'failed';
+  }
+  return { state, run, tone: state === 'ok' ? 'aqua' : state === 'failed' ? 'rose' : 'amber' };
+}
+
+/**
+ * Pull requests waiting for review: open, not drafts, not opened by the
+ * person (their forge logins come from «Account collegati», SPEC §68.3).
+ */
+export function prsToReview(forge, myLogins) {
+  const mine = new Set((myLogins || []).map(s => String(s).toLowerCase()));
+  return ((forge && forge.pulls) || []).filter(p => !p.draft && !mine.has(String(p.author || '').toLowerCase()));
+}
+
+/** The forge logins mapped to a person in the space. */
+export function loginsOf(identities, userId) {
+  return (identities || []).filter(i => i.user_id === userId).map(i => i.login);
+}
+
+// ── the tracker (SPEC §68–§70) ──────────────────────────────────────────────
+
+/**
+ * One line of state for a tracker: `syncing` (imported, not paused), `paused`
+ * (with the reason code), `not_imported`, or `off` (the server switch).
+ */
+export function trackerState(tr, syncEnabled) {
+  if (!syncEnabled) return { state: 'off', tone: '' };
+  if (tr.paused_reason) return { state: 'paused', tone: 'amber', reason: tr.paused_reason };
+  if (!tr.imported) return { state: 'not_imported', tone: '' };
+  if (tr.last_error) return { state: 'error', tone: 'rose', reason: tr.last_error };
+  return { state: 'syncing', tone: 'aqua' };
+}
+
+/** Webhook status (SPEC §70.3) → `{state, tone}`. */
+export function webhookState(h) {
+  if (!h || h.enabled === false) return { state: 'disabled', tone: '' };
+  if (!h.configured) return { state: 'none', tone: '' };
+  if (!h.installed) return { state: 'manual', tone: 'amber' };
+  return { state: h.deliveries ? 'receiving' : 'installed', tone: 'aqua' };
+}
+
+// ── the agents' policy (SPEC §66.3) ─────────────────────────────────────────
+
+export const POLICY_OPS = ['read', 'create', 'comment', 'claim', 'transition', 'close', 'edit_own',
+  'edit_others', 'assign_others', 'link'];
+export const POLICY_VALUES = ['allow', 'approve', 'deny'];
+
+/** The values a select may offer for an operation (`read`: allow or deny). */
+export const policyChoices = op => (op === 'read' ? ['allow', 'deny'] : POLICY_VALUES);
+
+/** A policy edited in a form → the body of PUT …/agent-policy. */
+export function policyBody(form) {
+  const out = {};
+  for (const op of POLICY_OPS) if (policyChoices(op).includes(form[op])) out[op] = form[op];
+  const n = Math.round(Number(form.max_writes_10m));
+  if (Number.isFinite(n) && n >= 0 && n <= 1000) out.max_writes_10m = n;
+  return out;
+}
+
+// ── activity (SPEC §59.2 feed rows) ─────────────────────────────────────────
+
+/**
+ * An event of the ticket feed → `{kind, key, field}` for a locale string.
+ * The log has field names and non-text values only (never a title or a
+ * comment), so the line says what changed, not what it says.
+ */
+export function eventLine(e) {
+  const diff = (e && e.diff) || {};
+  const kind = String((e && e.kind) || '');
+  if (kind === 'status' || ('status' in diff && kind === 'field')) return { kind: 'status', key: e.key, value: diff.status || '' };
+  if (kind === 'field' && 'assignee' in diff) return { kind: 'assign', key: e.key, value: diff.assignee || '' };
+  const known = ['created', 'field', 'comment', 'comment_edit', 'comment_delete', 'link', 'unlink', 'attach', 'detach',
+    'sync_in', 'sync_out', 'sync_conflict'];
+  return { kind: known.includes(kind) ? kind : 'other', key: e && e.key, value: '' };
+}
+
+/** The work of one space out of GET /v1/me/work (SPEC §59.2). */
+export function workOf(meWork, spaceId) {
+  return ((meWork && meWork.spaces) || []).find(x => x.space && x.space.id === spaceId) || null;
+}
+
+/** «Assegnati a me» rows: assigned plus due-soon, de-duplicated, sorted. */
+export function myRows(work) {
+  if (!work) return [];
+  const seen = new Set();
+  const out = [];
+  for (const tk of [...(work.assigned || []), ...(work.due_soon || [])]) {
+    if (seen.has(tk.id)) continue;
+    seen.add(tk.id); out.push(tk);
+  }
+  return sortTickets(out);
+}
+
+// ── attachments (SPEC §61.2, §84) ───────────────────────────────────────────
+
+/** The server's cap per file (TICKET_FILE_MAX_BYTES, default 20 MB). */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/** A raster image the server can show in place (the stored, sniffed type). */
+export const isImage = att => IMAGE_TYPES.includes(String((att && att.mime) || '').toLowerCase());
+
+/** The ticket's own files, and each comment's, in upload order. */
+export function splitAttachments(tk) {
+  const own = [];
+  const byComment = {};
+  for (const a of (tk && tk.attachments) || []) {
+    if (a.comment_id) (byComment[a.comment_id] = byComment[a.comment_id] || []).push(a);
+    else own.push(a);
+  }
+  return { own, byComment };
+}
+
+/** Files to send and files refused for size (empty ones are dropped). */
+export function checkFiles(files, max = MAX_FILE_BYTES) {
+  const ok = [];
+  const tooBig = [];
+  for (const f of files || []) {
+    if (!f || !f.size) continue;
+    (f.size > max ? tooBig : ok).push(f);
+  }
+  return { ok, tooBig };
+}
+
+/** A pasted screenshot has no name: give it one with the time. */
+export function pastedName(type, now = new Date()) {
+  const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }[type] || 'bin';
+  const p = n => String(n).padStart(2, '0');
+  return `screenshot-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.${ext}`;
+}
+
+
+// ── «Architettura» (issue #355) ─────────────────────────────────────────────
+
+export const ARCH_LEVELS = ['services', 'modules'];
+
+/**
+ * The viewer page of the diagram, for a sandboxed iframe (and «Apri a tutta
+ * pagina»): brain-assist renders it with the artifacts' mermaid renderer; the
+ * space comes from the path, an iframe sends no X-Brain-Space.
+ */
+export function archRenderUrl(sid, pid, level, { theme = 'light', lang = 'en' } = {}) {
+  const lv = ARCH_LEVELS.includes(level) ? level : 'services';
+  const th = theme === 'dark' ? 'dark' : 'light';
+  const lg = /^[a-z]{2}$/.test(lang) ? lang : 'en';
+  const enc = encodeURIComponent;
+  return `/assist/v1/app/spaces/${enc(sid)}/projects/${enc(pid)}/architecture/render?level=${lv}&theme=${th}&lang=${lg}`;
+}
+
+/** «21 ottobre, 06:00» from an ISO instant ('' when there is none). */
+export function archWhen(iso, lang = 'en', timeZone) {
+  const at = Date.parse(iso || '');
+  if (!Number.isFinite(at)) return '';
+  return new Date(at).toLocaleString(lang, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}) });
+}
+
+/** The source files, short: «docker-compose.yml +3». */
+export function archFiles(source) {
+  const files = (source && Array.isArray(source.files)) ? source.files.filter(Boolean) : [];
+  if (!files.length) return '';
+  const main = files.find(f => /^(docker-)?compose\.ya?ml$/.test(f)) || files[0];
+  return files.length === 1 ? main : `${main} +${files.length - 1}`;
+}

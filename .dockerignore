@@ -1,0 +1,84 @@
+# Contesto di build = radice del repository (vedi .github/workflows/images.yml:
+# `context: .` + `file: ./<servizio>/Dockerfile`). Serve perché i servizi
+# importano moduli che vivono in shared/ e packages/, fuori dalla loro
+# directory, e `COPY ../shared` è vietato da Docker.
+#
+# Con il contesto alla radice, tutto ciò che non è escluso qui viene spedito al
+# demone e può finire in un layer. Sul repository pubblicato il .gitignore
+# limita già i danni, ma chi costruisce in locale da
+# /srv/second-brain/ ha accanto 3,6 GB di datadir Postgres, 7,9 GB
+# di cloni, 4,3 GB di cache HuggingFace e i dati vivi di agentmemory.
+#
+# Le esclusioni sono tenute allineate al .gitignore. Dove divergono è
+# intenzionale ed è annotato.
+
+.git/
+.github/
+.gitignore
+
+# ── Dati vivi: mai in un'immagine ───────────────────────────────────────────
+postgres/
+kuzu/
+backups/
+markdown/
+sessions/
+repos/
+graphify-graphs/
+graphify-global/
+monica/
+hf-cache/
+codegraph-data/
+agentmemory-data/
+agentmemory/state_store.db/
+agentmemory/stream_store/
+vdirsyncer/status/
+
+# ── Segreti ─────────────────────────────────────────────────────────────────
+# Nessun .env entra mai in un'immagine: 59 variabili, fra cui token Paperless,
+# password Nextcloud e i segreti del client OIDC. I layer restano nel registro
+# anche dopo un `docker rmi`.
+.env
+**/.env
+brain-assist.env
+*.key
+
+# ── Cache e artefatti ───────────────────────────────────────────────────────
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.pytest_cache/
+**/.ruff_cache/
+.codegraph/
+.venv/
+venv/
+node_modules/
+*.log
+
+# ── Copie manuali ───────────────────────────────────────────────────────────
+# `*.bak` NON cattura `server.py.bak-20260611-v5`, e in produzione accanto a
+# ogni server.py ce ne sono una trentina. Senza la seconda forma un
+# `COPY mem0-dashboard/js/` porterebbe dentro l'immagine anche
+# js/app.js.bak-20260728-scoped e i cinque backup dentro js/tabs/.
+*.bak
+*.bak*
+*.pre-*
+
+# ── Non servono a nessun runtime ────────────────────────────────────────────
+# Services copied as a whole directory (mem0-api, mem0-ingest, eri-rag-api,
+# agentmemory-gateway, mem0-mcp, eri-coding-mcp): their tests and fixtures
+# stay out of the image. Anchored per service on purpose: the tests inside
+# packages/ stay in (see below).
+mem0-api/tests/
+mem0-ingest/fixtures/
+mem0-ingest/test_*.py
+eri-rag-api/test_*.py
+agentmemory-gateway/tests/
+# tests/ è alla radice; i test dentro packages/ (test_auth.py, test_registry.py)
+# restano nell'immagine di proposito: sono accanto al codice che verificano e
+# pesano pochi KB.
+docs/
+tests/
+README.md
+CONTRIBUTING.md
+LICENSE
+.env.example

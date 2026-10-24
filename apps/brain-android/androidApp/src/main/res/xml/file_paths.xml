@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P3: foto scattate per ERI (TakePicture). Solo la cache, solo la cartella
+     photos/: l'originale si cancella appena ridotto e ricodificato. -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+    <!-- SPEC §84: a ticket's file opened in another app (copied here, then
+         shared with a read-only grant). Emptied when the ticket sheet closes. -->
+    <cache-path name="ticket_files" path="ticket-files/" />
+</paths>

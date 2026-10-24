@@ -1,0 +1,67 @@
+"""ERI Finance: the preset agent and finance-agent's OpenAPI document, checked
+with brain-assist's OWN code paths (agent validation, OpenAPI discovery,
+schema sanitiser, broker declaration), so a change on either side that would
+break the wiring shows up here. finance-agent is imported from the
+repository; no network.
+"""
+import json
+import sys
+from pathlib import Path
+
+from conftest import bearer
+
+from assist.agents import service as agents
+from assist.mcp_client import broker, openapi, registry
+
+FIN = Path(__file__).resolve().parents[2] / "finance-agent"
+PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
+WRITES = {"registra_operazione"}
+WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
+               "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni",
+               "registra_operazione"}
+
+
+def test_preset_is_a_valid_agent(client, fake):
+    fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
+    agents.store()._rows("DELETE FROM agents")
+    r = client.post("/v1/agents", json=PRESET, headers=bearer("sbmcp_alice"))
+    assert r.status_code == 201, r.text
+    a = r.json()
+    assert a["tools"] == PRESET["tools"] and a["name"] == "ERI Finance" and a["emoji"] == "📈"
+    assert a["instructions"] == PRESET["instructions"]          # within the 8000-char cap
+    assert len(PRESET["instructions"]) < 8000
+    assert a["starters"] == PRESET["starters"] and 6 <= len(a["starters"]) <= 8
+    turn = agents.AgentTurn(a["id"], a["name"], tools=a["tools"])
+    for op in ("patrimonio", "flussi_mensili", "abbonamenti_ricorrenti", "simula_pac", "registra_operazione",
+               "rendimento", "allocazione", "fondo_emergenza"):
+        assert turn.allows(f"oapi__finance__{op}"), op
+        assert op in PRESET["instructions"], op
+    assert turn.allows("web_search") and turn.allows("read_url") and turn.allows("ask_user")
+    # a finance analyst never touches mail, tasks, the house or the server
+    for other in ("mail_send", "task_add", "home_control", "azione_server", "oapi__chef__crea_ricetta"):
+        assert not turn.allows(other)
+    # the prompt keeps the safety rules
+    ins = PRESET["instructions"]
+    assert "conferma=true" in ins and "MAI" in ins and "commercialista" in ins
+
+
+def test_finance_openapi_document_is_read_by_eri():
+    sys.path.insert(0, str(FIN))
+    from finance_agent.app import lean_openapi
+    doc = lean_openapi()
+    assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wealthfolio"]}
+    ops = openapi.operations(doc)
+    names = {op["name"] for op in ops}
+    assert len(ops) == 22 and WEALTHFOLIO <= names
+    for op in ops:
+        name = op["name"]
+        assert len(registry.exposed_name("finance", name, "openapi")) <= 64
+        # GET = read (runs at once), POST = write (approval unless trusted)
+        assert op["annotations"]["readOnlyHint"] == (name not in WRITES), name
+        t = registry.clean_tool(op)
+        # cash flow and arithmetic do not need the caller's Wealthfolio
+        assert (t.get("connector") == "optional") == (name not in WEALTHFOLIO), name
+        raw = op["inputSchema"].get("properties", {})
+        props = t["input_schema"]["properties"]
+        assert set(props) == set(raw), name
+        assert t["description"] and len(t["description"]) <= 500, name

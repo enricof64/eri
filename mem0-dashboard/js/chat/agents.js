@@ -1,0 +1,96 @@
+/**
+ * Custom agents in the web chat (docs/brain-assist/SPEC.md §17) — the pure
+ * part: form <-> API body, tool modes, picker order. No DOM here, so that
+ * `node --test` can cover it (tests/agents.test.mjs).
+ *
+ * Tools: `null` = every tool of the person's role, `[]` = none, a list =
+ * only those (names or patterns such as `web_*`, `device:*`). The server
+ * enforces the list when a tool is CALLED; the tool block offered to the
+ * model stays the same for every agent (prompt cache, SPEC §17.3).
+ */
+
+export const TOOLS_ALL = 'all';
+export const TOOLS_NONE = 'none';
+export const TOOLS_CUSTOM = 'custom';
+export const MAX_STARTERS = 8;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function toolsMode(tools) {
+  if (tools === null || tools === undefined) return TOOLS_ALL;
+  return tools.length ? TOOLS_CUSTOM : TOOLS_NONE;
+}
+
+/** Non-empty trimmed lines, at most `max`. */
+export function parseLines(text, max = 50) {
+  return String(text || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, max);
+}
+
+/** A knowledge line: `/Folder/sub` = a Nextcloud path, anything else a document id. */
+export function parseKnowledge(text) {
+  return parseLines(text).map(s => (s.startsWith('/') ? { type: 'nextcloud', path: s }
+                                                       : { type: 'document', id: s }));
+}
+
+export function knowledgeText(list) {
+  return (list || []).map(k => (k.type === 'nextcloud' ? k.path : k.id)).filter(Boolean).join('\n');
+}
+
+export function cssColor(c) {
+  return COLOR_RE.test(String(c || '')) ? c : '';
+}
+
+/** What the form edits, from an agent (or the defaults of a new one). */
+export function agentForm(a) {
+  const tools = a ? a.tools : null;
+  return {
+    name: a?.name || '', description: a?.description || '', emoji: a?.emoji || '',
+    color: cssColor(a?.color), instructions: a?.instructions || '', model: a?.model || '',
+    toolsMode: toolsMode(tools), tools: Array.isArray(tools) ? tools.slice() : [],
+    starters: (a?.starters || []).join('\n'), knowledge: knowledgeText(a?.knowledge),
+    visibility: a?.visibility || 'private',
+  };
+}
+
+/** The API body (`POST`/`PATCH /v1/agents`) from the form's values. */
+export function agentBody(f) {
+  const mode = f.toolsMode || TOOLS_ALL;
+  return {
+    name: String(f.name || '').trim(),
+    description: String(f.description || '').trim(),
+    emoji: String(f.emoji || '').trim() || null,
+    color: cssColor(f.color) || null,
+    instructions: String(f.instructions || '').trim(),
+    model: String(f.model || '') || null,
+    tools: mode === TOOLS_ALL ? null : mode === TOOLS_NONE ? [] : Array.from(new Set(f.tools || [])),
+    starters: parseLines(f.starters, MAX_STARTERS),
+    knowledge: parseKnowledge(f.knowledge),
+    visibility: f.visibility === 'everyone' ? 'everyone' : 'private',
+  };
+}
+
+/** The avatar's glyph: the emoji, else the first letter of the name. */
+export function agentGlyph(a) {
+  if (a?.emoji) return a.emoji;
+  const first = Array.from(String(a?.name || '').trim())[0] || '?';
+  return first.toUpperCase();
+}
+
+/** Picker order: own agents, then shared accounts', then public ones; by name. */
+export function pickerAgents(list, userId) {
+  const rank = a => (a.owner === userId ? 0 : a.shared && a.editable ? 1 : 2);
+  return (list || []).filter(a => !a.archived)
+    .slice().sort((x, y) => rank(x) - rank(y) || String(x.name).localeCompare(String(y.name)));
+}
+
+export function findAgent(list, id) {
+  return id ? (list || []).find(a => a.id === id) || null : null;
+}
+
+/** The tool checklist: catalogue entries plus any pattern/name already in the
+ * agent that the catalogue does not list (kept, shown as custom). */
+export function checklist(catalogue, selected) {
+  const names = new Set((catalogue || []).map(t => t.name));
+  const extra = (selected || []).filter(n => !names.has(n))
+    .map(n => ({ name: n, description: '', kind: 'pattern' }));
+  return (catalogue || []).concat(extra);
+}

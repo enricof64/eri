@@ -1,0 +1,206 @@
+"""Gateway dell'app (SPEC 1.2, /v1/app/*): proxy verso mem0-api e
+eri-rag-api nello scope del token.
+
+Ogni `user_id` passa da `principal.ensure()` PRIMA di toccare il Brain: il
+token di servizio con cui brain-assist parla a mem0-api vede tutto, quindi lo
+scope si applica qui o da nessuna parte.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from . import brain
+from .auth import Principal, require_principal
+from .errors import ApiError
+from .tasks import service as task_service
+
+router = APIRouter(prefix="/v1/app")
+
+
+@router.get("/today")
+async def app_today(user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    return await brain.today(p.ensure(user_id))
+
+
+@router.get("/memories")
+async def app_memories(q: str = "", limit: int = Query(20, ge=1, le=200),
+                       user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    if q.strip():
+        res = await brain.search_memories(q.strip(), uid, min(limit, 100))
+    else:
+        res = await brain.list_memories(uid, limit)
+    return {"user_id": uid, "results": res}
+
+
+class MemoryIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20_000)
+    user_id: Optional[str] = None
+    tags: Optional[List[str]] = None
+    category: Optional[str] = None
+    infer: bool = True
+
+
+@router.post("/memories")
+async def app_add_memory(req: MemoryIn, p: Principal = Depends(require_principal)):
+    uid = p.ensure_write(req.user_id)
+    tags = [t.strip().lower() for t in (req.tags or []) if t.strip()] or ["brain-app"]
+    return await brain.add_memory(req.text, uid, tags=tags, category=req.category, infer=req.infer)
+
+
+@router.get("/journal")
+async def app_journal(limit: int = Query(30, ge=1, le=200), user_id: Optional[str] = None,
+                      p: Principal = Depends(require_principal)):
+    return await brain.journal_list(p.ensure(user_id), limit)
+
+
+class JournalIn(BaseModel):
+    text: str = Field(min_length=1, max_length=100_000)
+    user_id: Optional[str] = None
+    date: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
+@router.post("/journal")
+async def app_add_journal(req: JournalIn, p: Principal = Depends(require_principal)):
+    return await brain.journal_add(req.text, p.ensure_write(req.user_id), req.tags, req.date)
+
+
+# ── Task: the person's own store (SPEC §36), the old app's shape ────────────
+# The old Second Brain app (Tasks and Calls screens) and the chat app's share
+# sheet still speak this pre-§36 shape (the old Vikunja proxy's: `due_date`,
+# `description`, `project_id`). Since 2026-10-13 it is served from the
+# caller's own task store, like ERI Task's `/v1/tasks/*`: the `id` is the
+# task's short ref, `project_id` its list. Before, it read the install's
+# single legacy Vikunja account through mem0-api.
+
+def _app_task(t: Any) -> Dict[str, Any]:
+    return {"id": t.ref, "title": t.title, "done": t.done, "due_date": t.due,
+            "priority": t.priority, "project_id": t.list_id, "description": t.notes}
+
+
+def _app_changes(fields: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for src, dst in (("title", "title"), ("done", "done"), ("due_date", "due"),
+                     ("description", "notes")):
+        if fields.get(src) is not None:
+            out[dst] = fields[src]
+    if fields.get("priority") is not None:
+        # Vikunja's 0-5 scale → 0 (none) to 3 (high)
+        out["priority"] = max(0, min(3, int(fields["priority"])))
+    return out
+
+
+@router.get("/tasks")
+async def app_tasks(done: bool = False, project_id: Optional[str] = None,
+                    p: Principal = Depends(require_principal)):
+    ctx = await task_service.for_principal(p)
+    _, tasks = await task_service.all_tasks(ctx)
+    return {"tasks": [_app_task(t) for t in tasks
+                      if t.done == done and (not project_id or t.list_id == str(project_id))]}
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    project_id: Optional[str] = None
+    description: str = ""
+    due_date: Optional[str] = None
+    priority: int = 0
+
+
+@router.post("/tasks")
+async def app_task_create(req: TaskIn, p: Principal = Depends(require_principal)):
+    ctx = await task_service.for_principal(p)
+    raw = _app_changes(req.model_dump())
+    raw["title"] = req.title
+    t = await task_service.create(ctx, str(req.project_id) if req.project_id else None, raw)
+    return _app_task(t)
+
+
+class TaskPatch(BaseModel):
+    title: Optional[str] = None
+    done: Optional[bool] = None
+    due_date: Optional[str] = None
+    description: Optional[str] = None
+    priority: Optional[int] = None
+
+
+@router.post("/tasks/{task_id}")
+async def app_task_update(task_id: str, req: TaskPatch, p: Principal = Depends(require_principal)):
+    fields = _app_changes(req.model_dump())
+    if not fields:
+        raise ApiError(422, "tasks.empty_patch", "nothing to update")
+    ctx = await task_service.for_principal(p)
+    cur = await task_service.find_by_ref(ctx, task_id)
+    if cur is None:
+        raise ApiError(404, "tasks.not_found", "task not found")
+    return _app_task(await task_service.update(ctx, cur.list_id, cur.id, fields))
+
+
+@router.get("/calendar")
+async def app_calendar(from_: Optional[str] = Query(None, alias="from"),
+                       to: Optional[str] = None, user_id: Optional[str] = None,
+                       p: Principal = Depends(require_principal)):
+    return await brain.calendar_events(p.ensure(user_id), from_, to)
+
+
+@router.get("/contacts")
+async def app_contacts(q: str = "", limit: int = Query(50, ge=1, le=100),
+                       user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    return await brain.contacts(p.ensure(user_id), q, limit)
+
+
+@router.get("/contacts/{contact_id}")
+async def app_contact(contact_id: int, user_id: Optional[str] = None,
+                      p: Principal = Depends(require_principal)):
+    return await brain.contact(p.ensure(user_id), contact_id)
+
+
+class AskIn(BaseModel):
+    query: str = Field(min_length=1, max_length=8_000)
+    limit: int = Field(12, ge=1, le=50)
+
+
+@router.post("/ask")
+async def app_ask(req: AskIn, p: Principal = Depends(require_principal)):
+    return await brain.ask(req.query, p.user_id, include_shared=p.include_shared,
+                           limit=req.limit, timeout=30)
+
+
+@router.get("/documents")
+async def app_documents(q: str = Query(..., min_length=1), limit: int = Query(8, ge=1, le=30),
+                        user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    return await brain.documents_search(q, p.ensure(user_id), limit)
+
+
+@router.get("/document")
+async def app_document_q(doc_id: str = Query(..., min_length=1, max_length=500),
+                         user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    """Same as `/documents/{doc_id}`, with the id in the query: a Nextcloud id
+    starts with `/`, and a proxy may merge the slashes of a path (SPEC §37.1)."""
+    return await brain.document(doc_id, p.ensure(user_id))
+
+
+@router.get("/documents/{doc_id:path}")
+async def app_document(doc_id: str, user_id: Optional[str] = None,
+                       p: Principal = Depends(require_principal)):
+    return await brain.document(doc_id, p.ensure(user_id))
+
+
+@router.get("/location/current")
+async def app_location(user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    from . import location
+    uid = p.ensure(user_id)
+    await location.guard_app_lookup(p, uid, history=False, what="app:location/current")
+    return await brain.location_current(uid)
+
+
+@router.get("/offline-pack")
+async def app_offline_pack(since: Optional[str] = None, p: Principal = Depends(require_principal)):
+    # TODO(P4): pacchetto "Brain in tasca" — persona, contatti principali,
+    # memorie recenti/fissate, task aperti, calendario 30 gg, documenti
+    # importanti; JSON versionato con generated_at e cursor (SPEC 1.2).
+    raise ApiError(501, "not_implemented", "offline-pack arrives in phase P4")

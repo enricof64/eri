@@ -1,0 +1,96 @@
+# Sovrapposizione per lo sviluppo: rimette i bind-mount del CODICE sopra
+# l'immagine pubblicata.
+#
+#   docker compose -p second_brain \
+#     -f docker-compose.yml -f docker-compose.dev.yml up -d mem0-api
+#
+# Si torna all'immagine pubblicata semplicemente omettendo il secondo -f e
+# rifacendo `up -d` del servizio.
+#
+# A cosa serve. Con il codice cotto nell'immagine ogni modifica diventa
+# commit -> push -> CI -> pull -> recreate. Per sviluppare è lento: questo file
+# rimette il codice del disco sopra l'immagine senza rinunciare alle immagini.
+#
+# DUE AVVERTIMENTI:
+#
+# 1. Con l'overlay attivo, `docker inspect` mostra l'immagine `sha-abc1234`
+#    mentre in esecuzione c'è il codice del disco. Durante una diagnosi è una
+#    discrepanza che confonde: se un comportamento non torna con il codice che
+#    stai leggendo su GitHub, controlla prima se il container è stato creato
+#    con questo file.
+#
+# 2. Le liste `volumes:` in Compose SI CONCATENANO, non si sostituiscono.
+#    Qui compaiono quindi solo i mount di CODICE: quelli di dati (kuzu,
+#    markdown, repos, graphify-*, sessions, status) restano nel file base e
+#    non vanno ripetuti né rimossi da lì. Un mount di dati eliminato per
+#    sbaglio significa che il container ricrea la directory vuota e il
+#    servizio riparte apparentemente sano, su nulla.
+#
+# Le sorgenti sono la cartella indicata da BRAIN_SRC_DIR (default: la cartella
+# di questo file), cioè dove si edita. Su un server dove il codice vive altrove
+# impostare BRAIN_SRC_DIR nel .env del progetto.
+
+services:
+  mem0-api:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/mem0-api/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-api/mem0api:/app/mem0api:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-api/memory_access.py:/app/memory_access.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
+
+  mem0-mcp:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
+
+  # Stessa immagine e stesso codice di mem0-mcp: se si sovrascrive uno si
+  # sovrascrive anche l'altro, altrimenti girano due versioni divergenti dello
+  # stesso server contro lo stesso mem0-api.
+  brain-mcp-oauth:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
+
+  eri-coding-mcp:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
+
+  coding-mcp-oauth:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
+
+  mem0-ingest:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/mem0-ingest/ingest.py:/app/ingest.py:ro
+      - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
+      - ${BRAIN_SRC_DIR:-.}/scripts:/app/scripts:ro
+
+  eri-rag-api:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/eri-rag-api/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
+
+  mem0-dashboard:
+    volumes:
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index.html:/usr/share/nginx/html/index.html:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index2.html:/usr/share/nginx/html/index2.html:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/manifest.json:/usr/share/nginx/html/manifest.json:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/sw.js:/usr/share/nginx/html/sw.js:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/css:/usr/share/nginx/html/css:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/js:/usr/share/nginx/html/js:ro
+      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/icons:/usr/share/nginx/html/icons:ro
+      # Se locales/ non esiste nella cartella dei sorgenti sull'host, questo
+      # mount farebbe creare a Docker una directory VUOTA che nasconde quella
+      # dell'immagine — e l'interfaccia mostrerebbe le chiavi grezze. Va
+      # scommentato solo quando i JSON sono presenti sull'host.
+      # - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/locales:/usr/share/nginx/html/locales:ro
+
+  # vdirsyncer: config.tmpl ora è nell'immagine, ma il mount del file base
+  # continua a vincere. Non serve nulla qui.

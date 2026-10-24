@@ -1,0 +1,144 @@
+# Testing and CI
+
+## The one rule
+
+**Tests run with no network, no database, no containers and no real data.**
+
+- External HTTP is stubbed at the module boundary with `httpx.MockTransport`.
+- Databases are doubles, or SQLite in a temporary directory.
+- People are fictional: `alice`, `bob`, or the fixture users already in a
+  suite.
+- Hosts are fake (`http://mem0`, `http://wealthfolio.test`).
+
+If a test needs a live service to pass, it is testing the service, not the
+code. A suite runs in seconds, anywhere, on Python 3.14.
+
+## Suites and how to run them
+
+| Suite | Command (from the repo root) | Doubles live in |
+|---|---|---|
+| `packages/brain_core` | `cd packages && python -m pytest brain_core -q` | each `test_*.py` |
+| Repo-level (`shared/`, cross-service rules) | `cd tests && PYTHONPATH=$PWD/../shared python -m pytest . -q` | the tests pull functions out of servers by AST |
+| Hermes plugin (optional add-on) | `cd integrations/hermes && python -m pytest tests -q` | stdlib + pytest only; HTTP client and LLM are doubles |
+| Ingest pipeline | `cd mem0-ingest && python -m pytest . -q` | `test_ingest.py`: an `httpx` that raises, a fake WebDAV, a `psycopg2` that answers by reading the SQL |
+| RAG search | `cd eri-rag-api && python -m pytest . -q` | `test_search.py` |
+| mem0-api (multi-user isolation matrix) | `cd mem0-api && python -m pytest tests -q` | `tests/conftest.py`: mem0, psycopg2 and the user registry are doubles |
+| brain-assist | `cd brain-assist && python -m pytest tests -q` | `tests/conftest.py` `Fake` (routes, LLM replies, tokens), `tests/fake_*.py` |
+| code-runner | `cd code-runner && python -m pytest tests -q` | real `git` on temporary repos, a fake engine and egress |
+| code-docker-proxy | `cd code-docker-proxy && python -m pytest tests -q` | a fake daemon on a unix socket; `DOCKER_PROXY_IT=1` enables a dev-only real-dockerd test |
+| chef / finance / health agents | `cd <x>-agent && python -m pytest tests -q` | `tests/conftest.py`: upstream fakes behind `MockTransport` |
+| agentmemory-gateway, noop-bridge | `cd <dir> && python -m pytest tests -q` | |
+| Dashboard | `node --test mem0-dashboard/tests/*.test.mjs` | pure modules, fictional data |
+| wa-bridge (Go) | `cd wa-bridge && gofmt -l . && go vet ./... && go test ./... -count=1` | a fake WhatsApp, a local ntfy |
+| Android | see [android.md](android.md) | Ktor `MockEngine`, fakes |
+
+The test dependencies are `.github/requirements-ci.txt` (pytest, fastapi,
+httpx, fastmcp, cryptography), installed from its hashed lock
+`.github/requirements-ci.lock` (regenerate with
+`scripts/lock-requirements.sh .github` after editing the `.txt`). The lint configuration is `.github/ruff.toml`.
+It selects only rules that catch real bugs (undefined names, wrong
+comparisons, broken format strings), not style. Its version is pinned
+(`ruff==0.14.2`) so that a ruff release cannot turn an untouched PR red.
+
+## Writing a test
+
+- Put it **next to the code**, in `<service>/tests/test_<feature>.py`, using
+  that suite's `conftest.py`.
+- **Two people at least.** For every endpoint or tool that touches personal
+  data, assert that a second person:
+  - is refused, or sees only their own data;
+  - never causes the first person's credentials to be used.
+
+  `mem0-api/tests` holds the isolation matrix, and the agents'
+  `test_identity.py` files walk every operation.
+- **Assert on what the model receives.** For tools, check the returned text
+  and that it stays under the clip limit. For endpoints, check the status and
+  the error code.
+- **Test the refusals.** Cover a missing identity, a wrong `aud`, a spoofed
+  header, a URL outside the allowlist, and a write without confirmation.
+- **Secrets in tests** are obviously fake (`tok-alice`, `sk-FAKE…`). gitleaks
+  scans the test files too.
+- **A new suite** needs a step in `.github/workflows/tests.yml` (job `test`)
+  with its own `working-directory`. A suite that is not in CI stops being run.
+
+## What CI does
+
+The workflows are in `.github/workflows/`:
+
+| Workflow | When | What |
+|---|---|---|
+| `pr.yml` | every PR to `main` | the fast gates (`checks.yml`) first; then, only if they are green, `tests.yml`, `images.yml` and the touched Android apps (`_android-app.yml`); then **"Checks result"**, the single required status check (a job skipped because a gate failed counts as red). A new push cancels the previous run. |
+| `checks.yml` | called by pr/publish | the fast gates: `piano` decides whether code checks are needed; `secrets` (gitleaks, full history), `licences` and `pins` always run; `lint` (ruff, i18n-lint, ui-lint, dashboard tests) when needed. |
+| `tests.yml` | called by pr/publish, after `checks.yml` | `test` (Python 3.14), `test-eri-pi` and `test-go`, when needed |
+| `images.yml` | called by pr/publish | builds or promotes the Docker images of the touched services only |
+| `publish.yml` | push to `main`, tags `v*`, manual | re-runs the checks (skipped if the same tree was already green on the PR), publishes images |
+| `_android-app.yml` | PRs (from `pr.yml`, all touched apps in one job) and push to `main` (from `android-*-apk.yml`, one app each) | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
+
+### Selective runs ("build once, on the PR")
+
+- **Lint and tests are skipped** when a PR touches only inert paths: `docs/`,
+  `*.md`, Dockerfiles, compose files, `.env.example`, the Android app, and some
+  workflow files. A docs-only PR costs about two minutes, and gitleaks still
+  runs.
+- **Images.** The `CATALOGO` in `images.yml` maps each service to the paths
+  its Dockerfile `COPY`s. Only services whose paths changed are built.
+  - A PR from a branch of the same repo pushes `ghcr.io/<owner>/second-brain/<service>:pr-<N>`
+    and `:sha-<head>`.
+  - A PR from a fork builds without pushing.
+- **On merge**, if a service's paths are identical between the PR head and
+  `main`, the PR image is **retagged** as `sha-<main>` and `latest` without
+  rebuilding. Anything else is rebuilt. Tags `v*` and manual runs rebuild
+  everything.
+- After a merge, only the touched services get the new `sha-` tag. Pin
+  deployments with `SB_TAG`.
+
+The shared logic is in `.github/actions/build-una-volta` and
+`.github/scripts/build-una-volta.sh`.
+
+### When you add or change a service
+
+- **A new Dockerfile `COPY`** must be added to that service's `percorsi` in
+  `CATALOGO`; otherwise a change there will not rebuild the image. Build
+  context is always the repo root:
+  `docker build -f <service>/Dockerfile .`.
+- **A new service** needs:
+  - a `CATALOGO` entry;
+  - a `docker-compose.yml` service, with `image:` and `build:`;
+  - a `tests.yml` test step;
+  - `.env.example` entries.
+- **A new top-level directory** of inert files that tests do not read: add it
+  to the exclusions in `checks.yml` `piano` if you want PRs touching only that
+  directory to skip the tests. The default is to run them, and that is the
+  safe side.
+
+### Runners
+
+Every job reads `runs-on` from the repository variable `CI_RUNNER`, a JSON
+label list. When it is unset, jobs run on `ubuntu-24.04`. **Never** point it
+at a self-hosted runner on a public repository: PRs from forks would run their
+code on that machine.
+
+### Reading a red run
+
+Each failing job writes a summary that says what broke and the exact local
+command to reproduce it. The usual causes:
+
+- **Red only on 3.12.** A deprecation. Production runs on 3.11, so this needs
+  fixing but is not urgent.
+- **Green locally, red in CI.** Either a dependency missing from
+  `requirements-ci.txt` (and its `.lock`), or an absolute path that exists only
+  on your machine.
+- **«Pinned versions» red.** Something can float: a base image without
+  digest, a `pip`/`npm` install without an exact version, an action by tag, a
+  `:latest`, or a `requirements.lock` that no longer satisfies its
+  `requirements.txt`. The annotation says which and how; the guide is
+  [pinning.md](pinning.md).
+- **gitleaks red.** Read the log first.
+  - If it lists file, line and rule, it is a real finding. **Rotate the
+    secret**, then move the value to an env var.
+  - A false positive gets `# gitleaks:allow` on the line, or an entry (file
+    AND value) in the allowlist of `.gitleaks.toml`.
+  - A `403` means the action itself failed: the caller is missing
+    `pull-requests: read`.
+- **ui-lint red.** A ratchet count went up. Fix the new occurrence; do not
+  raise the baseline.

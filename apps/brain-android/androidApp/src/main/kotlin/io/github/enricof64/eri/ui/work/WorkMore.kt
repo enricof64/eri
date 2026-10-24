@@ -1,0 +1,238 @@
+package io.github.enricof64.eri.ui.work
+
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.R
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.spaces.Space
+import io.github.enricof64.eri.shared.work.WorkRules
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainChip
+import io.github.enricof64.eri.ui.components.BrainSegmented
+import io.github.enricof64.eri.ui.components.Overline
+import io.github.enricof64.eri.ui.spaces.SecondBrainSpaces
+import io.github.enricof64.eri.ui.spaces.SpacesScreen
+import io.github.enricof64.eri.ui.spaces.SpacesViewModel
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import kotlinx.coroutines.launch
+import io.github.enricof64.eri.ui.theme.Space as Gap
+
+/**
+ * ERI in Lavoro (mockup «ERI»): pick the project, shared or private, write;
+ * the conversation continues in ERI Chat inside the work space (the turn,
+ * its memory and its tools are the space's, SPEC §53). The project's recent
+ * chats are one tap away.
+ */
+@Composable
+fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
+    val c = BrainTheme.colors
+    val ctx = LocalContext.current
+    val projects = ui.projects.data.orEmpty()
+    var pid by rememberSaveable(space.id) { mutableStateOf(projects.firstOrNull()?.id) }
+    LaunchedEffect(projects) { if (pid == null || projects.none { it.id == pid }) pid = projects.firstOrNull()?.id }
+    LaunchedEffect(pid) { pid?.let { if (ui.hubs[it] == null) vm.openProject(it) } }
+    var shared by rememberSaveable { mutableStateOf(0) }
+    var text by rememberSaveable { mutableStateOf("") }
+    val missing = stringResource(R.string.work_chat_app_missing)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 8.dp, bottom = Gap.xxl),
+        verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
+    ) {
+        item {
+            BrainCard {
+                Overline(stringResource(R.string.work_f_project))
+                Spacer(Modifier.height(6.dp))
+                if (projects.isEmpty()) Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    projects.forEach { p -> BrainChip(p.name, p.id == pid, { pid = p.id }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
+                }
+                Spacer(Modifier.height(8.dp))
+                BrainSegmented(listOf(stringResource(R.string.work_shared), stringResource(R.string.work_private)), shared, { shared = it })
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2, label = { Text(stringResource(R.string.work_eri_compose, space.name)) })
+                Spacer(Modifier.height(8.dp))
+                BrainButton(stringResource(R.string.work_eri_send), {
+                    val ok = WorkHandoff.newChat(ctx, space.id, pid, if (shared == 0) "project" else "private", text.trim())
+                    if (ok) text = "" else Toast.makeText(ctx, missing, Toast.LENGTH_SHORT).show()
+                }, enabled = pid != null, height = 44.dp, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        val chats = pid?.let { ui.hubs[it]?.data?.sections?.chats?.conversations }.orEmpty()
+        if (chats.isNotEmpty()) item {
+            LabeledCard(stringResource(R.string.work_recent_chats)) {
+                chats.take(6).forEach { ch ->
+                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared), c.lilac) {
+                        if (!WorkHandoff.chat(ctx, ch.id)) Toast.makeText(ctx, missing, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        item { Text(stringResource(R.string.work_eri_scope_hint, space.name), style = BrainType.meta, color = c.t3) }
+    }
+}
+
+private enum class MoreSub { MEMBERS }
+
+/**
+ * Altro in Lavoro: members and invitations, GitHub/Forgejo (connections, each
+ * project's tracker and webhook), linked folders, agents and approvals, the
+ * calendar layer, Lavoro settings, and «Torna a Personale».
+ */
+@Composable
+fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
+    val c = BrainTheme.colors
+    val ctx = LocalContext.current
+    val app = ctx.container
+    val scope = rememberCoroutineScope()
+    var sub by rememberSaveable { mutableStateOf<MoreSub?>(null) }
+    LaunchedEffect(space.id) { vm.loadAltro() }
+    if (sub == MoreSub.MEMBERS) {
+        // Sistema → Spazi, opened on this space: members, invitations, projects, connections, settings
+        val svm = viewModel { SpacesViewModel(app) }
+        LaunchedEffect(space.id) { svm.open(space.id) }
+        Column(Modifier.fillMaxSize()) {
+            IconButton(onClick = { svm.close(); sub = null }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+            }
+            Column(Modifier.weight(1f)) { SpacesScreen() }
+        }
+        return
+    }
+    val projects = ui.projects.data.orEmpty()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 8.dp, bottom = Gap.xxl),
+        verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
+    ) {
+        item {
+            BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
+                MoreRow(stringResource(R.string.work_more_members), stringResource(R.string.work_more_members_hint, ui.members.size))
+            }
+        }
+        item {
+            LabeledCard(stringResource(R.string.work_more_forges)) {
+                val conns = ui.connections
+                when {
+                    conns == null -> Text(stringResource(R.string.work_more_forges_unknown), style = BrainType.bodySmall, color = c.t2)
+                    conns.isEmpty() -> Text(stringResource(R.string.work_more_forges_none), style = BrainType.bodySmall, color = c.t2)
+                    else -> conns.forEach { cn ->
+                        Text(listOfNotNull(cn.provider.ifBlank { null }, cn.label.ifBlank { null }, cn.login).joinToString(" · "), style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                projects.filter { it.hasRepo }.forEach { p ->
+                    val tr = ui.trackers[p.id]
+                    val wh = ui.webhooks[p.id]
+                    val first = tr?.trackers?.firstOrNull()
+                    val state = when {
+                        tr == null -> null
+                        tr.trackers.isEmpty() -> stringResource(R.string.work_tracker_none)
+                        WorkRules.str(first, "paused_reason") != null -> stringResource(R.string.work_tracker_paused, WorkRules.str(first, "paused_reason")!!)
+                        WorkRules.str(first, "last_error") != null -> stringResource(R.string.work_tracker_error, WorkRules.str(first, "last_error")!!)
+                        !tr.syncEnabled -> stringResource(R.string.work_tracker_off)
+                        else -> stringResource(R.string.work_tracker_on)
+                    }
+                    val hook = when {
+                        wh == null -> null
+                        wh.configured && wh.installed -> stringResource(R.string.work_webhook_on, wh.deliveries ?: 0)
+                        wh.configured -> stringResource(R.string.work_webhook_manual)
+                        else -> stringResource(R.string.work_webhook_off)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(p.name, style = BrainType.body, color = c.t1)
+                        Text(listOfNotNull(state, hook).joinToString(" · ").ifBlank { "…" }, style = BrainType.meta, color = c.t3)
+                    }
+                }
+                Text(stringResource(R.string.work_more_forges_hint), style = BrainType.meta, color = c.t3)
+            }
+        }
+        item {
+            LabeledCard(stringResource(R.string.work_more_folders)) {
+                if (projects.isEmpty()) Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
+                projects.forEach { p ->
+                    val links = projectLinks(p)
+                    val note = WorkRules.folder(links, "note_folder")
+                    val nc = WorkRules.folder(links, "nextcloud_folder")
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(p.name, style = BrainType.body, color = c.t1)
+                        Text(
+                            listOf(
+                                stringResource(R.string.work_ptab_notes) + ": " + (note ?: "—"),
+                                stringResource(R.string.work_ptab_docs) + ": " + (nc ?: "—"),
+                            ).joinToString(" · "),
+                            style = BrainType.meta, color = c.t3,
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            BrainCard {
+                MoreRow(stringResource(R.string.work_more_agents), stringResource(R.string.work_more_agents_hint, ui.held.size))
+            }
+        }
+        item {
+            BrainCard {
+                MoreRow(stringResource(R.string.work_more_calendar), stringResource(R.string.work_more_calendar_hint))
+            }
+        }
+        item {
+            BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
+                MoreRow(stringResource(R.string.work_more_settings), stringResource(R.string.work_more_settings_hint))
+            }
+        }
+        item {
+            BrainButton(stringResource(R.string.space_back_to_personal), {
+                val pid = app.profiles.state.value.active?.id ?: return@BrainButton
+                scope.launch { SecondBrainSpaces.select(app, ctx, pid, null) }
+            }, height = 48.dp, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(title: String, hint: String) {
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = BrainType.cardTitle, color = c.t1)
+            Text(hint, style = BrainType.meta, color = c.t3)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = c.t3)
+    }
+}

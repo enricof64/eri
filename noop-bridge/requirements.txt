@@ -1,0 +1,2 @@
+# Solo libreria standard; tzdata perché l'immagine slim non garantisce /usr/share/zoneinfo.
+tzdata>=2024.1

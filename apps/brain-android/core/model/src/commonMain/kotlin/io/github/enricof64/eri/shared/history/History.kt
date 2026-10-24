@@ -1,0 +1,501 @@
+package io.github.enricof64.eri.shared.history
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+// Conversation history API v1 (`/v1/history/*`, SPEC §16). Every field the
+// server may omit has a default: older servers (before categories and shared
+// accounts, §16.5/§16.6) still decode, and newer fields are ignored.
+
+/**
+ * Where a conversation comes from (SPEC §16.5). The chat app shows [CHAT] by
+ * default; the other tabs are read from the same archive.
+ */
+enum class ChatCategory(val wire: String) {
+    CHAT("chat"),
+    ASSISTANT("assistant"),
+    WHATSAPP("whatsapp"),
+    SECRETARY("secretary"),
+    API("api"),
+
+    /** Imported from another chat tool, e.g. Open WebUI (SPEC §17.5). */
+    IMPORTED("imported"),
+
+    /** ERI Code sessions (SPEC §25): channel `code`, the coding agent's work. */
+    CODE("code");
+
+    companion object {
+        fun fromWire(s: String?): ChatCategory? = entries.firstOrNull { it.wire == s?.trim()?.lowercase() }
+
+        /**
+         * The category of a conversation from its channel, for servers that do
+         * not send `category` yet (same rule as the server's migration 3).
+         */
+        fun fromChannel(channel: String?, secretary: Boolean = false): ChatCategory {
+            val c = channel?.trim()?.lowercase().orEmpty()
+            return when {
+                secretary -> SECRETARY
+                c == "whatsapp" -> WHATSAPP
+                c == "api" -> API
+                c == "code" -> CODE
+                c in CHAT_CHANNELS -> CHAT
+                else -> ASSISTANT
+            }
+        }
+
+        private val CHAT_CHANNELS = setOf("app", "chat", "web", "import")
+    }
+}
+
+/** Whose conversations to list (SPEC §16.6): mine, of a shared account I belong to, or both. */
+enum class ConversationScope(val wire: String) { MINE("mine"), SHARED("shared"), ALL("all") }
+
+@Serializable
+data class HistoryInfo(
+    @SerialName("api_version") val apiVersion: String? = null,
+    @SerialName("retention_days") val retentionDays: Double? = null,
+    @SerialName("auto_title") val autoTitle: Boolean? = null,
+)
+
+@Serializable
+data class HistoryProject(
+    val id: String,
+    val name: String = "",
+    val description: String = "",
+    val instructions: String = "",
+    val icon: String? = null,
+    /** `#rrggbb` or null. */
+    val color: String? = null,
+    val kind: String = "user",
+    val system: Boolean = false,
+    val archived: Boolean = false,
+    @SerialName("conversation_count") val conversationCount: Int? = null,
+    val owner: String? = null,
+    /** Belongs to a shared account the caller is a member of (§16.6). */
+    val shared: Boolean = false,
+    @SerialName("updated_at") val updatedAt: Double? = null,
+    /** Linked folders (SPEC §21); empty on servers that predate them. */
+    @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder> = emptyList(),
+    /** Agent new chats of this project start with (SPEC §17); null = the plain assistant. */
+    @SerialName("default_agent_id") val defaultAgentId: String? = null,
+    /** Work space of the folder (SPEC §54.3); absent on personal folders. */
+    @SerialName("space_id") val spaceId: String? = null,
+    /** The first-class project this chat folder belongs to (SPEC §54.3). */
+    @SerialName("brain_project_id") val brainProjectId: String? = null,
+    /** Lists of every space (SPEC §78): the work space of the folder; absent on personal ones. */
+    val space: SpaceRef? = null,
+)
+
+/** A work space as the cross-space lists name it (SPEC §78). */
+@Serializable
+data class SpaceRef(val id: String, val name: String = "")
+
+@Serializable
+data class HistoryProjectList(val results: List<HistoryProject> = emptyList())
+
+@Serializable
+data class ProjectCreate(
+    val name: String,
+    val description: String? = null,
+    val instructions: String? = null,
+    val icon: String? = null,
+    val color: String? = null,
+    /** A shared account the user belongs to; null = the user. */
+    val owner: String? = null,
+    /** Linked folders (SPEC §21); null = not sent. */
+    @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder>? = null,
+    @SerialName("default_agent_id") val defaultAgentId: String? = null,
+    /** In a work space every chat folder is a project's (SPEC §54.3); null = not sent. */
+    @SerialName("brain_project_id") val brainProjectId: String? = null,
+)
+
+@Serializable
+data class ProjectPatch(
+    val name: String? = null,
+    val description: String? = null,
+    val instructions: String? = null,
+    val icon: String? = null,
+    val color: String? = null,
+    val archived: Boolean? = null,
+    /** Linked folders (SPEC §21); null = unchanged, empty = unlink all. */
+    @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder>? = null,
+    /** null = unchanged, `""` = no default agent, else the agent id. */
+    @SerialName("default_agent_id") val defaultAgentId: String? = null,
+)
+
+/** A search hit inside a conversation (`q=`): `snippet` is escaped HTML with `<mark>` around matches. */
+@Serializable
+data class ConversationMatch(
+    @SerialName("message_id") val messageId: String? = null,
+    val snippet: String? = null,
+    val title: Boolean = false,
+)
+
+@Serializable
+data class HistoryConversation(
+    val id: String,
+    val title: String = "",
+    @SerialName("title_source") val titleSource: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
+    val channel: String = "app",
+    /** Missing on servers before §16.5: use [effectiveCategory]. */
+    val category: String? = null,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    @SerialName("read_only") val readOnly: Boolean = false,
+    val model: String? = null,
+    val summary: String = "",
+    @SerialName("message_count") val messageCount: Int = 0,
+    val preview: String = "",
+    @SerialName("current_message_id") val currentMessageId: String? = null,
+    @SerialName("created_at") val createdAt: Double = 0.0,
+    @SerialName("updated_at") val updatedAt: Double = 0.0,
+    @SerialName("deep_link") val deepLink: String? = null,
+    val owner: String? = null,
+    val shared: Boolean = false,
+    /** One conversation per day of quick requests (§16.2). */
+    val daily: Boolean = false,
+    val match: ConversationMatch? = null,
+    /** Secretary conversations: who wrote (name, id, chat), kept raw. */
+    val contact: JsonElement? = null,
+    /** Custom agent the conversation is bound to (SPEC §17); null = plain assistant. */
+    @SerialName("agent_id") val agentId: String? = null,
+    /** A turn of it is running on the server right now (SPEC §16.8). */
+    val running: Boolean = false,
+    /** Folders linked to this conversation only (SPEC §21.11); its project's come on top. */
+    @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder> = emptyList(),
+    /** ERI Code conversations: the session and project behind it (SPEC §16.5, §25). */
+    val code: CodeLink? = null,
+    // SPEC §54.2: only on work-space chats (personal rows never carry them)
+    @SerialName("space_id") val spaceId: String? = null,
+    /** The person who started it (the owner is the work scope). */
+    val author: String? = null,
+    /** `project` (shared with the project) | `private` (its author only). */
+    val visibility: String? = null,
+    /** A work chat filed in no project: the list shows a hint to file it. */
+    @SerialName("needs_project") val needsProject: Boolean = false,
+    @SerialName("can_manage") val canManage: Boolean? = null,
+    /** The label of «Recenti»: the project's chat folder. */
+    val project: ConversationProjectLabel? = null,
+    /** Lists of every space (SPEC §78): the chat's work space, for its chip; absent on personal rows. */
+    val space: SpaceRef? = null,
+    /** SPEC §78.4: at least one spoken turn (the pill, the voice chat), whatever channel it started on. */
+    val voice: Boolean = false,
+) {
+    val effectiveCategory: ChatCategory
+        get() = ChatCategory.fromWire(category) ?: ChatCategory.fromChannel(channel, secretary = contact != null)
+}
+
+/** The project label of a work chat (SPEC §54.2). */
+@Serializable
+data class ConversationProjectLabel(
+    val id: String,
+    val name: String = "",
+    @SerialName("brain_project_id") val brainProjectId: String? = null,
+)
+
+/** The ERI Code session of a `code` conversation. */
+@Serializable
+data class CodeLink(
+    @SerialName("session_id") val sessionId: String? = null,
+    /** The repo as the session was started: a slug, `owner/repo` or a folder path. */
+    val path: String = "",
+    val mode: String = "",
+) {
+    /** The repo's name for a list row: the last part of [path] ("…/acme-care/" -> "acme-care"); null = none. */
+    val project: String?
+        get() = path.trim().trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { null }
+}
+
+@Serializable
+data class ConversationListPage(
+    val results: List<HistoryConversation> = emptyList(),
+    /** `updated_at` cursor for the next page (`before=`); null = no more. */
+    @SerialName("next_before") val nextBefore: Double? = null,
+)
+
+@Serializable
+data class CategoryCounts(
+    val counts: Map<String, Int> = emptyMap(),
+    @SerialName("last_updated_at") val lastUpdatedAt: Map<String, Double?> = emptyMap(),
+) {
+    fun count(c: ChatCategory): Int? = counts[c.wire]
+}
+
+/** A message with alternatives (regenerated answers, edited questions): ids in order and this one's index. */
+@Serializable
+data class MessageSiblings(val ids: List<String> = emptyList(), val index: Int = 0) {
+    val size: Int get() = ids.size
+    val previous: String? get() = ids.getOrNull(index - 1)
+    val next: String? get() = ids.getOrNull(index + 1)
+    /** "2/3", 1-based. */
+    val label: String get() = "${index + 1}/${ids.size}"
+}
+
+@Serializable
+data class HistoryAttachment(
+    val id: String? = null,
+    val name: String = "",
+    val mime: String? = null,
+    val size: Long? = null,
+    val kind: String? = null,
+)
+
+@Serializable
+data class HistoryMessage(
+    val id: String,
+    @SerialName("parent_id") val parentId: String? = null,
+    val seq: Int = 0,
+    /** `user` | `assistant`. */
+    val role: String = "assistant",
+    val content: String = "",
+    @SerialName("created_at") val createdAt: Double = 0.0,
+    val channel: String? = null,
+    val model: String? = null,
+    /** WhatsApp/secretary sender: an object on the server, kept raw. */
+    val sender: JsonElement? = null,
+    /** Names of the tools used in this answer. */
+    val tools: List<String> = emptyList(),
+    val timings: JsonObject? = null,
+    /** `text` | `voice`. */
+    val input: String = "text",
+    /** `message` | `background_task` | … */
+    val kind: String = "message",
+    val attachments: List<HistoryAttachment> = emptyList(),
+    val siblings: MessageSiblings? = null,
+    /** Artifacts created or updated by this answer (SPEC §18), one ref per version. */
+    val artifacts: List<ArtifactRef> = emptyList(),
+    /** Project files this answer used (SPEC §21.4). */
+    val citations: List<Citation> = emptyList(),
+    /** Question card that ended this answer (SPEC §22, `ask_user`). */
+    val ask: AskRequest? = null,
+    /** On a user message: the structured answer to a question card. */
+    @SerialName("ask_answer") val askAnswer: AskAnswer? = null,
+    /** On a user message: sent with a composer mode, e.g. `deep_research` (SPEC §29.1). */
+    val mode: String? = null,
+    /** Step timeline of an answer (SPEC §23): reasoning, tool calls, interim text, loop warnings. */
+    val steps: List<ChatStep> = emptyList(),
+    /** Answered on the phone while the server was unreachable, synced later (SPEC §16.9). */
+    val offline: Boolean = false,
+    /** In-chat timers of this answer (SPEC §33), with their live state. */
+    val timers: List<ChatTimer> = emptyList(),
+    /** Numbered sources the answer cites with `[n]` (SPEC §37.1); old messages have none. */
+    val sources: List<ChatSource> = emptyList(),
+) {
+    val isUser: Boolean get() = role == "user"
+}
+
+@Serializable
+data class MessagePage(
+    val messages: List<HistoryMessage> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("next_before_seq") val nextBeforeSeq: Int? = null,
+)
+
+/** `GET /v1/history/conversations/{id}` and the branch switch: the conversation and a page of its active branch. */
+@Serializable
+data class ConversationPage(
+    val conversation: HistoryConversation,
+    val messages: List<HistoryMessage> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("next_before_seq") val nextBeforeSeq: Int? = null,
+    /** Context usage of the conversation (SPEC §34.4): the ring when a chat is reopened. */
+    val context: ChatContext? = null,
+)
+
+@Serializable
+data class ConversationCreate(
+    val title: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
+    val model: String? = null,
+    val owner: String? = null,
+    /** Custom agent of the new conversation (SPEC §17). */
+    @SerialName("agent_id") val agentId: String? = null,
+    /** Folders linked to the new conversation (SPEC §21.11); null = none. */
+    @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder>? = null,
+    /** Work spaces only (SPEC §54.2): `project` (default in a project) | `private`; null = not sent. */
+    val visibility: String? = null,
+)
+
+/**
+ * `PATCH` body. [projectId] needs to be able to say "no project" (JSON null),
+ * so the client builds the body by hand: see `HistoryApi.patchConversation`.
+ */
+data class ConversationPatch(
+    val title: String? = null,
+    val pinned: Boolean? = null,
+    val archived: Boolean? = null,
+    val model: String? = null,
+    /** Set to move the conversation; [ProjectTarget.None] = out of any project. */
+    val project: ProjectTarget? = null,
+    /** Set to change the agent; [AgentTarget.None] = the plain assistant. */
+    val agent: AgentTarget? = null,
+    /** Folders of this conversation (SPEC §21.11); null = unchanged, empty = unlink all. */
+    val knowledgeFolders: List<KnowledgeFolder>? = null,
+)
+
+sealed interface AgentTarget {
+    data object None : AgentTarget
+    data class Use(val agentId: String) : AgentTarget
+}
+
+sealed interface ProjectTarget {
+    data object None : ProjectTarget
+    data class Into(val projectId: String) : ProjectTarget
+}
+
+@Serializable
+data class BranchRequest(@SerialName("message_id") val messageId: String)
+
+@Serializable
+data class RegenerateRequest(val model: String? = null)
+
+@Serializable
+data class RegenerateResponse(
+    val conversation: HistoryConversation? = null,
+    val message: HistoryMessage? = null,
+    val text: String = "",
+)
+
+@Serializable
+data class PromoteRequest(
+    @SerialName("message_id") val messageId: String? = null,
+    @SerialName("through_message_id") val throughMessageId: String? = null,
+)
+
+@Serializable
+data class PromoteResponse(val conversation: HistoryConversation? = null)
+
+/**
+ * Lifecycle of the last turn of a conversation (SPEC §16.8): a chat turn keeps
+ * running on the server when the app closes. `streaming` = still running (with
+ * the text written so far: re-attach over the WebSocket with `attach`);
+ * `done` / `error` = finished, reload the conversation; `none` = no turn known.
+ * Same shape as the WebSocket `turn_state` and `GET /v1/history/conversations/{id}/turn`.
+ */
+@Serializable
+data class TurnStatus(
+    @SerialName("conversation_id") val conversationId: String? = null,
+    val status: String = NONE,
+    @SerialName("turn_id") val turnId: String? = null,
+    val text: String = "",
+    @SerialName("status_text") val statusText: String = "",
+    @SerialName("user_text") val userText: String = "",
+    val error: String? = null,
+) {
+    val streaming: Boolean get() = status == STREAMING
+
+    companion object {
+        const val STREAMING = "streaming"
+        const val NONE = "none"
+    }
+}
+
+// ── Question cards (SPEC §22, the `ask_user` server tool) ───────────────────
+
+@Serializable
+data class AskOption(val label: String = "", val description: String? = null)
+
+@Serializable
+data class AskQuestion(
+    val title: String = "",
+    val question: String = "",
+    val options: List<AskOption> = emptyList(),
+    /** A free-text "Other" answer is allowed. */
+    @SerialName("allow_other") val allowOther: Boolean = true,
+    /** Several options can be picked. */
+    val multi: Boolean = false,
+)
+
+/** The questions of a card, stored on the assistant message and sent in `done.ask`. */
+@Serializable
+data class AskRequest(val id: String = "", val questions: List<AskQuestion> = emptyList())
+
+@Serializable
+data class AskAnswerItem(val title: String = "", val selected: List<String> = emptyList(), val other: String = "")
+
+/** The user's answer, sent with the next `text` as `ask_answer`. */
+@Serializable
+data class AskAnswer(
+    @SerialName("ask_id") val askId: String,
+    val answers: List<AskAnswerItem> = emptyList(),
+    val cancelled: Boolean = false,
+)
+
+/**
+ * One step of an answer (SPEC §23). [kind] is `reasoning` | `tool` | `text` |
+ * `loop_detected` (ERI Code also: `task` | `auto_approved`); a step with a known [id] replaces the earlier one (a tool
+ * goes `running` → `ok`/`error`). Tool results are never sent, only [results] counts.
+ */
+@Serializable
+data class ChatStep(
+    val id: String = "",
+    val kind: String = "",
+    /** Tool name (`tool`). */
+    val name: String? = null,
+    /** Arguments summary (`tool`). */
+    val args: String? = null,
+    /** `running` | `ok` | `error`. */
+    val status: String? = null,
+    val ms: Double? = null,
+    val results: Int? = null,
+    val error: String? = null,
+    /** Reasoning text (`reasoning`) or interim answer (`text`). */
+    val text: String? = null,
+    /** Repeated tool and how many times (`loop_detected`). */
+    val tool: String? = null,
+    val count: Int? = null,
+    /** `compaction`: `manual` | `threshold` | `overflow`. */
+    val reason: String? = null,
+    /** `compaction`: context tokens before / estimated after. */
+    val before: Long? = null,
+    val after: Long? = null,
+    /** `compaction` error: `compact.already` | `compact.empty` | `compact.aborted` | `compact.failed` | … */
+    @SerialName("error_code") val errorCode: String? = null,
+    /** `auto_approved`: a provably read-only command, «auto (sola lettura)» (SPEC §27.8). */
+    val readonly: Boolean? = null,
+    /** `permission_mode`: the mode the person switched to (SPEC §25.17). */
+    val mode: String? = null,
+) {
+    companion object {
+        const val REASONING = "reasoning"
+        const val TOOL = "tool"
+        const val TEXT = "text"
+        const val LOOP = "loop_detected"
+        /** ERI Code Plan/Task mode: one plan task (`name` = task id, `text`, `status`). */
+        const val TASK = "task"
+        /** ERI Code Auto mode: an approval granted without the phone (`name` = tool, `args`, `text` = reason). */
+        const val AUTO_APPROVED = "auto_approved"
+        /** The agent condensed its context (`reason`, `status`, `before`/`after` or `error`): a divider in the transcript. */
+        const val COMPACTION = "compaction"
+        /** ERI Code: the person switched the permission mode (`mode`). */
+        const val PERMISSION_MODE = "permission_mode"
+    }
+}
+
+// ── offline turns (SPEC §16.9) ──────────────────────────────────────────────
+
+/** One message answered on the phone, as it is stored on the server. */
+@Serializable
+data class OfflineMessage(
+    /** Client-side id: a retried sync stores it once. */
+    @SerialName("client_id") val clientId: String,
+    /** `user` | `assistant`. */
+    val role: String,
+    val content: String,
+    /** Seconds since the epoch (UTC). */
+    @SerialName("created_at") val createdAt: Double? = null,
+    val model: String? = null,
+)
+
+@Serializable
+data class OfflineTurnsRequest(val messages: List<OfflineMessage>)
+
+@Serializable
+data class OfflineTurnsResponse(
+    val conversation: HistoryConversation? = null,
+    val added: Int = 0,
+    val skipped: Int = 0,
+)

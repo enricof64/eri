@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug only: allows cleartext http:// for a development server on the LAN
+     (as in Second Brain). Release builds speak https only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:ignore="UnusedAttribute">
+        <!-- Redesign v1: screens with fictional data for emulator screenshots (see TasksGalleryActivity). Debug only. -->
+        <activity
+            android:name="io.github.enricof64.eri.tasks.debug.TasksGalleryActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            tools:ignore="ExportedActivity" />
+    </application>
+</manifest>

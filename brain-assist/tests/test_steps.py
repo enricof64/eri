@@ -1,0 +1,193 @@
+"""Step timeline and loop guard (SPEC §23). Fictional data only."""
+import json
+
+import pytest
+
+from assist import config, steps
+from conftest import bearer
+
+H = bearer("sbmcp_alice")
+TASKS = [{"id": 7, "title": "Water the plants", "priority": 1}]
+
+
+@pytest.fixture
+def alice(fake, monkeypatch, mem_tasks):
+    fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
+    fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human"}]
+    fake.task_store = mem_tasks(TASKS)
+    monkeypatch.setenv("MAX_STEPS", "8")
+    config.reset()
+    yield fake
+    config.reset()
+
+
+def _reply(fake, content="", calls=None, reasoning=None, call_ids=None):
+    msg = {"role": "assistant", "content": content}
+    if reasoning:
+        msg["reasoning_content"] = reasoning
+    if calls:
+        msg["tool_calls"] = [{"id": (call_ids or [])[i] if call_ids else f"call_{i}",
+                              "type": "function",
+                              "function": {"name": n, "arguments": json.dumps(a)}}
+                             for i, (n, a) in enumerate(calls)]
+    fake.llm_queue.append({"choices": [{"message": msg}],
+                           "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+
+
+def _tasks_calls(fake):
+    return fake.task_store.list_calls
+
+
+# ── units ───────────────────────────────────────────────────────────────────
+
+def test_guard_same_normalized_args_three_times():
+    g = steps.LoopGuard()
+    assert g.observe("update_task", {"id": 3, "title": "Buy milk"}, "ok 1") is None
+    assert g.observe("update_task", {"title": " buy  MILK ", "id": 3}, "ok 2") is None
+    assert g.observe("update_task", {"id": 3, "title": "Buy milk"}, "ok 3") == 3
+    assert g.blocked("update_task") and not g.blocked("task_list")
+    assert g.observe("update_task", {"id": 3, "title": "Buy milk"}, "ok") is None   # flagged once
+
+
+def test_guard_same_tool_five_times_without_new_information():
+    g = steps.LoopGuard()
+    for i in range(4):
+        assert g.observe("search", {"q": f"query {i}"}, "nothing found") is None
+    assert g.observe("search", {"q": "query 4"}, "nothing found") == 5
+
+
+def test_guard_same_tool_with_new_results_is_not_a_loop():
+    g = steps.LoopGuard()
+    for i in range(7):
+        assert g.observe("read_url", {"url": f"https://example.org/{i}"}, f"page {i}") is None
+
+
+def test_args_summary_is_the_tool_log_summary():
+    s = steps.args_summary("web_search", {"api_key": "x1", "image": "data:...",
+                                          "url": "https://ex.org/p?token=1", "query": "plumber"})
+    assert "x1" not in s and "token" not in s
+    assert "url=https://ex.org/p" in s and "query=plumber" in s
+
+
+def test_sanitize_caps_and_drops_unknown_kinds():
+    raw = [{"kind": "tool", "name": "t", "args": "a" * 999, "result": "x"}, {"kind": "weird"}, "x"]
+    out = steps.sanitize(raw + [{"kind": "text", "text": "a"}] * 60)
+    assert out[0] == {"kind": "tool", "name": "t", "args": "a" * steps.ARGS_CHARS}
+    assert len(out) == steps.MAX_STEPS and all(s["kind"] in ("tool", "text") for s in out)
+
+
+# ── orchestrator ────────────────────────────────────────────────────────────
+
+def test_looping_model_is_warned_then_stopped(client, alice):
+    for _ in range(4):
+        _reply(alice, "", [("task_list", {})])
+    r = client.post("/v1/assist", json={"text": "hello there"}, headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert len(_tasks_calls(alice)) == 3                # the 4th call was not executed
+    note = [m for m in alice.llm_requests[3]["messages"] if m["role"] == "tool"][-1]["content"]
+    assert "stai ripetendo task_list" in note
+    # SPEC §81: what happened and the last result, not «riformula la richiesta»
+    assert d["text"].startswith("Mi sono fermato: ho chiamato «task_list» 4 volte")
+    assert "riformula" not in d["text"]
+    kinds = [s["kind"] for s in d["steps"]]
+    assert kinds.count("tool") == 3 and kinds[-1] == "loop_detected"
+    assert d["steps"][-1] == {"id": "loop-task_list", "kind": "loop_detected",
+                              "tool": "task_list", "count": 3}
+    assert d["timings"]["loop_stopped"] == "task_list"
+    # the session history stays valid: every tool call has its answer
+    _reply(alice, "Ok.")
+    client.post("/v1/assist", json={"text": "and now?", "session_id": d["session_id"]}, headers=H)
+    msgs = alice.llm_requests[-1]["messages"]
+    ids = {c["id"] for m in msgs if m["role"] == "assistant" for c in m.get("tool_calls") or []}
+    answered = {m["tool_call_id"] for m in msgs if m["role"] == "tool"}
+    assert ids <= answered
+
+
+def test_model_that_listens_to_the_note_answers_normally(client, alice):
+    for _ in range(3):
+        _reply(alice, "", [("task_list", {})])
+    _reply(alice, "You have one task: water the plants.")
+    d = client.post("/v1/assist", json={"text": "tasks?"}, headers=H).json()
+    assert d["text"].startswith("You have one task")
+    assert [s["kind"] for s in d["steps"]] == ["tool", "tool", "tool", "loop_detected"]
+
+
+def test_no_loop_no_warning(client, alice):
+    _reply(alice, "Let me check.", [("task_list", {})])
+    _reply(alice, "One task.")
+    d = client.post("/v1/assist", json={"text": "tasks?"}, headers=H).json()
+    assert [s["kind"] for s in d["steps"]] == ["text", "tool"]
+    tool = d["steps"][1]
+    assert tool["name"] == "task_list" and tool["status"] == "ok" and tool["results"] == 1
+    assert "Water the plants" not in json.dumps(d["steps"])     # results are never exposed
+    assert d["steps"][0]["text"] == "Let me check."
+
+
+def test_steps_are_stored_on_the_answer(client, alice):
+    _reply(alice, "", [("task_list", {})], reasoning="The user wants the open tasks.")
+    _reply(alice, "One task: water the plants.")
+    d = client.post("/v1/assist", json={"text": "tasks?", "client": "chat"}, headers=H).json()
+    c = client.get(f"/v1/history/conversations/{d['conversation_id']}", headers=H).json()
+    ans = c["messages"][-1]
+    assert ans["role"] == "assistant"
+    kinds = [s["kind"] for s in ans["steps"]]
+    assert kinds == ["reasoning", "tool"]
+    assert ans["steps"][0]["text"] == "The user wants the open tasks."
+    assert ans["steps"][1]["status"] == "ok" and isinstance(ans["steps"][1]["ms"], int)
+
+
+def test_failed_tool_step_is_an_error(client, alice):
+    alice.task_store.fail = True
+    _reply(alice, "", [("task_list", {})])
+    _reply(alice, "The task store is down.")
+    d = client.post("/v1/assist", json={"text": "tasks?"}, headers=H).json()
+    tool = [s for s in d["steps"] if s["kind"] == "tool"][0]
+    assert tool["status"] == "error"
+
+
+# ── WebSocket: live steps ───────────────────────────────────────────────────
+
+def test_ws_streams_steps_live(client, alice):
+    with client.websocket_connect("/v1/assist/ws", headers=H) as ws:
+        ws.send_text(json.dumps({"type": "hello", "device_id": "t", "tts": False,
+                                 "client": "chat"}))
+        assert json.loads(ws.receive_text())["type"] == "ready"
+        _reply(alice, "Checking.", [("task_list", {})], reasoning="Need the task list first.")
+        _reply(alice, "One task.")
+        ws.send_text(json.dumps({"type": "text", "turn_id": "t1", "text": "tasks?"}))
+        msgs = []
+        while True:
+            m = json.loads(ws.receive_text())
+            msgs.append(m)
+            if m["type"] in ("done", "error"):
+                break
+    assert msgs[-1]["type"] == "done", msgs
+    st = [(m["step"]["kind"], m["step"].get("status")) for m in msgs if m["type"] == "step"]
+    assert st == [("reasoning", "running"), ("reasoning", "ok"), ("text", None),
+                  ("tool", "running"), ("tool", "ok")]
+    assert all(m["turn_id"] == "t1" for m in msgs if m["type"] == "step")
+    types = [m["type"] for m in msgs]
+    # the interim text step comes after its deltas and before the tool
+    assert types.index("text_delta") < types.index("step", types.index("text_delta"))
+    assert msgs[-1]["type"] == "done"
+
+
+def test_turn_run_keeps_latest_step_and_moves_interim_text():
+    import asyncio
+
+    from assist import turns
+    run = turns.TurnRun("t9", "alice", "chat")
+
+    async def go():
+        await run.emit({"type": "text_delta", "turn_id": "t9", "delta": "Checking."})
+        await run.emit({"type": "step", "turn_id": "t9", "step": {"id": "t1", "kind": "text",
+                                                                   "text": "Checking."}})
+        await run.emit({"type": "step", "turn_id": "t9", "step": {"id": "s1", "kind": "tool",
+                                                                   "status": "running"}})
+        await run.emit({"type": "step", "turn_id": "t9", "step": {"id": "s1", "kind": "tool",
+                                                                   "status": "ok"}})
+    asyncio.run(go())
+    assert run.text == ""                    # the attach snapshot does not repeat it
+    got = [(e["step"]["id"], e["step"].get("status")) for e in run.events if e["type"] == "step"]
+    assert got == [("t1", None), ("s1", "ok")]

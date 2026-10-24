@@ -1,0 +1,286 @@
+"""Strumenti lato server (SPEC 1.5) e registro.
+
+Ogni strumento e' un `ServerTool`: schema OpenAI per il modello + handler
+asincrono che riceve il contesto del turno (principal, sessione) e restituisce
+TESTO compatto per il modello. Niente JSON grezzo verso il modello: ogni token
+in piu' nel risultato e' prefill pagato al passo successivo.
+"""
+from __future__ import annotations
+
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+from ..auth import Principal
+
+MAX_RESULT_CHARS = 4000
+
+
+@dataclass
+class ToolContext:
+    principal: Principal
+    session: Any = None          # orchestrator.Session
+    user_text: str = ""
+    turn_id: str = ""            # solo per il log degli strumenti
+    # Ricerca /v1/ask partita in anticipo all'inizio del turno (vedi
+    # orchestrator): se il modello chiede ask_brain la si riusa.
+    speculative: Dict[str, Any] = field(default_factory=dict)
+    background: List[Any] = field(default_factory=list)
+    # Dati del canale (P9): mittente, chat, ruolo... Servono agli strumenti
+    # del canale (es. leave_message), non entrano mai nel prompt.
+    channel: Dict[str, Any] = field(default_factory=dict)
+    # Immagini prodotte da uno strumento (camera_look) da mostrare al modello
+    # nello STESSO turno: (etichetta, vision.TurnImage). L'orchestratore le
+    # aggiunge come contenuto multimodale e poi svuota la lista. Solo memoria.
+    images: List[Any] = field(default_factory=list)
+    # Richiesta di conferma preparata da uno strumento che scrive fuori dal
+    # Brain (Condividi con ERI: paperless_upload/nextcloud_upload; mail_send):
+    # `{id, tool, text}`. Esce nella risposta come `confirm`, cosi' l'app puo'
+    # mostrare una scheda Si'/No invece di far scrivere «sì».
+    confirm: Optional[Dict[str, Any]] = None
+    # Artifacts (SPEC §18): the conversation the turn is recorded in
+    # (`{id, owner}`, None = not recorded), the artifact versions written in
+    # this turn (refs for `done` and the message metadata) and an optional
+    # event sink (the WebSocket) to announce them as soon as they exist.
+    conversation: Optional[Dict[str, str]] = None
+    artifacts: List[Dict[str, Any]] = field(default_factory=list)
+    emit: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
+    # Tools of this turn that are not in REGISTRY (MCP servers, SPEC §19):
+    # exposed name -> ServerTool. Per user, so they cannot live in REGISTRY.
+    extra_tools: Dict[str, Any] = field(default_factory=dict)
+    # The turn's messages so far (the run loop's list, read-only for tools):
+    # the approval text names things the earlier tool results named.
+    messages: Optional[List[Dict[str, Any]]] = None
+    # Project folders of the turn's conversation (SPEC §21):
+    # `project_folders.TurnFolders`, None outside a project with folders.
+    project: Any = None
+    # Name of the turn's custom agent (SPEC §17), "" = plain ERI: approvals
+    # say who is asking («ERI media vuole…»).
+    agent_name: str = ""
+    # ... and its id ("" = plain ERI or an unsaved Studio draft): a follow-up
+    # (SPEC §48) runs again as the same agent.
+    agent_id: str = ""
+    # Interactive question card (SPEC §22, `ask_user`): set by the tool, it
+    # ends the turn and goes out in `done.ask` and the message metadata.
+    ask: Optional[Dict[str, Any]] = None
+    # In-chat timers (SPEC §33, `timer`): the timers started/changed in this
+    # turn (`done.timers`, message metadata), and the phone actions a server
+    # tool asks for (`{name, args, timer_id}`): the orchestrator sends them
+    # to the phone like the model's own device calls.
+    timers: List[Dict[str, Any]] = field(default_factory=list)
+    device_requests: List[Dict[str, Any]] = field(default_factory=list)
+    # Numbered sources of the turn (SPEC §37.1, `sources.TurnSources`), None
+    # when the client shows no citations: tools then number nothing.
+    sources: Any = None
+    # SPEC §40: where the caller is, for THIS turn only (here.py): the phone's
+    # live fix or why it is missing, and the turn's OpenStreetMap lookups.
+    # Never copied to the session, the history or the logs.
+    here: Dict[str, Any] = field(default_factory=dict)
+    # SPEC §76.2: Deep Search options set by the orchestrator for `deep_research`
+    # (`memory_ok`, `pending`) and the tool's outcome (`started`, web.Started).
+    research: Dict[str, Any] = field(default_factory=dict)
+    # #354: could THIS turn call a tool (offered, allowed by the agent and the
+    # space)? Set by the orchestrator; an OpenUI card may only carry actions
+    # for such tools. None outside a turn = no.
+    may_call: Optional[Callable[[str], bool]] = None
+
+
+Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
+
+
+@dataclass
+class ServerTool:
+    name: str
+    description: str
+    parameters: Dict[str, Any]
+    handler: Handler
+    timeout_s: Optional[float] = None
+    # Fonte interrogata, per il log degli strumenti; lo handler puo'
+    # precisarla a runtime con report(source=...).
+    source: str = ""
+    # Solo per i profili del proprietario (P9 posta): agli altri lo strumento
+    # non viene nemmeno offerto (vedi `visible`).
+    owner_only: bool = False
+    # Filtro di visibilita' piu' fine di `owner_only` (P9 ops: solo il
+    # proprietario E solo certi token). None = nessun filtro aggiuntivo.
+    allow: Optional[Callable[[Principal], bool]] = None
+    # SPEC §39 (harness review #3): the result is EXTERNAL content (mail,
+    # calendar invites, a research report...). Non-empty = the label of the
+    # source; the orchestrator wraps the whole successful result with
+    # `untrusted.wrap_untrusted(label, out)`. A tool that wraps its own
+    # content (part of its result is ours: web_search, read_url, ask_brain,
+    # MCP) leaves this empty.
+    untrusted: str = ""
+    # Max characters of the result fed back to the model; None = the
+    # central default (`TOOL_OUTPUT_MAX_CHARS`, see untrusted.limit_for).
+    max_chars: Optional[int] = None
+    # The install/user feature the tool needs ("" = always available): "web",
+    # "research", "home", "weather". Feature off = the tool is not offered (`enabled`).
+    feature: str = ""
+
+    def schema(self) -> Dict[str, Any]:
+        return {"type": "function", "function": {
+            "name": self.name, "description": self.description,
+            "parameters": self.parameters}}
+
+
+REGISTRY: Dict[str, ServerTool] = {}
+
+# Ordine canonico: e' l'ordine in cui gli strumenti entrano nel prompt. Il
+# template di Qwen mette il blocco `# Tools` PRIMA del prompt di sistema, quindi
+# a parita' di strumenti iniziali il prefisso resta in cache. I piu' usati per
+# primi.
+CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
+             "calendar_list", "contact_info", "home_state", "home_control",
+             "weather", "web_search", "read_url", "deep_research", "research_status",
+             # P9 (in coda: aggiungerli cambia il prefisso UNA volta sola)
+             "delegate_task", "mail_search",
+             # P9 posta (himalaya): in coda, solo per il proprietario
+             "mail_read", "mail_triage", "mail_send", "mail_accounts",
+             # telecamere (07/10): in coda, mai al segretario
+             "camera_look",
+             # posizione (2026-10-07): in coda, stessa ragione
+             "location",
+             # ops in sola lettura (P9, 2026-10-07): in coda, solo il proprietario
+             "stato_server",
+             # Condividi con ERI (2026-10-07): file allegati -> Paperless/Nextcloud
+             "paperless_upload", "nextcloud_upload",
+             # azioni sul server con approvazione dal telefono (2026-10-07):
+             # in coda, solo il proprietario e solo se configurate
+             "azione_server",
+             # ERI Agenda (SPEC §35): spazi liberi, scritture del calendario con
+             # conferma, task, quadro della giornata. In coda (prefisso in cache).
+             "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
+             # live location (SPEC §40): places around the caller, in coda
+             "nearby_places",
+             # ERI Skills (SPEC §42): read an on-request skill, in coda
+             "load_skill",
+             # contatti fidati del segretario WhatsApp (2026-10-22): in coda,
+             # solo il proprietario e solo con WhatsApp acceso
+             "whatsapp_trust"]
+# `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
+# everything else, and only for chat clients.
+
+
+# ── Resoconto per il log degli strumenti ─────────────────────────────────────
+# L'orchestratore apre un dict per ogni esecuzione (ContextVar: le chiamate in
+# parallelo dello stesso turno non si pestano) e lo handler ci scrive quale
+# fonte ha interrogato davvero e quanti elementi ha trovato. Lo handler
+# continua a restituire solo TESTO per il modello.
+_REPORT: ContextVar[Optional[Dict[str, Any]]] = ContextVar("tool_report", default=None)
+
+
+def report(source: Optional[str] = None, results: Optional[int] = None,
+           err: Optional[str] = None) -> None:
+    """Annota fonte, numero di risultati ed eventuale errore "morbido" (lo
+    strumento ha risposto al modello, ma la fonte ha fallito)."""
+    d = _REPORT.get()
+    if d is None:
+        return
+    if source is not None:
+        d["source"] = source
+    if results is not None:
+        d["results"] = int(results)
+    if err is not None:
+        d["err"] = err
+
+
+def open_report(call_id: str = "") -> tuple:
+    d: Dict[str, Any] = {"_call_id": call_id} if call_id else {}
+    return d, _REPORT.set(d)
+
+
+def current_call_id() -> str:
+    """The model's id of the tool call being executed ("" outside one)."""
+    d = _REPORT.get()
+    return str((d or {}).get("_call_id") or "")
+
+
+def close_report(token) -> None:
+    _REPORT.reset(token)
+
+
+def register(tool: ServerTool) -> ServerTool:
+    REGISTRY[tool.name] = tool
+    return tool
+
+
+def owner_users() -> List[str]:
+    """Utenti principali che vedono gli strumenti `owner_only` (oggi la posta)."""
+    from .. import owner
+    return owner.users_from_env("MAIL_OWNERS")
+
+
+def visible(names: List[str], principal: Optional[Principal]) -> List[str]:
+    """Toglie gli strumenti `owner_only` ai profili che non sono del proprietario.
+    L'insieme resta fisso per profilo, quindi il prefisso del prompt resta in cache."""
+    uid = principal.user_id if principal is not None else ""
+    ok = uid in owner_users()
+
+    def _ok(n: str) -> bool:
+        t = REGISTRY.get(n)
+        if t is None:
+            return True
+        if t.owner_only and not ok:
+            return False
+        if t.allow is not None and (principal is None or not t.allow(principal)):
+            return False
+        return True
+    return [n for n in names if _ok(n)]
+
+
+async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]:
+    """Toglie gli strumenti di una funzione non collegata in questa installazione
+    o per questo profilo (niente SearXNG, niente Home Assistant): non si offrono.
+    Ogni funzione si controlla una volta sola per chiamata; l'insieme resta
+    fisso per profilo, quindi il prefisso del prompt resta in cache."""
+    from ..config import settings
+    s = settings()
+    checks: Dict[str, bool] = {}
+
+    async def _on(feature: str) -> bool:
+        if feature not in checks:
+            if feature == "web":
+                checks[feature] = bool(s.searxng_url)
+            elif feature == "research":
+                checks[feature] = bool(s.searxng_url or s.firecrawl_url)
+            elif feature == "weather":
+                checks[feature] = bool(s.weather_enabled)
+            elif feature == "home":
+                from .home import available
+                checks[feature] = await available(principal)
+            else:
+                checks[feature] = True
+        return checks[feature]
+
+    out: List[str] = []
+    for n in names:
+        t = REGISTRY.get(n)
+        if t is None or not t.feature or await _on(t.feature):
+            out.append(n)
+    return out
+
+
+def schemas(names: List[str]) -> List[Dict[str, Any]]:
+    return [REGISTRY[n].schema() for n in names if n in REGISTRY]
+
+
+def clip(text: str, n: int = MAX_RESULT_CHARS) -> str:
+    text = text or ""
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+# Import per effetto collaterale: ogni modulo registra i propri strumenti.
+from . import brain_tools, web, home, camera, weather, background, mail, location, ops, files  # noqa: E402,F401
+from . import ops_azione  # noqa: E402,F401  (dopo ops: ne usa i controlli)
+from . import agenda  # noqa: E402,F401  (ERI Agenda, SPEC §35)
+from . import places  # noqa: E402,F401  (nearby_places, SPEC §40)
+from . import terapia  # noqa: E402,F401  (ERI Health: therapy reminders, outside CANONICAL)
+from ..channels import secretary_tools  # noqa: E402,F401  (strumenti del segretario, fuori da CANONICAL)
+from ..artifacts import tool as _artifact_tool  # noqa: E402,F401  (SPEC §18, solo client di chat)
+from .. import ask_user as _ask_user  # noqa: E402,F401  (SPEC §22, chat clients only)
+from .. import timers as _timers  # noqa: E402,F401  (SPEC §33, chat clients and WhatsApp)
+from ..skills import tool as _skills_tool  # noqa: E402,F401  (load_skill, SPEC §42)
+from .. import openui as _openui  # noqa: E402,F401  (mostra_ui, #354, OPENUI_ENABLED)
+from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces only, SPEC §59)
+from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)

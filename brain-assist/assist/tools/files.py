@@ -1,0 +1,417 @@
+"""Strumenti «Condividi con ERI»: `paperless_upload`, `nextcloud_upload`.
+
+Agiscono sui file allegati al turno (o al turno precedente, per 10 minuti:
+`attachments.current`). Scrivono fuori dal Brain, quindi due serrature in
+CODICE, come `mail_send`:
+
+1. **ordine esplicito**: il messaggio dell'utente di QUESTO turno deve
+   contenere un verbo di archiviazione (aggiungi, metti, carica, salva,
+   archivia, sposta, upload…). Il modello non carica nulla di sua iniziativa;
+2. **conferma** quando la destinazione non e' stata detta per intero
+   dall'utente: Paperless non nominato, cartella non nominata, cartella che
+   non esiste (si crea solo dopo il sì). La prima chiamata prepara una BOZZA
+   (10 min, legata a utente, token, sessione) e restituisce il riepilogo; il
+   caricamento parte con `confirm_id` in un turno SUCCESSIVO il cui testo e'
+   un sì (`mail_rules.is_confirmation`). Stesso turno = rifiuto.
+
+Mai sovrascrivere: su Nextcloud un nome occupato diventa «nome (2).ext»
+(controllo prima + `If-None-Match: *` sul PUT).
+
+Chi li vede: i profili di una PERSONA (owner e partner, app e DM WhatsApp).
+Non il gruppo di coppia (non sono in `COUPLE_TOOLS`: un gruppo non allega
+file e scriverebbe nell'account di una persona), non il segretario, non un
+token di solo `family` (nessun account Nextcloud «di famiglia»; l'archivio
+condiviso resta Paperless, che si raggiunge dai profili personali).
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from .. import attachments, docstores, mail_rules
+from ..attachments import Attachment
+from ..docstores import StoreError
+from . import ServerTool, ToolContext, register, report
+
+log = logging.getLogger("brain-assist.files")
+
+DRAFT_TTL_S = 600.0
+PAPERLESS_WAIT_S = 8.0               # attesa nel turno (OCR di una pagina misurato: ~5 s); oltre, notifica
+PAPERLESS_BG_WAIT_S = 600.0
+
+# Verbi di archiviazione (it/fr/en), con le forme enclitiche («mettilo», «caricala»).
+STORE_ORDER = re.compile(
+    r"(?<![a-zà-ù])(?:aggiung\w*|mett\w*|carica\w*|salva\w*|archivia\w*|sposta\w*|"
+    r"conserva\w*|metti\w*|manda\w*|invia\w*|butta\w*|copia\w*|upload\w*|add|put|save|"
+    r"store|file it|archive|ajoute\w*|mets|met[sz]?-le|enregistre\w*|range\w*|classe\w*)",
+    re.I)
+PAPERLESS_WORD = re.compile(r"paperless", re.I)
+NEXTCLOUD_WORD = re.compile(r"next\s*cloud|(?<![a-z])cloud|cartell|folder|dossier|répertoire",
+                            re.I)
+
+DENIED = "Caricare file non è possibile da questo profilo."
+NO_FILE = ("Non c'è nessun file allegato a questa conversazione (o è scaduto dopo 10 minuti): "
+           "chiedi all'utente di condividerlo di nuovo.")
+
+
+def allowed(ctx: ToolContext) -> bool:
+    p = ctx.principal
+    if p is None or not p.user_id or p.user_id in ("family", "secretary"):
+        return False
+    if p.token_name.startswith("channel:"):
+        return False
+    role = (ctx.channel or {}).get("role")
+    return role in (None, "", "owner", "partner")
+
+
+def _pick(ctx: ToolContext, args: Dict[str, Any]) -> List[Attachment]:
+    atts = attachments.current(ctx.session) if ctx.session is not None else []
+    want = str(args.get("file") or args.get("filename_in") or "").strip().lower()
+    if want and len(atts) > 1:
+        sel = [a for a in atts if want in a.name.lower() or a.id == want]
+        return sel or atts
+    return atts
+
+
+def _fold(s: str) -> str:
+    return docstores._fold(s)
+
+
+@dataclass
+class Draft:
+    id: str
+    tool: str
+    user_id: str
+    token_name: str
+    session_id: str
+    turn_id: str
+    files: List[Attachment]
+    params: Dict[str, Any]
+    created: float = field(default_factory=time.time)
+
+
+DRAFTS: Dict[str, Draft] = {}
+
+
+def _purge() -> None:
+    now = time.time()
+    for k in [k for k, d in DRAFTS.items() if now - d.created > DRAFT_TTL_S]:
+        DRAFTS.pop(k, None)
+
+
+def _new_draft(ctx: ToolContext, tool: str, files: List[Attachment], params: Dict[str, Any],
+               summary: str) -> str:
+    p = ctx.principal
+    d = Draft(id=uuid.uuid4().hex[:8], tool=tool, user_id=p.user_id, token_name=p.token_name,
+              session_id=ctx.session.id, turn_id=ctx.turn_id, files=list(files), params=params)
+    DRAFTS[d.id] = d
+    # scheda di conferma nell'app (campo `confirm` della risposta): Sì / No
+    ctx.confirm = {"id": d.id, "tool": tool, "text": summary}
+    report(results=0, source=f"{tool}:draft")
+    return (f"NON ANCORA FATTO — serve la conferma dell'utente.\n{summary}\n"
+            f"Chiedi all'utente se procedere. Solo se nel suo PROSSIMO messaggio risponde sì, "
+            f"chiama {tool} con confirm_id=\"{d.id}\" (vale 10 minuti). Se vuole cambiare "
+            "qualcosa, richiama lo strumento con i nuovi parametri.")
+
+
+def _take_draft(ctx: ToolContext, tool: str, cid: str):
+    """(draft, None) se la conferma e' valida, altrimenti (None, messaggio)."""
+    _purge()
+    d = DRAFTS.get(cid)
+    p = ctx.principal
+    if (d is None or d.tool != tool or d.user_id != p.user_id or d.token_name != p.token_name
+            or d.session_id != getattr(ctx.session, "id", None)):
+        return None, "Richiesta inesistente o scaduta (10 minuti): preparane una nuova."
+    if d.turn_id == ctx.turn_id:
+        return None, ("Non fatto: la conferma deve arrivare dall'utente nel suo PROSSIMO "
+                      "messaggio. Leggigli il riepilogo e chiedi «procedo?».")
+    if not mail_rules.is_confirmation(ctx.user_text):
+        return None, ("Non fatto: il messaggio dell'utente non è una conferma esplicita (sì). "
+                      "Se vuole modifiche richiama lo strumento; altrimenti chiedi di nuovo.")
+    DRAFTS.pop(cid, None)                 # una richiesta, un'esecuzione
+    return d, None
+
+
+def _common_checks(ctx: ToolContext) -> Optional[str]:
+    if not allowed(ctx):
+        return DENIED
+    if ctx.session is None or not getattr(ctx.session, "id", ""):
+        return "Caricamento non disponibile qui: serve una conversazione con l'utente."
+    return None
+
+
+def _names(files: List[Attachment]) -> str:
+    return ", ".join(f"«{a.name}»" for a in files)
+
+
+# ── paperless_upload ────────────────────────────────────────────────────────
+
+def _tags(v: Any) -> List[str]:
+    if isinstance(v, str):
+        v = re.split(r"[,;]+", v)
+    return [str(x).strip() for x in (v or []) if str(x).strip()]
+
+
+async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[str, Any]) -> str:
+    conf = await docstores.paperless_conf()
+    if conf is None:
+        report(source="paperless", err="paperless.not_configured")
+        return "Paperless non è configurato sul server (connettore senza URL o token)."
+    uid = ctx.principal.user_id
+    tags = _tags(params.get("tags"))
+    route_tag = docstores.paperless_user_tag(uid)
+    if route_tag and _fold(route_tag) not in {_fold(t) for t in tags}:
+        tags.append(route_tag)
+    try:
+        tag_ids, used, created = await docstores.paperless_tag_ids(conf, tags)
+        corr_id = None
+        corr_note = ""
+        corr = str(params.get("correspondent") or "").strip()
+        if corr:
+            hit = await docstores.paperless_find(conf, "correspondents", corr)
+            if hit:
+                corr_id, corr_note = hit[0], f", corrispondente {hit[1]}"
+            else:
+                corr_note = f" (corrispondente «{corr[:40]}» non trovato: lasciato vuoto)"
+        title = re.sub(r"[\r\n]+", " ", str(params.get("title") or "")).strip()
+        tasks = []
+        for a in files:
+            t = title if (title and len(files) == 1) else (f"{title} — {a.name}" if title else "")
+            tasks.append((a, await docstores.paperless_upload(conf, a.data, a.name, a.mime, t,
+                                                              tag_ids, corr_id)))
+    except StoreError as e:
+        report(source="paperless", err="paperless.error")
+        return f"Paperless: {e}"
+    report(source="paperless", results=len(tasks))
+    log.info("PAPERLESS caricati user=%s file=%d byte=%d tag=%d", uid, len(tasks),
+             sum(a.size for a, _ in tasks), len(tag_ids))
+    # attesa breve del consumo (OCR) per dare subito il link
+    lines = []
+    pending = []
+    for a, tid in tasks:
+        st = await docstores.paperless_wait(conf, tid, PAPERLESS_WAIT_S) if tid else {"status": "UNKNOWN"}
+        if st.get("status") == "SUCCESS" and st.get("document_id"):
+            link = docstores.paperless_link(st["document_id"])
+            lines.append(f"- «{a.name}»: archiviato, documento {st['document_id']}"
+                         + (f" — {link}" if link else ""))
+        elif st.get("status") == "FAILURE":
+            res = st.get("result") or ""
+            why = "duplicato di un documento già presente" if "duplicate" in res.lower() else res[:160]
+            lines.append(f"- «{a.name}»: Paperless l'ha rifiutato ({why}).")
+        else:
+            lines.append(f"- «{a.name}»: ricevuto, in elaborazione (task {tid[:8]}…); "
+                         "arriverà una notifica col link quando è pronto.")
+            pending.append((a.name, tid))
+    if pending:
+        ctx.background.append(asyncio.create_task(_paperless_follow(uid, conf, pending)))
+    head = f"Paperless — tag: {', '.join(used) or 'nessuno'}{corr_note}"
+    if created:
+        head += f" (tag nuovi creati: {', '.join(created)})"
+    return head + "\n" + "\n".join(lines)
+
+
+async def _paperless_follow(user_id: str, conf: "docstores.PaperlessConf", pending) -> None:
+    """Dopo il turno: aspetta il consumo e avvisa con il link (notify)."""
+    from .. import notify
+    for name, tid in pending:
+        try:
+            st = await docstores.paperless_wait(conf, tid, PAPERLESS_BG_WAIT_S)
+        except Exception:  # noqa: BLE001
+            log.exception("paperless: attesa del task fallita")
+            continue
+        if st.get("status") == "SUCCESS" and st.get("document_id"):
+            link = docstores.paperless_link(st["document_id"])
+            body = f"«{name}» è in Paperless (documento {st['document_id']})."
+        elif st.get("status") == "FAILURE":
+            link = None
+            body = f"Paperless ha rifiutato «{name}»: {(st.get('result') or '')[:160]}"
+        else:
+            link = None
+            body = f"«{name}» è ancora in elaborazione in Paperless dopo 10 minuti."
+        payload = {"title": "Paperless", "body": body, "category": "job"}
+        if link:
+            payload["deep_link"] = link
+        try:
+            await notify.notify(user_id, payload, category="job", source="paperless_upload")
+        except Exception:  # noqa: BLE001
+            log.exception("paperless: notifica non consegnata")
+
+
+async def _paperless_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    err = _common_checks(ctx)
+    if err:
+        return err
+    cid = str(args.get("confirm_id") or "").strip()
+    if cid:
+        d, why = _take_draft(ctx, "paperless_upload", cid)
+        if d is None:
+            return why
+        return await _paperless_do(ctx, d.files, d.params)
+    if not STORE_ORDER.search(ctx.user_text or ""):
+        return ("Non carico file di mia iniziativa: serve che l'utente, in questo messaggio, "
+                "chieda di archiviarlo. Puoi proporglielo.")
+    files = _pick(ctx, args)
+    if not files:
+        return NO_FILE
+    params = {"title": args.get("title"), "tags": args.get("tags"),
+              "correspondent": args.get("correspondent")}
+    if PAPERLESS_WORD.search(ctx.user_text or ""):
+        return await _paperless_do(ctx, files, params)       # destinazione detta dall'utente
+    bits = [f"Carico in Paperless {_names(files)}"]
+    if params["title"]:
+        bits.append(f"titolo «{str(params['title'])[:80]}»")
+    if _tags(params["tags"]):
+        bits.append(f"tag {', '.join(_tags(params['tags']))}")
+    if params["correspondent"]:
+        bits.append(f"corrispondente {str(params['correspondent'])[:40]}")
+    return _new_draft(ctx, "paperless_upload", files, params, ", ".join(bits) + "?")
+
+
+# ── nextcloud_upload ────────────────────────────────────────────────────────
+
+async def _nextcloud_do(ctx: ToolContext, files: List[Attachment], params: Dict[str, Any],
+                        conf: "docstores.NextcloudConf") -> str:
+    folder = params["folder"]
+    try:
+        if params.get("missing"):
+            await docstores.make_folders(conf, folder, params["missing"])
+            listing: Optional[List[str]] = []
+        else:
+            kids = await docstores.list_dir(conf, folder)
+            listing = [n for n, _d in (kids or [])]
+        out = []
+        for i, a in enumerate(files):
+            want = attachments.safe_filename(params.get("filename") if (params.get("filename")
+                                                                       and len(files) == 1) else a.name)
+            if "." not in want and "." in a.name:
+                want += "." + a.name.rsplit(".", 1)[-1]
+            name = await docstores.free_name(conf, folder, want, known=listing)
+            name = await docstores.put_new(conf, folder, name, a.data, a.mime)
+            if listing is not None:
+                listing.append(name)
+            renamed = f" (esisteva già «{want}»: salvato come «{name}»)" if name != want else ""
+            link = docstores.nextcloud_link(conf, folder, name)
+            out.append(f"- «{name}» in {conf.display(folder)}{renamed}" + (f" — {link}" if link else ""))
+    except StoreError as e:
+        report(source="nextcloud", err="nextcloud.error")
+        return f"Nextcloud: {e}"
+    report(source="nextcloud", results=len(out))
+    log.info("NEXTCLOUD caricati user=%s file=%d byte=%d cartella_nuova=%s", ctx.principal.user_id,
+             len(out), sum(a.size for a in files), bool(params.get("missing")))
+    created = f"Creata la cartella {conf.display(folder)}. " if params.get("missing") else ""
+    return created + "Caricati su Nextcloud (nessun file sovrascritto):\n" + "\n".join(out)
+
+
+def _named_in(text: str, seg: str) -> bool:
+    return bool(seg) and _fold(seg) in _fold(text or "")
+
+
+NC_NOT_LINKED = ("Nextcloud non è collegato per questo utente (Impostazioni di ERI Brain → "
+                 "I miei collegamenti → Nextcloud).")
+
+
+async def _nc_conf(ctx: ToolContext, owner: Optional[str]) -> Optional["docstores.NextcloudConf"]:
+    """The caller's account, or — for the default folder of a project (SPEC
+    §21.4) — the project owner's account (already checked when the turn
+    bound the conversation)."""
+    if owner and owner != ctx.principal.user_id:
+        return await docstores.nextcloud_conf(owner)
+    return await docstores.nextcloud_conf(ctx.principal.user_id)
+
+
+async def _nextcloud_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    err = _common_checks(ctx)
+    if err:
+        return err
+    cid = str(args.get("confirm_id") or "").strip()
+    if cid:
+        d, why = _take_draft(ctx, "nextcloud_upload", cid)
+        if d is None:
+            return why
+        conf = await _nc_conf(ctx, d.params.get("conf_owner"))
+        if conf is None:
+            report(source="nextcloud", err="nextcloud.not_configured")
+            return NC_NOT_LINKED
+        return await _nextcloud_do(ctx, d.files, d.params, conf)
+    folder_in = str(args.get("folder") or "").strip().strip("/")
+    proj = getattr(ctx, "project", None)
+    conf_owner = None
+    nc_folders = getattr(proj, "nc_folders", None) if proj is not None else None
+    if not folder_in and nc_folders:
+        # SPEC §21.4: in a project with folders the default is its first
+        # Nextcloud folder (server folders are read-only)
+        folder_in, conf_owner = nc_folders[0]["path"].strip("/"), proj.owner
+    conf = await _nc_conf(ctx, conf_owner)
+    if conf is None:
+        report(source="nextcloud", err="nextcloud.not_configured")
+        return NC_NOT_LINKED
+    if not STORE_ORDER.search(ctx.user_text or ""):
+        return ("Non carico file di mia iniziativa: serve che l'utente, in questo messaggio, "
+                "chieda di metterlo in Nextcloud. Puoi proporglielo.")
+    files = _pick(ctx, args)
+    if not files:
+        return NO_FILE
+    if not folder_in:
+        return ("In quale cartella di Nextcloud? Chiedilo all'utente (es. «Lavoro», "
+                "«Documenti/Casa»).")
+    try:
+        m = await docstores.resolve_folder(conf, folder_in)
+    except StoreError as e:
+        report(source="nextcloud", err="nextcloud.error")
+        return f"Nextcloud: {e}"
+    params = {"folder": m.path, "missing": m.missing, "filename": args.get("filename"),
+              "conf_owner": conf_owner}
+    segs = [s for s in m.path.split("/") if s]
+    # Destinazione «esatta»: la cartella esiste e l'utente l'ha nominata
+    # (l'ultimo segmento compare nel suo messaggio). Altrimenti si conferma.
+    exact = not m.missing and segs and _named_in(ctx.user_text, segs[-1])
+    if exact:
+        return await _nextcloud_do(ctx, files, params, conf)
+    where = conf.display(m.path)
+    if m.missing:
+        summary = f"La cartella {where} non esiste: la creo e ci metto {_names(files)}?"
+        if m.suggestions:
+            summary += f" (Esistono già: {', '.join(m.suggestions)} — forse intendeva una di queste.)"
+    else:
+        summary = f"Metto {_names(files)} in Nextcloud, cartella {where}?"
+    if params["filename"] and len(files) == 1:
+        summary = summary[:-1] + f", col nome «{attachments.safe_filename(params['filename'])}»?"
+    return _new_draft(ctx, "nextcloud_upload", files, params, summary)
+
+
+# ── registro ────────────────────────────────────────────────────────────────
+
+_FILE = {"type": "string", "description": "nome del file allegato, se ce n'è più d'uno (default: tutti)"}
+
+TOOLS = [
+    ServerTool("paperless_upload",
+               "Archivia in Paperless il file che l'utente ha allegato/condiviso, SOLO se lo chiede. "
+               "title, tags (lista o separati da virgola), correspondent: opzionali. Se l'utente "
+               "non ha nominato Paperless prepara una richiesta da confermare: richiamalo con "
+               "confirm_id dopo il suo sì.",
+               {"type": "object", "properties": {
+                   "title": {"type": "string"},
+                   "tags": {"type": "string", "description": "es. «casa, bollette»"},
+                   "correspondent": {"type": "string"}, "file": _FILE,
+                   "confirm_id": {"type": "string"}}},
+               _paperless_upload, timeout_s=150, source="paperless"),
+    ServerTool("nextcloud_upload",
+               "Salva nel Nextcloud dell'utente il file che ha allegato/condiviso, SOLO se lo chiede. "
+               "folder: cartella (es. «Lavoro», «Documenti/Casa»; maiuscole indifferenti). Non "
+               "sovrascrive mai. Se la cartella non esiste o non l'ha nominata, prepara una "
+               "richiesta da confermare: richiamalo con confirm_id dopo il suo sì.",
+               {"type": "object", "properties": {
+                   "folder": {"type": "string"},
+                   "filename": {"type": "string", "description": "nuovo nome, opzionale"},
+                   "file": _FILE, "confirm_id": {"type": "string"}}},
+               _nextcloud_upload, timeout_s=150, source="nextcloud"),
+]
+FILE_TOOL_NAMES = [t.name for t in TOOLS]
+
+for _t in TOOLS:
+    register(_t)

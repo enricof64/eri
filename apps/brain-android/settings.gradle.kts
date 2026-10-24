@@ -1,0 +1,47 @@
+// apps/brain-android — the Android apps of the Second Brain family, on one core.
+//
+//   :androidApp        Second Brain (dashboard + side-key Assist + notifications)
+//   :app-chat          ERI Chat (chats by project; a shell for now)
+//   :app-notes         ERI Note (offline-first notes on Nextcloud Notes)
+//   :app-tasks         ERI Task (offline-first tasks on CalDAV/Vikunja via /v1/tasks)
+//   :core:model        REST/WS models, JSON, storage interfaces            (KMP)
+//   :core:network      HTTP/WS clients, profiles and tokens, brain:// links (KMP)
+//   :core:assist       Assist logic: voice, tools, local tiers, calls       (KMP)
+//   :core:designsystem theme, components, Markdown                          (Android)
+//   :core:onboarding   add a profile (token/QR)                             (Android)
+//
+// Module graph and rules: README.md, section "Architettura". Server contract:
+// docs/brain-assist/SPEC.md at the repository root.
+pluginManagement {
+    // Convention plugins (compileSdk, minSdk, signing, R8, versioning).
+    includeBuild("build-logic")
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        // Solo per android-vad (Silero VAD, MIT), pubblicato su JitPack e non su Maven Central.
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.gkonovalov.android-vad") }
+        }
+    }
+}
+
+rootProject.name = "brain-android"
+
+include(":core:model")
+include(":core:network")
+include(":core:assist")
+include(":core:designsystem")
+include(":core:onboarding")
+include(":androidApp")
+include(":app-chat")
+include(":app-notes")
+include(":app-tasks")

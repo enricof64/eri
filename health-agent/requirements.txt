@@ -1,0 +1,6 @@
+fastapi>=0.111,<1
+uvicorn[standard]>=0.30,<1
+httpx>=0.27,<1
+# AES-256-GCM of the personal records (store.py) and the signed broker identity
+# (brain_core.broker, SPEC §32)
+cryptography>=42

@@ -1,0 +1,328 @@
+/**
+ * Tab Task — the person's OWN task store (SPEC §36.11): CalDAV on their
+ * Nextcloud by default, or their own Vikunja if they linked one (Profili →
+ * Moduli collegati → Attività). The same lists as the ERI Task app. Full
+ * CRUD: create (list/due/priority), edit, complete, delete.
+ * Endpoints (mem0-api → brain-assist, `user_id` = the selected profile):
+ *   GET /api/v1/tasks/lists, GET /api/v1/tasks/?done=false,
+ *   POST /api/v1/tasks/, PATCH /api/v1/tasks/{ref}, DELETE /api/v1/tasks/{ref}
+ * A task's `id` is its short ref; `due` is a day (YYYY-MM-DD) or an ISO
+ * datetime with offset; priority 0 (none) to 3 (high).
+ *
+ * Il raggruppamento è per SCADENZA, non più per progetto (design §Task). Quello
+ * che si cerca aprendo un board di task è cosa è in ritardo e cosa scade oggi:
+ * il progetto è un attributo del singolo task, e resta come chip nella riga di
+ * meta. Raggruppare per progetto nascondeva un task scaduto in fondo alla terza
+ * lista.
+ *
+ * Il titolo della sezione non è qui: la topbar lo rende già da
+ * `topbar.task.title`/`.subtitle` (app.js:269). L'etichetta «TASK APERTI —
+ * VIKUNJA» che stava in cima al tab era un duplicato.
+ */
+import { api, errMessage } from '../api.js';
+import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
+import * as TM from './task-model.js';
+import { t, n, d } from '../i18n.js';
+import { state } from '../app.js';
+
+let root;
+let taskLists = {};      // list_id -> name (writable lists only)
+let defaultList = null;
+let listFilter = 'all';   // 'all' or a list id (the lists column)
+let allTasks = [];
+
+const who = () => encodeURIComponent(state.user || '');
+
+
+/* Data locale in ISO, non `toISOString().slice(0,10)`: quest'ultima è UTC e
+ * spostava il confine di «oggi» di un'ora o due secondo il fuso, cioè
+ * esattamente sul dato in cui il confine conta. */
+const isoDate = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+
+/**
+ * Scadenza reale di un task, o null. A due DAY (`YYYY-MM-DD`) is read as a
+ * local date: `new Date('2026-10-20')` would be midnight UTC, i.e. the day
+ * before for anyone west of Greenwich.
+ */
+function dueDateOf(task) {
+  const raw = String(task?.due || '');
+  if (!raw) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  const dt = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(raw);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+/* Redesign 2026-10 (DESIGN.md §4 «Task»): a lists column (200) with counts,
+ * a quick add in plain words with live parse chips, and the groups IN
+ * RITARDO · OGGI · PROSSIMI · SENZA DATA (js/tabs/task-model.js). Each row:
+ * a round check, the text, the list's dot, the due date (rose when late). */
+
+export async function init(el) {
+  root = el;
+  el.innerHTML = `
+    <section class="tk-page" aria-label="${escHtml(t('tab.task.region'))}">
+      <nav class="tk-lists" id="tk-lists" aria-label="${escHtml(t('tab.task.lists_label'))}"></nav>
+      <div class="tk-main">
+        <form class="tk-add" id="tk-add" autocomplete="off">
+          <span class="tk-add-icon" aria-hidden="true">${icon('add_task', { size: 20 })}</span>
+          <label class="visually-hidden" for="task-new-title">${escHtml(t('tab.task.new.title_label'))}</label>
+          <input id="task-new-title" type="text" placeholder="${escHtml(t('tab.task.quick_placeholder'))}">
+          <button type="submit" class="tk-add-go" id="task-create">${escHtml(t('tab.task.create'))}</button>
+        </form>
+        <div class="tk-parse" id="tk-parse" aria-live="polite"></div>
+        <div id="tasks-list">${spinner()}</div>
+      </div>
+    </section>`;
+  el.addEventListener('click', handleClick);
+  el.querySelector('#tk-add').addEventListener('submit', e => { e.preventDefault(); doCreate(); });
+  el.querySelector('#task-new-title').addEventListener('input', renderParse);
+  await load();
+}
+
+/** The chips of what the quick add understood (nothing is saved yet). */
+function parsed() {
+  const text = root.querySelector('#task-new-title')?.value || '';
+  const lists = Object.entries(taskLists).map(([id, name]) => ({ id, name }));
+  return TM.parseQuick(text, lists, new Date());
+}
+
+function renderParse() {
+  const el = root.querySelector('#tk-parse');
+  if (!el) return;
+  const p = parsed();
+  const chips = [];
+  const chip = (ic, text, tone) => `<span class="tk-pchip"${tone ? ` data-tone="${escHtml(tone)}"` : ''}>${icon(ic, { size: 15 })}${escHtml(text)}</span>`;
+  if (p.date) chips.push(chip('event', d(new Date(p.date + 'T12:00:00'), { weekday: 'short', day: 'numeric', month: 'short' }), 'aqua'));
+  if (p.time) chips.push(chip('schedule', p.time, 'lilac'));
+  if (p.listName) chips.push(chip('label', p.listName, 'amber'));
+  if (p.priority) chips.push(chip('flag', t('tab.task.prio_level.3'), 'rose'));
+  el.innerHTML = chips.join('');
+}
+
+export async function refresh() { await load(); }
+
+/* Priorità del task store: 0 nessuna, 1 bassa, 2 media, 3 alta (SPEC §36.2).
+ * L'etichetta la dà i18n. */
+function prioOptions(selected) {
+  return [0, 1, 2, 3].map(p =>
+    `<option value="${escHtml(String(p))}"${p === selected ? ' selected' : ''}>${escHtml(prioLabel(p))}</option>`).join('');
+}
+function prioLabel(p) {
+  return p ? t(`tab.task.prio_level.${p}`) : t('tab.task.prio_none');
+}
+function listOptions(selected) {
+  return Object.entries(taskLists).map(([id, name]) =>
+    `<option value="${escHtml(id)}"${String(selected) === id ? ' selected' : ''}>${escHtml(name)}</option>`).join('');
+}
+
+// ── Data loading ──────────────────────────────────────────────────────────────
+async function load() {
+  const list = root.querySelector('#tasks-list');
+  if (!list) return;
+  list.innerHTML = spinner();
+  try {
+    /* Le liste sono un fetch separato e best-effort: se cadono, i task si
+     * vedono comunque con il nome della lista che porta ciascuno. Un board
+     * vuoto perché è caduta la lista delle liste sarebbe un errore peggiore. */
+    try {
+      const r = await api(`/v1/tasks/lists?user_id=${who()}`);
+      taskLists = {};
+      (r?.lists || []).filter(l => !l.readonly).forEach(l => { taskLists[l.id] = l.name; });
+      defaultList = r?.default_list_id || null;
+    } catch {}
+
+    const res = await api(`/v1/tasks/?done=false&user_id=${who()}`);
+    if (res && res.configured === false) {
+      list.innerHTML = empty(t('tab.task.not_linked'));
+      renderLists([]);
+      return;
+    }
+    allTasks = Array.isArray(res?.tasks) ? res.tasks : [];
+    renderLists(allTasks);
+    renderTasks();
+  } catch (e) {
+    list.innerHTML = empty(e.code === 'tasks.not_configured'
+      ? t('tab.task.not_linked') : t('tab.task.error', { message: errMessage(e) }));
+  }
+}
+
+/* The lists column: «Tutti» and every writable list, with its open count. */
+function renderLists(tasks) {
+  const el = root.querySelector('#tk-lists');
+  if (!el) return;
+  const counts = TM.countByList(tasks);
+  const row = (id, ic, name, count) => {
+    const on = listFilter === id;
+    return `<button type="button" class="tk-list${on ? ' active' : ''}" data-list="${escHtml(id)}" aria-pressed="${on ? 'true' : 'false'}">
+      ${icon(ic, { size: 18 })}<span class="tk-list-name">${escHtml(name)}</span><span class="tk-list-n">${escHtml(n(count))}</span></button>`;
+  };
+  if (listFilter !== 'all' && !taskLists[listFilter]) listFilter = 'all';
+  el.innerHTML = row('all', 'inbox', t('tab.task.all_lists'), tasks.length)
+    + Object.entries(taskLists).map(([id, name]) => row(id, 'label', name, counts[id] || 0)).join('');
+}
+
+function renderTasks() {
+  const list = root.querySelector('#tasks-list');
+  if (!list) return;
+  const arr = allTasks.filter(tk => listFilter === 'all' || String(tk.list_id) === listFilter);
+  if (!arr.length) { list.innerHTML = empty(t('tab.task.empty')); return; }
+  const todayIso = isoDate(new Date());
+  const groups = Object.fromEntries(TM.GROUPS.map(g => [g, []]));
+  for (const task of arr) {
+    const due = dueDateOf(task);
+    groups[TM.groupOf(due ? isoDate(due) : '', todayIso)].push({ task, due });
+  }
+  let html = '';
+  for (const g of TM.GROUPS) {
+    const items = groups[g];
+    if (!items.length) continue;   // an empty group is noise, not information
+    // nearest due first, then the highest priority
+    items.sort((a, b) =>
+      (a.due?.getTime() ?? 0) - (b.due?.getTime() ?? 0) ||
+      (b.task.priority || 0) - (a.task.priority || 0));
+    html += columnHtml(g, items, todayIso);
+  }
+  list.innerHTML = '<div class="tk-groups">' + html + '</div>';
+}
+
+function columnHtml(col, items, todayIso) {
+  // The count on screen is a bare number; the sentence with the plural is in
+  // the aria-label, for whoever does not see the group.
+  const aria = t('tab.task.col.aria', { name: t(`tab.task.col.${col}`), count: items.length });
+  return `<section class="tk-group tk-group--${escHtml(col)}" aria-label="${escHtml(aria)}">
+      <h2 class="tk-group-head"><span>${escHtml(t(`tab.task.col.${col}`))}</span><span class="tk-group-n">${escHtml(n(items.length))}</span></h2>
+      <div class="tk-card">` + items.map(it => cardHtml(it, todayIso)).join('') + '</div></section>';
+}
+
+function cardHtml({ task, due }, todayIso) {
+  const dueIso = due ? isoDate(due) : '';
+  /* Date in the active language; the year only when it is not this one. A
+   * due «at a time» shows its time. */
+  const hasTime = /T\d{2}:\d{2}/.test(String(task.due || ''));
+  const dueLabel = due
+    ? d(due, Object.assign(dueIso.slice(0, 4) === todayIso.slice(0, 4) ? { day: 'numeric', month: 'short' }
+        : { day: 'numeric', month: 'short', year: 'numeric' }, hasTime ? { hour: '2-digit', minute: '2-digit' } : {}))
+    : '';
+  const late = !!due && dueIso < todayIso;
+  const project = task.list || taskLists[task.list_id] || '';
+  /* The modal's payload: only the editable fields — re-sending the whole
+   * task would rewrite fields the person did not touch. */
+  const payload = JSON.stringify({
+    id: task.id, title: task.title || '', notes: task.notes || '',
+    list_id: task.list_id, due: task.due || '', due_day: dueIso, priority: task.priority || 0,
+  });
+  return `<div class="tk-row">
+      <input type="checkbox" class="tk-check" data-action="complete" data-id="${escHtml(String(task.id))}"
+             aria-label="${escHtml(t('tab.task.complete_named', { title: task.title || '' }))}">
+      <button type="button" class="tk-row-body" data-action="edit" data-task="${escHtml(payload)}">
+        <span class="tk-row-title">${escHtml(task.title || '')}</span>
+        ${task.priority >= 3 ? `<span class="tk-flag" aria-label="${escHtml(t('tab.task.prio_level.3'))}">${icon('flag', { size: 15, fill: true })}</span>` : ''}
+        ${project ? `<span class="tk-row-list"><span class="tdot" data-tone="${escHtml(listTone(task.list_id))}" aria-hidden="true"></span>${escHtml(project)}</span>` : ''}
+        ${due ? `<span class="tk-row-due${late ? ' is-late' : ''}">${escHtml(dueLabel)}</span>` : ''}
+      </button>
+    </div>`;
+}
+
+/* A list's dot: a stable tone from its id (the store has no colours). */
+function listTone(id) {
+  let h = 0;
+  for (const ch of String(id || '')) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0;
+  return ['amber', 'lilac', 'aqua', 'rose', ''][Math.abs(h % 5)];
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+async function doCreate() {
+  const input = root.querySelector('#task-new-title');
+  const p = parsed();
+  if (!p.title) return;
+  const body = { title: p.title, user_id: state.user, priority: p.priority || 0 };
+  const listId = p.listId || (listFilter !== 'all' ? listFilter : defaultList);
+  if (listId) body.list_id = listId;
+  // A DAY, or a local time with its offset: the task store keeps «all day»
+  // and «at a time» apart (SPEC §36.2).
+  const due = TM.dueValue(p.date, p.time, new Date().getTimezoneOffset());
+  if (due) body.due = due;
+  try {
+    await api('/v1/tasks/', { body });
+    input.value = '';
+    renderParse();
+    toast(t('tab.task.toast.created'));
+    await load();
+  } catch (e) { toast(t('tab.task.error', { message: errMessage(e) })); }
+}
+
+async function doComplete(id) {
+  try {
+    await api(`/v1/tasks/${encodeURIComponent(id)}`,
+              { method: 'PATCH', body: { done: true, user_id: state.user } });
+    toast(t('tab.task.toast.completed'));
+    await load();
+  } catch (e) { toast(t('tab.task.error', { message: errMessage(e) })); }
+}
+
+function openEditModal(task) {
+  const bk = modal(`
+    <h2 id="task-edit-title" class="task-modal-h">${escHtml(t('tab.task.edit.title'))}</h2>
+    <div class="task-form">
+      <input id="te-title" type="text" value="${escHtml(task.title)}"
+             aria-label="${escHtml(t('tab.task.new.title_label'))}">
+      <textarea id="te-desc" rows="2" placeholder="${escHtml(t('tab.task.field.description'))}"
+                aria-label="${escHtml(t('tab.task.field.description'))}">${escHtml(task.notes)}</textarea>
+      <div class="task-form-row">
+        <select id="te-proj" class="task-bar-grow" aria-label="${escHtml(t('tab.task.field.project'))}"></select>
+        <input id="te-due" type="date" value="${escHtml(task.due_day)}" aria-label="${escHtml(t('tab.task.field.due'))}">
+        <select id="te-prio" aria-label="${escHtml(t('tab.task.field.priority'))}"></select>
+      </div>
+      <div class="task-form-actions">
+        <button class="btn btn--danger task-del" data-action="te-delete">${escHtml(t('tab.task.delete'))}</button>
+        <button class="btn" data-action="te-cancel">${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary" data-action="te-save">${escHtml(t('common.save'))}</button>
+      </div>
+    </div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'task-edit-title');
+  bk.querySelector('#te-proj').innerHTML = listOptions(task.list_id);
+  bk.querySelector('#te-prio').innerHTML = prioOptions(task.priority);
+  // Il focus entra nel modal, altrimenti resta sulla card dietro il backdrop e
+  // chi naviga da tastiera tabula dentro una finestra che non vede.
+  setTimeout(() => bk.querySelector('#te-title')?.focus(), 50);
+  bk.addEventListener('click', async e => {
+    const act = e.target.dataset.action;
+    if (act === 'te-cancel') { bk.remove(); return; }
+    if (act === 'te-delete') {
+      if (!confirm(t('tab.task.confirm_delete'))) return;
+      try {
+        await api(`/v1/tasks/${encodeURIComponent(task.id)}?user_id=${who()}`, { method: 'DELETE' });
+        bk.remove(); toast(t('tab.task.toast.deleted')); await load();
+      } catch (err) { toast(t('tab.task.error', { message: errMessage(err) })); }
+      return;
+    }
+    if (act !== 'te-save') return;
+    const title = bk.querySelector('#te-title').value.trim();
+    if (!title) { toast(t('tab.task.required_title')); return; }
+    const due = bk.querySelector('#te-due').value;
+    const body = { title, user_id: state.user,
+      notes: bk.querySelector('#te-desc').value.trim(),
+      priority: parseInt(bk.querySelector('#te-prio').value, 10) };
+    // The due changes only if the day was touched: a task due «at 18:00» keeps
+    // its time when only its title is edited. An emptied field CLEARS it.
+    if (due !== task.due_day) body.due = due || null;
+    const listId = bk.querySelector('#te-proj').value;
+    if (listId && listId !== task.list_id) body.list_id = listId;
+    try {
+      await api(`/v1/tasks/${encodeURIComponent(task.id)}`, { method: 'PATCH', body });
+      bk.remove(); toast(t('tab.task.toast.updated')); await load();
+    } catch (err) { toast(t('tab.task.error', { message: errMessage(err) })); }
+  });
+}
+
+// ── Event delegation ──────────────────────────────────────────────────────────
+function handleClick(e) {
+  const l = e.target.closest('[data-list]');
+  if (l) { listFilter = l.dataset.list; renderLists(allTasks); renderTasks(); return; }
+  const cb = e.target.closest('[data-action="complete"]');
+  if (cb) { doComplete(cb.dataset.id); return; }
+  const edit = e.target.closest('[data-action="edit"]');
+  if (edit) {
+    try { openEditModal(JSON.parse(edit.dataset.task)); } catch {}
+  }
+}

@@ -1,0 +1,411 @@
+"""Client di Paperless-ngx e Nextcloud (WebDAV) per «Condividi con ERI».
+
+Credenziali: dal registro dei connettori di mem0-api
+(`GET /v1/internal/connections/{paperless|nextcloud}`, token di servizio,
+cache 10 min) — le stesse che usa mem0-ingest. Paperless e' `shared` (una
+istanza, un token), Nextcloud e' `per_user` (ogni persona il suo account).
+Ripieghi da variabili d'ambiente di brain-assist: `PAPERLESS_URL` +
+`PAPERLESS_TOKEN`; per Nextcloud `NEXTCLOUD_FALLBACK_ROOTS` (es.
+`bob=Bob`): chi non ha un account proprio scrive nell'account
+dell'utente principale, ma SOLO sotto quella cartella.
+
+Nessun segreto nei log ne' nei messaggi al modello.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import time
+import unicodedata
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree as ET
+
+import httpx
+
+from . import brain, http
+from .errors import ApiError
+
+log = logging.getLogger("brain-assist.docstores")
+
+UPLOAD_TIMEOUT_S = 120.0
+_CONN: Dict[str, Tuple[float, Any]] = {}
+CONN_TTL = 600.0
+
+
+def reset_cache() -> None:
+    _CONN.clear()
+
+
+async def _connection(service: str) -> Dict[str, Any]:
+    hit = _CONN.get(service)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        d = await brain._req("GET", brain._m(f"/v1/internal/connections/{service}"), timeout=10)
+    except ApiError as e:
+        log.warning("registro connettori %s non disponibile (%s)", service, e.code)
+        d = {}
+    _CONN[service] = (time.time() + CONN_TTL, d or {})
+    return d or {}
+
+
+def _pub(name: str) -> str:
+    return (os.getenv(name) or "").strip().rstrip("/")
+
+
+class StoreError(Exception):
+    """Errore leggibile dal modello (gia' in italiano, senza segreti)."""
+
+
+# ── Paperless-ngx ───────────────────────────────────────────────────────────
+
+@dataclass
+class PaperlessConf:
+    url: str
+    token: str
+
+
+async def paperless_conf() -> Optional[PaperlessConf]:
+    d = await _connection("paperless")
+    c = d.get("config") or {}
+    url = (c.get("url") or os.getenv("PAPERLESS_URL") or "").strip().rstrip("/")
+    tok = (c.get("token") or os.getenv("PAPERLESS_TOKEN") or "").strip()
+    return PaperlessConf(url, tok) if (url and tok) else None
+
+
+def _pl_headers(c: PaperlessConf) -> dict:
+    return {"Authorization": f"Token {c.token}", "Accept": "application/json"}
+
+
+async def _pl(c: PaperlessConf, method: str, path: str, *, timeout: float = 15.0, **kw) -> httpx.Response:
+    try:
+        return await http.client().request(method, f"{c.url}{path}", headers=_pl_headers(c),
+                                           timeout=timeout, **kw)
+    except httpx.TimeoutException:
+        raise StoreError("Paperless non risponde (timeout).")
+    except httpx.HTTPError as e:
+        raise StoreError(f"Paperless non raggiungibile ({type(e).__name__}).")
+
+
+def paperless_user_tag(user_id: str) -> Optional[str]:
+    """Tag d'instradamento dell'utente (stessa regola di mem0-ingest,
+    `PAPERLESS_TAG_USERS=bob=bob;family=family,famiglia`): cosi' il
+    documento caricato da Bob viene attribuito a lei dall'ingest."""
+    for rule in (os.getenv("PAPERLESS_TAG_USERS") or "").split(";"):
+        if "=" not in rule:
+            continue
+        uid, tags = rule.split("=", 1)
+        if uid.strip().lower() == user_id:
+            first = [t.strip() for t in tags.split(",") if t.strip()]
+            return first[0] if first else None
+    return None
+
+
+async def paperless_find(c: PaperlessConf, kind: str, name: str) -> Optional[Tuple[int, str]]:
+    """(id, nome) di un tag/corrispondente col nome dato (senza maiuscole);
+    per i corrispondenti anche «contiene», ma solo se il risultato e' unico."""
+    name = name.strip()
+    if not name:
+        return None
+    r = await _pl(c, "GET", f"/api/{kind}/", params={"name__iexact": name, "page_size": 5})
+    if r.status_code == 200:
+        res = (r.json() or {}).get("results") or []
+        if res:
+            return int(res[0]["id"]), str(res[0].get("name") or name)
+    if kind == "correspondents":
+        r = await _pl(c, "GET", f"/api/{kind}/", params={"name__icontains": name, "page_size": 5})
+        if r.status_code == 200:
+            res = (r.json() or {}).get("results") or []
+            if len(res) == 1:
+                return int(res[0]["id"]), str(res[0].get("name") or name)
+    return None
+
+
+async def paperless_tag_ids(c: PaperlessConf, names: List[str]) -> Tuple[List[int], List[str], List[str]]:
+    """(id, usati, creati). Un tag che non esiste si crea (e' come scriverlo a
+    mano nella maschera di Paperless); massimo 6."""
+    ids, used, created = [], [], []
+    for n in names[:6]:
+        n = re.sub(r"\s+", " ", n).strip()[:60]
+        if not n:
+            continue
+        hit = await paperless_find(c, "tags", n)
+        if hit is None:
+            r = await _pl(c, "POST", "/api/tags/", json={"name": n})
+            if r.status_code not in (200, 201):
+                raise StoreError(f"Paperless: tag «{n}» non creato (HTTP {r.status_code}).")
+            hit = (int(r.json()["id"]), n)
+            created.append(n)
+        if hit[0] not in ids:
+            ids.append(hit[0])
+            used.append(hit[1])
+    return ids, used, created
+
+
+async def paperless_upload(c: PaperlessConf, data: bytes, filename: str, mime: str,
+                           title: str = "", tag_ids: Optional[List[int]] = None,
+                           correspondent_id: Optional[int] = None) -> str:
+    """`POST /api/documents/post_document/` → id del task di consumo."""
+    # dict (con liste per i campi ripetuti): httpx vuole cosi' il multipart asincrono
+    form: Dict[str, Any] = {}
+    if title:
+        form["title"] = title[:128]
+    if tag_ids:
+        form["tags"] = [str(t) for t in tag_ids]
+    if correspondent_id is not None:
+        form["correspondent"] = str(correspondent_id)
+    r = await _pl(c, "POST", "/api/documents/post_document/", timeout=UPLOAD_TIMEOUT_S,
+                  data=form, files={"document": (filename, data, mime or "application/octet-stream")})
+    if r.status_code not in (200, 201, 202):
+        detail = ""
+        try:
+            detail = str(r.json())[:160]
+        except ValueError:
+            pass
+        raise StoreError(f"Paperless ha rifiutato il file (HTTP {r.status_code}) {detail}".strip())
+    try:
+        task = r.json()
+    except ValueError:
+        task = r.text
+    task = task.get("task_id") if isinstance(task, dict) else task
+    return str(task or "").strip().strip('"')
+
+
+async def paperless_task(c: PaperlessConf, task_id: str) -> Dict[str, Any]:
+    """`{status: PENDING|STARTED|SUCCESS|FAILURE, document_id?, result?}`."""
+    r = await _pl(c, "GET", "/api/tasks/", params={"task_id": task_id})
+    if r.status_code != 200:
+        return {"status": "UNKNOWN"}
+    d = r.json()
+    items = d if isinstance(d, list) else (d.get("results") or [])
+    if not items:
+        return {"status": "PENDING"}
+    t = items[0]
+    out = {"status": str(t.get("status") or "UNKNOWN").upper(),
+           "result": str(t.get("result") or "")[:300]}
+    if t.get("related_document"):
+        out["document_id"] = str(t["related_document"])
+    return out
+
+
+def paperless_link(document_id: str) -> Optional[str]:
+    base = _pub("PUBLIC_PAPERLESS_URL")
+    return f"{base}/documents/{document_id}/details" if (base and document_id) else None
+
+
+async def paperless_wait(c: PaperlessConf, task_id: str, budget_s: float) -> Dict[str, Any]:
+    """Aspetta il consumo fino a `budget_s` (Paperless fa OCR: anche minuti)."""
+    end = time.monotonic() + budget_s
+    st: Dict[str, Any] = {"status": "PENDING"}
+    delay = 0.5
+    while time.monotonic() < end:
+        st = await paperless_task(c, task_id)
+        if st["status"] in ("SUCCESS", "FAILURE", "REVOKED"):
+            return st
+        await asyncio.sleep(min(delay, max(0.0, end - time.monotonic())))
+        delay = min(delay * 1.6, 5.0)
+    return st
+
+
+# ── Nextcloud (WebDAV) ──────────────────────────────────────────────────────
+
+@dataclass
+class NextcloudConf:
+    url: str
+    user: str
+    password: str
+    root: str = ""          # sotto-cartella obbligata (ripiego per chi non ha un account)
+
+    def dav(self, path: str = "") -> str:
+        segs = [s for s in (self.root + "/" + path).split("/") if s]
+        return (f"{self.url}/remote.php/dav/files/{quote(self.user)}/"
+                + "/".join(quote(s) for s in segs))
+
+    def display(self, path: str) -> str:
+        """Percorso come lo vede l'utente nell'app Files (con la radice obbligata)."""
+        return "/" + "/".join(s for s in (self.root + "/" + path).split("/") if s)
+
+
+def _fallback_root(user_id: str) -> Optional[str]:
+    for rule in (os.getenv("NEXTCLOUD_FALLBACK_ROOTS") or "").split(";"):
+        if "=" in rule:
+            uid, folder = rule.split("=", 1)
+            if uid.strip().lower() == user_id and folder.strip().strip("/"):
+                return folder.strip().strip("/")
+    return None
+
+
+async def nextcloud_conf(user_id: str) -> Optional[NextcloudConf]:
+    d = await _connection("nextcloud")
+    users = d.get("users") or {}
+
+    def mk(c: dict, root: str = "") -> Optional[NextcloudConf]:
+        if c and c.get("url") and c.get("user") and c.get("password"):
+            return NextcloudConf(str(c["url"]).rstrip("/"), str(c["user"]), str(c["password"]), root)
+        return None
+    own = mk(users.get(user_id) or {})
+    if own is not None:
+        return own
+    root = _fallback_root(user_id)
+    if root:
+        reg = await brain.registry()
+        primary = reg.get("primary") or ""
+        return mk(users.get(primary) or {}, root)
+    return None
+
+
+def _auth(c: NextcloudConf) -> httpx.BasicAuth:
+    return httpx.BasicAuth(c.user, c.password)
+
+
+async def _dav(c: NextcloudConf, method: str, url: str, *, timeout: float = 20.0,
+               **kw) -> httpx.Response:
+    try:
+        return await http.client().request(method, url, auth=_auth(c), timeout=timeout, **kw)
+    except httpx.TimeoutException:
+        raise StoreError("Nextcloud non risponde (timeout).")
+    except httpx.HTTPError as e:
+        raise StoreError(f"Nextcloud non raggiungibile ({type(e).__name__}).")
+
+
+_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/>'
+             b'</d:prop></d:propfind>')
+
+
+def _fold(s: str) -> str:
+    """Confronto dei nomi: senza maiuscole ne' accenti, spazi compattati."""
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", s).strip().casefold()
+
+
+async def list_dir(c: NextcloudConf, path: str) -> Optional[List[Tuple[str, bool]]]:
+    """[(nome, e_cartella)] dei figli di `path`; None se la cartella non esiste."""
+    r = await _dav(c, "PROPFIND", c.dav(path).rstrip("/") + "/", headers={"Depth": "1"},
+                   content=_PROPFIND)
+    if r.status_code == 404:
+        return None
+    if r.status_code == 401:
+        raise StoreError("Nextcloud ha rifiutato le credenziali del connettore.")
+    if r.status_code != 207:
+        raise StoreError(f"Nextcloud: elenco della cartella non riuscito (HTTP {r.status_code}).")
+    try:
+        root = ET.fromstring(r.content)
+    except ET.ParseError:
+        raise StoreError("Nextcloud: risposta WebDAV illeggibile.")
+    self_path = urlsplit(c.dav(path)).path.rstrip("/")
+    out = []
+    for resp in root.findall("{DAV:}response"):
+        href = unquote(urlsplit((resp.findtext("{DAV:}href") or "").strip()).path).rstrip("/")
+        if not href or href == unquote(self_path):
+            continue
+        is_dir = resp.find(".//{DAV:}resourcetype/{DAV:}collection") is not None
+        out.append((href.rsplit("/", 1)[-1], is_dir))
+    return out
+
+
+@dataclass
+class FolderMatch:
+    path: str                     # percorso risolto (con le maiuscole vere), relativo alla radice
+    missing: List[str]            # segmenti da creare (vuoto = esiste tutta)
+    suggestions: List[str]        # cartelle simili, se un segmento non c'e'
+
+
+def _segments(folder: str) -> List[str]:
+    segs = [s.strip() for s in re.split(r"[/\\]+", folder or "") if s.strip()]
+    for s in segs:
+        if s in (".", "..") or len(s) > 120 or re.search(r"[\x00-\x1f\x7f]", s):
+            raise StoreError(f"Nome di cartella non valido: «{s[:40]}».")
+    return segs
+
+
+async def resolve_folder(c: NextcloudConf, folder: str) -> FolderMatch:
+    """Risolve `folder` segmento per segmento contro le cartelle ESISTENTI, senza
+    maiuscole/accenti («lavoro» → «Lavoro»). Il primo segmento che non c'e' e
+    i successivi finiscono in `missing` (da creare solo con conferma)."""
+    import difflib
+    segs = _segments(folder)
+    cur: List[str] = []
+    for i, seg in enumerate(segs):
+        kids = await list_dir(c, "/".join(cur))
+        dirs = [n for n, d in (kids or []) if d]
+        hit = next((n for n in dirs if _fold(n) == _fold(seg)), None)
+        if hit is None:
+            folded = {_fold(n): n for n in dirs}
+            near = difflib.get_close_matches(_fold(seg), list(folded), n=3, cutoff=0.6)
+            near += [n for k, n in folded.items() if _fold(seg) in k and n not in near]
+            return FolderMatch("/".join(cur + segs[i:]), segs[i:],
+                               [folded.get(k, k) for k in near][:3])
+        cur.append(hit)
+    return FolderMatch("/".join(cur), [], [])
+
+
+async def make_folders(c: NextcloudConf, base: str, missing: List[str]) -> None:
+    cur = [s for s in base.split("/") if s][: len([s for s in base.split("/") if s]) - len(missing)]
+    for seg in missing:
+        cur.append(seg)
+        r = await _dav(c, "MKCOL", c.dav("/".join(cur)))
+        if r.status_code not in (201, 405):          # 405 = esiste gia'
+            raise StoreError(f"Nextcloud: cartella «{seg}» non creata (HTTP {r.status_code}).")
+
+
+async def exists(c: NextcloudConf, path: str) -> bool:
+    r = await _dav(c, "PROPFIND", c.dav(path), headers={"Depth": "0"}, content=_PROPFIND)
+    if r.status_code in (207, 200):
+        return True
+    if r.status_code == 404:
+        return False
+    raise StoreError(f"Nextcloud: controllo del file non riuscito (HTTP {r.status_code}).")
+
+
+def _variant(name: str, n: int) -> str:
+    stem, dot, ext = name.rpartition(".")
+    if not dot or not stem or len(ext) > 10:
+        return f"{name} ({n})"
+    return f"{stem} ({n}).{ext}"
+
+
+async def free_name(c: NextcloudConf, folder: str, name: str,
+                    known: Optional[List[str]] = None) -> str:
+    """Un nome libero nella cartella: «x.pdf», poi «x (2).pdf», «x (3).pdf»…
+    Mai sovrascrivere. `known` = nomi gia' elencati (evita un PROPFIND per nome)."""
+    taken = {_fold(n) for n in (known or [])}
+    for n in range(1, 100):
+        cand = name if n == 1 else _variant(name, n)
+        if known is not None:
+            if _fold(cand) not in taken:
+                return cand
+            continue
+        if not await exists(c, f"{folder}/{cand}"):
+            return cand
+    raise StoreError("Troppi file con lo stesso nome in quella cartella.")
+
+
+async def put_new(c: NextcloudConf, folder: str, name: str, data: bytes, mime: str) -> str:
+    """PUT che NON sovrascrive: `If-None-Match: *` (412 se il file c'e' gia',
+    ad es. creato da un altro client nel frattempo) → si passa al nome dopo."""
+    for _ in range(5):
+        r = await _dav(c, "PUT", c.dav(f"{folder}/{name}"), timeout=UPLOAD_TIMEOUT_S,
+                       content=data, headers={"If-None-Match": "*",
+                                              "Content-Type": mime or "application/octet-stream"})
+        if r.status_code in (201, 204):
+            return name
+        if r.status_code == 412:
+            name = await free_name(c, folder, name)
+            continue
+        if r.status_code == 507:
+            raise StoreError("Nextcloud: spazio esaurito.")
+        raise StoreError(f"Nextcloud: caricamento non riuscito (HTTP {r.status_code}).")
+    raise StoreError("Nextcloud: il nome continua a risultare occupato, caricamento annullato.")
+
+
+def nextcloud_link(c: NextcloudConf, folder: str, name: str) -> Optional[str]:
+    base = _pub("PUBLIC_NEXTCLOUD_URL")
+    if not base:
+        return None
+    d = c.display(folder)
+    return f"{base}/index.php/apps/files/?dir={quote(d)}&scrollto={quote(name)}"

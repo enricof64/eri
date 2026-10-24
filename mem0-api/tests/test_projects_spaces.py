@@ -1,0 +1,260 @@
+"""First-class projects (SPEC §51, design spaces-and-work §2.3–§2.4, Phase 1 PR 4).
+
+* the projects API on the in-memory store (the same scenario runs on real
+  Postgres in pg_spaces_check.py): a project with no attachment, links CRUD
+  with the legacy dual write, uniqueness, selected members, non-members;
+* /v1/projects/* (legacy) mirrored into brain_projects, never failing the
+  legacy write;
+* project-scoped members read and write only what is tagged with their
+  projects (spaces.project_visible), instead of being refused outright.
+"""
+from __future__ import annotations
+
+import pytest
+
+import conftest
+import spaces_harness as hx
+from brain_core.auth import deps as auth_deps
+from brain_core.auth.actor import ActorResolver, AuthConfig
+from conftest import ADMIN_TOKEN, CALLERS, FAKE_DB, patch_server, srv
+
+
+# ── the API, in-memory store ─────────────────────────────────────────────────
+
+def test_projects_api_scenario():
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    for u in ("alice", "bob", "carol"):
+        store.ensure_personal(u)
+    c = hx.build_client(store, lambda: reg)
+    hx.scenario_projects(c, store, store.legacy_row)
+
+
+def test_personal_projects_work_with_the_flag_off():
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg, env={})
+    r = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"), json={"name": "Notes"})
+    assert r.status_code == 201
+    assert c.get("/v1/spaces/personal:alice/projects", headers=hx.H("alice")).json()["projects"]
+
+
+# ── /v1/projects/* → brain_projects (dual write) ─────────────────────────────
+
+@pytest.fixture
+def legacy_db(monkeypatch):
+    patch_server(monkeypatch, "registry", lambda force=False: srv._REG_CACHE)
+    box = {"sql": [], "tables": True, "space": True, "fail_insert": False, "existing": None}
+
+    def handler(sql, params):
+        s = " ".join(sql.split())
+        box["sql"].append((s, params))
+        if "to_regclass('public.brain_projects')" in s:
+            return [(box["tables"],)]
+        if s.startswith("SELECT 1 FROM brain_spaces WHERE id=%s"):
+            return [(1,)] if box["space"] else []
+        if s.startswith("SELECT 1 FROM brain_projects WHERE space_id=%s AND (legacy_slug"):
+            return []
+        if s.startswith("SELECT id FROM brain_projects WHERE space_id=%s AND legacy_slug"):
+            return [(box["existing"],)] if box["existing"] else []
+        if s.startswith("INSERT INTO brain_projects") and box["fail_insert"]:
+            raise RuntimeError("boom")
+        if s.startswith("INSERT INTO projects"):
+            return [(conftest.datetime.now(conftest.timezone.utc),)]
+        if s.startswith("UPDATE projects SET") or s.startswith("DELETE FROM projects"):
+            return [(params[-1],)]
+        return None
+    FAKE_DB.handler = handler
+    return box
+
+
+def _mirror_sql(box, prefix):
+    return [(s, p) for s, p in box["sql"] if s.startswith(prefix)]
+
+
+def test_legacy_create_mirrors_into_the_owners_personal_space(client, legacy_db):
+    r = client.post("/v1/projects/", headers=CALLERS["oidc-alice"],
+                    json={"slug": "garden", "name": "Garden", "github_url": "https://github.com/o/g",
+                          "forgejo_url": "https://forge.example/o/g"})
+    assert r.status_code == 200, r.text
+    ins = _mirror_sql(legacy_db, "INSERT INTO brain_projects")
+    assert len(ins) == 1
+    p = ins[0][1]
+    assert p[1] == "personal:alice" and p[2] == "garden" and p[8] == "garden"   # legacy_slug
+    kinds = sorted((x[1][1], x[1][2]) for x in _mirror_sql(legacy_db, "INSERT INTO brain_project_links"))
+    assert kinds == [("journal_slug", "garden"), ("repo", "https://forge.example/o/g"),
+                     ("repo", "https://github.com/o/g")]
+    assert any(s.startswith("SAVEPOINT") for s, _ in legacy_db["sql"])
+
+
+def test_legacy_write_never_fails_because_of_the_mirror(client, legacy_db):
+    legacy_db["fail_insert"] = True
+    r = client.post("/v1/projects/", headers=CALLERS["oidc-alice"], json={"slug": "g2", "name": "G2"})
+    assert r.status_code == 200
+    assert any(s.startswith("ROLLBACK TO SAVEPOINT") for s, _ in legacy_db["sql"])
+    legacy_db["sql"].clear()
+    legacy_db["tables"] = False                      # schema without 0006: as before
+    r = client.post("/v1/projects/", headers=CALLERS["oidc-alice"], json={"slug": "g3", "name": "G3"})
+    assert r.status_code == 200 and not _mirror_sql(legacy_db, "INSERT INTO brain_projects")
+
+
+def test_legacy_update_and_delete_mirror(client, legacy_db):
+    legacy_db["existing"] = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA"
+    r = client.patch("/v1/projects/garden", headers=CALLERS["oidc-alice"],
+                     json={"name": "Garden 2", "github_url": "https://github.com/o/g2"})
+    assert r.status_code == 200
+    up = _mirror_sql(legacy_db, "UPDATE brain_projects SET")
+    assert up and up[0][1][0] == "Garden 2"
+    assert _mirror_sql(legacy_db, "DELETE FROM brain_project_links")
+    assert [p[1] for s, p in _mirror_sql(legacy_db, "INSERT INTO brain_project_links")] == \
+        ["https://github.com/o/g2"]
+    r = client.delete("/v1/projects/garden", headers=CALLERS["oidc-alice"])
+    assert r.status_code == 200
+    d = _mirror_sql(legacy_db, "DELETE FROM brain_projects")
+    assert d and d[0][1] == ("personal:alice", "garden")
+
+
+# ── project-scoped members: filtered, not refused ────────────────────────────
+
+WS2 = "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0"
+SC2 = "w-aaaaaaaa"
+PA, PB = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA", "pr_01JBBBBBBBBBBBBBBBBBBBBBBB"
+
+
+def _row(uid, kind, owner=None):
+    return {"user_id": uid, "display_name": uid, "kind": kind, "emails": [], "is_primary": False,
+            "persona_prompt": None, "active": True, "is_admin": False, "owner_id": owner}
+
+
+@pytest.fixture
+def selected(monkeypatch):
+    reg = srv._REG_CACHE
+    reg["users"].update({SC2: _row(SC2, "work"), SC2 + "-agents": _row(SC2 + "-agents", "agent", SC2)})
+    reg["spaces"] = {WS2: {"id": WS2, "kind": "work", "scope_id": SC2, "status": "active"}}
+    reg["space_members"] = {WS2: {
+        "alice": {"role": "owner", "project_scope": "all", "projects": {}},
+        "bob": {"role": "member", "project_scope": "selected", "projects": {PA: "member"}}}}
+    reg["projects"] = {PA: {"space_id": WS2, "slug": "acme"}, PB: {"space_id": WS2, "slug": "beta"}}
+    patch_server(monkeypatch, "registry", lambda force=False: srv._REG_CACHE)
+    monkeypatch.setenv("SPACES_ENABLED", "1")
+    auth_deps.set_resolver(ActorResolver(
+        srv.registry, AuthConfig(admin_token=ADMIN_TOKEN, trust_identity_header=True,
+                                 spaces_enabled=True), mcp_verifier=conftest._verify))
+    srv._scope_resolver.invalidate()
+    m = srv.memory
+    m.seed("m-acme", SC2, "ACME fact")
+    m.store["m-acme"]["metadata"] = {"project": "acme"}
+    m.seed("m-beta", SC2, "BETA fact")
+    m.store["m-beta"]["metadata"] = {"project": "beta"}
+    m.seed("m-none", SC2, "UNTAGGED fact")
+    return {**CALLERS["oidc-bob"], "X-Brain-Space": WS2}
+
+
+def _texts(r):
+    return {m["memory"] for m in r.json()["results"]}
+
+
+def test_selected_member_sees_only_tagged_memories(client, selected):
+    r = client.get("/v1/memories/", headers=selected)
+    assert r.status_code == 200 and _texts(r) == {"ACME fact"}
+    r = client.post("/v1/memories/search/", headers=selected, json={"query": "fact"})
+    assert _texts(r) == {"ACME fact"}
+    assert client.get("/v1/memories/m-acme", headers=selected).status_code == 200
+    for mid in ("m-beta", "m-none"):
+        assert client.get(f"/v1/memories/{mid}", headers=selected).status_code == 404
+        assert client.delete(f"/v1/memories/{mid}", headers=selected).status_code in (403, 404)
+    assert "m-beta" in srv.memory.store and "m-none" in srv.memory.store
+    assert client.get("/v1/journal/", headers=selected).json()["results"] == []
+    # the owner (whole space) sees everything of the space
+    owner = {**CALLERS["oidc-alice"], "X-Brain-Space": WS2}
+    assert _texts(client.get("/v1/memories/", headers=owner)) == {"ACME fact", "BETA fact",
+                                                                  "UNTAGGED fact"}
+
+
+def test_selected_member_writes_only_into_their_projects(client, selected):
+    body = {"messages": [{"role": "user", "content": "x"}], "infer": False}
+    r = client.post("/v1/memories/", headers=selected, json=body)
+    assert r.status_code == 403 and r.headers["X-Error-Code"] == "space.project_required"
+    r = client.post("/v1/memories/", headers=selected, json={**body, "project": "beta"})
+    assert r.status_code == 403
+    r = client.post("/v1/memories/", headers=selected, json={**body, "project": "acme"})
+    assert r.status_code == 200 and ("add", SC2) in srv.memory.calls
+
+
+def test_unfiltered_routes_stay_closed_for_selected_members(client, selected):
+    for method, url, body in (("post", "/v1/ask", {"query": "x"}),
+                              ("get", "/v1/memories/fact-keys", None),
+                              ("get", "/v1/graph/", None)):
+        kw = {"json": body} if body else {}
+        r = getattr(client, method)(url, headers=selected, **kw)
+        assert r.status_code == 403 and r.headers["X-Error-Code"] == "space.project_scoped", url
+
+
+# ── /v1/internal/spaces/…/projects (brain-assist, AS a person, SPEC §52) ─────
+
+@pytest.fixture
+def internal_world(monkeypatch):
+    patch_server(monkeypatch, "registry", lambda force=False: srv._REG_CACHE)
+    store = hx.MemorySpaceStore(srv._REG_CACHE)
+    for u in ("alice", "bob"):
+        store.ensure_personal(u)
+    store.create_project({"id": "pr_care", "space_id": "personal:alice", "slug": "care",
+                          "name": "Care", "legacy_slug": "care", "created_by": "t"},
+                         [{"kind": "repo", "ref": "https://forge.example/srv/care",
+                           "meta": {"provider": "forgejo"}, "role": None, "mirror_of": None}],
+                         {"slug": "care", "name": "Care", "forgejo_url": "https://forge.example/srv/care"})
+    patch_server(monkeypatch, "_space_store", store)
+    return store
+
+
+def test_internal_routes_act_as_the_person(client, internal_world):
+    svc = CALLERS["service-all"]
+    r = client.get("/v1/internal/spaces/personal:alice/projects?as_user=alice", headers=svc)
+    assert r.status_code == 200 and [p["slug"] for p in r.json()["projects"]] == ["care"]
+    r = client.post("/v1/internal/spaces/personal:alice/projects/pr_care/links?as_user=alice",
+                    headers=svc, json={"kind": "repo", "ref": "https://github.com/octo/care",
+                                       "role": "primary", "meta": {"provider": "github"}})
+    assert r.status_code == 201, r.text
+    r = client.post("/v1/internal/spaces/personal:alice/projects/pr_care/links?as_user=alice",
+                    headers=svc, json={"kind": "repo", "ref": "https://forge.example/srv/care",
+                                       "role": "mirror", "mirror_of": "https://github.com/octo/care",
+                                       "meta": {"provider": "forgejo"}})
+    assert r.status_code == 201
+    roles = {lk["ref"]: (lk["role"], lk["mirror_of"]) for lk in internal_world.links("pr_care")}
+    assert roles == {"https://github.com/octo/care": ("primary", None),
+                     "https://forge.example/srv/care": ("mirror", "https://github.com/octo/care")}
+    # the legacy registry now knows the GitHub repo (dual write)
+    assert internal_world.legacy_row("care")["github_url"] == "https://github.com/octo/care"
+
+
+def test_internal_routes_need_the_service_and_a_member(client, internal_world):
+    url = "/v1/internal/spaces/personal:alice/projects?as_user=alice"
+    for who in ("oidc-alice", "alice-token", "personal-all"):
+        assert client.get(url, headers=CALLERS[who]).status_code == 403, who
+    svc = CALLERS["service-all"]
+    assert client.get("/v1/internal/spaces/personal:alice/projects?as_user=bob",
+                      headers=svc).status_code == 404            # bob: someone else's space
+    assert client.get("/v1/internal/spaces/personal:alice/projects?as_user=family",
+                      headers=svc).status_code == 422            # not a person
+
+
+def test_folder_links_are_normalised():
+    """SPEC §62: an ERI Note folder and a Nextcloud folder of the space."""
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    for u in ("alice", "bob"):
+        store.ensure_personal(u)
+    c = hx.build_client(store, lambda: reg)
+    ws = c.post("/v1/spaces", headers=hx.H("bob"), json={"name": "Lavoro"}).json()
+    pid = c.post(f"/v1/spaces/{ws['id']}/projects", headers=hx.H("bob"), json={"name": "Acme Care"}).json()["id"]
+    url = f"/v1/spaces/{ws['id']}/projects/{pid}/links"
+    for body in ({"kind": "note_folder", "ref": "/Lavoro/Acme Care/"},
+                 {"kind": "nextcloud_folder", "ref": "Lavoro//Acme Care"}):
+        assert c.post(url, headers=hx.H("bob"), json=body).status_code == 201
+    links = {(lk["kind"], lk["ref"]) for lk in c.get(url, headers=hx.H("bob")).json()["links"]}
+    assert links == {("note_folder", "Lavoro/Acme Care"), ("nextcloud_folder", "/Lavoro/Acme Care")}
+    for bad in ({"kind": "note_folder", "ref": "/"}, {"kind": "nextcloud_folder", "ref": "a/../b"}):
+        r = c.post(url, headers=hx.H("bob"), json=bad)
+        assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_link"
+

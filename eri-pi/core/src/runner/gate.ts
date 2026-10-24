@@ -1,0 +1,216 @@
+// ERI Code policy hook: the runner entry of the shared ERI layer (eri-pi/core, ADR 0006),
+// loaded in the sandbox with `pi -e /opt/eri/eri-pi/src/runner/gate.ts` (code-runner engine.py).
+// Moved here from code-sandbox/gate.ts unchanged: the runner decides, this only asks.
+//
+// Before EVERY tool call Pi asks the runner (outside the sandbox) through the
+// RPC extension-UI sub-protocol: `ctx.ui.input("eri.policy", <json>)`. The
+// runner answers `{"allow": bool, "reason"?: str, "terminate"?: bool}` after
+// applying the policy (allow / deny / phone approval) and the loop guard.
+// No answer, or an unreadable one, blocks the call (fail-closed).
+// File contents are never sent: write/edit queries carry only the path.
+// The policy must see EXACTLY what Pi will execute: bash commands are sent
+// untruncated (a clipped command could hide a payload beyond the cut — the
+// decision is bound to the full executed input, SPEC §83). Other string args
+// are capped at 64 KB (paths and queries are far shorter; over that the
+// payload is simply not sent and the call is blocked fail-closed server-side).
+
+import { createRequire } from "node:module";
+
+const MAX = 65536;
+
+// Host platform profile (ERI_HOST_PLATFORM, passed in by code-runner): only the
+// WORDING of the host tools depends on it (examples of real paths, a note on
+// slow paths); the rules are enforced by the runner. Data: policy/platforms.json
+// (one file shared with code-runner and code-docker-proxy). An unknown value,
+// or the file missing from the image, falls back to the generic wording.
+export interface HostHints {
+  server: string;
+  ls_example: string;
+  read_example: string;
+  exec_paths: string;
+  exec_note: string;
+}
+
+const GENERIC_HINTS: HostHints = {
+  server: "the server",
+  ls_example: "/etc",
+  read_example: "/srv/eri/docker-compose.yml",
+  exec_paths: "/etc/hosts or /srv/...",
+  exec_note: "",
+};
+
+export function hostHints(platform: string | undefined, data?: any): HostHints {
+  let d = data;
+  if (d === undefined) {
+    try {
+      d = createRequire(import.meta.url)("../../policy/platforms.json");
+    } catch {
+      d = null;
+    }
+  }
+  const name = (platform ?? "").trim().toLowerCase() || (d && d.default) || "generic";
+  const h = d && d.profiles && Object.prototype.hasOwnProperty.call(d.profiles, name) ? d.profiles[name].hints : null;
+  return h ? { ...GENERIC_HINTS, ...h } : GENERIC_HINTS;
+}
+
+function clip(v: unknown): unknown {
+  if (typeof v === "string" && v.length > MAX) return v.slice(0, MAX) + "\u0000<clipped>";
+  return v;
+}
+
+function query(tool: string, input: any): string {
+  const args: Record<string, unknown> = {};
+  const src = input ?? {};
+  if (tool === "write" || tool === "edit") {
+    args.path = src.path ?? src.file_path ?? "";
+  } else if (tool === "bash") {
+    for (const k of Object.keys(src)) args[k] = src[k];          // no clip
+  } else {
+    for (const k of Object.keys(src)) args[k] = clip(src[k]);
+  }
+  return JSON.stringify({ tool, args });
+}
+
+export default function (pi: any) {
+  pi.on("tool_call", async (event: any, ctx: any) => {
+    let raw: string | undefined;
+    try {
+      raw = await ctx.ui.input("eri.policy", query(event.toolName, event.input));
+    } catch {
+      raw = undefined;
+    }
+    let d: any = null;
+    try {
+      d = raw ? JSON.parse(raw) : null;
+    } catch {
+      d = null;
+    }
+    if (!d || d.allow !== true) {
+      return {
+        block: true,
+        reason: (d && d.reason) || "Blocked: no policy decision (fail-closed).",
+        terminate: !!(d && d.terminate),
+      };
+    }
+    return undefined;
+  });
+
+  // ── Host tools: operate the server through the runner ─────────────────
+  // Each call goes back to the runner over the same RPC sub-protocol
+  // (`ctx.ui.input("eri.host", <json>)`). The runner executes on the host:
+  // reads are instant (with a secrets denylist), writes and execs require a
+  // phone approval from the owner first. The runner answers {ok, output} or
+  // {ok:false, error}. Paths are the server's real paths. Commands run in
+  // the host's own namespaces through the code-hostd broker (SPEC §27.7);
+  // only a legacy deployment mounts the server root at /host (the result
+  // header says which). Host tools exist only in the `server` project.
+
+  async function hostCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+    let raw: string | undefined;
+    try {
+      raw = await ctx.ui.input("eri.host", JSON.stringify(req));
+    } catch {
+      return "host error: no runner response (fail-closed)";
+    }
+    try {
+      const d = JSON.parse(raw as string); // undefined throws, as before: "unreadable"
+      return d && d.ok ? (d.output ?? "") : `host error: ${(d && d.error) || "unknown"}`;
+    } catch {
+      return "host error: unreadable runner response";
+    }
+  }
+
+  const hostTool = (name: string, description: string, props: Record<string, unknown>) =>
+    pi.registerTool({
+      name,
+      description,
+      parameters: { type: "object", properties: props },
+      async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+        const text = await hostCall(ctx, { op: name.slice(5), ...(params || {}) });
+        return { content: [{ type: "text", text }] };
+      },
+    });
+
+  const hints = hostHints(process.env.ERI_HOST_PLATFORM);
+
+  hostTool(
+    "host_ls",
+    `List a directory on ${hints.server}. Paths are relative to the server root (e.g. '${hints.ls_example}'). Instant, no approval.`,
+    { path: { type: "string", description: "server directory to list (default '/')" } });
+
+  hostTool(
+    "host_read",
+    "Read a file on the server (max ~60 KB per call; use offset to page long files). Instant, no approval. Secret-looking paths (keys, .env*, ssh, *token*, secrets, passwd) and /proc, /sys, /dev are blocked, also through symlinks; reading them needs an approved host_exec.",
+    { path: { type: "string", description: `server file path, e.g. '${hints.read_example}'` },
+      offset: { type: "number", description: "byte offset to start from (for long files)" } });
+
+  hostTool(
+    "host_write",
+    "Write a file on the server (creates parent folders). REQUIRES PHONE APPROVAL from the owner before it runs. Use it to apply compose changes, edit server configs, or drop scripts. Show the owner the exact path and a diff/summary of what changes.",
+    { path: { type: "string", description: "server file path to write" },
+      content: { type: "string", description: "full new file content" } });
+
+  hostTool(
+    "host_exec",
+    `Run a shell command on the server as root (sh -c) — e.g. docker restart/logs/ps, reading logs, checking why a service is down. REQUIRES PHONE APPROVAL from the owner before it runs: prefer one well-scoped command over many. It runs directly on the host (host network, host docker CLI, real paths like ${hints.exec_paths}); the result header names the environment (a legacy setup says 'server root = /host': then prefix server paths with /host).${hints.exec_note}`,
+    { command: { type: "string", description: "shell command to run on the server" },
+      cwd: { type: "string", description: "server directory to run in (default: server root)" },
+      timeout: { type: "number", description: "timeout in seconds (default 120, max 600)" } });
+
+  // ── Code graph + coding journal (SPEC §28.4) ──────────────────────────
+  // Read-only questions to the Second Brain's code graph (graphify) and the
+  // coding-session journal. The sandbox has no network: each call goes back to
+  // the runner (`ctx.ui.input("eri.graph", <json>)`), which calls the
+  // eri-coding MCP with its own token. `repo` defaults to this session's
+  // repository. The graph is built from the Second Brain's mirror of the repo
+  // (refreshed periodically), so it may lag behind /work: the files are the truth.
+
+  async function graphCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+    let raw: string | undefined;
+    try {
+      raw = await ctx.ui.input("eri.graph", JSON.stringify(req));
+    } catch {
+      return "graph error: no runner response";
+    }
+    try {
+      const d = JSON.parse(raw ?? "");
+      return d && d.ok ? (d.output ?? "") : `graph error: ${(d && d.error) || "unknown"}`;
+    } catch {
+      return "graph error: unreadable runner response";
+    }
+  }
+
+  const repoProp = { type: "string", description: "graph id of another repository (default: this session's repo; see graph_repos)" };
+  const graphTool = (name: string, op: string, description: string, props: Record<string, unknown>, required: string[] = []) =>
+    pi.registerTool({
+      name,
+      description,
+      parameters: { type: "object", properties: props, required },
+      async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+        const text = await graphCall(ctx, { op, ...(params || {}) });
+        return { content: [{ type: "text", text }] };
+      },
+    });
+
+  graphTool("graph_query", "query",
+    "Ask the code graph of the repository a question (\"how does auth work?\", \"where are payments handled?\"): returns the relevant files, functions and their relations. Use it BEFORE reading many files.",
+    { question: { type: "string", description: "what you want to know" }, repo: repoProp,
+      budget: { type: "number", description: "answer size in tokens (default 1500, max 4000)" } }, ["question"]);
+  graphTool("graph_explain", "explain",
+    "Explain one node of the code graph (a file, function or class from graph_query) and its neighbours.",
+    { node: { type: "string", description: "node label, e.g. a function or file name" }, repo: repoProp }, ["node"]);
+  graphTool("graph_affected", "affected",
+    "Blast radius: what depends on a node (callers, importers) — use before changing or renaming it.",
+    { node: { type: "string", description: "the node you plan to change" }, depth: { type: "number", description: "1-4, default 2" }, repo: repoProp }, ["node"]);
+  graphTool("graph_path", "path",
+    "Shortest relation path between two nodes of the code graph.",
+    { node_a: { type: "string" }, node_b: { type: "string" }, repo: repoProp }, ["node_a", "node_b"]);
+  graphTool("graph_report", "report",
+    "The repository's architecture report (communities, central nodes). Long: prefer graph_query for specific questions.",
+    { repo: repoProp });
+  graphTool("graph_repos", "repos",
+    "List the repositories that have a code graph (ids usable as `repo`).", {});
+  graphTool("coding_sessions", "sessions",
+    "Earlier coding sessions on this repository (ERI Code, Claude Code…): what was done, decisions, next steps. With `query`, a semantic search instead.",
+    { query: { type: "string", description: "optional: search the journal for this" }, repo: repoProp });
+}

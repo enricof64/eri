@@ -1,0 +1,374 @@
+package io.github.enricof64.eri.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
+
+// Shared components of design system v1 (DESIGN.md «Components to share»).
+// Monochrome: colour only from data (dots, rings, sparklines) and the orb.
+
+/** Card: radius 22, padding 16×18, 1 px `line` border, s1, no shadow. */
+@Composable
+fun BrainCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    padding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.card)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(padding),
+        content = content,
+    )
+}
+
+/** Card header: 20 dp icon (t2) + 14.5 title + optional trailing (chevron, count). */
+@Composable
+fun BrainCardHeader(title: String, icon: ImageVector? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
+    val c = BrainTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (icon != null) Icon(icon, null, tint = c.t2, modifier = Modifier.size(20.dp))
+        Text(title, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing?.invoke(this)
+    }
+}
+
+/** List row (Memorie, Contatti): no card, 1 px divider, 13–16 vertical, 20 margin. */
+@Composable
+fun BrainListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    meta: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    divider: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = BrainTheme.colors
+    Column(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            leading?.invoke()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = BrainType.body.copy(fontSize = BrainType.body.fontSize * 1.033f), color = c.t1)
+                if (meta != null) Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            trailing?.invoke()
+        }
+        if (divider) HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
+    }
+}
+
+/** A coloured data dot (category, calendar, status). */
+@Composable
+fun DataDot(color: Color, modifier: Modifier = Modifier, size: Dp = 6.dp) {
+    Box(modifier.size(size).clip(CircleShape).background(color))
+}
+
+/** Chip: pill, 32 high. Inactive = outline line2 + t2; active = filled t1 with bg text. */
+@Composable
+fun BrainChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    dot: Color? = null,
+) {
+    val c = BrainTheme.colors
+    val bg by animateColorAsState(if (selected) c.t1 else Color.Transparent, tween(200), label = "chipBg")
+    val fg = if (selected) c.bg else c.t2
+    Row(
+        modifier.height(32.dp).clip(CircleShape).background(bg)
+            .border(1.dp, if (selected) c.t1 else c.line2, CircleShape)
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (dot != null) DataDot(dot)
+        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+        Text(label, style = BrainType.label, color = fg, maxLines = 1)
+    }
+}
+
+/** Segmented control: s2 track, pill; the active thumb is s1 with a soft shadow. */
+@Composable
+fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    BoxWithConstraints(modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(c.s2).padding(4.dp)) {
+        val n = options.size.coerceAtLeast(1)
+        val w = maxWidth / n
+        val x by animateDpAsState(w * selected.coerceIn(0, n - 1), tween(220), label = "thumb")
+        Box(
+            Modifier.offset(x = x).width(w).fillMaxHeight()
+                .shadow(if (c.isDark) 0.dp else 3.dp, CircleShape, clip = false)
+                .clip(CircleShape).background(c.s1),
+        )
+        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEachIndexed { i, label ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
+                        .clickable(role = Role.Tab) { onSelect(i) }
+                        .semantics { this.selected = i == selected },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = BrainType.label, color = if (i == selected) c.t1 else c.t2, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** Search field: pill, 46 high, s2, no border. */
+@Composable
+fun BrainSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = BrainTheme.colors
+    Row(
+        modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(c.s2).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = c.t3, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = BrainType.bodySmall.copy(fontSize = BrainType.body.fontSize), color = c.t3, maxLines = 1)
+            BasicTextField(
+                value, onValueChange, singleLine = true,
+                textStyle = BrainType.body.copy(color = c.t1),
+                cursorBrush = SolidColor(c.t1),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+            )
+        }
+    }
+}
+
+/** Badge: t1 fill, bg text, 18 high; nothing at zero, 99+ above. */
+@Composable
+fun BrainBadge(count: Int, modifier: Modifier = Modifier, height: Dp = 18.dp) {
+    if (count <= 0) return
+    val c = BrainTheme.colors
+    Box(
+        modifier.height(height).widthIn(min = height).clip(CircleShape).background(c.t1).padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(if (count > 99) "99+" else count.toString(), style = BrainType.navLabel.copy(fontSize = BrainType.navLabel.fontSize * 0.95f), color = c.bg, maxLines = 1) }
+}
+
+/** Ring: 270° arc (gap at the bottom), stroke 5, rounded caps; track s3, progress in [color]. */
+@Composable
+fun BrainRing(
+    progress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 76.dp,
+    stroke: Dp = 5.dp,
+    center: (@Composable () -> Unit)? = null,
+) {
+    val track = BrainTheme.colors.s3
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val w = stroke.toPx()
+            val inset = w / 2f + (this.size.minDimension * 0.1f)
+            val sz = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+            val tl = Offset(inset, inset)
+            val st = Stroke(width = w, cap = StrokeCap.Round)
+            drawArc(track, startAngle = 135f, sweepAngle = 270f, useCenter = false, topLeft = tl, size = sz, style = st)
+            val p = RingMath.sweep(progress)
+            if (p > 0f) drawArc(color, startAngle = 135f, sweepAngle = p, useCenter = false, topLeft = tl, size = sz, style = st)
+        }
+        center?.invoke()
+    }
+}
+
+/** Pure maths of [BrainRing] and [BrainSparkline] (unit-tested). */
+object RingMath {
+    /** Degrees of the 270° arc filled by [progress] (clamped 0..1, NaN = 0). */
+    fun sweep(progress: Float): Float = if (progress.isNaN()) 0f else 270f * progress.coerceIn(0f, 1f)
+
+    /** y (0 = top, 1 = bottom) of [v] between [min] and [max] with a flat line in the middle. */
+    fun norm(v: Double, min: Double, max: Double): Float = if (max - min < 1e-9) 0.5f else (1.0 - (v - min) / (max - min)).toFloat()
+}
+
+/** Sparkline: 1.6 dp line in [color], round joins, a dot at the last value. */
+@Composable
+fun BrainSparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier.size(104.dp, 40.dp), endDot: Boolean = true) {
+    Canvas(modifier) {
+        if (values.size < 2) return@Canvas
+        val mn = values.min()
+        val mx = values.max()
+        val pad = 4.dp.toPx()
+        val h = size.height - pad * 2
+        val stepX = size.width / (values.size - 1)
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = i * stepX
+            val y = pad + RingMath.norm(v, mn, mx) * h
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+        if (endDot) drawCircle(color, 2.6.dp.toPx(), Offset((values.size - 1) * stepX, pad + RingMath.norm(values.last(), mn, mx) * h))
+    }
+}
+
+/** One slot of [BrainNavBar]. */
+data class NavSlot(val label: String, val icon: ImageVector, val selectedIcon: ImageVector = icon, val badge: Int = 0)
+
+/**
+ * The nav bar of the apps: glass (bg 86–88 %), 78 dp, 1 px top `line`;
+ * slots left and right of a 96 dp centre that holds [center] (the orb), which
+ * rises 30 dp above the bar (the composable is 30 dp taller than the bar). Active slot: t1 + filled icon; inactive: t3.
+ */
+@Composable
+fun BrainNavBar(
+    left: List<NavSlot>,
+    right: List<NavSlot>,
+    selected: Int?,
+    onSelect: (Int) -> Unit,
+    centerLabel: String,
+    centerSelected: Boolean,
+    modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
+    center: @Composable () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Box(modifier.fillMaxWidth()) {
+        // the orb rises 30 dp above the bar: the transparent strip above is not a touch target
+        Column(Modifier.fillMaxWidth().padding(top = 30.dp).background(c.glass)) {
+            HorizontalDivider(thickness = 1.dp, color = c.line)
+            Row(Modifier.fillMaxWidth().height(77.dp).padding(start = 8.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                left.forEachIndexed { i, s -> NavItem(s, selected == i, Modifier.weight(1f)) { onSelect(i) } }
+                Spacer(Modifier.width(96.dp))
+                right.forEachIndexed { i, s -> NavItem(s, selected == left.size + i, Modifier.weight(1f)) { onSelect(left.size + i) } }
+            }
+            Spacer(Modifier.height(bottomInset))
+        }
+        Text(
+            centerLabel, style = BrainType.navLabel, color = if (centerSelected) c.t1 else c.t3,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 6.dp),
+        )
+        Box(Modifier.align(Alignment.TopCenter)) { center() }
+    }
+}
+
+@Composable
+private fun NavItem(s: NavSlot, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val fg = if (selected) c.t1 else c.t3
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected }.padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box {
+            Icon(if (selected) s.selectedIcon else s.icon, null, tint = fg, modifier = Modifier.size(23.dp))
+            if (s.badge > 0) BrainBadge(s.badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp), height = 16.dp)
+        }
+        Text(s.label, style = BrainType.navLabel, color = fg, maxLines = 1)
+    }
+}
+
+/** Outline icon button (38 dp, line2) — Agenda prev/next and the like. */
+@Composable
+fun BrainOutlineIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 38.dp) {
+    val c = BrainTheme.colors
+    Box(
+        modifier.size(size).clip(CircleShape).border(BorderStroke(1.dp, c.line2), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = c.t1, modifier = Modifier.size(20.dp)) }
+}
+
+/** Tile of the «Altro» grid: radius 20, min 106 high, icon top-left, badge top-right, title + subtitle. */
+@Composable
+fun BrainTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, badge: Int = 0) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Column(
+        modifier.fillMaxWidth().heightIn(min = 106.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = c.t2, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.weight(1f))
+            BrainBadge(badge)
+        }
+        Spacer(Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = BrainType.cardTitle.copy(fontSize = BrainType.cardTitle.fontSize * 1.035f), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Overline label: Mono 11, tracking 0.08em, UPPERCASE, t3. */
+@Composable
+fun Overline(text: String, modifier: Modifier = Modifier, color: Color = BrainTheme.colors.t3) {
+    Text(text.uppercase(), style = BrainType.overline, color = color, modifier = modifier)
+}

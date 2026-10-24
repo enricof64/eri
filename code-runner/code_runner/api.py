@@ -1,0 +1,635 @@
+"""code-runner control API (internal: brain-assist only, bearer CODE_RUNNER_TOKEN).
+
+    GET  /health                      liveness + config problems
+    GET  /projects                    picker: folders of the root (git/non-git, branch, dirty)
+    POST /sessions                    create {owner, mode: worktree|new|direct|clone, path|slug|clone, task,
+                                      model, models, fetch?, fetch_forge?, graph_repo?, ...}
+    GET  /sessions[?owner=]           list
+    GET  /sessions/{id}               state
+    GET  /sessions/{id}/events        SSE (`?after=<seq>`; `?wait=0` = JSON snapshot)
+    POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up}
+    POST /sessions/{id}/abort
+    POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
+    POST /sessions/{id}/approvals/{rid}  {approved, reason?}
+    GET  /sessions/{id}/diff
+    POST /sessions/{id}/check
+    POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
+    GET  /sessions/{id}/plan          the OpenSpec plan: state, tasks, proposal/design/tasks/specs (§25.16)
+    POST /sessions/{id}/plan/review   {action: approve|revise|reject, feedback?}
+    POST /sessions/{id}/mode          {session_mode, openspec_init?}: switch to a stricter mode
+    POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?} (§25.17)
+    DELETE /sessions/{id}
+    GET  /slots                       the GPU slot (running + queue)
+    POST /selftest/egress             sandbox egress check (internet blocked, LLM reachable)
+    POST /egress-tokens               {sid: local-…, models, ttl_s?} an egress token for a LOCAL `eri` session
+                                      (SPEC §93.5): brain-assist relays the CLI's model calls with it
+    GET  /maintenance                 disk space, stale worktrees, last cleanup (P3)
+    POST /maintenance/gc              {days?, delete_branches?, dry_run?} stale-worktree cleanup
+    POST /maintenance/reconcile       kill sandboxes no live run owns
+    POST /forks/scan                  {project?|key?, prs?, fresh?} local forks of a project (SPEC §86)
+    POST /forks/cleanup               {project?|key?, paths?, prs?, dry_run?, who?} remove merged, clean forks
+    GET  /forks/log                   the last cleanup steps
+    POST /forks/graph                 {project, include?, limit?, days?, prs?} the fork graph, laid out (SPEC §87)
+    POST /forks/commit                {project, sha} one commit: message, author, date, files
+"""
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import logging
+from contextlib import asynccontextmanager
+from typing import Any, Dict, List, Literal, Optional
+
+import mimetypes
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from . import __version__, forkgraph, forks, paths, sandbox, tokens, workspace
+from .config import docker_problem, root_problem, settings
+from .forges import ForgeError
+from .modes import PlanError
+from .paths import PathError
+from .sessions import Manager, ModeError
+from .workspace import DiskLow, GitError
+
+log = logging.getLogger("code-runner")
+
+MANAGER: Optional[Manager] = None
+
+
+def manager() -> Manager:
+    global MANAGER
+    if MANAGER is None:
+        MANAGER = Manager()
+    return MANAGER
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    m = manager()
+    try:
+        n = m.load_all()
+        if n:
+            log.info("sessions loaded: %d", n)
+        if settings().engine == "pi" and m.engine_factory == m._docker_engine:
+            k = await sandbox.kill_labelled()
+            if k:
+                log.warning("leftover sandboxes killed: %d", k)
+    except Exception:  # noqa: BLE001
+        log.exception("startup recovery")
+    loop_task = None
+    if m.engine_factory == m._docker_engine and settings().reconcile_s > 0:
+        loop_task = asyncio.get_running_loop().create_task(m.maintenance_loop())
+    yield
+    if loop_task is not None:
+        loop_task.cancel()
+
+
+app = FastAPI(title="code-runner", version=__version__, lifespan=_lifespan)
+
+
+def _auth(request: Request) -> None:
+    want = settings().token
+    got = request.headers.get("authorization", "")
+    got = got[7:] if got.lower().startswith("bearer ") else ""
+    if not want or not hmac.compare_digest(want, got):
+        raise HTTPException(401, {"code": "runner.auth", "message": "invalid runner token"})
+
+
+def _err(status: int, code: str, msg: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": msg}}, status_code=status)
+
+
+@app.exception_handler(HTTPException)
+async def _http(_req, exc: HTTPException):
+    d = exc.detail if isinstance(exc.detail, dict) else {"code": f"http.{exc.status_code}",
+                                                        "message": str(exc.detail)}
+    return _err(exc.status_code, d.get("code", "error"), d.get("message", ""))
+
+
+@app.exception_handler(PathError)
+async def _path(_req, exc: PathError):
+    status = 404 if exc.code in ("path.not_found", "code.file_missing") \
+        else 409 if exc.code.endswith("exists") else 422
+    return _err(status, exc.code, str(exc))
+
+
+@app.exception_handler(ModeError)
+async def _mode(_req, exc: ModeError):
+    return _err(exc.status, exc.code, str(exc)[:300])
+
+
+@app.exception_handler(PlanError)
+async def _plan(_req, exc: PlanError):
+    return _err(409, "plan.state", str(exc)[:300])
+
+
+@app.exception_handler(DiskLow)
+async def _disk(_req, exc: DiskLow):
+    return _err(507, "disk.low", str(exc)[:300])
+
+
+@app.exception_handler(GitError)
+async def _git(_req, exc: GitError):
+    return _err(500, "runner.git", str(exc)[:300])
+
+
+@app.exception_handler(KeyError)
+async def _key(_req, exc: KeyError):
+    return _err(404, "session.not_found", "no such session")
+
+
+@app.exception_handler(PermissionError)
+async def _perm(_req, exc: PermissionError):
+    return _err(403, "forbidden", str(exc)[:300])
+
+
+@app.exception_handler(ValueError)
+async def _val(_req, exc: ValueError):
+    return _err(422, "request.invalid", str(exc)[:300])
+
+
+@app.exception_handler(ForgeError)
+async def _forge(_req, exc: ForgeError):
+    return _err(422, "forge.invalid", str(exc)[:300])
+
+
+@app.exception_handler(RuntimeError)
+async def _rt(_req, exc: RuntimeError):
+    return _err(409, "session.state", str(exc)[:300])
+
+
+@app.get("/health")
+async def health():
+    s = settings()
+    problems = [p for p in (root_problem(s), docker_problem(s)) if p]
+    if len(s.egress_key) < 32:
+        problems.append("CODE_EGRESS_KEY missing or shorter than 32 chars")
+    if not s.token:
+        problems.append("CODE_RUNNER_TOKEN missing")
+    disk = await asyncio.to_thread(workspace.disk, s)
+    if not disk.get("ok"):
+        problems.append("free space on the projects share below the minimum")
+    return {"status": "ok" if not problems else "degraded", "version": __version__,
+            "engine": s.engine, "problems": problems, "disk": disk}
+
+
+@app.get("/projects", dependencies=[Depends(_auth)])
+async def projects(include_worktrees: bool = False, details: bool = False, group_forks: bool = True):
+    if root_problem():
+        raise HTTPException(503, {"code": "runner.root", "message": root_problem()})
+    rows = await asyncio.to_thread(paths.listing, include_worktrees, details, None, group_forks)
+    return {"root": settings().root, "results": rows}
+
+
+# ── local forks (SPEC §86) ──────────────────────────────────────────────────
+
+
+class PrHint(BaseModel):
+    """A pull request of a branch, as brain-assist read it on the forge."""
+    number: int = 0
+    url: str = Field("", max_length=500)
+    state: Literal["open", "closed", "merged", ""] = ""
+    merged: bool = False
+    head_sha: str = Field("", max_length=64, pattern=r"^[0-9a-fA-F]*$")
+    title: str = Field("", max_length=300)
+
+
+class ForksIn(BaseModel):
+    project: Optional[str] = Field(None, max_length=300)
+    key: Optional[str] = Field(None, max_length=300)
+    # {remote key: {branch: PrHint}}
+    prs: Dict[str, Dict[str, PrHint]] = Field(default_factory=dict)
+    fresh: bool = False
+
+
+class ForksCleanIn(ForksIn):
+    paths: List[str] = Field(default_factory=list, max_length=500)
+    dry_run: bool = False
+    who: str = Field("", max_length=64)
+
+
+def _forks_target(req: ForksIn) -> None:
+    if root_problem():
+        raise HTTPException(503, {"code": "runner.root", "message": root_problem()})
+    if req.project:
+        paths.resolve(req.project)          # inside the root, or 422/404
+
+
+def _prs(req: ForksIn) -> Dict[str, Any]:
+    return {k: {b: v.model_dump() for b, v in m.items()} for k, m in req.prs.items()}
+
+
+@app.post("/forks/scan", dependencies=[Depends(_auth)])
+async def forks_scan(req: ForksIn):
+    _forks_target(req)
+    m = manager()
+    out = await asyncio.to_thread(forks.scan, req.project, req.key, _prs(req), req.fresh, None,
+                                  m.fork_sessions())
+    return {**out, "autoclean": {"enabled": settings().forks_autoclean, "last_run": m.maint["last_forks"],
+                                 "last_result": m.maint["last_forks_result"]},
+            "stale_days": settings().forks_stale_days}
+
+
+@app.post("/forks/cleanup", dependencies=[Depends(_auth)])
+async def forks_cleanup(req: ForksCleanIn):
+    _forks_target(req)
+    if not (req.project or req.key):
+        raise HTTPException(422, {"code": "forks.project_required", "message": "name the project (project or key)"})
+    return await asyncio.to_thread(forks.cleanup, req.project, req.key, req.paths, _prs(req), req.dry_run,
+                                   None, manager().fork_sessions(), req.who)
+
+
+class GraphIn(BaseModel):
+    project: str = Field(min_length=1, max_length=300)
+    include: List[Literal["active", "merged", "abandoned"]] = Field(default_factory=lambda: ["active", "abandoned"],
+                                                                    max_length=3)
+    limit: int = Field(300, ge=10, le=forkgraph.MAX_LIMIT)
+    days: Optional[float] = Field(None, gt=0, le=3650)
+    prs: Dict[str, Dict[str, PrHint]] = Field(default_factory=dict)
+
+
+@app.post("/forks/graph", dependencies=[Depends(_auth)])
+async def forks_graph(req: GraphIn):
+    _forks_target(req)
+    prs = {k: {b: v.model_dump() for b, v in m.items()} for k, m in req.prs.items()}
+    return await asyncio.to_thread(forkgraph.graph, req.project, req.include, req.limit, req.days, prs, None,
+                                   manager().fork_sessions())
+
+
+class CommitIn(BaseModel):
+    project: str = Field(min_length=1, max_length=300)
+    sha: str = Field(pattern=r"^[0-9a-fA-F]{7,40}$")
+
+
+@app.post("/forks/commit", dependencies=[Depends(_auth)])
+async def forks_commit(req: CommitIn):
+    _forks_target(req)
+    try:
+        return await asyncio.to_thread(forkgraph.commit, req.project, req.sha)
+    except KeyError:
+        raise HTTPException(404, {"code": "commit.not_found", "message": "no such commit in this project"})
+
+
+@app.get("/forks/log", dependencies=[Depends(_auth)])
+async def forks_log(limit: int = Query(50, ge=1, le=500)):
+    return {"results": forks.history(None, limit)}
+
+
+class ModelSpec(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    context_window: int = 122880
+    max_tokens: int = 16384
+
+
+class SkillSpec(BaseModel):
+    """One of the person's ERI skills (SPEC §42.10), as brain-assist sends it."""
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
+    name: str = Field("", max_length=80)
+    description: str = Field("", max_length=300)
+    body: str = Field(min_length=1, max_length=40000)
+    # §42.11: always (in the system prompt) | on_request (listed) | catalog (hidden)
+    mode: str = Field("catalog", pattern=r"^(always|on_request|catalog)$")
+
+
+class CreateIn(BaseModel):
+    id: Optional[str] = Field(None, pattern=r"^[0-9a-f]{32}$")
+    owner: str = Field(min_length=1, max_length=64)
+    mode: Literal["worktree", "new", "direct", "clone"] = "worktree"
+    path: Optional[str] = Field(None, max_length=300)
+    slug: Optional[str] = Field(None, max_length=63)
+    base: Optional[str] = Field(None, max_length=100)
+    # empty = a session that waits for its first message (SPEC §28.5): the
+    # workspace is prepared now, nothing runs until `/message`
+    task: str = Field("", max_length=20000)
+    model: str = Field(min_length=1, max_length=120)
+    planner_model: Optional[str] = Field(None, max_length=120)
+    models: List[ModelSpec] = Field(min_length=1, max_length=8)
+    check: Optional[str] = Field(None, max_length=500)
+    title: str = Field("", max_length=200)
+    start: bool = True
+    meta: Dict[str, Any] = Field(default_factory=dict)
+    # P3: project context precomputed by brain-assist (past sessions, code
+    # graph, lessons), prepended to the first prompt only; `context_info` =
+    # what it contains, for the clients ({sessions, graph, lessons, doc})
+    context: str = Field("", max_length=20000)
+    context_info: Dict[str, Any] = Field(default_factory=dict)
+    # session modes (SPEC §25.16); `openspec_init` = the owner's consent to
+    # create openspec/ in a project that has none (plan/task only)
+    session_mode: Literal["classic", "plan", "task", "auto"] = "classic"
+    openspec_init: bool = False
+    # SPEC §25.17: ask (default) | auto | plan | bypass
+    permission_mode: Literal["", "ask", "auto", "plan", "bypass"] = ""
+    # SPEC §28: `clone` mode = {name?, forge: {provider, api_url, git_url,
+    # public_url, token, username, owner, repo}} (token for that one git
+    # process, never stored); `fetch` = refresh origin before the worktree
+    # (`fetch_forge` = the connection matching origin, optional); the code
+    # graph id of the repo for the sandbox's graph_* tools
+    clone: Optional[Dict[str, Any]] = Field(None, repr=False)
+    fetch: bool = False
+    fetch_forge: Optional[Dict[str, Any]] = Field(None, repr=False)
+    graph_repo: str = Field("", max_length=100)
+    default_branch: str = Field("", max_length=100)
+    # SPEC §42.10: the person's enabled ERI skills, written hidden into the
+    # agent dir (read on request); a snapshot taken at creation
+    skills: List[SkillSpec] = Field(default_factory=list, max_length=500, repr=False)
+
+
+@app.post("/sessions", dependencies=[Depends(_auth)])
+async def create(req: CreateIn):
+    if root_problem():
+        raise HTTPException(503, {"code": "runner.root", "message": root_problem()})
+    sess = await manager().create(
+        req.owner, req.mode, req.task, req.model, [m.model_dump() for m in req.models],
+        path=req.path, slug=req.slug, base=req.base, planner_model=req.planner_model,
+        check=req.check, sid=req.id, title=req.title, start=req.start, meta=req.meta,
+        context=req.context, context_info=req.context_info, session_mode=req.session_mode,
+        openspec_init=req.openspec_init, clone=req.clone, fetch=req.fetch, fetch_forge=req.fetch_forge,
+        graph_repo=req.graph_repo, default_branch=req.default_branch,
+        skills=[s.model_dump() for s in req.skills], permission_mode=req.permission_mode)
+    return sess.public()
+
+
+@app.get("/sessions", dependencies=[Depends(_auth)])
+async def list_sessions(owner: Optional[str] = None, limit: int = Query(50, ge=1, le=500)):
+    rows = sorted(manager().sessions.values(), key=lambda s: s.updated, reverse=True)
+    if owner:
+        rows = [s for s in rows if s.owner == owner]
+    return {"results": [s.public() for s in rows[:limit]]}
+
+
+@app.get("/sessions/{sid}", dependencies=[Depends(_auth)])
+async def get_session(sid: str):
+    return manager().get(sid).public()
+
+
+@app.get("/sessions/{sid}/events", dependencies=[Depends(_auth)])
+async def events(sid: str, after: int = 0, wait: int = 1):
+    m = manager()
+    sess = m.get(sid)
+    if not wait:
+        return {"seq": sess.seq, "events": [m._fresh(sess, e) for e in sess.events if e["seq"] > after]}
+
+    async def stream():
+        last = after
+        yield ": open\n\n"
+        while True:
+            evs = await m.wait_events(sess, last, timeout=15.0)
+            if not evs:
+                yield ": ping\n\n"
+                continue
+            for ev in evs:
+                last = ev["seq"]
+                yield f"id: {ev['seq']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class MessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    delivery: Literal["prompt", "steer", "follow_up"] = "prompt"
+    # SPEC §28.5: the project context of a session created without a task,
+    # computed by brain-assist for its FIRST message (ignored afterwards)
+    context: str = Field("", max_length=20000)
+    context_info: Dict[str, Any] = Field(default_factory=dict)
+    # SPEC §25.18: the names of already-uploaded files (.uploads/) to attach
+    attachments: List[str] = Field(default_factory=list, max_length=10)
+
+
+@app.post("/sessions/{sid}/message", dependencies=[Depends(_auth)])
+async def message(sid: str, req: MessageIn):
+    return await manager().submit(sid, req.text, req.delivery, context=req.context,
+                                  context_info=req.context_info, attachments=req.attachments)
+
+
+# ── uploaded files (SPEC §25.18) ───────────────────────────────────────────
+
+
+@app.post("/sessions/{sid}/files", dependencies=[Depends(_auth)])
+async def upload_file(sid: str, request: Request):
+    """Store one phone file in the session's workspace `.uploads/`.
+    The raw bytes are the body; the file name comes in `X-File-Name`."""
+    m = manager()
+    m.get(sid)
+    name = request.headers.get("x-file-name", "")
+    data = await request.body()
+    return m.store_file(sid, name, data)
+
+
+@app.get("/sessions/{sid}/files/{name}", dependencies=[Depends(_auth)])
+async def get_file(sid: str, name: str):
+    """One uploaded file back (the phone renders the images in the chat)."""
+    path = manager().file_path(sid, name)
+    media = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media, filename=name)
+
+
+@app.post("/sessions/{sid}/abort", dependencies=[Depends(_auth)])
+async def abort(sid: str):
+    return await manager().abort(sid)
+
+
+@app.post("/sessions/{sid}/compact", dependencies=[Depends(_auth)])
+async def compact(sid: str):
+    return await manager().compact(sid)
+
+
+class ApprovalIn(BaseModel):
+    approved: bool
+    reason: str = Field("", max_length=300)
+
+
+@app.post("/sessions/{sid}/approvals/{rid}", dependencies=[Depends(_auth)])
+async def approval(sid: str, rid: str, req: ApprovalIn):
+    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason)
+    if not ok:
+        raise HTTPException(404, {"code": "approval.not_pending", "message": "no such pending request"})
+    return {"ok": True}
+
+
+@app.get("/sessions/{sid}/diff", dependencies=[Depends(_auth)])
+async def diff(sid: str):
+    from . import workspace
+    sess = manager().get(sid)
+    if sess.status in ("discarded",):
+        raise HTTPException(409, {"code": "session.state", "message": "session discarded"})
+    return await asyncio.to_thread(workspace.diff, sess.ws)
+
+
+@app.post("/sessions/{sid}/check", dependencies=[Depends(_auth)])
+async def check(sid: str):
+    m = manager()
+    sess = m.get(sid)
+    if not sess.check:
+        raise HTTPException(422, {"code": "check.none", "message": "no check command for this session"})
+    return await m.run_check(sess)
+
+
+class ForgeIn(BaseModel):
+    """A forge target with a token for this one call (never stored)."""
+    provider: Literal["github", "forgejo"]
+    api_url: str = Field(min_length=8, max_length=300, pattern=r"^https?://")
+    git_url: str = Field(min_length=8, max_length=300, pattern=r"^https?://")
+    public_url: str = Field("", max_length=300)
+    token: str = Field(min_length=1, max_length=500, repr=False)
+    username: str = Field("", max_length=100)
+    owner: str = Field("", max_length=100)
+    repo: str = Field("", max_length=100)
+    private: bool = True
+
+
+class FinishIn(BaseModel):
+    action: Literal["keep", "discard", "pr", "publish"]
+    message: str = Field("", max_length=2000)
+    keep_worktree: bool = False
+    pr_title: str = Field("", max_length=200)
+    pr_body: str = Field("", max_length=6000)
+    forge: Optional[ForgeIn] = None
+
+
+@app.post("/sessions/{sid}/finish", dependencies=[Depends(_auth)])
+async def finish(sid: str, req: FinishIn):
+    return await manager().finish(sid, req.action, req.message, req.keep_worktree,
+                                  req.pr_title, req.pr_body, req.forge.model_dump() if req.forge else None)
+
+
+@app.get("/sessions/{sid}/plan", dependencies=[Depends(_auth)])
+async def plan(sid: str):
+    return await asyncio.to_thread(manager().plan_docs, sid)
+
+
+class ReviewIn(BaseModel):
+    action: Literal["approve", "revise", "reject"]
+    feedback: str = Field("", max_length=6000)
+
+
+@app.post("/sessions/{sid}/plan/review", dependencies=[Depends(_auth)])
+async def plan_review(sid: str, req: ReviewIn):
+    return await manager().review(sid, req.action, req.feedback)
+
+
+class ModeIn(BaseModel):
+    session_mode: Literal["classic", "plan", "task", "auto"]
+    openspec_init: bool = False
+
+
+@app.post("/sessions/{sid}/mode", dependencies=[Depends(_auth)])
+async def set_mode(sid: str, req: ModeIn):
+    return await manager().set_mode(sid, req.session_mode, req.openspec_init)
+
+
+class PermissionIn(BaseModel):
+    permission_mode: Literal["ask", "auto", "plan", "bypass"]
+    confirmed: bool = False
+
+
+@app.post("/sessions/{sid}/permission", dependencies=[Depends(_auth)])
+async def set_permission(sid: str, req: PermissionIn):
+    return await manager().set_permission(sid, req.permission_mode, req.confirmed)
+
+
+@app.delete("/sessions/{sid}", dependencies=[Depends(_auth)])
+async def delete(sid: str):
+    await manager().delete(sid)
+    return {"deleted": True}
+
+
+@app.get("/slots", dependencies=[Depends(_auth)])
+async def slots():
+    return manager().slot.state()
+
+
+class SelftestIn(BaseModel):
+    blocked: List[str] = Field(default_factory=lambda: ["https://example.com", "http://1.1.1.1"],
+                               max_length=8)
+
+
+@app.post("/selftest/egress", dependencies=[Depends(_auth)])
+async def selftest(req: SelftestIn):
+    s = settings()
+    ok_posture = await sandbox.network_ok(s)
+    tok = tokens.mint(s.egress_key, "selftest", [], 120)
+    m = manager()
+    m.selftest_running = True
+    try:
+        r = await sandbox.exec_cmd(sandbox.selftest_argv(s, tok, req.blocked,
+                                                         expect_blocked=not s.full_access),
+                                   timeout=90)
+    finally:
+        m.selftest_running = False
+    try:
+        res = json.loads(r["out"].strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        res = {"error": (r["err"] or r["out"])[-400:]}
+    if s.full_access:
+        net_ok = all(str(res.get(u, "")).startswith("REACHABLE") for u in req.blocked)
+    else:
+        net_ok = all(str(res.get(u, "")).startswith("blocked") for u in req.blocked)
+    ok = (ok_posture is True and res.get("egress") == 200 and net_ok)
+    return {"ok": ok, "network_ok": ok_posture, "full_access": s.full_access,
+            "results": res}
+
+
+class EgressTokenIn(BaseModel):
+    # `local-…` only: never the id of a runner session, whose activity and
+    # registries/MCP claims a CLI token must not reach
+    sid: str = Field(pattern=r"^local-[0-9a-f]{8,64}$")
+    models: List[str] = Field(min_length=1, max_length=32)
+    ttl_s: int = Field(900, ge=60, le=3600)
+
+
+@app.post("/egress-tokens", dependencies=[Depends(_auth)])
+async def egress_token(req: EgressTokenIn):
+    """A short-lived egress token for the models of a local `eri` session
+    (SPEC §93.5). No registry or MCP claim: the CLI gets the model and nothing
+    else of the sandbox's network."""
+    s = settings()
+    if len(s.egress_key) < 32:
+        raise HTTPException(503, {"code": "runner.egress_key", "message": "CODE_EGRESS_KEY not configured"})
+    models = [m for m in req.models if m and len(m) <= 128]
+    if not models:
+        raise HTTPException(422, {"code": "runner.models", "message": "no model"})
+    return {"token": tokens.mint(s.egress_key, req.sid, models, req.ttl_s), "expires_in": req.ttl_s}
+
+
+@app.get("/maintenance", dependencies=[Depends(_auth)])
+async def maintenance(days: Optional[float] = Query(None, ge=0, le=3650)):
+    s = settings()
+    m = manager()
+    return {"disk": await asyncio.to_thread(workspace.disk, s),
+            "gc": {"days": s.gc_days, "enabled": s.gc_days > 0, "last_run": m.maint["last_gc"],
+                   "last_result": m.maint["last_gc_result"]},
+            "reconcile": {"last_run": m.maint["last_reconcile"], "orphans_killed": m.maint["orphans_killed"]},
+            "stale": await asyncio.to_thread(m.stale, days)}
+
+
+class GcIn(BaseModel):
+    days: Optional[float] = Field(None, ge=0, le=3650)
+    delete_branches: List[str] = Field(default_factory=list, max_length=200)
+    dry_run: bool = False
+
+
+@app.post("/maintenance/gc", dependencies=[Depends(_auth)])
+async def gc(req: GcIn):
+    return await manager().gc(req.days, req.delete_branches, req.dry_run)
+
+
+@app.post("/maintenance/reconcile", dependencies=[Depends(_auth)])
+async def reconcile():
+    return {"killed": await manager().reconcile_orphans()}
+
+
+def main() -> None:
+    import os
+
+    import uvicorn
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("CODE_RUNNER_PORT", "8000")))
+
+
+if __name__ == "__main__":
+    main()

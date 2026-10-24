@@ -1,0 +1,359 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.artifacts.ArtifactCard
+import io.github.enricof64.eri.chat.artifacts.InlineArtifactCard
+import io.github.enricof64.eri.chat.artifacts.InlineCardPending
+import io.github.enricof64.eri.chat.artifacts.InlineCards
+import io.github.enricof64.eri.chat.conversation.ChatSources
+import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.shared.history.ArtifactRef
+import io.github.enricof64.eri.shared.history.ChatSource
+import io.github.enricof64.eri.shared.history.Citation
+import io.github.enricof64.eri.shared.history.HistoryAttachment
+import io.github.enricof64.eri.shared.history.MessageSiblings
+import io.github.enricof64.eri.ui.components.ChatMarkdown
+import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.chat.conversation.StepTimeline
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.sp
+import io.github.enricof64.eri.ui.theme.Space
+
+/** What a message row can do; null = action not offered. */
+class MessageActions(
+    val onCopy: (UiMessage) -> Unit,
+    val onShare: (UiMessage) -> Unit,
+    val onEdit: ((UiMessage) -> Unit)?,
+    val onRegenerate: ((UiMessage) -> Unit)?,
+    val onReadAloud: ((UiMessage) -> Unit)?,
+    val onSwitchBranch: ((String) -> Unit)?,
+    val onPromote: ((UiMessage) -> Unit)?,
+    /** Opens an artifact of an answer in the viewer (SPEC §18). */
+    val onOpenArtifact: ((ArtifactRef) -> Unit)? = null,
+    /** The artifact the viewer is showing, highlighted on its card. */
+    val openArtifactId: String? = null,
+    /** #354: OpenUI cards drawn inside the answer; null = every artifact is a chip. */
+    val inlineCards: io.github.enricof64.eri.chat.artifacts.InlineCardHost? = null,
+    /** Opens a cited project file (SPEC §21.4); null = chips not tappable. */
+    val onCitation: ((Citation) -> Unit)? = null,
+    /** «Salva nella cartella del progetto» (SPEC §21.7); null = not a project with folders. */
+    val onSaveToProject: ((UiMessage) -> Unit)? = null,
+    /** «Retry» on an answer whose connection was lost (SPEC §16.8): reconnect or reload, never resend. */
+    val onReconnect: ((UiMessage) -> Unit)? = null,
+    /** «Annulla» on a timer card (SPEC §33); null = read-only cards. */
+    val onCancelTimer: ((io.github.enricof64.eri.shared.history.ChatTimer) -> Unit)? = null,
+    /** Opens a numbered source of an answer (SPEC §37.1): a chip of «Fonti» or an inline `[n]`; null = not tappable. */
+    val onSource: ((ChatSource) -> Unit)? = null,
+    /** The user's «Mostra il ragionamento» (SPEC §37.3): false = no reasoning block. */
+    val showThinking: Boolean = true,
+)
+
+@Composable
+fun MessageItem(
+    m: UiMessage,
+    assistantName: String,
+    isLastAssistant: Boolean,
+    actions: MessageActions,
+    status: String?,
+    markdownLabels: ChatMarkdownLabels,
+    reasoningModel: String?,
+    /** Where the chat answers now (the orb of a streaming answer shows it). */
+    orbLink: ChatOrbLink = ChatOrbLink.SERVER,
+    /** Its question card (SPEC §22) can be answered now; [onAnswerAsk] sends the answer. */
+    askAnswerable: Boolean = false,
+    onAnswerAsk: ((io.github.enricof64.eri.chat.conversation.AskDraft) -> Unit)? = null,
+    /** The text of the reply that followed its question card (the chosen chip stays filled). */
+    askAnswer: String? = null,
+    /** Under an answer's text (ERI Code: how the turn ended, SPEC §91); null = nothing. */
+    footer: (@Composable () -> Unit)? = null,
+) {
+    when (m.role) {
+        Role.USER -> UserMessage(m, actions)
+        Role.ASSISTANT -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
+            askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink)
+    }
+}
+
+/** The user's message (redesign v1): s2 bubble 20/20/6/20 on the right, copy and edit underneath. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UserMessage(m: UiMessage, actions: MessageActions) {
+    val c = BrainTheme.colors
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxBubble = (maxWidth * 0.82f).coerceAtMost(560.dp)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (m.deepResearch) {
+                // sent with «Deep Search» on (SPEC §29.1): the report arrives later in this chat
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.TravelExplore, null, Modifier.size(14.dp), tint = c.t3)
+                    Spacer(Modifier.width(Space.xs))
+                    Text(stringResource(R.string.deep_search_sent).uppercase(), style = BrainType.overline, color = c.t3)
+                }
+            }
+            if (m.attachments.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.widthIn(max = maxBubble)) {
+                    m.attachments.forEach { AttachmentChip(it) }
+                }
+            }
+            if (m.text.isNotEmpty()) {
+                Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2)) {
+                    SelectionContainer {
+                        Text(m.text, style = BrainType.body.copy(lineHeight = 21.75.sp), color = c.t1,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                }
+            }
+            if (!m.local) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 6.dp)) {
+                    m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
+                    MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) }, 17.dp)
+                    actions.onEdit?.let { e -> MessageAction(Icons.Rounded.Edit, stringResource(R.string.action_edit), { e(m) }, 17.dp) }
+                }
+            }
+        }
+    }
+}
+
+/** The orb of an ERI message: thinking before the first word, speaking while it writes, error, else idle. */
+fun messageOrbMode(m: UiMessage): OrbMode = when {
+    m.isError -> OrbMode.ERROR
+    m.streaming && m.text.isEmpty() -> OrbMode.THINKING
+    m.streaming -> OrbMode.SPEAKING
+    else -> OrbMode.IDLE
+}
+
+/**
+ * An ERI message (redesign v1): no bubble. Header (26 dp orb, name, Mono meta
+ * «ragionato»), the steps pill, the text 15.5/1.55, the reply chips of a
+ * question, then the actions (copy, read aloud, share…).
+ */
+@Composable
+private fun AssistantMessage(
+    m: UiMessage,
+    assistantName: String,
+    isLastAssistant: Boolean,
+    actions: MessageActions,
+    status: String?,
+    labels: ChatMarkdownLabels,
+    reasoningModel: String?,
+    askAnswerable: Boolean,
+    onAnswerAsk: ((io.github.enricof64.eri.chat.conversation.AskDraft) -> Unit)?,
+    askAnswer: String?,
+    footer: (@Composable () -> Unit)? = null,
+    orbLink: ChatOrbLink = ChatOrbLink.SERVER,
+) {
+    val c = BrainTheme.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val reasoned = (reasoningModel != null && m.model == reasoningModel) || StepTimeline.summary(m.steps).reasoned
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val link = messageOrbLink(m, orbLink)
+            EriOrb(Modifier.orbLinkSemantics(link), size = 26.dp, mode = messageOrbMode(m), style = OrbStyle.Avatar, onDevice = link.onDevice)
+            Text(assistantName, style = BrainType.cardTitle.copy(fontSize = 13.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false))
+            val meta = when {
+                m.offline -> stringResource(R.string.meta_offline)
+                reasoned -> stringResource(R.string.meta_reasoned)
+                else -> null
+            }
+            meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
+        }
+        if (m.steps.isNotEmpty()) StepsPill(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), reasoning = actions.showThinking)
+        when {
+            m.isError -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.WarningAmber, null, tint = c.rose, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Space.sm))
+                Text(m.text, style = BrainType.bodySmall, color = c.rose)
+            }
+            m.text.isEmpty() && m.streaming -> Typing(status)
+            m.text.isEmpty() -> Unit
+            else -> {
+                // SPEC §37.1: `[n]` of a known source → a number chip, tap = that source
+                val known = remember(m.sources) { ChatSources.numbers(m.sources) }
+                val onSource = actions.onSource
+                SelectionContainer {
+                    ChatMarkdown(m.text, labels, citations = known,
+                        onCitation = onSource?.let { open -> { n: Int -> m.sources.firstOrNull { it.n == n }?.let(open) } })
+                }
+            }
+        }
+        footer?.invoke()
+        if (!m.isError) SourcesRow(m.sources, actions.onSource)
+        if (m.connectionLost) actions.onReconnect?.let { reconnect ->
+            BrainButton(stringResource(R.string.retry), onClick = { reconnect(m) }, filled = false, icon = Icons.Rounded.Refresh, height = 34.dp)
+        }
+        if (m.kind == "background_task") {
+            Text(stringResource(R.string.background_task_report).uppercase(), style = BrainType.overline, color = c.t3)
+        }
+        actions.onOpenArtifact?.let { open ->
+            val inline = actions.inlineCards
+            m.artifacts.forEach { a ->
+                // #354: a card is the answer itself, drawn here; every other type keeps its chip
+                if (inline != null && InlineCards.isInline(a)) InlineArtifactCard(a, inline, onOpenFull = open)
+                else ArtifactCard(a, selected = a.id == actions.openArtifactId, onOpen = open)
+            }
+            if (inline != null && InlineCards.pending(m)) InlineCardPending()
+        }
+        CitationChips(m.citations) { ct -> actions.onCitation?.invoke(ct) }
+        m.ask?.let { ask -> AskCard(ask, askAnswerable, onSend = { d -> onAnswerAsk?.invoke(d) }, answer = askAnswer) }
+        m.timers.forEach { t -> TimerCard(t, actions.onCancelTimer) }
+        if (m.steps.isEmpty()) ToolsUsed(m)
+        m.paid?.let { p ->
+            p.cost?.let { cost ->
+                Text(listOfNotNull(stringResource(R.string.model_turn_cost, moneyText(cost, p.currency)), p.model).joinToString(" · "),
+                    style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+            }
+        }
+        if (!m.streaming && !m.isError && m.text.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-9).dp)) {
+                m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
+                MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) })
+                actions.onReadAloud?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.action_read_aloud), { r(m) }) }
+                MessageAction(Icons.Rounded.Share, stringResource(R.string.action_share), { actions.onShare(m) })
+                if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(R.string.action_regenerate), { r(m) }) }
+                if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_promote), { p(m) }) }
+                if (!m.local) actions.onSaveToProject?.let { sv -> MessageAction(Icons.Rounded.SaveAlt, stringResource(R.string.pf_save_action), { sv(m) }) }
+            }
+        }
+    }
+}
+
+/** "‹ 2/3 ›": the alternatives of a regenerated answer or an edited question. */
+@Composable
+fun BranchSwitcher(s: MessageSiblings, onSwitch: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { s.previous?.let(onSwitch) }, enabled = s.previous != null, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.branch_previous), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
+        }
+        Text(s.label, style = BrainType.mono, color = BrainTheme.colors.t3)
+        IconButton(onClick = { s.next?.let(onSwitch) }, enabled = s.next != null, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.ChevronRight, stringResource(R.string.branch_next), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
+        }
+    }
+}
+
+/** "Tools used (n)": names from the archive, with source/results/ms for turns of this session. Closed by default. */
+@Composable
+private fun ToolsUsed(m: UiMessage) {
+    val names = m.toolTimings.map { it.label }.ifEmpty { m.tools }
+    if (names.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val muted = BrainTheme.colors.t3
+    Column {
+        Row(
+            Modifier.height(30.dp).clip(CircleShape).border(1.dp, BrainTheme.colors.line2, CircleShape)
+                .clickable { open = !open }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Build, null, Modifier.size(15.dp), tint = BrainTheme.colors.t2)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.tools_used, names.size), style = BrainType.label, color = BrainTheme.colors.t2)
+        }
+        if (open) {
+            if (m.toolTimings.isNotEmpty()) m.toolTimings.forEach { t ->
+                val parts = listOfNotNull(
+                    t.label,
+                    t.source,
+                    t.results?.let { pluralStringResource(R.plurals.tool_results, it, it) },
+                    t.ms?.let { if (it >= 1000) "%.1f s".format(it / 1000) else "${it.toInt()} ms" },
+                    t.err?.let { stringResource(R.string.tool_error, it.substringBefore(": ").take(60)) },
+                )
+                Text(parts.joinToString(" · "), style = BrainType.meta,
+                    color = if (t.ok == false) BrainTheme.colors.rose else muted, modifier = Modifier.padding(top = 4.dp, start = 12.dp))
+            } else m.tools.forEach { Text(it, style = BrainType.meta, color = muted, modifier = Modifier.padding(top = 4.dp, start = 12.dp)) }
+        }
+    }
+}
+
+@Composable
+fun AttachmentChip(a: HistoryAttachment) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.height(32.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (a.kind == "image" || a.mime?.startsWith("image/") == true) Icons.Rounded.Image else Icons.Rounded.AttachFile,
+            null, Modifier.size(15.dp), tint = c.t2)
+        Spacer(Modifier.width(6.dp))
+        Text(a.name, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+    }
+}
+
+/** Before the first word: «Sto ragionando…» or the server's status line (t3), with three soft dots. */
+@Composable
+private fun Typing(status: String?) {
+    val t = rememberInfiniteTransition(label = "typing")
+    val c = BrainTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Text(status ?: stringResource(R.string.steps_thinking), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(Space.sm))
+        repeat(3) { i ->
+            val a by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(520, delayMillis = i * 160), RepeatMode.Reverse), label = "dot$i")
+            Box(Modifier.padding(horizontal = 2.dp).size(5.dp).alpha(a).clip(CircleShape).background(c.t3))
+        }
+    }
+}

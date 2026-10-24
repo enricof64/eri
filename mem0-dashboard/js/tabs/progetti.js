@@ -1,0 +1,665 @@
+/**
+ * Progetti — the work space's projects, and the project page with its tabs
+ * (approved Lavoro shell; design work-phase2 §9; SPEC §61–§63, §68).
+ *
+ *   Panoramica · Ticket · Codice · Architettura · Note · Documenti · Chat · Membri
+ *
+ * The page reads the project hub (GET /v1/app/spaces/{sid}/projects/{pid}/hub,
+ * one call, each section failing alone) and, per tab, what the hub does not
+ * carry: the tickets with their workflow, the tracker, the folderHtml checks, the
+ * project's members. The open project and tab are kept per browser.
+ */
+import { escHtml, icon, toast } from '../ui.js';
+import { t, lang } from '../i18n.js';
+import { workSpace } from '../space-state.js';
+import { showTab } from '../app.js';
+import * as M from '../work/model.js';
+import * as W from '../work/api.js';
+import {
+  card, empty, note, loading, failed, ticketRow, badge, dot, ago, errText, tabs, chips, who,
+} from '../work/ui.js';
+import { openTicket, newTicket } from '../work/ticket-ui.js';
+import * as F from '../chat/forks.js';
+import * as FG from '../chat/fork-graph.js';
+
+const KEY = 'sb-work-project';
+const TABS = ['panoramica', 'ticket', 'codice', 'architettura', 'note', 'documenti', 'chat', 'membri'];
+
+let root = null;
+let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
+  hub: null, ticketView: 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services' };
+
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+export async function init(el) {
+  root = el;
+  root.onclick = onClick;
+  root.oninput = onInput;
+  const saved = store.get();
+  const ws = workSpace();
+  S = { ...S, sid: ws ? ws.id : '', pid: saved.sid === (ws && ws.id) ? saved.pid || '' : '',
+    tab: TABS.includes(saved.tab) ? saved.tab : 'panoramica' };
+  await refresh();
+}
+
+export async function refresh() {
+  const ws = workSpace();
+  if (!root || !ws) return;
+  if (ws.id !== S.sid) { S.sid = ws.id; S.pid = ''; }
+  root.innerHTML = `<div class="wk-page">${loading()}</div>`;
+  const [projects, members, open] = await Promise.all([
+    W.projects(S.sid).catch(e => ({ error: e })),
+    W.members(S.sid).catch(() => []),
+    W.tickets(S.sid, { open: 'true', limit: 200 }).catch(() => null),
+  ]);
+  if (!root.isConnected) return;
+  if (projects.error) { root.innerHTML = `<div class="wk-page">${failed(projects.error, t('tab.progetti.title'))}</div>`; return; }
+  S.projects = projects; S.members = members;
+  S.open = open ? M.openByProject(open.tickets) : null;
+  if (S.pid && !projects.some(p => p.id === S.pid)) S.pid = '';
+  if (S.pid) await renderProject(); else renderList();
+}
+
+function save() { store.set({ sid: S.sid, pid: S.pid, tab: S.tab }); }
+
+// ── the list ────────────────────────────────────────────────────────────────
+function renderList() {
+  const counts = { active: 0, paused: 0, archived: 0 };
+  for (const p of S.projects) counts[p.status] = (counts[p.status] || 0) + 1;
+  const shown = S.projects.filter(p => p.status === S.filter)
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+  const ws = workSpace();
+  const manage = ws && (ws.role === 'owner' || ws.role === 'admin');
+  root.innerHTML = `<div class="wk-page">
+    <header class="wk-hero wk-hero--row">
+      <div><div class="wk-kicker">${escHtml(t('tab.progetti.kicker', { count: S.projects.length }))}</div>
+        <h1 class="wk-hero-title">${escHtml(t('tab.progetti.title'))}</h1></div>
+      ${manage ? `<button type="button" class="wk-btn wk-btn--primary" data-act="new-project">${icon('add', { size: 18 })} ${escHtml(t('tab.progetti.new'))}</button>` : ''}
+    </header>
+    ${chips('pfilter', ['active', 'paused', 'archived'].map(k => [k, t(`tab.progetti.status.${k}`), counts[k] || 0]), S.filter, t('tab.progetti.filter'))}
+    ${shown.length ? `<div class="wk-cards">${shown.map(projectCard).join('')}</div>` : empty(t('tab.progetti.none'))}
+  </div>`;
+}
+
+function projectCard(p) {
+  const r = M.repos(p);
+  const repo = r.primary ? `${M.repoLabel(r.primary.ref)}${r.mirrors.length ? ` ${t('tab.progetti.plus_mirror', { count: r.mirrors.length })}` : ''}`
+    : t('tab.progetti.no_repo');
+  const open = S.open ? S.open[p.id] || 0 : null;
+  return `<button type="button" class="wk-pcard" data-project="${escHtml(p.id)}">
+      <span class="wk-pcard-top"><span class="wk-pbadge" aria-hidden="true">${escHtml(M.badge(p))}</span>
+        <span class="wk-pcard-id"><span class="wk-pcard-name">${escHtml(p.name || p.slug)}</span>
+          <span class="wk-row-meta">${escHtml(repo)}</span></span>
+        ${icon('chevron_right', { size: 18, cls: 'wk-pcard-go' })}</span>
+      <span class="wk-pcard-chips">
+        ${open !== null ? `<span class="wk-mini">${escHtml(t('tab.progetti.open_tickets', { count: open }))}</span>` : ''}
+        ${M.trackers(p).length ? `<span class="wk-mini">${escHtml(t('tab.progetti.tracker'))}</span>` : ''}
+        ${p.updated_at ? `<span class="wk-mini">${escHtml(ago(p.updated_at))}</span>` : ''}
+      </span></button>`;
+}
+
+// ── the project page ────────────────────────────────────────────────────────
+function project() { return S.projects.find(p => p.id === S.pid) || null; }
+
+async function renderProject() {
+  const p = project();
+  if (!p) { S.pid = ''; save(); renderList(); return; }
+  root.innerHTML = `<div class="wk-page">
+    <header class="wk-phead">
+      <button type="button" class="icon-btn" data-act="back" aria-label="${escHtml(t('tab.progetti.back'))}">${icon('arrow_back', { size: 18 })}</button>
+      <span class="wk-pbadge" aria-hidden="true">${escHtml(M.badge(p))}</span>
+      <div class="wk-phead-id"><div class="wk-kicker">${escHtml(t('tab.progetti.project'))}${p.key ? ` · ${escHtml(p.key)}` : ''}</div>
+        <h1 class="wk-hero-title">${escHtml(p.name || p.slug)}</h1></div>
+      ${p.status !== 'active' ? badge(t(`tab.progetti.pstatus.${p.status}`), 'amber') : ''}
+    </header>
+    ${tabs('ptab', TABS.map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
+    <div class="wk-tabpanel" role="tabpanel" aria-labelledby="wk-ptab-${escHtml(S.tab)}" data-panel>${loading()}</div>
+  </div>`;
+  S.hub = null;
+  await renderTab();
+}
+
+async function hub() {
+  if (S.hub && S.hub.project && S.hub.project.id === S.pid) return S.hub;
+  S.hub = await W.hub(S.sid, S.pid);
+  return S.hub;
+}
+
+function panel(contentHtml) {
+  const el = root && root.querySelector('[data-panel]');
+  if (el) el.innerHTML = contentHtml;
+}
+
+async function renderTab() {
+  const tab = S.tab;
+  const pid = S.pid;
+  let contentHtml;
+  try {
+    contentHtml = await ({
+      panoramica: tabOverview, ticket: tabTickets, codice: tabCode, architettura: tabArchitecture, note: tabNotes,
+      documenti: tabDocs, chat: tabChats, membri: tabMembers,
+    }[tab])();
+  } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
+  if (S.tab === tab && S.pid === pid) panel(contentHtml);
+}
+
+function sectionError(h, name) {
+  const code = h && h.errors && h.errors[name];
+  return code ? `<div class="wk-empty wk-failed">${escHtml(t('tab.progetti.section_failed', { code }))}</div>` : '';
+}
+
+// Panoramica: status, counts, decisions, activity
+async function tabOverview() {
+  const h = await hub();
+  const p = h.project || project();
+  const tk = h.sections.tickets;
+  const by = (tk && tk.by_category) || {};
+  const stat = (n, label) => `<div class="wk-stat"><div class="wk-stat-n">${escHtml(String(n))}</div><div class="wk-stat-l">${escHtml(label)}</div></div>`;
+  const forge = h.sections.code && h.sections.code.forge;
+  const statsHtml = [
+    tk ? stat(tk.more ? `${tk.open}+` : tk.open, t('tab.progetti.stat.open')) : '',
+    tk ? stat(by.started || 0, t('work.cat.started')) : '',
+    tk ? stat(by.review || 0, t('work.cat.review')) : '',
+    forge && forge.available && forge.pulls ? stat(forge.pulls.length, t('tab.progetti.stat.prs')) : '',
+  ].join('');
+  const statusHtml = card('info', t('tab.progetti.status_title'), t(`tab.progetti.pstatus.${p.status}`, null, p.status),
+    (p.description ? `<p class="wk-text">${escHtml(p.description)}</p>` : note(t('tab.progetti.no_description')))
+    + (statsHtml ? `<div class="wk-stats">${statsHtml}</div>` : '') + sectionError(h, 'tickets'));
+  const mineHtml = tk && tk.assigned_to_me && tk.assigned_to_me.length
+    ? card('task_alt', t('tab.lavoro.assigned'), String(tk.assigned_to_me.length),
+      '<div class="wk-list">' + tk.assigned_to_me.map(x => ticketRow(x)).join('') + '</div>') : '';
+  const dec = h.sections.decisions;
+  const decisionsHtml = card('gavel', t('tab.progetti.decisions'), dec ? String(dec.items.length) : '',
+    dec ? (dec.items.length ? '<div class="wk-list">' + dec.items.map(docRow).join('') + '</div>' : empty(t('tab.progetti.decisions_none')))
+      : sectionError(h, 'decisions'));
+  const act = h.sections.activity;
+  const activityHtml = card('history', t('tab.progetti.activity'), '',
+    act ? (act.events.length ? '<div class="wk-list">' + act.events.map(eventRow).join('') + '</div>' : empty(t('tab.progetti.activity_none')))
+      : sectionError(h, 'activity'));
+  return `<div class="wk-grid"><div class="wk-col">${statusHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+}
+
+function docRow(d) {
+  return `<div class="wk-row wk-row--static">${badge(d.key, d.kind === 'decision' ? 'lilac' : '')}
+    <span class="wk-row-main"><span class="wk-row-title">${escHtml(d.title || '')}</span>
+      <span class="wk-row-meta">${escHtml([t(`work.docstatus.${d.status}`, null, d.status), ago(d.updated_at)].filter(Boolean).join(' · '))}</span></span></div>`;
+}
+
+function eventRow(e) {
+  const l = M.eventLine(e);
+  const text = t(`work.event.${l.kind}`, { key: l.key || '', value: l.value ? t(`work.status.${l.value}`, null, l.value) : '' });
+  return `<div class="wk-row wk-row--static">${icon('radio_button_unchecked', { size: 14, cls: 'wk-row-icon' })}
+    <span class="wk-row-main"><span class="wk-row-title">${escHtml(text)}</span>
+      <span class="wk-row-meta">${escHtml([who(e.actor, S.members), ago(e.at)].filter(Boolean).join(' · '))}</span></span></div>`;
+}
+
+// Ticket: list or board, open/all, create
+async function tabTickets() {
+  const params = { project: S.pid, limit: 200 };
+  if (S.ticketScope === 'open') params.open = 'true';
+  const [d, wf] = await Promise.all([W.tickets(S.sid, params), W.workflow(S.sid, S.pid).catch(() => null)]);
+  const list = d.tickets || [];
+  const head = `<div class="wk-toolbar">
+      ${chips('tscope', [['open', t('tab.progetti.tickets_open')], ['all', t('tab.progetti.tickets_all')]], S.ticketScope, t('tab.progetti.tickets_scope'))}
+      ${chips('tview', [['list', t('work.view.list')], ['board', t('work.view.board')]], S.ticketView, t('work.view.label'))}
+      <button type="button" class="wk-btn wk-btn--primary" data-act="new-ticket">${icon('add', { size: 18 })} ${escHtml(t('work.ticket.new'))}</button>
+    </div>`;
+  let body;
+  if (!list.length) body = empty(t('tab.progetti.tickets_none'));
+  else if (S.ticketView === 'board') body = boardHtml(M.board(list, wf, { withClosed: S.ticketScope === 'all' }), wf);
+  else body = '<div class="wk-card wk-card--list"><div class="wk-list">' + M.sortTickets(list).map(x => ticketRow(x, { workflow: wf })).join('') + '</div></div>';
+  const tr = M.trackers(project()).length ? note(t('tab.progetti.tickets_synced')) : '';
+  return head + body + (d.next_cursor ? note(t('tab.progetti.tickets_more')) : '') + tr;
+}
+
+export function boardHtml(cols, wf) {
+  return '<div class="wk-board">' + cols.map(c => `<section class="wk-col-board" aria-label="${escHtml(c.name)}">
+      <header class="wk-col-head">${dot(M.categoryTone(c.category))}<h3>${escHtml(wf ? c.name : t(`work.status.${c.id}`, null, c.name))}</h3>
+        <span class="wk-meta">${escHtml(String(c.items.length))}</span></header>
+      ${c.items.map(x => `<button type="button" class="wk-bcard" data-ticket="${escHtml(x.id)}">
+        <span class="wk-mono wk-meta">${escHtml(x.key)}</span><span class="wk-bcard-title">${escHtml(x.title || '')}</span>
+        ${x.assignee ? `<span class="wk-meta">${escHtml(who(x.assignee, S.members))}</span>` : ''}</button>`).join('')
+        || `<div class="wk-empty wk-empty--small">${escHtml(t('work.board.empty'))}</div>`}
+    </section>`).join('') + '</div>';
+}
+
+// Codice: repos primary/mirror, PRs, CI, branchesHtml, ERI Code sessionsHtml, tracker
+async function tabCode() {
+  const h = await hub();
+  const c = h.sections.code;
+  const p = h.project || project();
+  const r = M.repos(p);
+  const repoRow = (l, kind) => `<div class="wk-row wk-row--static">${icon('code', { size: 18, cls: 'wk-row-icon' })}
+    <span class="wk-row-main"><span class="wk-row-title">${escHtml(M.repoLabel(l.ref))}</span>
+    <span class="wk-row-meta">${escHtml(`${t(`work.provider.${M.repoProvider(l)}`, null, M.repoProvider(l))} · ${t(`tab.progetti.repo.${kind}`)}`)}</span></span></div>`;
+  const repoList = [r.primary ? repoRow(r.primary, 'primary') : '', ...r.mirrors.map(l => repoRow(l, 'mirror')), ...r.others.map(l => repoRow(l, 'unclassified'))].join('');
+  let forgeHtml = '';
+  const forge = c && c.forge;
+  if (!c) forgeHtml = sectionError(h, 'code');
+  else if (!forge || !forge.available) {
+    forgeHtml = note(t(`tab.progetti.forge.${(forge && forge.reason) || 'no_primary'}`, null, t('tab.progetti.forge.unavailable')));
+  } else {
+    const ci = M.ciState(forge);
+    const prsHtml = (forge.pulls || []).map(pr => `<a class="wk-row" href="${escHtml(httpsOnly(pr.url))}" target="_blank" rel="noopener noreferrer">
+      ${icon('call_split', { size: 18, cls: 'wk-row-icon' })}<span class="wk-row-main"><span class="wk-row-title">#${escHtml(String(pr.number))} ${escHtml(pr.title || '')}</span>
+      <span class="wk-row-meta">${escHtml([pr.author, `${pr.head || ''} → ${pr.base || ''}`].filter(Boolean).join(' · '))}</span></span>
+      ${pr.draft ? badge(t('tab.progetti.draft'), '') : ''}</a>`).join('');
+    const runsHtml = (forge.ci || []).slice(0, 6).map(run => {
+      const st = M.ciState({ ci: [run], repo: {} });
+      return `<a class="wk-row" href="${escHtml(httpsOnly(run.url))}" target="_blank" rel="noopener noreferrer">${dot(st.tone)}
+        <span class="wk-row-main"><span class="wk-row-title">${escHtml(run.name || '')}</span>
+        <span class="wk-row-meta">${escHtml([run.branch, run.event, ago(run.created_at)].filter(Boolean).join(' · '))}</span></span>
+        ${badge(t(`work.ci.${st.state}`), st.tone)}</a>`;
+    }).join('');
+    const branchesHtml = (forge.branches || []).map(b => `<span class="wk-mini">${escHtml(b.name)}${b.protected ? ` ${icon('lock', { size: 12 })}` : ''}</span>`).join('');
+    forgeHtml = `<h3 class="wk-sub-title">${escHtml(t('tab.progetti.prs'))}${forge.pulls ? ` <span class="wk-meta">${forge.pulls.length}</span>` : ''}</h3>`
+      + (prsHtml ? `<div class="wk-list">${prsHtml}</div>` : empty(forge.errors && forge.errors.pulls ? t('tab.progetti.part_failed') : t('tab.progetti.prs_none')))
+      + `<h3 class="wk-sub-title">${escHtml(t('tab.progetti.ci'))}${ci ? ` ${badge(t(`work.ci.${ci.state}`), ci.tone)}` : ''}</h3>`
+      + (runsHtml ? `<div class="wk-list">${runsHtml}</div>` : empty(forge.ci_available === false ? t('tab.progetti.ci_unavailable') : t('tab.progetti.ci_none')))
+      + (branchesHtml ? `<h3 class="wk-sub-title">${escHtml(t('tab.progetti.branches'))}</h3><div class="wk-minis">${branchesHtml}</div>` : '')
+      + (forge.stale ? note(t('tab.progetti.stale')) : '');
+  }
+  const sessionsHtml = c && c.eri_code ? card('terminal', t('tab.progetti.sessions'), String((c.sessions || []).length),
+    ((c.sessions || []).length ? '<div class="wk-list">' + c.sessions.map(s => `<div class="wk-row wk-row--static">
+        ${icon('terminal', { size: 18, cls: 'wk-row-icon' })}<span class="wk-row-main"><span class="wk-row-title">${escHtml(s.title || s.branch || s.id)}</span>
+        <span class="wk-row-meta">${escHtml([t(`tab.progetti.vis.${s.visibility || 'project'}`), who(s.author, S.members), s.status].filter(Boolean).join(' · '))}</span></span>
+        <button type="button" class="wk-btn wk-btn--ghost" data-session="${escHtml(s.id)}">${escHtml(t('tab.progetti.open_session'))}</button></div>`).join('') + '</div>'
+      : empty(t('tab.progetti.sessions_none')))
+    + `<div class="wk-actions"><button type="button" class="wk-btn" data-act="new-session">${icon('add', { size: 17 })} ${escHtml(t('tab.progetti.new_session'))}</button></div>`)
+    : (c ? card('terminal', t('tab.progetti.sessions'), '', note(t('tab.progetti.no_code_permission'))) : '');
+  const graphOn = c && c.eri_code && S.forkView === 'graph';
+  const [trackersHtml, forksHtml, graphHtml] = await Promise.all([trackerCard(), c && c.eri_code ? forksCard() : '',
+    graphOn ? graphSection() : '']);
+  return `<div class="wk-grid"><div class="wk-col">
+      ${card('code', t('tab.progetti.repos'), '', (repoList ? `<div class="wk-list">${repoList}</div>` : empty(t('tab.progetti.no_repo'))) + forgeHtml)}
+      ${forksHtml}
+    </div><div class="wk-col">${sessionsHtml}${trackersHtml}</div></div>${graphHtml}`;
+}
+
+// Architettura (issue #355): the repo's services (docker-compose) or modules
+// (code graph) as a Mermaid diagram made without any LLM, in the sandboxed
+// viewer page of brain-assist (movable and zoomable, no network).
+function archReason(reason) {
+  switch (reason) {
+    case 'no_repo': return t('tab.progetti.arch.reason.no_repo');
+    case 'no_code_permission': return t('tab.progetti.arch.reason.no_code_permission');
+    case 'not_configured': return t('tab.progetti.arch.reason.not_configured');
+    case 'no_compose': return t('tab.progetti.arch.reason.no_compose');
+    case 'no_graph': return t('tab.progetti.arch.reason.no_graph');
+    default: return t('tab.progetti.arch.reason.unavailable');
+  }
+}
+
+async function tabArchitecture() {
+  const level = M.ARCH_LEVELS.includes(S.archLevel) ? S.archLevel : 'services';
+  const head = `<div class="wk-toolbar">
+      ${chips('alevel', [['services', t('tab.progetti.arch.services')], ['modules', t('tab.progetti.arch.modules')]], level, t('tab.progetti.arch.view'))}
+    </div>`;
+  const d = await W.architecture(S.sid, S.pid, level);
+  if (!d.available) {
+    const nightlyHtml = ['no_graph', 'no_compose'].includes(d.reason) ? note(t('tab.progetti.arch.nightly')) : '';
+    return head + card('account_tree', t('tab.progetti.arch.title'), d.repo || '', empty(archReason(d.reason)) + nightlyHtml);
+  }
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  const url = M.archRenderUrl(S.sid, S.pid, level, { theme, lang });
+  const src = d.source || {};
+  const when = M.archWhen(src.updated_at || d.generated_at, lang);
+  const from = src.kind === 'graphify' ? t('tab.progetti.arch.from_graph') : t('tab.progetti.arch.from_files', { files: M.archFiles(src) });
+  const st = d.stats || {};
+  const meta = [when ? t('tab.progetti.arch.updated', { when }) : '', from].filter(Boolean).join(' · ');
+  const legend = level === 'services' ? t('tab.progetti.arch.legend_services') : t('tab.progetti.arch.legend_modules');
+  const cutHtml = st.truncated ? note(t('tab.progetti.arch.truncated', { shown: st.nodes || 0, total: st.total_nodes || 0 })) : '';
+  const fullHtml = `<a class="wk-btn wk-btn--ghost" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(t('tab.progetti.arch.open_full'))}">${icon('open_in_new', { size: 16 })}<span class="wk-arch-full">${escHtml(t('tab.progetti.arch.open_full'))}</span></a>`;
+  return head + `<section class="wk-card wk-arch">
+      <header class="wk-card-head">${icon('account_tree', { size: 19, cls: 'wk-card-icon' })}
+        <h2 class="wk-card-title">${escHtml(t('tab.progetti.arch.title'))}</h2>
+        <span class="wk-meta">${escHtml(d.repo || '')}</span>${fullHtml}</header>
+      <p class="wk-row-meta wk-arch-meta">${escHtml(meta)}</p>
+      <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+        title="${escHtml(t('tab.progetti.arch.frame_title'))}" src="${escHtml(url)}"></iframe>
+      <p class="wk-row-meta wk-arch-legend">${escHtml(legend)}</p>${cutHtml}
+    </section>`;
+}
+
+// «Grafo» (SPEC §87): the fork graph, laid out by the server; filters, search, a commit's detail
+function graphState() {
+  if (!S.graph || S.graph.pid !== S.pid) {
+    S.graph = { pid: S.pid, include: new Set(['active', 'abandoned']), q: '', data: null, error: null, sel: -1,
+      detail: null, limit: 300 };
+  }
+  return S.graph;
+}
+
+async function graphSection() {
+  const G = graphState();
+  try {
+    G.data = await W.forksGraph(S.sid, S.pid, FG.includeParam(G.include), G.limit);
+    G.error = null;
+  } catch (e) { G.error = e; G.data = null; }
+  return `<section class="wk-card fg-card" data-fg aria-label="${escHtml(t('tab.progetti.graph.title'))}">
+    <div data-fg-head>${graphHeadHtml()}</div><div data-fg-main>${graphMainHtml()}</div></section>`;
+}
+
+function graphHeadHtml() {
+  const G = graphState();
+  const box = st => `<label class="fg-filter"><input type="checkbox" data-fg-include="${escHtml(st)}"${escHtml(G.include.has(st) ? ' checked' : '')}>
+    <span>${escHtml(t(`tab.progetti.graph.show_${st}`))}</span></label>`;
+  const boxesHtml = ['active', 'merged', 'abandoned'].map(box).join('');
+  return `<header class="wk-card-head">${icon('account_tree', { size: 19, cls: 'wk-card-icon' })}
+      <h2 class="wk-card-title">${escHtml(t('tab.progetti.graph.title'))}</h2></header>
+    <div class="fg-tools">${boxesHtml}
+      <input type="search" class="fg-search" data-fg-search value="${escHtml(G.q)}" placeholder="${escHtml(t('tab.progetti.graph.search'))}"
+        aria-label="${escHtml(t('tab.progetti.graph.search'))}"></div>`;
+}
+
+function graphMainHtml() {
+  const G = graphState();
+  if (G.error) return failed(G.error, t('tab.progetti.graph.title'));
+  const d = G.data;
+  if (!d) return loading();
+  if (d.available === false) return note(t('tab.progetti.forks_no_local'));
+  const rows = d.rows || [];
+  if (!rows.length) return empty(t('tab.progetti.graph.empty'));
+  const hits = FG.search(rows, G.q);
+  const legendHtml = FG.legend(rows).map(l => `<span class="fg-legend-item"><i class="fg-swatch ${escHtml(FG.colourClass(l.colour))}"></i>${escHtml(l.name)}${
+    l.state ? ` <small>${escHtml(t(`tab.chat.code.forks.state.${l.state}`))}</small>` : ''}</span>`).join('');
+  const stacksHtml = FG.stacks(d.forks).map(x => `<li>${escHtml(t('tab.progetti.graph.stacked', { branch: x.branch, on: x.on }))}</li>`).join('');
+  const pad = FG.lanesWidth(d.lanes) + 8;
+  const svgHtml = FG.svgHtml(rows, d.lanes, { hits, sel: G.sel });
+  const rowsHtml = rows.map((r, i) => {
+    const labelsHtml = (r.labels || []).map(l => `<span class="fg-label ${escHtml(FG.colourClass(l.colour))}${l.kind === 'default' ? ' fg-label--main' : ''}">${escHtml(l.name)}${
+      l.pr && l.pr.number ? ` · #${escHtml(String(l.pr.number))}` : ''}${l.fork ? ` · ${escHtml(l.fork)}` : ''}</span>`).join('');
+    const text = r.wip ? t('tab.progetti.graph.wip', { n: r.changes || 0 }) : r.subject;
+    const meta = r.wip ? '' : [r.short, r.author, r.time ? ago(r.time) : ''].filter(Boolean).join(' · ');
+    return `<li><button type="button" class="fg-row${i === G.sel ? ' fg-row--sel' : ''}${hits && !hits.has(i) ? ' fg-dim' : ''}" data-fg-row="${escHtml(String(i))}"
+      style="padding-left:${Number(pad)}px">${labelsHtml}<span class="fg-subject">${escHtml(text || '')}</span><span class="fg-meta">${escHtml(meta)}</span></button></li>`;
+  }).join('');
+  const moreHtml = d.truncated && G.limit < 2000
+    ? `<div class="wk-actions"><button type="button" class="wk-btn wk-btn--ghost" data-act="fg-more">${escHtml(t('tab.progetti.graph.more'))}</button></div>` : '';
+  return `<div class="fg-legend">${legendHtml}<span class="fg-legend-item"><i class="fg-swatch fg-swatch--wip"></i>${escHtml(t('tab.progetti.graph.legend_wip'))}</span></div>`
+    + (stacksHtml ? `<ul class="fg-stacks">${stacksHtml}</ul>` : '')
+    + `<div class="fg-layout"><div class="fg-body">${svgHtml}<ol class="fg-rows">${rowsHtml}</ol></div>`
+    + `<aside class="fg-detail">${detailHtml()}</aside></div>${moreHtml}`;
+}
+
+function detailHtml() {
+  const G = graphState();
+  const r = G.data && (G.data.rows || [])[G.sel];
+  if (!r) return note(t('tab.progetti.graph.pick'));
+  const fk = FG.forkOf(r, G.data.forks);
+  let forkHtml = '';
+  if (fk) {
+    const facts = [fk.branch, fk.state ? t(`tab.chat.code.forks.state.${fk.state}`) : '',
+      fk.ahead != null || fk.behind != null ? `↑${fk.ahead || 0} ↓${fk.behind || 0}` : '',
+      fk.dirty ? t('tab.chat.code.forks.dirty', { n: fk.changes || 0 }) : fk.dirty === false ? t('tab.chat.code.forks.clean') : '',
+      fk.stacked_on ? t('tab.progetti.graph.stacked', { branch: fk.branch, on: fk.stacked_on }) : ''].filter(Boolean).join(' · ');
+    const prHtml = fk.pr && fk.pr.number && /^https:\/\//.test(fk.pr.url || '')
+      ? `<a href="${escHtml(fk.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${escHtml(String(fk.pr.number))}</a>` : '';
+    const cleanHtml = fk.cleanable && G.data.can_clean
+      ? `<button type="button" class="wk-btn wk-btn--ghost" data-act="fork-clean" data-fork="${escHtml(fk.path || '')}">${escHtml(t('tab.chat.code.forks.clean_fork'))}</button>` : '';
+    forkHtml = `<div class="fg-fork"><h3 class="wk-sub-title">${escHtml(fk.path || fk.branch)}</h3><p class="wk-meta">${escHtml(facts)}</p>${prHtml}
+      <div class="wk-actions"><button type="button" class="wk-btn" data-act="fork-session" data-branch="${escHtml(fk.branch || '')}">${escHtml(t('tab.progetti.graph.open_session'))}</button>${cleanHtml}</div></div>`;
+  }
+  if (r.wip) return forkHtml + note(t('tab.progetti.graph.wip', { n: r.changes || 0 }));
+  const dt = G.detail && G.detail.sha === r.sha ? G.detail : null;
+  let commitHtml = loading();
+  if (dt && dt.error) commitHtml = failed(dt.error, r.short);
+  else if (dt && dt.data) {
+    const c = dt.data;
+    const filesHtml = (c.files || []).map(f => `<li><span class="fg-fstat fg-fstat--${escHtml((f.status || 'M').toLowerCase())}">${escHtml(f.status || 'M')}</span>
+      <span class="fg-fpath">${escHtml(f.path)}</span><span class="fg-fdelta">${escHtml(FG.fileDelta(f))}</span></li>`).join('');
+    commitHtml = `<h3 class="wk-sub-title">${escHtml(r.short)}</h3><p class="wk-meta">${escHtml([c.author, c.time ? new Date(c.time * 1000).toLocaleString() : ''].filter(Boolean).join(' · '))}</p>
+      <pre class="fg-msg">${escHtml(c.message || '')}</pre>
+      <p class="wk-meta">${escHtml(t('tab.progetti.graph.files', { count: c.files_total || 0 }))}</p><ul class="fg-files">${filesHtml}</ul>`;
+  }
+  return forkHtml + commitHtml;
+}
+
+function paintGraph() {
+  const el = root && root.querySelector('[data-fg-main]');
+  if (el) el.innerHTML = graphMainHtml();
+}
+
+async function selectRow(i) {
+  const G = graphState();
+  G.sel = i;
+  const r = G.data && (G.data.rows || [])[i];
+  paintGraph();
+  if (!FG.isCommit(r) || (G.detail && G.detail.sha === r.sha && G.detail.data)) return;
+  G.detail = { sha: r.sha };
+  try { G.detail.data = await W.forksCommit(S.sid, S.pid, r.sha); } catch (e) { G.detail.error = e; }
+  if (S.graph === G && G.sel === i) paintGraph();
+}
+
+async function refetchGraph() {
+  const G = graphState();
+  const el = root && root.querySelector('[data-fg-main]');
+  if (el) el.innerHTML = loading();
+  try { G.data = await W.forksGraph(S.sid, S.pid, FG.includeParam(G.include), G.limit); G.error = null; } catch (e) { G.error = e; }
+  G.sel = -1;
+  paintGraph();
+}
+
+function onInput(e) {
+  const q = e.target.closest && e.target.closest('[data-fg-search]');
+  if (!q) return;
+  graphState().q = q.value;
+  paintGraph();
+}
+
+// «Fork» (SPEC §86): the local forks of the project's repo, their state, the cleanup
+async function forksCard(fresh = false) {
+  let d;
+  try {
+    d = await W.forks(S.sid, S.pid, fresh);
+  } catch (e) { return card('call_split', t('tab.progetti.forks'), '', failed(e, t('tab.progetti.forks'))); }
+  S.forks = { pid: S.pid, data: d, result: S.forks && S.forks.pid === S.pid ? S.forks.result : '' };
+  if (!d.available) return card('call_split', t('tab.progetti.forks'), '', note(t('tab.progetti.forks_no_local')));
+  const n = (d.forks || []).length;
+  const viewHtml = `<button type="button" class="wk-btn wk-btn--ghost" data-act="fork-view" data-view="${S.forkView === 'graph' ? 'list' : 'graph'}"
+    aria-pressed="${S.forkView === 'graph' ? 'true' : 'false'}">${escHtml(t(S.forkView === 'graph' ? 'tab.progetti.graph.hide' : 'tab.progetti.graph.show'))}</button>`;
+  return card('call_split', t('tab.progetti.forks'), n ? String(n) : '',
+    F.listHtml(d, { t, escHtml, canClean: !!d.can_clean, attr: 'data-act', project: d.project || '' })
+    + (S.forks.result ? note(S.forks.result) : '')
+    + (!d.can_clean && F.counts(d.forks).cleanable ? note(t('tab.progetti.forks_admin_only')) : ''), { action: viewHtml });
+}
+
+async function cleanForks(fork) {
+  const d = S.forks && S.forks.pid === S.pid && S.forks.data;
+  if (!d) return;
+  const n = fork ? 1 : F.counts(d.forks).cleanable;
+  if (!n || !window.confirm(F.confirmText(t, n))) return;
+  let msg;
+  try {
+    msg = t('tab.chat.code.forks.done', F.result(await W.cleanForks(S.sid, S.pid, fork ? [fork] : [])));
+  } catch (e) { msg = errText(e); }
+  S.forks.result = msg;
+  toast(msg);
+  return reloadTab();
+}
+
+const httpsOnly = u => (/^https:\/\//.test(String(u || '')) ? String(u) : '#');
+
+async function trackerCard() {
+  if (!M.trackers(project()).length) return '';
+  let d;
+  try { d = await W.tracker(S.sid, S.pid); } catch (e) { return card('sync', t('tab.progetti.tracker_title'), '', failed(e, t('tab.progetti.tracker_title'))); }
+  const rowsHtml = (d.trackers || []).map(tr => {
+    const st = M.trackerState(tr, d.sync_enabled);
+    return `<div class="wk-row wk-row--static">${dot(st.tone)}<span class="wk-row-main">
+      <span class="wk-row-title">${escHtml(M.repoLabel(tr.ref))}</span>
+      <span class="wk-row-meta">${escHtml([t(`work.tracker.${st.state}`), st.reason ? t(`work.tracker.reason.${st.reason}`, null, st.reason) : '',
+        tr.last_run_at ? ago(tr.last_run_at) : ''].filter(Boolean).join(' · '))}</span></span></div>`;
+  }).join('');
+  return card('sync', t('tab.progetti.tracker_title'), '', `<div class="wk-list">${rowsHtml}</div>`
+    + note(t('tab.progetti.tracker_hint')) + `<div class="wk-actions"><button type="button" class="wk-btn wk-btn--ghost" data-go-altro="forges">${escHtml(t('tab.progetti.tracker_manage'))}</button></div>`);
+}
+
+// Note (ERI Note folderHtml) and Documenti (Nextcloud folderHtml), SPEC §62
+async function folderPanel(kind) {
+  const link = M.linkOf(project(), kind);
+  const ws = workSpace();
+  const manage = ws && (ws.role === 'owner' || ws.role === 'admin');
+  const title = t(`tab.progetti.folder.${kind}.title`);
+  if (!link) {
+    const form = manage ? `<form class="wk-inline-form" data-form="link-folder" data-kind="${escHtml(kind)}">
+        <label class="visually-hidden" for="wk-folder-${escHtml(kind)}">${escHtml(t(`tab.progetti.folder.${kind}.input`))}</label>
+        <input id="wk-folder-${escHtml(kind)}" name="ref" placeholder="${escHtml(t(`tab.progetti.folder.${kind}.placeholder`))}" required>
+        <button type="submit" class="wk-btn">${escHtml(t('tab.progetti.folder.link'))}</button></form>` : '';
+    return card(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', title, '',
+      empty(t(`tab.progetti.folder.${kind}.none`)) + form + note(t(`tab.progetti.folder.${kind}.hint`)));
+  }
+  let chk = null, err = null;
+  try { chk = await W.linkCheck(S.sid, S.pid, kind, link.ref); } catch (e) { err = e; }
+  let body = `<div class="wk-row wk-row--static">${icon(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', { size: 18, cls: 'wk-row-icon' })}
+    <span class="wk-row-main"><span class="wk-row-title wk-mono">${escHtml(link.ref)}</span></span></div>`;
+  if (err) body += failed(err, title);
+  else if (chk && chk.reason === 'not_configured') {
+    body += `<div class="wk-callout">${escHtml(t('tab.progetti.folder.not_configured'))}
+      <button type="button" class="wk-btn" data-go-altro="folders">${escHtml(t('tab.progetti.folder.connect'))}</button></div>`;
+  } else if (chk && !chk.ok) {
+    body += `<div class="wk-callout">${escHtml(t(`tab.progetti.folder.reason.${chk.reason}`, null, chk.reason || ''))}</div>`;
+  } else if (chk) {
+    if (kind === 'note_folder') body += `<p class="wk-text">${escHtml(chk.exists ? t('tab.progetti.folder.notes', { count: chk.notes || 0 }) : t('tab.progetti.folder.notes_new'))}</p>`;
+    if (chk.link && /^https:\/\//.test(chk.link)) body += `<div class="wk-actions"><a class="wk-btn" href="${escHtml(chk.link)}" target="_blank" rel="noopener noreferrer">
+      ${icon('open_in_new', { size: 17 })} ${escHtml(t('tab.progetti.folder.open'))}</a></div>`;
+  }
+  body += note(t(`tab.progetti.folder.${kind}.hint`));
+  return card(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', title, '', body);
+}
+
+const tabNotes = () => folderPanel('note_folder');
+
+async function tabDocs() {
+  const folderHtml = await folderPanel('nextcloud_folder');
+  let docsCardHtml = '';
+  try {
+    const h = await hub();
+    const docs = h.sections.docs;
+    docsCardHtml = card('description', t('tab.progetti.docs'), docs ? String(docs.items.length) : '',
+      docs ? (docs.items.length ? '<div class="wk-list">' + docs.items.map(docRow).join('') + '</div>' : empty(t('tab.progetti.docs_none')))
+        : sectionError(h, 'docs'));
+  } catch (e) { docsCardHtml = failed(e, t('tab.progetti.docs')); }
+  return `<div class="wk-grid"><div class="wk-col">${folderHtml}</div><div class="wk-col">${docsCardHtml}</div></div>`;
+}
+
+// Chat: the project's chats, shared and private (SPEC §54.2)
+async function tabChats() {
+  const h = await hub();
+  const c = h.sections.chats;
+  if (!c) return sectionError(h, 'chats');
+  const rowsHtml = (c.conversations || []).map(x => `<button type="button" class="wk-row" data-chat="${escHtml(x.id)}">
+      ${icon('chat_bubble', { size: 18, cls: 'wk-row-icon' })}<span class="wk-row-main"><span class="wk-row-title">${escHtml(x.title || t('tab.progetti.chat_untitled'))}</span>
+      <span class="wk-row-meta">${escHtml([who(x.author, S.members), ago(x.updated_at)].filter(Boolean).join(' · '))}</span></span>
+      ${badge(t(`tab.progetti.vis.${x.visibility || 'project'}`), x.visibility === 'private' ? '' : 'lilac')}</button>`).join('');
+  return card('forum', t('tab.progetti.chats'), String((c.conversations || []).length),
+    (rowsHtml ? `<div class="wk-list">${rowsHtml}</div>` : empty(t('tab.progetti.chats_none')))
+    + `<div class="wk-actions"><button type="button" class="wk-btn" data-act="new-chat">${icon('add', { size: 17 })} ${escHtml(t('tab.progetti.new_chat'))}</button></div>`);
+}
+
+// Membri: who reads the project, and how
+async function tabMembers() {
+  const people = await W.projectMembers(S.sid, S.pid);
+  const membersHtml = people.map(m => `<div class="wk-row wk-row--static"><span class="wk-avatar" aria-hidden="true">${escHtml((m.display_name || m.user_id || '?').charAt(0).toUpperCase())}</span>
+      <span class="wk-row-main"><span class="wk-row-title">${escHtml(m.display_name || m.user_id)}</span>
+      <span class="wk-row-meta">${escHtml([t(`tab.sistema.spazi.role.${m.role}`, null, m.role),
+        m.via === 'project' ? t(`tab.progetti.member.only_${m.project_role || 'member'}`, null, m.project_role || '') : t('tab.progetti.member.whole_space')].filter(Boolean).join(' · '))}</span></span></div>`).join('');
+  return card('group', t('tab.progetti.members'), String(people.length), (membersHtml ? `<div class="wk-list">${membersHtml}</div>` : empty(t('tab.progetti.members_none')))
+    + note(t('tab.progetti.members_hint')) + `<div class="wk-actions"><button type="button" class="wk-btn wk-btn--ghost" data-go-altro="members">${escHtml(t('tab.progetti.members_manage'))}</button></div>`);
+}
+
+// ── actions ─────────────────────────────────────────────────────────────────
+async function onClick(e) {
+  const open = e.target.closest('[data-project]');
+  if (open) { S.pid = open.dataset.project; S.tab = 'panoramica'; save(); return renderProject(); }
+  const f = e.target.closest('[data-pfilter]');
+  if (f) { S.filter = f.dataset.pfilter; return renderList(); }
+  const tb = e.target.closest('[data-ptab]');
+  if (tb) {
+    S.tab = tb.dataset.ptab; save();
+    root.querySelectorAll('[data-ptab]').forEach(b => {
+      const on = b.dataset.ptab === S.tab;
+      b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+    });
+    root.querySelector('[data-panel]')?.setAttribute('aria-labelledby', `wk-ptab-${S.tab}`);
+    panel(loading());
+    return renderTab();
+  }
+  const sc = e.target.closest('[data-tscope]');
+  if (sc) { S.ticketScope = sc.dataset.tscope; return renderTab(); }
+  const al = e.target.closest('[data-alevel]');
+  if (al) { S.archLevel = al.dataset.alevel; return renderTab(); }
+  const tv = e.target.closest('[data-tview]');
+  if (tv) { S.ticketView = tv.dataset.tview; return renderTab(); }
+  const tk = e.target.closest('[data-ticket]');
+  if (tk) return openTicket({ sid: S.sid, ref: tk.dataset.ticket, members: S.members, projects: S.projects, onChange: () => reloadTab() });
+  const chat = e.target.closest('[data-chat]');
+  if (chat) return openInChat({ conversation: chat.dataset.chat });
+  const ses = e.target.closest('[data-session]');
+  if (ses) return openInChat({ code: ses.dataset.session });
+  const inc = e.target.closest('[data-fg-include]');
+  if (inc) {
+    const G = graphState();
+    if (inc.checked) G.include.add(inc.dataset.fgInclude); else G.include.delete(inc.dataset.fgInclude);
+    if (!G.include.size) { G.include.add(inc.dataset.fgInclude); inc.checked = true; return; }
+    return refetchGraph();
+  }
+  const fgRow = e.target.closest('[data-fg-row]');
+  if (fgRow) return selectRow(Number(fgRow.dataset.fgRow));
+  const alt = e.target.closest('[data-go-altro]');
+  if (alt) { const { state } = await import('../app.js'); state.section = alt.dataset.goAltro; return showTab('altro'); }
+  const act = e.target.closest('[data-act]');
+  if (!act) return;
+  const a = act.dataset.act;
+  if (a === 'back') { S.pid = ''; save(); return renderList(); }
+  if (a === 'new-ticket') return newTicket({ sid: S.sid, projects: S.projects, projectId: S.pid, members: S.members, onCreated: () => reloadTab() });
+  if (a === 'new-chat') return openInChat({ newChat: true });
+  if (a === 'new-session') return openInChat({ codeNew: true });
+  if (a === 'new-project') return createProject();
+  if (a === 'fork-clean') return cleanForks(act.dataset.fork);
+  if (a === 'fork-view') { S.forkView = act.dataset.view === 'graph' ? 'graph' : 'list'; return reloadTab(); }
+  if (a === 'fg-more') { const G = graphState(); G.limit = Math.min(2000, G.limit + 300); return refetchGraph(); }
+  if (a === 'fork-session') return openInChat({ codeNew: true, project: graphState().data && graphState().data.project, base: act.dataset.branch });
+  if (a === 'fork-clean-all') return cleanForks(null);
+}
+
+function reloadTab() { S.hub = null; return renderTab(); }
+
+async function openInChat(what) {
+  const m = await import('./chat.js');
+  m.openLater?.(what);
+  showTab('chat');
+}
+
+async function createProject() {
+  const name = (prompt(t('tab.progetti.new_prompt')) || '').trim();
+  if (!name) return;
+  try {
+    const p = await W.createProject(S.sid, { name });
+    toast(t('tab.progetti.created', { name: p.name || name }));
+    S.pid = p.id; S.tab = 'panoramica'; save();
+    await refresh();
+  } catch (err) { toast(errText(err)); }
+}
+
+// The folderHtml form of Note / Documenti: check first (SPEC §62), then link.
+document.addEventListener('submit', async e => {
+  const f = e.target.closest && e.target.closest('[data-form="link-folder"]');
+  if (!f || !root || !root.contains(f)) return;
+  e.preventDefault();
+  const kind = f.dataset.kind;
+  const ref = M.folderRef(kind, f.elements.ref.value);
+  if (!ref) { toast(t('tab.progetti.folder.bad')); return; }
+  try {
+    const chk = await W.linkCheck(S.sid, S.pid, kind, ref);
+    if (chk.reason === 'not_configured') { toast(t('tab.progetti.folder.not_configured')); return; }
+    if (!chk.ok) { toast(t(`tab.progetti.folder.reason.${chk.reason}`, null, chk.reason || '')); return; }
+    await W.addLink(S.sid, S.pid, { kind, ref: chk.ref || ref });
+    toast(t('work.saved'));
+    S.projects = await W.projects(S.sid);
+    reloadTab();
+  } catch (err) { toast(errText(err)); }
+});

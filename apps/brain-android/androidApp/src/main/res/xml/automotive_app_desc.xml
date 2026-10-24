@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- P6 «ERI in auto»: app a template della Car App Library (Android Auto). -->
+<automotiveApp>
+    <uses name="template" />
+    <!-- La chat con ERI nelle notifiche di messaggistica (car/CarChat): risposta a voce
+         dall'auto. Vale anche da sideload con «Origini sconosciute» di Android Auto. -->
+    <uses name="notification" />
+</automotiveApp>

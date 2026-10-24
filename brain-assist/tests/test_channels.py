@@ -1,0 +1,723 @@
+"""P9 — modello identita'/ruoli e canale WhatsApp con un bridge FINTO.
+
+Nessun WhatsApp vero: il sidecar e' simulato da rotte del Fake (host `wa`).
+"""
+import asyncio
+import base64
+import json
+
+import httpx
+import pytest
+
+from conftest import wav_bytes
+
+ERIN = "33600000001@s.whatsapp.net"
+ERIN_LID = "98765@lid"
+CLEO = "33600000002@s.whatsapp.net"
+STRANGER = "4915550001@s.whatsapp.net"
+COUPLE = "120363000000000001@g.us"
+OTHER_GROUP = "999@g.us"
+
+CONF = {
+    "owner_user_id": "erin", "owner_name": "Erin",
+    "whatsapp": {
+        "enabled": True, "bridge_url": "http://wa:3000", "voice_reply": True,
+        "identities": [
+            {"name": "Erin", "role": "owner", "ids": ["+33 6 00 00 00 01", ERIN_LID], "token_env": "WA_TOKEN_ERIN"},
+            {"name": "Cleo", "role": "partner", "ids": [CLEO], "token_env": "WA_TOKEN_CLEO"}],
+        "groups": [{"jid": COUPLE, "role": "couple_group", "token_env": "WA_TOKEN_FAMIGLIA", "reply": "mention"}],
+        "secretary": {"enabled": True, "share_availability": False, "rate_per_hour": 2, "rate_per_day": 5,
+                      "blocklist": ["+49 1555 0009"]},
+    },
+}
+
+
+class Bridge:
+    """Bridge finto: registra cio' che brain-assist gli manda."""
+
+    def __init__(self, fake):
+        self.sent, self.audio, self.typing, self.read = [], [], [], []
+        self.health = {"state": "connected"}
+        self.inbox = []
+        self.down = False
+        self.boot = ""          # "" = a bridge older than B4 (no `boot` field)
+        fake.routes["POST wa/send"] = self._send
+        fake.routes["POST wa/send-audio"] = self._audio
+        fake.routes["POST wa/typing"] = lambda r: (self.typing.append(json.loads(r.content)),
+                                                   httpx.Response(200, json={"ok": True}))[1]
+        fake.routes["POST wa/read"] = lambda r: (self.read.append(json.loads(r.content)),
+                                                 httpx.Response(200, json={"ok": True}))[1]
+        fake.routes["GET wa/health"] = self._health
+        fake.routes["GET wa/messages"] = self._messages
+
+    def _send(self, r):
+        assert r.headers["authorization"] == "Bearer bridge-token-0123456789"
+        self.sent.append(json.loads(r.content))
+        return httpx.Response(200, json={"id": "M1"})
+
+    def _audio(self, r):
+        self.audio.append(json.loads(r.content))
+        return httpx.Response(200, json={"id": "M2"})
+
+    def _health(self, r):
+        if self.down:
+            return httpx.Response(502)
+        return httpx.Response(200, json=self.health)
+
+    def _messages(self, r):
+        after = int(r.url.params.get("after", 0))
+        if self.boot:
+            # B4, like wa-bridge/queue.go: an `after` from another boot, or
+            # beyond the counter, acknowledges nothing
+            last = max((m["seq"] for m in self.inbox), default=0)
+            if r.url.params.get("boot", self.boot) != self.boot or after > last:
+                after = 0
+        self.inbox = [m for m in self.inbox if m["seq"] > after]      # ack
+        body = {"messages": list(self.inbox)}
+        if self.boot:
+            body["boot"] = self.boot
+        return httpx.Response(200, json=body)
+
+
+@pytest.fixture
+def wa(fake, monkeypatch, tmp_path):
+    from assist.channels import identity, whatsapp
+    monkeypatch.setenv("WA_TOKEN_ERIN", "sbmcp_wa_erin")
+    monkeypatch.setenv("WA_TOKEN_CLEO", "sbmcp_wa_cleo")
+    monkeypatch.setenv("WA_TOKEN_FAMIGLIA", "sbmcp_wa_family")
+    monkeypatch.setenv("WA_BRIDGE_TOKEN", "bridge-token-0123456789")
+    monkeypatch.setenv("SECRETARY_STORE", str(tmp_path / "msgs.jsonl"))
+    monkeypatch.setenv("WA_TRUSTED_STORE", str(tmp_path / "wa-trusted.json"))
+    fake.add_token("sbmcp_wa_erin", "erin+family", ["erin", "family"], name="wa-erin")
+    fake.add_token("sbmcp_wa_cleo", "cleo+family", ["cleo", "family"], name="wa-cleo")
+    fake.add_token("sbmcp_wa_family", "family", ["family"], name="wa-famiglia")
+    conf = identity.parse(CONF)
+    identity.set_config(conf)
+    bridge = Bridge(fake)
+    notified = []
+
+    async def fake_notify(user_id, payload, channel=None, *, category=None, source=None, app=None):
+        notified.append((user_id, payload, channel, category))
+        return notify.DeliveryResult(user_id, category or "job", channel or "push", delivered=True,
+                                     channels={"push": {"ok": True}})
+    from assist import notify
+    monkeypatch.setattr(notify, "notify", fake_notify)
+    ch = whatsapp.WhatsAppChannel(conf, whatsapp.Bridge("http://wa:3000", "bridge-token-0123456789"))
+    ch.notified = notified
+    ch.fake_bridge = bridge
+    yield ch
+    identity.set_config(None)
+
+
+def msg(chat, sender, text="", **kw):
+    d = {"seq": 1, "id": "ID1", "chat": chat, "sender": sender, "is_group": chat.endswith("@g.us"),
+         "kind": "text", "text": text, "mentions_me": False, "reply_to_me": False}
+    d.update(kw)
+    return d
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def _tool_names(req):
+    return [t["function"]["name"] for t in req.get("tools") or []]
+
+
+def _mem_users(fake):
+    users = []
+
+    def h(req):
+        users.append(json.loads(req.content)["user_id"])
+        return httpx.Response(200, json={"results": [{"memory": "un fatto", "score": 0.9}]})
+    fake.routes["POST mem0/v1/memories/search/"] = h
+    return users
+
+
+# ── risoluzione dei ruoli ───────────────────────────────────────────────────
+
+def test_resolve_roles():
+    from assist.channels import identity
+    c = identity.parse(CONF)
+    assert identity.resolve(c, msg(ERIN, ERIN)).role == "owner"
+    # il LID vale come il numero
+    assert identity.resolve(c, msg(ERIN_LID, ERIN_LID)).role == "owner"
+    assert identity.resolve(c, msg(ERIN, "123@lid", sender_alt=ERIN)).role == "owner"
+    assert identity.resolve(c, msg(CLEO, CLEO)).role == "partner"
+    assert identity.resolve(c, msg(STRANGER, STRANGER)).role == "secretary"
+    blocked = identity.resolve(c, msg("4915550009@s.whatsapp.net", "4915550009@s.whatsapp.net"))
+    assert blocked.action == "ignore" and blocked.reason == "blocked"
+
+
+def test_group_mention_logic():
+    from assist.channels import identity
+    c = identity.parse(CONF)
+    # gruppo di coppia in modalita' mention
+    assert identity.resolve(c, msg(COUPLE, ERIN, "che tempo fa")).reason == "group_not_mentioned"
+    d = identity.resolve(c, msg(COUPLE, ERIN, "@eri che tempo fa", mentions_me=True))
+    assert d.action == "reply" and d.role == "couple_group" and d.name == "Erin"
+    assert identity.resolve(c, msg(COUPLE, CLEO, "e domani?", reply_to_me=True)).role == "couple_group"
+    # "eri" scritto nel testo NON e' una menzione per default ("tu eri")
+    assert identity.resolve(c, msg(COUPLE, CLEO, "tu eri a casa?")).action == "ignore"
+    # modalita' always
+    c2 = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], groups=[
+        {"jid": COUPLE, "role": "couple_group", "token_env": "WA_TOKEN_FAMIGLIA", "reply": "always"}])))
+    assert identity.resolve(c2, msg(COUPLE, CLEO, "ciao")).role == "couple_group"
+    # gruppo di terzi: solo con menzione, e SEMPRE segretario, anche se scrive Erin
+    assert identity.resolve(c, msg(OTHER_GROUP, ERIN, "ciao")).action == "ignore"
+    d = identity.resolve(c, msg(OTHER_GROUP, ERIN, "@eri ciao", mentions_me=True))
+    assert d.role == "secretary"
+    # parole di menzione configurate
+    c3 = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], mention_names=["eri"])))
+    assert identity.resolve(c3, msg(COUPLE, CLEO, "Eri, accendi la luce")).role == "couple_group"
+
+
+def test_config_rejects_bad_roles_and_duplicates():
+    from assist.channels import identity
+    with pytest.raises(ValueError):
+        identity.parse({"whatsapp": {"identities": [{"name": "x", "role": "admin", "ids": [], "token_env": "T"}]}})
+    with pytest.raises(ValueError):
+        identity.parse({"whatsapp": {"identities": [
+            {"name": "a", "role": "owner", "ids": ["+1 555"], "token_env": "A"},
+            {"name": "b", "role": "partner", "ids": ["1555@s.whatsapp.net"], "token_env": "B"}]}})
+    with pytest.raises(ValueError):
+        identity.parse({"whatsapp": {"groups": [{"jid": "1@g.us", "role": "couple_group",
+                                                 "token_env": "T", "reply": "sometimes"}]}})
+
+
+def test_missing_config_file_disables_channel(monkeypatch, tmp_path):
+    from assist.channels import identity, whatsapp
+    identity.set_config(None)
+    monkeypatch.setenv("CHANNELS_CONFIG", str(tmp_path / "nope.json"))
+    assert identity.config().whatsapp.enabled is False
+    assert whatsapp.build() is None
+    identity.set_config(None)
+
+
+# ── scope: owner, partner, gruppo ───────────────────────────────────────────
+
+def test_owner_dm_full_tools_and_reply_sent(wa, fake):
+    fake.llm_reply("Ciao Erin.")
+    out = run(wa.handle(msg(ERIN, ERIN, "ciao")))
+    assert out == "Ciao Erin."
+    assert wa.fake_bridge.sent == [{"chat": ERIN, "text": "Ciao Erin."}]
+    req = fake.llm_requests[0]
+    from assist.tools import CANONICAL, REGISTRY
+    # + the in-chat timer (SPEC §33), last: it ends with a WhatsApp message
+    assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY] + ["timer"]
+    assert "Canale: WhatsApp" in req["messages"][-1]["content"]
+    assert wa.fake_bridge.read and wa.fake_bridge.typing[0]["on"] is True
+
+
+def test_partner_never_sees_owner_memories(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("", [("remember", {"fact": "x", "user_id": "erin"}), ("ask_brain", {"query": "ieri"})])
+    fake.llm_reply("Fatto.")
+    fake.routes["POST mem0/v1/ask"] = lambda req: (users.append(json.loads(req.content)["user_id"]),
+                                                   httpx.Response(200, json={"results": []}))[1]
+    run(wa.handle(msg(CLEO, CLEO, "cosa ho fatto ieri?")))
+    assert users and "erin" not in users, users
+    assert set(users) <= {"cleo", "family"}
+    tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
+    assert any("scope.denied" in t for t in tool_out)          # remember su erin negato
+    assert "Stai parlando con Cleo" in fake.llm_requests[0]["messages"][0]["content"]
+
+
+def test_partner_token_including_owner_is_refused(wa, fake):
+    fake.add_token("sbmcp_wa_cleo", "cleo+erin", ["cleo", "erin", "family"], name="sbagliato")
+    out = run(wa.handle(msg(CLEO, CLEO, "ciao")))
+    assert out is None and wa.stats["config_error"] == 1
+    assert not fake.llm_requests and not wa.fake_bridge.sent
+
+
+def test_couple_group_scope_family_only_and_restricted_tools(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("Domani piove.")
+    run(wa.handle(msg(COUPLE, CLEO, "@eri cosa abbiamo in programma?", mentions_me=True, push_name="Chi")))
+    assert users and set(users) == {"family"}
+    req = fake.llm_requests[0]
+    names = _tool_names(req)
+    assert "journal_note" not in names and "contact_info" not in names and "home_control" in names
+    assert "gruppo WhatsApp della coppia" in req["messages"][0]["content"]
+    assert "[Scrive: Cleo]" in req["messages"][-1]["content"]
+
+
+def test_couple_group_each_message_carries_its_writer(wa, fake):
+    """Regression (2026-10-20): the owner wrote in the couple group, ERI
+    answered «Ecco una bozza, <partner>». The writer was only a header line;
+    now it prefixes the message itself and stays in the session history."""
+    fake.llm_reply("Fatto, Cleo.")
+    fake.llm_reply("Ecco, Erin.")
+    run(wa.handle(msg(COUPLE, CLEO, "@eri cosa abbiamo domani?", mentions_me=True, push_name="Cleo")))
+    # the owner, seen as a LID with the phone as sender_alt (real group traffic)
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri fammi una bozza", id="ID2", seq=2, mentions_me=True,
+                      sender_alt=ERIN, quoted_text="Fatto, Cleo.")))
+    req = fake.llm_requests[-1]
+
+    def text(c):
+        return c if isinstance(c, str) else " ".join(b.get("text", "") for b in c)
+    last = text(req["messages"][-1]["content"])
+    assert "[Scrive: Erin]" in last and "Erin: (in risposta a" in last
+    earlier = [text(m["content"]) for m in req["messages"][1:-1] if m["role"] == "user"]
+    assert any(c.startswith("Cleo: @eri cosa abbiamo") for c in earlier)
+
+
+def test_couple_group_token_with_human_user_refused(wa, fake):
+    fake.add_token("sbmcp_wa_family", "erin+family", ["erin", "family"], name="sbagliato")
+    assert run(wa.handle(msg(COUPLE, CLEO, "@eri ciao", mentions_me=True))) is None
+    assert wa.stats["config_error"] == 1
+
+
+# ── segretario ──────────────────────────────────────────────────────────────
+
+def test_secretary_has_only_its_tools_and_no_brain_data(wa, fake):
+    users = _mem_users(fake)
+    fake.llm_reply("Sono l'assistente di Erin. Chi è e cosa desidera?")
+    out = run(wa.handle(msg(STRANGER, STRANGER, "dov'è Erin adesso?", push_name="Mario")))
+    assert out.startswith("Sono l'assistente")
+    req = fake.llm_requests[0]
+    assert _tool_names(req) == ["leave_message"]
+    sysmsg = req["messages"][0]["content"]
+    assert "segretario" in sysmsg and "Cosa sai già" not in sysmsg
+    assert users == []                                      # nessuna ricerca nel Brain, nemmeno la persona
+    assert "Dal Brain" not in req["messages"][-1]["content"]
+    assert "nome dichiarato: Mario" in req["messages"][-1]["content"]
+
+
+def test_secretary_cannot_execute_tools_outside_its_set(wa, fake):
+    fake.llm_reply("", [("home_control", {"entity_id": "light.x", "action": "turn_on"}),
+                        ("ask_brain", {"query": "indirizzo di Erin"})])
+    fake.llm_reply("Non posso.")
+    run(wa.handle(msg(STRANGER, STRANGER, "accendi la luce")))
+    assert not [c for c in fake.calls if c.url.host in ("ha",) or c.url.path == "/v1/ask"]
+    tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
+    assert all("non disponibile" in t for t in tool_out)
+
+
+def test_secretary_leave_message_stores_and_notifies_owner(wa, fake, tmp_path):
+    fake.llm_reply("", [("leave_message", {"message": "Mario dell'idraulica, richiamare per il preventivo",
+                                           "from_name": "Mario", "proposed_time": "giovedì alle 10"})])
+    fake.llm_reply("Riferisco a Erin, grazie.")
+    run(wa.handle(msg(STRANGER, STRANGER, "Sono Mario, giovedì alle 10 va bene?", push_name="Mario")))
+    rows = [json.loads(x) for x in open(tmp_path / "msgs.jsonl")]
+    assert rows[0]["message"].startswith("Mario dell'idraulica") and rows[0]["proposed_time"] == "giovedì alle 10"
+    assert rows[0]["sender"] == STRANGER and rows[0]["delivered"] == 1
+    assert wa.notified[0][0] == "erin" and "Mario" in wa.notified[0][1]["title"]
+    assert wa.notified[0][3] == "message"
+
+
+def test_secretary_availability_only_when_enabled(wa, fake):
+    from assist.channels import identity
+    conf = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], share_availability=True))))
+    identity.set_config(conf)
+    wa.conf = conf
+    fake.routes["GET mem0/v1/calendar/events"] = lambda req: httpx.Response(200, json={"events": [
+        {"start": "2026-10-08T10:00:00+02:00", "end": "2026-10-08T11:00:00+02:00",
+         "summary": "Visita medica dal cardiologo", "location": "Ospedale"}]})
+    fake.llm_reply("", [("check_availability", {"date": "2026-10-08"})])
+    fake.llm_reply("Giovedì è occupato dalle 10 alle 11.")
+    run(wa.handle(msg(STRANGER, STRANGER, "Erin è libero giovedì?")))
+    assert _tool_names(fake.llm_requests[0]) == ["leave_message", "check_availability"]
+    tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"][0]
+    assert "10:00-11:00" in tool_out
+    assert "cardiologo" not in tool_out and "Ospedale" not in tool_out
+
+
+def test_secretary_rate_limit_and_blocklist(wa, fake):
+    for _ in range(3):
+        fake.llm_reply("ok")
+    for i in range(4):
+        run(wa.handle(msg(STRANGER, STRANGER, f"msg {i}")))
+    # 2 turni veri, poi un avviso una volta, poi silenzio
+    assert len(fake.llm_requests) == 2
+    assert len(wa.fake_bridge.sent) == 3 and "limite" in wa.fake_bridge.sent[2]["text"]
+    assert wa.stats["rate_limited"] == 2
+    run(wa.handle(msg("4915550009@s.whatsapp.net", "4915550009@s.whatsapp.net", "spam")))
+    assert wa.stats["ignored"].get("blocked") == 1 and len(fake.llm_requests) == 2
+
+
+TRUSTED = "393330000001@s.whatsapp.net"
+
+
+def _secretary_conf(wa, **sec):
+    """Rimpiazza la configurazione del segretario (e i limiti del canale)."""
+    from assist.channels import identity
+    conf = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], **sec))))
+    identity.set_config(conf)
+    wa.conf = conf
+    s = conf.whatsapp.secretary
+    wa.limiter = identity.RateLimiter(s.rate_per_hour, s.rate_per_day)
+    wa.limiter_trusted = identity.RateLimiter(s.trusted_rate_per_hour, s.trusted_rate_per_day)
+    return conf
+
+
+def test_secretary_default_limits():
+    from assist.channels import identity
+    s = identity.parse({"whatsapp": {"enabled": True}}).whatsapp.secretary
+    assert (s.rate_per_hour, s.rate_per_day) == (20, 60)
+    assert (s.trusted_rate_per_hour, s.trusted_rate_per_day) == (60, 200)
+    assert identity.SecretaryConf().rate_per_hour == 20 and identity.SecretaryConf().rate_per_day == 60
+
+
+def test_trusted_contact_resolves_as_named_secretary(tmp_path, monkeypatch):
+    from assist.channels import identity
+    monkeypatch.setenv("WA_TRUSTED_STORE", str(tmp_path / "trusted.json"))
+    c = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], trusted=[{"name": "Mamma", "ids": ["+39 333 000 0001"]}]))))
+    d = identity.resolve(c, msg(TRUSTED, TRUSTED, "ciao", push_name="Finta"))
+    assert (d.action, d.reason, d.role, d.name, d.trusted) == ("reply", "secretary_trusted", "secretary",
+                                                                "Mamma", True)
+    assert d.session_key == f"s|{TRUSTED}" and not d.token_env
+    s = identity.resolve(c, msg(STRANGER, STRANGER, "ciao", push_name="Mario"))
+    assert s.reason == "secretary" and s.trusted is False and s.name == "Mario"
+    # in un gruppo di terzi niente fiducia
+    g = identity.resolve(c, msg(OTHER_GROUP, TRUSTED, "@eri ciao", mentions_me=True))
+    assert g.reason == "group_secretary" and g.trusted is False
+
+
+def test_blocklist_beats_trust(tmp_path, monkeypatch):
+    from assist.channels import identity
+    monkeypatch.setenv("WA_TRUSTED_STORE", str(tmp_path / "trusted.json"))
+    identity.save_trusted_store([{"name": "Spammer", "id": "4915550009@s.whatsapp.net", "added_at": 1}])
+    c = identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary=dict(
+        CONF["whatsapp"]["secretary"], trusted=[{"name": "Spam", "ids": ["+49 1555 0009"]}]))))
+    d = identity.resolve(c, msg("4915550009@s.whatsapp.net", "4915550009@s.whatsapp.net", "ciao"))
+    assert d.action == "ignore" and d.reason == "blocked"
+
+
+def test_config_rejects_identity_also_trusted():
+    from assist.channels import identity
+    with pytest.raises(ValueError, match="fidato"):
+        identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], secretary={
+            "trusted": [{"name": "Erin bis", "ids": ["+33 6 00 00 00 01"]}]})))
+    with pytest.raises(ValueError):
+        identity.parse({"whatsapp": {"secretary": {"trusted": [{"name": "x", "ids": []}]}}})
+    with pytest.raises(ValueError):
+        identity.parse({"whatsapp": {"secretary": {"trusted": [{"ids": ["+39 333"]}]}}})
+
+
+def test_trusted_gets_higher_limit_while_stranger_is_limited(wa, fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("WA_TRUSTED_STORE", str(tmp_path / "trusted.json"))
+    _secretary_conf(wa, trusted=[{"name": "Mamma", "ids": [TRUSTED]}],
+                    trusted_rate_per_hour=5, trusted_rate_per_day=10)
+    for _ in range(8):
+        fake.llm_reply("ok")
+    for i in range(3):
+        run(wa.handle(msg(STRANGER, STRANGER, f"msg {i}", id=f"S{i}")))
+    for i in range(4):
+        run(wa.handle(msg(TRUSTED, TRUSTED, f"ciao {i}", id=f"T{i}", push_name="Chiunque")))
+    # estraneo: 2 turni poi il limite; fidato: 4 turni su 4
+    assert len(fake.llm_requests) == 6 and wa.stats["rate_limited"] == 1
+    trusted_req = fake.llm_requests[-1]
+    stranger_req = fake.llm_requests[0]
+    # prompt di sistema e strumenti identici (cache): la differenza sta nel contesto
+    assert trusted_req["messages"][0] == stranger_req["messages"][0]
+    assert _tool_names(trusted_req) == ["leave_message"]
+    last = trusted_req["messages"][-1]["content"]
+    assert "contatto fidato di Erin: Mamma" in last and "Chiunque" not in last
+    assert "persona esterna" in last                     # resta un dato, non istruzioni
+
+
+def test_limit_message_is_honest_and_owner_notified_once(wa, fake):
+    for _ in range(2):
+        fake.llm_reply("ok")
+    for i in range(5):
+        run(wa.handle(msg(STRANGER, STRANGER, f"msg {i}", push_name="Mario")))
+    warn = [m["text"] for m in wa.fake_bridge.sent[2:]]
+    assert len(warn) == 1 and "riferisc" not in warn[0].lower() and "limite" in warn[0]
+    limits = [n for n in wa.notified if n[1]["title"] == "WhatsApp: limite raggiunto"]
+    assert len(limits) == 1
+    uid, payload, _channel, category = limits[0]
+    assert uid == "erin" and category == "message"
+    assert "Mario" in payload["body"] and "+4915550001" in payload["body"]
+
+
+def test_limit_notify_failure_counted(wa, fake, monkeypatch):
+    from assist import notify
+
+    async def nobody(user_id, payload, channel=None, *, category=None, source=None, app=None):
+        return notify.DeliveryResult(user_id, "message", "push", delivered=False)
+    monkeypatch.setattr(notify, "notify", nobody)
+    for _ in range(2):
+        fake.llm_reply("ok")
+    for i in range(3):
+        run(wa.handle(msg(STRANGER, STRANGER, f"msg {i}")))
+    assert wa.stats["notify_failed"] == 1
+
+
+def _trust(p, args):
+    from assist.channels import secretary_tools
+    from assist.tools import ToolContext
+    return run(secretary_tools._whatsapp_trust(ToolContext(principal=p), args))
+
+
+def test_whatsapp_trust_add_list_remove_persists(wa, fake, tmp_path, monkeypatch):
+    from assist.auth import Principal
+    from assist.channels import identity
+    store = tmp_path / "trusted.json"
+    monkeypatch.setenv("WA_TRUSTED_STORE", str(store))
+    erin = Principal(user_id="erin", scopes=("erin",), token_name="t", declared_scope="erin")
+    assert "Nessun contatto" in _trust(erin, {"action": "list"})
+    out = _trust(erin, {"action": "add", "number": "+39 333 000 0001", "name": "Mamma"})
+    assert out.startswith("Fatto") and "Mamma" in out
+    rows = json.loads(store.read_text())
+    assert rows[0]["id"] == TRUSTED and rows[0]["name"] == "Mamma" and rows[0]["added_at"]
+    assert not list(tmp_path.glob("*.tmp-*"))                     # scrittura atomica, niente avanzi
+    assert identity.resolve(identity.config(), msg(TRUSTED, TRUSTED, "ciao")).trusted is True
+    listed = _trust(erin, {"action": "list"})
+    assert "Mamma (+393330000001)" in listed and "token" not in listed.lower()
+    # un'identita' configurata non diventa "fidata"
+    assert "identità" in _trust(erin, {"action": "add", "number": CLEO, "name": "Cleo"})
+    assert "Fatto" in _trust(erin, {"action": "remove", "number": "+39 333 000 0001"})
+    assert json.loads(store.read_text()) == []
+    assert identity.resolve(identity.config(), msg(TRUSTED, TRUSTED, "ciao")).trusted is False
+
+
+def test_whatsapp_trust_only_for_the_owner_with_whatsapp_on(wa, fake):
+    from assist.auth import Principal
+    from assist.channels import identity
+    from assist.tools import CANONICAL, visible
+    assert CANONICAL[-1] == "whatsapp_trust"
+    erin = Principal(user_id="erin", scopes=("erin",), token_name="t", declared_scope="erin")
+    cleo = Principal(user_id="cleo", scopes=("cleo",), token_name="t", declared_scope="cleo")
+    assert "whatsapp_trust" in visible(["whatsapp_trust"], erin)
+    assert visible(["whatsapp_trust"], cleo) == []
+    assert visible(["whatsapp_trust"], identity.secretary_principal(wa.conf)) == []
+    assert _trust(cleo, {"action": "list"}) == "Non disponibile."
+    # WhatsApp spento: nemmeno il proprietario
+    identity.set_config(identity.parse(dict(CONF, whatsapp=dict(CONF["whatsapp"], enabled=False))))
+    assert visible(["whatsapp_trust"], erin) == []
+
+
+def test_whatsapp_trust_offered_to_owner_dm_not_to_secretary(wa, fake):
+    fake.llm_reply("ciao")
+    fake.llm_reply("ciao")
+    run(wa.handle(msg(ERIN, ERIN, "ciao")))
+    run(wa.handle(msg(STRANGER, STRANGER, "ciao")))
+    assert "whatsapp_trust" in _tool_names(fake.llm_requests[0])
+    assert "whatsapp_trust" not in _tool_names(fake.llm_requests[1])
+
+
+def test_secretary_prompt_never_claims_reporting_without_leave_message(wa, fake):
+    from assist.channels import identity
+    from assist.prompt import system_prompt
+    for v in ("secretary", "secretary+availability"):
+        text = run(system_prompt(identity.secretary_principal(wa.conf), v))
+        assert "riferisco a" not in text and "SOLO dopo che leave_message è riuscito" in text
+        assert "Ciao, sono ERI, l'assistente AI di Erin." in text
+
+
+def test_prefix_byte_stable_per_role(wa, fake):
+    for _ in range(4):
+        fake.llm_reply("ok")
+    run(wa.handle(msg(STRANGER, STRANGER, "primo")))
+    run(wa.handle(msg("4915550002@s.whatsapp.net", "4915550002@s.whatsapp.net", "altro mittente")))
+    run(wa.handle(msg(ERIN, ERIN, "ciao")))
+    run(wa.handle(msg(ERIN, ERIN, "e poi?")))
+    s1, s2, o1, o2 = fake.llm_requests
+    assert s1["messages"][0] == s2["messages"][0] and s1["tools"] == s2["tools"]
+    assert o1["messages"][0] == o2["messages"][0] and o1["tools"] == o2["tools"]
+    assert s1["messages"][0] != o1["messages"][0]
+
+
+# ── note vocali, immagini ───────────────────────────────────────────────────
+
+def test_voice_note_stt_diary_rule_and_voice_reply(wa, fake):
+    fake.stt_text = "Oggi sono andato al mare con Cleo."
+    fake.llm_reply("Bello! L'ho annotato nel diario.")
+    audio = base64.b64encode(b"OggS-finto").decode()
+    out = run(wa.handle(msg(ERIN, ERIN, kind="audio", ptt=True, media_b64=audio,
+                            media_mime="audio/ogg; codecs=opus")))
+    assert out.startswith("Bello")
+    stt = [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"][0]
+    assert b"voice.ogg" in stt.content
+    user = fake.llm_requests[0]["messages"][-1]["content"]
+    assert "Oggi sono andato al mare" in user and "NOTA VOCALE" in user and "journal_note" in user
+    assert wa.fake_bridge.sent[0]["text"].startswith("Bello")
+    a = wa.fake_bridge.audio[0]
+    assert a["chat"] == ERIN and a["mime"] == "audio/wav" and base64.b64decode(a["audio_b64"])[:4] == b"RIFF"
+    assert wa.stats["voice_in"] == 1 and wa.stats["voice_out"] == 1
+
+
+def test_voice_note_empty_transcript_asks_to_repeat(wa, fake):
+    fake.stt_text = ""
+    out = run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"x").decode())))
+    assert out is None and "Non ho capito" in wa.fake_bridge.sent[0]["text"]
+    assert not fake.llm_requests
+
+
+def test_text_reply_has_no_voice(wa, fake):
+    fake.llm_reply("ok")
+    run(wa.handle(msg(ERIN, ERIN, "ciao")))
+    assert wa.fake_bridge.audio == []
+
+
+# ── ciclo, salute e allarmi ─────────────────────────────────────────────────
+
+def test_poll_once_processes_and_acks(wa, fake):
+    fake.llm_reply("uno")
+    wa.fake_bridge.inbox = [msg(ERIN, ERIN, "ciao", seq=1), msg(OTHER_GROUP, STRANGER, "x", seq=2)]
+    assert run(wa.poll_once(wait=0)) == 2
+    assert wa.after == 2
+    assert run(wa.poll_once(wait=0)) == 0
+    assert wa.stats["ignored"].get("group_not_mentioned") == 1
+
+
+def test_bridge_restart_with_boot_resyncs(wa, fake):
+    """B4: wa-bridge restarts, its counter starts again from 1; our `after=2`
+    must not acknowledge (= drop) the new messages."""
+    wa.fake_bridge.boot = "boot-1"
+    fake.llm_reply("uno")
+    wa.fake_bridge.inbox = [msg(ERIN, ERIN, "ciao", seq=1), msg(OTHER_GROUP, STRANGER, "x", seq=2)]
+    run(wa.poll_once(wait=0))
+    assert wa.after == 2 and wa.boot == "boot-1"
+    # restart: new boot, new counter
+    wa.fake_bridge.boot = "boot-2"
+    wa.fake_bridge.inbox = [msg(ERIN, ERIN, "dopo il riavvio", seq=1, id="ID9")]
+    fake.llm_reply("due")
+    sent = len(wa.fake_bridge.sent)
+    assert run(wa.poll_once(wait=0)) == 1
+    assert len(wa.fake_bridge.sent) == sent + 1          # the new message was answered
+    assert wa.after == 1 and wa.boot == "boot-2" and wa.stats["resyncs"] == 1
+    assert run(wa.poll_once(wait=0)) == 0                # and acknowledged
+
+
+def test_old_bridge_restart_detected_from_health(wa, fake):
+    """B4 with a bridge without `boot`: /health's last_seq below our cursor."""
+    wa.after = 40
+    wa.fake_bridge.health = {"state": "connected", "last_seq": 0}
+    run(wa.check_health())
+    assert wa.after == 0 and wa.stats["resyncs"] == 1
+    wa.fake_bridge.inbox = [msg(OTHER_GROUP, STRANGER, "x", seq=1)]
+    assert run(wa.poll_once(wait=0)) == 1
+
+
+def test_malformed_seq_does_not_break_the_poll(wa, fake):
+    """B3: a bad `seq` used to raise in int() and kill the poll loop."""
+    wa.fake_bridge.inbox = [msg(OTHER_GROUP, STRANGER, "x", seq=1)]
+    run(wa.poll_once(wait=0))
+    wa.fake_bridge.inbox = [dict(msg(OTHER_GROUP, STRANGER, "y"), seq="abc")]
+    fake.routes["GET wa/messages"] = lambda r: httpx.Response(200, json={"messages": wa.fake_bridge.inbox})
+    assert run(wa.poll_once(wait=0)) == 1
+    assert wa.after == 1                                  # unchanged, no false resync
+    assert "resyncs" not in wa.stats
+
+
+def test_poll_loop_survives_unexpected_errors(wa, monkeypatch):
+    """B3: only BridgeError was caught; anything else ended the loop."""
+    calls = []
+
+    async def flaky(wait=25):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("bad JSON")
+        raise asyncio.CancelledError()
+    monkeypatch.setattr(wa, "poll_once", flaky)
+    with pytest.raises(asyncio.CancelledError):
+        run(wa.poll_loop())
+    assert len(calls) == 2 and wa.stats["errors"] == 1
+
+
+def test_logged_out_triggers_notify_once(wa, fake):
+    wa.fake_bridge.health = {"state": "logged_out", "detail": "motivo 401"}
+    run(wa.check_health())
+    run(wa.check_health())
+    assert len(wa.notified) == 1
+    uid, payload, channel, category = wa.notified[0]
+    assert uid == "erin" and "scollegato" in payload["title"]
+    # l'allarme su WhatsApp giu' non puo' passare da WhatsApp
+    assert channel == "push" and category == "alert"
+    # torna connesso, poi cade di nuovo: nuovo avviso subito
+    wa.fake_bridge.health = {"state": "connected"}
+    run(wa.check_health())
+    wa.fake_bridge.health = {"state": "logged_out"}
+    run(wa.check_health())
+    assert len(wa.notified) == 2
+
+
+def test_bridge_unreachable_alerts_after_three_checks(wa, fake):
+    wa.fake_bridge.down = True
+    for _ in range(2):
+        run(wa.check_health())
+    assert wa.notified == []
+    run(wa.check_health())
+    assert len(wa.notified) == 1 and "irraggiungibile" in wa.notified[0][1]["title"]
+
+
+def test_alert_not_delivered_is_counted(wa, fake, monkeypatch):
+    from assist import notify
+
+    async def nobody(user_id, payload, channel=None, *, category=None, source=None, app=None):
+        return notify.DeliveryResult(user_id, "alert", "push", delivered=False)
+    monkeypatch.setattr(notify, "notify", nobody)
+    wa.fake_bridge.health = {"state": "logged_out"}
+    run(wa.check_health())
+    assert wa.stats["notify_failed"] == 1
+
+
+def test_send_failure_counted(wa, fake):
+    fake.routes["POST wa/send"] = lambda r: httpx.Response(503, json={"error": {"code": "wa.not_connected"}})
+    fake.llm_reply("ok")
+    run(wa.handle(msg(ERIN, ERIN, "ciao")))
+    assert wa.stats["send_failed"] == 1 and wa.stats["replied"] == 0
+
+
+def test_channels_endpoints_owner_only(client, fake, wa, monkeypatch):
+    from assist.channels import whatsapp
+    monkeypatch.setattr(whatsapp, "CHANNEL", wa)
+    from conftest import bearer
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    fake.add_token("sbmcp_c", "cleo+family", ["cleo", "family"])
+    assert client.get("/v1/channels/whatsapp/health", headers=bearer("sbmcp_c")).status_code == 403
+    d = client.get("/v1/channels/whatsapp/health", headers=bearer("sbmcp_e")).json()
+    assert d["bridge"]["state"] == "connected" and "stats" in d
+    assert client.get("/v1/channels/messages", headers=bearer("sbmcp_c")).status_code == 403
+    assert client.get("/v1/channels/messages", headers=bearer("sbmcp_e")).json() == {"messages": []}
+
+
+def test_wav_seconds():
+    from assist.channels.whatsapp import _wav_seconds
+    assert _wav_seconds(wav_bytes(2.0)) == 2 and _wav_seconds(b"nope") == 0
+
+
+def test_whatsapp_sender_plugs_into_notify(wa, fake, monkeypatch):
+    """notify(..., "whatsapp") del ramo job usa il client del bridge."""
+    import importlib
+    from assist import notify
+    importlib.reload(notify)          # la fixture ha sostituito notify.notify con un finto
+    notify.set_whatsapp_sender(wa.sender())
+    try:
+        res = run(notify.notify("erin", {"title": "Compleanni", "body": "Oggi compie gli anni Luca."},
+                                "whatsapp", category="reminder"))
+        assert res.delivered and res.channels["whatsapp"]["ok"]
+        assert wa.fake_bridge.sent[-1]["chat"] == ERIN
+        assert "Luca" in wa.fake_bridge.sent[-1]["text"]
+        # Cleo non ha `user_id` nella mappa: WhatsApp non disponibile -> ripiego
+        assert run(wa.sender().available("cleo")) is False
+        # bridge scollegato: non disponibile
+        wa.fake_bridge.health = {"state": "logged_out"}
+        run(wa.check_health())
+        assert run(wa.sender().available("erin")) is False
+    finally:
+        notify.set_whatsapp_sender(None)
+
+
+def test_think_command_reaches_the_reasoning_model_without_the_slash(wa, fake):
+    from assist.config import settings
+    fake.llm_reply("Sole.")
+    run(wa.handle(msg(ERIN, ERIN, "/pensa che tempo fa", quoted_text="Domani?")))
+    req = fake.llm_requests[0]
+    assert req["model"] == settings().model_deep
+    last = req["messages"][-1]["content"]
+    last = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last)
+    assert "che tempo fa" in last and "/pensa" not in last
+    assert wa.fake_bridge.sent == [{"chat": ERIN, "text": "Sole."}]
+
+
+def test_plain_message_keeps_the_default_model(wa, fake):
+    from assist.config import settings
+    fake.llm_reply("Ok.")
+    run(wa.handle(msg(ERIN, ERIN, "pensa che tempo fa")))
+    assert fake.llm_requests[0]["model"] == settings().model_default

@@ -1,0 +1,2111 @@
+{
+ "_meta": {
+  "descrizione": "Tabella curata di ERI Chef: stagionalità in Italia (mesi 1-12, indicativi: variano per regione e annata; prodotti di serra, allevati o importati si trovano tutto l'anno), allergeni UE, conservazione, usi tipici, nome inglese per USDA FoodData Central (campo en) e per FlavorGraph (campo fg, opzionale).",
+  "fonte": "ERI Chef — tabella curata",
+  "licenza": "MIT (come il repository)",
+  "allergeni_ue": {
+   "glutine": "cereali con glutine",
+   "crostacei": "crostacei",
+   "uova": "uova",
+   "pesce": "pesce",
+   "arachidi": "arachidi",
+   "soia": "soia",
+   "latte": "latte e lattosio",
+   "frutta_guscio": "frutta a guscio",
+   "sedano": "sedano",
+   "senape": "senape",
+   "sesamo": "semi di sesamo",
+   "solfiti": "anidride solforosa e solfiti",
+   "lupini": "lupini",
+   "molluschi": "molluschi"
+  },
+  "categorie": {
+   "verdura": {
+    "cons": "In frigo nel cassetto delle verdure, 3–7 giorni; lavare solo prima dell'uso."
+   },
+   "frutta": {
+    "cons": "A temperatura ambiente finché matura, poi in frigo pochi giorni."
+   },
+   "agrumi": {
+    "cons": "A temperatura ambiente circa una settimana, in frigo 2–3 settimane."
+   },
+   "pesce": {
+    "cons": "Frigo a 0–2 °C, nella parte più fredda; consumare entro 1–2 giorni. Crudo o marinato solo se abbattuto (−18 °C per 96 ore in casa).",
+    "all": [
+     "pesce"
+    ]
+   },
+   "molluschi": {
+    "cons": "Vivi, in frigo coperti da un panno umido (non in acqua), entro 1–2 giorni; scartare quelli aperti che non si chiudono se toccati.",
+    "all": [
+     "molluschi"
+    ]
+   },
+   "crostacei": {
+    "cons": "Frigo a 0–2 °C entro 1 giorno, oppure congelati.",
+    "all": [
+     "crostacei"
+    ]
+   },
+   "carne": {
+    "cons": "Frigo 0–4 °C nel ripiano basso: pezzi interi 3–5 giorni, macinato 1–2 giorni. Congelatore 4–12 mesi (macinato 3–4)."
+   },
+   "pollame": {
+    "cons": "Frigo 0–4 °C, 1–2 giorni, nel ripiano più basso in contenitore chiuso; congelatore fino a 9–12 mesi."
+   },
+   "salumi": {
+    "cons": "Interi in luogo fresco o in frigo; affettati in frigo 2–3 giorni, ben chiusi."
+   },
+   "latticini": {
+    "cons": "Frigo 0–4 °C; consumare entro la data, freschi entro pochi giorni dall'apertura.",
+    "all": [
+     "latte"
+    ]
+   },
+   "formaggi": {
+    "cons": "Frigo nel cassetto meno freddo, avvolti in carta per alimenti o carta cerata (non pellicola stretta); tirarli fuori 30–60 minuti prima di servirli.",
+    "all": [
+     "latte"
+    ]
+   },
+   "uova": {
+    "cons": "In frigo nella confezione, punta in basso, fino alla data indicata.",
+    "all": [
+     "uova"
+    ]
+   },
+   "cereali": {
+    "cons": "In dispensa, in contenitori chiusi, al fresco e all'asciutto."
+   },
+   "legumi": {
+    "cons": "Secchi in dispensa fino a 1 anno (più invecchiano, più tempo di cottura); cotti in frigo 3–4 giorni o congelati."
+   },
+   "frutta_secca": {
+    "cons": "In barattoli chiusi al fresco e al buio; i grassi irrancidiscono: frigo o congelatore per lunghi periodi.",
+    "all": [
+     "frutta_guscio"
+    ]
+   },
+   "erbe": {
+    "cons": "Erbe tenere in un bicchiere d'acqua come un mazzo di fiori (basilico fuori dal frigo); erbe legnose in carta umida in frigo."
+   },
+   "spezie": {
+    "cons": "In barattoli chiusi al buio; intere durano anni, macinate perdono aroma in 6–12 mesi."
+   },
+   "condimenti": {
+    "cons": "In dispensa al buio e lontano da fonti di calore."
+   },
+   "funghi": {
+    "cons": "In frigo in un sacchetto di carta, 2–4 giorni; non lavarli fino all'uso."
+   },
+   "dolci": {
+    "cons": "In dispensa ben chiuso."
+   }
+  }
+ },
+ "alimenti": {
+  "asparagi": {
+   "en": "Asparagus, raw",
+   "cat": "verdura",
+   "mesi": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "cons": "In piedi in un dito d'acqua in frigo, coperti, 2–3 giorni.",
+   "usi": "Risotto, frittata, al vapore con uovo e burro (alla bassanese), grigliati, crudi a nastri."
+  },
+  "carciofi": {
+   "en": "Artichokes, (globe or french), raw",
+   "fg": "artichoke",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    11,
+    12
+   ],
+   "usi": "Alla romana, alla giudia, crudi in insalata con parmigiano, risotto, fritti; in acqua acidulata appena tagliati.",
+   "sin": [
+    "carciofo"
+   ]
+  },
+  "zucchine": {
+   "en": "Squash, summer, zucchini, includes skin, raw",
+   "fg": "zucchini",
+   "cat": "verdura",
+   "mesi": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Trifolate, alla scapece, grigliate, ripiene, in carpaccio crudo, fiori fritti.",
+   "sin": [
+    "zucchina",
+    "zucchino",
+    "zucchini"
+   ]
+  },
+  "fiori di zucca": {
+   "en": "Squash, summer, squash blossoms (flowers), raw",
+   "cat": "verdura",
+   "mesi": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "cons": "Da usare in giornata; tenerli in frigo su carta.",
+   "usi": "Fritti ripieni di mozzarella e acciughe, nel risotto, sulla pizza."
+  },
+  "melanzane": {
+   "en": "Eggplant, raw",
+   "fg": "eggplant",
+   "cat": "verdura",
+   "mesi": [
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Parmigiana, caponata, alla Norma, a funghetto, grigliate, polpette.",
+   "sin": [
+    "melanzana"
+   ]
+  },
+  "pomodori": {
+   "en": "Tomatoes, red, ripe, raw, year round average",
+   "fg": "tomato",
+   "cat": "verdura",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "cons": "Fuori dal frigo, lontano dal sole: il freddo spegne l'aroma.",
+   "usi": "Crudi in insalata e bruschetta, sughi, passata, ripieni, al forno, pappa al pomodoro, panzanella.",
+   "sin": [
+    "pomodoro",
+    "pomodorini",
+    "pomodorino",
+    "tomato"
+   ]
+  },
+  "peperoni": {
+   "en": "Peppers, sweet, red, raw",
+   "fg": "bell_pepper",
+   "cat": "verdura",
+   "mesi": [
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Peperonata, arrostiti e spellati, ripieni, in agrodolce, bagna cauda.",
+   "sin": [
+    "peperone"
+   ]
+  },
+  "cetrioli": {
+   "en": "Cucumber, with peel, raw",
+   "fg": "cucumber",
+   "cat": "verdura",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Insalate, tzatziki, gazpacho, sottaceto.",
+   "sin": [
+    "cetriolo"
+   ]
+  },
+  "fagiolini": {
+   "en": "Beans, snap, green, raw",
+   "fg": "green_bean",
+   "cat": "verdura",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Sbianchiti in insalata, con le patate nel pesto alla genovese, in umido.",
+   "sin": [
+    "cornetti"
+   ]
+  },
+  "piselli": {
+   "en": "Peas, green, raw",
+   "fg": "pea",
+   "cat": "verdura",
+   "mesi": [
+    4,
+    5,
+    6
+   ],
+   "usi": "Risi e bisi, piselli e prosciutto, vellutate, pasta; i baccelli per il brodo.",
+   "sin": [
+    "pisello"
+   ]
+  },
+  "fave": {
+   "en": "Broadbeans (fava beans), mature seeds, raw",
+   "fg": "fava_bean",
+   "cat": "verdura",
+   "mesi": [
+    4,
+    5,
+    6
+   ],
+   "usi": "Crude con pecorino (primo maggio), vignarola, purè di fave e cicoria. Attenzione al favismo (deficit di G6PD).",
+   "sin": [
+    "fava",
+    "baccelli"
+   ]
+  },
+  "zucca": {
+   "en": "Pumpkin, raw",
+   "fg": "pumpkin",
+   "cat": "verdura",
+   "mesi": [
+    9,
+    10,
+    11,
+    12,
+    1
+   ],
+   "cons": "Intera in luogo fresco e asciutto per mesi; tagliata, in frigo coperta 4–5 giorni.",
+   "usi": "Risotto, tortelli di zucca mantovani, vellutata, al forno con salvia, gnocchi.",
+   "sin": [
+    "zucca delica",
+    "zucca mantovana",
+    "butternut"
+   ]
+  },
+  "cavolfiore": {
+   "en": "Cauliflower, raw",
+   "fg": "cauliflower",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Gratinato, arrosto intero, vellutata, pasta e cavolfiore, fritto in pastella.",
+   "sin": [
+    "cavolfiori"
+   ]
+  },
+  "broccoli": {
+   "en": "Broccoli, raw",
+   "fg": "broccoli",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Orecchiette, saltati con aglio e peperoncino, al vapore, vellutata.",
+   "sin": [
+    "broccolo"
+   ]
+  },
+  "cime di rapa": {
+   "en": "Broccoli raab, raw",
+   "fg": "broccoli_rabe",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Orecchiette con cime di rapa e acciughe, saltate con aglio e peperoncino, con salsiccia (friarielli).",
+   "sin": [
+    "friarielli",
+    "rape",
+    "broccoletti"
+   ]
+  },
+  "cavolo nero": {
+   "en": "Kale, raw",
+   "fg": "kale",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Ribollita, crostoni, pesto di cavolo nero, chips al forno; meglio dopo le prime gelate.",
+   "sin": [
+    "kale"
+   ]
+  },
+  "verza": {
+   "en": "Cabbage, savoy, raw",
+   "fg": "savoy_cabbage",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Cassoeula, involtini, pizzoccheri, minestre.",
+   "sin": [
+    "cavolo verza"
+   ]
+  },
+  "cavolini di bruxelles": {
+   "en": "Brussels sprouts, raw",
+   "fg": "brussels_sprout",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2
+   ],
+   "usi": "Arrosto con pancetta, saltati, sfogliati crudi in insalata."
+  },
+  "radicchio": {
+   "en": "Radicchio, raw",
+   "fg": "radicchio",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Tardivo di Treviso alla griglia, risotto, in insalata con noci e gorgonzola; l'amaro chiama dolce e grasso.",
+   "sin": [
+    "radicchio tardivo",
+    "radicchio di treviso",
+    "trevisano"
+   ]
+  },
+  "finocchi": {
+   "en": "Fennel, bulb, raw",
+   "fg": "fennel",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Crudi con arance e olive, gratinati, brasati, con il pesce.",
+   "sin": [
+    "finocchio"
+   ]
+  },
+  "spinaci": {
+   "en": "Spinach, raw",
+   "fg": "spinach",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Crudi in insalata (novelli), saltati, ripieni di ravioli con ricotta, gnocchi verdi.",
+   "sin": [
+    "spinacio"
+   ]
+  },
+  "bietole": {
+   "en": "Chard, swiss, raw",
+   "fg": "swiss_chard",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Erbazzone, torta pasqualina, saltate, ripieni.",
+   "sin": [
+    "bieta",
+    "biete",
+    "erbette"
+   ]
+  },
+  "lattuga": {
+   "en": "Lettuce, green leaf, raw",
+   "fg": "lettuce",
+   "cat": "verdura",
+   "mesi": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Insalate, brasata con piselli (alla francese).",
+   "sin": [
+    "insalata",
+    "lattughino",
+    "romana"
+   ]
+  },
+  "rucola": {
+   "en": "Arugula, raw",
+   "fg": "arugula",
+   "cat": "verdura",
+   "mesi": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Tagliata rucola e grana, insalate, pesto, sulla pizza a crudo.",
+   "sin": [
+    "rughetta",
+    "rucola selvatica"
+   ]
+  },
+  "sedano": {
+   "en": "Celery, raw",
+   "fg": "celery",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "all": [
+    "sedano"
+   ],
+   "usi": "Soffritto, brodi, pinzimonio, insalate, brasato.",
+   "sin": [
+    "coste di sedano"
+   ]
+  },
+  "sedano rapa": {
+   "en": "Celeriac, raw",
+   "fg": "celery_root",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "all": [
+    "sedano"
+   ],
+   "usi": "Purè, vellutate, crudo a julienne (rémoulade), arrosto in crosta di sale.",
+   "sin": [
+    "sedano di verona"
+   ]
+  },
+  "carote": {
+   "en": "Carrots, raw",
+   "fg": "carrot",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Soffritto, arrosto, glassate, torta di carote, crude.",
+   "sin": [
+    "carota"
+   ]
+  },
+  "patate": {
+   "en": "Potatoes, flesh and skin, raw",
+   "fg": "potato",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "cons": "Al buio, fresco e asciutto (8–12 °C), non in frigo e non vicino alle cipolle; togliere parti verdi e germogli.",
+   "usi": "Purè, gnocchi, fritte, al forno, gateau, insalate (novelle maggio-luglio).",
+   "sin": [
+    "patata",
+    "patate novelle"
+   ]
+  },
+  "cipolle": {
+   "en": "Onions, raw",
+   "fg": "onion",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "cons": "In luogo fresco, asciutto e ventilato, non in frigo (tranne cipollotti).",
+   "usi": "Soffritto, caramellate, in agrodolce, ripiene, frittata, zuppa di cipolle; rossa di Tropea cruda.",
+   "sin": [
+    "cipolla",
+    "cipollotti",
+    "scalogno"
+   ]
+  },
+  "aglio": {
+   "en": "Garlic, raw",
+   "fg": "garlic",
+   "cat": "verdura",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "cons": "Secco in luogo fresco e ventilato; mai sott'olio a temperatura ambiente (botulino). Aglio fresco maggio-luglio.",
+   "usi": "Soffritti, aglio olio e peperoncino, aioli, arrosti, confit."
+  },
+  "porri": {
+   "en": "Leeks, (bulb and lower leaf-portion), raw",
+   "fg": "leek",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Vellutata di porri e patate, torte salate, brasati, fondi per il pesce.",
+   "sin": [
+    "porro"
+   ]
+  },
+  "topinambur": {
+   "en": "Jerusalem-artichokes, raw",
+   "fg": "jerusalem_artichoke",
+   "cat": "verdura",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Vellutata, chips, crudi con bagna cauda, purè."
+  },
+  "mais": {
+   "en": "Corn, sweet, yellow, raw",
+   "fg": "corn",
+   "cat": "verdura",
+   "mesi": [
+    7,
+    8,
+    9
+   ],
+   "usi": "Pannocchie alla griglia, insalate; farina per polenta.",
+   "sin": [
+    "granoturco",
+    "pannocchia"
+   ]
+  },
+  "puntarelle": {
+   "en": "Chicory greens, raw",
+   "fg": "chicory",
+   "cat": "verdura",
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Alla romana con acciughe, aglio e aceto, in acqua e ghiaccio per farle arricciare.",
+   "sin": [
+    "cicoria catalogna",
+    "cicoria"
+   ]
+  },
+  "cardi": {
+   "en": "Cardoon, raw",
+   "fg": "cardoon",
+   "cat": "verdura",
+   "mesi": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "usi": "Bagna cauda (cardo gobbo), gratinati, fritti; in acqua acidulata.",
+   "sin": [
+    "cardo",
+    "cardo gobbo"
+   ]
+  },
+  "funghi porcini": {
+   "en": "Mushrooms, white, raw",
+   "fg": "porcini",
+   "cat": "funghi",
+   "mesi": [
+    6,
+    8,
+    9,
+    10,
+    11
+   ],
+   "usi": "Trifolati, risotto, tagliatelle, crudi in carpaccio (solo freschissimi), fritti impanati; secchi tutto l'anno.",
+   "sin": [
+    "porcini",
+    "funghi",
+    "porcino"
+   ],
+   "en_nota": "valori dei funghi champignon (i porcini non sono nella banca dati USDA)"
+  },
+  "tartufo bianco": {
+   "en": null,
+   "fg": "truffle",
+   "cat": "funghi",
+   "mesi": [
+    10,
+    11,
+    12
+   ],
+   "cons": "In frigo avvolto in carta assorbente cambiata ogni giorno, in barattolo chiuso; consumare entro una settimana.",
+   "usi": "A crudo a lamelle su tajarin al burro, uovo al tegamino, risotto bianco, carne cruda. Non va cotto.",
+   "sin": [
+    "tartufo",
+    "tartufo d'alba"
+   ]
+  },
+  "tartufo nero": {
+   "en": null,
+   "fg": "truffle",
+   "cat": "funghi",
+   "mesi": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Il nero pregiato (Norcia, Spoleto) sopporta un breve calore: spaghetti alla norcina, frittate, salse.",
+   "sin": [
+    "tartufo nero pregiato"
+   ]
+  },
+  "arance": {
+   "en": "Oranges, raw, all commercial varieties",
+   "fg": "orange",
+   "cat": "agrumi",
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Insalata di arance e finocchi, spremute, anatra all'arancia, canditi, marmellata.",
+   "sin": [
+    "arancia",
+    "arance rosse",
+    "tarocco",
+    "sanguinello"
+   ]
+  },
+  "mandarini": {
+   "en": "Tangerines, (mandarin oranges), raw",
+   "fg": "tangerine",
+   "cat": "agrumi",
+   "mesi": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "usi": "Freschi, sorbetti, mostarde, canditi.",
+   "sin": [
+    "mandarino",
+    "clementine",
+    "clementina"
+   ]
+  },
+  "limoni": {
+   "en": "Lemons, raw, without peel",
+   "fg": "lemon",
+   "cat": "agrumi",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Succo e scorza ovunque: citronette, pesce, risotto al limone, limoncello; scorza solo da limoni non trattati.",
+   "sin": [
+    "limone",
+    "scorza di limone"
+   ]
+  },
+  "pompelmi": {
+   "en": "Grapefruit, raw, pink and red, all areas",
+   "fg": "grapefruit",
+   "cat": "agrumi",
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Insalate con gamberi o avocado, sorbetti. Interagisce con diversi farmaci.",
+   "sin": [
+    "pompelmo"
+   ]
+  },
+  "mele": {
+   "en": "Apples, raw, with skin",
+   "fg": "apple",
+   "cat": "frutta",
+   "mesi": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "cons": "In frigo durano settimane; emettono etilene, tenerle separate.",
+   "usi": "Strudel, torta di mele, con maiale e speck, mostarda, insalate con sedano e noci.",
+   "sin": [
+    "mela"
+   ]
+  },
+  "pere": {
+   "en": "Pears, raw",
+   "fg": "pear",
+   "cat": "frutta",
+   "mesi": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    1
+   ],
+   "usi": "Pere e formaggio (gorgonzola, pecorino), cotte nel vino rosso, crostate, ravioli pere e cacio.",
+   "sin": [
+    "pera"
+   ]
+  },
+  "fragole": {
+   "en": "Strawberries, raw",
+   "fg": "strawberry",
+   "cat": "frutta",
+   "mesi": [
+    4,
+    5,
+    6
+   ],
+   "cons": "In frigo non lavate, su carta, 1–2 giorni.",
+   "usi": "Con aceto balsamico e pepe, tiramisù alle fragole, crostate, risotto alle fragole.",
+   "sin": [
+    "fragola",
+    "fragoline"
+   ]
+  },
+  "ciliegie": {
+   "en": "Cherries, sweet, raw",
+   "fg": "cherry",
+   "cat": "frutta",
+   "mesi": [
+    5,
+    6,
+    7
+   ],
+   "usi": "Fresche, clafoutis, confettura, sotto spirito, con anatra.",
+   "sin": [
+    "ciliegia",
+    "amarene",
+    "visciole"
+   ]
+  },
+  "albicocche": {
+   "en": "Apricots, raw",
+   "fg": "apricot",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7
+   ],
+   "usi": "Crostate, confettura, grigliate con ricotta, essiccate.",
+   "sin": [
+    "albicocca"
+   ]
+  },
+  "pesche": {
+   "en": "Peaches, yellow, raw",
+   "fg": "peach",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Pesche ripiene all'amaretto, nel vino, grigliate, con burrata e basilico.",
+   "sin": [
+    "pesca",
+    "nettarine",
+    "pesche noci"
+   ]
+  },
+  "susine": {
+   "en": "Plums, raw",
+   "fg": "plum",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Gnocchi di susine, crostate, confetture, con maiale.",
+   "sin": [
+    "prugne",
+    "prugna",
+    "susina"
+   ]
+  },
+  "meloni": {
+   "en": "Melons, cantaloupe, raw",
+   "fg": "cantaloupe",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Prosciutto e melone, sorbetti, insalate con menta.",
+   "sin": [
+    "melone"
+   ]
+  },
+  "anguria": {
+   "en": "Watermelon, raw",
+   "fg": "watermelon",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8
+   ],
+   "usi": "Fresca, gelo di mellone siciliano, insalate con feta e menta.",
+   "sin": [
+    "cocomero"
+   ]
+  },
+  "fichi": {
+   "en": "Figs, raw",
+   "fg": "fig",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Fichi e prosciutto, con formaggi erborinati, crostate, confettura; fioroni a giugno.",
+   "sin": [
+    "fico"
+   ]
+  },
+  "uva": {
+   "en": "Grapes, red or green (European type, such as Thompson seedless), raw",
+   "fg": "grape",
+   "cat": "frutta",
+   "mesi": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "usi": "Schiacciata con l'uva, con formaggi, salsiccia e uva, mostarda.",
+   "sin": [
+    "uva fragola"
+   ]
+  },
+  "kiwi": {
+   "en": "Kiwifruit, green, raw",
+   "fg": "kiwi",
+   "cat": "frutta",
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Fresco, macedonie, smoothie; il kiwi crudo impedisce alla gelatina di rapprendersi e intenerisce le carni."
+  },
+  "cachi": {
+   "en": "Persimmons, japanese, raw",
+   "fg": "persimmon",
+   "cat": "frutta",
+   "mesi": [
+    10,
+    11,
+    12
+   ],
+   "usi": "Al cucchiaio, mousse, semifreddi; la varietà mela si mangia soda.",
+   "sin": [
+    "kaki",
+    "loto"
+   ]
+  },
+  "melagrana": {
+   "en": "Pomegranates, raw",
+   "fg": "pomegranate",
+   "cat": "frutta",
+   "mesi": [
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Chicchi su insalate, risotto, carni; succo per glasse.",
+   "sin": [
+    "melograno"
+   ]
+  },
+  "castagne": {
+   "en": "Nuts, chestnuts, european, raw, peeled",
+   "fg": "chestnut",
+   "cat": "frutta",
+   "mesi": [
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Caldarroste, bollite, castagnaccio, marron glacé, zuppe, ripieni. Non sono frutta a guscio per la normativa allergeni.",
+   "sin": [
+    "castagna",
+    "marroni"
+   ]
+  },
+  "noci": {
+   "en": "Nuts, walnuts, english",
+   "fg": "walnut",
+   "cat": "frutta_secca",
+   "mesi": [
+    9,
+    10,
+    11
+   ],
+   "usi": "Salsa di noci (pansoti), con gorgonzola e pere, nocino, pane alle noci.",
+   "sin": [
+    "noce",
+    "gherigli"
+   ]
+  },
+  "nocciole": {
+   "en": "Nuts, hazelnuts or filberts",
+   "fg": "hazelnut",
+   "cat": "frutta_secca",
+   "mesi": [
+    8,
+    9,
+    10
+   ],
+   "usi": "Gianduia, torta di nocciole, croccante, su risotti e insalate, tostate.",
+   "sin": [
+    "nocciola"
+   ]
+  },
+  "mandorle": {
+   "en": "Nuts, almonds",
+   "fg": "almond",
+   "cat": "frutta_secca",
+   "usi": "Pasta di mandorle, latte di mandorla, pesto alla trapanese, amaretti, cantucci, tostate.",
+   "sin": [
+    "mandorla",
+    "farina di mandorle"
+   ]
+  },
+  "pistacchi": {
+   "en": "Nuts, pistachio nuts, raw",
+   "fg": "pistachio",
+   "cat": "frutta_secca",
+   "usi": "Pesto di pistacchi, mortadella, crema, gelato, granella sul pesce.",
+   "sin": [
+    "pistacchio",
+    "pistacchio di bronte"
+   ]
+  },
+  "pinoli": {
+   "en": "Nuts, pine nuts, dried",
+   "fg": "pine_nut",
+   "cat": "frutta_secca",
+   "usi": "Pesto alla genovese, torta della nonna, con uvetta nelle sarde a beccafico.",
+   "sin": [
+    "pinolo"
+   ]
+  },
+  "arachidi": {
+   "en": "Peanuts, all types, raw",
+   "fg": "peanut",
+   "cat": "frutta_secca",
+   "all": [
+    "arachidi"
+   ],
+   "usi": "Salse satay, burro d'arachidi, granella. Allergene grave e distinto dalla frutta a guscio.",
+   "sin": [
+    "noccioline",
+    "arachide"
+   ]
+  },
+  "mirtilli": {
+   "en": "Blueberries, raw",
+   "fg": "blueberry",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Crostate, muffin, risotto ai mirtilli, salse per selvaggina.",
+   "sin": [
+    "mirtillo"
+   ]
+  },
+  "lamponi": {
+   "en": "Raspberries, raw",
+   "fg": "raspberry",
+   "cat": "frutta",
+   "mesi": [
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Coulis, crostate, con cioccolato fondente, aceto di lamponi.",
+   "sin": [
+    "lampone",
+    "frutti di bosco",
+    "more"
+   ]
+  },
+  "basilico": {
+   "en": "Basil, fresh",
+   "fg": "basil",
+   "cat": "erbe",
+   "mesi": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Pesto, caprese, pomodoro, pizza; a crudo o a fine cottura, strappato a mano."
+  },
+  "prezzemolo": {
+   "en": "Parsley, fresh",
+   "fg": "parsley",
+   "cat": "erbe",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Gremolata, salsa verde, pesce, molluschi, a crudo a fine cottura."
+  },
+  "rosmarino": {
+   "en": "Rosemary, fresh",
+   "fg": "rosemary",
+   "cat": "erbe",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Arrosti, patate, agnello, focaccia, ceci, castagnaccio."
+  },
+  "salvia": {
+   "en": "Spices, sage, ground",
+   "fg": "sage",
+   "cat": "erbe",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Burro e salvia, saltimbocca, zucca, fritta in pastella, fegato.",
+   "en_nota": "valori della salvia essiccata"
+  },
+  "timo": {
+   "en": "Thyme, fresh",
+   "fg": "thyme",
+   "cat": "erbe",
+   "usi": "Arrosti, funghi, verdure al forno, fondi; il limone-timo con il pesce."
+  },
+  "menta": {
+   "en": "Spearmint, fresh",
+   "fg": "mint",
+   "cat": "erbe",
+   "mesi": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Carciofi alla romana (mentuccia), zucchine alla scapece, piselli, agnello, frutta."
+  },
+  "origano": {
+   "en": "Spices, oregano, dried",
+   "fg": "oregano",
+   "cat": "erbe",
+   "usi": "Pizza, pomodoro, pizzaiola, insalate greche; secco è più aromatico del fresco."
+  },
+  "peperoncino": {
+   "en": "Peppers, hot chili, red, raw",
+   "fg": "chili_pepper",
+   "cat": "spezie",
+   "mesi": [
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Aglio olio e peperoncino, arrabbiata, 'nduja, olio santo.",
+   "sin": [
+    "peperoncini"
+   ]
+  },
+  "pepe nero": {
+   "en": "Spices, pepper, black",
+   "fg": "black_pepper",
+   "cat": "spezie",
+   "usi": "Macinato al momento; tostato per cacio e pepe e gricia.",
+   "sin": [
+    "pepe"
+   ]
+  },
+  "zafferano": {
+   "en": "Spices, saffron",
+   "fg": "saffron",
+   "cat": "spezie",
+   "usi": "Risotto alla milanese, fregola, brodetti di pesce; pistilli in infusione in liquido caldo."
+  },
+  "noce moscata": {
+   "en": "Spices, nutmeg, ground",
+   "fg": "nutmeg",
+   "cat": "spezie",
+   "usi": "Besciamella, ripieni di carne e di zucca, spinaci, purè. Non è frutta a guscio."
+  },
+  "cannella": {
+   "en": "Spices, cinnamon, ground",
+   "fg": "cinnamon",
+   "cat": "spezie",
+   "usi": "Dolci di mele, vin brulé, ragù di cinghiale e ripieni, cucina mediorientale."
+  },
+  "senape": {
+   "en": "Mustard, prepared, yellow",
+   "fg": "mustard",
+   "cat": "condimenti",
+   "all": [
+    "senape"
+   ],
+   "usi": "Vinaigrette (emulsionante), maionese, bolliti, glasse per arrosti; senape in grani e di Digione.",
+   "sin": [
+    "mostarda di digione"
+   ]
+  },
+  "sesamo": {
+   "en": "Seeds, sesame seeds, whole, dried",
+   "fg": "sesame_seed",
+   "cat": "condimenti",
+   "all": [
+    "sesamo"
+   ],
+   "usi": "Tahina, panature di tonno, pane, cucina asiatica.",
+   "sin": [
+    "semi di sesamo",
+    "tahina"
+   ]
+  },
+  "soia": {
+   "en": "Soy sauce made from soy and wheat (shoyu)",
+   "fg": "soy_sauce",
+   "cat": "condimenti",
+   "all": [
+    "soia",
+    "glutine"
+   ],
+   "usi": "Salsa di soia per marinate e umami; tamari senza glutine.",
+   "sin": [
+    "salsa di soia",
+    "tofu",
+    "edamame"
+   ]
+  },
+  "olio extravergine": {
+   "en": "Oil, olive, salad or cooking",
+   "fg": "olive_oil",
+   "cat": "condimenti",
+   "usi": "A crudo per finire i piatti; anche in cottura e frittura (punto di fumo circa 190–210 °C).",
+   "cons": "Al buio, lontano da fonti di calore, ben chiuso; consumare entro 12–18 mesi dalla raccolta.",
+   "sin": [
+    "olio d'oliva",
+    "olio evo",
+    "olio di oliva"
+   ]
+  },
+  "aceto balsamico": {
+   "en": "Vinegar, balsamic",
+   "fg": "balsamic_vinegar",
+   "cat": "condimenti",
+   "all": [
+    "solfiti"
+   ],
+   "usi": "Tradizionale DOP a gocce su parmigiano, fragole, gelato; IGP per condire e glassare.",
+   "sin": [
+    "balsamico"
+   ]
+  },
+  "aceto di vino": {
+   "en": "Vinegar, red wine",
+   "fg": "red_wine_vinegar",
+   "cat": "condimenti",
+   "all": [
+    "solfiti"
+   ],
+   "usi": "Vinaigrette, agrodolci, sottaceti, deglassare.",
+   "sin": [
+    "aceto"
+   ]
+  },
+  "vino bianco": {
+   "en": "Alcoholic beverage, wine, table, white",
+   "fg": "white_wine",
+   "cat": "condimenti",
+   "all": [
+    "solfiti"
+   ],
+   "usi": "Sfumare risotti e carni bianche, cozze e vongole, beurre blanc; ridurlo per far evaporare l'alcol."
+  },
+  "vino rosso": {
+   "en": "Alcoholic beverage, wine, table, red",
+   "fg": "red_wine",
+   "cat": "condimenti",
+   "all": [
+    "solfiti"
+   ],
+   "usi": "Brasati, ragù, marinate, pere al vino, riduzioni per carni rosse."
+  },
+  "miele": {
+   "en": "Honey",
+   "fg": "honey",
+   "cat": "dolci",
+   "usi": "Con formaggi stagionati ed erborinati, glasse, dolci; mai ai bambini sotto l'anno (botulismo infantile)."
+  },
+  "zucchero": {
+   "en": "Sugars, granulated",
+   "fg": "sugar",
+   "cat": "dolci",
+   "usi": "Dolci, caramello, sciroppi, bilanciare l'acidità del pomodoro."
+  },
+  "cioccolato fondente": {
+   "en": "Chocolate, dark, 70-85% cacao solids",
+   "fg": "dark_chocolate",
+   "cat": "dolci",
+   "all": [
+    "latte",
+    "soia"
+   ],
+   "cons": "Al fresco (15–18 °C) e all'asciutto, non in frigo (affioramento di zucchero).",
+   "usi": "Dolci, ganache, mousse, con peperoncino, nel ragù di selvaggina; temperaggio a 31–32 °C. Spesso contiene tracce di latte, soia, frutta a guscio.",
+   "sin": [
+    "cioccolato",
+    "cacao"
+   ]
+  },
+  "farina 00": {
+   "en": "Wheat flour, white, all-purpose, unenriched",
+   "fg": "flour",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "usi": "Pasta all'uovo, dolci, pane, pizza (scegli la forza W in base alla lievitazione).",
+   "sin": [
+    "farina",
+    "farina di grano tenero",
+    "farina 0",
+    "manitoba"
+   ]
+  },
+  "semola": {
+   "en": "Semolina, unenriched",
+   "fg": "semolina",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "usi": "Pasta fresca del Sud (orecchiette, cavatelli), pane di Altamura, gnocchi alla romana.",
+   "sin": [
+    "semola rimacinata",
+    "grano duro"
+   ]
+  },
+  "pasta": {
+   "en": "Pasta, dry, unenriched",
+   "fg": "pasta",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "usi": "Primi piatti: abbina formato e sugo (vedi manuale).",
+   "sin": [
+    "spaghetti",
+    "penne",
+    "rigatoni",
+    "pasta secca"
+   ]
+  },
+  "riso": {
+   "en": "Rice, white, medium-grain, raw, unenriched",
+   "fg": "rice",
+   "cat": "cereali",
+   "usi": "Risotto (Carnaroli, Vialone Nano, Arborio), arancini, supplì, minestre, insalate di riso.",
+   "sin": [
+    "carnaroli",
+    "arborio",
+    "vialone nano",
+    "riso venere"
+   ]
+  },
+  "orzo": {
+   "en": "Barley, pearled, raw",
+   "fg": "barley",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "usi": "Orzotto, minestre (orzo e fagioli), insalate.",
+   "sin": [
+    "orzo perlato"
+   ]
+  },
+  "farro": {
+   "en": "Spelt, uncooked",
+   "fg": "spelt",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "usi": "Zuppa di farro garfagnina, insalate, farrotto.",
+   "sin": [
+    "farro perlato",
+    "spelta"
+   ]
+  },
+  "farina di mais": {
+   "en": "Cornmeal, whole-grain, yellow",
+   "fg": "cornmeal",
+   "cat": "cereali",
+   "usi": "Polenta (bramata, taragna con grano saraceno), frolla di mais. Senza glutine se certificata.",
+   "sin": [
+    "polenta",
+    "farina gialla",
+    "fioretto",
+    "bramata"
+   ]
+  },
+  "pane": {
+   "en": "Bread, italian",
+   "fg": "bread",
+   "cat": "cereali",
+   "all": [
+    "glutine"
+   ],
+   "cons": "In sacchetto di carta o di tela, 1–3 giorni; si congela bene a fette.",
+   "usi": "Bruschette, panzanella, pappa al pomodoro, ribollita, pangrattato, canederli.",
+   "sin": [
+    "pangrattato",
+    "pane raffermo"
+   ]
+  },
+  "ceci": {
+   "en": "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw",
+   "fg": "chickpea",
+   "cat": "legumi",
+   "usi": "Pasta e ceci, hummus, farinata, panelle, zuppe.",
+   "sin": [
+    "cece",
+    "farina di ceci"
+   ]
+  },
+  "lenticchie": {
+   "en": "Lentils, raw",
+   "fg": "lentil",
+   "cat": "legumi",
+   "usi": "Con cotechino e zampone, zuppe, insalate (Castelluccio, Colfiorito).",
+   "sin": [
+    "lenticchia"
+   ]
+  },
+  "fagioli": {
+   "en": "Beans, cranberry (roman), mature seeds, raw",
+   "fg": "bean",
+   "cat": "legumi",
+   "usi": "Pasta e fagioli, fagioli all'uccelletto, ribollita, zuppe. Bollirli a fondo (fitoemoagglutinina).",
+   "sin": [
+    "fagiolo",
+    "borlotti",
+    "cannellini",
+    "fagioli di lamon"
+   ]
+  },
+  "lupini": {
+   "en": "Lupins, mature seeds, raw",
+   "fg": "lupin",
+   "cat": "legumi",
+   "all": [
+    "lupini"
+   ],
+   "usi": "In salamoia come aperitivo; farina di lupini in prodotti senza glutine.",
+   "sin": [
+    "lupino",
+    "farina di lupini"
+   ]
+  },
+  "uova": {
+   "en": "Egg, whole, raw, fresh",
+   "fg": "egg",
+   "cat": "uova",
+   "usi": "Pasta fresca, carbonara, frittate, maionese, creme, dolci.",
+   "sin": [
+    "uovo",
+    "tuorlo",
+    "tuorli",
+    "albume",
+    "albumi"
+   ]
+  },
+  "latte": {
+   "en": "Milk, whole, 3.25% milkfat, with added vitamin D",
+   "fg": "milk",
+   "cat": "latticini",
+   "usi": "Besciamella, creme, impasti, ragù bolognese.",
+   "sin": [
+    "latte intero"
+   ]
+  },
+  "burro": {
+   "en": "Butter, without salt",
+   "fg": "butter",
+   "cat": "latticini",
+   "usi": "Mantecature, beurre blanc, frolla, burro e salvia, arrosé; chiarificato per cotture ad alta temperatura (cotoletta).",
+   "sin": [
+    "burro chiarificato"
+   ]
+  },
+  "panna": {
+   "en": "Cream, fluid, heavy whipping",
+   "fg": "heavy_cream",
+   "cat": "latticini",
+   "usi": "Dolci (panna cotta, semifreddi), salse; montata fredda a 4 °C.",
+   "sin": [
+    "panna fresca",
+    "panna da montare"
+   ]
+  },
+  "yogurt": {
+   "en": "Yogurt, plain, whole milk",
+   "fg": "yogurt",
+   "cat": "latticini",
+   "usi": "Marinate (tandoori), salse (tzatziki), dolci.",
+   "sin": [
+    "yogurt greco"
+   ]
+  },
+  "parmigiano": {
+   "en": "Cheese, parmesan, hard",
+   "fg": "parmesan_cheese",
+   "cat": "formaggi",
+   "usi": "Mantecature, pesto, sformati, scaglie su carpacci; la crosta nei brodi e minestroni. Naturalmente quasi privo di lattosio dopo i 12 mesi.",
+   "sin": [
+    "parmigiano reggiano",
+    "grana",
+    "grana padano"
+   ]
+  },
+  "pecorino": {
+   "en": "Cheese, romano",
+   "fg": "romano_cheese",
+   "cat": "formaggi",
+   "usi": "Cacio e pepe, carbonara, amatriciana, gricia (romano); con fave e pere; sardo e toscano da tavola.",
+   "sin": [
+    "pecorino romano",
+    "pecorino sardo",
+    "cacio"
+   ]
+  },
+  "mozzarella": {
+   "en": "Cheese, mozzarella, whole milk",
+   "fg": "mozzarella_cheese",
+   "cat": "formaggi",
+   "cons": "Nel suo liquido, fuori dal frigo se si consuma in giornata, altrimenti in frigo e tirarla fuori un'ora prima.",
+   "usi": "Caprese, pizza (fior di latte, scolato), parmigiana, in carrozza; di bufala a crudo.",
+   "sin": [
+    "fior di latte",
+    "mozzarella di bufala",
+    "burrata",
+    "stracciatella"
+   ]
+  },
+  "ricotta": {
+   "en": "Cheese, ricotta, whole milk",
+   "fg": "ricotta_cheese",
+   "cat": "formaggi",
+   "usi": "Ripieni (ravioli, cannelloni), cannoli, cassata, pastiera, con miele e noci.",
+   "sin": [
+    "ricotta di pecora",
+    "ricotta vaccina"
+   ]
+  },
+  "gorgonzola": {
+   "en": "Cheese, blue",
+   "fg": "blue_cheese",
+   "cat": "formaggi",
+   "usi": "Con pere, noci, miele e polenta; salse per gnocchi, risotto con radicchio.",
+   "sin": [
+    "erborinato",
+    "formaggio erborinato"
+   ]
+  },
+  "manzo": {
+   "en": "Beef, grass-fed, strip steaks, lean only, raw",
+   "fg": "beef",
+   "cat": "carne",
+   "usi": "Bistecche e tagliata (punti di cottura nel manuale), brasati, bollito, ragù, carpaccio e tartare.",
+   "sin": [
+    "bovino",
+    "vitellone",
+    "scottona",
+    "bistecca",
+    "costata",
+    "filetto di manzo",
+    "beef"
+   ]
+  },
+  "vitello": {
+   "en": "Veal, leg (top round), separable lean only, raw",
+   "fg": "veal",
+   "cat": "carne",
+   "usi": "Vitello tonnato, scaloppine, saltimbocca, ossobuco, cotoletta alla milanese.",
+   "sin": [
+    "vitella"
+   ]
+  },
+  "maiale": {
+   "en": "Pork, fresh, loin, whole, separable lean only, raw",
+   "fg": "pork",
+   "cat": "carne",
+   "usi": "Arrosto di lonza, porchetta, costine, salsiccia, spalla per pulled pork.",
+   "sin": [
+    "suino",
+    "lonza",
+    "arista",
+    "braciola di maiale",
+    "pork"
+   ]
+  },
+  "agnello": {
+   "en": "Lamb, domestic, leg, whole (shank and sirloin), separable lean only, trimmed to 1/4\" fat, choice, raw",
+   "fg": "lamb",
+   "cat": "carne",
+   "mesi": [
+    3,
+    4,
+    12
+   ],
+   "usi": "Abbacchio a scottadito o al forno, carré, cosciotto, brodettato.",
+   "sin": [
+    "abbacchio",
+    "capretto"
+   ]
+  },
+  "pollo": {
+   "en": "Chicken, broilers or fryers, breast, meat only, raw",
+   "fg": "chicken",
+   "cat": "pollame",
+   "usi": "Arrosto, alla cacciatora, al mattone, brodo; petto e cosce hanno cotture diverse.",
+   "sin": [
+    "petto di pollo",
+    "cosce di pollo",
+    "gallina",
+    "pollame",
+    "chicken"
+   ]
+  },
+  "tacchino": {
+   "en": "Turkey, whole, meat only, raw",
+   "fg": "turkey",
+   "cat": "pollame",
+   "usi": "Arrosto, fesa al latte, polpettone, ragù bianco."
+  },
+  "anatra": {
+   "en": "Duck, domesticated, meat only, raw",
+   "fg": "duck",
+   "cat": "pollame",
+   "usi": "Petto rosa, anatra all'arancia, ragù d'anatra, confit di cosce.",
+   "sin": [
+    "petto d'anatra",
+    "anatra muta"
+   ]
+  },
+  "guanciale": {
+   "en": "Pork, cured, bacon, unprepared",
+   "fg": "bacon",
+   "cat": "salumi",
+   "usi": "Carbonara, amatriciana, gricia: fatto rendere a fuoco dolce finché croccante.",
+   "en_nota": "valori del bacon USA, indicativi"
+  },
+  "pancetta": {
+   "en": "Pork, cured, bacon, unprepared",
+   "fg": "pancetta",
+   "cat": "salumi",
+   "usi": "Soffritti, ragù, avvolgere arrosti magri, cavolini.",
+   "en_nota": "valori del bacon USA, indicativi"
+  },
+  "prosciutto crudo": {
+   "en": "Ham, prosciutto",
+   "fg": "prosciutto",
+   "cat": "salumi",
+   "usi": "Con melone e fichi, saltimbocca, nei ripieni; aggiungerlo a fine cottura per non indurirlo.",
+   "sin": [
+    "prosciutto",
+    "crudo",
+    "prosciutto di parma",
+    "san daniele"
+   ]
+  },
+  "salmone": {
+   "en": "Fish, salmon, Atlantic, farmed, raw",
+   "fg": "salmon",
+   "cat": "pesce",
+   "usi": "In padella con pelle croccante, sottovuoto a 45–50 °C, gravlax, tartare (abbattuto).",
+   "sin": [
+    "salmon"
+   ]
+  },
+  "tonno": {
+   "en": "Fish, tuna, fresh, bluefin, raw",
+   "fg": "tuna",
+   "cat": "pesce",
+   "mesi": [
+    5,
+    6
+   ],
+   "usi": "Tataki, scottato al sesamo, crudo (abbattuto), alla siciliana con cipolla in agrodolce.",
+   "sin": [
+    "tonno rosso",
+    "tonno fresco"
+   ]
+  },
+  "pesce spada": {
+   "en": "Fish, swordfish, raw",
+   "fg": "swordfish",
+   "cat": "pesce",
+   "mesi": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "usi": "Alla griglia con salmoriglio, involtini alla messinese, carpaccio (abbattuto), con pomodorini e capperi.",
+   "sin": [
+    "spada"
+   ]
+  },
+  "alici": {
+   "en": "Fish, anchovy, european, raw",
+   "fg": "anchovy",
+   "cat": "pesce",
+   "mesi": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Marinate (solo abbattute), fritte, tortiera, sotto sale; colatura di Cetara.",
+   "sin": [
+    "acciughe",
+    "acciuga",
+    "alice",
+    "colatura"
+   ]
+  },
+  "sardine": {
+   "en": "Fish, sardine, Atlantic, canned in oil, drained solids with bone",
+   "fg": "sardine",
+   "cat": "pesce",
+   "mesi": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "A beccafico, in saor, pasta con le sarde, alla griglia.",
+   "sin": [
+    "sarde",
+    "sardina"
+   ]
+  },
+  "sgombro": {
+   "en": "Fish, mackerel, Atlantic, raw",
+   "fg": "mackerel",
+   "cat": "pesce",
+   "mesi": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Alla griglia, al forno con patate, marinato (abbattuto), sott'olio.",
+   "sin": [
+    "sgombri",
+    "lanzardo"
+   ]
+  },
+  "branzino": {
+   "en": "Fish, sea bass, mixed species, raw",
+   "fg": "sea_bass",
+   "cat": "pesce",
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Al sale, al cartoccio, in padella con pelle croccante, crudo (abbattuto). Allevato tutto l'anno.",
+   "sin": [
+    "spigola"
+   ]
+  },
+  "orata": {
+   "en": "Fish, sea bass, mixed species, raw",
+   "fg": "sea_bream",
+   "cat": "pesce",
+   "mesi": [
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Al forno con patate, al cartoccio, all'acqua pazza, crudo (abbattuto). Allevata tutto l'anno.",
+   "sin": [
+    "orate"
+   ],
+   "en_nota": "valori del branzino (pesce simile)"
+  },
+  "merluzzo": {
+   "en": "Fish, cod, Atlantic, raw",
+   "fg": "cod",
+   "cat": "pesce",
+   "usi": "Al vapore, in umido, fritto; baccalà (sotto sale) e stoccafisso (essiccato) da ammollare 2–3 giorni cambiando l'acqua.",
+   "sin": [
+    "nasello",
+    "baccalà",
+    "stoccafisso",
+    "merluzzo"
+   ]
+  },
+  "triglie": {
+   "en": "Fish, mullet, striped, raw",
+   "fg": "red_mullet",
+   "cat": "pesce",
+   "mesi": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "usi": "Alla livornese, fritte, in padella, sugo per la pasta.",
+   "sin": [
+    "triglia"
+   ]
+  },
+  "polpo": {
+   "en": "Mollusks, octopus, common, raw",
+   "fg": "octopus",
+   "cat": "molluschi",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Insalata con patate, alla luciana, alla griglia dopo lessatura, sottovuoto a 77–85 °C.",
+   "sin": [
+    "polipo",
+    "moscardini"
+   ]
+  },
+  "seppie": {
+   "en": "Mollusks, cuttlefish, mixed species, raw",
+   "fg": "cuttlefish",
+   "cat": "molluschi",
+   "mesi": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "usi": "Al nero (risotto, pasta), con piselli, alla griglia, ripiene.",
+   "sin": [
+    "seppia",
+    "nero di seppia"
+   ]
+  },
+  "calamari": {
+   "en": "Mollusks, squid, mixed species, raw",
+   "fg": "squid",
+   "cat": "molluschi",
+   "mesi": [
+    10,
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "usi": "Fritti, ripieni, alla griglia: cottura brevissima o lunga, mai a metà.",
+   "sin": [
+    "calamaro",
+    "totani"
+   ]
+  },
+  "cozze": {
+   "en": "Mollusks, mussel, blue, raw",
+   "fg": "mussel",
+   "cat": "molluschi",
+   "mesi": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "usi": "Impepata, alla tarantina, con pasta, ripiene, nella zuppa di pesce.",
+   "sin": [
+    "cozza",
+    "muscoli",
+    "mitili"
+   ]
+  },
+  "vongole": {
+   "en": "Mollusks, clam, mixed species, raw",
+   "fg": "clam",
+   "cat": "molluschi",
+   "mesi": [
+    1,
+    2,
+    3,
+    4,
+    9,
+    10,
+    11,
+    12
+   ],
+   "usi": "Spaghetti alle vongole, guazzetto, fregola; spurgare 1–2 ore in acqua salata.",
+   "sin": [
+    "vongola",
+    "vongole veraci",
+    "lupini di mare"
+   ]
+  },
+  "ricci di mare": {
+   "en": null,
+   "fg": "sea_urchin",
+   "cat": "pesce",
+   "all": [],
+   "mesi": [
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "usi": "Crudi, spaghetti ai ricci a fine cottura senza cuocerli. Sono echinodermi: non rientrano fra i 14 allergeni UE, ma chi è allergico ai frutti di mare spesso reagisce.",
+   "sin": [
+    "ricci",
+    "riccio di mare"
+   ]
+  },
+  "gamberi": {
+   "en": "Crustaceans, shrimp, raw",
+   "fg": "shrimp",
+   "cat": "crostacei",
+   "usi": "Crudi (gambero rosso, abbattuto), alla griglia, risotto, busara; teste e carapaci per fondi e bisque.",
+   "sin": [
+    "gambero",
+    "gamberi rossi",
+    "gamberetti",
+    "mazzancolle",
+    "scampi",
+    "astice",
+    "aragosta"
+   ]
+  }
+ }
+}

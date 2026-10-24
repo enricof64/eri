@@ -1,0 +1,17 @@
+httpx>=0.27
+apscheduler>=3.10
+# PDF: PDFium (text + page images for OCR) and pdfminer.six (per-page fallback).
+# Both permissive; they replace pymupdf (AGPL). docs/benchmarks/pdf-epub-msg.md
+pypdfium2>=4.30
+pdfminer.six>=20231228
+pillow>=10.0
+python-docx>=1.1
+openpyxl>=3.1
+xlrd>=2.0
+python-pptx>=0.6
+beautifulsoup4>=4.12
+striprtf>=0.0.26
+# Outlook .msg: olefile (BSD) + compressed-rtf (MIT) for RTF-only bodies.
+# They replace extract-msg (GPL). EPUB needs nothing: zipfile + beautifulsoup4.
+olefile>=0.46
+compressed-rtf>=1.0.6

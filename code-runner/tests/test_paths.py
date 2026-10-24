@@ -1,0 +1,112 @@
+"""Confinement, slug validation and the project picker."""
+import os
+
+import pytest
+
+from code_runner import config, paths
+from code_runner.paths import PathError
+
+from conftest import make_repo, requires_git
+
+
+@pytest.mark.parametrize("slug", ["app", "my-app", "x1", "a.b_c-d", "0day"])
+def test_valid_slugs(env, slug):
+    assert paths.validate_slug(slug) == slug
+
+
+@pytest.mark.parametrize("slug", ["", "-x", ".x", "..", "My-App", "a/b", "a b", "x" * 64, "a..b",
+                                  "café", "x\x00"])
+def test_invalid_slugs(env, slug):
+    with pytest.raises(PathError) as e:
+        paths.validate_slug(slug)
+    assert e.value.code == "slug.invalid"
+
+
+@pytest.mark.parametrize("slug", ["repo.git", "wt-code-foo", "trailing."])
+def test_reserved_slugs(env, slug):
+    with pytest.raises(PathError):
+        paths.validate_slug(slug)
+
+
+def test_resolve_inside(env):
+    (env["root"] / "proj" / "sub").mkdir(parents=True)
+    assert paths.resolve("proj") == os.path.realpath(env["root"] / "proj")
+    assert paths.resolve("proj/sub/") == os.path.realpath(env["root"] / "proj" / "sub")
+
+
+@pytest.mark.parametrize("bad", ["", "/etc", "../x", "proj/../../x", ".", "a/b/c/d", ".hidden",
+                                 "proj/.git"])
+def test_resolve_refuses(env, bad):
+    (env["root"] / "proj" / ".git").mkdir(parents=True)
+    with pytest.raises(PathError):
+        paths.resolve(bad)
+
+
+def test_resolve_symlink_escape(env, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(outside, env["root"] / "link")
+    with pytest.raises(PathError) as e:
+        paths.resolve("link")
+    assert e.value.code == "path.outside"
+
+
+def test_resolve_missing(env):
+    with pytest.raises(PathError) as e:
+        paths.resolve("nope")
+    assert e.value.code == "path.not_found"
+
+
+def test_within_root(env, tmp_path):
+    (env["root"] / "a").mkdir()
+    assert paths.within_root(str(env["root"] / "a"))
+    assert not paths.within_root(str(env["root"]))
+    assert not paths.within_root(str(tmp_path))
+
+
+def test_root_problem_refuses_mnt_user(monkeypatch, use_platform):
+    use_platform("unraid")
+    monkeypatch.setenv("CODE_ROOT", "/mnt/user/projects")
+    monkeypatch.setenv("CODE_HOST_ROOT", "")
+    config.reset()
+    assert "not allowed" in config.root_problem()
+    monkeypatch.setenv("CODE_ROOT", "/mnt/cache/projects")
+    config.reset()
+    assert config.root_problem() is None
+    monkeypatch.setenv("CODE_HOST_ROOT", "/mnt/user/projects")
+    config.reset()
+    assert config.root_problem() is not None
+    config.reset()
+
+
+def test_host_path_translation(env):
+    s = config.settings()
+    assert s.host_path(str(env["root"] / "x")) == "/host/projects/x"
+    assert s.host_path(str(env["state"] / "sessions" / "a")) == "/host/state/sessions/a"
+    with pytest.raises(ValueError):
+        s.host_path("/etc/passwd")
+
+
+@requires_git
+def test_listing(env):
+    make_repo(env["root"] / "repo1")
+    (env["root"] / "plain").mkdir()
+    (env["root"] / ".hidden").mkdir()
+    (env["root"] / "wt-code-repo1-abc").mkdir()
+    (env["root"] / "file.txt").write_text("x")
+    rows = {r["path"]: r for r in paths.listing(details=True)}
+    assert set(rows) == {"repo1", "plain"}
+    assert rows["repo1"] == {"path": "repo1", "git": True, "kind": "repo", "branch": "main", "dirty": False,
+                              "remotes": [], "openspec": False, "openspec_specs": 0, "forks": 0}
+    assert rows["plain"]["git"] is False
+    (env["root"] / "repo1" / "new.txt").write_text("x")
+    assert {r["path"]: r for r in paths.listing(details=True)}["repo1"]["dirty"] is True
+    assert "wt-code-repo1-abc" in {r["path"] for r in paths.listing(include_worktrees=True)}
+
+
+def test_root_problem_generic_has_no_unraid_rule(monkeypatch):
+    monkeypatch.setenv("CODE_ROOT", "/mnt/user/projects")
+    monkeypatch.setenv("CODE_HOST_ROOT", "")
+    config.reset()
+    assert config.root_problem() is None
+    config.reset()

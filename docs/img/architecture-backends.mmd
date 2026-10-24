@@ -1,0 +1,17 @@
+flowchart LR
+    ASSIST["brain-assist"]
+    ING["mem0-ingest"]
+    RAG["eri-rag-api"]
+    API["mem0-api"]
+
+    CODE["ERI Code<br/>code-runner · sandbox"]
+    AG["Agent tool servers<br/>chef · finance · health<br/>your MCP / OpenAPI"]
+    SRC["Your services<br/>Nextcloud · Paperless<br/>Immich · CalDAV<br/>Mealie · Wealthfolio · …"]
+    LLM["OpenAI-compatible<br/>endpoint<br/>chat · embeddings<br/>STT · TTS"]
+
+    ASSIST --> CODE
+    ASSIST -- "your<br/>credentials" --> AG
+    AG --> SRC
+    ING -- "pulls on<br/>a schedule" --> SRC
+    ING -- chunks --> RAG
+    ASSIST & ING & RAG & API --> LLM

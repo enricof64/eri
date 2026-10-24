@@ -1,0 +1,208 @@
+/**
+ * `eri`: Pi's own `main()` with the ERI layer loaded in-process (plan §1,
+ * option b). eri handles only --version, login/logout and the choice of the
+ * starting model; every other argument, command and key is Pi's.
+ */
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { main as piMain } from "@earendil-works/pi-coding-agent";
+import {
+  ERI_PI_VERSION,
+  ERI_THEME_SETTING,
+  PI_VERSION,
+  THEMES_DIR,
+  createEriExtension,
+  detectLang,
+  fetchModels,
+  checkBaseUrl,
+  isValidToken,
+  normalizeBaseUrl,
+  pickModel,
+  type EriEndpoint,
+  type ModelInfo,
+} from "@enricof64/eri-pi";
+import { isHeadless, mayChooseModel, parseEriArgs } from "./args.ts";
+import { llmBase } from "./invite.ts";
+import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.ts";
+import { msg } from "./messages.ts";
+import { update } from "./update.ts";
+import { CREDENTIALS_FILE, credentialsTooOpen, piHasDefaultProvider, readConfig, readToken } from "./store.ts";
+
+export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+
+/** `eri --version`: eri, the shared layer and the engine it is built on, with its licence (plan §1). */
+export function versionLine(): string {
+  return `eri ${ERI_VERSION} (eri-pi ${ERI_PI_VERSION}) · Pi ${PI_VERSION} (MIT, earendil-works/pi)`;
+}
+
+const HELP = `eri ${"{v}"}: ERI Code in your terminal, built on Pi (MIT, earendil-works/pi).
+
+eri commands:
+  eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
+                          Connect to an ERI server: sign in with its identity provider (a code to
+                          confirm in any browser), or paste the «Collega l'app» QR, its code, or a token
+  eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
+  eri logout              Revoke the token on the server and forget it
+  eri update [--check]    Install the latest eri published by your ERI server
+  eri --version           Versions of eri, eri-pi and Pi
+  --color truecolor|256|none   QuERI's colours (default: from the terminal)
+  --lang it|en            Language of eri's own messages and header
+  --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
+  --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
+
+eri slash commands: /access, /whoami, /doctor (with Pi's: /model, /resume, /tree, /compact, …)
+
+Environment: ERI_TOKEN, ERI_SERVER, ERI_BASE_URL, ERI_UPDATE_URL, ERI_CODING_AGENT_DIR (default ~/.eri/agent), ERI_LANG, ERI_DEVICE_NAME, ERI_NO_BROWSER.
+
+Everything below is Pi's own help: "pi" there is "eri" here.
+`;
+
+/**
+ * Shift+Tab is ERI's permission switch (as the app's chip). In Pi it cycles the
+ * thinking level, a reserved binding an extension cannot take: on the first
+ * run eri moves that action to Alt+T in its own keybindings.json. A file the
+ * person already has is never changed.
+ */
+function seedKeybindings(dir: string): void {
+  const file = join(dir, "keybindings.json");
+  if (existsSync(file)) return;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(file, `${JSON.stringify({ "app.thinking.cycle": "alt+t" }, null, 2)}\n`, { flag: "wx" });
+  } catch {
+    // a read-only home: Shift+Tab stays Pi's, /access still works
+  }
+}
+
+/**
+ * ERI's look by default: the eri-dark / eri-light pair (Pi follows the
+ * terminal's appearance). Only when Pi has no settings yet: a person's
+ * choice (`/settings`, a theme of their own) is never overwritten.
+ */
+function seedSettings(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, "settings.json"), `${JSON.stringify({ theme: ERI_THEME_SETTING }, null, 2)}\n`, { flag: "wx" });
+  } catch {
+    // exists already, or a read-only home
+  }
+}
+
+/** `/doctor` lines only the CLI knows: where its state is, and how the token is kept. */
+function doctorLines(dir: string, fromEnv: boolean): string[] {
+  const out = [`config: ${dir}`];
+  if (fromEnv) out.push("token: ERI_TOKEN");
+  else if (credentialsTooOpen(dir)) out.push(`✗ ${dir}/${CREDENTIALS_FILE} is readable by others: chmod 600`);
+  else out.push(`token: ${dir}/${CREDENTIALS_FILE} (0600)`);
+  return out;
+}
+
+export interface RunIo extends Io {
+  envToken: string | null;
+  /** Pi's entry point; replaced in tests. */
+  piMain?: typeof piMain;
+}
+
+export async function run(argv: readonly string[], io: RunIo): Promise<number> {
+  const a = parseEriArgs(argv);
+  const lang = detectLang(io.env, a.lang);
+  const warn = (s: string) => io.stderr.write(`eri: ${s}\n`);
+  if (a.error) {
+    warn(msg(lang, "unknownArg", { arg: a.error }));
+    return EXIT_USAGE;
+  }
+  const dir = io.env.PI_CODING_AGENT_DIR!;
+  switch (a.command) {
+    case "version":
+      io.stdout.write(`${versionLine()}\n`);
+      return EXIT_OK;
+    case "login":
+      return login(a.login!, dir, lang, io);
+    case "logout":
+      return logout(dir, lang, io);
+    case "update":
+      return update(
+        { lang, current: ERI_VERSION, server: io.env.ERI_SERVER ?? readConfig(dir).server, env: io.env, check: !!a.check, fetch: io.fetch },
+        (s) => io.stdout.write(`${s}\n`),
+        (s) => warn(s),
+      );
+    case "run":
+      break;
+  }
+
+  if (a.piArgs.includes("--help") || a.piArgs.includes("-h")) io.stdout.write(`${HELP.replace("{v}", ERI_VERSION)}\n`);
+
+  const headless = isHeadless(a.piArgs, !!io.stdin.isTTY, !!io.stdout.isTTY);
+  const config = readConfig(dir);
+  const token = io.envToken ?? readToken(dir);
+  const rawBase = io.env.ERI_BASE_URL ?? (io.env.ERI_SERVER ? llmBase(io.env.ERI_SERVER) : config.baseUrl);
+  if (!io.envToken && token && credentialsTooOpen(dir)) warn(msg(lang, "tokenOpen", { file: `${dir}/${CREDENTIALS_FILE}` }));
+
+  let endpoint: EriEndpoint | null = null;
+  if (token && rawBase) {
+    const baseUrl = normalizeBaseUrl(rawBase);
+    const why = checkBaseUrl(baseUrl, io.env.ERI_ALLOW_HTTP === "1");
+    if (why) {
+      warn(msg(lang, "badBaseUrl", { why }));
+      return EXIT_USAGE;
+    }
+    if (!isValidToken(token)) {
+      warn(msg(lang, "badToken"));
+      return EXIT_AUTH;
+    }
+    endpoint = { baseUrl, token };
+  }
+
+  let models: (ModelInfo | string)[] = [];
+  if (endpoint) {
+    const offline = a.piArgs.includes("--offline") || ["1", "true", "yes"].includes((io.env.PI_OFFLINE ?? "").toLowerCase());
+    const fetched = offline ? null : await fetchModels(endpoint, { fetch: io.fetch });
+    if (fetched === "unauthorized") {
+      warn(msg(lang, "loginRejected"));
+      if (headless) return EXIT_AUTH;
+      endpoint = null;
+    } else if (fetched === null || fetched === "not_found") {
+      if (!offline) warn(msg(lang, "modelsUnreachable"));
+      models = config.model ? [config.model] : [];
+    } else {
+      models = fetched;
+    }
+  }
+
+  const choose = mayChooseModel(a.piArgs);
+  if (!endpoint && headless && choose) {
+    warn(msg(lang, "needLogin"));
+    return EXIT_AUTH;
+  }
+  seedKeybindings(dir);
+  seedSettings(dir);
+  const piArgs = [...a.piArgs];
+  const start = endpoint ? pickModel(models, config.model) : null;
+  if (start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
+  // the themes must be known when Pi starts its terminal, before extensions
+  // offer resources: pass their directory as Pi's own --theme
+  if (!piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);
+
+  await (io.piMain ?? piMain)(piArgs, {
+    extensionFactories: [
+      {
+        name: "eri-pi",
+        factory: createEriExtension({
+          endpoint,
+          server: io.env.ERI_SERVER ?? config.server ?? null,
+          models,
+          eriVersion: ERI_VERSION,
+          color: a.color,
+          lang: a.lang,
+          noAnim: a.noAnim,
+          access: a.access,
+          agentDir: dir,
+          env: io.env,
+          doctor: () => doctorLines(dir, io.envToken !== null),
+        }),
+      },
+    ],
+  });
+  return typeof process.exitCode === "number" ? process.exitCode : EXIT_OK;
+}

@@ -1,0 +1,481 @@
+"""Monica CRM proxy (/v1/crm)."""
+
+import asyncio
+import httpx
+import os
+from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
+from datetime import timedelta
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from typing import Any, Dict, List, Optional
+from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
+from .identity import _guard_scope, service_config
+
+router = APIRouter()
+
+_MONICA_ENV_FALLBACK = {MONICA_OWNER: MONICA_TOKEN,
+                        **{k.removeprefix("MONICA_TOKEN_").lower(): v
+                           for k, v in os.environ.items()
+                           if k.startswith("MONICA_TOKEN_") and v}}
+
+def _monica_token_for(user: str) -> str:
+    u = (user or "").strip().lower()
+    return service_config(u, "monica").get("token") or _MONICA_ENV_FALLBACK.get(u, "")
+
+def _monica_headers(user: str = DEFAULT_USER) -> dict:
+    return {"Authorization": f"Bearer {_monica_token_for(user)}", "Accept": "application/json"}
+
+# ── Monica CRM proxy (people, relationships, reminders) ──────────────────────
+# Read+write access to the personal CRM, exposed through the brain MCP so
+# any AI model can look up contacts and log interactions/reminders.
+
+class CrmNote(BaseModel):
+    contact_id: int
+    body: str
+    user_id: str = ""
+
+class CrmReminder(BaseModel):
+    contact_id: int
+    title: str
+    initial_date: str                  # YYYY-MM-DD (Monica field name)
+    frequency_type: str = "one_time"   # one_time | week | month | year
+    frequency_number: int = 1
+    user_id: str = ""
+
+class CrmActivity(BaseModel):
+    contact_id: int
+    summary: str
+    description: str = ""
+    happened_at: Optional[str] = None  # YYYY-MM-DD, default today
+    user_id: str = ""
+
+def _crm_ready(user: str = DEFAULT_USER):
+    if not _monica_token_for(user):
+        raise HTTPException(503, f"CRM not configured for profile '{user}'")
+
+def _crm_slim(x: dict) -> dict:
+    career = ((x.get("information") or {}).get("career") or {})
+    return {"id": x.get("id"), "name": x.get("complete_name"),
+            "complete_name": x.get("complete_name"),
+            "first_name": x.get("first_name"), "last_name": x.get("last_name"),
+            "job": career.get("job"), "company": career.get("company"),
+            "description": x.get("description"),
+            "last_updated": x.get("updated_at")}
+
+@router.get("/v1/crm/contacts")
+async def crm_list_contacts(query: str = "", limit: int = 0, user_id: str = "",
+                            act = Depends(require_scope_dep())):
+    _crm_ready(user_id)
+    async with httpx.AsyncClient(timeout=60) as c:
+        if query:
+            # Server-side search passthrough (Monica searches names + fields).
+            r = await c.get(f"{MONICA_URL}/api/contacts?query={query}&limit={min(limit,100) if limit>0 else 100}",
+                            headers=_monica_headers(user_id))
+            r.raise_for_status()
+            j = r.json()
+            data = j.get("data", [])
+            total = (j.get("meta") or {}).get("total", len(data))
+        elif limit and limit > 0:
+            # Backward-compatible bounded listing.
+            r = await c.get(f"{MONICA_URL}/api/contacts?limit={min(limit,100)}",
+                            headers=_monica_headers(user_id))
+            r.raise_for_status()
+            j = r.json()
+            data = j.get("data", [])
+            total = (j.get("meta") or {}).get("total", len(data))
+        else:
+            # Fetch ALL contacts by paging Monica (100/page, bounded 20 pages).
+            data, total, page = [], 0, 1
+            while page <= 20:
+                r = await c.get(f"{MONICA_URL}/api/contacts?limit=100&page={page}",
+                                headers=_monica_headers(user_id))
+                r.raise_for_status()
+                j = r.json()
+                data.extend(j.get("data", []))
+                meta = j.get("meta") or {}
+                total = meta.get("total", len(data))
+                if page >= int(meta.get("last_page", 1) or 1):
+                    break
+                page += 1
+        return {"contacts": [_crm_slim(x) for x in data], "total": total}
+
+MONICA_MAX_PAGES = 20   # 2000 voci per elenco: oltre e' un contatto anomalo, non un caso d'uso
+
+
+async def _monica_all_pages(c, url: str, headers: dict, max_pages: int = MONICA_MAX_PAGES) -> list:
+    """Tutte le pagine di un elenco Monica (note, attivita', campi...).
+
+    L'API pagina (15 voci se non si chiede altro, 100 al massimo) e ordina per
+    `created_at` ASCENDENTE. Leggere la sola prima pagina — come faceva il
+    dettaglio contatto fino al 2026-10-07, con `limit=50` — tiene le voci PIU'
+    VECCHIE e scarta in silenzio le piu' recenti: HTTP 200, nessun errore, e
+    l'app che mostra una scheda plausibile ma ferma al passato.
+    """
+    out: list = []
+    sep = "&" if "?" in url else "?"
+    page = 1
+    while page <= max_pages:
+        r = await c.get(f"{url}{sep}limit=100&page={page}", headers=headers)
+        r.raise_for_status()
+        j = r.json()
+        out.extend(j.get("data") or [])
+        last = int(((j.get("meta") or {}).get("last_page")) or 1)
+        if page >= last:
+            break
+        page += 1
+    return out
+
+
+@router.get("/v1/crm/contacts/{contact_id}")
+async def crm_get_contact(contact_id: int, user_id: str = "",
+                          act = Depends(require_scope_dep())):
+    _crm_ready(user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        async def _sub(path: str):
+            try:
+                return await _monica_all_pages(
+                    c, f"{MONICA_URL}/api/contacts/{contact_id}/{path}", _monica_headers(user_id))
+            except Exception:
+                return []
+        base_r, fields, activities, notes, reminders = await asyncio.gather(
+            c.get(f"{MONICA_URL}/api/contacts/{contact_id}", headers=_monica_headers(user_id)),
+            _sub("contactfields"), _sub("activities"), _sub("notes"), _sub("reminders"))
+        base_r.raise_for_status()
+        base = base_r.json().get("data", {})
+        return {
+            "contact": base,
+            "fields": [{"type": ((f.get("contact_field_type") or {}).get("type")
+                                 or (f.get("contact_field_type") or {}).get("name") or "other"),
+                        "label": ((f.get("contact_field_type") or {}).get("name") or ""),
+                        "value": f.get("content")} for f in fields if f.get("content")],
+            "addresses": base.get("addresses") or [],
+            "activities": sorted(
+                [{"id": a.get("id"), "summary": a.get("summary"),
+                  "description": a.get("description"),
+                  "happened_at": a.get("happened_at")} for a in activities],
+                key=lambda a: a.get("happened_at") or "", reverse=True)[:50],
+            # TUTTE le note, senza tetto: sono poche per contatto ed e' proprio
+            # quel che l'app mostra per intero.
+            "notes": sorted(
+                [{"id": n.get("id"), "body": n.get("body"),
+                  "created_at": n.get("created_at")} for n in notes],
+                key=lambda n: n.get("created_at") or "", reverse=True),
+            "reminders": [{"id": rm.get("id"), "title": rm.get("title"),
+                           "initial_date": rm.get("initial_date"),
+                           "next_expected_date": rm.get("next_expected_date"),
+                           "frequency_type": rm.get("frequency_type")} for rm in reminders][:50],
+            "tags": [t.get("name") for t in (base.get("tags") or []) if t.get("name")],
+        }
+
+@router.post("/v1/crm/notes")
+async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(f"{MONICA_URL}/api/notes",
+            json={"contact_id": req.contact_id, "body": req.body, "is_favorited": 0},
+            headers=_monica_headers(req.user_id))
+        r.raise_for_status()
+        return r.json().get("data", {})
+
+@router.post("/v1/crm/activities")
+async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    from datetime import date as _date
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(f"{MONICA_URL}/api/activities",
+            json={"summary": req.summary, "description": req.description,
+                  "happened_at": req.happened_at or _date.today().isoformat(),
+                  "contacts": [req.contact_id]},
+            headers=_monica_headers(req.user_id))
+        r.raise_for_status()
+        return r.json().get("data", {})
+
+# ── P7 Chiamate (brain-assist): indice numeri e annullamento ────────────────
+# L'app mostra la scheda del chiamante da un indice numero→contatto tenuto sul
+# telefono; brain-assist lo costruisce da qui. Una richiesta per pagina con
+# `with=contactfields` (Monica 4.x include i recapiti nel contatto, verificato
+# il 2026-10-07): ~7 chiamate per 629 contatti invece di una per contatto.
+
+@router.get("/v1/crm/phone-index")
+async def crm_phone_index(user_id: str = "", act = Depends(require_scope_dep())):
+    _crm_ready(user_id)
+    entries: List[Dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=60) as c:
+        page = 1
+        while page <= 20:
+            r = await c.get(f"{MONICA_URL}/api/contacts?limit=100&page={page}&with=contactfields",
+                            headers=_monica_headers(user_id))
+            r.raise_for_status()
+            j = r.json()
+            for x in j.get("data", []):
+                info = x.get("information") or {}
+                career = info.get("career") or {}
+                bd = (((info.get("dates") or {}).get("birthdate") or {}).get("date") or "")[:10] or None
+                tags = [t.get("name") for t in (x.get("tags") or []) if t.get("name")]
+                for f in x.get("contactFields") or []:
+                    if ((f.get("contact_field_type") or {}).get("type") or "") != "phone":
+                        continue
+                    phone = (f.get("content") or "").strip()
+                    if not phone:
+                        continue
+                    entries.append({"contact_id": x.get("id"), "name": x.get("complete_name"),
+                                    "phone": phone, "description": x.get("description"),
+                                    "job": career.get("job"), "company": career.get("company"),
+                                    "birthdate": bd, "tags": tags})
+            if page >= int((j.get("meta") or {}).get("last_page", 1) or 1):
+                break
+            page += 1
+    return {"entries": entries, "total": len(entries)}
+
+@router.delete("/v1/crm/notes/{note_id}")
+async def crm_delete_note(note_id: int, user_id: str = "", act = Depends(any_actor)):
+    user_id = _guard_scope(act, user_id)
+    _crm_ready(user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.delete(f"{MONICA_URL}/api/notes/{note_id}", headers=_monica_headers(user_id))
+        if r.status_code == 404:
+            raise HTTPException(404, "note not found")
+        r.raise_for_status()
+        return {"deleted": note_id}
+
+@router.delete("/v1/crm/activities/{activity_id}")
+async def crm_delete_activity(activity_id: int, user_id: str = "", act = Depends(any_actor)):
+    user_id = _guard_scope(act, user_id)
+    _crm_ready(user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.delete(f"{MONICA_URL}/api/activities/{activity_id}", headers=_monica_headers(user_id))
+        if r.status_code == 404:
+            raise HTTPException(404, "activity not found")
+        r.raise_for_status()
+        return {"deleted": activity_id}
+
+class CrmBirthdayNotify(BaseModel):
+    enabled: bool
+    user_id: str = ""
+
+BIRTHDAY_NOTIFY_TAG = "notifica-compleanno"
+
+@router.post("/v1/crm/contacts/{contact_id}/birthday-notify")
+async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Depends(any_actor)):
+    """Attiva/disattiva il tag Monica 'notifica-compleanno' su un contatto.
+    Monica 4.x: POST /api/contacts/{id}/setTags {"tags": ["name"]} aggiunge
+    (creando il tag se serve); POST /api/contacts/{id}/unsetTag {"tags": [id]}
+    rimuove per id numerico (verificato empiricamente)."""
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        if req.enabled:
+            r = await c.post(f"{MONICA_URL}/api/contacts/{contact_id}/setTags",
+                             json={"tags": [BIRTHDAY_NOTIFY_TAG]},
+                             headers=_monica_headers(req.user_id))
+            r.raise_for_status()
+        else:
+            rt = await c.get(f"{MONICA_URL}/api/tags?limit=100",
+                             headers=_monica_headers(req.user_id))
+            rt.raise_for_status()
+            ids = [t.get("id") for t in (rt.json().get("data") or [])
+                   if t.get("name") == BIRTHDAY_NOTIFY_TAG
+                   or t.get("name_slug") == BIRTHDAY_NOTIFY_TAG]
+            if ids:
+                r = await c.post(f"{MONICA_URL}/api/contacts/{contact_id}/unsetTag",
+                                 json={"tags": ids},
+                                 headers=_monica_headers(req.user_id))
+                r.raise_for_status()
+    return {"contact_id": contact_id, "tag": BIRTHDAY_NOTIFY_TAG, "enabled": req.enabled}
+
+@router.get("/v1/crm/birthdays-today")
+async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
+                              act = Depends(require_scope_dep())):
+    """Contatti taggati `tag` il cui compleanno (mese+giorno) è oggi.
+    Usato dal job Hermes 'auguri-compleanno' (13:00) e dal briefing mattutino."""
+    _crm_ready(user_id)
+    from datetime import date as _date
+    today = _date.today()
+    out = []
+    async with httpx.AsyncClient(timeout=60) as c:
+        page = 1
+        while page <= 20:
+            r = await c.get(f"{MONICA_URL}/api/contacts?limit=100&page={page}",
+                            headers=_monica_headers(user_id))
+            r.raise_for_status()
+            j = r.json()
+            for x in j.get("data", []):
+                tags = [t.get("name") for t in (x.get("tags") or []) if t.get("name")]
+                if tag and tag not in tags:
+                    continue
+                bd = ((((x.get("information") or {}).get("dates") or {})
+                       .get("birthdate") or {}).get("date")) or ""
+                if len(bd) < 10:
+                    continue
+                try:
+                    m, d = int(bd[5:7]), int(bd[8:10])
+                except ValueError:
+                    continue
+                if m == today.month and d == today.day:
+                    age = None
+                    try:
+                        y = int(bd[0:4])
+                        if 1900 < y <= today.year:
+                            age = today.year - y
+                    except ValueError:
+                        pass
+                    out.append({"id": x.get("id"), "name": x.get("complete_name"),
+                                "first_name": x.get("first_name"),
+                                "nickname": x.get("nickname"),
+                                "birthdate": bd[:10], "age": age,
+                                "description": x.get("description"), "tags": tags})
+            meta = j.get("meta") or {}
+            if page >= int(meta.get("last_page", 1) or 1):
+                break
+            page += 1
+    return {"date": today.isoformat(), "tag": tag, "count": len(out), "birthdays": out}
+
+@router.post("/v1/crm/reminders")
+async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post(f"{MONICA_URL}/api/reminders",
+            json={"contact_id": req.contact_id, "title": req.title,
+                  "initial_date": req.initial_date,
+                  "frequency_type": req.frequency_type,
+                  "frequency_number": req.frequency_number},
+            headers=_monica_headers(req.user_id))
+        r.raise_for_status()
+        return r.json().get("data", {})
+
+@router.get("/v1/crm/reminders")
+async def crm_list_reminders(user_id: str = "", days: int = 30,
+                             act = Depends(require_scope_dep())):
+    """Reminder con prossima scadenza entro `days` giorni (per home/CRM tab)."""
+    _crm_ready(user_id)
+    from datetime import date as _date
+    horizon = (_date.today() + timedelta(days=days)).isoformat()
+    out = []
+    async with httpx.AsyncClient(timeout=30) as c:
+        page = 1
+        while page <= 10:
+            r = await c.get(f"{MONICA_URL}/api/reminders?limit=100&page={page}",
+                            headers=_monica_headers(user_id))
+            r.raise_for_status()
+            j = r.json()
+            for rm in j.get("data", []):
+                nxt = (rm.get("next_expected_date") or "")[:10]
+                if not nxt or nxt > horizon:
+                    continue
+                contact = rm.get("contact") or {}
+                out.append({"id": rm.get("id"), "title": rm.get("title"),
+                            "next_expected_date": nxt,
+                            "frequency_type": rm.get("frequency_type"),
+                            "contact_id": contact.get("id"),
+                            "contact_name": contact.get("complete_name")})
+            meta = j.get("meta") or {}
+            if page >= int(meta.get("last_page", 1) or 1):
+                break
+            page += 1
+    out.sort(key=lambda x: x["next_expected_date"])
+    return {"days": days, "count": len(out), "reminders": out}
+
+class CrmContactCreate(BaseModel):
+    first_name: str
+    last_name: str = ""
+    nickname: str = ""
+    description: str = ""
+    gender: Optional[str] = None      # nome genere Monica; default: primo disponibile
+    birthdate: Optional[str] = None   # YYYY-MM-DD
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    user_id: str = ""
+
+class CrmContactUpdate(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    nickname: Optional[str] = None
+    description: Optional[str] = None
+    birthdate: Optional[str] = None   # YYYY-MM-DD
+    user_id: str = ""
+
+async def _monica_gender_id(c: httpx.AsyncClient, user: str, name: Optional[str]) -> Optional[int]:
+    try:
+        r = await c.get(f"{MONICA_URL}/api/genders", headers=_monica_headers(user))
+        r.raise_for_status()
+        genders = r.json().get("data") or []
+        if name:
+            for g in genders:
+                if (g.get("name") or "").lower() == name.lower():
+                    return g.get("id")
+        return genders[0].get("id") if genders else None
+    except Exception:
+        return None
+
+def _monica_birthdate_fields(bd: Optional[str]) -> Dict[str, Any]:
+    if not bd or len(bd) < 10:
+        return {"is_birthdate_known": False}
+    y, m, d = int(bd[0:4]), int(bd[5:7]), int(bd[8:10])
+    return {"is_birthdate_known": True, "birthdate_is_age_based": False,
+            "birthdate_day": d, "birthdate_month": m, "birthdate_year": y}
+
+@router.post("/v1/crm/contacts")
+async def crm_create_contact(req: CrmContactCreate, act = Depends(any_actor)):
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        payload: Dict[str, Any] = {
+            "first_name": req.first_name, "last_name": req.last_name or None,
+            "nickname": req.nickname or None, "description": req.description or None,
+            "gender_id": await _monica_gender_id(c, req.user_id, req.gender),
+            "is_partial": False, "is_deceased": False, "is_deceased_date_known": False,
+            **_monica_birthdate_fields(req.birthdate)}
+        r = await c.post(f"{MONICA_URL}/api/contacts", json=payload,
+                         headers=_monica_headers(req.user_id))
+        if r.status_code >= 400:
+            raise HTTPException(502, f"Monica create contact: HTTP {r.status_code} {r.text[:300]}")
+        contact = r.json().get("data", {})
+        cid = contact.get("id")
+        # email/telefono sono contact fields separati in Monica
+        if cid and (req.email or req.phone):
+            try:
+                rt = await c.get(f"{MONICA_URL}/api/contactfieldtypes",
+                                 headers=_monica_headers(req.user_id))
+                rt.raise_for_status()
+                types = {(t.get("type") or t.get("name") or "").lower(): t.get("id")
+                         for t in rt.json().get("data") or []}
+                for kind, value in (("email", req.email), ("phone", req.phone)):
+                    tid = types.get(kind)
+                    if tid and value:
+                        await c.post(f"{MONICA_URL}/api/contactfields",
+                            json={"contact_id": cid, "contact_field_type_id": tid, "data": value},
+                            headers=_monica_headers(req.user_id))
+            except Exception as e:
+                print(f"crm_create_contact fields: {e}")
+        return contact
+
+@router.patch("/v1/crm/contacts/{contact_id}")
+async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depends(any_actor)):
+    """Monica usa PUT full-body: leggi il contatto, mergia i campi, riscrivi."""
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{MONICA_URL}/api/contacts/{contact_id}",
+                        headers=_monica_headers(req.user_id))
+        r.raise_for_status()
+        cur = r.json().get("data", {})
+        bd_cur = ((((cur.get("information") or {}).get("dates") or {})
+                   .get("birthdate") or {}).get("date") or "")[:10]
+        gender_name = (cur.get("information") or {}).get("gender") or cur.get("gender")
+        payload: Dict[str, Any] = {
+            "first_name": req.first_name if req.first_name is not None else cur.get("first_name"),
+            "last_name": req.last_name if req.last_name is not None else cur.get("last_name"),
+            "nickname": req.nickname if req.nickname is not None else cur.get("nickname"),
+            "description": req.description if req.description is not None else cur.get("description"),
+            "gender_id": await _monica_gender_id(c, req.user_id, gender_name),
+            "is_partial": False, "is_deceased": bool(cur.get("is_dead")),
+            "is_deceased_date_known": False,
+            **_monica_birthdate_fields(req.birthdate if req.birthdate is not None else (bd_cur or None))}
+        r = await c.put(f"{MONICA_URL}/api/contacts/{contact_id}", json=payload,
+                        headers=_monica_headers(req.user_id))
+        if r.status_code >= 400:
+            raise HTTPException(502, f"Monica update contact: HTTP {r.status_code} {r.text[:300]}")
+        return r.json().get("data", {})

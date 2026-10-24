@@ -1,0 +1,262 @@
+# Android apps
+
+The apps live in `apps/brain-android/`. It is one Gradle build: Kotlin
+Multiplatform `core:*` libraries, plus four Android apps that talk to
+brain-assist. The full status table, the design choices and per-app notes are
+in [`apps/brain-android/README.md`](../../apps/brain-android/README.md), which
+is in Italian. The client–server contract is
+[`docs/brain-assist/SPEC.md`](../brain-assist/SPEC.md) (§1–§2, plus the
+per-feature sections).
+
+## Modules
+
+```
+androidApp (Second Brain) ──► core:assist, core:onboarding, core:designsystem
+app-chat   (ERI Chat)     ──► core:onboarding, core:designsystem, core:network
+app-notes  (ERI Note)     ──► core:onboarding, core:designsystem, core:network
+app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network
+
+core:onboarding   (Android) ──► core:network, core:designsystem
+core:designsystem (Android) ──► core:model
+core:assist       (KMP)     ──► core:network, core:model
+core:network      (KMP)     ──► core:model
+core:model        (KMP)     ──► kotlinx.serialization only
+```
+
+| Module | What goes there |
+|---|---|
+| `core:model` | REST/WS models (SPEC §1.2/§1.3), `BrainJson`, pure parsers, the `KeyValueStorage`/`SecretStorage` interfaces |
+| `core:network` | `BrainApi` and `AssistSocket` (Ktor/OkHttp), `ProfileStore`, Keystore-backed storage, `brain://` links |
+| `core:assist` | Assistant logic: text turns and device actions, voice, screen context, local routing, car |
+| `core:designsystem` | `BrainTheme`, components, `MarkdownText` |
+| `core:onboarding` | Token/QR onboarding, profile sharing between apps |
+| `androidApp` | Second Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
+| `app-chat`, `app-notes`, `app-tasks` | ERI Chat, ERI Note (Nextcloud Notes, offline-first), ERI Task (CalDAV via `/v1/tasks`, offline-first) |
+
+Rules:
+
+- **`commonMain` is platform-free.** No `android.*` or `java.*` in KMP
+  modules; `PureCommonMainTest` enforces this. Only the Android target is
+  enabled, and iOS is planned on the same `core:*`.
+- **Apps never depend on each other.** At runtime they talk only through
+  intents (for example, profile sharing behind a `signature` permission).
+- **Convention plugins.** `build-logic/convention` provides
+  `brain.android.application`, `brain.android.library` and
+  `brain.kmp.library`: compileSdk 36, minSdk 31, targetSdk 36, Java 17,
+  shared signing, R8 for release. A new module applies one of them and
+  declares only its namespace and dependencies.
+- **No personal values in code.** The server URL, app names, application ids
+  and the assistant's name come from Gradle properties or environment
+  variables (`setting(...)` in the app `build.gradle.kts` files):
+  - `brain.defaultServerUrl` / `BRAIN_DEFAULT_SERVER_URL`
+  - `brain.assistantName`
+  - `brain.chat.appName`
+  - `brain.<app>.applicationId`
+
+  The assistant's name also comes from the server (`/v1/me` →
+  `assistant_name`). A fork sets these values; it does not edit the code.
+- **Package names** are `io.github.enricof64.eri.shared.*` (the name predates the
+  module split). Moving code between modules did not rename packages. Since #384
+  application ids and packages are `io.github.enricof64.eri[.chat|.notes|.tasks]`; do not change them again, installed apps only
+  upgrade while the id stays the same.
+- **Read server responses tolerantly.** Use `ignoreUnknownKeys`, accept ids as
+  numbers or strings, and accept a bare list or `{results: […]}`. An installed
+  app must not break when the server adds a field.
+- **No Firebase/GMS.** Push goes through UnifiedPush (ntfy). Secrets use
+  AES-GCM with a key in the Android Keystore, and backup is disabled.
+
+## Build and test locally
+
+You need JDK 17 and an Android SDK with `platforms;android-36` and
+`build-tools;36.0.0` (the same packages CI installs). Run Gradle from
+`apps/brain-android/`:
+
+```bash
+cd apps/brain-android
+./gradlew --no-daemon \
+  :core:model:testDebugUnitTest :core:network:testDebugUnitTest \
+  :core:assist:testDebugUnitTest :core:onboarding:testDebugUnitTest \
+  :app-tasks:testDebugUnitTest :app-tasks:lintDebug :app-tasks:assembleDebug
+```
+
+`.github/android-apps.json` lists exactly the tasks CI runs for each app; use
+the ones for the app you touched.
+
+| App | Workflow | Tests | Lint |
+|---|---|---|---|
+| Second Brain | `android-apk.yml` | `:core:{model,network,assist,onboarding}:testDebugUnitTest :androidApp:testDebugUnitTest` | `:androidApp:lintDebug :core:onboarding:lintDebug :core:designsystem:lintDebug` |
+| ERI Chat | `android-chat-apk.yml` | core model/network/assist/onboarding + `:app-chat:testDebugUnitTest` | `:app-chat:lintDebug` + onboarding/designsystem |
+| ERI Note | `android-notes-apk.yml` | core model/network/onboarding + `:app-notes:testDebugUnitTest` | `:app-notes:lintDebug` + onboarding/designsystem |
+| ERI Task | `android-tasks-apk.yml` | core model/network/onboarding + `:app-tasks:testDebugUnitTest` | `:app-tasks:lintDebug` + onboarding/designsystem |
+
+ERI Chat, ERI Note and ERI Task also build the R8 release (`:<app>:assembleRelease`)
+as a check.
+
+**In a container.** Most of the project is developed on a server, without
+Android Studio. Any image with JDK 17 and the Android command-line tools works:
+for example `eclipse-temurin:17-jdk` plus `cmdline-tools` and the packages
+above. Mount a persistent SDK and a Gradle cache so that runs after the first
+are fast:
+
+```bash
+docker run --rm -e ANDROID_HOME=/sdk -e ANDROID_SDK_ROOT=/sdk -e LANG=C.UTF-8 \
+  -v "$HOME/android-sdk:/sdk" -v "$HOME/.gradle:/root/.gradle" \
+  -v "$PWD/apps/brain-android:/src" -w /src android-dev ./gradlew --no-daemon <tasks>
+```
+
+`ANDROID_SDK_ROOT` must be set as well as `ANDROID_HOME`. If several builds can
+run at once on one machine (CI runners and you), serialise them with `flock`
+on a shared lock file, as the CI does. Two Gradle daemons on one machine are
+slow, and two emulators are worse.
+
+Emulator tip: to test the Assist overlay, make the debug build the assistant
+and press the assist key:
+
+```bash
+adb shell cmd role add-role-holder android.app.role.ASSISTANT <debug applicationId> 0
+adb shell input keyevent KEYCODE_ASSIST
+```
+
+## CI, versions and signing
+
+The steps are in `.github/workflows/_android-app.yml`; apps, tasks and path
+filters in `.github/android-apps.json`. On a PR, `pr.yml` builds every touched
+app in ONE job and one Gradle run, after the fast gates: a change to `core/`,
+`build-logic/` or `gradle/` rebuilds every app, and a change inside one app
+rebuilds only that app. On `main`, each app has a small caller workflow
+(`android-*-apk.yml`) that promotes the PR's APK or rebuilds it. On the
+self-hosted runners the Android SDK is pre-provisioned read-only at
+`/opt/android-sdk` and the Gradle build cache is shared by the runners.
+
+The steps are: unit tests, lint, `assembleDebug` (plus `assembleRelease` as a
+check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.apk`.
+
+- **Versioning** is automatic. Never edit it by hand.
+  - `versionCode = BRAIN_VERSION_OFFSET + git rev-list --count HEAD` of the
+    built commit (so the checkout uses `fetch-depth: 0`).
+    `BRAIN_VERSION_OFFSET` is a repository variable, default `0`.
+  - `versionName = 1.0.<versionCode>`.
+  - A repository whose history starts over (a fresh clone published as a
+    new repo) must set `BRAIN_VERSION_OFFSET` above the last versionCode it
+    published, or the apps stop updating: Android compares the versionCode,
+    the publish script and Obtainium compare the versionName. Without it a
+    main build stops below the floor in the «Versione» step (663).
+  - Both are passed as `-Pbrain.versionCode` / `-Pbrain.versionName`.
+  - Android refuses an update whose versionCode is lower, and the workflow
+    checks this.
+- **Signing.** Every app is signed with **the same key**, so updates install
+  in place and the apps can share a profile. The key is looked up in this
+  order:
+  1. the CI secret `BRAIN_DEBUG_KEYSTORE_B64` (plus `BRAIN_KEYSTORE_PASSWORD`,
+     `BRAIN_KEY_ALIAS`, `BRAIN_KEY_PASSWORD`), or `BRAIN_KEYSTORE_PATH`
+     locally;
+  2. a local `keystore/debug.keystore`, which is not versioned;
+  3. AGP's own debug key. A fork's APKs then cannot update the published ones,
+     which is expected.
+
+  A build on `main` without the secret **fails** on purpose. Never commit a
+  keystore, and never rotate the published key.
+- **Build once.** A PR's APK is uploaded as `<artifact>-pr<N>`. On merge, if
+  the app files are identical to the PR head, that APK is promoted instead of
+  rebuilt (`.github/scripts/build-una-volta.sh`).
+- **Distribution.** The debug APKs are fetched from the CI artifacts or the
+  runner's drop folder, and installed with Obtainium, which matches the
+  `<apk_prefix>-([0-9.]+)` file name.
+
+## Release build (signed)
+
+The release build is the R8 build (`assembleRelease`). It is minified, has no
+`.debug` in its applicationId and has its own signature permissions. It
+installs next to the debug apps and never updates them.
+
+**The release key** is separate from the debug key and is never stored in the
+repo. Every app uses the same release key. Once an APK signed with it is
+published, the key must never change. Keep a backup of the keystore and its
+passwords off the build machine. Gradle reads the key from the environment or
+from `-P` properties:
+
+| Environment | Gradle property | Notes |
+|---|---|---|
+| `BRAIN_RELEASE_KEYSTORE_PATH` | `brain.release.keystore.path` | keystore file (PKCS12 or JKS) |
+| `BRAIN_RELEASE_KEYSTORE_PASSWORD` | `brain.release.keystore.password` | required with the path |
+| `BRAIN_RELEASE_KEY_ALIAS` | `brain.release.key.alias` | required with the path |
+| `BRAIN_RELEASE_KEY_PASSWORD` | `brain.release.key.password` | optional, defaults to the store password |
+
+If the path is set but a value is missing, the build fails. If the path is not
+set, the release APK is built **unsigned** (`*-release-unsigned.apk`). That is
+what the PR checks build. To install an R8 build on a test phone, add
+`-Pbrain.release.signWithDebugKey=true`, which signs the APK with the debug
+key. **Never publish** an APK built that way.
+
+**Building it.** Start from a clean checkout of the commit you release. Use a
+container like the one above, and pass the version numbers CI would compute:
+
+```bash
+cd apps/brain-android
+CODE=$(git rev-list --count HEAD)
+docker run --rm -e ANDROID_HOME=/sdk -e ANDROID_SDK_ROOT=/sdk -e LANG=C.UTF-8 \
+  -e BRAIN_RELEASE_KEYSTORE_PATH=/keys/release.p12 \
+  -e BRAIN_RELEASE_KEYSTORE_PASSWORD -e BRAIN_RELEASE_KEY_ALIAS \
+  -v "$HOME/android-sdk:/sdk" -v "$HOME/.gradle:/root/.gradle" \
+  -v /path/outside/the/repo/keys:/keys:ro \
+  -v "$PWD:/src" -w /src android-dev ./gradlew --no-daemon \
+  -Pbrain.versionCode="$CODE" -Pbrain.versionName="0.1.$CODE" \
+  :androidApp:assembleRelease :app-chat:assembleRelease \
+  :app-notes:assembleRelease :app-tasks:assembleRelease
+```
+
+The APKs are written to `<module>/build/outputs/apk/release/`. Check the
+signature before you hand them out. All four must show the same certificate
+digest:
+
+```bash
+$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs <apk>
+```
+
+**Publishing a release (CI).** `.github/workflows/android-release.yml` runs on
+a pushed tag `v*` (or by hand, `gh workflow run android-release.yml -f tag=v1.0.1`).
+It builds the four apps with `assembleRelease`, signs them with the release key
+from the repository secrets `BRAIN_RELEASE_KEYSTORE_B64` (base64 of the
+keystore), `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS` and
+optionally `BRAIN_RELEASE_KEY_PASSWORD`, and attaches them to a GitHub Release
+as `eri-brain-<ver>.apk`, `eri-chat-<ver>.apk`, `eri-note-<ver>.apk`,
+`eri-task-<ver>.apk` plus `SHA256SUMS`. Before publishing it checks with
+`apksigner` and `aapt2` that each APK has one non-debug signer, the same
+certificate for all four (and the one in the variable
+`BRAIN_RELEASE_CERT_SHA256`, when set), no `.debug` package and the expected
+versionCode/versionName. Missing secrets fail the job before the build: a
+release is never unsigned or debug-signed. The version follows the debug
+builds (`BRAIN_VERSION_OFFSET` + commit count, `1.0.<code>`); the tag name does
+not change it. Release APKs are generic: `BRAIN_DEFAULT_SERVER_URL` and
+`BRAIN_ASSISTANT_NAME` are not applied.
+
+**What is pinned.** The repo pins every version: Gradle in
+`gradle-wrapper.properties` (with its SHA-256), AGP and Kotlin in
+`gradle/libs.versions.toml`, and the compile and target SDK in `BrainBuild.kt`.
+The versionCode comes from the commit, never from the clock. The APK carries
+no Google-encrypted dependency block (`dependenciesInfo.includeInApk = false`),
+which F-Droid requires.
+
+## Adding a feature or a module
+
+1. **Contract first.** If the app needs a new endpoint or WebSocket message,
+   add it to brain-assist and to the SPEC in the same PR (see
+   [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md)).
+2. **Put logic where it can be tested.** Pure parsing, view-model reducers and
+   decision logic go in `core:*` (`commonMain`) or in plain Kotlin classes,
+   with unit tests. Network tests use Ktor's `MockEngine`. No test touches a
+   real server.
+3. **A new module** applies a convention plugin and is `include`d in
+   `settings.gradle.kts`. Add its test and lint tasks to the `test_tasks` /
+   `lint_tasks` of every app workflow that depends on it.
+4. **A new app**:
+   - a module `app-<x>` with its own `brain.<x>.applicationId` / `appName`
+     properties;
+   - a caller workflow `android-<x>-apk.yml` (copy `android-tasks-apk.yml`:
+     paths, excludes, `module`, `apk_prefix`, `artifact`, tasks);
+   - an exclusion of `apps/brain-android/app-<x>/**` in the **other** apps'
+     path filters;
+   - an icon in `design/icons/`.
+5. **Be honest about status.** Keep the README's "compiles / tested /
+   executed" distinction. "Executed" means it really ran, on an emulator or a
+   device, and you say which one.

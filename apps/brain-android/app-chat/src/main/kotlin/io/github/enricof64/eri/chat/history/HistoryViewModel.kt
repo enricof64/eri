@@ -1,0 +1,370 @@
+package io.github.enricof64.eri.chat.history
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.enricof64.eri.chat.data.ChatCache
+import io.github.enricof64.eri.chat.data.ConversationBus
+import io.github.enricof64.eri.chat.data.ConversationChange
+import io.github.enricof64.eri.chat.data.HistorySource
+import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ConversationListPage
+import io.github.enricof64.eri.shared.history.ConversationPatch
+import io.github.enricof64.eri.shared.history.ConversationScope
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.KnowledgeFolder
+import io.github.enricof64.eri.shared.history.ProjectCreate
+import io.github.enricof64.eri.shared.history.ProjectPatch
+import io.github.enricof64.eri.shared.history.ProjectTarget
+import io.github.enricof64.eri.shared.history.TrashedConversation
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * The side panel: category tabs with counts, projects, pinned, the paged list,
+ * search with snippets, the archive and the mine/shared scope (SPEC §16.3–16.6).
+ */
+class HistoryViewModel(
+    private val source: HistorySource,
+    private val cache: ChatCache,
+    private val bus: ConversationBus,
+    private val describe: (Throwable) -> String,
+    /** Search waits this long after the last keystroke. */
+    private val searchDebounceMs: Long = 300,
+    /** Last-seen times for the "unread" dots (device storage in the app). */
+    private val seenStore: SeenStore = MemorySeenStore(),
+    /** SPEC §78: «Recenti» and «Progetti» show every space (the person has work spaces). */
+    everywhere: Boolean = false,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere), seen = seenStore.all(), seenBaseline = seenStore.baseline))
+    val state: StateFlow<HistoryState> = _state.asStateFlow()
+
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val notices: SharedFlow<String> = _notices.asSharedFlow()
+
+    private var listJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            bus.changes.collect { ch ->
+                when (ch) {
+                    is ConversationChange.Updated -> {
+                        _state.update { HistoryPaging.upsert(it, ch.conversation) }
+                        refreshCounts()
+                    }
+                    is ConversationChange.Deleted -> _state.update { HistoryPaging.remove(it, ch.id) }
+                }
+            }
+        }
+        refresh()
+    }
+
+    // ── filters ─────────────────────────────────────────────────────────────
+
+    fun setCategory(c: ChatCategory?) = setFilter { it.copy(category = c, projectId = null) }
+    fun setScope(s: ConversationScope) = setFilter { it.copy(scope = s) }
+    fun setArchived(on: Boolean) = setFilter { it.copy(archived = on) }
+    fun setProject(id: String?) = setFilter { it.copy(projectId = id, category = null) }
+    /** SPEC §78: the space chip of «Recenti» (null = every space, `personal`, a work space id). */
+    fun setSpace(id: String?) = setFilter { it.copy(space = id) }
+
+    /** The user looked at [c] (opened it, or it changed while open): its dot goes away. */
+    fun markSeen(id: String, updatedAt: Double) {
+        if (updatedAt <= 0) return
+        if ((_state.value.seen[id] ?: 0.0) >= updatedAt) return
+        seenStore.markSeen(id, updatedAt)
+        _state.update { it.copy(seen = it.seen + (id to updatedAt)) }
+    }
+
+    fun setQuery(q: String) {
+        if (q == _state.value.filter.query) return
+        _state.update { it.copy(filter = it.filter.copy(query = q)) }
+        loadFirstPage(debounce = q.isNotBlank())
+    }
+
+    private fun setFilter(change: (HistoryFilter) -> HistoryFilter) {
+        val prev = _state.value.filter
+        val next = change(prev)
+        if (next == prev) return
+        _state.update { it.copy(filter = next) }
+        loadFirstPage(debounce = false)
+        if (next.scope != prev.scope || next.archived != prev.archived) refreshCounts()
+    }
+
+    /** Everything again: counts, projects, pinned, first page. */
+    fun refresh() {
+        refreshCounts()
+        viewModelScope.launch {
+            try {
+                val f = _state.value.filter
+                val projects = if (f.everywhere) source.projectsEverywhere() else source.projects(f.scope)
+                _state.update { it.copy(projects = projects) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // the list reports the error; projects keep the last known value
+            }
+        }
+        loadFirstPage(debounce = false)
+    }
+
+    private fun refreshCounts() {
+        val f = _state.value.filter
+        viewModelScope.launch {
+            try {
+                val counts = source.categories(f.scope, f.archived)
+                _state.update { s -> s.copy(counts = counts?.let { c -> ChatCategory.entries.associateWith { c.count(it) ?: 0 } }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // counts are optional decoration
+            }
+        }
+    }
+
+    // ── paging ──────────────────────────────────────────────────────────────
+
+    private fun loadFirstPage(debounce: Boolean) {
+        listJob?.cancel()
+        _state.update { it.copy(loading = true, error = null) }
+        listJob = viewModelScope.launch {
+            if (debounce) delay(searchDebounceMs)
+            val f = _state.value.filter
+            try {
+                val (pinned, page) = coroutineScope {
+                    val pinnedJob = async {
+                        if (f.searching || f.archived) emptyList()
+                        else HistoryPaging.visible(source.conversations(f.toQuery().copy(pinned = true, limit = 50)).results, f)
+                    }
+                    val first = fetchVisible(f, before = null)
+                    pinnedJob.await() to first
+                }
+                val (_, rest) = HistoryPaging.split(page.results, f)
+                _state.update {
+                    if (it.filter != f) it
+                    else it.copy(pinned = pinned, items = rest, nextBefore = page.nextBefore, loading = false, offline = false, error = null)
+                }
+                if (!f.searching) runCatching { cache.saveList(f.cacheKey, ConversationListPage(pinned + rest, page.nextBefore)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val cached = if (e is BrainApiException && e.isNetwork && !f.searching) runCatching { cache.loadList(f.cacheKey) }.getOrNull() else null
+                _state.update {
+                    if (it.filter != f) it
+                    else if (cached != null) {
+                        val (p, r) = HistoryPaging.split(cached.results, f)
+                        it.copy(pinned = p, items = r, nextBefore = null, loading = false, offline = true, error = null)
+                    } else it.copy(loading = false, error = describe(e))
+                }
+            }
+        }
+    }
+
+    /**
+     * One page of the view. On servers that ignore `category=`, a page can be
+     * entirely of other categories: keep reading (a few pages) until something shows.
+     */
+    private suspend fun fetchVisible(f: HistoryFilter, before: Double?): ConversationListPage {
+        var cursor = before
+        var rows = emptyList<HistoryConversation>()
+        repeat(MAX_SKIP_PAGES) {
+            val page = source.conversations(f.toQuery(before = cursor))
+            rows = rows + HistoryPaging.visible(page.results, f)
+            cursor = page.nextBefore
+            if (rows.isNotEmpty() || cursor == null || f.searching) return ConversationListPage(rows, cursor)
+        }
+        return ConversationListPage(rows, cursor)
+    }
+
+    fun loadMore() {
+        val s = _state.value
+        if (!s.canLoadMore) return
+        _state.update { it.copy(loadingMore = true) }
+        val f = s.filter
+        viewModelScope.launch {
+            try {
+                val page = fetchVisible(f, s.nextBefore)
+                val (_, rest) = HistoryPaging.split(page.results, f)
+                _state.update {
+                    if (it.filter != f) it
+                    else it.copy(items = HistoryPaging.append(it.items, rest.filter { r -> it.pinned.none { p -> p.id == r.id } }),
+                        nextBefore = page.nextBefore, loadingMore = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loadingMore = false) }
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    // ── conversation actions from the list ──────────────────────────────────
+
+    fun rename(c: HistoryConversation, title: String) {
+        val t = title.trim()
+        if (t.isNotEmpty()) patch(c, ConversationPatch(title = t))
+    }
+
+    fun setPinned(c: HistoryConversation, pinned: Boolean) = patch(c, ConversationPatch(pinned = pinned))
+    fun setArchived(c: HistoryConversation, archived: Boolean) = patch(c, ConversationPatch(archived = archived))
+    fun moveToProject(c: HistoryConversation, projectId: String?) =
+        patch(c, ConversationPatch(project = projectId?.let { ProjectTarget.Into(it) } ?: ProjectTarget.None))
+
+    private fun patch(c: HistoryConversation, p: ConversationPatch) {
+        viewModelScope.launch {
+            try {
+                bus.updated(source.patchConversation(c.id, p))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    fun delete(c: HistoryConversation) {
+        viewModelScope.launch {
+            try {
+                source.deleteConversation(c.id)
+                runCatching { cache.remove(c.id) }
+                bus.deleted(c.id)
+                refreshCounts()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    // ── the trash (SPEC §74) ───────────────────────────────────────────────
+
+    private val _trash = MutableStateFlow(TrashState())
+    val trash: StateFlow<TrashState> = _trash.asStateFlow()
+
+    fun loadTrash() {
+        _trash.update { it.copy(loading = true) }
+        viewModelScope.launch {
+            try {
+                val page = source.trash()
+                _trash.value = TrashState(loaded = true, items = page.results, retentionDays = page.retentionDays)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _trash.update { it.copy(loading = false, loaded = true) }
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    /** Back into the lists. */
+    fun restore(item: TrashedConversation) = trashAction { source.restoreFromTrash(item.id); refresh() }
+
+    /** Delete forever. */
+    fun purge(item: TrashedConversation) = trashAction { source.purgeFromTrash(item.id) }
+
+    /** «Svuota cestino». */
+    fun emptyTrash() = trashAction { source.emptyTrash() }
+
+    private fun trashAction(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+            loadTrash()
+        }
+    }
+
+    // ── projects ────────────────────────────────────────────────────────────
+
+    fun saveProject(
+        existing: HistoryProject?, name: String, description: String, instructions: String, icon: String?, color: String?, owner: String?,
+        /** Linked folders (SPEC §21); null = unchanged / not offered. */
+        knowledgeFolders: List<KnowledgeFolder>? = null,
+        /** Agent new chats of the project start with; null = the plain assistant. */
+        defaultAgentId: String? = existing?.defaultAgentId,
+    ) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val saved = if (existing == null) {
+                    source.createProject(ProjectCreate(n, description.trim(), instructions.trim(), icon, color, owner,
+                        defaultAgentId = defaultAgentId, knowledgeFolders = knowledgeFolders?.takeIf { it.isNotEmpty() }))
+                } else {
+                    source.updateProject(existing.id, ProjectPatch(n, description.trim(),
+                        instructions.trim().takeUnless { existing.system }, icon, color,
+                        knowledgeFolders = knowledgeFolders.takeUnless { existing.system },
+                        // "" clears it on the server; unchanged = not sent
+                        defaultAgentId = if (defaultAgentId == existing.defaultAgentId) null else defaultAgentId.orEmpty()))
+                }
+                _state.update { s -> s.copy(projects = (s.projects.filterNot { it.id == saved.id } + saved).sortedBy { it.name.lowercase() }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    /** Links / unlinks a project's folders from the project page (SPEC §21.7). */
+    fun setProjectFolders(p: HistoryProject, folders: List<KnowledgeFolder>) {
+        if (p.system) return
+        viewModelScope.launch {
+            try {
+                val saved = source.updateProject(p.id, ProjectPatch(knowledgeFolders = folders))
+                _state.update { s -> s.copy(projects = s.projects.map { if (it.id == saved.id) saved else it }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    /** Deletes the project; its conversations stay, without a project. */
+    fun deleteProject(p: HistoryProject) {
+        viewModelScope.launch {
+            try {
+                source.deleteProject(p.id)
+                _state.update { s -> s.copy(projects = s.projects.filterNot { it.id == p.id }) }
+                if (_state.value.filter.projectId == p.id) setProject(null) else loadFirstPage(debounce = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_SKIP_PAGES = 4
+    }
+}
+
+
+/** The «Cestino» page (SPEC §74): chats deleted in the last [retentionDays]. */
+data class TrashState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val items: List<TrashedConversation> = emptyList(),
+    val retentionDays: Int = 30,
+)

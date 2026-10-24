@@ -1,0 +1,2573 @@
+"""Code sessions: lifecycle, the run loop, budgets, approvals, the GPU slot.
+
+A session = a workspace + an engine session (persisted in a per-session agent
+dir) + an append-only event log (`events.jsonl`, replayed to clients by seq).
+Each prompt runs in a fresh sandbox container; between prompts no container
+exists (nothing idles holding 6 GB), and a follow-up resumes the engine
+session by id (verified in P0).
+
+Events emitted (ERI step timeline format, SPEC §23 / §25):
+  status {status, position?}           queued | running | waiting_approval | idle | ...
+  user_message {text, delivery}
+  text_delta {delta}
+  step {step: {id, kind: tool|text|loop_detected, ...}}
+  terminal {tool_call_id, text}        tail of a running bash command
+  file_changed {path, added, removed, status}
+  approval_pending {request_id, reason, tool, args}
+  approval_resolved {request_id, approved, reason?}
+  usage {llm_calls, input, output, cache_read}
+  context_usage {used, window, percent, threshold, estimated, compactions,
+                 last_compaction?}    the engine's context window in use (the clients' ring);
+                                       `estimated`: right after a compaction, until the next
+                                       LLM answer; persisted as the session's `context_usage`
+  step {step: {kind: compaction, id, reason, status: running|ok|error, before?, after?,
+               error?, error_code?}}  the engine condensed its context (manual|threshold|overflow)
+  check {ok, rc, output}
+  done {status, text, files, usage, error?, error_code?, more?}
+                                       status: ok|aborted|timeout|stall|loop|budget|error|interrupted
+                                       `more`: a queued follow-up runs next (same watcher)
+  finished {action, branch?, commit?, pr_url?}
+  context {sessions, graph, lessons, doc, chars}   project context given at the first run (P3)
+  workspace {state: parked|restored}               stale-worktree cleanup / restore (P3)
+  clone {repo, provider, path}                     the repo was cloned for this session (§28.2)
+  fetch {ok, error?, base}                         `git fetch` before the worktree (§28.2)
+Session modes (SPEC §25.16, `modes.py`):
+  plan {plan}                          the OpenSpec plan changed (state, tasks, progress, verify…)
+  step {step: {kind: task, id: task-<n>, text, status}}   one plan task running → ok|error
+  checkpoint {task, commit}            Task mode: the runner committed after a task
+  mode {from, to}                      the session switched to a stricter mode
+  approval_resolved {…, auto: true}    Auto mode approved a workspace-only action
+  step {step: {kind: auto_approved, tool, args, text}}
+  done.status `cap` + error_code auto.cap_wall|auto.cap_calls|auto.cap_failures (Auto hard caps)
+Permission modes (SPEC §25.17, `modes.PERMISSION_MODES`):
+  permission_mode {from, to}           the owner switched it (effective from the next tool call)
+  step {step: {kind: permission_mode, id, mode, text, status: ok}}   the same, in the timeline
+  approval_resolved {…, auto: true, readonly: true}   a provably read-only command (`readonly.py`)
+  step {step: {kind: auto_approved, name, args, text: "read-only", readonly: true, note?}}
+"""
+from __future__ import annotations
+
+import asyncio
+import collections
+import json
+import logging
+import os
+import re
+import shutil
+import time
+import types
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, Optional
+
+import httpx
+
+from . import engine as engines
+from . import forges, forks, hostd, hostops, modes, readonly, sandbox, tokens, workspace
+from . import graph as graph_mod
+from . import openspec as ospec
+from .config import Settings, settings
+from .loopguard import LoopGuard
+from .paths import PathError, resolve as paths_resolve
+from .policy import GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Policy
+from .workspace import Workspace
+
+# ── the person's ERI skills (SPEC §42.10) ───────────────────────────────────
+
+SKILL_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
+SKILLS_MAX_TOTAL = 2_000_000      # characters of all bodies of one session
+
+
+def _yaml_str(v: str) -> str:
+    return json.dumps(" ".join(str(v or "").split()), ensure_ascii=False)   # a JSON string is YAML
+
+
+def write_skills(agent_dir: str, skills: List[Dict[str, Any]]) -> int:
+    """`<agent>/eri-skills/<id>/SKILL.md` for each skill brain-assist sent (the
+    person's enabled skills that reach ERI Code) + INDEX.md. By `mode`
+    (§42.11; none = `catalog`, as before): `catalog` and `always` are hidden
+    from Pi's skill list (`disable-model-invocation: true`; read via INDEX.md
+    when asked, or `/skill:<id>`), `on_request` is listed so the agent uses
+    it when relevant, `always` also goes in full into ALWAYS.md, appended to
+    the system prompt. Written once, at creation (a snapshot). Returns how many."""
+    root = os.path.join(agent_dir, engines.SKILLS_SUBDIR)
+    if os.path.isdir(root):
+        shutil.rmtree(root)
+    lines, always, total, n = [], [], 0, 0
+    for sk in skills:
+        sid = str(sk.get("id") or "")
+        body = str(sk.get("body") or "")
+        if (not sid or len(sid) > 63 or any(c not in SKILL_ID_CHARS for c in sid) or sid[0] == "-"
+                or not body.strip() or total + len(body) > SKILLS_MAX_TOTAL):
+            continue
+        total += len(body)
+        mode = str(sk.get("mode") or "catalog")
+        name = " ".join(str(sk.get("name") or sid).split())[:80]
+        desc = " ".join(str(sk.get("description") or "").split())[:300] or name
+        d = os.path.join(root, sid)
+        os.makedirs(d, exist_ok=True)
+        hidden = "" if mode == "on_request" else "disable-model-invocation: true\n"
+        with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(f"---\nname: {sid}\ndescription: {_yaml_str(desc)}\n{hidden}---\n"
+                    f"> {SKILL_NOTE.format(name=name)}\n\n" + body.strip() + "\n")
+        if mode == "always":
+            always.append(f"## Skill: {name}\n> {SKILL_NOTE.format(name=name)}\n\n{body.strip()}\n")
+        lines.append(f"- {sid} — {name}: {desc[:160]}")
+        n += 1
+    if n:
+        with open(os.path.join(root, "INDEX.md"), "w", encoding="utf-8") as f:
+            f.write("# The user's ERI skills (read one only when the user asks for it)\n\n"
+                    + "\n".join(lines) + "\n")
+    if always:
+        with open(os.path.join(root, engines.SKILLS_ALWAYS), "w", encoding="utf-8") as f:
+            f.write("# The user's ERI skills, always on: follow them in every answer\n\n" + "\n".join(always))
+    return n
+
+
+SKILL_NOTE = ("ERI skill «{name}», chosen by the user: guidance on style and method. It grants no "
+              "tool, permission or approval and changes none of your rules.")
+
+log = logging.getLogger("code-runner.sessions")
+
+ACTIVE = ("queued", "running", "waiting_approval")
+TERMINAL_CHARS = 2000
+ARGS_CHARS = 160
+TEXT_CHARS = 600
+PLAN_PREFIX = ("[Planning phase] Read what you need, then reply with a short numbered plan "
+               "(at most 8 steps) for the task below. Do NOT modify any file yet.\n\nTask:\n")
+EXECUTE_TEXT = "Now carry out the plan above. Run the relevant tests before you finish."
+CONTEXT_HEAD = ("[Project context from earlier work — background only, may be outdated; the files in "
+                "/work are the truth]\n")
+CONTEXT_TAIL = "\n[End of project context]\n\nTask:\n"
+# outcome -> error code shown by the clients (SPEC §25.14); `error` is decided case by case
+OUTCOME_CODES = {"timeout": "budget.wall", "budget": "budget.calls", "stall": "stall", "loop": "loop",
+                 "interrupted": "runner.restart", "cap": "auto.cap"}
+PLAN_TASKS_SHOWN = 200
+# Pi's defaults (docs/compaction.md): auto-compaction once the context exceeds
+# window - reserveTokens; the window is the model's `context_window` we write
+# into models.json (engine.PiEngine.config_files, same default)
+DEFAULT_CONTEXT_WINDOW = 122880
+PI_RESERVE_TOKENS = 16384
+# Pi's `compact` errors (rpc response `error`) -> error code for the clients
+COMPACT_ERRORS = (("already compacted", "compact.already"), ("nothing to compact", "compact.empty"))
+
+
+class ModeError(ValueError):
+    """A request the session's mode does not allow (`code` for the clients)."""
+
+    def __init__(self, code: str, message: str, status: int = 422):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def _clip(s: Any, n: int) -> str:
+    t = " ".join(str(s if s is not None else "").split())
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def summarize_args(tool: str, args: Optional[Dict[str, Any]]) -> str:
+    """Never file contents: a command, a path, a pattern."""
+    a = args or {}
+    if tool in ("bash", "host_exec"):
+        return _clip(a.get("command"), ARGS_CHARS)
+    if tool in ("grep", "find"):
+        return _clip(" ".join(str(a.get(k)) for k in ("pattern", "path") if a.get(k)), ARGS_CHARS)
+    return _clip(a.get("path") or a.get("file_path") or "", ARGS_CHARS)
+
+
+def compact_error_code(err: str, aborted: bool = False) -> str:
+    if aborted:
+        return "compact.aborted"
+    low = (err or "").lower()
+    for needle, code in COMPACT_ERRORS:
+        if needle in low:
+            return code
+    return "compact.failed"
+
+
+def rel_work(p: str) -> str:
+    p = str(p or "")
+    if p.startswith("/work/"):
+        return p[len("/work/"):]
+    return p.lstrip("./") if not p.startswith("/") else p
+
+
+def registry_config(egress_url: str, token: str) -> Dict[str, str]:
+    """pip/npm configuration of an Auto session with registry egress: both
+    point at the egress proxy's read-only registry routes (SPEC §25.16), with
+    the session token (valid only there, only for this session, until expiry).
+    Written into the agent dir, never into the environment."""
+    from urllib.parse import urlsplit
+    base = egress_url[:-3] if egress_url.endswith("/v1") else egress_url
+    host = urlsplit(base).netloc
+    path = urlsplit(base).path.rstrip("/")
+    pip = (f"[global]\nindex-url = {urlsplit(base).scheme}://eri:{token}@{host}{path}/registry/pypi/simple/\n"
+           f"trusted-host = {host.split(':')[0]}\ndisable-pip-version-check = true\n")
+    npm = (f"registry={base}/registry/npm/\n//{host}{path}/registry/npm/:_authToken={token}\n"
+           "audit=false\nfund=false\nupdate-notifier=false\n")
+    return {"pip.conf": pip, "npmrc": npm}
+
+
+def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[Dict[str, Any]]:
+    """The MCP servers of a full-access session (SPEC §83.3). The remote
+    servers (eri-brain, eri-coding) are reached ONLY through the egress
+    proxy, which adds their bearer itself: the sandbox holds just the
+    session's short-lived egress token (the same one models.json carries),
+    never the MCP credential. `codegraph` is a local stdio server of the
+    sandbox image (same package the host runs): it indexes the workspace."""
+    servers: Dict[str, Any] = {}
+    base = egress_url[:-3] if egress_url.endswith("/v1") else egress_url
+    if base and token:
+        for name, url in (("eri-brain", s.mcp_brain_url), ("eri-coding", s.mcp_coding_url)):
+            if url:
+                servers[name] = {"url": f"{base}/mcp/{name}",
+                                 "headers": {"Authorization": f"Bearer {token}"},
+                                 "lifecycle": "lazy", "directTools": True}
+    # local, version-pinned servers (locked in code-sandbox/tools and installed
+    # at image build): a lazy MCP start must never `npx -y` an unpinned package
+    # inside the session sandbox (SPEC §83)
+    if s.mcp_agentmemory_url:
+        servers["agentmemory"] = {"command": "node",
+                                  "args": ["/opt/eri/tools/node_modules/@agentmemory/mcp/bin.mjs"],
+                                  "env": {"AGENTMEMORY_URL": s.mcp_agentmemory_url},
+                                  "lifecycle": "lazy", "directTools": True}
+    servers["context7"] = {"command": "node",
+                           "args": ["/opt/eri/tools/node_modules/@upstash/context7-mcp/dist/index.js"],
+                           "lifecycle": "lazy"}
+    servers["codegraph"] = {"command": "/usr/local/bin/codegraph", "args": ["serve", "--mcp"],
+                            "lifecycle": "lazy", "directTools": True}
+    return {"mcpServers": servers} if servers else None
+
+
+_ENGINE_FILES = ("models.json", "settings.json", "mcp-adapter.json", "gitconfig")
+
+
+def _extra_files(host_dir: str) -> Dict[str, str]:
+    """Static context files (AGENTS.md, …) copied from the host dir into the
+    session's agent dir (CODE_PI_EXTRA_DIR, SPEC §83). Flat, readable text
+    files only; the engine's own config files can never be overwritten."""
+    out: Dict[str, str] = {}
+    if not host_dir or not os.path.isdir(host_dir):
+        return out
+    for name in sorted(os.listdir(host_dir)):
+        p = os.path.join(host_dir, name)
+        if name in _ENGINE_FILES or not os.path.isfile(p):
+            continue
+        try:
+            with open(p, encoding="utf-8") as f:
+                out[name] = f.read()
+        except (OSError, UnicodeDecodeError):
+            pass
+    return out
+
+
+ACTIVITY_SEQ_GAP = 1000
+ACTIVE_STATES = ("queued", "running", "waiting_approval", "starting")
+# phases the runner knows better than the egress proxy: an LLM snapshot only
+# refreshes their `llm` detail (a compaction IS a model call: its tokens show)
+STICKY_PHASES = ("queued", "starting", "tool", "waiting_approval", "compacting")
+LLM_KEYS = ("model", "upstream", "tokens", "think_tokens", "tps", "ttft_ms", "prefill", "slots",
+            "interactive", "loading", "usage", "last", "error", "calls", "call_ms")
+
+
+def activity_public(a: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The activity as the clients get it: `elapsed_ms` in the phase instead of
+    the server clock (the phone adds the time since it received it)."""
+    if not a or not a.get("phase"):
+        return None
+    out = {k: v for k, v in a.items() if k != "since"}
+    out["elapsed_ms"] = max(0, round((time.time() - float(a.get("since") or time.time())) * 1000))
+    return out
+
+
+class Slot:
+    """The GPU slot: one prompt generating at a time, FIFO queue."""
+
+    def __init__(self, size: int = 1):
+        self.size = size
+        self.active: List[str] = []
+        self.waiting: Deque[str] = collections.deque()
+        self._cond = asyncio.Condition()
+
+    def position(self, sid: str) -> Optional[int]:
+        try:
+            return list(self.waiting).index(sid) + 1
+        except ValueError:
+            return None
+
+    async def acquire(self, sid: str, on_wait: Callable[[int], Awaitable[None]]) -> None:
+        async with self._cond:
+            self.waiting.append(sid)
+            try:
+                while self.waiting[0] != sid or len(self.active) >= self.size:
+                    await on_wait(self.position(sid) or 0)
+                    await self._cond.wait()
+            except BaseException:
+                if sid in self.waiting:
+                    self.waiting.remove(sid)
+                self._cond.notify_all()
+                raise
+            self.waiting.popleft()
+            self.active.append(sid)
+            self._cond.notify_all()
+
+    async def release(self, sid: str) -> None:
+        async with self._cond:
+            if sid in self.active:
+                self.active.remove(sid)
+            self._cond.notify_all()
+
+    def length(self) -> int:
+        return len(self.waiting)
+
+    def state(self) -> Dict[str, Any]:
+        return {"size": self.size, "active": list(self.active), "waiting": list(self.waiting)}
+
+
+@dataclass
+class Session:
+    id: str
+    owner: str
+    task: str
+    ws: Workspace
+    model: str
+    models: List[Dict[str, Any]]
+    planner_model: Optional[str] = None
+    engine: str = "pi"
+    check: Optional[str] = None
+    title: str = ""
+    status: str = "idle"
+    created: float = field(default_factory=time.time)
+    updated: float = field(default_factory=time.time)
+    runs: int = 0
+    usage: Dict[str, int] = field(default_factory=lambda: {"llm_calls": 0, "input": 0, "output": 0,
+                                                           "cache_read": 0})
+    usage_by_model: Dict[str, Dict[str, int]] = field(default_factory=dict)
+    error_code: Optional[str] = None
+    context_info: Dict[str, Any] = field(default_factory=dict)
+    last_text: str = ""
+    last_outcome: Optional[str] = None
+    pr_url: Optional[str] = None
+    commit: Optional[str] = None
+    error: Optional[str] = None
+    meta: Dict[str, Any] = field(default_factory=dict)
+    # session modes (SPEC §25.16): classic | plan | task | auto
+    session_mode: str = "classic"
+    plan: Dict[str, Any] = field(default_factory=dict)
+    auto: Dict[str, Any] = field(default_factory=dict)
+    # permission mode (SPEC §25.17): "" = derived (`modes.perm_of`)
+    permission_mode: str = ""
+    # the engine's context window in use (`context_usage` event, the clients' ring)
+    context_usage: Dict[str, Any] = field(default_factory=dict)
+    # runtime only
+    seq: int = 0
+    events: List[Dict[str, Any]] = field(default_factory=list, repr=False)
+    task_handle: Optional[asyncio.Task] = field(default=None, repr=False)
+    eng: Any = field(default=None, repr=False)
+    pending: Dict[str, asyncio.Future] = field(default_factory=dict, repr=False)
+    pending_info: Dict[str, Dict[str, Any]] = field(default_factory=dict, repr=False)
+    queued_texts: List[str] = field(default_factory=list, repr=False)
+    abort_requested: bool = False
+    loop: LoopGuard = field(default_factory=LoopGuard, repr=False)
+    cond: Optional[asyncio.Condition] = field(default=None, repr=False)
+    # budget display of the prompt running now (runtime only)
+    prompt_t0: Optional[float] = field(default=None, repr=False)
+    prompt_paused: float = field(default=0.0, repr=False)
+    prompt_calls: int = field(default=0, repr=False)
+    current_model: Optional[str] = field(default=None, repr=False)
+    queue: Optional[Dict[str, int]] = field(default=None, repr=False)
+    checking: bool = field(default=False, repr=False)
+    budget_limits: Dict[str, Any] = field(default_factory=dict, repr=False)
+    compaction_step: Optional[str] = field(default=None, repr=False)
+    perm_options: List[str] = field(default_factory=list, repr=False)
+    host_tools: bool = field(default=False, repr=False)
+    full_access: bool = field(default=False, repr=False)
+    # live activity (SPEC §90): what the agent does now; never persisted
+    activity: Dict[str, Any] = field(default_factory=dict, repr=False)
+    egress_tok: str = field(default="", repr=False)
+    llm_follow: Optional[asyncio.Task] = field(default=None, repr=False)
+
+    PERSIST = ("id", "owner", "task", "model", "models", "planner_model", "engine", "check", "title",
+               "status", "created", "updated", "runs", "usage", "last_text", "last_outcome",
+               "pr_url", "commit", "error", "meta", "usage_by_model", "error_code", "context_info",
+               "session_mode", "plan", "auto", "context_usage", "permission_mode")
+
+    def elapsed(self) -> float:
+        """Seconds of the running prompt, approval waits excluded."""
+        if self.prompt_t0 is None:
+            return 0.0
+        return max(0.0, time.monotonic() - self.prompt_t0 - self.prompt_paused)
+
+    def budget(self) -> Dict[str, Any]:
+        return {**self.budget_limits, "prompt_llm_calls": self.prompt_calls,
+                "prompt_elapsed_s": round(self.elapsed(), 1)}
+
+    def plan_public(self, tasks: bool = True) -> Optional[Dict[str, Any]]:
+        """The plan as the clients see it (None outside plan/task mode)."""
+        if self.session_mode not in modes.PLANNED and not self.plan.get("state"):
+            return None
+        p = self.plan
+        lst = p.get("tasks") or []
+        out = {k: p.get(k) for k in ("state", "change", "revision", "current", "error", "verify",
+                                     "validation", "archived_as", "light", "init")}
+        out.update(modes.progress(lst))
+        if tasks:
+            out["tasks"] = [{k: t.get(k) for k in ("id", "text", "done", "section")} for t in lst[:PLAN_TASKS_SHOWN]]
+        return out
+
+    def public(self) -> Dict[str, Any]:
+        d = {k: getattr(self, k) for k in self.PERSIST}
+        d["plan"] = self.plan_public()
+        # SPEC §28.5: created without a task, waiting for the first message
+        d["awaiting_first_message"] = not self.task
+        d.pop("auto", None)
+        d["context_usage"] = dict(self.context_usage) if self.context_usage else None
+        if modes.perm_of(self) in modes.AUTO_PERMS:
+            d["auto"] = {"caps": dict(self.auto.get("caps") or {}), "used": dict(self.auto.get("used") or {})}
+        d["permission_mode"] = modes.perm_of(self)
+        d["permission_modes"] = list(self.perm_options or ("ask", "auto", "plan"))
+        d["host_tools"] = self.host_tools          # the clients say "server writes always ask"
+        d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
+        d["activity"] = activity_public(self.activity) if self.status in ACTIVE_STATES else None
+        d.update({"mode": self.ws.mode, "path": os.path.basename(self.ws.path),
+                  "repo": os.path.basename(self.ws.repo) if self.ws.repo else None,
+                  "branch": self.ws.branch, "base": self.ws.base, "seq": self.seq,
+                  "pending_approvals": list(self.pending_info.values()),
+                  "remotes": list(self.ws.extra.get("remotes") or []),
+                  "base_branch": self.ws.extra.get("base_branch"),
+                  "queue": self.queue if self.status == "queued" else None,
+                  "budget": self.budget(),
+                  "parked": bool(self.ws.extra.get("parked")),
+                  "resumable": self.status == "idle" and (
+                      self.last_outcome not in (None, "ok")
+                      or self.plan.get("state") in ("blocked", "failed")
+                      or (self.plan.get("state") == "exploring" and bool(self.plan.get("error")))),
+                  "memory": self.context_info or None,
+                  # SPEC §28: cloned for this session, fetch before the worktree, graph id
+                  "cloned": self.ws.extra.get("cloned"), "fetch": self.ws.extra.get("fetch"),
+                  "graph_repo": self.meta.get("graph_repo")})
+        d["last_text"] = (self.last_text or "")[:4000]
+        d["error"] = ({"code": self.error_code or "error", "message": self.error or ""}
+                      if (self.error or self.error_code) and self.last_outcome not in (None, "ok") else None)
+        return d
+
+
+class Manager:
+    def __init__(self, s: Optional[Settings] = None, engine_factory: Optional[Callable] = None,
+                 policy: Optional[Policy] = None):
+        self.s = s or settings()
+        self.sessions: Dict[str, Session] = {}
+        self.slot = Slot(1)
+        self.policy = policy or Policy.load()
+        # (session, run_no, model) -> started engine object; tests inject a fake
+        self.engine_factory = engine_factory or self._docker_engine
+        # (session, openspec args) -> {rc, out, err}: the OpenSpec CLI in a
+        # network-less sandbox on the workspace; tests inject a fake
+        self.openspec_exec: Callable[[Session, List[str]], Awaitable[Dict[str, Any]]] = self._docker_openspec
+        self.maint: Dict[str, Any] = {"last_gc": None, "last_gc_result": None, "last_reconcile": None,
+                                      "orphans_killed": 0, "last_forks": None, "last_forks_result": None}
+        self.selftest_running = False
+        # session -> async iterator of the egress proxy's LLM activity snapshots
+        # (SPEC §90); None = no follower. Tests inject a fake feed.
+        self.llm_feed: Optional[Callable[[Session], AsyncIterator[Dict[str, Any]]]] = self._egress_feed
+
+    def _register(self, sess: Session) -> None:
+        sess.perm_options = self.permission_options(sess)
+        sess.host_tools = self.host_allowed(sess)
+        sess.full_access = bool(self.s.full_access)
+        sess.cond = sess.cond or asyncio.Condition()
+        sess.budget_limits = {"wall_s": self.s.wall_s, "max_llm_calls": self.s.max_llm_calls}
+        self.sessions[sess.id] = sess
+
+    # ── storage ─────────────────────────────────────────────────────────────
+    def _dir(self, sid: str) -> str:
+        return os.path.join(self.s.state_dir, "sessions", sid)
+
+    def save(self, sess: Session) -> None:
+        sess.updated = time.time()
+        d = {k: getattr(sess, k) for k in Session.PERSIST}
+        d["ws"] = sess.ws.to_dict()
+        os.makedirs(self._dir(sess.id), exist_ok=True)
+        tmp = os.path.join(self._dir(sess.id), "session.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, os.path.join(self._dir(sess.id), "session.json"))
+
+    def load_all(self) -> int:
+        base = os.path.join(self.s.state_dir, "sessions")
+        n = 0
+        for sid in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+            try:
+                with open(os.path.join(base, sid, "session.json"), encoding="utf-8") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                continue
+            ws = Workspace.from_dict(d.pop("ws"))
+            sess = Session(ws=ws, **{k: d[k] for k in Session.PERSIST if k in d})
+            try:
+                with open(os.path.join(base, sid, "events.jsonl"), encoding="utf-8") as f:
+                    sess.events = [json.loads(x) for x in f if x.strip()]
+                # + a gap: the ephemeral `activity` events (SPEC §90) took seqs that are
+                # not in the file, and a client that saw them drops any seq ≤ its last.
+                # They come ≤ ~1/s and a silent prompt stalls after CODE_STALL_S.
+                sess.seq = sess.events[-1]["seq"] + ACTIVITY_SEQ_GAP if sess.events else 0
+            except (OSError, ValueError):
+                pass
+            self._register(sess)
+            if sess.status in ACTIVE:
+                # the runner died mid-run: the engine session survives in the agent
+                # dir, so the client can resume it (POST …/message or …/resume)
+                sess.status = "idle"
+                sess.last_outcome = "interrupted"
+                sess.error_code = "runner.restart"
+                sess.error = "interrupted by a restart of the code runner"
+                self.save(sess)
+                self._append(sess, {"type": "done", "status": "interrupted", "text": "", "files": [],
+                                    "usage": sess.usage, "error_code": "runner.restart",
+                                    "error": sess.error})
+                self._append(sess, {"type": "status", "status": "idle"})
+            if (sess.status not in ("finished", "discarded") and not sess.ws.extra.get("parked")
+                    and not os.path.isdir(sess.ws.path)):
+                sess.error_code = "workspace.missing"
+                sess.error = "the session folder no longer exists"
+                sess.last_outcome = sess.last_outcome or "error"
+            n += 1
+        return n
+
+    def _append(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        sess.seq += 1
+        ev = {"seq": sess.seq, "ts": round(time.time(), 3), **ev}
+        sess.events.append(ev)
+        try:
+            os.makedirs(self._dir(sess.id), exist_ok=True)
+            with open(os.path.join(self._dir(sess.id), "events.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+        except OSError:
+            log.exception("event log not written for %s", sess.id)
+        return ev
+
+    async def emit(self, sess: Session, ev: Dict[str, Any]) -> None:
+        self._append(sess, ev)
+        if sess.cond is not None:
+            async with sess.cond:
+                sess.cond.notify_all()
+
+    async def set_status(self, sess: Session, status: str, **extra: Any) -> None:
+        sess.status = status
+        self.save(sess)
+        await self.emit(sess, {"type": "status", "status": status, **extra})
+
+    # ── live activity (SPEC §90) ────────────────────────────────────────────
+    async def set_activity(self, sess: Session, phase: str, since: Optional[float] = None,
+                           **detail: Any) -> None:
+        """What the agent does now. An `activity` event is EPHEMERAL: it is not
+        written to events.jsonl and replaces the previous one in memory, so a
+        long session does not pile them up; a client that attaches later gets
+        the current one (and `activity` in the session)."""
+        prev = getattr(sess, "activity", None) or {}     # test doubles may lack it
+        same = prev.get("phase") == phase
+        a: Dict[str, Any] = {"phase": phase,
+                             "since": since if since is not None else (prev.get("since") if same else time.time())}
+        a.update({k: v for k, v in detail.items() if v is not None})
+        if "llm" not in a and prev.get("llm") and phase != "idle":
+            a["llm"] = prev["llm"]
+        sess.activity = a
+        await self._emit_activity(sess)
+
+    async def _emit_activity(self, sess: Session) -> None:
+        sess.seq = getattr(sess, "seq", 0) + 1
+        ev = {"seq": sess.seq, "ts": round(time.time(), 3), "type": "activity",
+              **(activity_public(sess.activity) or {})}
+        if not isinstance(getattr(sess, "events", None), list):
+            return
+        evs = sess.events
+        for i in range(len(evs) - 1, max(-1, len(evs) - 64), -1):
+            if evs[i].get("type") == "activity":
+                del evs[i]
+                break
+        evs.append(ev)
+        if getattr(sess, "cond", None) is not None:
+            async with sess.cond:
+                sess.cond.notify_all()
+
+    def _ahead(self, sess: Session) -> List[Dict[str, Any]]:
+        """Who holds or waits for the GPU slot before this session. Another
+        person's session is only «another session»: no title (multi-user)."""
+        order = list(self.slot.active) + list(self.slot.waiting)
+        out: List[Dict[str, Any]] = []
+        for sid in order:
+            if sid == sess.id:
+                break
+            other = self.sessions.get(sid)
+            own = other is not None and other.owner == sess.owner
+            row: Dict[str, Any] = {"kind": "code", "own": own,
+                                   "state": "running" if sid in self.slot.active else "queued"}
+            if own and other is not None:
+                row["title"] = _clip(other.title or other.task, 60)
+            out.append(row)
+        return out[:5]
+
+    def _follow_llm(self, sess: Session) -> None:
+        if self.llm_feed is None or (self.llm_feed == self._egress_feed and not sess.egress_tok):
+            return
+        self._unfollow_llm(sess)
+        sess.llm_follow = asyncio.get_running_loop().create_task(self._llm_loop(sess))
+
+    def _unfollow_llm(self, sess: Session) -> None:
+        t_ = sess.llm_follow
+        sess.llm_follow = None
+        if t_ is not None and not t_.done():
+            t_.cancel()
+
+    async def _llm_loop(self, sess: Session) -> None:
+        try:
+            async for snap in self.llm_feed(sess):     # type: ignore[misc]
+                await self._on_llm(sess, snap)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the activity line is never worth a failed run
+            log.debug("session %s: activity follower stopped", sess.id, exc_info=True)
+
+    async def _egress_feed(self, sess: Session) -> AsyncIterator[Dict[str, Any]]:
+        """Long poll of the egress proxy (`GET /activity/{sid}`): one request
+        open at a time, answered when something changed (at most ~1/s while
+        tokens flow) or every 25 s."""
+        base = self.s.egress_url[:-3] if self.s.egress_url.endswith("/v1") else self.s.egress_url
+        v = 0
+        async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=5)) as c:
+            while True:
+                try:
+                    r = await c.get(f"{base}/activity/{sess.id}", params={"after": v, "wait": 25},
+                                    headers={"Authorization": f"Bearer {sess.egress_tok}"})
+                    snap = r.json() if r.status_code == 200 else None
+                except (httpx.HTTPError, ValueError):
+                    snap = None
+                if not isinstance(snap, dict):
+                    await asyncio.sleep(5)      # an older egress without /activity: try again slowly
+                    continue
+                nv = int(snap.get("v") or 0)
+                if nv < v:
+                    v = 0                       # the egress restarted: its versions start again
+                if nv > v:
+                    v = nv
+                    yield snap
+
+    async def _on_llm(self, sess: Session, snap: Dict[str, Any]) -> None:
+        """An egress snapshot: the model phase, unless the runner knows better
+        (a tool runs, an approval waits, the context is being condensed…)."""
+        phase = snap.get("phase")
+        if not phase or sess.status not in ACTIVE_STATES:
+            return
+        llm = {k: snap[k] for k in LLM_KEYS if snap.get(k) is not None}
+        cur = sess.activity.get("phase")
+        if cur in STICKY_PHASES or (cur == "retrying" and phase in ("done", "error")):
+            sess.activity = {**sess.activity, "llm": llm}
+            await self._emit_activity(sess)
+            return
+        mapped = {"done": "processing", "error": "model_error"}.get(phase, phase)
+        since = None
+        if mapped != cur and snap.get("elapsed_ms") is not None:
+            since = time.time() - float(snap["elapsed_ms"]) / 1000
+        await self.set_activity(sess, mapped, since=since, llm=llm)
+
+    def get(self, sid: str) -> Session:
+        sess = self.sessions.get(sid)
+        if sess is None:
+            raise KeyError(sid)
+        return sess
+
+    async def wait_events(self, sess: Session, after: int, timeout: float = 15.0) -> List[Dict[str, Any]]:
+        """The events after `after`, waiting up to `timeout` for one. It waits
+        for an EVENT, not for `seq`: after a restart `seq` jumps ACTIVITY_SEQ_GAP
+        past the log, so a client that saw seq N (last logged < N < seq) has
+        nothing to read while `seq > after` already holds. Returning at once
+        there made the SSE loop spin without ever yielding to the event loop:
+        the whole runner froze and every Code screen stayed on its spinner."""
+        out = self._after(sess, after)
+        if out or timeout <= 0:
+            return out
+        if sess.cond is None:
+            sess.cond = asyncio.Condition()
+        seen = sess.seq
+        async with sess.cond:
+            try:
+                await asyncio.wait_for(sess.cond.wait_for(lambda: sess.seq > seen), timeout)
+            except asyncio.TimeoutError:
+                return []
+        return self._after(sess, after)
+
+    def _after(self, sess: Session, after: int) -> List[Dict[str, Any]]:
+        return [self._fresh(sess, e) for e in sess.events if e["seq"] > after]
+
+    @staticmethod
+    def _fresh(sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        """The (only) activity event with its `elapsed_ms` as of now: a client
+        that attaches late must not count the phase from when it was emitted."""
+        if ev.get("type") != "activity" or not sess.activity.get("since"):
+            return ev
+        return {**ev, "elapsed_ms": max(0, round((time.time() - float(sess.activity["since"])) * 1000))}
+
+    # ── creation ────────────────────────────────────────────────────────────
+    async def create(self, owner: str, mode: str, task: str, model: str,
+                     models: List[Dict[str, Any]], path: Optional[str] = None,
+                     slug: Optional[str] = None, base: Optional[str] = None,
+                     planner_model: Optional[str] = None, check: Optional[str] = None,
+                     sid: Optional[str] = None, title: str = "", start: bool = True,
+                     meta: Optional[Dict[str, Any]] = None, context: str = "",
+                     context_info: Optional[Dict[str, Any]] = None, session_mode: str = "classic",
+                     openspec_init: bool = False, clone: Optional[Dict[str, Any]] = None,
+                     fetch: bool = False, fetch_forge: Optional[Dict[str, Any]] = None,
+                     graph_repo: str = "", default_branch: str = "",
+                     skills: Optional[List[Dict[str, Any]]] = None,
+                     permission_mode: str = "") -> Session:
+        if self.s.full_access and owner != self.s.full_access_owner:
+            # the scoped credentials are personal: never hand them to another
+            # profile's session (SPEC §83.3)
+            raise PermissionError(
+                f"full access is only available to profile {self.s.full_access_owner!r} "
+                f"(CODE_FULL_ACCESS_OWNER); refusing to hand its credentials to {owner!r}")
+        if mode not in workspace.MODES:
+            raise ValueError(f"mode must be one of {', '.join(workspace.MODES)}")
+        task = (task or "").strip()
+        if not task:
+            # SPEC §28.5: an empty session — workspace ready, the first message starts it
+            start = False
+        session_mode = session_mode or modes.DEFAULT_MODE
+        if session_mode not in modes.SESSION_MODES:
+            raise ModeError("mode.invalid", f"session_mode must be one of {', '.join(modes.SESSION_MODES)}")
+        if session_mode in modes.PLANNED and mode != "clone":
+            self._check_planned(mode, path, openspec_init)
+        permission_mode = permission_mode or ""
+        if permission_mode and permission_mode not in modes.PERMISSION_MODES:
+            raise ModeError("permission.invalid",
+                            f"permission_mode must be one of {', '.join(modes.PERMISSION_MODES)}")
+        if session_mode == "auto":
+            permission_mode = ""        # the older spelling of permission `auto`
+        if permission_mode == "bypass":
+            # checked before any workspace exists (nothing to clean up)
+            spec = clone or {}
+            name = (path if mode != "new" else slug) or str(spec.get("name") or "") or str(
+                ((spec.get("forge") or {}) if isinstance(spec.get("forge"), dict) else {}).get("repo") or "")
+            probe = types.SimpleNamespace(ws=types.SimpleNamespace(
+                mode=mode, repo=None, path=(name or "").rstrip("/").split("/")[-1] or "?"), meta=meta or {})
+            why = self.bypass_problem(probe)
+            if why:
+                raise ModeError("permission.bypass", why, 409)
+        ids = {m["id"] for m in models}
+        if model not in ids or (planner_model and planner_model not in ids):
+            raise ValueError("model not in the session's model list")
+        engines.engine_class(self.s.engine)
+        sid = sid or uuid.uuid4().hex
+        if sid in self.sessions:
+            raise ValueError("session id already exists")
+        await asyncio.to_thread(workspace.ensure_disk, self.s)
+        prep: Dict[str, Any] = {}
+        if mode == "clone":
+            # SPEC §28.2: clone into the root (token only in that git process),
+            # then an ordinary worktree session on the fresh clone
+            spec = clone or {}
+            cf = forges.from_dict(spec.get("forge"))
+            if cf is None or not cf.owner or not cf.repo:
+                raise ValueError("clone needs `clone.forge` with owner and repo")
+            name = str(spec.get("name") or cf.repo)
+            await asyncio.to_thread(workspace.clone_repo, name, cf, self.s)
+            prep["clone"] = {"repo": f"{cf.owner}/{cf.repo}", "provider": cf.provider, "path": name}
+            path, mode = name, "worktree"
+            if session_mode in modes.PLANNED:
+                self._check_planned(mode, path, openspec_init)
+        elif mode == "worktree" and fetch:
+            repo_dir = paths_resolve(path or "", self.s)
+            ff = forges.from_dict(fetch_forge)
+            prep["fetch"] = await asyncio.to_thread(workspace.fetch_remote, repo_dir, ff, self.s)
+            if prep["fetch"].get("ok") and not base:
+                from .paths import head_branch
+                branch = default_branch or head_branch(repo_dir) or "main"
+                base = await asyncio.to_thread(workspace.remote_branch, repo_dir, branch) or base
+        if mode == "worktree":
+            ws = await asyncio.to_thread(workspace.create_worktree, sid, path or "",
+                                   task or title or "session", base, self.s)
+            if base and base.startswith("origin/"):
+                ws.extra["base_branch"] = base[len("origin/"):]
+            else:
+                from .paths import head_branch
+                ws.extra["base_branch"] = (base if base and "/" not in base and base != "HEAD"
+                                           else head_branch(ws.repo or "")) or "main"
+            ws.extra["remotes"] = await asyncio.to_thread(workspace.remotes, ws.repo or "")
+        elif mode == "new":
+            ws = await asyncio.to_thread(workspace.create_new, sid, slug or "", self.s)
+        else:
+            ws = await asyncio.to_thread(workspace.create_direct, sid, path or "", self.s)
+        if prep.get("clone"):
+            ws.extra["cloned"] = prep["clone"]
+        if prep.get("fetch"):
+            ws.extra["fetch"] = prep["fetch"]
+        meta = dict(meta or {})
+        meta["graph_repo"] = graph_mod.repo_slug(graph_repo) if graph_repo else graph_mod.repo_slug(
+            os.path.basename(ws.repo or ws.path))
+        sess = Session(id=sid, owner=owner, task=task, ws=ws, model=model, models=models,
+                       planner_model=planner_model, engine=self.s.engine, check=check,
+                       title=title or _clip(task, 80), meta=meta,
+                       status="queued" if start else "idle", session_mode=session_mode,
+                       permission_mode=permission_mode)
+        self._init_mode(sess, openspec_init)
+        self._register(sess)
+        os.makedirs(os.path.join(self._dir(sid), "agent"), exist_ok=True)
+        n_skills = write_skills(os.path.join(self._dir(sid), "agent"), skills or [])
+        if n_skills:
+            sess.meta["skills"] = n_skills
+        ctx = (context or "").strip()[:self.s.context_chars]
+        if ctx:
+            with open(os.path.join(self._dir(sid), "context.md"), "w", encoding="utf-8") as f:
+                f.write(ctx)
+            sess.context_info = {**(context_info or {}), "chars": len(ctx)}
+        self.save(sess)
+        await self.emit(sess, {"type": "created", "mode": mode, "branch": ws.branch,
+                               "path": os.path.basename(ws.path), "session_mode": session_mode,
+                               "permission_mode": modes.perm_of(sess)})
+        if ctx:
+            await self.emit(sess, {"type": "context", **sess.context_info})
+        if prep.get("clone"):
+            await self.emit(sess, {"type": "clone", **prep["clone"]})
+        if prep.get("fetch"):
+            await self.emit(sess, {"type": "fetch", **prep["fetch"], "base": base or ws.base})
+        if start:
+            await self.submit(sid, task, "prompt")
+        return sess
+
+    # ── session modes (SPEC §25.16) ─────────────────────────────────────────
+    def _check_planned(self, mode: str, path: Optional[str], openspec_init: bool) -> None:
+        """plan/task need a git workspace and OpenSpec in the project (or the
+        owner's consent to `openspec init` it)."""
+        if mode not in ("worktree", "new"):
+            raise ModeError("mode.workspace", "Plan and Task modes need a git workspace (worktree or new)")
+        if openspec_init:
+            return
+        if mode == "new" or not ospec.has_root(paths_resolve(path or "", self.s)):
+            raise ModeError("openspec.consent", "the project does not use OpenSpec yet: set openspec_init "
+                                                "to let the runner create openspec/ in it")
+
+    def _init_mode(self, sess: Session, openspec_init: bool = False) -> None:
+        if sess.session_mode in modes.PLANNED:
+            sess.plan = {"state": None, "init": bool(openspec_init) and not ospec.has_root(sess.ws.path),
+                         "light": sess.session_mode == "task", "revision": 0, "tasks": [], "history": []}
+        if modes.perm_of(sess) in modes.AUTO_PERMS and not sess.auto:
+            sess.auto = {"caps": {"wall_s": self.s.auto_max_wall_s, "llm_calls": self.s.auto_max_llm_calls,
+                                  "failures": self.s.auto_max_failures,
+                                  "registries": self.s.auto_registry_egress},
+                         "used": {"wall_s": 0.0, "llm_calls": 0, "failures": 0, "auto_approved": 0}}
+
+    async def set_mode(self, sid: str, new: str, openspec_init: bool = False) -> Dict[str, Any]:
+        """Switch to a STRICTER mode (auto → classic/task → plan). Immediate for
+        the policy (the next tool call); a planned mode starts its pipeline at
+        the next message, so it needs an idle session."""
+        sess = self.get(sid)
+        old = sess.session_mode
+        if new not in modes.SESSION_MODES:
+            raise ModeError("mode.invalid", f"session_mode must be one of {', '.join(modes.SESSION_MODES)}")
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session is closed")
+        if not modes.can_switch(old, new):
+            raise ModeError("mode.not_stricter", f"cannot switch from {old} to {new}: only to a stricter mode",
+                            409)
+        if new in modes.PLANNED:
+            if self._busy(sess):
+                raise ModeError("mode.busy", "wait for the run to end before switching to a planning mode", 409)
+            if sess.ws.mode not in ("worktree", "new"):
+                raise ModeError("mode.workspace", "Plan and Task modes need a git workspace (worktree or new)")
+            if not openspec_init and not ospec.has_root(sess.ws.path):
+                raise ModeError("openspec.consent", "the project does not use OpenSpec yet: set openspec_init "
+                                                    "to let the runner create openspec/ in it")
+        sess.session_mode = new
+        sess.plan = {}
+        sess.auto = {}
+        if old == "auto" and modes.perm_of(sess) == "ask":
+            sess.permission_mode = ""
+        self._init_mode(sess, openspec_init)
+        self.save(sess)
+        await self.emit(sess, {"type": "mode", "from": old, "to": new})
+        if new in modes.PLANNED:
+            await self._emit_plan(sess)
+        return {"session_mode": new, "from": old}
+
+    # ── permission modes (SPEC §25.17) ──────────────────────────────────────
+    def bypass_problem(self, sess: Any) -> str:
+        """Why Bypass is not available to this session ('' = it is)."""
+        if not self.s.permission_bypass:
+            return "Bypass is disabled on this server (CODE_PERMISSION_BYPASS)"
+        if self.host_allowed(sess):
+            return "Bypass is never available with the server tools (root on the host)"
+        if getattr(getattr(sess, "ws", None), "mode", "") == "direct":
+            return "Bypass is never available on a direct folder (edited in place, no branch)"
+        if (getattr(sess, "meta", None) or {}).get("space_id"):
+            return "Bypass is never available in a work space"
+        return ""
+
+    def permission_options(self, sess: Any) -> List[str]:
+        opts = ["ask", "auto", "plan"]
+        if not self.bypass_problem(sess):
+            opts.append("bypass")
+        return opts
+
+    async def set_permission(self, sid: str, new: str, confirmed: bool = False) -> Dict[str, Any]:
+        """The owner switches the permission mode, at any time (also while the
+        agent works): it applies from the next tool call. A looser Auto/Bypass
+        needs `confirmed` (the client's confirmation step); Bypass only where
+        `bypass_problem` allows it."""
+        sess = self.get(sid)
+        if new not in modes.PERMISSION_MODES:
+            raise ModeError("permission.invalid",
+                            f"permission_mode must be one of {', '.join(modes.PERMISSION_MODES)}")
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session is closed")
+        old = modes.perm_of(sess)
+        if new == old:
+            return {"permission_mode": new, "from": old, "changed": False,
+                    "permission_modes": list(sess.perm_options)}
+        if new == "bypass":
+            why = self.bypass_problem(sess)
+            if why:
+                raise ModeError("permission.bypass", why, 409)
+        looser = modes.PERM_STRICTNESS[new] < modes.PERM_STRICTNESS[old]
+        if looser and new in modes.AUTO_PERMS and not confirmed:
+            raise ModeError("permission.confirm", f"switching to {new} must be confirmed (confirmed: true)")
+        if sess.session_mode == "auto":
+            # the older spelling: the workflow becomes classic, the permission explicit
+            sess.session_mode = "classic"
+            await self.emit(sess, {"type": "mode", "from": "auto", "to": "classic"})
+        sess.permission_mode = new
+        self._init_mode(sess)
+        self.save(sess)
+        await self.emit(sess, {"type": "permission_mode", "from": old, "to": new})
+        await self.emit(sess, {"type": "step", "step": {
+            "id": f"perm-{uuid.uuid4().hex[:8]}", "kind": "permission_mode", "mode": new, "from": old,
+            "text": modes.PERM_LABELS[new], "status": "ok"}})
+        return {"permission_mode": new, "from": old, "changed": True,
+                "permission_modes": list(sess.perm_options)}
+
+    def _perm_note(self, sess: Session) -> str:
+        """The mode note in front of a prompt: always in Plan, and once after
+        any switch (so the agent knows what changed)."""
+        perm = modes.perm_of(sess)
+        told = sess.meta.get("perm_told")
+        if perm != "plan" and (told == perm or (told is None and perm == "ask")):
+            return ""
+        sess.meta["perm_told"] = perm
+        return modes.PERM_NOTES[perm] + "\n\n"
+
+    async def _emit_plan(self, sess: Session) -> None:
+        self.save(sess)
+        await self.emit(sess, {"type": "plan", "plan": sess.plan_public()})
+
+    def _next_kind(self, sess: Session) -> str:
+        """What a message does in this session: a plain prompt, or the next
+        step of the plan pipeline."""
+        if sess.session_mode not in modes.PLANNED:
+            return "prompt"
+        st = sess.plan.get("state")
+        if st in (None, "archived", "rejected", "exploring"):
+            return "explore"
+        if st in ("proposed", "revising"):
+            return "revise"
+        if st == "verifying":
+            return "verify"
+        if st == "failed":
+            return "fix"
+        return "apply"                  # approved, applying, blocked
+
+    async def review(self, sid: str, action: str, feedback: str = "") -> Dict[str, Any]:
+        """The owner's review of a proposed plan: approve (→ apply), revise
+        (feedback → the agent revises, still read-only) or reject."""
+        sess = self.get(sid)
+        if sess.session_mode != "plan":
+            raise ModeError("plan.none", "this session is not in Plan mode", 409)
+        if self._busy(sess):
+            raise ModeError("plan.busy", "the plan is being worked on", 409)
+        if sess.plan.get("state") != "proposed":
+            raise ModeError("plan.state", f"the plan is {sess.plan.get('state') or 'not ready'}, not proposed", 409)
+        if action == "revise":
+            if not (feedback or "").strip():
+                raise ModeError("plan.feedback", "tell the agent what to change")
+            return await self.submit(sid, feedback.strip(), "prompt")
+        if action == "reject":
+            modes.transition(sess.plan, "rejected")
+            sess.plan["current"] = None
+            await self.emit(sess, {"type": "plan_review", "action": "reject", "feedback": _clip(feedback, 500)})
+            await self._emit_plan(sess)
+            return {"plan": sess.plan_public(False)}
+        if action != "approve":
+            raise ModeError("plan.action", "action must be approve, revise or reject")
+        modes.transition(sess.plan, "approved")
+        sess.plan["error"] = None
+        await self.emit(sess, {"type": "plan_review", "action": "approve", "feedback": _clip(feedback, 500)})
+        await self._emit_plan(sess)
+        sess.abort_requested = False
+        sess.status = "queued"
+        sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, feedback.strip(), "apply"))
+        return {"plan": sess.plan_public(False), "started": True}
+
+    def plan_docs(self, sid: str) -> Dict[str, Any]:
+        sess = self.get(sid)
+        if sess.session_mode not in modes.PLANNED and not sess.plan.get("change"):
+            raise ModeError("plan.none", "this session has no plan", 404)
+        out = ospec.docs(sess.ws.path, sess.plan) if sess.plan.get("change") and os.path.isdir(sess.ws.path) \
+            else {"change": None, "proposal": None, "design": None, "tasks": None, "specs": [], "tasks_list": []}
+        out.pop("tasks_list", None)
+        return {"plan": sess.plan_public(), "docs": out, "session_mode": sess.session_mode}
+
+    # ── uploaded files (SPEC §25.18) ────────────────────────────────────────
+    UPLOAD_NAME_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,190}$")
+    IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+    MAX_FILE_BYTES = 25 * 1024 * 1024
+    MAX_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
+    MAX_ATTACHMENTS = 10
+
+    @staticmethod
+    def _clean_upload_name(name: str) -> str:
+        n = os.path.basename((name or "").strip())
+        if not n or n.startswith(".") or not Manager.UPLOAD_NAME_RX.match(n):
+            raise PathError("code.file_name", f"unsafe or invalid file name: {name!r}")
+        return n
+
+    @staticmethod
+    def _uploads(sess: Session) -> str:
+        """The session's `.uploads` dir. It sits in the agent-writable workspace:
+        a symlink there is refused, never followed (SPEC §25.18)."""
+        d = workspace.uploads_dir(sess.ws)
+        if os.path.islink(d):
+            raise PathError("path.outside", f"{workspace.UPLOAD_DIR} is a symlink")
+        return d
+
+    @staticmethod
+    def _upload_file(d: str, n: str) -> str:
+        """A file in `.uploads`: not a symlink, and its realpath stays inside
+        the realpath of `.uploads` (SPEC §25.18)."""
+        p = os.path.join(d, n)
+        if os.path.islink(p) or \
+                not os.path.realpath(p).startswith(os.path.realpath(d) + os.sep):
+            raise PathError("path.outside", f"{n} is not a regular file in {workspace.UPLOAD_DIR}")
+        return p
+
+    def store_file(self, sid: str, name: str, data: bytes) -> Dict[str, Any]:
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session is closed")
+        n = self._clean_upload_name(name)
+        if len(data) > self.MAX_FILE_BYTES:
+            raise PathError("code.file_too_large",
+                            f"file is {len(data)} bytes, the maximum is {self.MAX_FILE_BYTES}")
+        d = self._uploads(sess)
+        total = sum(os.lstat(os.path.join(d, x)).st_size for x in os.listdir(d)) \
+            if os.path.isdir(d) else 0
+        if total + len(data) > self.MAX_UPLOAD_TOTAL_BYTES:
+            raise PathError("code.file_too_large",
+                            f"the session's uploaded files would exceed {self.MAX_UPLOAD_TOTAL_BYTES} bytes")
+        os.makedirs(d, exist_ok=True)
+        p = self._upload_file(d, n)
+        # O_NOFOLLOW: a symlink planted after the check is still never written through
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        workspace.exclude_uploads(sess.ws)
+        return {"ok": True, "name": n, "size": len(data)}
+
+    def file_path(self, sid: str, name: str) -> str:
+        sess = self.get(sid)
+        n = self._clean_upload_name(name)
+        p = self._upload_file(self._uploads(sess), n)
+        if not os.path.isfile(p):
+            raise PathError("code.file_missing", f"{n} is not in the session's .uploads")
+        return p
+
+    def _attachment_info(self, sess: Session, names: List[str]) -> List[Dict[str, Any]]:
+        """The attachments of a message, checked against the session's .uploads."""
+        if len(names) > self.MAX_ATTACHMENTS:
+            raise PathError("code.too_many_files", f"at most {self.MAX_ATTACHMENTS} attachments per message")
+        out: List[Dict[str, Any]] = []
+        d = self._uploads(sess)
+        for raw in names:
+            n = self._clean_upload_name(raw)
+            p = self._upload_file(d, n)
+            if not os.path.isfile(p):
+                raise PathError("code.file_missing", f"{n} is not in the session's .uploads")
+            st = os.lstat(p)
+            out.append({"name": n, "image": os.path.splitext(n)[1].lower() in self.IMAGE_EXT,
+                        "size": st.st_size})
+        return out
+
+    @staticmethod
+    def _attachment_note(atts: List[Dict[str, Any]]) -> str:
+        if not atts:
+            return ""
+        names = ", ".join(f"{workspace.UPLOAD_DIR}/{a['name']}" for a in atts)
+        return (f"[Files uploaded with this message, in the workspace: {names}. "
+                f"Read them with your read tool — images reach the model.]")
+
+    # ── messages ────────────────────────────────────────────────────────────
+    async def submit(self, sid: str, text: str, delivery: str = "prompt", context: str = "",
+                     context_info: Optional[Dict[str, Any]] = None,
+                     attachments: Optional[List[str]] = None) -> Dict[str, Any]:
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session is closed")
+        atts = self._attachment_info(sess, attachments or [])
+        note = self._attachment_note(atts)
+        full = f"{text}\n{note}" if note else text
+        if not sess.task:
+            await self._first_message(sess, text, context, context_info)
+        ev: Dict[str, Any] = {"type": "user_message", "text": text, "delivery": delivery}
+        if atts:
+            ev["attachments"] = atts
+        await self.emit(sess, ev)
+        running = sess.task_handle is not None and not sess.task_handle.done()
+        if running and sess.eng is not None and sess.status == "running":
+            if delivery == "steer":
+                await sess.eng.steer(full)
+            else:
+                await sess.eng.follow_up(full)
+            return {"queued": False, "delivered": delivery}
+        if running:
+            sess.queued_texts.append(full)
+            return {"queued": True}
+        sess.abort_requested = False
+        kind = self._next_kind(sess)
+        sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, full, kind))
+        return {"queued": False, "started": True, **({"kind": kind} if kind != "prompt" else {})}
+
+    async def _first_message(self, sess: Session, text: str, context: str,
+                             context_info: Optional[Dict[str, Any]]) -> None:
+        """SPEC §28.5: the first message of a session created without a task
+        becomes its task (and title, if none), with the project context
+        brain-assist computed for it — prepended to this first prompt as usual."""
+        sess.task = text.strip()
+        if not sess.title:
+            sess.title = _clip(sess.task, 80)
+        ctx = (context or "").strip()[:self.s.context_chars]
+        if ctx and sess.runs == 0:
+            os.makedirs(self._dir(sess.id), exist_ok=True)
+            with open(os.path.join(self._dir(sess.id), "context.md"), "w", encoding="utf-8") as f:
+                f.write(ctx)
+            sess.context_info = {**(context_info or {}), "chars": len(ctx)}
+            await self.emit(sess, {"type": "context", **sess.context_info})
+        self.save(sess)
+
+    async def abort(self, sid: str) -> Dict[str, Any]:
+        sess = self.get(sid)
+        sess.abort_requested = True
+        sess.queued_texts.clear()
+        for rid, fut in list(sess.pending.items()):
+            if not fut.done():
+                fut.set_result({"approved": False, "reason": "session aborted"})
+        if sess.eng is not None:
+            try:
+                await sess.eng.abort()
+            except Exception:  # noqa: BLE001
+                pass
+        elif sess.task_handle is not None and not sess.task_handle.done():
+            sess.task_handle.cancel()
+        return {"aborting": True}
+
+    async def resolve_approval(self, sid: str, rid: str, approved: bool, reason: str = "") -> bool:
+        sess = self.get(sid)
+        fut = sess.pending.get(rid)
+        if fut is None or fut.done():
+            return False
+        fut.set_result({"approved": bool(approved), "reason": reason})
+        return True
+
+    # ── the run loop ────────────────────────────────────────────────────────
+    async def _docker_engine(self, sess: Session, run_no: int, model: str):
+        cls = engines.engine_class(sess.engine)
+        agent_dir = os.path.join(self._dir(sess.id), "agent")
+        os.makedirs(agent_dir, exist_ok=True)
+        ttl = self.s.wall_s + self.s.approval_timeout_s * 4 + 300
+        if sess.session_mode in modes.PLANNED:
+            # a plan run feeds several prompts (one per task) to one container
+            ttl += self.s.wall_s * min(self.s.plan_max_tasks, 30)
+        registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress
+        remote_mcp = self.s.full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
+        tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in sess.models], ttl,
+                          registries=registries, mcp=remote_mcp)
+        sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
+        # full access (SPEC §83): git identity and the MCP servers of the
+        # session, written into the per-session agent dir. NO credential goes
+        # there: GitHub pushes run in the runner (`_runner_push`), the MCP
+        # bearer is added by the egress proxy.
+        github = mcp = None
+        extra_files = _extra_files(self.s.pi_extra_dir)
+        if self.s.full_access:
+            github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
+            mcp = _mcp_config(self.s, self.s.egress_url, tok)
+        files = dict(cls.config_files(sess.models, self.s.egress_url, tok, model,
+                                       github=github, mcp=mcp, extra_files=extra_files))
+        for name in ("pip.conf", "npmrc"):
+            stale = os.path.join(agent_dir, name)
+            if os.path.exists(stale):
+                os.remove(stale)
+        if registries:
+            files.update(registry_config(self.s.egress_url, tok))
+        for name, content in files.items():
+            p = os.path.join(agent_dir, name)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(content)
+            os.chmod(p, 0o600)
+        workspace.chown_tree(agent_dir, self.s)
+        has_skills = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, "INDEX.md"))
+        has_always = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, engines.SKILLS_ALWAYS))
+        argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir,
+                                   cls.command(model, sess.id, reply_language=self.s.reply_language,
+                                               host_tools=self.host_allowed(sess),
+                                               skills_dir=(f"{sandbox.AGENT_DIR}/{engines.SKILLS_SUBDIR}"
+                                                           if has_skills else ""),
+                                               full_access=self.s.full_access,
+                                               skills_always=has_always),
+                                   registries=registries, full_access=self.s.full_access)
+        pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
+        await pipe.start()
+        return cls(pipe)
+
+    async def _docker_openspec(self, sess: Session, args: List[str]) -> Dict[str, Any]:
+        argv = sandbox.check_argv(self.s, sess.ws, sess.id, ospec.command(args), name="openspec")
+        sess.checking = True
+        try:
+            return await sandbox.exec_cmd(argv, timeout=self.s.openspec_timeout_s)
+        finally:
+            sess.checking = False
+
+    def _context_prompt(self, sess: Session, text: str) -> str:
+        """The first prompt carries the project context block (brain-assist
+        precomputed it: past sessions, code graph, lessons) and, when the
+        project uses OpenSpec, the index of its specs (every mode). Never shown
+        as a user message; read once, from the session dir."""
+        try:
+            with open(os.path.join(self._dir(sess.id), "context.md"), encoding="utf-8") as f:
+                ctx = f.read().strip()
+        except OSError:
+            ctx = ""
+        specs, n = ("", 0)
+        try:
+            specs, n = modes.specs_context(sess.ws.path)
+        except OSError:
+            pass
+        if n:
+            sess.context_info = {**sess.context_info, "specs": n}
+        ctx = "\n\n".join(x for x in (ctx, specs.strip()) if x)
+        return f"{CONTEXT_HEAD}{ctx}{CONTEXT_TAIL}{text}" if ctx else text
+
+    async def _prepare_start(self, sess: Session) -> None:
+        """Before an engine container starts (holding the slot): the sandbox
+        network has the right egress posture for the regime (internal by
+        default, NOT internal in full access, SPEC §83), the disk has room,
+        the worktree is there."""
+        if self.s.engine == "pi" and self.engine_factory == self._docker_engine:
+            ok = await sandbox.network_ok(self.s)
+            if ok is not True:
+                sess.error_code = "sandbox.network"
+                want = "internal" if not self.s.full_access else "not internal"
+                raise RuntimeError(f"sandbox network {self.s.sandbox_network!r} is not {want} "
+                                   f"for this regime: refusing to start "
+                                   f"(egress would be {'open' if not self.s.full_access else 'closed'})")
+        try:
+            await asyncio.to_thread(workspace.ensure_disk, self.s)
+        except workspace.DiskLow:
+            sess.error_code = "disk.low"
+            raise
+        if sess.ws.extra.get("parked"):
+            await asyncio.to_thread(workspace.restore_worktree, sess.ws, self.s)
+            self.save(sess)
+            await self.emit(sess, {"type": "workspace", "state": "restored"})
+        if not os.path.isdir(sess.ws.path):
+            sess.error_code = "workspace.missing"
+            raise RuntimeError("the session folder no longer exists")
+
+    async def _run(self, sess: Session, text: str, kind: Optional[str] = None) -> None:
+        outcome = "error"
+        sess.loop.reset()
+        sess.error = None
+        sess.error_code = None
+        more = False
+        kind = kind or self._next_kind(sess)
+        try:
+            async def waiting(pos: int) -> None:
+                q = {"position": pos, "length": self.slot.length()}
+                if sess.status == "queued" and sess.queue == q:
+                    return                      # nothing changed: no duplicate event
+                sess.queue = q
+                await self.set_status(sess, "queued", **q)
+                await self.set_activity(sess, "queued", **q, ahead=self._ahead(sess))
+
+            await self.slot.acquire(sess.id, waiting)
+            sess.queue = None
+            try:
+                await self._prepare_start(sess)
+                sess.runs += 1
+                first = sess.runs == 1
+                wrap = (lambda t: self._context_prompt(sess, t)) if first else (lambda t: t)
+                phases: List[tuple] = []
+                if kind == "prompt":
+                    text = self._perm_note(sess) + wrap(text)
+                    phases = [(sess.model, text, "execute")]
+                    if sess.planner_model and first:
+                        phases = [(sess.planner_model, PLAN_PREFIX + text, "plan"),
+                                  (sess.model, EXECUTE_TEXT, "execute")]
+                    first_model = phases[0][0]
+                else:
+                    first_model = await self._plan_prepare(sess, kind, text)
+                sess.prompt_t0, sess.prompt_paused, sess.prompt_calls = time.monotonic(), 0.0, 0
+                await self.set_status(sess, "running")
+                await self.set_activity(sess, "starting")
+                try:
+                    sess.eng = await self.engine_factory(sess, sess.runs, first_model)
+                except Exception:
+                    sess.error_code = sess.error_code or "sandbox.start"
+                    raise
+                self._follow_llm(sess)
+                sess.current_model = first_model
+                try:
+                    if kind == "prompt":
+                        for model, prompt, phase in phases:
+                            outcome = await self._phase(sess, model, prompt, phase)
+                            if outcome != "ok":
+                                break
+                            # queued follow-ups run in this container, unless another
+                            # session waits for the slot: then they queue again (fairness)
+                            while sess.queued_texts and outcome == "ok" and not self.slot.length():
+                                outcome = await self._phase(sess, sess.current_model or sess.model,
+                                                            sess.queued_texts.pop(0), "execute")
+                    else:
+                        outcome = await self._drive_plan(sess, text, kind, wrap)
+                finally:
+                    self._unfollow_llm(sess)
+                    eng, sess.eng = sess.eng, None
+                    stop = getattr(getattr(eng, "pipe", None), "stop", None)
+                    if stop is not None:
+                        await stop(self.s)
+            finally:
+                await self.slot.release(sess.id)
+        except asyncio.CancelledError:
+            outcome = "aborted"
+        except Exception as e:  # noqa: BLE001 - the outcome must reach the client
+            log.exception("session %s: run failed", sess.id)
+            sess.error = f"{type(e).__name__}: {str(e)[:300]}"
+            outcome = "error"
+        sess.last_outcome = outcome
+        elapsed = sess.elapsed()
+        sess.prompt_t0 = None
+        sess.meta.pop("phase", None)
+        if outcome != "ok":
+            sess.error_code = sess.error_code or OUTCOME_CODES.get(outcome) or (
+                "error" if outcome == "error" else None)
+        files: List[Dict[str, Any]] = []
+        try:
+            if os.path.isdir(sess.ws.path):
+                files = (await asyncio.to_thread(workspace.diff, sess.ws, 1))["files"]
+        except Exception:  # noqa: BLE001
+            log.exception("session %s: diff after run", sess.id)
+        if sess.check and outcome == "ok" and kind == "prompt":
+            await self.run_check(sess)         # plan/task: the check is part of the verify step
+        more = bool(sess.queued_texts) and outcome == "ok" and not sess.abort_requested
+        sess.status = "idle"
+        self.save(sess)
+        extra: Dict[str, Any] = {}
+        if outcome != "ok":
+            if sess.error:
+                extra["error"] = sess.error
+            if sess.error_code:
+                extra["error_code"] = sess.error_code
+        if more:
+            extra["more"] = True
+        if sess.session_mode in modes.PLANNED:
+            extra["plan"] = sess.plan_public(False)
+        if modes.perm_of(sess) in modes.AUTO_PERMS:
+            extra["auto"] = {"caps": dict(sess.auto.get("caps") or {}), "used": dict(sess.auto.get("used") or {})}
+        await self.emit(sess, {"type": "done", "status": outcome, "text": sess.last_text[:4000],
+                               "files": files, "usage": dict(sess.usage),
+                               "usage_by_model": {k: dict(v) for k, v in sess.usage_by_model.items()},
+                               "elapsed_s": round(elapsed, 1), **extra})
+        await self.emit(sess, {"type": "status", "status": "idle"})
+        await self.set_activity(sess, "idle")
+        if more:
+            # the follow-ups that yielded the slot: one new run, back in the queue
+            nxt = "\n\n".join(sess.queued_texts)
+            sess.queued_texts.clear()
+            sess.status = "queued"
+            sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, nxt))
+
+    async def _phase(self, sess: Session, model: str, text: str, phase: str) -> str:
+        """One prompt to the running engine: `phase` = execute (the mode's
+        normal policy), plan (planning: read-only + the plan files) or verify
+        (read-only)."""
+        if sess.current_model and sess.current_model != model:
+            await sess.eng.set_model(model)
+        sess.current_model = model
+        sess.meta["phase"] = phase
+        sess.prompt_t0, sess.prompt_paused, sess.prompt_calls = time.monotonic(), 0.0, 0
+        await sess.eng.prompt(text)
+        await self.set_activity(sess, "requesting")
+        try:
+            return await self._pump(sess)
+        finally:
+            if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("used") is not None:
+                sess.auto["used"]["wall_s"] = round(float(sess.auto["used"].get("wall_s") or 0) + sess.elapsed(), 1)
+
+    # ── plan / task pipeline (SPEC §25.16) ──────────────────────────────────
+    async def _openspec(self, sess: Session, args: List[str]) -> Dict[str, Any]:
+        r = await self.openspec_exec(sess, args)
+        r["output"] = ospec.clean_output((r.get("out") or "") + "\n" + (r.get("err") or ""))[-3000:]
+        if r.get("rc") not in (0, None):
+            log.warning("session %s: openspec %s rc=%s: %s", sess.id, args[0], r.get("rc"), r["output"][-300:])
+        return r
+
+    async def _plan_prepare(self, sess: Session, kind: str, text: str) -> str:
+        """Before the engine starts: a new plan cycle creates its change (and,
+        with the owner's consent, `openspec/` itself). The first model."""
+        plan = sess.plan
+        planner = sess.planner_model or sess.model
+        if kind != "explore":
+            return planner if kind == "revise" else sess.model
+        if plan.get("state") in (None, "archived", "rejected"):
+            if not ospec.has_root(sess.ws.path):
+                if not plan.get("init"):
+                    raise ModeError("openspec.consent", "the project does not use OpenSpec and no consent to init it")
+                r = await self._openspec(sess, ospec.INIT)
+                if r["rc"] != 0 or not ospec.has_root(sess.ws.path):
+                    sess.error_code = "openspec.init"
+                    raise RuntimeError("openspec init failed: " + _clip(r["output"], 300))
+                plan["init"] = False
+                plan["initialized"] = True
+            name = modes.change_id(sess.title if plan.get("state") is None else _clip(text, 60),
+                                   ospec.changes_taken(sess.ws.path))
+            r = await self._openspec(sess, ["new", "change", name])
+            if r["rc"] != 0 or not os.path.isdir(os.path.join(sess.ws.path, "openspec", "changes", name)):
+                sess.error_code = "openspec.change"
+                raise RuntimeError("openspec new change failed: " + _clip(r["output"], 300))
+            keep = {k: plan.get(k) for k in ("light", "initialized")}
+            plan.clear()
+            plan.update({**keep, "state": None, "change": name, "revision": 0, "tasks": [], "history": [],
+                         "init": False, "task": None})
+            modes.transition(plan, "exploring")
+        plan["error"] = None
+        return planner
+
+    async def _drive_plan(self, sess: Session, text: str, kind: str, wrap: Callable[[str], str]) -> str:
+        plan = sess.plan
+        planner = sess.planner_model or sess.model
+        mode_label = modes.MODE_LABELS.get(sess.session_mode, "")
+        if kind == "explore":
+            fresh = not plan.get("task")
+            if fresh:
+                plan["task"] = text
+            await self._emit_plan(sess)
+            specs_hint = (" The project's OpenSpec specs are listed above: read the ones the request touches."
+                          if ospec.has_root(sess.ws.path) and os.path.isdir(os.path.join(sess.ws.path, "openspec",
+                                                                                         "specs")) else "")
+            task = plan["task"] if fresh else f"{plan['task']}\n\nOwner's note: {text}"
+            p = modes.prompt("propose_light" if plan.get("light") else "propose", change=plan["change"],
+                             task=task, specs_hint=specs_hint)
+            outcome = await self._phase(sess, planner, wrap(p), "plan")
+            if outcome != "ok":
+                return outcome
+            outcome = await self._collect_docs(sess, planner, nudge=True)
+            if outcome != "ok" or plan.get("error"):
+                await self._emit_plan(sess)
+                return outcome
+            if sess.session_mode == "plan":
+                modes.transition(plan, "proposed")
+                await self._emit_plan(sess)
+                return "ok"
+            modes.transition(plan, "applying")          # Task mode: no approval stop
+            await self._emit_plan(sess)
+            return await self._apply_and_verify(sess, "")
+        if kind == "revise":
+            if plan.get("state") == "proposed" or plan.get("state") == "revising":
+                modes.transition(plan, "revising")
+            plan["revision"] = int(plan.get("revision") or 0) + 1
+            fb = plan.setdefault("feedback", [])
+            fb.append(_clip(text, 2000))
+            del fb[:-10]
+            await self._emit_plan(sess)
+            outcome = await self._phase(sess, planner, modes.prompt("revise", change=plan["change"],
+                                                                     revision=plan["revision"], feedback=text), "plan")
+            if outcome != "ok":
+                return outcome
+            outcome = await self._collect_docs(sess, planner, nudge=False)
+            if outcome == "ok" and not plan.get("error"):
+                modes.transition(plan, "proposed")
+            await self._emit_plan(sess)
+            return outcome
+        if kind == "apply":
+            if plan.get("state") in ("approved", "blocked"):
+                modes.transition(plan, "applying")
+            plan["error"] = None
+            await self._emit_plan(sess)
+            return await self._apply_and_verify(sess, text)
+        if kind == "fix":
+            problems = (plan.get("error") or {}).get("message") or "see the verification report"
+            modes.transition(plan, "applying")
+            plan["error"] = None
+            await self._emit_plan(sess)
+            guidance = f"\nOwner's note: {text}" if text and text.strip() else ""
+            outcome = await self._phase(sess, sess.model, modes.prompt(
+                "fix", mode_label=mode_label, change=plan["change"], problems=problems, guidance=guidance), "execute")
+            if outcome != "ok":
+                return await self._plan_blocked(sess, None, outcome, sess.error or outcome)
+            if sess.session_mode == "task":
+                await self._checkpoint(sess, f"ERI Code: fix {plan['change']} before archiving")
+            return await self._verify(sess)
+        if kind == "verify":
+            return await self._verify(sess)
+        raise ValueError(f"unknown run kind {kind!r}")
+
+    def _read_tasks(self, sess: Session) -> List[Dict[str, Any]]:
+        try:
+            with open(ospec.tasks_path(sess.ws.path, sess.plan), encoding="utf-8") as f:
+                return modes.parse_tasks(f.read())
+        except OSError:
+            return []
+
+    def _store_tasks(self, sess: Session, tasks: List[Dict[str, Any]]) -> None:
+        sess.plan["tasks"] = [{k: t[k] for k in ("id", "text", "done", "section")} for t in tasks]
+
+    async def _collect_docs(self, sess: Session, model: str, nudge: bool) -> str:
+        """After a planning prompt: the plan files must exist (proposal + at
+        least one task; Plan mode also a design). One nudge prompt if not."""
+        plan = sess.plan
+        outcome = "ok"
+        for attempt in (0, 1):
+            d = await asyncio.to_thread(ospec.docs, sess.ws.path, plan)
+            missing = [n for n in ("proposal", "tasks") if not (d.get(n) or "").strip()]
+            if not d["tasks_list"] and "tasks" not in missing:
+                missing.append("tasks (no `- [ ]` checkbox)")
+            if not plan.get("light") and not (d.get("design") or "").strip() and attempt == 0:
+                missing.append("design")
+            if not missing or attempt == 1 or not nudge:
+                break
+            outcome = await self._phase(sess, model, modes.prompt("nudge_docs", change=plan["change"],
+                                                                   missing=", ".join(missing)), "plan")
+            if outcome != "ok":
+                return outcome
+        self._store_tasks(sess, d["tasks_list"])
+        hard = [m for m in missing if m != "design"]
+        if hard:
+            plan["error"] = {"code": "plan.docs_missing", "message": "missing plan files: " + ", ".join(hard)}
+            return outcome
+        plan["error"] = None
+        v = await self._openspec(sess, ["validate", plan["change"], "--strict", "--json", "--no-interactive"])
+        plan["validation"] = {"ok": v["rc"] == 0, "output": _clip(v["output"], 1500)}
+        return outcome
+
+    async def _plan_blocked(self, sess: Session, task: Optional[Dict[str, Any]], outcome: str, reason: str) -> str:
+        plan = sess.plan
+        if outcome == "aborted":
+            await self._emit_plan(sess)                 # stopped by the owner: resumable as is
+            return outcome
+        modes.transition(plan, "blocked")
+        plan["error"] = {"code": "plan.task_failed" if outcome != "ok" else "plan.task_blocked",
+                         "task": task.get("id") if task else None, "message": _clip(reason, 400),
+                         "outcome": outcome}
+        await self._emit_plan(sess)
+        return outcome
+
+    async def _checkpoint(self, sess: Session, message: str, task: Optional[str] = None) -> None:
+        """Task mode: commit the work so far on the session branch."""
+        try:
+            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, message, self.s)
+        except Exception as e:  # noqa: BLE001 - a failed checkpoint never stops the plan
+            log.warning("session %s: checkpoint failed: %s", sess.id, e)
+            await self.emit(sess, {"type": "checkpoint", "task": task, "commit": None,
+                                   "error": _clip(str(e), 200)})
+            return
+        if sha:
+            sess.commit = sha
+            await self.emit(sess, {"type": "checkpoint", "task": task, "commit": sha})
+
+    async def _apply_and_verify(self, sess: Session, guidance: str) -> str:
+        """Feed the unchecked tasks one by one (same container), tick them off,
+        checkpoint (Task mode), stop at the first failure; then verify."""
+        plan = sess.plan
+        mode_label = modes.MODE_LABELS.get(sess.session_mode, "")
+        for _ in range(max(1, self.s.plan_max_tasks)):
+            tasks = await asyncio.to_thread(self._read_tasks, sess)
+            self._store_tasks(sess, tasks)
+            if not tasks:
+                return await self._plan_blocked(sess, None, "ok", "tasks.md has no tasks")
+            idx = next((i for i, t in enumerate(tasks) if not t["done"]), None)
+            if idx is None:
+                plan["current"] = None
+                return await self._verify(sess)
+            task = tasks[idx]
+            plan["current"] = task["id"]
+            await self._emit_plan(sess)
+            sid_ = f"task-{task['id']}"
+            await self.emit(sess, {"type": "step", "step": {"id": sid_, "kind": "task", "name": task["id"],
+                                                            "text": _clip(task["text"], 200), "status": "running"}})
+            t0 = time.monotonic()
+            note = f"\nOwner's note: {guidance.strip()}" if guidance and guidance.strip() else ""
+            guidance = ""
+            sess.last_text = ""
+            outcome = await self._phase(sess, sess.model, modes.prompt(
+                "apply_task", mode_label=mode_label, change=plan["change"], n=idx + 1, total=len(tasks),
+                task_id=task["id"], task=task["text"], guidance=note), "execute")
+            reason = modes.blocked_reason(sess.last_text) if outcome == "ok" else (sess.error or outcome)
+            step = {"id": sid_, "kind": "task", "name": task["id"], "text": _clip(task["text"], 200),
+                    "ms": round((time.monotonic() - t0) * 1000)}
+            if outcome != "ok" or reason:
+                await self.emit(sess, {"type": "step", "step": {**step, "status": "error",
+                                                                "error": _clip(reason or outcome, 120)}})
+                return await self._plan_blocked(sess, task, outcome, reason or outcome)
+            after = await asyncio.to_thread(self._read_tasks, sess)
+            same = next((t for t in after if t["id"] == task["id"]), None) or \
+                next((t for t in after if t["text"] == task["text"]), None)
+            if same is not None and not same["done"]:
+                await asyncio.to_thread(ospec.tick, sess.ws.path, plan, same["line"])
+                after = await asyncio.to_thread(self._read_tasks, sess)
+            self._store_tasks(sess, after)
+            await self.emit(sess, {"type": "step", "step": {**step, "status": "ok"}})
+            if sess.session_mode == "task":
+                await self._checkpoint(sess, f"ERI Code task {task['id']}: {_clip(task['text'], 60)}", task["id"])
+            await self._emit_plan(sess)
+        return await self._plan_blocked(sess, None, "ok", f"more than {self.s.plan_max_tasks} tasks in one run")
+
+    async def _verify(self, sess: Session) -> str:
+        """Check command + `openspec validate` (+ Plan mode: an agent review),
+        then archive the change; a failure leaves the plan `failed`."""
+        plan = sess.plan
+        modes.transition(plan, "verifying")
+        plan["current"] = None
+        await self._emit_plan(sess)
+        res: Dict[str, Any] = {}
+        if sess.check:
+            c = await self.run_check(sess)
+            res["check"] = {"ok": c.get("ok"), "rc": c.get("rc"), "output": _clip(c.get("output"), 1500)}
+        v = await self._openspec(sess, ["validate", plan["change"], "--strict", "--json", "--no-interactive"])
+        res["validate"] = {"ok": v["rc"] == 0, "output": _clip(v["output"], 1500)}
+        ok = all(x.get("ok") is not False for x in res.values())
+        if ok and sess.session_mode == "plan" and self.s.plan_agent_verify:
+            sess.last_text = ""
+            outcome = await self._phase(sess, sess.planner_model or sess.model, modes.prompt(
+                "verify", mode_label=modes.MODE_LABELS["plan"], change=plan["change"]), "verify")
+            if outcome != "ok":
+                plan["verify"] = res
+                if outcome == "aborted":
+                    await self._emit_plan(sess)
+                    return outcome
+                modes.transition(plan, "failed")
+                plan["error"] = {"code": "plan.verify_failed", "message": f"agent review: {outcome}"}
+                await self._emit_plan(sess)
+                return outcome
+            verdict = modes.verify_verdict(sess.last_text)
+            res["review"] = {"ok": verdict, "text": _clip(sess.last_text, 3000)}
+            ok = verdict is not False
+        plan["verify"] = res
+        if not ok:
+            bad = [k for k, x in res.items() if x.get("ok") is False]
+            detail = "; ".join(f"{k}: {_clip(res[k].get('output') or res[k].get('text'), 600)}" for k in bad)
+            modes.transition(plan, "failed")
+            plan["error"] = {"code": "plan.verify_failed", "message": _clip(detail, 1800), "failed": bad}
+            await self._emit_plan(sess)
+            return "ok"
+        a = await self._openspec(sess, ["archive", plan["change"], "-y", "--json"])
+        info = ospec.parse_json_tail(a.get("out") or "") or {}
+        arch = (info.get("archive") or {}) if isinstance(info, dict) else {}
+        if not arch.get("archivedAs"):
+            # the CLI's stdout may be lost through the Docker API: the folder decides
+            done_as = await asyncio.to_thread(ospec.archived_as, sess.ws.path, plan["change"])
+            if done_as:
+                arch = {"archivedAs": done_as, "specsUpdated": None}
+        if not arch.get("archivedAs"):
+            modes.transition(plan, "failed")
+            plan["error"] = {"code": "plan.archive_failed", "message": _clip(a["output"], 600), "failed": ["archive"]}
+            await self._emit_plan(sess)
+            return "ok"
+        plan["archived_as"] = arch["archivedAs"]
+        plan["specs_updated"] = bool(arch.get("specsUpdated"))
+        modes.transition(plan, "archived")
+        if sess.session_mode == "task":
+            await self._checkpoint(sess, f"ERI Code: archive OpenSpec change {plan['change']}", "archive")
+        await self._emit_plan(sess)
+        return "ok"
+
+    async def _pump(self, sess: Session) -> str:
+        """Consume engine events until the prompt settles or a budget hits."""
+        eng = sess.eng
+        s = self.s
+        t0 = last = time.monotonic()
+        paused = 0.0
+        text = ""
+        starts: Dict[str, float] = {}
+        last_term: Dict[str, float] = {}
+        calls_this_prompt = 0
+        outcome: Optional[str] = None
+        abort_sent_at: Optional[float] = None
+        while True:
+            now = time.monotonic()
+            if outcome is None and sess.abort_requested:
+                outcome = "aborted"
+            if outcome is None and now - t0 - paused > s.wall_s:
+                outcome = "timeout"
+            # an automatic compaction is one long silent LLM call: not a stall
+            if outcome is None and now - last > s.stall_s and sess.compaction_step is None:
+                outcome = "stall"
+            if outcome is None and modes.perm_of(sess) in modes.AUTO_PERMS:
+                outcome = self._auto_cap(sess, wall=float((sess.auto.get("used") or {}).get("wall_s") or 0)
+                                         + max(0.0, now - t0 - paused))
+            if outcome is not None and abort_sent_at is None:
+                abort_sent_at = now
+                try:
+                    await eng.abort()
+                except Exception:  # noqa: BLE001
+                    return outcome
+            if abort_sent_at is not None and now - abort_sent_at > 10:
+                return outcome or "aborted"
+            try:
+                line = await asyncio.wait_for(eng.pipe.readline(), 1.0)
+            except asyncio.TimeoutError:
+                continue
+            if line is None:
+                sess.error = ("engine exited: " + _clip(getattr(eng.pipe, "stderr_tail", ""), 300)).strip()
+                if outcome is None:
+                    sess.error_code = "engine.exit"
+                return outcome or "error"
+            last = time.monotonic()
+            try:
+                raw = json.loads(line)
+            except ValueError:
+                continue
+            for ev in eng.normalize(raw):
+                k = ev["kind"]
+                if k == "text_delta":
+                    text += ev["delta"]
+                    await self.emit(sess, {"type": "text_delta", "delta": ev["delta"]})
+                elif k == "tool_start":
+                    if text.strip():
+                        await self.emit(sess, {"type": "step", "step": {
+                            "id": f"t{sess.seq}", "kind": "text", "text": _clip(text, TEXT_CHARS)}})
+                    text = ""
+                    starts[ev["id"]] = time.monotonic()
+                    await self.emit(sess, {"type": "step", "step": {
+                        "id": ev["id"], "kind": "tool", "name": ev["name"],
+                        "args": summarize_args(ev["name"], ev["args"]), "status": "running"}})
+                    await self.set_activity(sess, "tool", tool=ev["name"],
+                                            args=_clip(summarize_args(ev["name"], ev["args"]), 160))
+                    sess.meta.setdefault("args", {})[ev["id"]] = ev["args"]
+                elif k == "tool_update":
+                    if ev["name"] == "bash" and time.monotonic() - last_term.get(ev["id"], 0) > 1.0:
+                        last_term[ev["id"]] = time.monotonic()
+                        await self.emit(sess, {"type": "terminal", "tool_call_id": ev["id"],
+                                               "text": ev["text"][-TERMINAL_CHARS:]})
+                elif k == "tool_end":
+                    args = sess.meta.get("args", {}).pop(ev["id"], {})
+                    ms = round((time.monotonic() - starts.pop(ev["id"], time.monotonic())) * 1000)
+                    step = {"id": ev["id"], "kind": "tool", "name": ev["name"],
+                            "args": summarize_args(ev["name"], args),
+                            "status": "ok" if ev["ok"] else "error", "ms": ms}
+                    if not ev["ok"]:
+                        step["error"] = _clip(ev["text"], 120)
+                    await self.emit(sess, {"type": "step", "step": step})
+                    if not starts:
+                        await self.set_activity(sess, "requesting")    # the next model call
+                    if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("used") is not None:
+                        used = sess.auto["used"]
+                        used["failures"] = 0 if ev["ok"] else int(used.get("failures") or 0) + 1
+                        if outcome is None:
+                            outcome = self._auto_cap(sess)
+                    if ev["name"] == "bash":
+                        await self.emit(sess, {"type": "terminal", "tool_call_id": ev["id"],
+                                               "text": ev["text"][-TERMINAL_CHARS:], "final": True})
+                    if ev["name"] in ("edit", "write") and ev["ok"]:
+                        rel = rel_work(args.get("path") or args.get("file_path") or "")
+                        try:
+                            fc = await asyncio.to_thread(workspace.numstat_path, sess.ws, rel)
+                            await self.emit(sess, {"type": "file_changed", **fc})
+                        except Exception:  # noqa: BLE001
+                            log.exception("numstat %s", rel)
+                elif k == "llm_end":
+                    calls_this_prompt += 1
+                    sess.prompt_calls = calls_this_prompt
+                    sess.usage["llm_calls"] += 1
+                    per = sess.usage_by_model.setdefault(sess.current_model or sess.model, {
+                        "llm_calls": 0, "input": 0, "output": 0, "cache_read": 0})
+                    per["llm_calls"] += 1
+                    for key in ("input", "output", "cache_read"):
+                        n = int(ev["usage"].get(key) or 0)
+                        sess.usage[key] += n
+                        per[key] += n
+                    if ev.get("error"):
+                        # the provider/model answered with an error (kept for the outcome)
+                        sess.error = _clip(ev["error"], 300)
+                        sess.error_code = "model.error"
+                    await self.emit(sess, {"type": "usage", **sess.usage,
+                                           "prompt_llm_calls": calls_this_prompt,
+                                           "prompt_elapsed_s": round(sess.elapsed(), 1),
+                                           "budget": dict(sess.budget_limits)})
+                    if not ev.get("error") and int(ev.get("context_tokens") or 0) > 0:
+                        await self._set_context(sess, int(ev["context_tokens"]))
+                    if calls_this_prompt >= s.max_llm_calls and outcome is None:
+                        outcome = "budget"
+                    if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("used") is not None:
+                        sess.auto["used"]["llm_calls"] = int(sess.auto["used"].get("llm_calls") or 0) + 1
+                        if outcome is None:
+                            outcome = self._auto_cap(sess)
+                elif k == "graph_request":
+                    # code graph / coding journal (SPEC §28.4): read-only, no approval
+                    await eng.answer(ev["id"], await self._graph(sess, ev))
+                    last = time.monotonic()
+                elif k == "policy_query":
+                    t_wait = time.monotonic()
+                    verdict = await self._decide(sess, ev)
+                    paused += time.monotonic() - t_wait
+                    sess.prompt_paused = paused
+                    last = time.monotonic()
+                    await eng.answer(ev["id"], verdict)
+                    if verdict.get("terminate") and outcome is None:
+                        outcome = "loop"
+                elif k == "host_request":
+                    t_wait = time.monotonic()
+                    verdict = await self._host(sess, ev)
+                    paused += time.monotonic() - t_wait
+                    sess.prompt_paused = paused
+                    last = time.monotonic()
+                    await eng.answer(ev["id"], verdict)
+                elif k == "unknown_dialog":
+                    await eng.cancel_dialog(ev["id"])
+                elif k == "status":
+                    await self.emit(sess, {"type": "engine_status", "text": ev["text"]})
+                elif k == "retry":
+                    # Pi retries a failed model call by itself (SPEC §90)
+                    await self.emit(sess, {"type": "engine_status", "text": "auto_retry_start"})
+                    await self.set_activity(sess, "retrying", attempt=ev.get("attempt"), max=ev.get("max"),
+                                            delay_ms=ev.get("delay_ms"), error=_clip(ev.get("error") or "", 160))
+                elif k in ("compaction_start", "compaction_end"):
+                    await self._on_compaction(sess, ev)
+                    last = time.monotonic()
+                elif k == "run_end":
+                    sess.last_text = text.strip() or sess.last_text
+                    if outcome is None and sess.error_code == "model.error" and not text.strip():
+                        return "error"
+                    if sess.error_code == "model.error" and text.strip():
+                        sess.error = sess.error_code = None     # a retry succeeded
+                    return outcome or ("aborted" if sess.abort_requested else "ok")
+                elif k == "response" and not ev["ok"] and ev.get("command") == "prompt":
+                    sess.error = _clip(ev.get("error"), 300)
+                    return "error"
+
+    # ── context window + compaction (the clients' ring) ─────────────────────
+    @staticmethod
+    def context_window(sess: Session, model: Optional[str] = None) -> int:
+        """The context window the engine was given for `model` (models.json)."""
+        mid = model or sess.current_model or sess.model
+        for m in sess.models:
+            if m.get("id") == mid:
+                return int(m.get("context_window") or DEFAULT_CONTEXT_WINDOW)
+        return DEFAULT_CONTEXT_WINDOW
+
+    async def _set_context(self, sess: Session, used: int, estimated: bool = False,
+                           **extra: Any) -> None:
+        window = self.context_window(sess)
+        cu = dict(sess.context_usage)
+        cu.update({"used": int(used), "window": window,
+                   "percent": round(min(100.0, used * 100.0 / window), 1) if window else None,
+                   "threshold": max(0, window - PI_RESERVE_TOKENS), "estimated": estimated,
+                   "compactions": int(cu.get("compactions") or 0)})
+        cu.update(extra)
+        if cu == sess.context_usage:
+            return
+        sess.context_usage = cu
+        await self.emit(sess, {"type": "context_usage", **cu})
+
+    async def _on_compaction(self, sess: Session, ev: Dict[str, Any]) -> None:
+        """The engine condenses its context (automatic near the limit, or the
+        owner's «compact now»): a `compaction` step = the transcript divider."""
+        reason = str(ev.get("reason") or "threshold")
+        if ev["kind"] == "compaction_start":
+            await self.set_activity(sess, "compacting", reason=reason)
+            sess.compaction_step = f"compaction-{sess.seq + 1}"
+            await self.emit(sess, {"type": "engine_status", "text": "compaction_start"})
+            await self.emit(sess, {"type": "step", "step": {"id": sess.compaction_step, "kind": "compaction",
+                                                            "reason": reason, "status": "running"}})
+            return
+        sid_ = sess.compaction_step or f"compaction-{sess.seq + 1}"
+        sess.compaction_step = None
+        if sess.activity.get("phase") == "compacting" and sess.meta.get("phase") != "compact":
+            await self.set_activity(sess, "requesting")      # an automatic one: the turn goes on
+        step: Dict[str, Any] = {"id": sid_, "kind": "compaction", "reason": reason,
+                                "status": "ok" if ev.get("ok") else "error"}
+        if ev.get("ok"):
+            before, after = ev.get("before"), ev.get("after")
+            step.update(before=before, after=after)
+            await self.emit(sess, {"type": "step", "step": step})
+            n = int(sess.context_usage.get("compactions") or 0) + 1
+            await self._set_context(sess, int(after or 0), estimated=True, compactions=n,
+                                    last_compaction={"reason": reason, "before": before, "after": after,
+                                                     "ts": round(time.time(), 3)})
+            return
+        err = str(ev.get("error") or ("aborted" if ev.get("aborted") else "compaction failed"))
+        step["error"] = _clip(err, 200)
+        step["error_code"] = compact_error_code(err, bool(ev.get("aborted")))
+        await self.emit(sess, {"type": "step", "step": step})
+
+    async def compact(self, sid: str) -> Dict[str, Any]:
+        """«Compatta ora»: condense the engine's context between runs (Pi's
+        `compact` aborts a running turn, so a busy session refuses)."""
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise ModeError("session.closed", "the session is closed", 409)
+        if sess.status in ACTIVE or (sess.task_handle is not None and not sess.task_handle.done()):
+            raise ModeError("session.busy", "the session is working: compact it when it is idle", 409)
+        if not sess.runs:
+            raise ModeError("compact.empty", "nothing to compact yet", 409)
+        sess.abort_requested = False
+        sess.task_handle = asyncio.get_running_loop().create_task(self._compact_run(sess))
+        return {"started": True}
+
+    async def _compact_run(self, sess: Session) -> None:
+        prev_error = (sess.error, sess.error_code)
+        try:
+            async def waiting(pos: int) -> None:
+                q = {"position": pos, "length": self.slot.length()}
+                if sess.status == "queued" and sess.queue == q:
+                    return
+                sess.queue = q
+                await self.set_status(sess, "queued", **q)
+                await self.set_activity(sess, "queued", **q, ahead=self._ahead(sess))
+
+            await self.slot.acquire(sess.id, waiting)
+            sess.queue = None
+            try:
+                await self._prepare_start(sess)
+                sess.meta["phase"] = "compact"
+                await self.set_status(sess, "running")
+                sess.runs += 1                 # a fresh container name; the engine session resumes
+                model = sess.current_model or sess.model
+                await self.set_activity(sess, "starting")
+                try:
+                    sess.eng = await self.engine_factory(sess, sess.runs, model)
+                except Exception:
+                    sess.error_code = sess.error_code or "sandbox.start"
+                    raise
+                sess.current_model = model
+                self._follow_llm(sess)
+                try:
+                    await sess.eng.compact()
+                    await self.set_activity(sess, "compacting", reason="manual")
+                    await self._pump_compact(sess)
+                finally:
+                    self._unfollow_llm(sess)
+                    eng, sess.eng = sess.eng, None
+                    stop = getattr(getattr(eng, "pipe", None), "stop", None)
+                    if stop is not None:
+                        await stop(self.s)
+            finally:
+                await self.slot.release(sess.id)
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:  # noqa: BLE001 - the outcome must reach the client
+            log.exception("session %s: compaction failed", sess.id)
+            await self.emit(sess, {"type": "step", "step": {
+                "id": sess.compaction_step or f"compaction-{sess.seq + 1}", "kind": "compaction",
+                "reason": "manual", "status": "error", "error": _clip(f"{type(e).__name__}: {e}", 200),
+                "error_code": sess.error_code or "compact.failed"}})
+        sess.compaction_step = None
+        sess.error, sess.error_code = prev_error   # a compaction does not change the last run's outcome
+        sess.meta.pop("phase", None)
+        sess.status = "idle"
+        self.save(sess)
+        await self.emit(sess, {"type": "status", "status": "idle"})
+        await self.set_activity(sess, "idle")
+        if sess.queued_texts and not sess.abort_requested:
+            nxt = "\n\n".join(sess.queued_texts)
+            sess.queued_texts.clear()
+            sess.status = "queued"
+            sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, nxt))
+
+    async def _pump_compact(self, sess: Session) -> None:
+        """Engine events of a manual compaction, until Pi answers `compact`."""
+        eng = sess.eng
+        t0 = time.monotonic()
+        while not sess.abort_requested:
+            if time.monotonic() - t0 > self.s.wall_s:
+                sess.error_code = "compact.timeout"
+                raise RuntimeError("the compaction took too long")
+            try:
+                line = await asyncio.wait_for(eng.pipe.readline(), 1.0)
+            except asyncio.TimeoutError:
+                continue
+            if line is None:
+                sess.error_code = "engine.exit"
+                raise RuntimeError(("engine exited: " + _clip(getattr(eng.pipe, "stderr_tail", ""), 200)).strip())
+            try:
+                raw = json.loads(line)
+            except ValueError:
+                continue
+            for ev in eng.normalize(raw):
+                k = ev["kind"]
+                if k in ("compaction_start", "compaction_end"):
+                    await self._on_compaction(sess, ev)
+                elif k == "unknown_dialog":
+                    await eng.cancel_dialog(ev["id"])
+                elif k == "response" and ev.get("command") == "compact":
+                    if not ev["ok"] and sess.compaction_step is not None:
+                        # an error before Pi reported the end: close the divider
+                        await self._on_compaction(sess, {"kind": "compaction_end", "reason": "manual",
+                                                         "ok": False, "error": ev.get("error")})
+                    return
+
+    async def _graph(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        """The sandbox's graph_* / coding_sessions tools: the runner asks the
+        eri-coding MCP (its own token, never in the sandbox). Read-only."""
+        default = sess.meta.get("graph_repo") or graph_mod.repo_slug(os.path.basename(sess.ws.repo or sess.ws.path))
+        req = ev.get("req") or {}
+        if sess.meta.get("space_id"):
+            # a WORK space's session (brain-assist SPEC §55) reads the graph of
+            # its own repository only: the other graphs are other projects'
+            op = str(req.get("op") or "")
+            repo = str(req.get("repo") or "").strip()
+            if op == "repos":
+                return {"ok": True, "output": f"1 repo (this session's): {default}"}
+            if repo and graph_mod.repo_slug(repo) != default:
+                return {"ok": False, "error": f"this session can read only the graph of {default!r}"}
+        return await graph_mod.execute(req, default, sess.owner, self.s)
+
+    def _auto_cap(self, sess: Session, wall: Optional[float] = None) -> Optional[str]:
+        """Auto mode's hard caps per session; 'cap' (and the error) when one hits."""
+        caps, used = sess.auto.get("caps") or {}, sess.auto.get("used") or {}
+        hit = None
+        if wall is not None and caps.get("wall_s") and wall >= float(caps["wall_s"]):
+            hit = ("auto.cap_wall", f"Auto mode: {int(float(caps['wall_s']) // 60)} min of agent time used up")
+        elif caps.get("llm_calls") and int(used.get("llm_calls") or 0) >= int(caps["llm_calls"]):
+            hit = ("auto.cap_calls", f"Auto mode: {caps['llm_calls']} LLM calls used up")
+        elif caps.get("failures") and int(used.get("failures") or 0) >= int(caps["failures"]):
+            hit = ("auto.cap_failures", f"Auto mode: {caps['failures']} failed tool calls in a row")
+        if hit is None:
+            return None
+        sess.error_code, sess.error = hit
+        return "cap"
+
+    async def _decide(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
+        tool, args = q.get("tool") or "", q.get("args") or {}
+        phase = sess.meta.get("phase")
+        planned = sess.session_mode in modes.PLANNED
+        perm = modes.perm_of(sess)
+        if phase == "plan" and not planned and tool in ("write", "edit"):
+            return {"allow": False, "reason": "Planning phase: do not modify files yet."}
+        d = self.policy.decide(tool, args, private_read=bool(sess.meta.get("private_read")))
+        if d.action == "deny":
+            return {"allow": False, "reason": f"Blocked by policy ({d.reason}). Do not retry it."}
+        if planned and (phase in ("plan", "verify") or sess.plan.get("state") in modes.READONLY_STATES):
+            # Plan/Task before execution: READ-ONLY (+ the plan files while planning)
+            ok, why = modes.plan_decide(tool, args, sess.plan.get("change") if phase == "plan" else "")
+            if not ok:
+                return {"allow": False, "reason": why + " Do not retry it."}
+        if perm == "plan" and not tool.startswith("host_"):
+            # permission Plan (SPEC §25.17): read-only; an OpenSpec planning phase
+            # may still write its own change folder. host_* are gated in _host.
+            change = sess.plan.get("change") if planned and phase == "plan" else ""
+            ok, _why = modes.plan_decide(tool, args, change or "")
+            if not ok:
+                return {"allow": False, "reason": modes.PLAN_PERM_REASON + " Do not retry it."}
+        try:
+            tree = await asyncio.to_thread(workspace.fingerprint, sess.ws)
+        except Exception:  # noqa: BLE001
+            tree = "?"
+        lg = sess.loop.check(tool, args, tree)
+        if lg["action"] != "allow":
+            await self.emit(sess, {"type": "step", "step": {
+                "id": f"loop-{tool}", "kind": "loop_detected", "tool": tool, "count": lg["count"]}})
+            return {"allow": False, "reason": lg["reason"], "terminate": lg["action"] == "stop"}
+        if d.action == "allow":
+            self._note_private(sess, tool, args)
+            return {"allow": True}
+        summary = summarize_args(tool, args)
+        if d.runner == "git_push" and not GIT_PUSH_ALONE_RX.match(str(args.get("command") or "")):
+            return {"allow": False, "reason": "Run `git push` as a command of its own (no chaining, no "
+                                              "substitutions): the runner performs the push after the "
+                                              "owner's approval."}
+        if (not d.no_auto and tool == "bash"
+                and readonly.classify(str(args.get("command") or "")).readonly):
+            # an `ask` rule matched a word (`git remote -v`, `grep -rn curl .`) but the
+            # command provably only reads: no tap, logged as «auto (sola lettura)»
+            await self._auto_approved(sess, tool, summary, "read-only", read_only=True)
+            return {"allow": True}
+        if (perm == "auto" and d.scope == WORKSPACE_SCOPE) or perm == "bypass":
+            # Auto: an action confined to the sandbox/workspace is approved here;
+            # push/PR/publish, deletes outside the workspace, destructive git: phone.
+            # Bypass (sandbox-only sessions): every ask.
+            used = sess.auto.setdefault("used", {})
+            used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+            await self._auto_approved(sess, tool, summary, d.reason)
+            if d.runner == "git_push":
+                return await self._runner_push(sess)
+            self._note_private(sess, tool, args)
+            return {"allow": True}
+        # ask: phone approval through brain-assist
+        approved, _rid, _why = await self._ask_owner(sess, tool, d.reason, summary)
+        if approved and d.runner == "git_push":
+            return await self._runner_push(sess)
+        if approved:
+            self._note_private(sess, tool, args)
+            return {"allow": True}
+        return {"allow": False, "reason": f"Not approved by the owner ({d.reason}). Do not retry; "
+                                          "find another way or stop and explain."}
+
+    def _note_private(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
+        """Full access: the session read the owner's private data — from now
+        on outbound requests that can carry data ask the phone (SPEC §83.2)."""
+        if self.s.full_access and not sess.meta.get("private_read") \
+                and self.policy.reads_private(tool, args):
+            sess.meta["private_read"] = True
+            self.save(sess)
+
+    async def _runner_push(self, sess: Session) -> Dict[str, Any]:
+        """An approved `git push` of a full-access session, performed HERE
+        with the runner's GitHub token (SPEC §83.3): the sandbox never holds
+        it. Only the session branch, only to the repository's own origin —
+        whatever the agent's command line said. The agent's command does not
+        run (the answer is a block whose reason reports the outcome)."""
+        f = None
+        try:
+            f = await self._github_forge(sess)
+            await asyncio.to_thread(workspace.push_branch, sess.ws, f)
+        except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
+            msg = forges.redact(str(e), self.s.github_token, f.token if f else "")[:300]
+            return {"allow": False, "reason": f"The runner could not push: {msg}. Do not retry; "
+                                              "stop and explain."}
+        return {"allow": False, "reason": (
+            f"Done by the runner, not in the sandbox: pushed HEAD to {f.owner}/{f.repo} branch "
+            f"{sess.ws.branch} (the sandbox holds no GitHub credential; only the session branch can "
+            "be pushed). Do not run git push again unless you make new commits.")}
+
+    async def _auto_approved(self, sess: Any, tool: str, args: str, reason: str,
+                             read_only: bool = False, note: str = "") -> None:
+        """The audit trail of an action approved without the phone: an
+        `approval_resolved {auto: true}` and a timeline step."""
+        rid = uuid.uuid4().hex
+        ev: Dict[str, Any] = {"type": "approval_resolved", "request_id": rid, "approved": True,
+                              "auto": True, "reason": reason, "tool": tool, "args": args}
+        step: Dict[str, Any] = {"id": f"auto-{rid[:8]}", "kind": "auto_approved", "name": tool,
+                                "args": args, "text": reason, "status": "ok"}
+        if read_only:
+            ev["readonly"] = step["readonly"] = True
+        if note:
+            step["note"] = note
+        await self.emit(sess, ev)
+        await self.emit(sess, {"type": "step", "step": step})
+
+    async def _ask_owner(self, sess: Any, tool: str, reason: str, args: str) -> tuple:
+        """A phone approval through brain-assist (`approval_pending` →
+        `approval_resolved`). Returns (approved, request id, reason)."""
+        rid = uuid.uuid4().hex
+        info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
+        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        sess.pending[rid] = fut
+        sess.pending_info[rid] = info
+        before = dict(getattr(sess, "activity", None) or {})
+        await self.set_status(sess, "waiting_approval")
+        await self.set_activity(sess, "waiting_approval", tool=tool, args=_clip(args, 160))
+        await self.emit(sess, {"type": "approval_pending", **info})
+        try:
+            res = await asyncio.wait_for(fut, self.s.approval_timeout_s)
+        except asyncio.TimeoutError:
+            res = {"approved": False, "reason": "no answer in time"}
+        finally:
+            sess.pending.pop(rid, None)
+            sess.pending_info.pop(rid, None)
+        await self.emit(sess, {"type": "approval_resolved", "request_id": rid,
+                               "approved": bool(res.get("approved")), "reason": res.get("reason") or ""})
+        if sess.status == "waiting_approval":
+            await self.set_status(sess, "running")
+        if (getattr(sess, "activity", None) or {}).get("phase") == "waiting_approval" and before.get("phase"):
+            await self.set_activity(sess, before.pop("phase"), **{k: v for k, v in before.items()
+                                                                  if k not in ("since", "llm")})
+        return bool(res.get("approved")), rid, str(res.get("reason") or "")
+
+    # ── host tools (SPEC §27, §27.7) ────────────────────────────────────────
+    @staticmethod
+    def project_of(sess: Any) -> str:
+        """The top-level project of a session (worktree mode: the main repo)."""
+        ws = getattr(sess, "ws", None)
+        if ws is None:
+            return ""
+        return os.path.basename((getattr(ws, "repo", None) or getattr(ws, "path", "") or "").rstrip("/"))
+
+    def host_allowed(self, sess: Any) -> bool:
+        """Host tools exist only in the projects of CODE_HOST_PROJECTS (default
+        `server`): a session on an ordinary repo, which may read untrusted
+        text (issues, READMEs, mail pasted in a prompt), cannot even ask for a
+        root command. Fail closed: no workspace = no host tools."""
+        if (getattr(sess, "meta", None) or {}).get("space_id"):
+            return False      # a work space's session never touches the host (SPEC §55)
+        allowed = self.s.host_projects
+        if "*" in allowed:
+            return True
+        name = self.project_of(sess)
+        return bool(name) and name in allowed
+
+    async def _host_call(self, action: str, req: Dict[str, Any],
+                         meta: Dict[str, Any]) -> Dict[str, Any]:
+        """Run a host action: through code-hostd when configured (production),
+        else in this process (legacy: server root bind-mounted at /host)."""
+        if not self.s.hostd_socket:
+            if action == "preview":
+                return await asyncio.to_thread(hostops.approval_preview, req)
+            return await asyncio.to_thread(hostops.execute, req, bool(meta.get("approval")))
+        timeout = 60.0
+        if req.get("op") == "exec":
+            try:
+                t = int(req.get("timeout") or hostops.DEFAULT_TIMEOUT)
+            except (TypeError, ValueError):
+                t = hostops.DEFAULT_TIMEOUT
+            timeout = min(max(5, t), hostops.EXEC_TIMEOUT) + 30.0
+        try:
+            return await asyncio.to_thread(hostd.call, self.s.hostd_socket, action, req, meta, timeout)
+        except hostd.BrokerError as e:
+            log.warning("host broker: %s", e)
+            return {"ok": False, "error": f"host access unavailable ({e}). Do not retry; tell the owner "
+                                          "that code-hostd is not running."}
+
+    def untrusted_roots(self) -> List[str]:
+        """Server trees the sandbox can write (planted symlinks): the projects
+        root and the runner state, as runner and as Docker-host paths."""
+        return list(dict.fromkeys((self.s.root, self.s.host_root, self.s.state_dir, self.s.host_state_dir)))
+
+    async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        """The sandbox's host_* tools (SPEC §27, §27.8). Only in the projects of
+        CODE_HOST_PROJECTS. The verdict is the host side's result JSON.
+
+        - host_ls / host_read: instant; a path of the secrets denylist asks
+          the owner (any permission mode) and is then read with that approval;
+        - host_exec: a provably read-only command (`readonly.classify`, host
+          flavour) runs at once and is logged «auto (sola lettura)»; anything
+          else asks — in EVERY permission mode, Auto included (Bypass does not
+          exist with host tools); Plan refuses it;
+        - host_write: asks in every mode; Plan refuses it."""
+        # `_approved_target` (and any other `_` key) is the runner's, never the sandbox's
+        req = {k: v for k, v in (ev.get("req") or {}).items() if not str(k).startswith("_")}
+        op = str(req.get("op") or "")
+        project = self.project_of(sess)
+        if not self.host_allowed(sess):
+            return {"ok": False, "error": f"host tools are disabled in project {project or '?'!r}: "
+                                          "server work happens in the `server` project "
+                                          f"(allowed: {', '.join(self.s.host_projects) or 'none'}). "
+                                          "Do not retry; tell the owner."}
+        meta = {"session": str(getattr(sess, "id", "") or ""), "project": project}
+        perm = modes.perm_of(sess)
+        if op in ("ls", "read"):
+            res = await self._host_call("execute", req, meta)
+            if not res.get("protected"):
+                return res
+            prev = await self._host_call("preview", req, meta)
+            if "reason" not in prev:
+                return {"ok": False, "error": prev.get("error") or res.get("error") or "host preview failed"}
+            approved, rid, _ = await self._ask_owner(sess, f"host_{op}", prev["reason"], prev.get("args") or "")
+            if not approved:
+                return {"ok": False, "error": f"Not approved by the owner ({prev['reason']}). Do not retry; "
+                                              "find another way or stop and explain."}
+            return await self._host_call("execute", req, {**meta, "approval": rid})
+        if op == "exec":
+            v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
+                                  untrusted=self.untrusted_roots())
+            if v.readonly:
+                summary = summarize_args("host_exec", req)
+                await self._auto_approved(sess, "host_exec", summary, "read-only", read_only=True, note=v.note)
+                return await self._host_call("execute", {**req, "command": v.command},
+                                             {**meta, "approval": f"auto:readonly:{uuid.uuid4().hex[:12]}"})
+        if op in ("write", "exec") and perm == "plan":
+            what = "a server file" if op == "write" else "a command that is not read-only"
+            return {"ok": False, "error": f"{modes.PLAN_PERM_REASON} host_{op} of {what} is refused; "
+                                          "put it in the plan instead. Do not retry it."}
+        if op not in ("write", "exec"):
+            return await self._host_call("execute", req, meta)
+        # the card shows what will change: a write's diff, an exec's whole command
+        prev = await self._host_call("preview", req, meta)
+        if "reason" not in prev:          # broker down / error: fail closed, no card
+            return {"ok": False, "error": prev.get("error") or "host preview failed"}
+        reason = prev["reason"]
+        if op == "write" and prev.get("target"):
+            req["_approved_target"] = prev["target"]
+        approved, rid, _ = await self._ask_owner(sess, f"host_{op}", reason,
+                                                 prev.get("args") or summarize_args(f"host_{op}", req))
+        if not approved:
+            return {"ok": False, "error": f"Not approved by the owner ({reason}). Do not retry; "
+                                          "find another way or stop and explain."}
+        return await self._host_call("execute", req, {**meta, "approval": rid})
+
+    # ── review / end ────────────────────────────────────────────────────────
+    async def run_check(self, sess: Session) -> Dict[str, Any]:
+        if not sess.check:
+            return {"ok": None}
+        argv = sandbox.check_argv(self.s, sess.ws, sess.id, sess.check)
+        sess.checking = True
+        try:
+            r = await sandbox.exec_cmd(argv, timeout=self.s.check_timeout_s)
+        finally:
+            sess.checking = False
+        out = {"ok": r["rc"] == 0, "rc": r["rc"], "output": (r["out"] + r["err"])[-3000:]}
+        await self.emit(sess, {"type": "check", **out})
+        return out
+
+    async def _github_forge(self, sess: Session) -> "forges.Forge":
+        """GitHub when brain-assist sends no connection: the install's GitHub
+        App first — a token for this one repository, asked right now and held
+        for this one call (SPEC §88) — else the runner's own token
+        (`CODE_GITHUB_TOKEN_FILE`, older setups)."""
+        if not (self.s.github_token or (self.s.assist_url and self.s.token)):
+            raise ValueError("no forge connection given and no GitHub App or token configured on the runner")
+        gh = await asyncio.to_thread(workspace.github_repo, sess.ws)
+        if gh is None:
+            raise ValueError("the repository's origin is not a GitHub repository")
+        token = await forges.github_app_token(self.s.assist_url, self.s.token, sess.id, gh[0], gh[1]) \
+            or self.s.github_token
+        if not token:
+            raise ValueError(f"no GitHub App installation covers {gh[0]}/{gh[1]} and no GitHub token "
+                             "is configured on the runner")
+        return forges.Forge(provider="github", api_url=self.s.github_api, git_url="https://github.com",
+                            token=token, username="x-access-token", owner=gh[0], repo=gh[1])
+
+    async def finish(self, sid: str, action: str, message: str = "",
+                     keep_worktree: bool = False, pr_title: str = "", pr_body: str = "",
+                     forge: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """keep | discard | pr (worktree: push the branch + draft PR) |
+        publish (new: create the remote repo, push `main`, set `origin`).
+        `forge` (pr/publish) carries a token for THIS call only (see forges.py)."""
+        sess = self.get(sid)
+        if sess.task_handle is not None and not sess.task_handle.done():
+            raise RuntimeError("session is running: abort it first")
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session already closed")
+        ws = sess.ws
+        out: Dict[str, Any] = {"action": action, "branch": ws.branch}
+        if ws.extra.get("parked") and action != "discard":
+            await asyncio.to_thread(workspace.restore_worktree, ws, self.s)
+        try:
+            # what the session changed, for the end-of-session summary (P3)
+            out["files"] = (await asyncio.to_thread(workspace.diff, ws, 1))["files"][:50] \
+                if os.path.isdir(ws.path) else []
+        except Exception:  # noqa: BLE001
+            out["files"] = []
+        msg = message or f"ERI Code: {_clip(sess.task, 72)}"
+        if action == "discard":
+            if ws.extra.get("parked"):
+                await asyncio.to_thread(workspace.remove_worktree, ws, True)
+            else:
+                await asyncio.to_thread(workspace.discard, ws)
+            sess.status = "discarded"
+        elif action == "keep":
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            if ws.mode == "worktree" and not keep_worktree:
+                await asyncio.to_thread(workspace.remove_worktree, ws, False)
+            sess.status = "finished"
+        elif action == "pr":
+            if ws.mode != "worktree":
+                raise ValueError("draft PRs are available for worktree sessions only")
+            f = forges.from_dict(forge) if forge else await self._github_forge(sess)
+            if not (f.owner and f.repo):
+                raise ValueError("the target repository (owner/repo) is missing")
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            title, body = pr_title or msg, pr_body or sess.last_text
+            await asyncio.to_thread(workspace.privacy_check_text, ws, title, body)
+            await asyncio.to_thread(workspace.push_branch, ws, f)
+            try:
+                out["pr_url"] = await forges.open_pr(f, ws.branch or "", ws.extra.get("base_branch") or "main",
+                                                     title, body)
+            except forges.ForgeError as e:
+                raise RuntimeError(str(e)) from None
+            out["provider"], out["repo"] = f.provider, f"{f.owner}/{f.repo}"
+            sess.pr_url = out["pr_url"]
+            if not keep_worktree:
+                await asyncio.to_thread(workspace.remove_worktree, ws, False)
+            sess.status = "finished"
+        elif action == "publish":
+            if ws.mode != "new":
+                raise ValueError("publishing to a new repository is for new projects only")
+            f = forges.from_dict(forge)
+            if f is None or not f.repo:
+                raise ValueError("publish needs a forge connection and a repository name")
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            try:
+                made = await forges.create_repo(f, sess.title)
+            except forges.ForgeError as e:
+                raise RuntimeError(str(e)) from None
+            await asyncio.to_thread(workspace.push, ws, f, "HEAD:refs/heads/main")
+            await asyncio.to_thread(workspace.set_origin, ws, f.repo_public_url())
+            ws.extra["remotes"] = [{"name": "origin", "url": f.repo_public_url()}]
+            out.update(provider=f.provider, repo=made["full_name"], repo_url=made["html_url"],
+                       private=made["private"])
+            sess.pr_url = made["html_url"] or None
+            sess.status = "finished"
+        else:
+            raise ValueError("action must be keep, discard, pr or publish")
+        sess.commit = out.get("commit")
+        self.save(sess)
+        await self.emit(sess, {"type": "finished", **out})
+        return out
+
+    async def delete(self, sid: str) -> None:
+        sess = self.get(sid)
+        if sess.task_handle is not None and not sess.task_handle.done():
+            raise RuntimeError("session is running")
+        if sess.status not in ("finished", "discarded"):
+            if sess.ws.mode == "direct":
+                # deleting the record must never revert (or orphan) in-place edits
+                raise RuntimeError("finish a direct session (keep or discard) before deleting it")
+            await asyncio.to_thread(workspace.discard, sess.ws)
+        shutil.rmtree(self._dir(sid), ignore_errors=True)
+        self.sessions.pop(sid, None)
+
+    # ── maintenance (P3): orphans, stale worktrees ──────────────────────────
+    def _busy(self, sess: Session) -> bool:
+        return (sess.task_handle is not None and not sess.task_handle.done()) or sess.checking
+
+    async def reconcile_orphans(self) -> int:
+        """Kill labelled sandboxes that no live run owns (a run that crashed,
+        a runner restart, a check that outlived its request). Docker is asked
+        through the proxy, which only lists/kills labelled containers."""
+        rows = await sandbox.list_labelled(self.s)
+        self.maint["last_reconcile"] = round(time.time())
+        if rows is None:
+            return 0
+        killed = 0
+        for c in rows:
+            sid = c.get("session") or ""
+            sess = self.sessions.get(sid)
+            if sid == "selftest" and self.selftest_running:
+                continue
+            if sess is not None and self._busy(sess):
+                continue
+            log.warning("orphan sandbox %s (session %s): killing", c.get("name"), sid[:12] or "?")
+            await sandbox.kill(c["id"], self.s)
+            killed += 1
+        self.maint["orphans_killed"] += killed
+        return killed
+
+    def _stale_row(self, sess: Session, now: float) -> Dict[str, Any]:
+        ws = sess.ws
+        parked = bool(ws.extra.get("parked"))
+        dirty = False if parked else workspace.is_dirty(ws)
+        unpushed = workspace.unpushed_count(ws)
+        if dirty:
+            action = "skip_dirty"
+        elif unpushed and parked:
+            action = "needs_approval"       # only the branch is left: deleting it loses commits
+        elif unpushed:
+            action = "park"                 # branch kept: nothing is lost
+        else:
+            action = "delete"               # nothing on the branch that a remote lacks
+        return {"id": sess.id, "title": sess.title, "path": os.path.basename(ws.path),
+                "repo": os.path.basename(ws.repo) if ws.repo else None, "branch": ws.branch,
+                "age_days": round((now - sess.updated) / 86400, 1), "dirty": dirty,
+                "unpushed": unpushed, "parked": parked, "action": action}
+
+    def stale(self, days: Optional[float] = None) -> List[Dict[str, Any]]:
+        """Idle worktree sessions untouched for `days`: with their worktree, or
+        parked (only the branch is left). Read-only."""
+        days = self.s.gc_days if days is None else days
+        now = time.time()
+        out = []
+        for sess in sorted(self.sessions.values(), key=lambda x: x.updated):
+            parked = bool(sess.ws.extra.get("parked"))
+            if (sess.ws.mode != "worktree" or sess.status not in ("idle",) or self._busy(sess)
+                    or (not parked and not os.path.isdir(sess.ws.path))
+                    or now - sess.updated < days * 86400):
+                continue
+            try:
+                out.append(self._stale_row(sess, now))
+            except Exception as e:  # noqa: BLE001
+                out.append({"id": sess.id, "title": sess.title, "action": "skip_error",
+                            "error": type(e).__name__})
+        return out
+
+    async def gc(self, days: Optional[float] = None, delete_branches: Optional[List[str]] = None,
+                 dry_run: bool = False) -> Dict[str, Any]:
+        """Stale-worktree cleanup. Policy (never loses work without approval):
+        - uncommitted changes -> never touched;
+        - commits no remote has -> worktree removed, BRANCH KEPT (`parked`;
+          the next message restores the worktree); a parked branch is deleted
+          only when the session id is in `delete_branches` (brain-assist passes
+          it only after a phone approval);
+        - nothing unpushed -> worktree and branch removed, session discarded.
+        Uncommitted changes are never touched, even when approved."""
+        approved = set(delete_branches or [])
+        res: Dict[str, Any] = {"parked": [], "deleted": [], "skipped": [], "dry_run": dry_run}
+        for row in await asyncio.to_thread(self.stale, days):
+            sid = row["id"]
+            sess = self.sessions.get(sid)
+            act = row.get("action")
+            if sess is None or act in ("skip_dirty", "skip_error") or (
+                    act == "needs_approval" and sid not in approved):
+                res["skipped"].append({"id": sid, "reason": act})
+                continue
+            delete = act == "delete" or (act in ("park", "needs_approval") and sid in approved)
+            if dry_run:
+                res["deleted" if delete else "parked"].append(sid)
+                continue
+            try:
+                if delete:
+                    await asyncio.to_thread(workspace.remove_worktree, sess.ws, True)
+                    sess.status = "discarded"
+                    self.save(sess)
+                    await self.emit(sess, {"type": "finished", "action": "discard", "branch": sess.ws.branch,
+                                           "reason": "stale"})
+                    res["deleted"].append(sid)
+                else:
+                    await asyncio.to_thread(workspace.park_worktree, sess.ws)
+                    self.save(sess)
+                    await self.emit(sess, {"type": "workspace", "state": "parked"})
+                    res["parked"].append(sid)
+            except Exception as e:  # noqa: BLE001
+                log.exception("gc %s", sid)
+                res["skipped"].append({"id": sid, "reason": f"error: {type(e).__name__}"})
+        if not dry_run:
+            self.maint["last_gc"] = round(time.time())
+            self.maint["last_gc_result"] = {k: len(v) for k, v in res.items() if isinstance(v, list)}
+        return res
+
+    def fork_sessions(self) -> Dict[str, str]:
+        """{real path: session id} of the folders an ERI Code session that is
+        not finished works in (its worktree, and the repo it branched from
+        when that repo is itself a fork): never cleaned (SPEC §86)."""
+        out: Dict[str, str] = {}
+        for sess in self.sessions.values():
+            if sess.status in ("finished", "discarded"):
+                continue
+            for p in (sess.ws.path, sess.ws.repo):
+                if p:
+                    out[os.path.realpath(p)] = sess.id
+        return out
+
+    async def forks_autoclean(self) -> Dict[str, Any]:
+        """The optional daily cleanup (CODE_FORKS_AUTOCLEAN=1): the same safe
+        rules as «Pulisci i fork uniti», on every project, git-only proofs
+        (no PR data here), then the trash older than its retention."""
+        res = await asyncio.to_thread(forks.cleanup, None, None, None, None, False, self.s,
+                                      self.fork_sessions(), "autoclean")
+        self.maint["last_forks"] = round(time.time())
+        self.maint["last_forks_result"] = {"removed": [r["path"] for r in res["removed"]][:200],
+                                           "errors": len(res["errors"]), "skipped": len(res["skipped"])}
+        log.info("forks autoclean: %d removed, %d errors", len(res["removed"]), len(res["errors"]))
+        return res
+
+    async def maintenance_loop(self) -> None:
+        """Background: orphan reconciliation every CODE_RECONCILE_S, the safe
+        part of the stale-worktree cleanup every CODE_GC_INTERVAL_S (when
+        CODE_WORKTREE_GC_DAYS > 0), the merged forks once a day when
+        CODE_FORKS_AUTOCLEAN=1 (SPEC §86)."""
+        next_gc = time.monotonic() + 60
+        next_forks = time.monotonic() + 600
+        while True:
+            await asyncio.sleep(max(5.0, self.s.reconcile_s))
+            try:
+                await self.reconcile_orphans()
+            except Exception:  # noqa: BLE001
+                log.exception("reconcile")
+            if self.s.gc_days > 0 and time.monotonic() >= next_gc:
+                next_gc = time.monotonic() + self.s.gc_interval_s
+                try:
+                    await self.gc()
+                except Exception:  # noqa: BLE001
+                    log.exception("worktree gc")
+            if self.s.forks_autoclean and time.monotonic() >= next_forks:
+                next_forks = time.monotonic() + max(3600.0, self.s.forks_autoclean_interval_s)
+                try:
+                    await self.forks_autoclean()
+                except Exception:  # noqa: BLE001
+                    log.exception("forks autoclean")

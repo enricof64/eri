@@ -1,0 +1,113 @@
+package io.github.enricof64.eri.shared.nav
+
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvites
+
+/**
+ * Dove porta un deep link `brain://…` (notifiche, QR, link esterni).
+ *
+ * Ogni rotta che il server manda ha una destinazione vera: una scheda, una
+ * sezione di Second Brain ([section]), l'app ERI Chat o l'archivio delle
+ * notifiche. Solo un link sconosciuto ([Unknown]) finisce su «Oggi».
+ */
+sealed interface BrainRoute {
+    data object Today : BrainRoute
+    data class Eri(val turnId: String? = null) : BrainRoute
+    data object Memories : BrainRoute
+    data object Journal : BrainRoute
+    data object Tasks : BrainRoute
+    data object Contacts : BrainRoute
+    data object Profiles : BrainRoute
+    /** Documenti e note (`brain://notes`): in Second Brain la sezione Documenti. */
+    data object Notes : BrainRoute
+    /**
+     * Un check-in di ERI (`brain://checkin/<id>`, promemoria con i tasti Sì/Rimanda):
+     * le azioni stanno sulla notifica, il tocco apre «Oggi».
+     */
+    data class Checkin(val id: String? = null) : BrainRoute
+    /** P7: sezione Chiamate, eventualmente su una chiamata (`brain://calls/<id>`). */
+    data class Calls(val id: String? = null) : BrainRoute
+    /** P7: scheda di un numero (`brain://caller?number=+33…`). */
+    data class Caller(val number: String) : BrainRoute
+    /** Archivio delle notifiche, eventualmente su una (`brain://notifications/<id>`). */
+    data class Notifications(val id: String? = null) : BrainRoute
+    /** Richiesta di approvazione di un'azione sul server (`brain://approvals/<id>`). */
+    data class Approvals(val id: String? = null) : BrainRoute
+    /** A conversation of the history (`brain://chat/<id>[?task_id=…]`, SPEC §16.2); opened by the chat app. */
+    data class Chat(val conversationId: String?, val taskId: String? = null) : BrainRoute
+    /** An ERI Code session (`brain://code/<id>`, SPEC §25); opened by the chat app's «Code» section. */
+    data class Code(val sessionId: String?) : BrainRoute
+    /**
+     * A work ticket (SPEC §59.3, §71.2): `brain://work/<space>/tickets/<id>`, or
+     * `brain://work/tickets/<id>?space=<space>`; opened by the Lavoro shell.
+     */
+    data class WorkTicket(val spaceId: String?, val ticketId: String) : BrainRoute
+    data class AddProfile(val parse: InviteParse) : BrainRoute
+    data class Unknown(val raw: String) : BrainRoute
+
+    companion object {
+        const val SCHEME = "brain"
+
+        private val TICKET_ID = Regex("^tk_[0-9A-HJKMNP-TV-Z]{26}$")
+        private val WORK_ID = Regex("^ws_[0-9A-HJKMNP-TV-Z]{26}$")
+
+        private fun workTicket(seg: List<String>, spaceQ: String?): WorkTicket? {
+            val s = seg.filter { it.isNotBlank() }
+            val (space, rest) = if (s.firstOrNull()?.let(WORK_ID::matches) == true) s.first() to s.drop(1) else spaceQ to s
+            if (rest.size != 2 || rest[0] != "tickets" || !TICKET_ID.matches(rest[1])) return null
+            return WorkTicket(space?.takeIf(WORK_ID::matches), rest[1])
+        }
+
+        /** `null` se non è un link `brain://`. */
+        fun parse(raw: String?): BrainRoute? {
+            val u = raw?.let { BrainUri.parse(it) } ?: return null
+            if (u.scheme != SCHEME) return null
+            return when (u.host) {
+                "", "today", "oggi" -> Today
+                "eri", "assist" -> Eri(u.query["turn_id"]?.takeIf { it.isNotBlank() } ?: u.pathSegments.firstOrNull())
+                "memories", "memorie" -> Memories
+                "journal", "diario" -> Journal
+                "tasks", "task" -> Tasks
+                "contacts", "contatti" -> Contacts
+                "notes", "note" -> Notes
+                "checkin" -> Checkin(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                "profiles", "profili" -> Profiles
+                "calls", "chiamate" -> Calls(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                "caller", "chiamante" -> u.query["number"]?.takeIf { it.isNotBlank() }?.let { Caller(it) } ?: Calls()
+                "notifications", "notifiche", "inbox" -> Notifications(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                "approvals", "approvazioni" -> Approvals(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                // Ids are checked (ChatLink.isValidId): a malformed one opens the chat app on its list.
+                "chat", "conversation" -> Chat(
+                    (u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                        ?.takeIf(ChatLink::isValidId),
+                    u.query["task_id"]?.takeIf(ChatLink::isValidId),
+                )
+                "code" -> Code(
+                    (u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
+                        ?.takeIf(ChatLink::isValidId),
+                )
+                "work", "lavoro" -> workTicket(u.pathSegments, u.query["space"]) ?: Unknown(raw)
+                "add-profile" -> AddProfile(ProfileInvites.parse(raw))
+                else -> Unknown(raw)
+            }
+        }
+    }
+}
+
+/** Le sezioni di Second Brain che aprono le rotte senza schermata propria (stessi nomi di `AppSection`). */
+enum class BrainSection { MEMORIE, DIARIO, TASK, CONTATTI, DOCUMENTI }
+
+/**
+ * La sezione di Second Brain di una rotta, null per quelle che hanno un'altra
+ * destinazione. Prima finivano tutte su «Oggi» con «Questa sezione arriva presto
+ * nell'app», anche dopo che le sezioni erano arrivate.
+ */
+val BrainRoute.section: BrainSection?
+    get() = when (this) {
+        BrainRoute.Memories -> BrainSection.MEMORIE
+        BrainRoute.Journal -> BrainSection.DIARIO
+        BrainRoute.Tasks -> BrainSection.TASK
+        BrainRoute.Contacts -> BrainSection.CONTATTI
+        BrainRoute.Notes -> BrainSection.DOCUMENTI
+        else -> null
+    }

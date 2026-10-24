@@ -1,0 +1,183 @@
+# Dashboard (web UI) development
+
+`mem0-dashboard/` is the web UI and the edge reverse proxy. It is plain HTML,
+CSS and **native ES modules**, served by nginx. There is **no build step**: no
+`package.json`, no bundler, no `node_modules`, no CDN. What is in the repo is
+what the browser loads.
+
+## Layout
+
+```
+mem0-dashboard/
+├── index.html
+├── js/
+│   ├── app.js          # shell: NAV, routing, lazy tab loading (NO top-level await)
+│   ├── api.js          # api(path, {method, body}) → mem0-api via /api, RAG via /rag
+│   ├── ui.js           # escHtml(), empty(), small helpers
+│   ├── i18n.js         # t(), n(), d(), setLang() — a leaf module: imports NOTHING
+│   ├── tabs/<id>.js    # one module per tab: export init(el), refresh()
+│   └── chat/*.js       # the assistant chat (brain-assist via /assist)
+├── css/  fonts/  icons/  vendor/      # vendor = d3, leaflet, qrcode… (self-hosted, no CDN)
+├── locales/en.json  locales/it.json   # en.json is the reference
+├── nginx.conf          # rendered with envsubst at start (explicit variable whitelist)
+├── Dockerfile          # FROM nginx:alpine, build context = repo root
+└── tests/*.test.mjs    # node:test, zero dependencies
+```
+
+nginx listens on **8769**, the LAN/admin port with no per-person identity, and
+**8770**, which is reachable only through oauth2-proxy and believes
+`X-Forwarded-Email`. It proxies:
+
+- `/api/` to mem0-api;
+- `/rag/` to eri-rag-api;
+- `/assist/` to brain-assist.
+
+The `/assist/` route is **an explicit allowlist regex** of brain-assist paths.
+A new endpoint that the browser calls must be added to it, or it returns 404.
+Internal endpoints (`/api/v1/internal/`, RAG job routes) are blocked on purpose.
+
+## Adding a tab
+
+1. **Register it.** Add an item to the right group of `NAV` in `js/app.js`:
+
+   ```js
+   { id: 'dispensa', icon: '▣', mobile: 'sheet' },   // mobile: 'nav' (bottom bar) or 'sheet'
+   ```
+
+   Tab ids are Italian, and they stay that way: they key `localStorage`, the
+   import path and the locale keys.
+2. **Create the module.** Add `js/tabs/dispensa.js`. The smallest valid module
+   is `js/tabs/_stub.js`; the reference for an i18n-clean tab is
+   `js/tabs/cerca.js`.
+
+   ```js
+   import { api } from '../api.js';
+   import { escHtml, empty } from '../ui.js';
+   import { t } from '../i18n.js';
+
+   let root;
+   export async function init(el) { root = el; await refresh(); }
+   export async function refresh() {
+     const items = await api('/v1/pantry');
+     root.innerHTML = items.length
+       ? `<ul>${items.map(i => `<li>${escHtml(i.name)}</li>`).join('')}</ul>`
+       : empty(t('tab.dispensa.empty'));
+   }
+   ```
+
+   `app.js` loads the module lazily (`import('./tabs/<id>.js')`) the first
+   time the tab opens.
+3. **Strings.** Add `nav.tab.dispensa` and every `tab.dispensa.*` key to
+   `locales/en.json`, which is the reference, and translate them in `it.json`.
+4. **Logic.** Put any non-trivial logic in a pure module (`js/tabs/<id>-model.js`
+   or `js/chat/<x>.js`) and test it in `tests/<x>.test.mjs`. Existing examples
+   are `aggiornamenti-model.js`, `paid-models-model.js` and
+   `code-forges-model.js`.
+
+## Lavoro (work spaces)
+
+In a work space the shell switches to Lavoro's sections (`js/shell-model.js`
+`WORK_NAV`): `js/tabs/lavoro.js`, `progetti.js`, `ticket.js`, `altro.js`, with
+the shared pieces in `js/work/` (`api.js` the calls, `model.js` the pure rules
+tested in `tests/work.test.mjs`, `ui.js` cards and rows, `ticket-ui.js` the
+ticket drawer). SPEC §80 lists what each page reads.
+
+## Icons and fonts
+
+- Fonts are self-hosted in `fonts/` (Geist, Geist Mono, Material Symbols
+  Rounded); `css/fonts.css` says where each comes from.
+- Icons are Material Symbols names: `icon('search')` from `js/icons.js`
+  (re-exported by `js/ui.js`), or `<span class="ms" aria-hidden="true">search</span>`
+  in `index.html`. The font is a **subset**: a new icon goes into
+  `fonts/material-symbols.txt`, then `node scripts/fetch-dashboard-fonts.mjs icons`
+  regenerates the woff2. `tests/icons.test.mjs` fails on an icon missing from
+  the list.
+- Colours are the tokens of `css/tokens.css` (`--bg`, `--s1…3`, `--line`,
+  `--t1…3`, the tones `--amber --lilac --aqua --rose`). The UI is monochrome:
+  colour comes from the ERI orb and from small dots and badges.
+
+## i18n
+
+The full rules are in [`docs/i18n.md`](../i18n.md). The essentials:
+
+- **Interface text is localised; user content never is.**
+- Keys have the form `<namespace>.<area>.<name>`, with these namespaces:
+  `app.`, `nav.`, `common.`, `tab.<id>.`, `layer.`, `user.kind.` and
+  `connector.<key>.*`.
+  - Connector English lives in the backend catalog, and the linter exempts
+    it.
+  - Placeholders are written `{name}`.
+  - Plurals use the suffixes `_one` / `_other`.
+- `t()` is synchronous. `i18n.js` must stay a leaf module that imports
+  nothing. An import there brings back a circular-import deadlock that shows a
+  blank page with no console error.
+- **Adding a language:**
+  1. Copy `en.json` to `<lang>.json`.
+  2. Translate the values only.
+  3. Add one line to `AVAILABLE` in `i18n.js`.
+  4. Run `node scripts/i18n-lint.mjs`.
+- **Status of the conversion.** It is partial: the shell and some tabs use
+  `t()`, while many older tabs still contain Italian literals. When you touch
+  a tab, converting its strings is welcome. Do it in a separate commit.
+
+## Checks (as CI runs them)
+
+```bash
+node scripts/i18n-lint.mjs                 # errors: key used in code but missing from en.json, bad JSON,
+                                           # placeholder mismatch, incomplete plurals; --strict for warnings
+node scripts/ui-lint.mjs                   # see below
+node --test mem0-dashboard/tests/*.test.mjs
+```
+
+These need Node ≥ 22: the tests import `.js` ES modules without a
+`package.json`.
+
+`ui-lint.mjs` has two kinds of rule:
+
+- **Invariants**, which fail immediately:
+  - no top-level `await` in `js/app.js`;
+  - no `import` in `js/i18n.js`.
+- **Ratchets**, counted against `scripts/ui-lint-baseline.json` and failing
+  only when a count **rises**:
+  - external URLs in `js/` (no CDNs);
+  - hard-coded colours (`#rrggbb`, `rgba()`) in `js/tabs/`. Use the CSS
+    variables instead.
+  - `${…}` interpolated into markup without `escHtml()` or `t()`.
+
+If you lowered a count by cleaning up, run `node scripts/ui-lint.mjs --update`
+and commit the new baseline. Lowering the baseline is a decision, not a side
+effect.
+
+## Running it while you develop
+
+- **Fastest.** Serve the static files against a running instance. The page
+  needs the nginx proxy paths (`/api`, `/rag`, `/assist`), so the simplest
+  setup is to run the `mem0-dashboard` container itself.
+- **`docker-compose.dev.yml`** is an overlay that bind-mounts code over the
+  published images:
+
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mem0-dashboard
+  ```
+
+  As committed, its paths are absolute and point to the original author's
+  server layout. Adapt the bind-mount sources to your clone before you use it,
+  and do not commit your own paths. Remember two things:
+  - Compose **concatenates** `volumes:` lists.
+  - While the overlay is active, `docker inspect` still shows the image tag,
+    even though the code is served from disk.
+- **Production.** The production image copies `index.html`, `js`, `css`,
+  `icons`, `locales`, `vendor` and `fonts`. A new top-level folder must be
+  added to the `Dockerfile`. The `CATALOGO` entry in `images.yml` already
+  watches the whole `mem0-dashboard` directory.
+
+## Security notes specific to the UI
+
+- **Escape interpolations.** Everything interpolated into HTML goes through
+  `escHtml()`. Markdown from the model goes through the chat's renderer
+  (`js/chat/markdown.js`, which is tested). Never assign raw model output to
+  `innerHTML`.
+- **No secrets in the browser.** Tokens are injected by nginx on the server
+  side (`envsubst` whitelist in the `Dockerfile`).
+- **Port 8769 is admin.** Do not add per-person behaviour that relies on it.
+  Identity exists only on port 8770.

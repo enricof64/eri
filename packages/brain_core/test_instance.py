@@ -1,0 +1,84 @@
+"""brain_core.instance: env > saved > default, and an STT sentence built from
+the registry instead of names written in the source."""
+import pytest
+
+from brain_core import instance as spec
+
+REG = {
+    "primary": "alice",
+    "users": {
+        "bob": {"display_name": "Bob", "kind": "human", "active": True},
+        "alice": {"display_name": "Alice", "kind": "human", "active": True},
+        "family": {"display_name": "Family", "kind": "shared", "active": True},
+        "helper": {"display_name": "Helper", "kind": "agent", "active": True},
+        "gone": {"display_name": "Gone", "kind": "human", "active": False},
+    },
+}
+
+
+def test_defaults_are_neutral():
+    v = spec.values({}, {})
+    assert v["assistant_name"] == "ERI"
+    assert v["timezone"] == "UTC"
+    assert v["stt_model"] == "whisper-1"
+    assert (v["tts_model"], v["tts_voice"]) == ("tts-1", "alloy")
+    assert v["stt_hints"] is True and v["stt_prompt"] == ""
+
+
+def test_env_beats_stored_beats_default():
+    r = spec.resolve({"assistant_name": "Nova", "tts_voice": "nova"}, {"TTS_VOICE": "giovanni"})
+    assert r["tts_voice"] == {"value": "giovanni", "source": "env", "env_var": "TTS_VOICE",
+                              "stored": "nova", "default": "alloy"}
+    assert r["assistant_name"]["value"] == "Nova" and r["assistant_name"]["source"] == "stored"
+    assert r["stt_model"]["source"] == "default"
+
+
+def test_timezone_reads_assist_tz_then_tz():
+    assert spec.values({}, {"TZ": "Europe/Rome"})["timezone"] == "Europe/Rome"
+    assert spec.values({}, {"TZ": "Europe/Rome", "ASSIST_TZ": "Europe/Paris"})["timezone"] == "Europe/Paris"
+    # a broken value in compose never takes the service down: ignored
+    assert spec.values({}, {"ASSIST_TZ": "Mars/Base"})["timezone"] == "UTC"
+
+
+def test_empty_env_is_absent_except_stt_prompt():
+    assert spec.values({}, {"ASSISTANT_NAME": ""})["assistant_name"] == "ERI"
+    r = spec.resolve({}, {"STT_PROMPT": ""})
+    assert r["stt_prompt"]["source"] == "env"
+    assert r["stt_hints"]["value"] is False          # historical: empty = no prompt
+    assert spec.stt_prompt(spec.values({}, {"STT_PROMPT": ""}), REG) == ""
+
+
+def test_patch_validation():
+    assert spec.validate_patch({"assistant_name": "  Nova  ", "tts_voice": None}) == \
+        {"assistant_name": "Nova", "tts_voice": None}
+    assert spec.validate_patch({"stt_hints": "no"}) == {"stt_hints": False}
+    for bad in ({"nope": 1}, {"assistant_name": "x" * 41}, {"timezone": "Mars/Base"},
+                {"assistant_name": ""}, {"stt_hints": "maybe"}, {"tts_voice": ["a"]},
+                {"stt_vocabulary": "a\x00b"}):
+        with pytest.raises(spec.InvalidSetting):
+            spec.validate_patch(bad)
+
+
+def test_seed_only_takes_what_env_sets():
+    env = {"TTS_VOICE": "giovanni", "ASSISTANT_NAME": "ERI", "ASSIST_MODEL": "eri-nothink",
+           "UNRELATED": "x", "STT_MODEL": ""}
+    assert spec.seed_values(env) == {"tts_voice": "giovanni", "assistant_name": "ERI",
+                                     "model_default": "eri-nothink"}
+    assert spec.seed_values(env, keys=["tts_voice"]) == {"tts_voice": "giovanni"}
+
+
+def test_household_from_registry_primary_first():
+    assert spec.household_names(REG) == ["Alice", "Bob"]
+    assert spec.household_names({}) == []
+
+
+def test_stt_prompt_auto_custom_off():
+    auto = spec.stt_prompt({"assistant_name": "Nova", "stt_vocabulary": "Nextcloud, Immich"}, REG)
+    # no household names: they pull short questions onto them (2026-10-14)
+    assert auto == ("Conversazione in italiano con Nova, l'assistente di casa. "
+                    "Si parla di Nextcloud e Immich.")
+    assert spec.stt_prompt({"assistant_name": "Nova"}, {}) == \
+        "Conversazione in italiano con Nova, l'assistente di casa."
+    assert spec.stt_prompt({"stt_prompt": "Testo mio."}, REG) == "Testo mio."
+    assert spec.stt_prompt({"stt_hints": False, "stt_prompt": "x"}, REG) == ""
+    assert spec.stt_prompt({"stt_vocabulary": "Alice"}, REG, household=["Bob"]).endswith("Si parla di Alice.")

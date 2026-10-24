@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug only: allows cleartext http:// for a development server on the LAN
+     (as in Second Brain). Release builds speak https only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:ignore="UnusedAttribute">
+        <!-- Design gallery for emulator screenshots of the redesign (mock data, no profile). -->
+        <activity
+            android:name=".debug.NotesGalleryActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>

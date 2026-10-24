@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SOLO nella build di debug: permette http:// in chiaro, per il server di
+     sviluppo in LAN (es. http://192.0.2.10:8790) che non ha TLS. Senza,
+     Android (targetSdk ≥ 28) blocca la richiesta con "CLEARTEXT communication
+     not permitted" e l'app sembra solo "non raggiungere il server".
+     La release parla soltanto https (es. assist.example.com dietro Caddy). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:ignore="UnusedAttribute">
+        <!-- P4: prova dei livelli 0-1 da adb (vedi LocalTestReceiver). Solo debug. -->
+        <receiver
+            android:name="io.github.enricof64.eri.debug.LocalTestReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+        <!-- Prova dello scaricatore unico con un file piccolo (vedi DownloadTestReceiver). Solo debug. -->
+        <receiver
+            android:name="io.github.enricof64.eri.debug.DownloadTestReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+        <!-- P7: prova della scheda chiamante, della scansione e dell'indice (vedi CallTestReceiver). Solo debug. -->
+        <receiver
+            android:name="io.github.enricof64.eri.debug.CallTestReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
+        <!-- Redesign: galleria per gli screenshot dall'emulatore (vedi DesignGalleryActivity). Solo debug. -->
+        <activity
+            android:name="io.github.enricof64.eri.debug.DesignGalleryActivity"
+            android:exported="true"
+            tools:ignore="ExportedActivity" />
+    </application>
+</manifest>

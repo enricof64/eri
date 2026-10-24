@@ -1,0 +1,88 @@
+"""mem0-api: the FastAPI app, its middleware and its routers.
+
+The code lives in the `mem0api` package, one module per area (memories,
+journal, sessions, ask, graph, users, tokens, CRM, calendar…). This file only
+builds the app: middleware first, then the routers in the order the routes
+were registered when everything was in this one file — order decides which
+route answers when two paths overlap, so more specific paths stay first.
+
+`uvicorn server:app` is still the entry point, and the names other code and
+the tests read from `server` are re-exported at the bottom.
+"""
+import os
+
+import mem0api  # noqa: F401  (first: puts /app/packages on sys.path)
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+import rest_auth
+from brain_core.auth import deps as auth_deps
+from mem0api.config import BRAIN_DISPLAY_NAME
+
+# Nome con cui l'impianto si presenta (titolo OpenAPI, /v1/about, risorsa
+# OAuth di mem0-mcp). Era cablato sul nome del server dell'autore.
+app = FastAPI(title=f"mem0 API — {BRAIN_DISPLAY_NAME}")
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8769").split(","), allow_methods=["*"], allow_headers=["*"])
+
+# Import-time setup runs here, in the same order as before the split: the mem0
+# client and the embedder warm-up (store), the user registry tables and
+# brain_core.auth (identity).
+from mem0api import store, identity  # noqa: E402,F401
+
+# current_actor(): l'attore della richiesta, risolto una volta, letto da
+# norm_user() e dai cancelli qui sotto anche nelle rotte che non dichiarano
+# una dipendenza (vedi brain_core/auth/deps.py).
+auth_deps.install_actor_context(app)
+
+from mem0api import (  # noqa: E402
+    transformations, status, memories, journal, sessions, facts, ask, graph,
+    overview, insights, siyuan, users, services, grants, shared_services,
+    internal, tokens, mounts, project_registry, knowledge, tasks, crm,
+    calendar, today, feeds,
+)
+
+# Registration order = the order of the routes in the single-file server.
+ROUTERS = (
+    transformations, status, memories, journal, sessions, facts, ask, graph,
+    overview, insights, siyuan, users, services, grants, shared_services,
+    internal, tokens, mounts, project_registry, knowledge, tasks, crm,
+    calendar, today, feeds,
+)
+for _module in ROUTERS:
+    app.include_router(_module.router)
+
+# REST bearer auth (same sbmcp_* tokens as the MCP layer). Mode via
+# REST_AUTH_MODE: off | log | enforce. /v1/mcp-tokens/verify stays public —
+# the MCP verifiers call it with only a hash, before any auth exists.
+rest_auth.install(app, store.get_pg_conn,
+                  public_paths=("/v1/about", "/v1/mcp-tokens/verify"))
+
+# ── Re-exports: what other code and the tests read as `server.<name>` ─────────
+import httpx  # noqa: E402,F401
+import instance_settings  # noqa: E402,F401
+from mem0api.config import (  # noqa: E402,F401
+    CALDAV_FAMILY_CALENDARS, CALDAV_OWNER, NC_PASS, NC_URL, NC_USER,
+    WEALTHFOLIO_OWNER, WEALTHFOLIO_URL, conn_catalog,
+)
+from mem0api.store import get_pg_conn, memory  # noqa: E402,F401
+from mem0api.identity import (  # noqa: E402,F401
+    _REG_CACHE, _SERVICE_TOKEN_NAMES, _clamp_users, _refresh_registry,
+    _scope_resolver, _space_store, _verify_mcp_local, known_users,
+    merge_scopes, norm_user, registry, service_config,
+)
+from mem0api.audit import _audit_views, _ensure_audit_table  # noqa: E402,F401
+from mem0api.models import CalendarEventCreate  # noqa: E402,F401
+from mem0api.calendar import (  # noqa: E402,F401
+    _cal_add_alarm, _cal_only, _caldav_creds_for, _caldav_sources,
+)
+from mem0api.tasks import _assist_internal_token, _assist_tasks, _task_overdue  # noqa: E402,F401
+from mem0api.feeds import _wealthfolio_cookie, _wealthfolio_target, _wf_auth  # noqa: E402,F401
+from mem0api.graph import SNAP_DIR, _kuzu, _siyuan_notebook_owner_map  # noqa: E402,F401
+from mem0api.overview import _SUPPORT_CACHE  # noqa: E402,F401
+from mem0api.insights import INSIGHTS_ENABLED  # noqa: E402,F401
+from mem0api.tokens import TokenVerifyRequest, verify_mcp_token  # noqa: E402,F401
+from mem0api.mounts import _instance_router  # noqa: E402,F401
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("server:app", host="0.0.0.0", port=8050, reload=False)

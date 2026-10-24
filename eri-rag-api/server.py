@@ -1,0 +1,1113 @@
+import os, sys, time, uuid, json, logging, traceback, hashlib, secrets
+from pathlib import Path
+from typing import Optional, List
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+import psycopg2, psycopg2.extras
+from pgvector.psycopg2 import register_vector
+import requests
+import rest_auth
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("rag-api")
+
+# LiteLLM alias, not the raw model name: routing GPU -> CPU fallback is the
+# router's job (see router_settings.fallbacks in litellm/config.yaml).
+EMBED_MODEL = os.getenv("EMBED_MODEL", "eri-embed")
+EMBED_BATCH = int(os.getenv("EMBED_BATCH", "4"))
+RERANK_URL  = os.getenv("RERANK_URL", "").rstrip("/")  # optional cross-encoder endpoint
+
+DB = {
+    "host":     os.getenv("POSTGRES_HOST"),
+    "port":     os.getenv("POSTGRES_PORT", "5432"),
+    "user":     os.getenv("POSTGRES_USER"),
+    "password": os.getenv("POSTGRES_PASSWORD"),
+    "dbname":   os.getenv("POSTGRES_DB"),
+}
+
+def get_conn():
+    conn = psycopg2.connect(**DB)
+    register_vector(conn)
+    return conn
+
+
+def ensure_vector_extension():
+    """Create the pgvector extension on a plain connection, BEFORE get_conn().
+
+    register_vector() needs the `vector` type to exist already. On a fresh
+    database (a new install, #377) the lifespan used to call get_conn() first
+    and crash with "vector type not found in the database", then crash-loop
+    until mem0-api happened to create the extension: `docker compose up`
+    reported the service unhealthy on every first start."""
+    conn = psycopg2.connect(**DB)
+    try:
+        conn.autocommit = True
+        conn.cursor().execute("CREATE EXTENSION IF NOT EXISTS vector")
+    finally:
+        conn.close()
+
+
+# ── Chi chiama (audit multi-utente 2026-10-11, #2 e #16) ────────────────────
+# Fino a qui l'unica autorizzazione era lo scope del bearer, e `user_id`
+# valeva "alice" se mancava. Dietro la dashboard il bearer è il token di
+# servizio ('all') per CHIUNQUE abbia fatto login: /rag/sources?user_id=alice
+# restituiva l'archivio di Alice a ogni persona autenticata, e
+# DELETE /rag/source/... cancellava. Ora decide l'attore — lo stesso
+# risolutore di mem0-api (brain_core.auth): identità OIDC dalla porta interna
+# della dashboard, token MCP con il suo scope, token di servizio.
+#
+# Il registro e i token si leggono dallo stesso Postgres (le tabelle sono di
+# mem0-api), con una cache di 60 s come registry() e rest_auth.
+for _p in ("/app/packages", str(Path(__file__).resolve().parent.parent / "packages")):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+from brain_core.auth import deps as auth_deps  # noqa: E402
+from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
+                                   VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
+from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
+from brain_core.scopes.resolver import ScopeResolver  # noqa: E402
+from brain_core.scopes import spaces as _spaces  # noqa: E402
+
+_REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": "",
+              "spaces": {}, "space_members": {}, "projects": {}}
+
+
+def registry(force: bool = False) -> dict:
+    """Snapshot of the user registry (same shape as mem0-api.registry())."""
+    if not force and time.time() < _REG["exp"]:
+        return _REG
+    conn = None
+    try:
+        conn = get_conn()
+        cur = conn.cursor()
+        try:
+            # owner_id: serve a riconoscere la scope agente di uno spazio di
+            # lavoro (ownership.is_space_scope), che non va mai servita fuori
+            # dal suo spazio (SPEC §50).
+            cur.execute("SELECT user_id, kind, emails, is_primary, active, is_admin, owner_id "
+                        "FROM brain_users")
+            rows = cur.fetchall()
+        except Exception:
+            conn.rollback()      # colonna owner_id non ancora creata
+            cur.execute("SELECT user_id, kind, emails, is_primary, active, is_admin, NULL "
+                        "FROM brain_users")
+            rows = cur.fetchall()
+        users = {r[0]: {"user_id": r[0], "kind": r[1], "emails": r[2] or [],
+                        "is_primary": r[3], "active": r[4], "is_admin": r[5],
+                        "owner_id": r[6] if len(r) > 6 else None}
+                 for r in rows}
+        cur.execute("SELECT user_id, shared_id FROM brain_user_groups")
+        groups: dict = {}
+        for uid, sid in cur.fetchall():
+            groups.setdefault(uid, []).append(sid)
+        try:
+            cur.execute("SELECT subject, object, mode, granted_by "
+                        "FROM brain_scope_grants ORDER BY subject, mode, object")
+            grants = [tuple(r) for r in cur.fetchall()]
+        except Exception:
+            conn.rollback()
+            grants = [(u, g, "member", "legacy") for u, gs in groups.items() for g in gs]
+        try:
+            spaces = _spaces.load_snapshot(cur)
+        except Exception:
+            conn.rollback()      # tabelle degli spazi assenti (0006 non applicata)
+            spaces = dict(_spaces.EMPTY_SNAPSHOT)
+        cur.close()
+        _REG.update(spaces)
+        primary = (next((u for u, d in users.items() if d["is_primary"] and d["active"]), None)
+                   or next((u for u, d in users.items()
+                            if d["kind"] == "human" and d["active"]), ""))
+        _REG.update({"exp": time.time() + 60, "users": users, "groups": groups,
+                     "grants": grants, "primary": primary})
+    except Exception as e:
+        # Registro illeggibile: si tiene la fotografia precedente. Se non ce
+        # n'è mai stata una, nessuna identità risolve (fail-closed).
+        log.warning(f"registry read failed: {e}")
+    finally:
+        if conn is not None:
+            conn.close()
+    return _REG
+
+
+_scope_resolver = ScopeResolver(registry, lambda: registry().get("grants") or [])
+
+
+def _token_scopes(part: str) -> List[str]:
+    """Same expansion as mem0-api's: the scope itself + its member groups +
+    its reader grants. Never the administrator shortcut (a token carries a
+    person's data, not their powers)."""
+    out: List[str] = []
+    for s in _scope_resolver.merge_scopes(part):
+        if s and s not in out:
+            out.append(s)
+    for g in _scope_resolver.outgoing(part):
+        if g.object not in out and _scope_resolver.is_active(g.object):
+            out.append(g.object)
+    return out
+
+
+_MCP_VERDICTS: dict = {}
+
+
+def _verify_mcp(token: str) -> Optional[dict]:
+    """sbmcp_ token → {"name", "user_scope", "allowed_scopes", "primary"} or
+    None. Cached 60 s per hash (same window as rest_auth)."""
+    h = hashlib.sha256((token or "").encode()).hexdigest()
+    now = time.time()
+    hit = _MCP_VERDICTS.get(h)
+    if hit and hit[0] > now:
+        return hit[1]
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
+        try:
+            cur.execute("SELECT name, user_scope, space_id, created_by, project_id, capabilities "
+                        "FROM mcp_tokens " + live, (h,))
+        except Exception:
+            conn.rollback()     # schema without 0009: no project/capabilities
+            try:
+                cur.execute("SELECT name, user_scope, space_id, created_by FROM mcp_tokens " + live, (h,))
+            except Exception:
+                conn.rollback()     # schema without 0006: no space column
+                cur.execute("SELECT name, user_scope FROM mcp_tokens " + live, (h,))
+        row = cur.fetchone()
+        cur.close()
+    finally:
+        conn.close()
+    verdict = None
+    scope = ((row[1] if row else "") or "").strip().lower()
+    space_id = ((row[2] if row and len(row) > 2 else "") or "").strip()
+    if row and scope and space_id:
+        # Token legato a uno spazio: scope dall'appartenenza attuale di chi
+        # l'ha emesso, come mem0-api (SPEC §50).
+        owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
+        # SPEC §65: a space token may be narrowed to one project and to some
+        # capabilities — same verdict as mem0-api's /v1/mcp-tokens/verify.
+        project_id = ((row[4] if len(row) > 4 else "") or "").strip()
+        caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
+        try:
+            active = _spaces.resolve_active_space(
+                registry(), person=owner, bound=space_id,
+                enabled=_spaces.spaces_enabled(os.environ), bound_project=project_id)
+        except _spaces.SpaceError:
+            active = None
+        if active is not None and active.readable:
+            verdict = {"valid": True, "name": row[0], "user_scope": scope,
+                       **({"project_id": project_id} if project_id else {}),
+                       **({"capabilities": sorted(caps)} if caps is not None else {}),
+                       "space_id": space_id, "created_by": owner,
+                       "allowed_scopes": list(active.readable),
+                       "writable_scopes": [w for w in active.writable if w in active.readable],
+                       "primary": registry().get("primary") or ""}
+    elif row and scope:
+        allowed: List[str] = ["all"] if scope == "all" else []
+        writable: List[str] = []
+        if scope != "all":
+            for part in scope.split("+"):
+                for x in _token_scopes(part.strip()):
+                    if x and x not in allowed:
+                        allowed.append(x)
+                # where it may WRITE: never through a `reader` grant
+                for x in _scope_resolver.writable_of(part.strip()):
+                    if x and x not in writable:
+                        writable.append(x)
+        verdict = {"valid": True, "name": row[0], "user_scope": scope,
+                   "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
+        if scope != "all":
+            verdict["writable_scopes"] = [w for w in writable if w in allowed]
+    if len(_MCP_VERDICTS) > 1000:
+        _MCP_VERDICTS.clear()
+    _MCP_VERDICTS[h] = (now + 60, verdict)
+    return verdict
+
+
+class _RagActorResolver(ActorResolver):
+    """An identity header this service does not trust is a configuration
+    error, not "no identity": it only arrives through the dashboard's
+    authenticated port, and ignoring it would fall back to the service token
+    the proxy injects — i.e. 'all' for whoever signed in. Refuse instead."""
+
+    def resolve_headers(self, headers):
+        if not self.config.trust_identity_header:
+            h = {str(k).lower(): v for k, v in dict(headers).items()}
+            if (h.get(H_FORWARDED_EMAIL) or "").strip():
+                raise HTTPException(403, "identity header present but not trusted "
+                                         "(set BRAIN_TRUST_IDENTITY_HEADER=1)")
+        return super().resolve_headers(headers)
+
+
+auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_mcp))
+
+
+def _actor():
+    return auth_deps.current_actor()
+
+
+def norm_user(user_id: str, *, project_filtered: bool = False) -> str:
+    """Authorise and normalise a user_id from a request.
+
+    Empty = the caller (never a hard-coded person). It must fall inside the
+    actor's data scope (administrators pass) AND the bearer scope."""
+    act = _actor()
+    # Senza user_id: la persona, o in uno spazio di lavoro la sua scope.
+    user = (user_id or "").strip().lower() or act.data_user
+    if act.space is not None and act.space.project_filter is not None and not project_filtered:
+        # Membri a progetti selezionati: solo /v1/search, che filtra per
+        # progetto nella query (SPEC §51); le altre rotte restano chiuse.
+        raise HTTPException(403, "project-scoped members cannot use this route",
+                            headers={"X-Error-Code": "space.project_scoped"})
+    act.ensure_scope(user)
+    if not rest_auth.allowed_user(user):
+        raise HTTPException(403, "token is not authorized for this user")
+    return user
+
+
+def _explicit_user(user_id: str) -> str:
+    """Write paths: the owner of what is written must be stated, and the
+    caller must be allowed to WRITE there — a `reader` grant only reads."""
+    if not (user_id or "").strip():
+        raise HTTPException(422, "user_id is required")
+    user = norm_user(user_id)
+    return _actor().ensure_write(user)
+
+
+_SERVICE_TOKEN_NAMES = {n.strip().lower() for n in
+                        (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
+                        if n.strip()}
+
+
+def require_service(request: Request):
+    """Dependency: container-to-container credential only.
+
+    The job and distillation queues hand out full document text of every
+    user, and the status routes describe the whole pipeline: no person —
+    not even an administrator at the dashboard — and no personal token with
+    scope 'all' reaches them."""
+    act = _actor()
+    if act.via == VIA_SERVICE_TOKEN:
+        return act
+    if act.via == VIA_MCP_TOKEN and act.unrestricted:
+        tok = _bearer(request.headers)
+        rest = os.getenv("BRAIN_REST_TOKEN", "")
+        if rest and tok and secrets.compare_digest(tok, rest):
+            return act
+        name = ((_verify_mcp(tok) or {}).get("name") or "").strip().lower()
+        if name in _SERVICE_TOKEN_NAMES:
+            return act
+    raise HTTPException(403, "service credential required",
+                        headers={"X-Error-Code": "auth.service_only"})
+
+# bge-m3 now lives behind LiteLLM (OpenAI /v1/embeddings), served on-demand by
+# llama-swap: GPU with a 30s TTL, so it frees VRAM as soon as the burst is over
+# instead of squatting on it. If the GPU is full (a deep coding session holds
+# it) LiteLLM's router falls back to the CPU copy, which sits in a persistent
+# llama-swap group and is never evicted — retrieval never hard-fails.
+#
+# Vectors verified identical to the previous ollama-bge-gpu output
+# (cosine 1.00000): ollama IS llama.cpp underneath, so the 43k-chunk pgvector
+# corpus stays valid and needed no re-embedding.
+EMBED_URL   = os.getenv("EMBED_BASE_URL", "http://litellm:4000/v1")
+EMBED_KEY   = os.getenv("EMBED_API_KEY", "none")
+# Cold-loading bge-m3 on the GPU costs a couple of seconds after a TTL expiry,
+# and the CPU fallback is slower still, so keep the old generous timeout.
+EMBED_TIMEOUT = int(os.getenv("EMBED_TIMEOUT", "240"))
+
+def embed(text: str) -> list:
+    return embed_batch([text])[0]
+
+def embed_batch(texts: list) -> list:
+    """Embed many texts in one OpenAI /v1/embeddings call. Falls back to
+    one-by-one if the batch call fails, which also lets a partially healthy
+    backend make progress instead of failing the whole ingest job."""
+    texts = [t[:8000] for t in texts]
+    headers = {"Authorization": f"Bearer {EMBED_KEY}"}
+
+    def _post(payload_input):
+        r = requests.post(f"{EMBED_URL}/embeddings",
+            json={"model": EMBED_MODEL, "input": payload_input},
+            headers=headers, timeout=EMBED_TIMEOUT)
+        r.raise_for_status()
+        # OpenAI does not promise ordered output: sort by index before use.
+        data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
+        return [d["embedding"] for d in data]
+
+    try:
+        embs = _post(texts)
+        if len(embs) == len(texts):
+            return embs
+        raise ValueError("batch embed returned wrong count")
+    except Exception as e:
+        log.warning(f"batch embed failed ({e}), falling back to sequential")
+        return [_post([t])[0] for t in texts]
+
+CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
+# Spazio riservato agli indici di chunk di una singola parte. Una parte e'
+# limitata da RAG_PART_MAX_CHARS in mem0-ingest (400k) e dal tetto di 2M
+# caratteri del modello qui sotto: 2M / CHUNK_MIN = 50.000 chunk nel caso
+# assurdo, quindi 100.000 non puo' essere superato e le parti non si
+# accavallano mai negli indici.
+CHUNK_INDEX_STRIDE = 100_000
+
+def chunk_text(text: str):
+    """Split into ~CHUNK_SIZE chunks, preferring paragraph then sentence
+    boundaries so chunks stay semantically coherent for embedding."""
+    chunks, start, n = [], 0, len(text)
+    while start < n:
+        end = min(start + CHUNK_SIZE, n)
+        if end < n:
+            window = text[start:end]
+            cut = window.rfind("\n\n")
+            if cut < CHUNK_SIZE // 2:
+                cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("\n"))
+            if cut >= CHUNK_SIZE // 2:
+                end = start + cut + 1
+        c = text[start:end].strip()
+        if len(c) > CHUNK_MIN:
+            chunks.append(c)
+        if end >= n:
+            break
+        start = max(end - CHUNK_OVER, start + 1)
+    return chunks
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    ensure_vector_extension()
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    cur.execute("""CREATE TABLE IF NOT EXISTS jarvis_rag (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        embedding vector(1024), payload JSONB,
+        created_at TIMESTAMPTZ DEFAULT NOW())""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_hnsw
+        ON jarvis_rag USING hnsw (embedding vector_cosine_ops)""")
+    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_user_idx ON jarvis_rag ((payload->>'user_id'))")
+    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_doc_idx ON jarvis_rag ((payload->>'doc_id'))")
+    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_source_idx ON jarvis_rag ((payload->>'source'))")
+    # Prefix search on doc_id (SPEC §21.6, a project's folders): the plain
+    # btree above cannot serve `LIKE 'prefix%'` outside the C collation.
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_prefix_idx
+        ON jarvis_rag ((payload->>'doc_id') text_pattern_ops)""")
+    # 'simple' config: language-agnostic (content is mixed IT/FR/EN);
+    # 'italian' adds stemming so 'contratti' matches 'contratto'
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts
+        ON jarvis_rag USING gin (to_tsvector('simple', payload->>'text'))""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts_it
+        ON jarvis_rag USING gin (to_tsvector('italian', payload->>'text'))""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS ingest_jobs (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        job_key TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        payload JSONB NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        run_after TIMESTAMPTZ NOT NULL DEFAULT now(),
+        lease_until TIMESTAMPTZ,
+        last_error TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        completed_at TIMESTAMPTZ,
+        logical_key TEXT,
+        priority INTEGER NOT NULL DEFAULT 100
+    )""")
+    cur.execute("ALTER TABLE ingest_jobs ADD COLUMN IF NOT EXISTS logical_key TEXT")
+    cur.execute("ALTER TABLE ingest_jobs ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 100")
+    cur.execute("""CREATE TABLE IF NOT EXISTS ingest_tombstones (
+        user_id TEXT NOT NULL, source TEXT NOT NULL, doc_id TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT 'stale', deleted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, source, doc_id)
+    )""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS ingest_source_status (
+        source TEXT PRIMARY KEY, status TEXT NOT NULL, details JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS ingest_jobs_ready_idx
+        ON ingest_jobs (status, run_after) WHERE status IN ('queued','running')""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS distill_candidates (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        candidate_key TEXT NOT NULL UNIQUE,
+        logical_key TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        source_date TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'queued',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        lease_until TIMESTAMPTZ,
+        last_error TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        completed_at TIMESTAMPTZ
+    )""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS distill_candidates_ready_idx
+        ON distill_candidates (status, created_at) WHERE status IN ('queued','running')""")
+    conn.commit(); cur.close(); conn.close()
+    log.info("DB ready")
+    try:
+        log.info("Pre-warming BGE-M3...")
+        embed("warmup")
+        log.info("BGE-M3 ready")
+    except Exception as e:
+        log.warning(f"warmup failed: {e}")
+    yield
+
+app = FastAPI(title="ERI RAG API", lifespan=lifespan)
+CORS_ORIGINS = [o.strip() for o in os.getenv(
+    "CORS_ORIGINS", "http://localhost:8769"
+).split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
+                   allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+
+class IngestRequest(BaseModel):
+    # Il tetto resta 2M ed e' voluto: da qui in avanti e' il tetto di una PARTE,
+    # non di un documento. Alzarlo non avrebbe risolto niente, avrebbe solo
+    # spostato il muro e sostituito un 422 pulito con un guasto peggiore — il
+    # worker di mem0-ingest chiama /v1/ingest con timeout 180 s, e l'embedding
+    # misurato costa ~38 s ogni 2M caratteri (2856 chunk), quindi oltre ~9M
+    # caratteri il client stacca mentre il server sta ancora lavorando: job
+    # marcato fallito, ritentato otto volte, GPU sprecata e nessun errore
+    # comprensibile. mem0-ingest spezza a monte (RAG_PART_MAX_CHARS).
+    text: str = Field(min_length=1, max_length=2_000_000)
+    source: str = Field(min_length=1, max_length=80)
+    title: str = Field(default="", max_length=500)
+    doc_id: str = Field(default="", max_length=1000)
+    file_type: str = Field(default="text", max_length=80)
+    user_id: str = Field(default="", max_length=80)
+    content_hash: str = Field(default="", max_length=128)
+    pipeline_version: str = Field(default="v1", max_length=80)
+    priority: int = Field(default=100, ge=1, le=1000)
+    tags: Optional[list[str]] = Field(default=None, max_length=50)
+    category: Optional[str] = Field(default=None, max_length=100)
+    ocr_metadata: Optional[dict] = None
+    # Un libro da 800 pagine non entra in una richiesta sola: mem0-ingest lo
+    # spezza e ogni parte diventa un job indipendente, ritentabile da solo.
+    # Tutte le parti conservano pero' lo STESSO doc_id, perche' quello e' la
+    # chiave su cui poggiano quattro cose che nessuno tocca qui: lo spazzino
+    # degli obsoleti in mem0-ingest (`stale = set(known) - live_ids`), il
+    # mirror markdown, GET /v1/document e la coda di distillazione. Un doc_id
+    # con suffisso (#p2, #p3) le avrebbe rotte tutte e quattro — la prima in
+    # modo silenzioso e distruttivo, perche' il listato WebDAV non contiene i
+    # suffissi e al giro successivo le parti 2..N sarebbero state cancellate
+    # come obsolete subito dopo essere state indicizzate.
+    part_index: int = Field(default=0, ge=0, le=999)
+    part_total: int = Field(default=1, ge=1, le=1000)
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=8_000)
+    source: Optional[str] = Field(default=None, max_length=80)
+    user_id: str = Field(default="", max_length=80)
+    # Tutti gli scope leggibili dal chiamante, quando sono più di uno. /v1/ask
+    # faceva una chiamata per scope e poi fondeva le liste: sbagliato due volte.
+    # Primo, pagava un rerank CPU per scope, e il cross-encoder costa ~250 ms
+    # per documento (misurato: 12 doc = 3,44 s) — il doppio del necessario.
+    # Secondo, e peggio, i punteggi delle due liste non sono confrontabili: il
+    # campo `score` qui sotto è la cosine quando il chunk arriva dalla gamba
+    # vettoriale, ma `rrf*K` (0,90-0,98) quando arriva solo dalla gamba FTS,
+    # quindi ordinare due liste per `score` faceva vincere gli hit puramente
+    # lessicali e buttava via l'ordinamento del reranker, appena pagato.
+    # Una sola query su tutti gli scope dà UN ranking, coerente per costruzione.
+    user_ids: Optional[List[str]] = Field(default=None, max_length=16)
+    limit: int = Field(default=10, ge=1, le=100)
+    # Restrict to documents whose doc_id starts with one of these prefixes
+    # (OR-ed). Used by brain-assist to search one project's folders: the
+    # Nextcloud doc_id is the WebDAV href, so a folder is a prefix.
+    doc_id_prefixes: Optional[List[str]] = Field(default=None, max_length=10)
+
+    @field_validator("doc_id_prefixes")
+    @classmethod
+    def _prefixes(cls, v):
+        if v is None:
+            return None
+        out = [p for p in v if isinstance(p, str) and p.strip()]
+        if any(len(p) > 1000 for p in out):
+            raise ValueError("doc_id prefix too long")
+        return out or None
+
+
+def like_prefix(prefix: str) -> str:
+    """A LIKE pattern matching `prefix` literally at the start. Backslash is
+    LIKE's default escape; no explicit ESCAPE clause, so the planner can turn
+    the constant prefix into an index range."""
+    return prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+@app.get("/health")
+def health(): return {"status": "ok"}
+
+def _distinct_sources():
+    """Sources actually present in the index (not a hardcoded list)."""
+    try:
+        conn = get_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("""SELECT DISTINCT payload->>'source' FROM jarvis_rag
+                WHERE payload->>'source' IS NOT NULL ORDER BY 1""")
+            rows = [r[0] for r in cur.fetchall() if r[0]]
+            cur.close()
+            return rows
+        finally:
+            conn.close()
+    except Exception as e:
+        log.warning(f"_distinct_sources failed: {e}")
+        return ["paperless", "nextcloud", "affine"]
+
+@app.get("/v1/about")
+def about():
+    return {
+        "name": "ERI RAG API",
+        "description": (
+            "Document knowledge base for the Second Brain. Documents from "
+            "Paperless (scanned/archived docs), Nextcloud (personal files), AFFiNE "
+            "(notes), SiYuan (wiki), HiNotes (transcripts), Monica (CRM) and other "
+            "ingested sources are chunked (~800 chars, paragraph-aware), embedded "
+            "with bge-m3 and stored in pgvector. Search is cosine similarity, "
+            "filtered per user_id and optionally per source."
+        ),
+        "sources": _distinct_sources(),
+        "endpoints": {
+            "POST /v1/search": "{query, user_id, source?, limit} → top chunks with scores",
+            "GET /v1/sources": "list indexed documents (user_id, source?)",
+            "GET /v1/document?doc_id=": "full document chunks in order",
+            "POST /v1/ingest": "add/refresh a document",
+            "DELETE /v1/source/{doc_id}": "remove a document (optional user_id query param)",
+        },
+    }
+
+@app.post("/v1/ingest")
+def ingest(req: IngestRequest):
+    user = _explicit_user(req.user_id)
+    part = f" parte {req.part_index + 1}/{req.part_total}" if req.part_total > 1 else ""
+    log.info(f"INGEST: '{req.title}'{part} ({len(req.text)} chars) user={user}")
+    chunks = chunk_text(req.text)
+    if not chunks:
+        return {"stored": 0, "total_chunks": 0, "status": "empty"}
+    conn = get_conn()
+    stored = 0
+    try:
+        cur = conn.cursor()
+        # Serialize updates to one logical document. The database unique index
+        # below remains the final integrity guard if multiple workers race.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (f"{user}\x1f{req.source}\x1f{req.doc_id}",))
+        if req.doc_id and req.content_hash:
+            # Si cancella per VERSIONE, non "tutto cio' che porta questo doc_id".
+            # La differenza conta solo con i documenti spezzati, ma li' e'
+            # decisiva: un DELETE per doc_id fatto dalla parte 3 cancellerebbe
+            # le parti 1 e 2 appena indicizzate. Cosi' invece l'operazione e'
+            # idempotente e indipendente dall'ordine di arrivo delle parti —
+            # qualunque parte della versione nuova sfratta l'intera versione
+            # vecchia, e nessuna parte tocca le sorelle.
+            cur.execute("""DELETE FROM jarvis_rag
+                WHERE payload->>'doc_id' = %s AND payload->>'user_id' = %s
+                  AND payload->>'source' = %s
+                  AND (payload->>'content_hash' IS DISTINCT FROM %s
+                       OR COALESCE(payload->>'pipeline_version','v1') <> %s)""",
+                (req.doc_id, user, req.source, req.content_hash, req.pipeline_version))
+            if cur.rowcount:
+                log.info(f"INGEST: content changed for doc_id={req.doc_id}, "
+                         f"replacing {cur.rowcount} stale chunks")
+            # "Gia' indicizzato" e' una domanda sulla PARTE, non sul documento:
+            # con il controllo per documento la presenza della parte 1 avrebbe
+            # dichiarato invariato un libro di cui mancano le parti 2..N.
+            cur.execute("""SELECT 1 FROM jarvis_rag
+                WHERE payload->>'doc_id' = %s AND payload->>'user_id' = %s
+                  AND payload->>'source' = %s AND payload->>'content_hash' = %s
+                  AND COALESCE(payload->>'pipeline_version','v1') = %s
+                  AND COALESCE(payload->>'part_index','0') = %s LIMIT 1""",
+                (req.doc_id, user, req.source, req.content_hash,
+                 req.pipeline_version, str(req.part_index)))
+            if cur.fetchone():
+                # Il commit serve: lo sfratto della versione vecchia qui sopra
+                # e' lavoro vero anche quando questa parte non va riscritta.
+                conn.commit(); cur.close()
+                return {"stored": 0, "total_chunks": len(chunks), "status": "unchanged"}
+        cur.execute("DELETE FROM ingest_tombstones WHERE user_id=%s AND source=%s AND doc_id=%s",
+                    (user, req.source, req.doc_id))
+        for i0 in range(0, len(chunks), EMBED_BATCH):
+            batch = chunks[i0:i0 + EMBED_BATCH]
+            embs = embed_batch(batch)
+            for j, (chunk, emb) in enumerate(zip(batch, embs)):
+                payload = {
+                    "text": chunk, "source": req.source, "title": req.title,
+                    "doc_id": req.doc_id,
+                    # Lo scarto per parte tiene ORDER BY chunk_index coerente
+                    # sull'intero documento: GET /v1/document ricompone il libro
+                    # nell'ordine giusto senza sapere nulla delle parti. Gli
+                    # indici non sono contigui fra una parte e l'altra, e non
+                    # devono esserlo: nessuno li conta, si usano per ordinare.
+                    "chunk_index": req.part_index * CHUNK_INDEX_STRIDE + i0 + j,
+                    "part_index": req.part_index, "part_total": req.part_total,
+                    "file_type": req.file_type, "user_id": user,
+                    "content_hash": req.content_hash, "pipeline_version": req.pipeline_version,
+                    "status": "active"}
+                if req.tags:
+                    payload["tags"] = req.tags
+                if req.category:
+                    payload["category"] = req.category
+                if req.ocr_metadata:
+                    payload["ocr"] = req.ocr_metadata
+                cur.execute("INSERT INTO jarvis_rag (id, embedding, payload) VALUES (%s,%s,%s)",
+                    (str(uuid.uuid4()), emb, json.dumps(payload)))
+                stored += 1
+        conn.commit(); cur.close()
+    except Exception:
+        conn.rollback()
+        log.error(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
+    log.info(f"INGEST DONE: '{req.title}' {stored}/{len(chunks)} chunks")
+    return {"stored": stored, "total_chunks": len(chunks), "status": "ingested"}
+
+class JobCompleteRequest(BaseModel):
+    success: bool
+    error: str = Field(default="", max_length=1000)
+
+class JobClaimRequest(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120)
+    lease_seconds: int = Field(default=900, ge=30, le=3600)
+
+class DistillCandidateRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    doc_id: str = Field(min_length=1, max_length=500)
+    title: str = Field(min_length=1, max_length=500)
+    content_hash: str = Field(min_length=1, max_length=128)
+    source_date: str = Field(default="", max_length=80)
+
+class DistillCandidateClaimRequest(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120)
+    lease_seconds: int = Field(default=3600, ge=60, le=14400)
+
+class DistillCandidateCompleteRequest(BaseModel):
+    success: bool
+    error: str = Field(default="", max_length=1000)
+
+def _logical_job_key(req: IngestRequest) -> str:
+    # La parte entra nella chiave logica: senza, accodare la parte 2 marcherebbe
+    # 'superseded' il job ancora in coda della parte 1 dello stesso documento —
+    # che e' esattamente il modo in cui meta' libro sparisce senza un errore.
+    return hashlib.sha256("\0".join([norm_user(req.user_id), req.source, req.doc_id,
+                                     str(req.part_index)]).encode()).hexdigest()
+
+def _job_key(req: IngestRequest) -> str:
+    # Same logical version must be queued only once, including after a restart.
+    raw = "\0".join([norm_user(req.user_id), req.source, req.doc_id, req.pipeline_version,
+                     req.content_hash or hashlib.sha256(req.text.encode()).hexdigest(),
+                     str(req.part_index)])
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+@app.post("/v1/jobs/ingest")
+def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
+    user = _explicit_user(req.user_id)
+    req.user_id = user
+    key, logical_key = _job_key(req), _logical_job_key(req)
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        # Repairing a missing Markdown mirror must not create a new embedding
+        # job or repeat distill_to_memory when this exact RAG version exists.
+        cur.execute("""SELECT 1 FROM jarvis_rag WHERE payload->>'doc_id'=%s
+            AND payload->>'source'=%s AND payload->>'user_id'=%s
+            AND payload->>'content_hash'=%s
+            AND COALESCE(payload->>'pipeline_version','v1')=%s
+            AND COALESCE(payload->>'part_index','0')=%s LIMIT 1""",
+            (req.doc_id, req.source, user, req.content_hash, req.pipeline_version,
+             str(req.part_index)))
+        if cur.fetchone():
+            cur.close(); conn.rollback()
+            return {"job_id": None, "status": "already_indexed", "attempts": 0, "job_key": key}
+        # A newer content version supersedes queued older versions of this document.
+        cur.execute("""UPDATE ingest_jobs SET status='superseded', updated_at=now()
+            WHERE logical_key=%s AND job_key<>%s AND status='queued'""", (logical_key, key))
+        cur.execute("""INSERT INTO ingest_jobs(job_key, logical_key, kind, payload, priority)
+            VALUES (%s, %s, 'rag_ingest', %s::jsonb, %s)
+            ON CONFLICT (job_key) DO UPDATE SET
+              payload=EXCLUDED.payload,
+              status=CASE WHEN ingest_jobs.status='failed' THEN 'queued' ELSE ingest_jobs.status END,
+              attempts=CASE WHEN ingest_jobs.status='failed' THEN 0 ELSE ingest_jobs.attempts END,
+              run_after=CASE WHEN ingest_jobs.status='failed' THEN now() ELSE ingest_jobs.run_after END,
+              updated_at=now()
+            RETURNING id, status, attempts""", (key, logical_key, json.dumps(req.model_dump()), req.priority))
+        row = cur.fetchone(); conn.commit(); cur.close()
+        return {"job_id": str(row["id"]), "status": row["status"], "attempts": row["attempts"], "job_key": key}
+    finally: conn.close()
+
+@app.post("/v1/jobs/claim")
+def claim_ingest_job(req: JobClaimRequest, act = Depends(require_service)):
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("""WITH candidate AS (
+              SELECT id FROM ingest_jobs
+              WHERE (status='queued' AND run_after <= now())
+                 OR (status='running' AND lease_until < now())
+              ORDER BY priority ASC, run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1
+            )
+            UPDATE ingest_jobs j SET status='running', attempts=j.attempts+1,
+              lease_until=now() + (%s || ' seconds')::interval, updated_at=now(),
+              last_error=NULL
+            FROM candidate WHERE j.id=candidate.id
+            RETURNING j.id, j.kind, j.payload, j.attempts, j.lease_until""", (str(req.lease_seconds),))
+        row = cur.fetchone(); conn.commit(); cur.close()
+        return {"job": row} if row else {"job": None}
+    finally: conn.close()
+
+@app.post("/v1/jobs/{job_id}/complete")
+def complete_ingest_job(job_id: str, req: JobCompleteRequest, act = Depends(require_service)):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        if req.success:
+            cur.execute("""UPDATE ingest_jobs SET status='succeeded', completed_at=now(),
+                lease_until=NULL, last_error=NULL, updated_at=now() WHERE id=%s AND status='running'""", (job_id,))
+        else:
+            # Exponential backoff: 1m, 2m, 4m… capped at 6h; terminal after 8 tries.
+            cur.execute("""UPDATE ingest_jobs SET status=CASE WHEN attempts >= 8 THEN 'failed' ELSE 'queued' END,
+                run_after=now() + (LEAST(360, 2 ^ LEAST(attempts, 8)) || ' minutes')::interval,
+                lease_until=NULL, last_error=%s, updated_at=now() WHERE id=%s AND status='running'""", (req.error, job_id))
+        changed = cur.rowcount; conn.commit(); cur.close()
+        if not changed: raise HTTPException(409, "job is not leased")
+        return {"ok": True}
+    finally: conn.close()
+
+@app.get("/v1/jobs/stats")
+def ingest_job_stats(act = Depends(require_service)):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT status, count(*) FROM ingest_jobs GROUP BY status")
+        rows = dict(cur.fetchall()); cur.close()
+        return {"queued": rows.get("queued", 0), "running": rows.get("running", 0),
+                "succeeded": rows.get("succeeded", 0), "failed": rows.get("failed", 0)}
+    finally: conn.close()
+
+@app.post("/v1/jobs/prune")
+def prune_ingest_jobs(days: int = 14, act = Depends(require_service)):
+    """Pota i job conclusi, che altrimenti trattengono il testo per sempre.
+
+    PERCHE': il payload di un job porta il testo integrale del documento, e
+    finisce nel TOAST. Misurato il 2026-08-01: 4204 job `succeeded` in sette
+    giorni pesano 59 MB, cioe' circa 3 GB l'anno per dati gia' indicizzati
+    altrove. Nessuna potatura esisteva.
+
+    PERCHE' e' sicuro: l'idempotenza di `enqueue_ingest` passa da `jarvis_rag`
+    (content_hash + pipeline_version), non da qui — la riga del job viene
+    consultata solo dai due endpoint di conteggio. L'unica eccezione sono i job
+    riusciti la cui riga RAG non esiste piu': per quelli il job e' davvero
+    l'ultima guardia contro un re-ingest, quindi la condizione EXISTS li
+    conserva. Erano 13 su 4204 al momento della misura, e anche perderli
+    costerebbe un ri-embedding, non una corruzione.
+
+    Non restituisce spazio al filesystem (serve il vacuum), ma libera le pagine
+    TOAST perche' l'autovacuum le riusi.
+    """
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""DELETE FROM ingest_jobs j
+            WHERE j.status IN ('succeeded','superseded')
+              AND j.completed_at < now() - (%s || ' days')::interval
+              AND EXISTS (SELECT 1 FROM jarvis_rag r
+                          WHERE r.payload->>'doc_id'       = j.payload->>'doc_id'
+                            AND r.payload->>'source'       = j.payload->>'source'
+                            AND r.payload->>'content_hash' = j.payload->>'content_hash')""",
+            (str(days),))
+        n = cur.rowcount
+        conn.commit(); cur.close()
+        return {"pruned": n, "days": days}
+    finally:
+        conn.close()
+
+@app.post("/v1/distill/candidates")
+def enqueue_distill_candidate(req: DistillCandidateRequest, act = Depends(require_service)):
+    user = norm_user(req.user_id)
+    logical = hashlib.sha256("\0".join([user, req.source, req.doc_id]).encode()).hexdigest()
+    key = hashlib.sha256("\0".join([user, req.source, req.doc_id, req.content_hash]).encode()).hexdigest()
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("""UPDATE distill_candidates SET status='superseded', updated_at=now()
+            WHERE logical_key=%s AND candidate_key<>%s AND status='queued'""", (logical, key))
+        cur.execute("""INSERT INTO distill_candidates(candidate_key,logical_key,user_id,source,doc_id,title,content_hash,source_date)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
+            ON CONFLICT(candidate_key) DO UPDATE SET updated_at=now()
+            RETURNING id,status,attempts""", (key,logical,user,req.source,req.doc_id,req.title,req.content_hash,req.source_date))
+        row=cur.fetchone(); conn.commit(); cur.close()
+        return {"candidate_id": str(row["id"]), "status": row["status"], "attempts": row["attempts"]}
+    finally: conn.close()
+
+@app.post("/v1/distill/candidates/claim")
+def claim_distill_candidate(req: DistillCandidateClaimRequest, act = Depends(require_service)):
+    conn=get_conn()
+    try:
+        cur=conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("""WITH candidate AS (
+            SELECT id FROM distill_candidates
+            WHERE status='queued' OR (status='running' AND lease_until < now())
+            ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+        ) UPDATE distill_candidates d SET status='running',attempts=d.attempts+1,
+          lease_until=now() + (%s || ' seconds')::interval,updated_at=now(),last_error=NULL
+          FROM candidate WHERE d.id=candidate.id
+          RETURNING d.id,d.user_id,d.source,d.doc_id,d.title,d.content_hash,d.source_date,d.attempts""", (str(req.lease_seconds),))
+        row=cur.fetchone(); conn.commit(); cur.close()
+        return {"candidate": row} if row else {"candidate": None}
+    finally: conn.close()
+
+@app.post("/v1/distill/candidates/{candidate_id}/complete")
+def complete_distill_candidate(candidate_id: str, req: DistillCandidateCompleteRequest, act = Depends(require_service)):
+    conn=get_conn()
+    try:
+        cur=conn.cursor()
+        if req.success:
+            cur.execute("""UPDATE distill_candidates SET status='succeeded',completed_at=now(),lease_until=NULL,last_error=NULL,updated_at=now()
+                WHERE id=%s AND status='running'""", (candidate_id,))
+        else:
+            cur.execute("""UPDATE distill_candidates SET status=CASE WHEN attempts >= 5 THEN 'failed' ELSE 'queued' END,
+              lease_until=NULL,last_error=%s,updated_at=now() WHERE id=%s AND status='running'""", (req.error,candidate_id))
+        changed=cur.rowcount; conn.commit(); cur.close()
+        if not changed: raise HTTPException(409,"candidate is not leased")
+        return {"ok":True}
+    finally: conn.close()
+
+@app.get("/v1/distill/candidates/stats")
+def distill_candidate_stats(act = Depends(require_service)):
+    conn=get_conn()
+    try:
+        cur=conn.cursor(); cur.execute("SELECT status,count(*) FROM distill_candidates GROUP BY status")
+        rows=dict(cur.fetchall()); cur.close()
+        return {k: rows.get(k,0) for k in ("queued","running","succeeded","failed","superseded")}
+    finally: conn.close()
+
+@app.post("/v1/ingest-status/{source}")
+def set_ingest_status(source: str, status: str, details: dict = {}, act = Depends(require_service)):
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""INSERT INTO ingest_source_status(source,status,details) VALUES(%s,%s,%s::jsonb)
+            ON CONFLICT(source) DO UPDATE SET status=EXCLUDED.status, details=EXCLUDED.details, updated_at=now()""",
+            (source[:80], status[:30], json.dumps(details)))
+        conn.commit(); cur.close(); return {"ok": True}
+    finally: conn.close()
+
+@app.get("/v1/ingest-status")
+def get_ingest_status(act = Depends(require_service)):
+    conn = get_conn()
+    try:
+        cur=conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT source,status,details,updated_at FROM ingest_source_status ORDER BY source")
+        rows=cur.fetchall(); cur.close(); return {"sources": rows}
+    finally: conn.close()
+
+@app.post("/v1/search")
+def search(req: SearchRequest):
+    """Hybrid retrieval: dense (pgvector cosine) + keyword (Postgres FTS),
+    merged with Reciprocal Rank Fusion. Keyword leg catches exact tokens the
+    embedding misses (invoice numbers, IBANs, proper names)."""
+    # norm_user su OGNI scope, PRIMA di qualunque lavoro: passare una lista
+    # non deve diventare un modo per leggere scope non autorizzati.
+    scopes = [norm_user(u, project_filtered=True) for u in (req.user_ids or [req.user_id])]
+    act = _actor()
+    emb = embed(req.query)
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        where = "payload->>'user_id' = ANY(%s)"
+        params = [scopes]
+        if act.space is not None and act.space.project_filter is not None:
+            # Solo documenti etichettati con uno dei progetti invitati: quelli
+            # senza progetto restano invisibili (design §3.4).
+            where += " AND payload->>'project' = ANY(%s)"
+            params.append(sorted(act.space.project_slugs or ()))
+        if req.source:
+            where += " AND payload->>'source' = %s"; params.append(req.source)
+        if req.doc_id_prefixes:
+            where += " AND (" + " OR ".join(
+                ["payload->>'doc_id' LIKE %s"] * len(req.doc_id_prefixes)) + ")"
+            params.extend(like_prefix(p) for p in req.doc_id_prefixes)
+
+        if req.doc_id_prefixes:
+            # Exact scan of the filtered rows. Through the HNSW index Postgres
+            # would take the ef_search nearest rows of the WHOLE table and
+            # filter them afterwards: a small folder would come back empty.
+            # OFFSET 0 is the fence that keeps the planner off the index.
+            cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score
+                FROM (SELECT id, payload, embedding FROM jarvis_rag WHERE {where} OFFSET 0) AS f
+                ORDER BY embedding <=> %s::vector LIMIT %s""",
+                [emb]+params+[emb, req.limit])
+        else:
+            cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score
+                FROM jarvis_rag WHERE {where}
+                ORDER BY embedding <=> %s::vector LIMIT %s""",
+                [emb]+params+[emb, req.limit])
+        vec_rows = cur.fetchall()
+
+        fts_rows = []
+        try:
+            # both configs: 'simple' catches exact tokens in any language,
+            # 'italian' adds stemming (contratti ~ contratto)
+            cur.execute(f"""SELECT id, payload,
+                    GREATEST(
+                      ts_rank(to_tsvector('simple', payload->>'text'),
+                              websearch_to_tsquery('simple', %s)),
+                      ts_rank(to_tsvector('italian', payload->>'text'),
+                              websearch_to_tsquery('italian', %s))) AS score
+                FROM jarvis_rag
+                WHERE {where}
+                  AND (to_tsvector('simple', payload->>'text') @@ websearch_to_tsquery('simple', %s)
+                    OR to_tsvector('italian', payload->>'text') @@ websearch_to_tsquery('italian', %s))
+                ORDER BY score DESC LIMIT %s""",
+                [req.query, req.query]+params+[req.query, req.query, req.limit])
+            fts_rows = cur.fetchall()
+        except Exception as e:
+            log.warning(f"FTS leg failed (query='{req.query}'): {e}")
+            conn.rollback()
+        cur.close()
+
+        # Reciprocal Rank Fusion (k=60), keep the vector score for display
+        K = 60
+        fused: dict = {}
+        for rank, r in enumerate(vec_rows):
+            fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": float(r["score"])}
+        for rank, r in enumerate(fts_rows):
+            if r["id"] in fused:
+                fused[r["id"]]["rrf"] += 1/(K+rank+1)
+            else:
+                fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": None}
+        merged = sorted(fused.values(), key=lambda x: x["rrf"], reverse=True)
+
+        # optional cross-encoder rerank of the top candidates (llama.cpp /v1/rerank
+        # style endpoint); off unless RERANK_URL is set. Falls back silently.
+        if RERANK_URL and len(merged) > 1:
+            try:
+                # rerank the top candidates only; docs truncated to keep CPU
+                # cross-encoder latency low (~1-2s for 12 docs on the 14700K).
+                topn = int(os.getenv("RERANK_TOPN", "12"))
+                path = os.getenv("RERANK_PATH", "/rerank")   # Infinity=/rerank, some=/v1/rerank
+                docs = [m["row"]["payload"]["text"][:800] for m in merged[:topn]]
+                rr = requests.post(f"{RERANK_URL}{path}", timeout=30,
+                                   json={"model": os.getenv("RERANK_MODEL", "reranker"),
+                                         "query": req.query, "documents": docs,
+                                         "top_n": len(docs)})
+                rr.raise_for_status()
+                order = sorted(rr.json().get("results", []),
+                               key=lambda x: x.get("relevance_score", 0), reverse=True)
+                if order:
+                    merged = [merged[o["index"]] for o in order if o.get("index") is not None] \
+                             + merged[topn:]
+            except Exception as e:
+                log.warning(f"rerank skipped: {e}")
+        merged = merged[:req.limit]
+
+        # `user_id` per hit: con più scope in una sola query il chiamante non può
+        # più dedurre la provenienza dal parametro che ha passato.
+        return {"results": [{"text": m["row"]["payload"]["text"],
+            "source": m["row"]["payload"].get("source"),
+            "title": m["row"]["payload"].get("title"),
+            "doc_id": m["row"]["payload"].get("doc_id"),
+            "user_id": m["row"]["payload"].get("user_id"),
+            "score": m["vec_score"] if m["vec_score"] is not None else round(m["rrf"]*K, 4)}
+            for m in merged]}
+    finally: conn.close()
+
+@app.get("/v1/sources")
+def list_sources(user_id: str = "", source: Optional[str] = None,
+                 doc_id_prefix: Optional[str] = None):
+    """Indexed documents of one user. `doc_id_prefix` restricts them to one
+    folder (a Nextcloud doc_id is the WebDAV href) or, given a whole doc_id,
+    to one document; `indexed_at` is when its current chunks were written —
+    brain-assist compares it with the file's modification time (SPEC §21.9)."""
+    if doc_id_prefix is not None and len(doc_id_prefix) > 1000:
+        raise HTTPException(422, "doc_id_prefix too long")
+    user = norm_user(user_id)
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        where = "payload->>'user_id' = %s"
+        params = [user]
+        if source:
+            where += " AND payload->>'source' = %s"; params.append(source)
+        if doc_id_prefix:
+            where += " AND payload->>'doc_id' LIKE %s"; params.append(like_prefix(doc_id_prefix))
+        cur.execute(f"""SELECT payload->>'source', payload->>'title', payload->>'doc_id',
+                COUNT(*), MAX(payload->>'content_hash'), MAX(COALESCE(payload->>'pipeline_version','v1')),
+                MAX(created_at)
+            FROM jarvis_rag WHERE {where}
+            GROUP BY 1,2,3 ORDER BY 1,2""", params)
+        rows = cur.fetchall(); cur.close()
+        return {"sources": [{"source": r[0], "title": r[1], "doc_id": r[2],
+                             "chunks": r[3], "content_hash": r[4], "pipeline_version": r[5],
+                             "indexed_at": _iso(r[6]) if len(r) > 6 else None} for r in rows]}
+    finally: conn.close()
+
+
+def _iso(v) -> Optional[str]:
+    if v is None:
+        return None
+    return v.isoformat() if hasattr(v, "isoformat") else str(v)
+
+def _fetch_document_chunks(doc_id: str, user_id: str, source: Optional[str] = None):
+    user_id = norm_user(user_id)
+    conn = get_conn()
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        where = "payload->>'doc_id' = %s AND payload->>'user_id' = %s"
+        params = [doc_id, norm_user(user_id)]
+        if source:
+            where += " AND payload->>'source' = %s"; params.append(source)
+        cur.execute(f"SELECT payload FROM jarvis_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
+        rows = cur.fetchall()
+        lookup_doc_id = doc_id
+        if not rows and doc_id and not doc_id.startswith("/"):
+            lookup_doc_id = f"/{doc_id}"; params[0] = lookup_doc_id
+            cur.execute(f"SELECT payload FROM jarvis_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
+            rows = cur.fetchall()
+        cur.close()
+        if not rows:
+            raise HTTPException(404, "Document not found")
+        sources = {r["payload"].get("source", "") for r in rows}
+        if len(sources) > 1:
+            raise HTTPException(409, "doc_id exists in multiple sources; specify source")
+        p0 = rows[0]["payload"]
+        return {"doc_id": lookup_doc_id, "title": p0.get("title", ""),
+                "source": p0.get("source", ""),
+                "chunks": [{"index": int(r["payload"].get("chunk_index", i)), "text": r["payload"]["text"]}
+                           for i, r in enumerate(rows)]}
+    finally: conn.close()
+
+@app.get("/v1/document")
+def get_document_by_query(doc_id: str, user_id: str = "", source: Optional[str] = None):
+    return _fetch_document_chunks(doc_id, user_id, source)
+
+@app.get("/v1/document/{doc_id:path}")
+def get_document(doc_id: str, user_id: str = "", source: Optional[str] = None):
+    return _fetch_document_chunks(doc_id, user_id, source)
+
+@app.delete("/v1/source/{doc_id:path}")
+def delete_doc(doc_id: str, source: str, user_id: str, reason: str = "stale"):
+    """Remove one user's source document; cross-user deletes are forbidden."""
+    user = _explicit_user(user_id)
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""DELETE FROM jarvis_rag WHERE payload->>'doc_id' = %s
+            AND payload->>'source' = %s AND payload->>'user_id' = %s""",
+            (doc_id, source, user))
+        deleted = cur.rowcount
+        if deleted:
+            cur.execute("""INSERT INTO ingest_tombstones(user_id,source,doc_id,reason)
+                VALUES (%s,%s,%s,%s) ON CONFLICT (user_id,source,doc_id)
+                DO UPDATE SET reason=EXCLUDED.reason, deleted_at=now()""",
+                (user, source, doc_id, reason[:80]))
+        conn.commit(); cur.close()
+        return {"deleted": deleted}
+    finally: conn.close()
+
+# REST bearer auth — same sbmcp_* tokens as the MCP layer, verified against the
+# shared mcp_tokens table in this same Postgres. Mode via REST_AUTH_MODE.
+auth_deps.install_actor_context(app)
+rest_auth.install(app, get_conn, public_paths=("/v1/about",))

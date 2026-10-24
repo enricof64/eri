@@ -1,0 +1,24 @@
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant A as brain-assist
+    participant M as Memory
+    participant L as Model
+    participant T as Tool server
+    participant P as Phone
+
+    U->>A: message<br/>(token or OIDC)
+    A->>A: resolve person<br/>and scope
+    A->>M: memories + documents<br/>in that scope
+    A->>A: fit context budget,<br/>condense old turns
+    A->>L: prompt +<br/>allowed tools
+    L-->>A: tool call
+    opt the call writes something
+        A->>P: approval request
+        P-->>A: approve / deny
+    end
+    A->>T: call + signed identity<br/>+ your credentials
+    T-->>A: result + sources
+    A->>L: tool result
+    L-->>A: answer (streamed)
+    A-->>U: answer, citations,<br/>reasoning

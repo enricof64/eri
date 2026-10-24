@@ -1,0 +1,30 @@
+# wa-bridge — sidecar WhatsApp di ERI (P9, docs/brain-assist/whatsapp-pairing.md).
+#
+# Da integrare nello stack `second_brain` (la sessione principale lo fa al
+# deploy). Separato da brain-assist apposta: un deploy di brain-assist non
+# tocca la sessione WhatsApp, un crash del bridge non tocca l'Assist.
+#
+# Nessuna porta pubblicata: brain-assist lo raggiunge per nome sulla rete
+# docker. L'associazione si fa con `docker exec -it wa-bridge wa-bridge qr`.
+services:
+  wa-bridge:
+    image: ghcr.io/enricoferrero64/second-brain/wa-bridge:latest   # in produzione: tag sha-<...>
+    container_name: wa-bridge
+    restart: unless-stopped
+    networks: [librechat-network]
+    volumes:
+      # session.db = le chiavi del dispositivo associato. Va nel backup
+      # restic; perderlo significa rifare l'associazione, non perdere dati.
+      - ${WA_BRIDGE_DATA_DIR:-./data}:/data
+    environment:
+      # Segreto condiviso con brain-assist (WA_BRIDGE_TOKEN), >= 16 caratteri.
+      BRIDGE_TOKEN: ${WA_BRIDGE_TOKEN:?manca WA_BRIDGE_TOKEN}
+      # Avviso diretto su ntfy se WhatsApp si scollega, anche con brain-assist giù.
+      ALERT_NTFY_URL: ${WA_ALERT_NTFY_URL:-}
+      ALERT_NTFY_TOKEN: ${WA_ALERT_NTFY_TOKEN:-}
+      TZ: Europe/Paris
+    mem_limit: 256m
+
+networks:
+  librechat-network:
+    external: true

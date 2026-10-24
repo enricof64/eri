@@ -1,0 +1,66 @@
+[
+  {
+    "app": "second-brain",
+    "name": "Second Brain",
+    "module": "androidApp",
+    "artifact": "brain-android-debug",
+    "workflow": "android-apk.yml",
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks"
+    ],
+    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":androidApp:testDebugUnitTest"],
+    "lint": [":androidApp:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug"],
+    "release": false
+  },
+  {
+    "app": "eri-chat",
+    "name": "ERI Chat",
+    "module": "app-chat",
+    "artifact": "eri-chat-debug",
+    "workflow": "android-chat-apk.yml",
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks"
+    ],
+    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-chat:testDebugUnitTest"],
+    "lint": [":app-chat:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug"],
+    "release": true
+  },
+  {
+    "app": "eri-note",
+    "name": "ERI Note",
+    "module": "app-notes",
+    "artifact": "eri-note-debug",
+    "workflow": "android-notes-apk.yml",
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-tasks"
+    ],
+    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-notes:testDebugUnitTest"],
+    "lint": [":app-notes:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug"],
+    "release": true
+  },
+  {
+    "app": "eri-task",
+    "name": "ERI Task",
+    "module": "app-tasks",
+    "artifact": "eri-task-debug",
+    "workflow": "android-tasks-apk.yml",
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes"
+    ],
+    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-tasks:testDebugUnitTest"],
+    "lint": [":app-tasks:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug"],
+    "release": true
+  }
+]

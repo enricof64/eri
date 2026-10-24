@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Chat context ring and condensation (SPEC §34). Same wording as the web chat (locales/en.json tab.chat.context.*). -->
+    <string name="chat_ctx_title">Conversation context</string>
+    <string name="chat_ctx_description">Context used: %1$s%%</string>
+    <string name="chat_ctx_usage">Used %1$s of %2$s tokens · %3$s%%</string>
+    <string name="chat_ctx_usage_estimated">≈ %1$s of %2$s tokens · %3$s%% (estimate)</string>
+    <string name="chat_ctx_auto">Automatic condensation at %1$d%%</string>
+    <string name="chat_ctx_auto_off">Automatic condensation is off</string>
+    <plurals name="chat_ctx_condensations">
+        <item quantity="one">Condensed once in this conversation</item>
+        <item quantity="other">Condensed %d times in this conversation</item>
+    </plurals>
+    <string name="chat_ctx_condense_now">Condense now</string>
+    <string name="chat_ctx_condensing">Condensing…</string>
+    <string name="chat_ctx_divider">Conversation condensed</string>
+    <string name="chat_ctx_err_nothing">Nothing to condense yet.</string>
+    <string name="chat_ctx_err_busy">An answer is still running: try again when it is done.</string>
+    <string name="chat_ctx_err_failed">The conversation could not be condensed right now.</string>
+</resources>

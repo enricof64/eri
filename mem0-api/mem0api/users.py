@@ -1,0 +1,259 @@
+"""User registry administration (/v1/users) and the audit views."""
+
+import re
+from brain_core.auth.deps import (
+    require_actor as any_actor,
+    require_admin as admin_only,
+    self_or_admin as self_or_admin_dep,
+)
+from brain_core.scopes import ownership as _own
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from typing import List, Optional
+from .store import get_pg_conn
+from .identity import _lc, _scope_resolver, _space_store, merge_scopes, norm_user, registry
+from .audit import _audit, _audit_rows
+
+router = APIRouter()
+
+# ── User registry API ────────────────────────────────────────────────────────
+
+class UserCreate(BaseModel):
+    user_id: str
+    display_name: str
+    kind: str = "human"              # human | agent | shared
+    emails: List[str] = []
+    is_primary: bool = False
+    persona_prompt: Optional[str] = None
+    is_admin: bool = False
+    memberships: List[str] = []      # shared user_ids this user belongs to
+    owner_id: Optional[str] = None   # kind='agent' only: the person running it
+
+class UserPatch(BaseModel):
+    display_name: Optional[str] = None
+    kind: Optional[str] = None
+    emails: Optional[List[str]] = None
+    is_primary: Optional[bool] = None
+    persona_prompt: Optional[str] = None
+    active: Optional[bool] = None
+    is_admin: Optional[bool] = None
+    memberships: Optional[List[str]] = None
+    owner_id: Optional[str] = None   # kind='agent' only ('' clears)
+
+@router.get("/v1/users/")
+def list_users(active: bool = False, act = Depends(any_actor)):
+    """Chi esiste, per come lo può sapere chi chiede.
+
+    L'isolamento è il default: una persona vede sé stessa, i gruppi di cui fa
+    parte e gli agenti che le sono stati concessi — e degli altri **mai** le
+    email né le appartenenze. Prima questa rotta restituiva a chiunque avesse
+    un token valido l'intero registro con gli indirizzi veri: su un'istanza di
+    casa è un fastidio, su un sistema multi-utente è una fuga di dati.
+
+    Fanno eccezione l'amministratore e il token di servizio: quest'ultimo è il
+    traffico fra container, e mem0-ingest ha bisogno dell'elenco completo per
+    distribuire i documenti fra gli utenti.
+    """
+    reg = registry(force=True)
+    # Le righe degli spazi di lavoro (kind='work' e la loro scope agente) non
+    # sono persone né gruppi: si vedono da /v1/spaces e /v1/admin/spaces.
+    reg = {**reg, "users": {u: d for u, d in reg["users"].items()
+                            if not _own.is_space_scope(reg, u)}}
+    full = act.is_admin or act.via == "service-token"
+    order = lambda kv: (not kv[1]["is_primary"],
+                        {"human": 0, "shared": 1, "agent": 2}.get(kv[1]["kind"], 3), kv[0])
+    if full:
+        out = []
+        for uid, d in sorted(reg["users"].items(), key=order):
+            if active and not d["active"]:
+                continue
+            out.append({**d, "memberships": reg["groups"].get(uid, []),
+                        "services": sorted(s for (u, s) in reg["services"] if u == uid)})
+        return {"results": out, "primary": reg["primary"], "scoped": False}
+
+    visible = {v["user_id"]: v for v in _scope_resolver.visible_users(act.user_id)}
+    out = []
+    for uid, d in sorted(reg["users"].items(), key=order):
+        if uid not in visible or (active and not d["active"]):
+            continue
+        row = dict(visible[uid])
+        if uid == act.user_id:      # di sé stessi si vede tutto
+            row = {**d, **row, "memberships": reg["groups"].get(uid, []),
+                   "services": sorted(s for (u, s) in reg["services"] if u == uid)}
+        out.append(row)
+    return {"results": out, "primary": act.user_id, "scoped": True}
+
+@router.get("/v1/users/by-email/{email}")
+def user_by_email(email: str, act = Depends(any_actor)):
+    # Interna: la usa brain_auth nei server MCP. Aperta a chiunque sarebbe un
+    # oracolo che, data un'email, ne restituisce gli scope.
+    if not (act.is_admin or act.via == "service-token"):
+        raise HTTPException(403, "internal route")
+    e = email.strip().lower()
+    reg = registry()
+    for uid, d in reg["users"].items():
+        if d["active"] and e in [x.lower() for x in d["emails"]]:
+            scopes = merge_scopes(uid)   # self + shared groups (family…)
+            for a, ad in reg["users"].items():
+                if (ad["kind"] == "agent" and ad["active"] and a not in scopes
+                        and set(reg["groups"].get(a, [])) & set(reg["groups"].get(uid, []))):
+                    scopes.append(a)
+            return {"user_id": uid, "scopes": scopes, "kind": d["kind"]}
+    return {"user_id": None, "scopes": []}
+
+def _valid_uid(uid: str) -> str:
+    uid = (uid or "").strip().lower()
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", uid):
+        raise HTTPException(422, "user_id must be lowercase [a-z0-9_-], 2-31 chars")
+    return uid
+
+def _set_memberships(cur, uid: str, memberships: List[str]):
+    cur.execute("DELETE FROM brain_user_groups WHERE user_id=%s", (uid,))
+    cur.execute("DELETE FROM brain_scope_grants WHERE subject=%s AND mode='member'", (uid,))
+    for sid in memberships:
+        cur.execute("SELECT kind FROM brain_users WHERE user_id=%s", (sid,))
+        row = cur.fetchone()
+        if not row or row[0] != "shared":
+            raise HTTPException(422, f"membership target '{sid}' is not a shared user")
+        cur.execute("INSERT INTO brain_user_groups VALUES(%s,%s) ON CONFLICT DO NOTHING", (uid, sid))
+        # Scrittura doppia durante la transizione: le letture passano ormai dai
+        # grant, quindi scrivere solo i gruppi renderebbe muta ogni modifica
+        # fatta dalla UI — il classico cambiamento che sembra riuscito e non fa
+        # niente.
+        cur.execute("INSERT INTO brain_scope_grants(subject,object,mode,granted_by) "
+                    "VALUES(%s,%s,'member',%s) ON CONFLICT DO NOTHING",
+                    (uid, sid, "api:set_memberships"))
+
+def _check_agent_owner(kind: str, owner_id: Optional[str]) -> str:
+    """An owner only makes sense on an agent scope, and must be an active person."""
+    o = (owner_id or "").strip().lower()
+    if not o:
+        return ""
+    if kind != "agent":
+        raise HTTPException(422, "owner_id applies to kind='agent' only",
+                            headers={"X-Error-Code": "agent.owner_on_non_agent"})
+    d = registry()["users"].get(o) or {}
+    if not d.get("active") or d.get("kind") != "human":
+        raise HTTPException(422, f"owner '{o}' must be an active person",
+                            headers={"X-Error-Code": "agent.owner_not_human"})
+    return o
+
+@router.post("/v1/users/")
+def create_user(req: UserCreate, act = Depends(admin_only)):
+    uid = _valid_uid(req.user_id)
+    if req.kind not in ("human", "agent", "shared"):
+        raise HTTPException(422, "kind must be human|agent|shared")
+    owner = _check_agent_owner(req.kind, req.owner_id)
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            if req.is_primary:
+                cur.execute("UPDATE brain_users SET is_primary=false")
+            cur.execute("INSERT INTO brain_users(user_id,display_name,kind,emails,is_primary,persona_prompt,is_admin) "
+                        "VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(user_id) DO NOTHING RETURNING user_id",
+                        (uid, req.display_name.strip(), req.kind,
+                         [e.strip().lower() for e in req.emails], req.is_primary,
+                         req.persona_prompt, req.is_admin))
+            if not cur.fetchone():
+                raise HTTPException(409, f"user '{uid}' already exists")
+            if owner:
+                cur.execute("UPDATE brain_users SET owner_id=%s WHERE user_id=%s", (owner, uid))
+            _set_memberships(cur, uid, req.memberships)
+    finally:
+        conn.close()
+    if req.kind == "human":
+        # Il suo spazio personale (SPEC §49); se le tabelle mancano non importa:
+        # l'id è calcolabile e /v1/spaces lo mostra comunque.
+        try:
+            _space_store.ensure_personal(uid)
+        except Exception:
+            pass
+    registry(force=True)
+    _audit(act, uid, "user.create")
+    return {"status": "created", "user_id": uid}
+
+def _not_a_space_scope(uid: str) -> str:
+    """The registry rows of work spaces are managed by /v1/spaces only."""
+    if _own.is_space_scope(registry(), uid):
+        raise HTTPException(404, f"user '{uid}' not found",
+                            headers={"X-Error-Code": "user.not_found"})
+    return uid
+
+@router.patch("/v1/users/{user_id}")
+def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
+    uid = norm_user(_not_a_space_scope(_lc(user_id)))
+    # Togliere l'ultimo amministratore lascerebbe l'installazione senza nessuno
+    # che possa crearne un altro: da lì si esce solo dal database.
+    if req.is_admin is False or req.active is False:
+        admins = {u for u, d in registry(force=True)["users"].items()
+                  if d.get("is_admin") and d["active"]}
+        if admins == {uid}:
+            raise HTTPException(422, "cannot remove the last administrator",
+                                headers={"X-Error-Code": "user.last_admin"})
+    sets, vals = [], []
+    for f in ("display_name", "kind", "persona_prompt", "active", "is_admin"):
+        v = getattr(req, f)
+        if v is not None:
+            sets.append(f"{f}=%s"); vals.append(v)
+    if req.emails is not None:
+        sets.append("emails=%s"); vals.append([e.strip().lower() for e in req.emails])
+    if req.owner_id is not None:
+        kind = req.kind or (registry()["users"].get(uid) or {}).get("kind") or "human"
+        sets.append("owner_id=%s"); vals.append(_check_agent_owner(kind, req.owner_id) or None)
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            if req.is_primary:
+                cur.execute("UPDATE brain_users SET is_primary=false")
+                sets.append("is_primary=true")
+            if sets:
+                cur.execute(f"UPDATE brain_users SET {', '.join(sets)} WHERE user_id=%s", (*vals, uid))
+                if cur.rowcount == 0:
+                    raise HTTPException(404, f"user '{uid}' not found")
+            if req.memberships is not None:
+                _set_memberships(cur, uid, req.memberships)
+    finally:
+        conn.close()
+    registry(force=True)
+    _audit(act, uid, "user.update",
+           fields=sorted(k for k, v in req.model_dump().items() if v is not None))
+    return {"status": "updated", "user_id": uid}
+
+@router.delete("/v1/users/{user_id}")
+def delete_user(user_id: str, act = Depends(admin_only)):
+    """Deactivate (soft): memories stay, the user just disappears from every loop.
+    Hard delete of data stays a manual DB operation."""
+    uid = norm_user(_not_a_space_scope(_lc(user_id)))
+    if uid == registry()["primary"]:
+        raise HTTPException(422, "cannot deactivate the primary user")
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("UPDATE brain_users SET active=false WHERE user_id=%s", (uid,))
+            if cur.rowcount == 0:
+                raise HTTPException(404, f"user '{uid}' not found")
+        conn.commit()
+    finally:
+        conn.close()
+    registry(force=True)
+    _audit(act, uid, "user.deactivate")
+    return {"status": "deactivated", "user_id": uid}
+
+@router.get("/v1/users/{user_id}/audit")
+def user_audit(user_id: str, limit: int = 100, act = Depends(self_or_admin_dep())):
+    """What others (administrators) did on this person's configuration. The
+    person sees their own; an administrator anyone's."""
+    uid = norm_user(user_id)
+    return {"user_id": uid,
+            "events": _audit_rows("WHERE target=%s", (uid,), max(1, min(int(limit), 500)))}
+
+@router.get("/v1/admin/audit")
+def admin_audit(limit: int = 200, target: str = "", actor: str = "", act = Depends(admin_only)):
+    """Every action taken on behalf of another user (administrators only)."""
+    conds, args = [], []
+    if target:
+        conds.append("target=%s"); args.append(_lc(target))
+    if actor:
+        conds.append("actor=%s"); args.append(_lc(actor))
+    where = ("WHERE " + " AND ".join(conds)) if conds else ""
+    return {"events": _audit_rows(where, tuple(args), max(1, min(int(limit), 1000)))}

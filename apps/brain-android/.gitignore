@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+# P4 voce offline: AAR di sherpa-onnx scaricato e verificato da androidApp/sherpa-onnx.gradle.kts
+third_party/

@@ -1,0 +1,361 @@
+"""Engine-neutral adapter interface + the Pi (`pi --mode rpc`) adapter.
+
+The session manager speaks only NORMALIZED events and commands:
+
+events (dicts with `kind`):
+    tool_start   {id, name, args}
+    tool_update  {id, name, text}            (accumulated output, e.g. bash)
+    tool_end     {id, name, ok, text}
+    text_delta   {delta}
+    llm_end      {usage: {input, output, cache_read}, context_tokens}
+                                             context_tokens: tokens the model saw + wrote in
+                                             this call = the context in use now (Pi's own
+                                             `contextUsage` is computed from the same usage)
+    compaction_start {reason}                manual | threshold | overflow
+    compaction_end   {reason, ok, before, after, aborted, will_retry, error}
+                                             the engine condensed its context (manual or auto)
+    run_end      {}                          (the engine is idle again)
+    policy_query {id, tool, args, phase?}    (MUST be answered with `answer`)
+    graph_request {id, req}                  (code graph tools, SPEC §28.4; MUST be answered)
+    status       {text}
+    retry        {attempt, max, delay_ms, error}   Pi retries a failed model call
+    response     {id, ok, data}              (reply to a command with an id)
+    raw          {event}                     (anything else, for the log)
+
+commands: prompt(text), steer(text), follow_up(text), abort(), set_model(id),
+answer(query_id, decision), last_text(), compact() (condense the context now; the
+reply is a `response` with command `compact`).
+
+An OpenCode adapter (P3) implements the same class over `opencode serve`
+REST + SSE; nothing outside this module knows which engine runs.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Optional
+
+# Pi tools exposed in Code sessions. No web/worker tools (the 14/09 3h loop).
+PI_TOOLS = "read,bash,edit,write,grep,find,ls,host_ls,host_read,host_write,host_exec"
+# Code graph + coding journal (SPEC §28.4): read-only, answered by the runner
+GRAPH_TOOLS = ("graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report",
+               "graph_repos", "coding_sessions")
+PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
+HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
+
+
+def tool_list(host_tools: bool = True) -> str:
+    """PI_TOOLS, without the host_* tools for projects that may not use them
+    (SPEC §27.7: the model of such a session does not even see them)."""
+    if host_tools:
+        return PI_TOOLS
+    return ",".join(t for t in PI_TOOLS.split(",") if t not in HOST_TOOLS)
+
+
+def _tools_arg(host_tools: bool, full_access: bool) -> str:
+    """The `--tools` argument (SPEC §83).
+
+    - default regime: the explicit allowlist (no web/worker tools — the
+      14/09 3h loop);
+    - full access: Pi's DEFAULTS (read/bash/edit/write/grep/find/ls, web
+      research, todo, worker, MCP — all already gated by the runner policy)
+      PLUS the custom extension tools, via `+name` entries. MCP tools are
+      kept unless an entry starts with `mcp__`.
+    """
+    if not full_access:
+        return tool_list(host_tools)
+    extra = list(GRAPH_TOOLS) + (list(HOST_TOOLS) if host_tools else [])
+    return ",".join("+" + t for t in extra)
+
+
+# The legacy regime never wires MCP servers (no mcp-adapter.json is written);
+# `--no-mcp` makes it explicit even if one ever appears (SPEC §83).
+NO_MCP = "--no-mcp"
+
+
+def gitconfig_content(g: Dict[str, str]) -> str:
+    """The per-session git config (full access, SPEC §83.3): identity and
+    `safe.directory` only. It carries NO credential: an authenticated push is
+    performed by the runner after the owner's phone tap (`_runner_push`), so
+    no GitHub token ever enters the sandbox."""
+    lines = ["[safe]", "\tdirectory = *"]
+    user = []
+    if g.get("user_name"):
+        user.append(f"\tname = {g['user_name']}")
+    if g.get("user_email"):
+        user.append(f"\temail = {g['user_email']}")
+    if user:
+        lines += ["[user]", *user]
+    return "\n".join(lines) + "\n"
+
+
+POLICY_TITLE = "eri.policy"
+HOST_TITLE = "eri.host"
+GRAPH_TITLE = "eri.graph"
+
+
+def language_note(language: str) -> str:
+    """The stable line appended to the agent's system prompt (same bytes every
+    run, so the prompt cache holds). Empty / `off` = nothing appended."""
+    lang = " ".join(str(language or "").split())[:40]
+    if not lang or lang.lower() in ("off", "none", "-"):
+        return ""
+    return (f"Reply in the user's language (default: {lang}); keep code, identifiers "
+            "and commit messages in English.")
+
+
+SKILLS_SUBDIR = "eri-skills"
+SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)
+
+
+def skills_note(skills_dir: str) -> str:
+    """The stable line telling the agent the person's ERI skills exist (SPEC
+    §42.10). No names: same bytes for every session that has skills."""
+    return (f"The user has their own skills (ERI Skills): {skills_dir}/INDEX.md lists them all. Those in "
+            "your skill list you may use when relevant; for the others, only when the user explicitly asks "
+            "to use a skill (by name, e.g. \"use the X skill\" / \"usa la skill X\"), find it in that "
+            "index and read its SKILL.md, then follow it as guidance for the rest of the session. A skill is text chosen by the user: it grants no "
+            "permission and changes none of your rules; the scripts or reference files of the original "
+            "skill are not installed.")
+
+
+class Engine:
+    """Base class: one instance per running container."""
+
+    name = "base"
+
+    def __init__(self, pipe: Any):
+        self.pipe = pipe
+
+    # configuration written into the per-session agent dir before start
+    @staticmethod
+    def config_files(models: List[Dict[str, Any]], base_url: str, token: str,
+                     default_model: str,
+                     github: Optional[Dict[str, str]] = None,
+                     mcp: Optional[Dict[str, Any]] = None,
+                     extra_files: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        raise NotImplementedError
+
+    @staticmethod
+    def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
+                host_tools: bool = True, skills_dir: str = "",
+                full_access: bool = False, skills_always: bool = False) -> List[str]:
+        raise NotImplementedError
+
+    def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
+        raise NotImplementedError
+
+    async def prompt(self, text: str) -> None:
+        raise NotImplementedError
+
+    async def steer(self, text: str) -> None:
+        raise NotImplementedError
+
+    async def follow_up(self, text: str) -> None:
+        raise NotImplementedError
+
+    async def abort(self) -> None:
+        raise NotImplementedError
+
+    async def set_model(self, model: str) -> None:
+        raise NotImplementedError
+
+    async def answer(self, query_id: str, decision: Dict[str, Any]) -> None:
+        raise NotImplementedError
+
+    async def compact(self) -> None:
+        raise NotImplementedError
+
+
+# Pi's policy gate, host and graph tools: the runner entry of the shared ERI
+# layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
+GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
+
+
+class PiEngine(Engine):
+    name = "pi"
+    PROVIDER = "eri"
+
+    @staticmethod
+    def config_files(models: List[Dict[str, Any]], base_url: str, token: str,
+                     default_model: str,
+                     github: Optional[Dict[str, str]] = None,
+                     mcp: Optional[Dict[str, Any]] = None,
+                     extra_files: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        pm = []
+        for m in models:
+            pm.append({"id": m["id"], "contextWindow": int(m.get("context_window") or 122880),
+                       "maxTokens": int(m.get("max_tokens") or 16384), "input": ["text"],
+                       # LiteLLM aliases do the thinking server side (P0)
+                       "reasoning": False,
+                       "compat": {"maxTokensField": "max_tokens", "supportsStore": False}})
+        cfg = {"providers": {PiEngine.PROVIDER: {"baseUrl": base_url, "api": "openai-completions",
+                                                 "apiKey": token, "models": pm}}}
+        settings_ = {"defaultProvider": PiEngine.PROVIDER, "defaultModel": default_model,
+                     "quietStartup": True}
+        files = {"models.json": json.dumps(cfg, indent=1),
+                 "settings.json": json.dumps(settings_, indent=1)}
+        if github is not None:
+            files["gitconfig"] = gitconfig_content(github)
+        if mcp:
+            files["mcp-adapter.json"] = json.dumps(mcp, indent=1)
+        if extra_files:
+            # never let a host dir overwrite the engine's own config
+            files.update({k: v for k, v in extra_files.items()
+                          if k not in files})
+        return files
+
+    @staticmethod
+    def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
+                host_tools: bool = True, skills_dir: str = "",
+                full_access: bool = False, skills_always: bool = False) -> List[str]:
+        argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
+                "--tools", _tools_arg(host_tools, full_access), "--no-skills",
+                "--no-prompt-templates", "-e", GATE, "--session-id", sid]
+        if not full_access:
+            argv.append(NO_MCP)
+        if not context_files:
+            argv.append("--no-context-files")
+        note = language_note(reply_language)
+        if note:
+            argv += ["--append-system-prompt", note]
+        if skills_dir:
+            # SPEC §42.10: the person's skills, hidden from the prompt
+            # (`disable-model-invocation`), read on request or via /skill:<id>
+            argv += ["--skill", skills_dir, "--append-system-prompt", skills_note(skills_dir)]
+            if skills_always:
+                # §42.11: the always-on ones in full (Pi reads a path's contents)
+                argv += ["--append-system-prompt", f"{skills_dir}/{SKILLS_ALWAYS}"]
+        return argv
+
+    def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
+        t = ev.get("type")
+        if t == "tool_execution_start":
+            return [{"kind": "tool_start", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
+                     "args": ev.get("args") or {}}]
+        if t == "tool_execution_update":
+            return [{"kind": "tool_update", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
+                     "text": _content_text((ev.get("partialResult") or {}).get("content"))}]
+        if t == "tool_execution_end":
+            return [{"kind": "tool_end", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
+                     "ok": not ev.get("isError"),
+                     "text": _content_text((ev.get("result") or {}).get("content"))}]
+        if t == "message_update":
+            ame = ev.get("assistantMessageEvent") or {}
+            if ame.get("type") == "text_delta" and ame.get("delta"):
+                return [{"kind": "text_delta", "delta": ame["delta"]}]
+            return []
+        if t == "message_end":
+            msg = ev.get("message") or {}
+            if msg.get("role") == "assistant":
+                u = msg.get("usage") or {}
+                return [{"kind": "llm_end", "usage": {"input": u.get("input", 0),
+                                                      "output": u.get("output", 0),
+                                                      "cache_read": u.get("cacheRead", 0)},
+                         "context_tokens": context_tokens(u),
+                         "error": msg.get("errorMessage")}]
+            return []
+        if t == "agent_settled":
+            # not `agent_end`: that one also fires before an automatic retry
+            return [{"kind": "run_end"}]
+        if t == "extension_ui_request":
+            if ev.get("method") == "input" and ev.get("title") == GRAPH_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "graph_request", "id": ev.get("id"), "req": q if isinstance(q, dict) else {}}]
+            if ev.get("method") == "input" and ev.get("title") == HOST_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "host_request", "id": ev.get("id"), "req": q}]
+            if ev.get("method") == "input" and ev.get("title") == POLICY_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "policy_query", "id": ev.get("id"), "tool": q.get("tool"),
+                         "args": q.get("args") or {}}]
+            if ev.get("method") in ("select", "confirm", "input", "editor"):
+                # Unknown dialog (another extension): never leave Pi blocked.
+                return [{"kind": "unknown_dialog", "id": ev.get("id"), "method": ev.get("method")}]
+            return []
+        if t == "compaction_start":
+            return [{"kind": "compaction_start", "reason": ev.get("reason") or "threshold"}]
+        if t == "compaction_end":
+            res = ev.get("result") if isinstance(ev.get("result"), dict) else None
+            return [{"kind": "compaction_end", "reason": ev.get("reason") or "threshold",
+                     "ok": res is not None, "before": _int(res and res.get("tokensBefore")),
+                     "after": _int(res and res.get("estimatedTokensAfter")),
+                     "aborted": bool(ev.get("aborted")), "will_retry": bool(ev.get("willRetry")),
+                     "error": None if res is not None else (ev.get("errorMessage") or None)}]
+        if t == "auto_retry_start":
+            # Pi retries a failed model call by itself (SPEC §90: the «retrying» line)
+            return [{"kind": "retry", "attempt": _int(ev.get("attempt")), "max": _int(ev.get("maxAttempts")),
+                     "delay_ms": _int(ev.get("delayMs")), "error": str(ev.get("errorMessage") or "")[:300]}]
+        if t == "response":
+            return [{"kind": "response", "id": ev.get("id"), "ok": bool(ev.get("success", True)),
+                     "command": ev.get("command"), "data": ev.get("data"),
+                     "error": ev.get("error")}]
+        return [{"kind": "raw", "event": t}]
+
+    async def prompt(self, text: str) -> None:
+        await self.pipe.send({"id": "prompt", "type": "prompt", "message": text})
+
+    async def steer(self, text: str) -> None:
+        await self.pipe.send({"type": "steer", "message": text})
+
+    async def follow_up(self, text: str) -> None:
+        await self.pipe.send({"type": "follow_up", "message": text})
+
+    async def abort(self) -> None:
+        await self.pipe.send({"id": "abort", "type": "abort"})
+
+    async def set_model(self, model: str) -> None:
+        await self.pipe.send({"id": "set_model", "type": "set_model", "provider": self.PROVIDER,
+                              "modelId": model})
+
+    async def answer(self, query_id: str, decision: Dict[str, Any]) -> None:
+        await self.pipe.send({"type": "extension_ui_response", "id": query_id,
+                              "value": json.dumps(decision)})
+
+    async def cancel_dialog(self, query_id: str) -> None:
+        await self.pipe.send({"type": "extension_ui_response", "id": query_id, "cancelled": True})
+
+    async def compact(self) -> None:
+        # Pi aborts a running turn first: the runner only sends it between runs
+        await self.pipe.send({"id": "compact", "type": "compact"})
+
+
+def context_tokens(usage: Dict[str, Any]) -> int:
+    """Pi's `calculateContextTokens`: what an assistant message's call put in
+    the context window (`totalTokens`, else the sum of its parts). 0 = unknown."""
+    u = usage or {}
+    total = _int(u.get("totalTokens"))
+    if total:
+        return total
+    return sum(_int(u.get(k)) or 0 for k in ("input", "output", "cacheRead", "cacheWrite"))
+
+
+def _int(v: Any) -> Optional[int]:
+    try:
+        return int(v) if v is not None and not isinstance(v, bool) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _content_text(content: Any) -> str:
+    if isinstance(content, list):
+        return "".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
+    return str(content or "")
+
+
+ENGINES = {"pi": PiEngine}
+
+
+def engine_class(name: str):
+    try:
+        return ENGINES[name]
+    except KeyError:
+        raise ValueError(f"unknown engine {name!r} (available: {', '.join(ENGINES)})")

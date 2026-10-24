@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The trash: Nextcloud's own trash bin, notes only (SPEC §74.5) -->
+<resources>
+    <string name="trash_title">Trash</string>
+    <string name="trash_back">Back</string>
+    <string name="trash_sub">Deleted notes stay here for %1$d days, then they are gone for good.</string>
+    <string name="trash_unavailable">This Nextcloud has no trash bin: deleted notes are gone for good.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_purge">Delete forever</string>
+    <string name="trash_purge_text">Delete «%1$s» forever? This cannot be undone.</string>
+    <string name="trash_empty_all">Empty trash</string>
+    <string name="trash_empty_text">Delete every note in the trash forever? This cannot be undone.</string>
+    <string name="trash_cancel">Cancel</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">deleted for good in %d day</item>
+        <item quantity="other">deleted for good in %d days</item>
+    </plurals>
+</resources>

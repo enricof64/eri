@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code P3: queue, budget, cost, context, errors -->
+    <string name="code_queue_pos">Queued: %1$d of %2$d</string>
+    <string name="code_price_mtok">%1$s in · %2$s out per Mtok</string>
+    <string name="code_cost">Cost ≈ %1$s</string>
+    <string name="code_cost_estimated">Cost ≈ %1$s (estimate)</string>
+    <string name="code_budget_calls">LLM %1$d/%2$d</string>
+    <string name="code_budget_time">%1$s / %2$s</string>
+    <string name="code_budget_tokens">%1$s tokens</string>
+    <string name="code_context">Context: %1$s</string>
+    <plurals name="code_context_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <plurals name="code_context_lessons">
+        <item quantity="one">%1$d lesson</item>
+        <item quantity="other">%1$d lessons</item>
+    </plurals>
+    <string name="code_context_graph">graph</string>
+    <string name="code_context_doc">project doc</string>
+    <string name="code_parked">Workspace archived: it will be restored with the next message.</string>
+    <string name="code_summary">Summary</string>
+    <string name="code_err_disk_low">Not enough disk space on the server: free some space (or clean up old worktrees) and try again.</string>
+    <string name="code_err_runner_down">The Code runner is not answering. Try again in a moment.</string>
+    <string name="code_err_not_configured">Code is not configured on this server.</string>
+    <string name="code_err_state">The session cannot do that right now (wrong state).</string>
+    <string name="code_err_model">The chosen model cannot be used.</string>
+    <string name="code_err_budget_exceeded">The provider\'s monthly budget is used up.</string>
+    <string name="code_err_forbidden">Code is not enabled for this profile.</string>
+    <string name="code_err_engine_exit">The agent process ended unexpectedly.</string>
+    <string name="code_err_sandbox_network">The sandbox network is missing or not isolated: refused for safety.</string>
+    <string name="code_err_sandbox_start">The sandbox could not start.</string>
+    <string name="code_err_workspace_missing">The session folder is gone.</string>
+    <string name="code_err_runner_restart">Interrupted by a restart of the server.</string>
+    <string name="code_err_budget_calls">Stopped: the LLM call budget of the prompt is used up.</string>
+    <string name="code_err_budget_wall">Stopped: the time limit of the prompt was reached.</string>
+    <string name="code_err_stall">No progress: stopped.</string>
+    <string name="code_err_loop">Stopped: the agent was repeating itself.</string>
+    <string name="code_err_model_error">The model or its provider returned an error.</string>
+
+    <!-- ERI Chat: model selector (P3) -->
+    <string name="model_selector">Model</string>
+    <string name="model_auto">Automatic</string>
+    <string name="model_auto_help">The server picks the model</string>
+    <string name="model_phone">On the phone · %1$s</string>
+    <string name="model_phone_help">Runs on this phone, offline too, with the brain cache. No server tools; the chat is saved on the server once it is reachable.</string>
+    <string name="model_phone_composer">On the phone · %1$s</string>
+    <string name="model_phone_use">Use the phone</string>
+    <string name="model_paid_confirm_title">Use a paid model?</string>
+    <string name="model_paid_confirm_text">%1$s is a paid API model: this conversation is billed by the provider.</string>
+    <string name="model_paid_confirm_ok">Use it</string>
+    <string name="model_turn_cost">≈ %1$s</string>
+    <string name="model_chat_total">This chat ≈ %1$s</string>
+    <string name="model_overrides_reasoning">The chosen model answers: «Reason» does not apply.</string>
+
+    <!-- Cloud models with your own key (SPEC §73) -->
+    <string name="model_space_key">work space key</string>
+    <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model\'s provider.</string>
+    <string name="model_byok_hint">Cloud models use your own API key (Claude, Gemini, OpenAI): add it on the web, Settings → My models.</string>
+</resources>

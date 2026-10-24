@@ -1,0 +1,75 @@
+# Esempio — NON incluso in docker-compose.yml: si copia e si adatta.
+#
+# Un ricevitore noop_sync PER UTENTE (ognuno ha il suo token e il suo SQLite),
+# più un solo noop-bridge che li legge tutti e scrive in Open Wearables.
+# Il nome della cartella montata sotto /noop è l'utente del Brain.
+#
+#   docker compose -f noop-bridge/compose.example.yml up -d --build
+#
+# noop_sync è di bhelm (PolyForm Noncommercial 1.0.0, uso personale): si
+# costruisce dal suo repository a un commit fissato, non si copia qui.
+x-noop-sync: &noop-sync
+  build:
+    context: https://github.com/bhelm/noop_sync.git#f699238d44912cdb466173146f07663d87d9f65e
+  restart: unless-stopped
+  mem_limit: 128m
+  pids_limit: 32
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=16m,mode=1777"]
+  environment: &noop-sync-env
+    NOOP_SYNC_HOST: 0.0.0.0
+    NOOP_SYNC_PORT: 8080
+    NOOP_SYNC_DB: /data/noop_sync.sqlite3
+    NOOP_SYNC_PREFIX: /noop-sync
+    NOOP_SYNC_TOKEN_FILE: /run/secrets/noop_sync_token
+    # Solo ciò che serve al ponte: niente R-R, IMU, ADC grezzi.
+    NOOP_SYNC_STREAMS: hrSample,dailyMetric,sleepSession,workout
+
+services:
+  noop-sync-alice:
+    <<: *noop-sync
+    # HTTP ammesso da NOOP solo verso IP privati numerici (LAN 192.168.x, o
+    # l'IPv6 ULA di Tailscale fd7a:…). Per un nome host serve HTTPS (Caddy).
+    # LAN_IP = l'IP LAN del server (es. 192.0.2.10), nel .env accanto.
+    ports: ["${LAN_IP:-127.0.0.1}:8091:8080"]
+    volumes:
+      - noop-alice:/data
+      - ./secrets/noop_sync_token_alice:/run/secrets/noop_sync_token:ro
+
+  noop-sync-bob:
+    <<: *noop-sync
+    ports: ["${LAN_IP:-127.0.0.1}:8092:8080"]
+    volumes:
+      - noop-bob:/data
+      - ./secrets/noop_sync_token_bob:/run/secrets/noop_sync_token:ro
+
+  noop-bridge:
+    image: ghcr.io/enricoferrero64/second-brain/noop-bridge:latest
+    restart: unless-stopped
+    mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MEM0_API_URL: http://mem0-api:8050          # credenziali Open Wearables dal connettore «wearables»
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN}
+      # Unica destinazione ammessa: l'URL del connettore «wearables» di ogni utente
+      # deve avere questo schema/host/porta, altrimenti l'utente viene saltato.
+      NOOP_BRIDGE_WEARABLES_BASE: http://open-wearables-app:8000
+      NOOP_BRIDGE_TZ: Europe/Rome
+      NOOP_BRIDGE_INTERVAL_MIN: "15"
+      NOOP_BRIDGE_HR_BUCKET_S: "60"               # 0 = campioni grezzi, -1 = niente frequenza cardiaca
+      NOOP_BRIDGE_HR_DAYS: "30"
+    volumes:
+      - noop-alice:/noop/alice                    # cartella = utente del Brain
+      - noop-bob:/noop/bob
+      - noop-bridge-state:/state
+    # Deve raggiungere mem0-api e Open Wearables: stessa rete del Brain.
+    networks: [default]
+
+volumes:
+  noop-alice:
+  noop-bob:
+  noop-bridge-state:

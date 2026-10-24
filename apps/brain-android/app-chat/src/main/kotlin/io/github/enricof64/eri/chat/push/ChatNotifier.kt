@@ -1,0 +1,236 @@
+package io.github.enricof64.eri.chat.push
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import io.github.enricof64.eri.chat.MainActivity
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.shared.model.ApprovalLogic
+import io.github.enricof64.eri.shared.model.ApprovalPush
+import io.github.enricof64.eri.shared.push.ChannelImportance
+import io.github.enricof64.eri.shared.push.PushMessage
+import io.github.enricof64.eri.shared.push.NotificationGate
+import io.github.enricof64.eri.shared.push.NotifyDecision
+import io.github.enricof64.eri.shared.push.RecentPushes
+import io.github.enricof64.eri.core.designsystem.R as DS
+
+/**
+ * ERI Chat's notifications: channels ([ChatPushChannel]), «ERI ha risposto»
+ * and Code notifications that open the conversation/session, and approval
+ * requests with «Nega» / «Approva» (the latter after the unlock).
+ */
+object ChatNotifier {
+    private const val TAG = "ChatPush"
+    /** The orb's lilac: accent of the notifications (the small icon itself is an alpha mask). */
+    private const val ORB_ACCENT = 0xFFB3A6FF.toInt()
+    private val recent = RecentPushes()
+
+    private fun orbIcon(context: Context) =
+        androidx.core.graphics.drawable.IconCompat.createWithResource(context, DS.drawable.eri_orb_color)
+
+    /** Clears the notification of a conversation now on screen. */
+    fun clearConversation(context: Context, conversationId: String) {
+        NotificationManagerCompat.from(context).cancel(NotificationGate.conversationNotificationId(conversationId))
+    }
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        ChatPushChannel.entries.forEach { ch ->
+            val (name, desc) = when (ch) {
+                ChatPushChannel.ANSWERS -> R.string.notif_channel_answers to R.string.notif_channel_answers_desc
+                ChatPushChannel.APPROVALS -> R.string.notif_channel_approvals to R.string.notif_channel_approvals_desc
+                ChatPushChannel.OTHER -> R.string.notif_channel_other to R.string.notif_channel_other_desc
+            }
+            val importance = if (ch.importance == ChannelImportance.HIGH) NotificationManager.IMPORTANCE_HIGH
+            else NotificationManager.IMPORTANCE_DEFAULT
+            nm.createNotificationChannel(NotificationChannel(ch.id, context.getString(name), importance).apply {
+                description = context.getString(desc)
+            })
+        }
+    }
+
+    fun hasPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun canNotify(context: Context): Boolean = hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    private fun openIntent(context: Context, link: String): Intent =
+        Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    fun show(context: Context, msg: PushMessage, profileId: String?, profileName: String?) {
+        if (!canNotify(context)) {
+            Log.i(TAG, "notification dropped: no permission or notifications off")
+            return
+        }
+        // the same message twice (ntfy redelivery, two sources): once only
+        if (!synchronized(recent) { recent.firstTime(NotificationGate.dedupeKey(msg)) }) {
+            Log.i(TAG, "duplicate push dropped")
+            return
+        }
+        val approval = msg.approval
+        if (msg.isApprovalRequest && approval != null) { showRequest(context, msg.title, msg.body, approval, profileId, profileName); return }
+        if (msg.isApprovalResult && approval != null) { showOutcome(context, approval.id, msg.title, msg.body, profileId); return }
+        when (ChatFocus.focus.decide(msg.deepLink)) {
+            NotifyDecision.SUPPRESS -> {
+                // the conversation is on screen: it shows the answer itself
+                Log.i(TAG, "push about the conversation on screen: not notified")
+                NotificationGate.conversationKey(msg.deepLink)?.let(ChatFocus::requestRefresh)
+                return
+            }
+            NotifyDecision.IN_APP -> {
+                inAppCue(context, msg.title.ifBlank { msg.body })
+                return
+            }
+            NotifyDecision.SHOW -> Unit
+        }
+        val ch = ChatPushChannel.forMessage(msg.type, msg.priorityHint, msg.deepLink)
+        // one notification per conversation: a new answer replaces the previous one
+        val id = NotificationGate.notificationId(msg) ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
+        // only the chat's own links: anything else opens the app
+        val link = msg.deepLink?.takeIf { it.startsWith("brain://chat") || it.startsWith("brain://code/") } ?: "brain://chat"
+        val pi = PendingIntent.getActivity(context, id, openIntent(context, link),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = NotificationCompat.Builder(context, ch.id)
+            .setSmallIcon(R.drawable.ic_stat_chat)
+            .setColor(ORB_ACCENT)
+            .setContentTitle(msg.title.ifBlank { context.getString(R.string.app_name) })
+            .setContentText(msg.body)
+            .setStyle(
+                if (link.startsWith("brain://chat/")) conversationStyle(context, msg)
+                else NotificationCompat.BigTextStyle().bigText(msg.body),
+            )
+            .setLargeIcon(orbIcon(context).toIcon(context))
+            .setSubText(profileName)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setCategory(if (ch == ChatPushChannel.ANSWERS) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
+            .setPriority(if (ch.importance == ChannelImportance.HIGH) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+        // SPEC §48: a notification about one conversation (a follow-up check,
+        // a detached answer) also says «Apri», like an approval does
+        if (link.startsWith("brain://chat/")) b.addAction(0, context.getString(R.string.approval_open), pi)
+        post(context, id, b)
+    }
+
+    /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
+    private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {
+        val eri = androidx.core.app.Person.Builder().setName("ERI").setIcon(orbIcon(context)).setBot(true).build()
+        val me = androidx.core.app.Person.Builder().setName(context.getString(R.string.notif_you)).build()
+        return NotificationCompat.MessagingStyle(me)
+            .setConversationTitle(msg.title.ifBlank { null })
+            .addMessage(msg.body.ifBlank { msg.title }, System.currentTimeMillis(), eri)
+    }
+
+    /** App on screen, another conversation: a toast instead of a heads-up. */
+    private fun inAppCue(context: Context, text: String) {
+        if (text.isBlank()) return
+        val app = context.applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(app, text.take(120), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun showRequest(context: Context, title: String, body: String, a: ApprovalPush, profileId: String?, profileName: String?) {
+        if (!canNotify(context)) return
+        val nid = ApprovalLogic.notificationId(a.id)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        // distinct request codes: Android would merge identical PendingIntents
+        val approve = PendingIntent.getActivity(context, nid + 1,
+            ChatApprovalActivity.intent(context, a.id, a.nonce, profileId, title), flags)
+        val deny = PendingIntent.getBroadcast(context, nid + 2,
+            Intent(context, ChatApprovalDenyReceiver::class.java)
+                .putExtra(ChatApprovalActivity.EXTRA_ID, a.id)
+                .putExtra(ChatApprovalActivity.EXTRA_NONCE, a.nonce)
+                .putExtra(ChatApprovalActivity.EXTRA_PROFILE, profileId), flags)
+        // the conversation (or Code session) that asked: tap and «Apri» lead there
+        val open = io.github.enricof64.eri.shared.nav.ChatLink.approvalOpenLink(a.openLink)
+            ?.let { PendingIntent.getActivity(context, nid, openIntent(context, it), flags) }
+        val tap = open ?: approve
+        val leftMs = a.expires * 1000 - System.currentTimeMillis()
+        val b = NotificationCompat.Builder(context, ChatPushChannel.APPROVALS.id)
+            .setSmallIcon(R.drawable.ic_stat_chat)
+            .setColor(ORB_ACCENT)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSubText(profileName)
+            .setContentIntent(tap)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(false)
+            .addAction(0, context.getString(R.string.code_deny), deny)
+            .addAction(0, context.getString(R.string.code_approve), approve)
+        open?.let { b.addAction(0, context.getString(R.string.approval_open), it) }
+        if (leftMs > 0) b.setTimeoutAfter(leftMs)
+        post(context, nid, b)
+    }
+
+    /** The outcome replaces the request (same id). [body] is the server's summary, never raw JSON. */
+    fun showOutcome(context: Context, approvalId: String, title: String, body: String, profileId: String?) {
+        if (!canNotify(context)) return
+        val nid = ApprovalLogic.notificationId(approvalId)
+        val b = NotificationCompat.Builder(context, ChatPushChannel.APPROVALS.id)
+            .setSmallIcon(R.drawable.ic_stat_chat)
+            .setColor(ORB_ACCENT)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(PendingIntent.getActivity(context, nid, openIntent(context, "brain://chat"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+        post(context, nid, b)
+    }
+
+    private fun timerReadyId(timerId: String) = ("clock-timer:" + timerId).hashCode()
+
+    /**
+     * SPEC §33.4: a timer the app could not put in the Clock while in the
+     * background. The tap opens the chat (a user interaction: the app is then
+     * in the foreground and starts the Clock for the time left). Without a tap
+     * the server's end push is the alert.
+     */
+    fun showTimerReady(context: Context, timer: io.github.enricof64.eri.chat.conversation.PendingClockTimer, timeoutMs: Long) {
+        if (!canNotify(context) || timeoutMs <= 0) return
+        val nid = timerReadyId(timer.timerId)
+        val link = timer.conversationId?.let { "brain://chat/$it" } ?: "brain://chat"
+        val pi = PendingIntent.getActivity(context, nid, openIntent(context, link),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val label = timer.label ?: context.getString(R.string.timer_label)
+        val b = NotificationCompat.Builder(context, ChatPushChannel.ANSWERS.id)
+            .setSmallIcon(R.drawable.ic_stat_chat)
+            .setContentTitle(context.getString(R.string.timer_ready_title, label))
+            .setContentText(context.getString(R.string.timer_ready_body))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setTimeoutAfter(timeoutMs)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        post(context, nid, b)
+    }
+
+    fun cancelTimerReady(context: Context, timerId: String) {
+        NotificationManagerCompat.from(context).cancel(timerReadyId(timerId))
+    }
+
+    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, b.build())
+        } catch (e: SecurityException) {
+            Log.w(TAG, "notify refused: ${e.message}")
+        }
+    }
+}

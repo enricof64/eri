@@ -1,0 +1,150 @@
+package io.github.enricof64.eri.chat
+
+import android.app.Application
+import android.content.Context
+import io.github.enricof64.eri.chat.data.ApiAgentSource
+import io.github.enricof64.eri.chat.data.ApiHistorySource
+import io.github.enricof64.eri.chat.data.ConversationBus
+import io.github.enricof64.eri.chat.data.FileChatCache
+import io.github.enricof64.eri.chat.offline.FilePendingQueue
+import io.github.enricof64.eri.chat.offline.LocalBrain
+import io.github.enricof64.eri.chat.offline.MessengerLocalBrain
+import io.github.enricof64.eri.chat.offline.PendingQueue
+import io.github.enricof64.eri.chat.offline.PendingSync
+import io.github.enricof64.eri.shared.net.NetworkReachability
+import io.github.enricof64.eri.security.KeystoreSecretStorage
+import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
+import io.github.enricof64.eri.shared.profile.LogoutHooks
+import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import io.github.enricof64.eri.shared.profile.ProfileDefaults
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.shared.profile.SessionWatch
+import io.github.enricof64.eri.shared.net.SectionsApi
+import io.github.enricof64.eri.shared.spaces.SpaceStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+/** Hand-written dependencies: a few objects do not need a DI framework. */
+class ChatContainer(private val context: Context) {
+    /** This app's OWN profiles and tokens (its own Keystore key): sharing copies, never links. */
+    val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    /** Sees every authenticated response: a 401 to the active token shows the "change token" banner. */
+    val session = SessionWatch(profiles) { System.currentTimeMillis() }
+    /** The active space per profile on this device (SPEC §56): every request of a work space carries it. */
+    val spaces = SpaceStore(PrefsKeyValueStorage(context), profiles)
+    val http = brainHttpClient(observer = session::observe, spaces = spaces::headerFor)
+    val repository = BrainRepository(profiles, http, spaces)
+    /** Change token, log out, switch/remove profiles (core:network, shared with ERI Note). */
+    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val history = ApiHistorySource(repository)
+
+    /** Work that outlives a screen or a broadcast (push registration, notification actions). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Approvals API of [profileId] (the profile that received a push); null = active profile. */
+    suspend fun sections(profileId: String?): SectionsApi? {
+        val st = profiles.state.value
+        val p = st.profiles.firstOrNull { it.id == profileId } ?: if (profileId == null) st.active else null
+        p ?: return null
+        val token = profiles.token(p.id) ?: return null
+        return SectionsApi(p.serverUrl, token, http)
+    }
+    /** Custom agents (SPEC §17) of the active profile. */
+    val agents = ApiAgentSource(repository)
+
+    /** Offline copy of the conversations, one directory per profile (private storage, not backed up). */
+    fun cacheFor(profileId: String) =
+        FileChatCache(File(context.noBackupFilesDir, "chat-cache/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")))
+
+    /** A work space's offline copy lives apart from the personal one (never mixed in a list). */
+    fun cacheFor(profileId: String, spaceId: String?) =
+        if (spaceId == null) cacheFor(profileId)
+        else FileChatCache(File(context.noBackupFilesDir, "chat-cache/" + safe(profileId) + "/spaces/" + safe(spaceId)))
+
+    /** The family's shared "can we reach the server" rule (SPEC §16.9), the same as Second Brain's Assist. */
+    val reachability = NetworkReachability(context)
+
+    /** Second Brain's on-device model and brain cache, borrowed when offline (bound service, signature permission). */
+    val localBrain: LocalBrain = MessengerLocalBrain(context.applicationContext, BuildConfig.SECOND_BRAIN_PACKAGE)
+
+    /** Turns answered offline, waiting to be stored on the server (one file per profile, not backed up). */
+    fun pendingFor(profileId: String): PendingQueue =
+        FilePendingQueue(File(context.noBackupFilesDir, "offline-turns/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"))
+
+    private fun safe(profileId: String) = profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    /**
+     * What "Log out" means for the chat: turns answered offline and not stored
+     * on the server yet are shown first (sync, or delete them explicitly); then
+     * the profile's cached conversations, queue and per-device marks go.
+     */
+    val logoutHooks = object : LogoutHooks {
+        override val canKeepLocal = false
+
+        override suspend fun unsynced(profile: Profile): Int = pendingFor(profile.id).all().size
+
+        override suspend fun syncNow(profile: Profile): Int {
+            val queue = pendingFor(profile.id)
+            // The history API talks with the ACTIVE profile's token: another profile cannot be synced from here.
+            if (profiles.state.value.active?.id == profile.id) PendingSync(history, queue).sync()
+            return queue.all().size
+        }
+
+        override suspend fun cleanup(profile: Profile, keepLocal: Boolean) = withContext(Dispatchers.IO) {
+            // ERI Chat's push registration of this profile (server + distributor)
+            runCatching { io.github.enricof64.eri.chat.push.ChatPushManager.forgetProfile(context, profile) }
+            synchronized(buses) { buses.remove(profile.id) }
+            cacheFor(profile.id).clear()
+            File(context.noBackupFilesDir, "chat-cache/" + safe(profile.id)).deleteRecursively()
+            spaces.forget(profile.id)
+            File(context.noBackupFilesDir, "offline-turns/" + safe(profile.id) + ".json").delete()
+            context.deleteSharedPreferences("chat-seen-" + safe(profile.id))
+            context.deleteSharedPreferences("chat-reason-" + safe(profile.id))
+            context.deleteSharedPreferences("chat-space-project-" + safe(profile.id))
+            io.github.enricof64.eri.security.ApprovalAuth.forget(profile.id)
+            // launcher / Direct Share shortcuts and widget data name the profile: gone with it
+            io.github.enricof64.eri.chat.share.AgentShortcuts.clear(context)
+            Unit
+        }
+    }
+
+    /** One bus per profile: panel and conversation of the same profile talk through it. */
+    private val buses = HashMap<String, ConversationBus>()
+    fun busFor(profileId: String): ConversationBus = synchronized(buses) { buses.getOrPut(profileId) { ConversationBus() } }
+
+    /** Stable per-install id for `hello.device_id`. */
+    val deviceId: String = PrefsKeyValueStorage(context).let { kv ->
+        kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
+    }
+
+    private companion object {
+        const val KEY_DEVICE_ID = "chat.device_id"
+    }
+}
+
+class ChatApplication : Application() {
+    lateinit var container: ChatContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        // Before anything reads the profiles: this deployment's default server (build setting).
+        ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
+        container = ChatContainer(this)
+        // channels exist before the first notification (visible in Android settings)
+        io.github.enricof64.eri.chat.push.ChatNotifier.createChannels(this)
+        // a conversation back on screen: its notification goes
+        io.github.enricof64.eri.chat.push.ChatFocus.focus.onOpened = { id -> io.github.enricof64.eri.chat.push.ChatNotifier.clearConversation(this, id) }
+        // the connector recommends re-registering at every start (same endpoint, server upsert)
+        io.github.enricof64.eri.chat.push.ChatPushManager.registerAll(this)
+    }
+}
+
+val Context.chatContainer: ChatContainer get() = (applicationContext as ChatApplication).container

@@ -1,0 +1,5 @@
+# Test tools of the ERI Code sandbox image (the services' own dependencies
+# come from brain-assist/ and code-runner/ requirements). Locked in
+# requirements.lock together with them: scripts/lock-requirements.sh.
+pytest>=8
+ruff==0.14.2

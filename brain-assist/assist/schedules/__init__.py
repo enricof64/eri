@@ -1,0 +1,11 @@
+"""Scheduled tasks (SPEC §20): «every Monday at 8 review the expenses», run
+by an agent (default ERI) with read-only tools; the result goes to a chat in
+the system project «Scheduled tasks» and arrives as a notification.
+
+- `cron`    — cron expressions, UI presets, timezone-aware next run
+- `store`   — SQLite store of schedules and runs (claim-before-run)
+- `runner`  — in-process scheduler (one worker) and the execution of a run
+- `routes`  — `/v1/schedules` API
+"""
+from .routes import router  # noqa: F401
+from .runner import register_agent_resolver, start, stop  # noqa: F401

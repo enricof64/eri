@@ -1,0 +1,121 @@
+# privacy-guard (docs/dev/privacy-guard.md): no personal data and no secrets
+# in what a pull request or a push adds — file contents, file names, commit
+# messages — commit by commit, so a value added and removed inside the same PR
+# is still caught.
+#
+# Two layers here: gitleaks (mandatory) and the GENERIC public rules (private
+# IPs, real-looking e-mails and phones, WhatsApp JIDs, coordinates, host paths,
+# birth dates). The owner's personal blocklist (salted fingerprints of real
+# names, phones, addresses…) is deliberately NOT available in CI: it never
+# leaves the owner's machine, where the git hooks, the agent hooks and the
+# ERI Code runner apply it before anything is pushed.
+#
+# The engine and `.privacy-guard.json` are taken from the BASE of the pull
+# request, not from its head: a PR cannot switch the check off for itself.
+# (Only the PR that first adds them, when the base has neither, uses its own.)
+#
+# Make "Privacy guard" a REQUIRED check of `main` (Settings → Branches).
+name: Privacy
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  privacy:
+    name: Privacy guard
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0          # every commit of the range, not just the tip
+
+      - name: Install gitleaks (pinned, checksum verified)
+        env:
+          GITLEAKS_VERSION: "8.24.3"
+          GITLEAKS_SHA256: "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c"
+        run: |
+          set -euo pipefail
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+          echo "PRIVACY_GUARD_GITLEAKS=$RUNNER_TEMP/gitleaks" >> "$GITHUB_ENV"
+
+      - name: What to scan
+        id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = pull_request ]; then
+            base="$PR_BASE"; revs="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"; revs="$BEFORE..$AFTER"
+          else
+            # a new branch (or a force push over an unknown commit): what the
+            # default branch does not have
+            base=$(git merge-base "origin/$DEFAULT_BRANCH" "$AFTER" 2>/dev/null || echo "")
+            revs="${base:+$base..}$AFTER"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "revs=$revs" >> "$GITHUB_OUTPUT"
+          echo "Scanning: \`$revs\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # The engine as it is on the base: a PR that edits it is checked by the
+      # old one (the first PR that adds it is checked by itself).
+      - name: Engine from the base
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+        run: |
+          set -euo pipefail
+          p=scripts/privacy-guard/privacy_guard.py
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:$p" 2>/dev/null; then
+            git show "$BASE:$p" > "$RUNNER_TEMP/privacy_guard.py"
+          else
+            cp "$p" "$RUNNER_TEMP/privacy_guard.py"
+          fi
+
+      - name: privacy-guard
+        env:
+          REVS: ${{ steps.range.outputs.revs }}
+          BASE: ${{ steps.range.outputs.base }}
+          PRIVACY_GUARD_FINGERPRINTS: /nonexistent
+        run: |
+          set -uo pipefail
+          # the config as committed at the base; only when the base has none
+          # (the PR that introduces it) the PR's own copy applies
+          cfg=()
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:.privacy-guard.json" 2>/dev/null; then
+            cfg=(--config-rev "$BASE")
+          fi
+          python3 "$RUNNER_TEMP/privacy_guard.py" scan --range "$REVS" "${cfg[@]}" --require-gitleaks --action merge 2>&1 \
+            | { grep -v 'personal blocklist not found' || true; }   # nothing left to show is not a failure
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            {
+              echo "## privacy-guard blocked this change"
+              echo
+              echo "The log of the step lists file:line and the rule (never the value)."
+              echo "Replace real data with invented data (Alice/Bob, Acme Care, example.com,"
+              echo "+1 555 0100, +33 6 39 98 xx xx, 192.0.2.x) in a NEW commit — and, since"
+              echo "every commit is checked, rewrite the branch so the value is gone from"
+              echo "its history (a PR's commits stay reachable on GitHub)."
+              echo "Exit code 2 = the check itself failed (see the log)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $rc

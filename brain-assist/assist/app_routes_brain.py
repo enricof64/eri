@@ -1,0 +1,296 @@
+"""Gateway delle sezioni dell'app (SPEC 1.2, aggiunte del 2026-10-06 sera):
+Memorie (dettaglio/modifica/cancellazione), Diario vocale, Documenti/File,
+Task (progetti), Contatti (note, compleanni), Mappa + Foto (Immich via
+proxy), Grafo (esploratore per entita'), Sistema (sola lettura).
+
+Router a parte rispetto a `gateway.py` per non intrecciarsi con chi lavora
+sull'Assist. Stesse regole: ogni `user_id` passa da `principal.ensure()`
+prima di toccare il Brain, e le memorie si controllano anche DOPO averle
+lette (il proprietario sta nella memoria, non nella richiesta).
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from . import __version__, brain, brain_app, llm
+from .config import agent_user_ids
+from .auth import Principal, require_principal
+from .errors import ApiError
+
+router = APIRouter(prefix="/v1/app")
+
+AUDIO_MAX_BYTES = 25 * 1024 * 1024   # ~25 min di AAC a 128 kbit/s
+
+
+def _personal_scope(p: Principal) -> List[str]:
+    """Principale prima, poi i gruppi condivisi; senza gli agenti (BRAIN_AGENT_USER)."""
+    users = [p.user_id] + [s for s in p.scopes if s != p.user_id]
+    skip = agent_user_ids() | {"all"}
+    return [u for u in users if u not in skip]
+
+
+# ── Memorie ─────────────────────────────────────────────────────────────────
+async def _owned_memory(memory_id: str, p: Principal, write: bool = False) -> dict:
+    m = await brain_app.memory_get(memory_id)
+    owner = (m.get("user_id") or "").strip().lower()
+    if not owner or not p.allows(owner):
+        # 404 e non 403: non si conferma l'esistenza di una memoria altrui.
+        raise ApiError(404, "not_found", "memory not found")
+    if write and not p.can_write(owner):
+        # leggibile (grant `reader`) ma non sua ne' di un gruppo di cui e' membro
+        raise ApiError(403, "scope.read_only", f"memories of '{owner}' are read-only for this profile")
+    return m
+
+
+@router.get("/memories/{memory_id}")
+async def app_memory(memory_id: str, p: Principal = Depends(require_principal)):
+    return await _owned_memory(memory_id, p)
+
+
+class MemoryPatch(BaseModel):
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+@router.patch("/memories/{memory_id}")
+async def app_memory_update(memory_id: str, req: MemoryPatch, p: Principal = Depends(require_principal)):
+    await _owned_memory(memory_id, p, write=True)
+    await brain_app.memory_update(memory_id, req.text.strip())
+    return {"status": "updated", "id": memory_id}
+
+
+@router.delete("/memories/{memory_id}")
+async def app_memory_delete(memory_id: str, p: Principal = Depends(require_principal)):
+    await _owned_memory(memory_id, p, write=True)
+    await brain_app.memory_delete(memory_id)
+    return {"status": "deleted", "id": memory_id}
+
+
+@router.get("/memory-list")
+async def app_memory_list(q: str = "", limit: int = Query(50, ge=1, le=200),
+                          user_id: Optional[str] = None, category: Optional[str] = None,
+                          tag: Optional[str] = None,
+                          type: str = Query("memory", pattern="^(memory|journal|coding_session|all)$"),
+                          p: Principal = Depends(require_principal)):
+    """Come `GET /v1/app/memories`, con i filtri categoria, tag e tipo
+    (default `memory`: senza, l'elenco e' per meta' voci di diario)."""
+    uid = p.ensure(user_id)
+    cat = (category or "").strip().lower() or None
+    tg = (tag or "").strip().lower() or None
+    res = await brain_app.memories_filtered(uid, q, limit, cat, tg, None if type == "all" else type)
+    return {"user_id": uid, "results": res}
+
+
+@router.get("/memory-facets")
+async def app_memory_facets(user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    return {"user_id": uid, **(await brain_app.memory_facets(uid))}
+
+
+# ── Diario vocale ───────────────────────────────────────────────────────────
+@router.post("/journal/audio")
+async def app_journal_audio(audio: UploadFile = File(...), date: Optional[str] = Form(None),
+                            user_id: Optional[str] = Form(None), analyze: bool = Form(True),
+                            p: Principal = Depends(require_principal)):
+    uid = p.ensure_write(user_id)
+    raw = await audio.read(AUDIO_MAX_BYTES + 1)
+    if not raw:
+        raise ApiError(422, "audio.empty", "empty audio")
+    if len(raw) > AUDIO_MAX_BYTES:
+        raise ApiError(413, "audio.too_large", "audio over 25 MB")
+    day = (date or "").strip()[:10] or None
+    return await brain_app.journal_audio(raw, audio.filename or "diario.m4a", uid, day, analyze)
+
+
+# ── Dettatura ───────────────────────────────────────────────────────────────
+DICTATION_MAX_BYTES = 10 * 1024 * 1024   # ~5 min di PCM16 16 kHz in WAV
+
+
+@router.post("/transcribe")
+async def app_transcribe(audio: UploadFile = File(...), lang: Optional[str] = Form(None),
+                         p: Principal = Depends(require_principal)):
+    """Dictation into any composer (ERI Chat, Code): the server's STT
+    (`STT_MODEL`, the same as the voice Assist), nothing stored. `{text}`.
+    `lang` absent = Italian, `auto` = let the model detect it."""
+    raw = await audio.read(DICTATION_MAX_BYTES + 1)
+    if not raw:
+        raise ApiError(422, "audio.empty", "empty audio")
+    if len(raw) > DICTATION_MAX_BYTES:
+        raise ApiError(413, "audio.too_large", "audio over 10 MB")
+    lg = (lang or "it").strip().lower()[:5]
+    if lg == "auto" or not lg.replace("-", "").isalpha():
+        lg = None
+    text = await llm.transcribe_speech(raw, audio.filename or "dictation.wav", lang=lg,
+                                       mime=audio.content_type or "audio/wav")
+    return {"text": text}
+
+
+# ── Documenti / file ────────────────────────────────────────────────────────
+@router.get("/files/search")
+async def app_files_search(q: str = Query(..., min_length=1, max_length=2000),
+                           source: Optional[str] = None, user_id: Optional[str] = None,
+                           limit: int = Query(15, ge=1, le=40),
+                           p: Principal = Depends(require_principal)):
+    users = [p.ensure(user_id)] if user_id else _personal_scope(p)
+    src = (source or "").strip().lower() or None
+    return {"query": q, "users": users,
+            "results": await brain_app.files_search(q.strip(), users, limit, src)}
+
+
+@router.get("/files/doc")
+async def app_files_doc(doc_id: str = Query(..., min_length=1), user_id: Optional[str] = None,
+                        source: Optional[str] = None, p: Principal = Depends(require_principal)):
+    return await brain_app.file_doc(doc_id, p.ensure(user_id), (source or "").strip() or None)
+
+
+# ── Task ────────────────────────────────────────────────────────────────────
+@router.get("/tasks/projects")
+async def app_task_projects(p: Principal = Depends(require_principal)):
+    """The caller's task lists in the old app's shape (see gateway.app_tasks)."""
+    from .tasks import service as task_service
+    ctx = await task_service.for_principal(p)
+    lists = await ctx.backend.lists()
+    return {"projects": [{"id": tl.id, "title": tl.name, "hex_color": tl.color}
+                         for tl in lists if not tl.readonly]}
+
+
+# ── Contatti ────────────────────────────────────────────────────────────────
+class NoteIn(BaseModel):
+    body: str = Field(min_length=1, max_length=20_000)
+    user_id: Optional[str] = None
+
+
+@router.post("/contacts/{contact_id}/notes")
+async def app_contact_note(contact_id: int, req: NoteIn, p: Principal = Depends(require_principal)):
+    return await brain_app.contact_note(p.ensure_write(req.user_id), contact_id, req.body.strip())
+
+
+@router.get("/birthdays")
+async def app_birthdays(days: int = Query(30, ge=1, le=366), user_id: Optional[str] = None,
+                        p: Principal = Depends(require_principal)):
+    """Compleanni di oggi (tutti i contatti) + promemoria Monica nei prossimi
+    `days` giorni (dove Monica mette anche gli auguri ricorrenti)."""
+    uid = p.ensure(user_id)
+    out: Dict[str, Any] = {"user_id": uid}
+    try:
+        out["today"] = (await brain_app.birthdays_today(uid)).get("birthdays") or []
+    except ApiError as e:
+        out["today"], out["today_error"] = [], e.message
+    try:
+        out["reminders"] = (await brain_app.crm_reminders(uid, days)).get("reminders") or []
+    except ApiError as e:
+        out["reminders"], out["reminders_error"] = [], e.message
+    return out
+
+
+# ── Mappa + foto ────────────────────────────────────────────────────────────
+@router.get("/location/points")
+async def app_location_points(from_: Optional[str] = Query(None, alias="from"),
+                              to: Optional[str] = None,
+                              max_points: int = Query(4000, ge=10, le=20000),
+                              user_id: Optional[str] = None,
+                              p: Principal = Depends(require_principal)):
+    from . import location
+    uid = p.ensure(user_id)
+    # points = history: another person needs `share_history` (finding 12)
+    await location.guard_app_lookup(p, uid, history=True, what="app:location/points")
+    return await brain_app.location_points(uid, from_, to, max_points)
+
+
+@router.get("/photos/days")
+async def app_photo_days(user_id: Optional[str] = None, limit: int = Query(120, ge=1, le=2000),
+                         p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    d = await brain_app.photo_days(uid)
+    return {"user_id": uid, "days": (d.get("days") or [])[:limit]}
+
+
+@router.get("/photos/day/{day}")
+async def app_photos_of_day(day: str, user_id: Optional[str] = None,
+                            p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    return {"user_id": uid, "date": day[:10], "photos": await brain_app.photos_of_day(uid, day)}
+
+
+@router.get("/photos/thumb/{asset_id}")
+async def app_photo_thumb(asset_id: str, size: str = Query("thumbnail", pattern="^(thumbnail|preview)$"),
+                          user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    data, ctype = await brain_app.photo_thumb(p.ensure(user_id), asset_id, size)
+    # private: la miniatura e' del profilo, nessuna cache condivisa deve tenerla
+    return Response(content=data, media_type=ctype,
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ── Grafo ───────────────────────────────────────────────────────────────────
+@router.get("/graph/search")
+async def app_graph_search(q: str = "", limit: int = Query(30, ge=1, le=100),
+                           user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    idx = await brain_app.graph_index(uid)
+    return {"user_id": uid, "generated_at": idx.get("generated_at"),
+            "results": brain_app.graph_search(idx, q, _personal_scope(p), limit)}
+
+
+@router.get("/graph/entity")
+async def app_graph_entity(name: str = Query(..., min_length=1), limit: int = Query(25, ge=1, le=100),
+                           user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    idx = await brain_app.graph_index(uid)
+    res = brain_app.graph_entity(idx, name, _personal_scope(p), limit)
+    if res is None:
+        raise ApiError(404, "not_found", "entity not found")
+    try:
+        mems = await brain.search_memories(res["entity"]["name"], uid, 5)
+        res["memories"] = [{"id": m.get("id"), "text": m.get("memory"), "score": m.get("score")}
+                           for m in mems]
+    except ApiError:
+        res["memories"] = []
+    return res
+
+
+# ── Sistema (sola lettura) ──────────────────────────────────────────────────
+@router.get("/system")
+async def app_system(p: Principal = Depends(require_principal)):
+    scope = set(_personal_scope(p))
+    # Le fonti sono dell'installazione: i loro errori (percorsi, nomi di
+    # cartelle e account, messaggi dei servizi) parlano anche dei dati degli
+    # altri. Solo l'amministratore li vede (audit 2026-10-11, finding 26).
+    from . import authz
+    admin = await authz.can_administer(p)
+    out: Dict[str, Any] = {"brain_assist": {"version": __version__, "ok": True}}
+    # in parallelo: la panoramica dell'ingest da sola costa qualche secondo
+    health, ov = await asyncio.gather(brain_app.services_health(), brain_app.ingest_overview(),
+                                      return_exceptions=True)
+    if isinstance(health, ApiError):
+        out["services"] = {"error": health.message}
+    elif isinstance(health, Exception):
+        raise health
+    else:
+        out["services"] = health
+    try:
+        if isinstance(ov, Exception):
+            raise ov
+        sources = []
+        for s in ov.get("sources") or []:
+            if s.get("kind") == "ai" or s.get("key") == "prova":
+                continue
+            # Solo i conteggi dello scope: non si mostra quanto hanno gli altri.
+            by = {u: v for u, v in (s.get("by_user") or {}).items() if u in scope}
+            sources.append({
+                "key": s.get("key"), "label": s.get("label"), "kind": s.get("kind"),
+                "status": s.get("status"), "configured": bool(s.get("configured")),
+                "docs": sum(int(v.get("docs") or 0) for v in by.values()),
+                "chunks": sum(int(v.get("chunks") or 0) for v in by.values()),
+                "last_completed_at": s.get("last_completed_at"),
+                "last_error": (s.get("last_error") or "")[:300] if admin else ""})
+        mem = {u: v for u, v in (ov.get("memories_by_user") or {}).items() if u in scope}
+        out["ingest"] = {"sources": sources, "memories_by_user": mem,
+                         "jobs": ov.get("jobs") or {}, "distill": ov.get("distill_totals") or {},
+                         "generated_at": ov.get("generated_at")}
+    except ApiError as e:
+        out["ingest"] = {"error": e.message}
+    return out

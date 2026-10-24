@@ -1,0 +1,111 @@
+# Prova dell'installer (#377): ./install.sh da zero, come su una macchina pulita.
+#
+# Gira sui runner della CI (CI_RUNNER), dentro il loro Docker (il dind dei
+# runner, non il Docker dell'host): progetto compose con un nome unico per
+# run, prefisso d'immagine solo locale (`eri-ci-local`, mai pushato), e
+# pulizia completa a fine job anche se fallisce o viene annullato.
+# Non va lanciato su un Docker condiviso con servizi veri: avvia uno stack
+# intero e il monitoraggio dei container lo vedrebbe.
+#
+# Cosa prova:
+#   1. install.sh e i suoi helper sotto bash 3.2 (il /bin/bash di macOS);
+#   2. ./install.sh -y --build con un endpoint OpenAI-compatibile FINTO
+#      (.github/install-smoke/fake_llm.py, con chiave): build delle immagini
+#      dalla testa della PR, avvio, health check e prove finali (modello,
+#      embedding a 1024, memoria scritta, trovata e cancellata);
+#   3. una seconda esecuzione (idempotenza: stessi segreti generati).
+#
+# Quando: PR che toccano l'installer o il compose, e a mano. Non è nel
+# cancello «Checks result» di pr.yml: le altre PR non lo aspettano.
+name: Install smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - install.sh
+      - install/**
+      - docker-compose.yml
+      - .github/install-smoke/**
+      - .github/workflows/install-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: install.sh from scratch (local build, fake LLM)
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: eri-ci-${{ github.run_id }}
+      SB_IMAGE_PREFIX: eri-ci-local
+      ERI_SMOKE_DASHBOARD: container
+      BASH32: bash:3.2.57@sha256:0fd7cb8499c63a3c9345e7088a9cd83bb69f6e895e83833859aff838a0312091
+      PY: python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Il Docker dei runner può essere remoto (dind): niente bind mount del
+      # checkout, i file entrano nel container via stdin.
+      - name: bash 3.2 (macOS)
+        run: |
+          tar cf - install.sh install .github/install-smoke |
+            docker run -i --rm "$BASH32" sh -c \
+              'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
+
+      # La rete del progetto si crea qui con le etichette di compose, così il
+      # finto endpoint ci sta dentro con il nome `fake-llm` e compose la riusa.
+      - name: Endpoint LLM finto
+        run: |
+          docker network create \
+            --label com.docker.compose.project="$COMPOSE_PROJECT_NAME" \
+            --label com.docker.compose.network=default \
+            "${COMPOSE_PROJECT_NAME}_default"
+          docker run -d --name "${COMPOSE_PROJECT_NAME}-fake-llm" \
+            --network "${COMPOSE_PROJECT_NAME}_default" --network-alias fake-llm \
+            "$PY" python -c "$(cat .github/install-smoke/fake_llm.py)"
+
+      - name: ./install.sh -y --build
+        env:
+          LLM_BASE_URL: http://fake-llm:8000/v1
+          LLM_API_KEY: test-key-123
+          LLM_MODEL: fake-chat
+          EMBED_MODEL: fake-embed
+          ERI_USER: alice
+          ERI_EMAIL: alice@example.test
+          TZ: Europe/Rome
+        run: |
+          start=$(date +%s)
+          ./install.sh -y --build
+          echo "Prima installazione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Seconda esecuzione (idempotenza)
+        run: |
+          before=$(grep -E '^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN)=' .env | sha256sum)
+          start=$(date +%s)
+          ./install.sh -y --build
+          after=$(grep -E '^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN)=' .env | sha256sum)
+          [ "$before" = "$after" ] || { echo "::error::the second run changed the generated secrets"; exit 1; }
+          echo "Seconda esecuzione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stato e log (se qualcosa non va)
+        if: failure()
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail 60 || true
+          docker logs --tail 30 "${COMPOSE_PROJECT_NAME}-fake-llm" || true
+
+      - name: Pulizia (sempre)
+        if: always()
+        run: |
+          docker compose down -v --remove-orphans > /dev/null 2>&1 || true
+          docker rm -f "${COMPOSE_PROJECT_NAME}-fake-llm" > /dev/null 2>&1 || true
+          docker network rm "${COMPOSE_PROJECT_NAME}_default" > /dev/null 2>&1 || true
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep '^eri-ci-local/' | xargs -r docker image rm > /dev/null 2>&1 || true
+          rm -f .env brain-assist.env

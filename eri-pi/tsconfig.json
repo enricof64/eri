@@ -1,0 +1,9 @@
+{
+  "//": "Type check (npm run lint) of sources and tests together. `source` resolves @enricof64/eri-pi to core/src, so no build is needed first.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "customConditions": ["source"]
+  },
+  "include": ["core/src", "core/test", "cli/src", "cli/test"]
+}

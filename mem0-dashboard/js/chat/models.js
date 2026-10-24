@@ -1,0 +1,111 @@
+/**
+ * Model choice in the web chat (SPEC §25.4, P3 §6) — the pure part: registry
+ * rows → menu options, paid confirmation once per conversation, the cost of
+ * a paid turn. No DOM: unit-tested in tests/models.test.mjs.
+ *
+ * «Automatico» = no `model` field on the turn: the server routes. Paid models
+ * are listed only for the people allowed to use them (the server decides);
+ * the client only shows the badge, the cost and asks before the first paid
+ * turn of each conversation.
+ */
+
+export const AUTO = '';
+export const MAX_CONFIRMED = 200;
+
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/**
+ * A money amount: `0.0123, 'USD', 'it'` → `0,012 $`. Small amounts keep three
+ * decimals (a chat turn costs fractions of a cent), larger ones two.
+ */
+export function fmtMoney(amount, currency, lang) {
+  const a = Number(amount) || 0;
+  const cur = /^[A-Z]{3}$/.test(String(currency || '')) ? currency : 'USD';
+  const digits = a !== 0 && Math.abs(a) < 1 ? 3 : 2;
+  try {
+    return new Intl.NumberFormat(lang || 'en', {
+      style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol',
+      minimumFractionDigits: 2, maximumFractionDigits: digits,
+    }).format(a);
+  } catch {
+    return `${a.toFixed(digits)} ${cur}`;
+  }
+}
+
+/** `{input_per_mtok, output_per_mtok, currency}` → `{input, output}` formatted, or null. */
+export function costPerMtok(cost, lang) {
+  if (!cost) return null;
+  const i = num(cost.input_per_mtok);
+  const o = num(cost.output_per_mtok);
+  if (i === null && o === null) return null;
+  return { input: fmtMoney(i || 0, cost.currency, lang), output: fmtMoney(o || 0, cost.currency, lang) };
+}
+
+/**
+ * `GET /v1/models/registry?use=chat` → the menu: «Automatico» first, then the
+ * chat models in the server's order. Rows: `{key, label, paid, available,
+ * reason, cost, costNote}`.
+ */
+export function chatModelOptions(registry) {
+  const rows = Array.isArray(registry) ? registry : (registry && (registry.results || registry.models)) || [];
+  const out = [{ key: AUTO, auto: true, label: '', paid: false, available: true, reason: '', cost: null, costNote: '' }];
+  const seen = new Set();
+  for (const r of rows) {
+    if (!r || !r.id || seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push({ key: String(r.id), auto: false, label: r.label || r.id, paid: r.paid === true,
+      available: r.available !== false, reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
+      // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
+      cloud: r.cloud === true || r.paid === true, vendor: r.vendor || '', spaceKey: r.key === 'space' });
+  }
+  return out;
+}
+
+/** The option of `key` (unknown or unavailable → «Automatico»). */
+export function pickOption(options, key) {
+  const o = (options || []).find(x => x.key === key);
+  return o && o.available ? o : (options || [])[0] || null;
+}
+
+/**
+ * The `model` field of a turn: an explicit choice wins; otherwise the «Ragiona»
+ * toggle picks the reasoning model; otherwise none (the server routes).
+ */
+export function turnModel(choice, reason, reasoningModel) {
+  if (choice) return choice;
+  return reason && reasoningModel ? reasoningModel : '';
+}
+
+/** A paid model needs the confirmation before the first paid turn of this conversation. */
+export function needsPaidConfirm(option, convId, confirmed) {
+  if (!option || !option.paid) return false;
+  return !(confirmed || []).includes(convId || '');
+}
+
+export function parseConfirmed(raw) {
+  try {
+    const v = JSON.parse(raw || '[]');
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x).slice(-MAX_CONFIRMED) : [];
+  } catch { return []; }
+}
+
+export function rememberConfirmed(list, convId) {
+  if (!convId) return list || [];
+  return (list || []).filter(x => x !== convId).concat([convId]).slice(-MAX_CONFIRMED);
+}
+
+/** `timings.paid` of a `done` message (or of a stored message) → `{model, amount, currency}` or null. */
+export function paidCost(timings) {
+  const p = timings && timings.paid;
+  if (!p || typeof p !== 'object') return null;
+  const amount = num(p.cost);
+  if (amount === null) return null;
+  return { model: p.model || '', amount, currency: p.currency || 'USD', input: num(p.input) || 0, output: num(p.output) || 0 };
+}
+
+/** `GET /v1/models/paid/usage?ref=…` → the conversation total `{amount, currency}` or null. */
+export function usageTotal(u) {
+  const tot = u && u.total;
+  const amount = tot ? num(tot.amount) : null;
+  return amount === null ? null : { amount, currency: tot.currency || 'USD' };
+}

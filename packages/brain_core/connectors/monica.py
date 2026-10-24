@@ -1,0 +1,34 @@
+"""Monica CRM — contacts, notes, reminders (one account per person)."""
+
+from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
+
+
+class Monica(Connector):
+    key = "monica"
+    label = "Monica CRM"
+    icon = "☺"
+    category = "contatti"
+    scope = SCOPE_PER_USER
+    summary = "Contatti, note, ricorrenze e promemoria personali."
+    docs = "https://www.monicahq.com/"
+    unlocks = "Contacts, birthdays and notes about people, in chat and in People."
+    order = 10
+
+    fields = [
+        field("url", "URL istanza", "url", placeholder="http://monica:80",
+              help="Lascia vuoto per usare l'istanza predefinita del server."),
+        field("token", "API token", "secret", required=True,
+              help="Monica → Impostazioni → API → crea un token."),
+    ]
+    env = {"url": "MONICA_URL", "token": "MONICA_TOKEN"}
+    consumers = ["mem0-api", "mem0-ingest"]
+
+    # TODO(migrazione): portare qui la logica di `ingest_monica` /
+    # `link_photos_to_monica` in mem0-ingest/ingest.py. `list()` = contatti
+    # (`/api/contacts`, paginato, `updated_at` come version); `fetch()` = scheda
+    # contatto + note + attività.
+    async def list(self, conn: Connection) -> list:
+        raise NotImplementedError("monica.list: vedi ingest_monica in mem0-ingest/ingest.py")
+
+    async def fetch(self, conn: Connection, ref: DocRef) -> Document:
+        raise NotImplementedError("monica.fetch: vedi ingest_monica in mem0-ingest/ingest.py")

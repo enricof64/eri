@@ -1,0 +1,696 @@
+"""`/v1/code/*` — ERI Code sessions (SPEC §25). Owner only (CODE_OWNERS) in the
+personal space; in a work space by space role, on the projects' primary repos
+(SPEC §55, `work.py`).
+
+    GET    /v1/code/projects                     picker (folders of the projects root)
+    GET    /v1/code/models                       models usable by Code for this user
+    GET    /v1/models/registry?use=chat|code     the shared model registry (§25.4)
+    POST   /v1/code/sessions                     {mode, path|slug, task? (empty = ready, waits for the first message), model?, planner_model?, base?, check?,
+                                                  session_mode?: classic|plan|task|auto, openspec_init?,
+                                                  permission_mode?: ask|auto|plan|bypass (§25.17),
+                                                  auto_confirmed? (required for auto / bypass)}
+    GET    /v1/code/sessions                     list
+    GET    /v1/code/sessions/{id}                state (+ runner state)
+    GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`), `?wait=0` JSON snapshot
+    POST   /v1/code/sessions/{id}/message        {text, delivery: prompt|steer|follow_up}
+    POST   /v1/code/sessions/{id}/resume         continue after an interruption
+    POST   /v1/code/sessions/{id}/abort
+    POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
+    GET    /v1/code/sessions/{id}/diff
+    POST   /v1/code/sessions/{id}/check          run the session's check command (422 code.check_none)
+    POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce} (same rules as §15)
+    POST   /v1/code/sessions/{id}/finish         {action: keep|discard|pr|publish, connection_id?, remote?,
+                                                  repo_name?, repo_owner?, private?}; pr/publish = phone approval
+    (connections / capabilities: see forges.py)
+    DELETE /v1/code/sessions/{id}
+    PATCH  /v1/code/sessions/{id}                {visibility: project|private} (work space; author or admin)
+    GET    /v1/code/sessions/{id}/plan           the OpenSpec plan (state, tasks, proposal/design/tasks/specs) §25.16
+    POST   /v1/code/sessions/{id}/plan/review    {action: approve|revise|reject, feedback?}
+    POST   /v1/code/sessions/{id}/mode           {session_mode, openspec_init?, auto_confirmed?} stricter only, or
+                                                  {permission_mode: ask|auto|plan|bypass, confirmed?} any time (§25.17)
+    GET    /v1/code/maintenance                  disk space, stale worktrees, cleanup state (P3)
+    POST   /v1/code/maintenance/gc               {delete_branches?: [ids]} clean now (unpushed = phone approval)
+    GET    /v1/code/internal/priority            {interactive: n} for the egress proxy (own token)
+"""
+from __future__ import annotations
+
+import hmac
+import json
+from typing import Any, Dict, List, Literal, Optional
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from .. import approvals, model_registry
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from . import forges, graph, work
+from . import service as svc
+
+router = APIRouter()
+
+
+@router.get("/v1/models/registry")
+async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends(require_principal)):
+    try:
+        # the PERSON's models; BYOK ones of the scope (the person in
+        # Personal, the work space's own keys in a work space, SPEC §73)
+        person, scope = model_registry.caller(p)
+        rows = model_registry.visible(person, use, scope=scope)
+    except model_registry.RegistryError as e:
+        raise ApiError(500, "models.registry_invalid", str(e))
+    reg = model_registry.load()
+    return {"use": use, "results": rows, "defaults": reg.defaults}
+
+
+@router.get("/v1/code/models")
+async def code_models(p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    return await registry("code", p)
+
+
+@router.get("/v1/code/projects")
+async def projects(details: bool = False, include_worktrees: bool = False,
+                   p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    if getattr(p, "space", None) is not None:
+        # SPEC §55: only the folders holding a project's codebase
+        rows, _ = await _work_rows(p, include_worktrees)
+        if not details:
+            rows = [{k: v for k, v in r.items() if k not in ("remotes", "push_targets")} for r in rows]
+        return {"results": rows, "space_id": p.space.id}
+    out = await svc.runner("GET", "/projects", params={"details": str(details).lower(),
+                                                       "include_worktrees": str(include_worktrees).lower()})
+    if details:
+        conns = forges.rows(p.user_id)
+        for row in (out or {}).get("results") or []:
+            row["push_targets"] = forges.targets(p.user_id, row.get("remotes") or [], conns)
+    return out
+
+
+@router.get("/v1/code/catalog")
+async def catalog(p: Principal = Depends(require_principal)):
+    """Unified local/forge/graph project picker (§28.1).
+
+    Local folders remain authoritative for worktree sessions.  A graph badge
+    is added from the read-only graph index; connected forges are advertised
+    without leaking their credentials, so clients can offer clone mode.
+    """
+    svc.require_code(p)
+    if getattr(p, "space", None) is not None:
+        return await _work_catalog(p)
+    local = await svc.runner("GET", "/projects", params={"details": "true", "include_worktrees": "false"})
+    indexed, graph_state = await graph.indexed()
+    conns = forges.rows(p.user_id)
+    rows = []
+    for project in (local or {}).get("results") or []:
+        remotes = project.get("remotes") or []
+        names = [project.get("path") or project.get("name") or ""]
+        for rem in remotes:
+            parsed = forges.parse_remote(str(rem.get("url") or ""))
+            if parsed:
+                names.append(parsed[2])
+        gid = next((graph.slug(n) for n in names if graph.slug(n) in indexed), graph.slug(names[0]))
+        rows.append({**project, "identity": gid, "badges": {"local": True, "graph": gid in indexed,
+                     "github": any(t["provider"] == "github" for t in forges.targets(p.user_id, remotes, conns)),
+                     "forgejo": any(t["provider"] == "forgejo" for t in forges.targets(p.user_id, remotes, conns))},
+                     "graph": indexed.get(gid), "push_targets": forges.targets(p.user_id, remotes, conns)})
+    return {"projects": rows, "graph": graph_state,
+            "connections": [{**forges.public(c), "clone": True} for c in conns]}
+
+
+async def _work_rows(p: Principal, include_worktrees: bool = False):
+    """(local folders of the space's code projects, the projects) — SPEC §55.
+    A folder appears only when it holds a project's codebase (`work.matches`);
+    its push targets are the primary's, through the space's connections."""
+    projects_ = await work.projects(p)
+    local = await svc.runner("GET", "/projects", params={"details": "true",
+                                                         "include_worktrees": str(include_worktrees).lower()})
+    rows = []
+    for row in (local or {}).get("results") or []:
+        pr = work.project_for_row(row, projects_)
+        if pr is None:
+            continue
+        rows.append({**row, "project_id": pr["id"], "project": work.public(pr),
+                     "push_targets": work.targets(p.space.id, row.get("remotes") or [], pr)})
+    return rows, projects_
+
+
+async def _work_catalog(p: Principal) -> Dict[str, Any]:
+    """The catalog of a work space (SPEC §55): the projects where the person
+    may use ERI Code, each with its primary repo, the local folders that hold
+    it, and the space's connections (clone mode on the primary)."""
+    rows, projects_ = await _work_rows(p)
+    indexed, graph_state = await graph.indexed()
+    out = []
+    for row in rows:
+        pr = next(x for x in projects_ if x["id"] == row["project_id"])
+        gid = graph.slug(pr["graph_repo"] or (pr["primary"] or {}).get("repo") or row.get("path") or "")
+        ts = row["push_targets"]
+        out.append({**row, "identity": gid, "graph": indexed.get(gid),
+                    "badges": {"local": True, "graph": gid in indexed,
+                               "github": any(t_["provider"] == "github" for t_ in ts),
+                               "forgejo": any(t_["provider"] == "forgejo" for t_ in ts)}})
+    local_ids = {r["project_id"] for r in rows}
+    conns = forges.space_rows(p.space.id)
+    return {"projects": out, "graph": graph_state, "space_id": p.space.id,
+            "space_projects": [{**work.public(pr), "local": pr["id"] in local_ids,
+                                "clone": bool(pr["primary"]) and any(
+                                    c["provider"] == pr["primary"]["provider"] for c in conns)}
+                               for pr in projects_],
+            "connections": [{**forges.public(c), "clone": True} for c in conns]}
+
+
+class CreateIn(BaseModel):
+    mode: Literal["worktree", "new", "direct", "clone"] = "worktree"
+    path: Optional[str] = Field(None, max_length=300)
+    slug: Optional[str] = Field(None, max_length=63)
+    base: Optional[str] = Field(None, max_length=100)
+    # empty = start in an empty, ready session (SPEC §28.5): workspace prepared
+    # now (worktree / clone / folder), the first message is sent later
+    task: str = Field("", max_length=20000)
+    model: Optional[str] = Field(None, max_length=120)
+    planner_model: Optional[str] = Field(None, max_length=120)
+    check: Optional[str] = Field(None, max_length=500)
+    title: Optional[str] = Field(None, max_length=200)
+    # session modes (SPEC §25.16). `openspec_init` = consent to create openspec/
+    # in a project without it (plan/task); `auto_confirmed` = the client showed
+    # the «use with care» confirmation (required for auto)
+    session_mode: Literal["classic", "plan", "task", "auto"] = "classic"
+    openspec_init: bool = False
+    auto_confirmed: bool = False
+    # permission mode (SPEC §25.17); None = Ask (or Auto with session_mode auto)
+    permission_mode: Optional[Literal["ask", "auto", "plan", "bypass"]] = None
+    connection_id: Optional[str] = Field(None, max_length=64)
+    repo_owner: Optional[str] = Field(None, max_length=100)
+    repo_name: Optional[str] = Field(None, max_length=100)
+    fetch: bool = False
+    # SPEC §55, work spaces only: the brain project (else found from the
+    # folder / repo) and who sees the session (default: the project)
+    project_id: Optional[str] = Field(None, max_length=64)
+    visibility: Optional[Literal["project", "private"]] = None
+
+
+async def _work_project(p: Principal, req: CreateIn) -> Dict[str, Any]:
+    """The project a work session opens (SPEC §55): named by `project_id` or
+    found from the folder / the cloned repo, and only on its codebase — a
+    folder holding the primary (or a `code_path` of the project), or a clone
+    of the primary through one of the space's connections."""
+    if req.mode not in ("worktree", "clone"):
+        raise ApiError(422, "code.mode_work",
+                       "in a work space ERI Code works on a project's repository (worktree or clone)")
+    if req.project_id is None and req.mode == "clone":
+        raise ApiError(422, "code.project_required", "name the project (project_id)")
+    projects_ = await work.projects(p)
+    if req.mode == "clone":
+        pr = work.project_of(projects_, req.project_id or "")
+        conn = forges.space_get(p.space.id, req.connection_id or "")
+        if conn is None:
+            raise ApiError(404, "code.connection_not_found", "no such forge connection in this space")
+        if not work.clone_is_primary(conn, req.repo_owner or "", req.repo_name or "", pr):
+            raise ApiError(422, "code.not_primary",
+                           "in a work space ERI Code opens only the project's primary repository")
+        return {**pr, "_conn": conn}
+    local = await svc.runner("GET", "/projects", params={"details": "true", "include_worktrees": "false"})
+    row = next((x for x in (local or {}).get("results") or []
+                if str(x.get("path") or "").strip("/") == (req.path or "").strip("/")), None)
+    if row is None:
+        raise ApiError(404, "code.project_not_found", "no such folder")
+    if req.project_id:
+        pr = work.project_of(projects_, req.project_id)
+        if not work.matches(row, pr):
+            raise ApiError(422, "code.not_primary",
+                           "this folder does not hold the project's primary repository")
+        return pr
+    pr = work.project_for_row(row, projects_)
+    if pr is None:
+        raise ApiError(422, "code.project_required",
+                       "this folder is not the primary repository of one of your projects here")
+    return pr
+
+
+@router.post("/v1/code/sessions")
+async def create(req: CreateIn, p: Principal = Depends(require_principal)):
+    from .. import spaces
+    svc.require_code(p)
+    in_space = getattr(p, "space", None) is not None
+    if (req.project_id or req.visibility) and not in_space:
+        raise ApiError(422, "code.work_only", "project_id and visibility apply to work spaces")
+    if req.mode == "new" and not req.slug:
+        raise ApiError(422, "code.slug_required", "mode new needs `slug`")
+    if req.mode in ("worktree", "direct") and not req.path:
+        raise ApiError(422, "code.path_required", f"mode {req.mode} needs `path`")
+    if req.mode == "clone" and (not req.connection_id or not req.repo_owner or not req.repo_name):
+        raise ApiError(422, "code.clone_required", "clone needs connection_id, repo_owner and repo_name")
+    if (req.session_mode == "auto" or req.permission_mode in ("auto", "bypass")) and not req.auto_confirmed:
+        raise ApiError(422, "code.auto_confirm", "Auto mode must be confirmed (auto_confirmed: true)")
+    if req.session_mode in ("plan", "task") and req.mode == "direct":
+        raise ApiError(422, "code.mode_workspace", "Plan and Task modes need a git workspace (worktree or new)")
+    project = await _work_project(p, req) if in_space else None
+    try:
+        person, scope = model_registry.caller(p)
+        executor, planner = model_registry.resolve_code(person, req.model, req.planner_model, scope=scope)
+    except model_registry.RegistryError as e:
+        raise ApiError(422, "code.model", str(e))
+    task = req.task.strip()
+    title = (req.title or (task.splitlines()[0] if task else _project_title(req)))[:80]
+    try:
+        clone = None
+        fetch_forge = None
+        if project is not None:
+            conn = project.pop("_conn", None)
+            if conn is not None:
+                # the space's connection; a linked one reads its person's token now
+                await forges.ready(conn)
+                clone = {"name": req.path or req.repo_name,
+                         "forge": forges.forge_for(conn, req.repo_owner or "", req.repo_name or "")}
+        elif req.connection_id:
+            conn = forges.get(p.user_id, req.connection_id)
+            if conn is None:
+                raise ApiError(404, "code.connection_not_found", "no such forge connection")
+            if req.mode == "clone":
+                await forges.ready(conn)
+                clone = {"name": req.path or req.repo_name, "forge": forges.forge_for(conn, req.repo_owner or "", req.repo_name or "")}
+            # A local repository's origin supplies owner/repo; runner fetches
+            # it without persisting credentials. Clone is the authenticated
+            # one-shot path where owner/repo are explicit.
+        out = await svc.create(p, req.mode, task, req.path if req.mode != "new" else None,
+                               req.slug if req.mode == "new" else None, req.base, executor, planner,
+                               req.check, title, req.session_mode, req.openspec_init, clone=clone,
+                               fetch=req.fetch, fetch_forge=fetch_forge, project=project,
+                               visibility=req.visibility, permission_mode=req.permission_mode)
+        if in_space:
+            out["can_manage"] = True          # its author
+        return out
+    except ApiError as e:
+        raise _mapped(e)
+
+
+def _project_title(req: CreateIn) -> str:
+    """Title of a session started without a task, until its first message."""
+    if req.mode == "clone":
+        return f"{req.repo_owner}/{req.repo_name}"
+    return (req.slug if req.mode == "new" else (req.path or "").rstrip("/").split("/")[-1]) or "ERI Code"
+
+
+def _mapped(e: ApiError) -> ApiError:
+    """Runner / paid-model errors under the `code.*` codes the clients know."""
+    codes = {"models.budget_exceeded": (402, "code.budget_exceeded"), "disk.low": (507, "code.disk_low")}
+    if e.code in codes:
+        st, code = codes[e.code]
+        return ApiError(st, code, e.message)
+    # session modes: the runner's codes under `code.*` (code.openspec_consent, code.plan_state…)
+    if e.code.split(".")[0] in ("mode", "plan", "openspec", "permission"):
+        return ApiError(e.status_code if e.status_code in (404, 409, 422) else 409,
+                        "code." + e.code.replace(".", "_"),
+                        e.message)
+    return e
+
+
+@router.get("/v1/code/sessions")
+async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=1, le=200),
+                        p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    return {"results": [_out(r, p) for r in svc.list_visible(p, status, limit)]}
+
+
+def _out(r: Dict[str, Any], p: Principal, live: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    out = svc.public(r, live)
+    if r.get("space_id"):
+        out["can_manage"] = svc.can_manage(r, p)
+    return out
+
+
+async def _live(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if r["status"] in ("pending_approval", "denied", "error") and not r.get("branch"):
+        return None
+    try:
+        return await svc.runner("GET", f"/sessions/{r['id']}")
+    except ApiError:
+        return None
+
+
+@router.get("/v1/code/sessions/{sid}")
+async def get_session(sid: str, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    live = await _live(r)
+    out = _out(r, p, live)
+    if live:
+        if r.get("space_id"):
+            pr = next((x for x in await work.projects(p) if x["id"] == r.get("project_id")), None)
+            out["push_targets"] = work.targets(r["space_id"], live.get("remotes") or [], pr)
+        else:
+            out["push_targets"] = forges.targets(p.user_id, live.get("remotes") or [])
+    return out
+
+
+class PatchIn(BaseModel):
+    visibility: Literal["project", "private"]
+
+
+@router.patch("/v1/code/sessions/{sid}")
+async def patch_session(sid: str, req: PatchIn, p: Principal = Depends(require_principal)):
+    """A work session made private or shared with its project (SPEC §55):
+    its author or an owner/admin; its conversation follows."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if not r.get("space_id"):
+        raise ApiError(422, "code.work_only", "visibility applies to work spaces")
+    _manage(r, p)
+    svc.update(sid, visibility=req.visibility)
+    svc.conversation_visibility(r, req.visibility)
+    return _out(svc.row(sid) or r, p)
+
+
+def _manage(r: Dict[str, Any], p: Principal) -> None:
+    if not svc.can_manage(r, p):
+        raise ApiError(403, "code.manage_forbidden", "only its author or a space admin can do this")
+
+
+@router.get("/v1/code/sessions/{sid}/events")
+async def events(sid: str, request: Request, after: int = 0, wait: int = 1,
+                 p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    svc.owned(sid, p)
+    if not wait:
+        return await svc.runner("GET", f"/sessions/{sid}/events", params={"after": after, "wait": 0})
+
+    async def stream():
+        svc.ATTACHED[sid] = svc.ATTACHED.get(sid, 0) + 1
+        try:
+            yield ": open\n\n"
+            async for ev in svc.runner_events(sid, after, keepalive=True):
+                if await request.is_disconnected():
+                    return
+                if not ev:
+                    yield ": ping\n\n"
+                    continue
+                yield f"id: {ev.get('seq')}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
+        finally:
+            svc.ATTACHED[sid] = max(0, svc.ATTACHED.get(sid, 1) - 1)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class MessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    delivery: Literal["prompt", "steer", "follow_up"] = "prompt"
+    # SPEC §25.18: the names of already-uploaded files (.uploads/) to attach
+    attachments: List[str] = Field(default_factory=list, max_length=10)
+
+
+async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Principal] = None,
+                attachments: Optional[List[str]] = None) -> Dict[str, Any]:
+    if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    if p is not None:
+        svc.drive(r, p)
+    if r.get("paid"):
+        from .. import paid_models
+        for m in (r.get("model"), r.get("planner_model")):
+            if m and model_registry.is_paid(m):
+                try:
+                    paid_models.ensure_budget(m)
+                except ApiError as e:
+                    raise _mapped(e)
+    extra = await svc.first_message(r, text)        # SPEC §28.5: {} unless it is the first message
+    atts = attachments or []
+    body = {"text": text, "delivery": delivery, **extra}
+    if atts:                                    # empty list stays out: identical to main
+        body["attachments"] = atts
+    try:
+        out = await svc.runner("POST", f"/sessions/{r['id']}/message", body)
+    except ApiError as e:
+        raise _mapped(e)
+    svc.first_message_sent(r, text)
+    meta: Dict[str, Any] = {}
+    if delivery != "prompt":
+        meta["delivery"] = delivery
+    if atts:
+        meta["attachments"] = atts
+    svc.history_add(r.get("conversation_id"), "user", text, meta)
+    svc.update(r["id"], status="running" if out.get("started") else r["status"])
+    svc.watch(r["id"])
+    return out
+
+
+@router.post("/v1/code/sessions/{sid}/message")
+async def message(sid: str, req: MessageIn, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await _send(r, req.text, req.delivery, p, req.attachments)
+
+
+# ── uploaded files (SPEC §25.18) ───────────────────────────────────────────
+
+
+@router.post("/v1/code/sessions/{sid}/files")
+async def upload_file(sid: str, request: Request, p: Principal = Depends(require_principal)):
+    """One phone file into the session's workspace (`.uploads/`): raw bytes in
+    the body, the name in `X-File-Name`. Owner only, as every Code endpoint."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED or r["status"] == "pending_approval":
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    name = request.headers.get("x-file-name", "")
+    data = await request.body()
+    return await svc.runner_bytes("POST", f"/sessions/{sid}/files", data,
+                                  headers={"X-File-Name": name})
+
+
+@router.get("/v1/code/sessions/{sid}/files/{name}")
+async def get_file(sid: str, name: str, p: Principal = Depends(require_principal)):
+    """One uploaded file back, so the phone can show the images in the chat."""
+    svc.require_code(p)
+    svc.owned(sid, p)
+    return await svc.runner_file(f"/sessions/{sid}/files/{name}")
+
+
+class ResumeIn(BaseModel):
+    text: str = Field("Continue where you left off.", min_length=1, max_length=2000)
+
+
+@router.post("/v1/code/sessions/{sid}/resume")
+async def resume(sid: str, req: Optional[ResumeIn] = None, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await _send(r, (req or ResumeIn()).text, "prompt", p)
+
+
+@router.post("/v1/code/sessions/{sid}/abort")
+async def abort(sid: str, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await svc.runner("POST", f"/sessions/{r['id']}/abort")
+
+
+@router.post("/v1/code/sessions/{sid}/compact")
+async def compact(sid: str, p: Principal = Depends(require_principal)):
+    """«Compatta ora»: the engine condenses its context between runs; the
+    result arrives on the event stream (`step` kind compaction, `context_usage`)."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "denied", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    return await svc.runner("POST", f"/sessions/{r['id']}/compact")
+
+
+@router.get("/v1/code/sessions/{sid}/diff")
+async def diff(sid: str, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await svc.runner("GET", f"/sessions/{r['id']}/diff")
+
+
+@router.post("/v1/code/sessions/{sid}/check")
+async def check(sid: str, p: Principal = Depends(require_principal)):
+    """«Run the check»: the session's check command in its sandbox (also an
+    event `check` on the stream)."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED or r["status"] in svc.ACTIVE or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    try:
+        return await svc.runner("POST", f"/sessions/{sid}/check", timeout=660)
+    except svc.RunnerError as e:
+        if e.code == "check.none":
+            raise ApiError(422, "code.check_none", "this session has no check command")
+        raise
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["approve", "deny"]
+    nonce: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/v1/code/sessions/{sid}/approvals/{request_id}")
+async def decide(sid: str, request_id: str, req: DecisionIn, p: Principal = Depends(require_principal)):
+    """Same decision as `POST /v1/app/approvals/{id}` (approver token, nonce,
+    single use, TTL), addressed by the runner's request id."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    aid = json.loads(r.get("approvals") or "{}").get(request_id)
+    if not aid:
+        raise ApiError(404, "approvals.not_found", "approval request not found")
+    return await approvals.decide(p, aid, req.decision, req.nonce)
+
+
+class FinishIn(BaseModel):
+    action: Literal["keep", "discard", "pr", "publish"]
+    message: str = Field("", max_length=2000)
+    keep_worktree: bool = False
+    pr_title: str = Field("", max_length=200)
+    pr_body: str = Field("", max_length=6000)
+    # pr: which remote/connection (default: origin, else the first match);
+    # publish (new projects): the connection, repo name/owner, visibility
+    connection_id: Optional[str] = Field(None, max_length=40)
+    remote: Optional[str] = Field(None, max_length=100)
+    repo_name: Optional[str] = Field(None, max_length=100)
+    repo_owner: Optional[str] = Field(None, max_length=100)
+    private: bool = True
+
+
+_FORGE_FIELDS = {"connection_id", "remote", "repo_name", "repo_owner", "private"}
+
+
+@router.post("/v1/code/sessions/{sid}/finish")
+async def finish(sid: str, req: FinishIn, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if req.action == "pr":
+        return await svc.request_pr(p, r, req.model_dump(exclude={"action"}))
+    if req.action == "publish":
+        return await svc.request_publish(p, r, req.model_dump(exclude={"action"}))
+    out = await svc.runner("POST", f"/sessions/{sid}/finish", req.model_dump(exclude=_FORGE_FIELDS),
+                           timeout=180)
+    svc.update(sid, status="discarded" if req.action == "discard" else "finished")
+    svc.history_add(r.get("conversation_id"), "assistant",
+                    f"[{req.action}] {out.get('branch') or ''} {out.get('commit') or ''}".strip(),
+                    {"code": {"finished": out}})
+    await svc.closed(svc.row(sid) or r, out)
+    return out
+
+
+@router.get("/v1/code/sessions/{sid}/plan")
+async def plan(sid: str, p: Principal = Depends(require_principal)):
+    """The OpenSpec plan of a Plan/Task session: state, tasks with progress,
+    proposal / design / tasks / delta specs (Markdown)."""
+    svc.require_code(p)
+    svc.owned(sid, p)
+    try:
+        return await svc.runner("GET", f"/sessions/{sid}/plan")
+    except ApiError as e:
+        raise _mapped(e)
+
+
+class ReviewIn(BaseModel):
+    action: Literal["approve", "revise", "reject"]
+    feedback: str = Field("", max_length=6000)
+
+
+@router.post("/v1/code/sessions/{sid}/plan/review")
+async def plan_review(sid: str, req: ReviewIn, p: Principal = Depends(require_principal)):
+    """«Approva» / «Chiedi modifiche» (free-text feedback → the agent revises,
+    still read-only) / «Rifiuta» of a proposed plan."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    svc.drive(r, p)
+    try:
+        out = await svc.runner("POST", f"/sessions/{sid}/plan/review", req.model_dump())
+    except ApiError as e:
+        raise _mapped(e)
+    return await svc.on_review(r, req.action, req.feedback, out)
+
+
+class ModeIn(BaseModel):
+    session_mode: Optional[Literal["classic", "plan", "task", "auto"]] = None
+    openspec_init: bool = False
+    auto_confirmed: bool = False
+    # SPEC §25.17: the permission mode, switchable at any time (also mid-run)
+    permission_mode: Optional[Literal["ask", "auto", "plan", "bypass"]] = None
+    confirmed: bool = False
+
+
+@router.post("/v1/code/sessions/{sid}/mode")
+async def set_mode(sid: str, req: ModeIn, p: Principal = Depends(require_principal)):
+    """`session_mode`: switch the workflow to a STRICTER mode (auto →
+    classic/task → plan). `permission_mode`: switch the approvals (Ask, Auto,
+    Plan, Bypass) at any time, from the next tool call; looser Auto/Bypass
+    need `confirmed`. The person who switches drives the next approvals."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    if (req.session_mode is None) == (req.permission_mode is None):
+        raise ApiError(422, "code.mode_field", "send either session_mode or permission_mode")
+    if req.permission_mode is not None:
+        svc.drive(r, p)
+        try:
+            out = await svc.runner("POST", f"/sessions/{sid}/permission",
+                                   {"permission_mode": req.permission_mode,
+                                    "confirmed": bool(req.confirmed or req.auto_confirmed)})
+        except ApiError as e:
+            raise _mapped(e)
+        if out.get("changed"):
+            if r.get("session_mode") == "auto":
+                svc.update(sid, session_mode="classic")       # the older spelling (§25.17)
+            svc.history_add(r.get("conversation_id"), "user",
+                            svc.t("permission_switched", mode=svc.t(f"permission_{out['permission_mode']}")),
+                            {"code": {"permission": {k: out.get(k) for k in ("permission_mode", "from")}}})
+        return out
+    try:
+        out = await svc.runner("POST", f"/sessions/{sid}/mode", req.model_dump(exclude={"auto_confirmed"}))
+    except ApiError as e:
+        raise _mapped(e)
+    svc.update(sid, session_mode=out.get("session_mode") or req.session_mode)
+    svc.history_add(r.get("conversation_id"), "user", f"[mode] {out.get('from')} → {out.get('session_mode')}",
+                    {"code": {"mode": out}})
+    return out
+
+
+@router.get("/v1/code/maintenance")
+async def maintenance(p: Principal = Depends(require_principal)):
+    svc.personal_only(p)
+    svc.require_owner(p)
+    return await svc.maintenance(p.user_id)
+
+
+class GcIn(BaseModel):
+    delete_branches: List[str] = Field(default_factory=list, max_length=200)
+
+
+@router.post("/v1/code/maintenance/gc")
+async def gc(req: Optional[GcIn] = None, p: Principal = Depends(require_principal)):
+    svc.personal_only(p)
+    svc.require_owner(p)
+    return await svc.request_gc(p, (req or GcIn()).delete_branches)
+
+
+@router.delete("/v1/code/sessions/{sid}")
+async def delete(sid: str, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    _manage(r, p)
+    if r["status"] not in ("pending_approval", "denied", "error") or r.get("branch"):
+        try:
+            await svc.runner("DELETE", f"/sessions/{sid}")
+        except ApiError as e:
+            if e.code != "session.not_found":
+                raise
+    svc.update(sid, status="deleted")
+    return {"deleted": True}
+
+
+@router.get("/v1/code/internal/priority")
+async def priority(request: Request):
+    want = svc.cfg()["priority_token"]
+    got = request.headers.get("authorization", "")
+    got = got[7:] if got.lower().startswith("bearer ") else ""
+    if not want or not hmac.compare_digest(want, got):
+        raise ApiError(401, "auth.invalid", "invalid priority token")
+    return {"interactive": svc.interactive_turns()}

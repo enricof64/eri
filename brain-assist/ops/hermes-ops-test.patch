@@ -1,0 +1,36 @@
+Patch di riferimento per il broker hermes-ops (script bash dell'host, NON
+incluso in questo repository). Si applica nella cartella del broker con
+`patch -p1 < hermes-ops-test.patch`. I percorsi predefiniti (/srv/appdata/...) sono
+segnaposto: ogni installazione li imposta con le variabili HERMES_OPS_BROKER,
+HERMES_OPS_APPROVAL_KEY, HERMES_OPS_AUDIT_DIR, HERMES_OPS_PYTHON.
+Reference patch for the host-side hermes-ops broker (not shipped here); the
+default paths are placeholders, override them with the variables above.
+
+--- a/hermes-ops-test
++++ b/hermes-ops-test
+@@ -10,7 +10,9 @@
+ # abbiamo prodotto noi. Directory temporanea, ripulita all uscita.
+ export HERMES_OPS_AUDIT_DIR="${HERMES_OPS_AUDIT_DIR:-$(mktemp -d /tmp/ops-audit.XXXXXX)}"
+ 
+-BROKER=/srv/appdata/cli-tools/bin/hermes-ops
++# Sovrascrivibile per provare una COPIA modificata prima di installarla
++# (P9: la patch del chiamante si e' provata cosi', senza toccare il vero).
++BROKER="${HERMES_OPS_BROKER:-/srv/appdata/cli-tools/bin/hermes-ops}"
+ # Deve seguire la directory dirottata sopra: se la suite SCRIVE nel temporaneo
+ # ma VERIFICA nel registro vero, le prove sull'audit leggono righe di ieri e
+ # falliscono dando la colpa al broker (successo davvero: 13 KO che sembravano
+@@ -2034,5 +2036,14 @@
+     echo "  KO   la suite ha alterato le sessioni tmux preesistenti"; ko=$((ko+1))
+ fi
+ 
++# --- P9: chiamante della forced command (--caller) ---------------------
++# In un file a parte perche' si lancia ANCHE da solo: non esegue azioni vere.
++CHIAMANTE_SUITE="${HERMES_OPS_TEST_CHIAMANTE:-$(dirname "$0")/hermes-ops-test-chiamante}"
++if [ -f "$CHIAMANTE_SUITE" ]; then
++    . "$CHIAMANTE_SUITE"
++else
++    echo "  KO   suite del chiamante assente: $CHIAMANTE_SUITE"; ko=$((ko+1))
++fi
++
+ echo "  --- $ok superate, $ko fallite ---"
+ [ "$ko" -eq 0 ]

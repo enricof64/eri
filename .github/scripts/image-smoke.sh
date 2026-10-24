@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# ──────────────────────────────────────────────────────────────────────────────
+# image-smoke.sh SERVICE IMAGE — does the BUILT image actually start?
+#
+# Runs in images.yml after the build and BEFORE anything is pushed, so a
+# broken image never gets a tag on GHCR (and so can never be promoted or
+# deployed). Also usable by hand on any machine with docker:
+#
+#     .github/scripts/image-smoke.sh mem0-api ghcr.io/enricof64/eri/mem0-api:sha-f748dd3
+#
+# Why it exists: on 2026-10-20 PR #346 added mem0-api/app_login.py, the
+# Dockerfile (which then COPYed files one by one) did not copy it, every test
+# was green because tests run the SOURCE tree, and the image crash-looped in
+# production on ModuleNotFoundError. Tests can't see what the Dockerfile
+# leaves out; only the image can.
+#
+# Every container runs with --network none and no secrets: nothing here may
+# reach a database, a registry or the internet. Three levels, as deep as each
+# service allows offline:
+#
+#   imports  image-imports.py follows the entry module's imports INSIDE the
+#            image without executing them (catches a missing COPY even where
+#            importing for real needs a database: mem0-api);
+#   import   `python -c 'import <entry>'` for real, as the image's USER
+#            (catches syntax errors, missing deps in the lock, import-time
+#            crashes);
+#   start    the real CMD/ENTRYPOINT, detached, then its own health check
+#            (HEALTHCHECK re-timed to 2 s, or an exec) must pass.
+#
+# A service without a case below FAILS: a new image must come with its smoke.
+# ──────────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+SVC="${1:?usage: image-smoke.sh SERVICE IMAGE}"
+IMG="${2:?usage: image-smoke.sh SERVICE IMAGE}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+T="${SMOKE_TIMEOUT:-90}"
+NAME="smoke-${SVC}-$$"
+
+say() { echo "[smoke $SVC] $*"; }
+trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+
+# Static import resolution inside the image (see image-imports.py).
+imports() {
+  say "imports: $*"
+  timeout "$T" docker run -i --rm --network none --entrypoint python "$IMG" - "$@" \
+    < "$HERE/image-imports.py"
+}
+
+# A real import of the entry module(s), with optional `-e K=V` before `--`.
+import_() {
+  local envs=()
+  while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
+  local code="import $*; print('import ok: $*')"
+  say "import: $*"
+  timeout "$T" docker run --rm --network none "${envs[@]}" --entrypoint python "$IMG" -c "$code"
+}
+
+# Any command in the image.
+cmd() {
+  say "cmd: $*"
+  timeout "$T" docker run --rm --network none --entrypoint "$1" "$IMG" "${@:2}"
+}
+
+# Start the image as it runs in production (its own CMD/ENTRYPOINT), then wait
+# until it is healthy: its HEALTHCHECK re-run every 2 s, or — when the image
+# has none — `exec` the given probe. Fails if it exits or restarts.
+start() {
+  local args=() probe=()
+  while [ $# -gt 0 ] && [ "$1" != "--probe" ]; do args+=("$1"); shift; done
+  [ "${1:-}" = "--probe" ] && { shift; probe=("$@"); }
+  say "start${probe[*]:+ (probe: ${probe[*]})}"
+  docker run -d --name "$NAME" --network none \
+    --health-interval 2s --health-timeout 5s --health-retries 3 --health-start-period 0s \
+    "${args[@]}" "$IMG" > /dev/null
+  local deadline=$((SECONDS + T)) st health
+  while [ $SECONDS -lt $deadline ]; do
+    st=$(docker inspect -f '{{.State.Status}}' "$NAME")
+    if [ "$st" != running ]; then
+      say "the container stopped ($st) — last log lines:"; docker logs --tail 30 "$NAME" 2>&1 | sed 's/^/    /'
+      return 1
+    fi
+    if [ ${#probe[@]} -gt 0 ]; then
+      if docker exec "$NAME" "${probe[@]}" > /dev/null 2>&1; then say "start ok (probe passed)"; return 0; fi
+    else
+      health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$NAME")
+      case "$health" in
+        healthy) say "start ok (healthy)"; return 0 ;;
+        unhealthy) break ;;
+        none) say "BUG in this script: $SVC has no HEALTHCHECK, give start() a --probe"; return 1 ;;
+      esac
+    fi
+    sleep 1
+  done
+  say "not healthy within ${T}s — last log lines:"; docker logs --tail 30 "$NAME" 2>&1 | sed 's/^/    /'
+  return 1
+}
+
+# Placeholders only: shaped like the real thing, valid nowhere.
+FAKE=(-e BRAIN_REST_TOKEN=smoke -e BRAIN_ADMIN_TOKEN=smoke -e REST_AUTH_MODE=enforce)
+
+case "$SVC" in
+  mem0-api)
+    imports --path /app/packages server
+    # Importing server.py builds mem0's Memory, which connects to Postgres:
+    # stub only that constructor, everything else is imported for real.
+    say "import: server (mem0.Memory stubbed)"
+    timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -c \
+      "from unittest import mock; import mem0; mem0.Memory.from_config = classmethod(lambda c, cfg: mock.MagicMock()); import server; print('import ok: server')"
+    ;;
+  mem0-mcp | eri-coding-mcp)
+    imports server
+    import_ "${FAKE[@]}" -- server
+    ;;
+  eri-rag-api)
+    imports --path /app/packages server
+    import_ "${FAKE[@]}" -- server
+    ;;
+  mem0-ingest)
+    # extract_msg (GPL) is an opt-in extra: INGEST_EXTRAS in the Dockerfile.
+    imports --path /app/packages --optional extract_msg --optional pymupdf --optional fitz ingest
+    import_ "${FAKE[@]}" -- ingest
+    ;;
+  agentmemory-gateway)
+    imports gateway
+    import_ "${FAKE[@]}" -- gateway
+    ;;
+  brain-assist)
+    imports assist.main
+    import_ "${FAKE[@]}" -- assist.main
+    ;;
+  chef-agent | finance-agent | health-agent)
+    mod="${SVC%-agent}_agent.app"
+    imports "$mod"
+    start "${FAKE[@]}"
+    ;;
+  code-runner)
+    imports code_runner.api
+    import_ -- code_runner.api
+    cmd docker --version
+    cmd git --version
+    ;;
+  code-docker-proxy)
+    imports docker_proxy.server
+    import_ -- docker_proxy.server
+    ;;
+  noop-bridge)
+    # `python -m noop_bridge` starts the polling loop: check, don't run it.
+    imports noop_bridge noop_bridge.__main__
+    import_ -- noop_bridge
+    ;;
+  mem0-dashboard)
+    # The real CMD: envsubst the template, then nginx. Upstreams are
+    # variables resolved per request, so nginx starts with no network.
+    start -e ASSIST_URL=http://127.0.0.1:9 -e VOICE_URL=http://127.0.0.1:9 \
+      --probe wget -q -O /dev/null http://127.0.0.1:8769/
+    ;;
+  wa-bridge)
+    start --tmpfs /data:uid=10001 -e BRIDGE_TOKEN=smoke-not-a-real-token
+    ;;
+  vdirsyncer)
+    cmd vdirsyncer --version
+    cmd sh -n /entrypoint.sh
+    ;;
+  codegraph)
+    cmd codegraph --version
+    ;;
+  code-sandbox)
+    cmd sh -c 'pi --version && openspec --version && codegraph --version && node --version && python3 --version && git --version && rg --version && fd --version && test -f /opt/eri/eri-pi/package.json'
+    ;;
+  agentmemory)
+    cmd sh -c 'iii --version && agentmemory --version'
+    ;;
+  *)
+    echo "::error::no smoke test for image '$SVC': add a case to .github/scripts/image-smoke.sh" >&2
+    exit 1
+    ;;
+esac
+say "OK"

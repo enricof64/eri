@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Profile sharing between OUR apps (see profileshare/ProfileShare.kt).
+         protectionLevel="signature": Android grants it only to apps signed with
+         the same key as the app that defines it. Every app of the family uses
+         this library, so every app defines and requests it; an app signed with
+         another key cannot even be installed while ours defines it.
+         The name comes from build-logic (BrainBuild.sharePermission): one for
+         debug builds, one for release builds. -->
+    <permission
+        android:name="${brainSharePermission}"
+        android:description="@string/profile_share_permission_description"
+        android:label="@string/profile_share_permission_label"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="${brainSharePermission}" />
+
+    <!-- The local brain (on-device model + brain cache) Second Brain lends to
+         the family's apps, e.g. ERI Chat offline (SPEC §16.9). Same rule as
+         above: signature only, one name per build type (BrainBuild.localBrainPermission). -->
+    <permission
+        android:name="${brainLocalBrainPermission}"
+        android:description="@string/local_brain_permission_description"
+        android:label="@string/local_brain_permission_label"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="${brainLocalBrainPermission}" />
+</manifest>

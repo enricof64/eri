@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Direct Share: the recent agents (dynamic shortcuts of AgentShortcuts, this
+     category) appear as targets in the system share sheet and open ShareActivity
+     with EXTRA_SHORTCUT_ID. No static shortcuts. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="io.github.enricof64.eri.chat.share.ShareActivity">
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/pdf" />
+        <data android:mimeType="audio/*" />
+        <data android:mimeType="*/*" />
+        <category android:name="io.github.enricof64.eri.chat.category.SHARE_TARGET" />
+    </share-target>
+</shortcuts>

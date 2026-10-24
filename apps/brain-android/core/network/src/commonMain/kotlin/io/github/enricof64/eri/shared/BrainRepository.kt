@@ -1,0 +1,220 @@
+package io.github.enricof64.eri.shared
+
+import io.github.enricof64.eri.shared.model.Me
+import io.github.enricof64.eri.shared.net.AgentsApi
+import io.github.enricof64.eri.shared.net.AssistSocket
+import io.github.enricof64.eri.shared.net.AutomationApi
+import io.github.enricof64.eri.shared.net.BrainApi
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.net.CodeApi
+import io.github.enricof64.eri.shared.net.HistoryApi
+import io.github.enricof64.eri.shared.net.NotesApi
+import io.github.enricof64.eri.shared.net.PairingRedeemed
+import io.github.enricof64.eri.shared.net.ProjectFoldersApi
+import io.github.enricof64.eri.shared.net.ServerUrlPolicy
+import io.github.enricof64.eri.shared.net.TranscribeApi
+import io.github.enricof64.eri.shared.net.normalizeServerUrl
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.shared.profile.ProfileStore
+import io.github.enricof64.eri.shared.net.SpacesApi
+import io.github.enricof64.eri.shared.spaces.SpaceList
+import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
+import io.github.enricof64.eri.shared.spaces.SpaceStore
+import io.ktor.client.HttpClient
+
+/**
+ * Lo strato che la UI usa: sa qual è il profilo attivo e costruisce il client
+ * giusto per lui. Un cambio di profilo cambia server e token in un colpo solo.
+ */
+class BrainRepository(
+    val profiles: ProfileStore,
+    private val http: HttpClient,
+    /** The active space per profile (SPEC §56); null = an app that stays personal (ERI Task, ERI Note). */
+    val spaces: SpaceStore? = null,
+) {
+    /**
+     * The client of EXACTLY [profileId] (multi-user audit, finding 20): for work
+     * that belongs to one profile — a refresh, a queued request, an upload —
+     * captured once at the start, so a profile switch in the middle can never
+     * send it with another profile's token. No fallback to the active profile:
+     * `no_profile` if it is gone.
+     */
+    suspend fun apiFor(profileId: String): BrainApi {
+        val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
+            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return BrainApi(p.serverUrl, token, http)
+    }
+
+    /** Il client del profilo attivo; eccezione `no_profile` se non ce n'è uno. */
+    suspend fun api(): BrainApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return BrainApi(p.serverUrl, token, http)
+    }
+
+    /** Conversation history (SPEC §16) of the active profile. */
+    suspend fun history(): HistoryApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return HistoryApi(p.serverUrl, token, http)
+    }
+
+    /** Project folders (SPEC §21) of the active profile. */
+    suspend fun projectFolders(): ProjectFoldersApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return ProjectFoldersApi(p.serverUrl, token, http)
+    }
+
+    /**
+     * Notes of EXACTLY [profileId] (report-2 #1): a profile's notes database
+     * syncs with its own server and token, never the active profile's. A
+     * removed profile answers `no_profile` with status 0, so the sync stops as
+     * if offline and its queue stays untouched.
+     */
+    suspend fun notesFor(profileId: String): NotesApi {
+        val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
+            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return NotesApi(p.serverUrl, token, http)
+    }
+
+    /** Notes (SPEC §24) of the active profile: the user's Nextcloud Notes through the server. */
+    suspend fun notes(): NotesApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return NotesApi(p.serverUrl, token, http)
+    }
+
+    /** Custom agents (SPEC §17) of the active profile. */
+    suspend fun agents(): AgentsApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return AgentsApi(p.serverUrl, token, http)
+    }
+
+    /** Connected MCP servers and scheduled tasks of the active profile. */
+    suspend fun automation(): AutomationApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return AutomationApi(p.serverUrl, token, http)
+    }
+
+    /** ERI Code (SPEC §25) of the active profile: owner only (403 `code.forbidden` otherwise). */
+    suspend fun code(): CodeApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return CodeApi(p.serverUrl, token, http)
+    }
+
+    /** Dictation with the server's speech-to-text, for the active profile. */
+    suspend fun transcribe(): TranscribeApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return TranscribeApi(p.serverUrl, token, http)
+    }
+
+    /**
+     * [inSpace] = the connection acts in the profile's active work space
+     * (`hello.space_id`, SPEC §53.1): the chat does, the side-key Assist and the
+     * car stay personal (they drive the phone's own tools).
+     */
+    suspend fun assistSocket(inSpace: Boolean = false): AssistSocket {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        val space = if (inSpace) spaces?.activeWork(p.id)?.id else null
+        return AssistSocket(http, p.serverUrl, token, space)
+    }
+
+    /** Spaces (SPEC §56) of the active profile. */
+    suspend fun spacesApi(): SpacesApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return SpacesApi(p.serverUrl, token, http)
+    }
+
+    /** The Lavoro shell's data (SPEC §77) of the active profile in the work space [spaceId]. */
+    suspend fun workApi(spaceId: String): io.github.enricof64.eri.shared.net.WorkApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return io.github.enricof64.eri.shared.net.WorkApi(p.serverUrl, token, http, spaceId)
+    }
+
+    /**
+     * Asks the server for the active profile's spaces and stores them: the
+     * switcher appears only with the flag on and two or more spaces. A server
+     * without the route (older image) = personal only, nothing changes.
+     */
+    suspend fun refreshSpaces(): SpaceSnapshot? {
+        val store = spaces ?: return null
+        val p = profiles.state.value.active ?: return null
+        val list = try {
+            spacesApi().list()
+        } catch (e: BrainApiException) {
+            if (e.status == 404 || e.status == 405) SpaceList() else throw e
+        }
+        store.update(p.id, list)
+        return store.snapshot(p.id)
+    }
+
+    /**
+     * Prova un server e un token senza salvarli: `GET /v1/me`. A new address
+     * must pass [ServerUrlPolicy] (no `http://` outside LAN/Tailscale).
+     */
+    suspend fun verify(serverUrl: String, token: String): Me =
+        BrainApi(ServerUrlPolicy.require(normalizeServerUrl(serverUrl)), token.trim(), http).me()
+
+    /**
+     * Exchanges the one-time code of a «Collega l'app» QR for the token
+     * (`POST /v1/app/pair`, no bearer). The token never travelled in the QR.
+     */
+    suspend fun redeemPairing(serverUrl: String, code: String): PairingRedeemed =
+        BrainApi(ServerUrlPolicy.require(normalizeServerUrl(serverUrl)), "", http).redeemPairing(code.trim())
+
+    /**
+     * «Accedi con <provider>» (SPEC §94.6): providers, provider endpoints and
+     * the id_token → device token exchange. No bearer: the phone has no token yet.
+     */
+    fun authApi(): io.github.enricof64.eri.shared.auth.AuthApi = io.github.enricof64.eri.shared.auth.AuthApi(http)
+
+    /** Salva un profilo (verificato o no) e lo rende attivo. */
+    suspend fun addProfile(name: String, serverUrl: String, token: String, me: Me?): Profile {
+        val p = Profile(
+            id = Profile.newId(),
+            name = name.trim().ifBlank { me?.displayName ?: me?.userId ?: "Profilo" },
+            serverUrl = ServerUrlPolicy.require(normalizeServerUrl(serverUrl)),
+            userId = me?.userId,
+            displayName = me?.displayName,
+            scope = me?.scopeUsers.orEmpty(),
+        )
+        profiles.save(p, token.trim())
+        profiles.setActive(p.id)
+        return p
+    }
+
+}

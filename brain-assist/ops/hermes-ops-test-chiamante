@@ -1,0 +1,306 @@
+#!/bin/bash
+# Suite del CHIAMANTE del broker (P9, 2026-10-07): la riga di
+# authorized_keys di brain-assist passa '--caller=brain-assist' al broker,
+# che deve (1) scriverlo nell'audit e (2) concedergli SOLO la sola lettura.
+#
+# Uso:  bash hermes-ops-test-chiamante            (standalone)
+#       oppure in coda a hermes-ops-test, che la include con '.'
+#
+# PERCHE' STA IN UN FILE A PARTE: la suite completa esegue azioni VERE sui
+# container (restart mem0-ingest, llama-test sulla GPU). Questa no: lancia
+# davvero solo verbi di lettura, e i verbi che modificano li prova su una
+# COPIA del broker in cui 'esegui' e' sostituita da un finto che esce 99.
+# Cosi' un difetto della barriera del chiamante si vede come exit 99, non
+# come un container riavviato.
+set -u
+export LC_ALL=C
+
+if ! declare -F prova >/dev/null 2>&1; then
+    # --- standalone: stessa impalcatura di hermes-ops-test ----------------
+    export HERMES_OPS_NTFY_URL="${HERMES_OPS_NTFY_URL:-http://127.0.0.1:9/eri-prove}"
+    export HERMES_OPS_AUDIT_DIR="${HERMES_OPS_AUDIT_DIR:-$(mktemp -d /tmp/ops-audit.XXXXXX)}"
+    BROKER="${HERMES_OPS_BROKER:-/srv/appdata/cli-tools/bin/hermes-ops}"
+    AUDIT="$HERMES_OPS_AUDIT_DIR/audit.log"
+    OUT="$(mktemp /tmp/hermes-ops-test.out.XXXXXX)"
+    ERR="$(mktemp /tmp/hermes-ops-test.err.XXXXXX)"
+    COPIA_DIR=""
+    _ripulisci_chiamante() {
+        rm -f "$OUT" "$ERR"
+        [ -n "$COPIA_DIR" ] && rm -rf "$COPIA_DIR"
+        case "$HERMES_OPS_AUDIT_DIR" in /tmp/ops-audit.*) rm -rf "$HERMES_OPS_AUDIT_DIR" ;; esac
+        return 0
+    }
+    trap _ripulisci_chiamante EXIT
+    ok=0; ko=0
+    _STANDALONE=1
+else
+    _STANDALONE=0
+fi
+
+echo "--- chiamante (--caller) ---"
+
+# chiama "nome" "caller-arg|-" "comando" atteso [sottostringa-stderr] [broker]
+chiama() {
+    local nome="$1" carg="$2" cmd="$3" atteso="$4" sub="${5:-}" b="${6:-$BROKER}" e
+    if [ "$carg" = "-" ]; then
+        SSH_ORIGINAL_COMMAND="$cmd" bash "$b" >"$OUT" 2>"$ERR"; e=$?
+    else
+        SSH_ORIGINAL_COMMAND="$cmd" bash "$b" "$carg" >"$OUT" 2>"$ERR"; e=$?
+    fi
+    if [ "$e" = "$atteso" ] && { [ -z "$sub" ] || grep -qF -- "$sub" "$ERR"; }; then
+        echo "  OK   $nome"; ok=$((ok+1))
+    else
+        echo "  KO   $nome (atteso exit=$atteso${sub:+ e stderr con \"$sub\"}; ottenuto $e)"
+        sed 's/^/       /' "$OUT" "$ERR" | head -20; ko=$((ko+1))
+    fi
+}
+
+# riga: verifica l'ultima riga di audit (esito, numero di campi, quinto campo)
+riga() {
+    local nome="$1" esito="$2" campi_attesi="$3" quinto="${4:-}" r c e5
+    r="$(tail -1 "$AUDIT" 2>/dev/null)"
+    c="$(awk -F'\t' '{print NF}' <<< "$r")"
+    e5="$(awk -F'\t' '{print $5}' <<< "$r")"
+    if [ "$(awk -F'\t' '{print $2}' <<< "$r")" = "$esito" ] && [ "$c" = "$campi_attesi" ] \
+       && [ "$e5" = "$quinto" ]; then
+        echo "  OK   $nome"; ok=$((ok+1))
+    else
+        echo "  KO   $nome (atteso $esito/$campi_attesi campi/'$quinto'; riga: $r)"; ko=$((ko+1))
+    fi
+}
+
+# --- 1. lettura vera, con il chiamante nell'audit ---------------------
+chiama "brain-assist: help ammesso"            --caller=brain-assist "help"        0
+riga   "brain-assist: ESEGUITO con caller=brain-assist (5 campi)" ESEGUITO 5 "caller=brain-assist"
+chiama "brain-assist: disk-status ammesso"     --caller=brain-assist "disk-status" 0
+chiama "brain-assist: containers ammesso"      --caller=brain-assist "containers"  0
+chiama "brain-assist: logs hermes-ops 3"       --caller=brain-assist "logs hermes-ops 3" 0
+chiama "hermes (nessun argomento): help"       -                     "help"        0
+riga   "hermes: riga a 4 campi come prima (formato invariato)" ESEGUITO 4 ""
+chiama "--caller=hermes equivale al default"   --caller=hermes       "help"        0
+riga   "--caller=hermes: riga a 4 campi" ESEGUITO 4 ""
+
+# --- 2. chiamante non riconosciuto: fail-closed -----------------------
+chiama "chiamante inventato rifiutato"         --caller=pippo        "help" 64 "chiamante non ammesso"
+riga   "chiamante inventato: RIFIUTATO con caller=sconosciuto" RIFIUTATO 5 "caller=sconosciuto"
+chiama "chiamante '@' rifiutato (indice speciale bash)" "--caller=@"  "help" 64 "chiamante non ammesso"
+chiama "chiamante '*' rifiutato"               "--caller=*"          "help" 64 "chiamante non ammesso"
+chiama "argomento non --caller rifiutato"      "brain-assist"        "help" 64 "chiamante non ammesso"
+chiama "chiamante vuoto rifiutato"             "--caller="           "help" 64 "chiamante non ammesso"
+SSH_ORIGINAL_COMMAND="help" bash "$BROKER" --caller=brain-assist extra >"$OUT" 2>"$ERR"; e=$?
+if [ "$e" = 64 ] && grep -qF "chiamante non ammesso" "$ERR"; then
+    echo "  OK   due argomenti nella forced command rifiutati"; ok=$((ok+1))
+else
+    echo "  KO   due argomenti nella forced command rifiutati (exit=$e)"; ko=$((ko+1))
+fi
+# il codice di un confirm non finisce nell'audit nemmeno con chiamante sconosciuto
+chiama "confirm da chiamante sconosciuto rifiutato" --caller=pippo "confirm 47K" 64
+if ! tail -1 "$AUDIT" | grep -qF "47K"; then
+    echo "  OK   chiamante sconosciuto: il codice del confirm resta fuori dall'audit"; ok=$((ok+1))
+else
+    echo "  KO   chiamante sconosciuto: il codice del confirm e' finito nell'audit"; ko=$((ko+1))
+fi
+
+# --- 3. verbi che modificano: rifiutati a brain-assist ----------------
+# Copia con 'esegui' finto: se la barriera non tenesse, si vedrebbe exit 99
+# e non un container riavviato.
+COPIA_DIR="$(mktemp -d)"
+FINTO="$COPIA_DIR/hermes-ops-finto"
+awk '
+/^garantisci_audit_dir$/ && !fatto {
+    print "esegui() { audita_o_muori \"OK\" \"$ETICHETTA\" \"\"; echo \"FINTO-ESEGUITO $*\"; exit 99; }"
+    fatto=1
+}
+{ print }' "$BROKER" > "$FINTO"
+if [ "$(grep -c '^esegui() { audita_o_muori .*FINTO-ESEGUITO' "$FINTO")" = 1 ]; then
+    echo "  OK   copia con esegui finto preparata"; ok=$((ok+1))
+    FINTO_OK=1
+else
+    # MAI lanciare le prove qui sotto sul broker vero: il controllo positivo
+    # riavvierebbe davvero mem0-ingest.
+    echo "  KO   copia con esegui finto NON preparata: salto le prove sui verbi che modificano"; ko=$((ko+1))
+    FINTO_OK=0
+fi
+if [ "$FINTO_OK" = 1 ]; then
+# Controllo positivo: per Hermes la stessa copia ARRIVA a esegui (99). Senza
+# questo, un 64 qui sotto potrebbe venire da un'altra barriera.
+chiama "controllo: hermes arriva a esegui su restart (finto, 99)" - "restart mem0-ingest" 99 "" "$FINTO"
+rm -f "$HERMES_OPS_AUDIT_DIR"/cooldown/restart-mem0-ingest 2>/dev/null
+for cmd in "restart mem0-ingest" "restart llama-swap" "model-load qwen38-27b" "model-unload bge-m3" \
+           "compose-up second_brain" "llama-test e2b" "llama-test-stop" "pi-session prova" \
+           "prune-images" "compose-down second_brain" "confirm 47K" "pi-list"; do
+    chiama "brain-assist: '$cmd' rifiutato" --caller=brain-assist "$cmd" 64 \
+        "verbo non concesso al chiamante brain-assist" "$FINTO"
+done
+riga "rifiuto per chiamante registrato con caller=brain-assist" RIFIUTATO 5 "caller=brain-assist"
+if ! tail -1 "$AUDIT" | grep -qF "47K"; then
+    echo "  OK   brain-assist: confirm rifiutato senza scrivere il codice"; ok=$((ok+1))
+else
+    echo "  KO   brain-assist: il codice del confirm e' finito nell'audit"; ko=$((ko+1))
+fi
+# nessun pending ne' freno lasciato dai rifiuti
+if [ -z "$(ls -A "$HERMES_OPS_AUDIT_DIR/pending" 2>/dev/null)" ]; then
+    echo "  OK   nessun pending creato dai verbi rifiutati"; ok=$((ok+1))
+else
+    echo "  KO   un verbo rifiutato ha creato un pending"; ko=$((ko+1))
+fi
+
+fi
+
+# --- 4. le altre barriere valgono anche per brain-assist ---------------
+chiama "brain-assist: iniezione ';' rifiutata"    --caller=brain-assist "status llama-swap; id" 64 "metacaratteri"
+chiama "brain-assist: iniezione \$() rifiutata"   --caller=brain-assist 'logs $(id)' 64 "metacaratteri"
+chiama "brain-assist: a capo rifiutato"           --caller=brain-assist $'help\nid' 64 "metacaratteri"
+chiama "brain-assist: path traversal rifiutato"   --caller=brain-assist "logs ../../etc/shadow" 64
+chiama "brain-assist: opzione rifiutata"          --caller=brain-assist "container-logs llama-swap --since" 64 "argomento con opzione"
+chiama "brain-assist: container fuori lista"      --caller=brain-assist "status nginx" 64 "container non ammesso"
+chiama "brain-assist: verbo inesistente"          --caller=brain-assist "bash" 64 "verbo sconosciuto"
+chiama "brain-assist: arita' controllata"         --caller=brain-assist "status" 64 "arita' errata"
+
+# --- 5. fail-closed dell'audit anche per brain-assist -------------------
+FILE_NON_DIR="$COPIA_DIR/non-una-dir"
+: > "$FILE_NON_DIR"
+SSH_ORIGINAL_COMMAND="help" HERMES_OPS_AUDIT_DIR="$FILE_NON_DIR" bash "$BROKER" --caller=brain-assist >"$OUT" 2>"$ERR"; e=$?
+if [ "$e" = 75 ] && ! grep -q "verbi ammessi, su tre livelli" "$OUT"; then
+    echo "  OK   brain-assist: audit non scrivibile -> 75 e nessun output (fail-closed)"; ok=$((ok+1))
+else
+    echo "  KO   brain-assist: audit non scrivibile (atteso 75, ottenuto $e)"; ko=$((ko+1))
+fi
+
+# --- 6. 'approvato': livello 1 solo con la firma dell'app (2026-10-07) ---
+# Sulla COPIA con esegui finto: un'approvazione valida arriva a esegui
+# (99) invece di riavviare davvero qualcosa. Chiave di prova in un file
+# 600 temporaneo (HERMES_OPS_APPROVAL_KEY, sovrascrivibile solo
+# dall'ambiente locale come l'audit).
+echo "--- approvato (firma dell'app) ---"
+if [ "$FINTO_OK" = 1 ] && ! grep -q 'APPROVABILI=' "$FINTO"; then
+    echo "  KO   il broker non ha la patch dell'approvazione: salto le prove"; ko=$((ko+1))
+elif [ "$FINTO_OK" = 1 ]; then
+AP_KEY="$COPIA_DIR/approvazione.key"
+( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$AP_KEY" )
+chmod 600 "$AP_KEY"
+export HERMES_OPS_APPROVAL_KEY="$AP_KEY"
+PY="${HERMES_OPS_PYTHON:-/usr/local/bin/python3}"
+FIRME=()
+# firma <id> <verbo> <arg> <scadenza> [chiave]
+firma() {
+    local k="${5:-$AP_KEY}"
+    printf 'v1|brain-assist|%s|%s|%s|%s' "$1" "$2" "$3" "$4" | "$PY" -c '
+import hmac, hashlib, sys
+k = bytes.fromhex(open(sys.argv[1]).read().strip())
+print(hmac.new(k, sys.stdin.buffer.read(), hashlib.sha256).hexdigest())' "$k"
+}
+nuovo_id() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+ORA="$(date +%s)"; SCAD=$(( ORA + 60 ))
+pulisci_freni() { rm -f "$HERMES_OPS_AUDIT_DIR"/cooldown/* 2>/dev/null; return 0; }
+
+pulisci_freni
+ID1="$(nuovo_id)"; F1="$(firma "$ID1" restart mem0-ingest "$SCAD")"; FIRME+=("$F1")
+chiama "approvato valido arriva a esegui (finto, 99)" --caller=brain-assist \
+    "approvato $ID1 $SCAD $F1 restart mem0-ingest" 99 "" "$FINTO"
+if grep -q "FINTO-ESEGUITO azione_restart mem0-ingest" "$OUT"; then
+    echo "  OK   il verbo interno e' quello firmato (azione_restart mem0-ingest)"; ok=$((ok+1))
+else
+    echo "  KO   il verbo interno non e' quello firmato: $(head -c 200 "$OUT")"; ko=$((ko+1))
+fi
+if grep -P "\tAPPROVATO\t" "$AUDIT" | tail -1 | grep -qF "$ID1"; then
+    echo "  OK   riga APPROVATO con l'id nell'audit"; ok=$((ok+1))
+else
+    echo "  KO   riga APPROVATO con l'id assente dall'audit"; ko=$((ko+1))
+fi
+riga "esecuzione approvata registrata con caller=brain-assist" OK 5 "caller=brain-assist"
+pulisci_freni
+chiama "stessa approvazione riusata: rifiutata" --caller=brain-assist \
+    "approvato $ID1 $SCAD $F1 restart mem0-ingest" 64 "gia' usata" "$FINTO"
+
+ID2="$(nuovo_id)"; F2="$(firma "$ID2" restart llama-swap "$SCAD")"; FIRME+=("$F2")
+chiama "firma di llama-swap usata per litellm: rifiutata" --caller=brain-assist \
+    "approvato $ID2 $SCAD $F2 restart litellm" 64 "firma di approvazione non valida" "$FINTO"
+chiama "firma di restart usata per model-unload: rifiutata" --caller=brain-assist \
+    "approvato $ID2 $SCAD $F2 model-unload llama-swap" 64 "firma di approvazione non valida" "$FINTO"
+chiama "firma con scadenza alterata: rifiutata" --caller=brain-assist \
+    "approvato $ID2 $(( SCAD + 1 )) $F2 restart llama-swap" 64 "firma di approvazione non valida" "$FINTO"
+ID2B="$(nuovo_id)"
+chiama "firma di un altro id: rifiutata" --caller=brain-assist \
+    "approvato $ID2B $SCAD $F2 restart llama-swap" 64 "firma di approvazione non valida" "$FINTO"
+F2X="$(printf '%s' "$F2" | sed 's/^./0/; t; s/^/0/')"
+[ "$F2X" = "$F2" ] && F2X="1${F2:1}"
+chiama "firma alterata di un carattere: rifiutata" --caller=brain-assist \
+    "approvato $ID2 $SCAD $F2X restart llama-swap" 64 "firma di approvazione non valida" "$FINTO"
+pulisci_freni
+chiama "le firme sbagliate NON consumano l'id: quella giusta passa (99)" --caller=brain-assist \
+    "approvato $ID2 $SCAD $F2 restart llama-swap" 99 "" "$FINTO"
+
+ALTRA="$COPIA_DIR/altra.key"
+( umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$ALTRA" ); chmod 600 "$ALTRA"
+ID3="$(nuovo_id)"; F3="$(firma "$ID3" restart litellm "$SCAD" "$ALTRA")"; FIRME+=("$F3")
+chiama "firma con un'altra chiave: rifiutata" --caller=brain-assist \
+    "approvato $ID3 $SCAD $F3 restart litellm" 64 "firma di approvazione non valida" "$FINTO"
+
+ID4="$(nuovo_id)"; PASS=$(( ORA - 5 )); F4="$(firma "$ID4" restart litellm "$PASS")"; FIRME+=("$F4")
+chiama "approvazione scaduta: rifiutata" --caller=brain-assist \
+    "approvato $ID4 $PASS $F4 restart litellm" 64 "approvazione scaduta" "$FINTO"
+ID5="$(nuovo_id)"; LONTANA=$(( ORA + 3600 )); F5="$(firma "$ID5" restart litellm "$LONTANA")"; FIRME+=("$F5")
+chiama "scadenza oltre 5 minuti (firma valida): rifiutata" --caller=brain-assist \
+    "approvato $ID5 $LONTANA $F5 restart litellm" 64 "troppo lontana" "$FINTO"
+
+for vv in "pi-session prova" "compose-down second_brain" "llama-test e2b" "confirm 47K" \
+          "prune-images x" "status llama-swap" "approvato x"; do
+    set -- $vv
+    IDV="$(nuovo_id)"; FV="$(firma "$IDV" "$1" "$2" "$SCAD")"; FIRME+=("$FV")
+    chiama "verbo '$1' non approvabile anche con firma valida" --caller=brain-assist \
+        "approvato $IDV $SCAD $FV $1 $2" 64 "verbo non approvabile" "$FINTO"
+done
+set --
+
+ID6="$(nuovo_id)"; F6="$(firma "$ID6" restart hermes "$SCAD")"; FIRME+=("$F6")
+pulisci_freni
+chiama "firma valida ma container fuori lista bianca: rifiutato dal ramo" --caller=brain-assist \
+    "approvato $ID6 $SCAD $F6 restart hermes" 64 "container non riavviabile" "$FINTO"
+ID7="$(nuovo_id)"; F7="$(firma "$ID7" compose-up progetto-inesistente "$SCAD")"; FIRME+=("$F7")
+chiama "firma valida ma progetto compose inesistente: rifiutato" --caller=brain-assist \
+    "approvato $ID7 $SCAD $F7 compose-up progetto-inesistente" 64 "progetto non ammesso" "$FINTO"
+
+ID8="$(nuovo_id)"; F8="$(firma "$ID8" restart litellm "$SCAD")"; FIRME+=("$F8")
+chiama "Hermes con una firma valida: rifiutato (verbo di brain-assist)" - \
+    "approvato $ID8 $SCAD $F8 restart litellm" 64 "riservato al chiamante brain-assist" "$FINTO"
+chiama "id malformato (maiuscole): rifiutato" --caller=brain-assist \
+    "approvato $(printf '%s' "$ID8" | tr a-f A-F) $SCAD $F8 restart litellm" 64 "approvazione malformata" "$FINTO"
+chiama "arita' sbagliata: rifiutata" --caller=brain-assist \
+    "approvato $ID8 $SCAD $F8 restart" 64 "arita' errata" "$FINTO"
+chiama "brain-assist senza approvazione: restart ancora rifiutato" --caller=brain-assist \
+    "restart litellm" 64 "verbo non concesso al chiamante brain-assist" "$FINTO"
+
+chmod 644 "$AP_KEY"
+chiama "chiave leggibile da altri (644): fail-closed" --caller=brain-assist \
+    "approvato $ID8 $SCAD $F8 restart litellm" 64 "chiave di approvazione non disponibile" "$FINTO"
+chmod 600 "$AP_KEY"
+HERMES_OPS_APPROVAL_KEY="$COPIA_DIR/non-esiste" \
+chiama "chiave assente: fail-closed" --caller=brain-assist \
+    "approvato $ID8 $SCAD $F8 restart litellm" 64 "chiave di approvazione non disponibile" "$FINTO"
+ln -s "$AP_KEY" "$COPIA_DIR/collegamento.key"
+HERMES_OPS_APPROVAL_KEY="$COPIA_DIR/collegamento.key" \
+chiama "chiave come collegamento simbolico: fail-closed" --caller=brain-assist \
+    "approvato $ID8 $SCAD $F8 restart litellm" 64 "chiave di approvazione non disponibile" "$FINTO"
+pulisci_freni
+chiama "dopo i rifiuti per chiave, l'id e' ancora buono (99)" --caller=brain-assist \
+    "approvato $ID8 $SCAD $F8 restart litellm" 99 "" "$FINTO"
+
+trapelate=0
+for f in "${FIRME[@]}"; do
+    grep -qF "$f" "$AUDIT" && trapelate=$((trapelate+1))
+done
+if [ "$trapelate" = 0 ]; then
+    echo "  OK   nessuna firma (${#FIRME[@]}) scritta nell'audit"; ok=$((ok+1))
+else
+    echo "  KO   $trapelate firme finite nell'audit"; ko=$((ko+1))
+fi
+unset HERMES_OPS_APPROVAL_KEY
+fi
+
+rm -rf "$COPIA_DIR"; COPIA_DIR=""
+
+if [ "$_STANDALONE" = 1 ]; then
+    echo "  --- $ok superate, $ko fallite ---"
+    [ "$ko" -eq 0 ]
+fi

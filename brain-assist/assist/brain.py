@@ -1,0 +1,273 @@
+"""Client verso mem0-api e eri-rag-api con il token di servizio.
+
+REGOLA (SPEC 1.1): qui si passa SEMPRE un `user_id` esplicito, gia' controllato
+contro lo scope del token dell'app. Il token di servizio vede tutto: e' il
+chiamante (gateway, strumenti) che deve aver fatto `principal.ensure(uid)`
+prima di arrivare qui. Nessuna funzione di questo modulo ha un user_id di
+default, apposta.
+"""
+from __future__ import annotations
+
+import time
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote
+
+import httpx
+
+from . import http, spaces
+from .config import settings
+from .errors import ApiError
+
+
+def _h() -> dict:
+    tok = settings().brain_rest_token
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
+
+def _named_users(kw: Dict[str, Any]) -> List[str]:
+    """The `user_id` / `user_ids` a call names, in its query or JSON body."""
+    out: List[str] = []
+    for src in (kw.get("params"), kw.get("json")):
+        if isinstance(src, dict):
+            if src.get("user_id"):
+                out.append(str(src["user_id"]))
+            many = src.get("user_ids")
+            if isinstance(many, (list, tuple)):
+                out.extend(str(u) for u in many if u)
+    return out
+
+
+async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
+    # SPEC §53: work-space data is reachable only inside its space, also for
+    # the service token (mem0-api / rag-api `Actor.deny`): spaces.header_for.
+    headers = {**_h(), **spaces.header_for(_named_users(kw))}
+    try:
+        r = await http.client().request(method, url, headers=headers, timeout=timeout, **kw)
+    except httpx.TimeoutException:
+        raise ApiError(504, "upstream.timeout", f"timeout calling {url.split('/v1/')[-1]}")
+    except httpx.HTTPError as e:
+        raise ApiError(502, "upstream.unreachable", f"{type(e).__name__}")
+    if r.status_code == 404:
+        raise ApiError(404, "not_found", "not found upstream")
+    if r.status_code >= 400:
+        raise ApiError(502 if r.status_code >= 500 else r.status_code,
+                       "upstream.error", f"upstream HTTP {r.status_code}")
+    try:
+        return r.json()
+    except ValueError:
+        return {"raw": r.text}
+
+
+def _m(path: str) -> str:
+    return f"{settings().mem0_api}{path}"
+
+
+# ── Registro utenti (nomi visualizzati, tipo) ───────────────────────────────
+_REG: Dict[str, Any] = {"exp": 0.0, "users": {}, "primary": ""}
+
+
+async def registry() -> Dict[str, Any]:
+    if _REG["exp"] > time.time():
+        return _REG
+    try:
+        d = await _req("GET", _m("/v1/users/"), timeout=5)
+        _REG["users"] = {u["user_id"]: u for u in d.get("results", [])}
+        _REG["primary"] = d.get("primary") or ""
+        _REG["exp"] = time.time() + 600
+    except ApiError:
+        _REG["exp"] = time.time() + 30   # tieni il vecchio, riprova fra poco
+    return _REG
+
+
+def reset_cache() -> None:
+    _REG.update({"exp": 0.0, "users": {}, "primary": ""})
+    _PERSONA.clear()
+
+
+# ── Persona (memoria L3 'l3-persona' di ogni utente) ────────────────────────
+_PERSONA: Dict[str, tuple] = {}
+
+
+async def persona(user_id: str) -> str:
+    hit = _PERSONA.get(user_id)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    text = ""
+    try:
+        d = await _req("POST", _m("/v1/memories/search/"), timeout=5,
+                       json={"query": "persona", "user_id": user_id, "limit": 1,
+                             "tags": ["l3-persona"]})
+        res = d.get("results") or []
+        if res:
+            text = (res[0].get("memory") or "").strip()
+    except ApiError:
+        pass
+    # 6 h: la persona si rigenera di notte, e deve restare IDENTICA fra i
+    # turni perche' sta nel prompt di sistema (cache del prefisso).
+    _PERSONA[user_id] = (time.time() + 6 * 3600, text)
+    return text
+
+
+# ── Memorie / journal ───────────────────────────────────────────────────────
+async def search_memories(query: str, user_id: str, limit: int = 6) -> List[dict]:
+    d = await _req("POST", _m("/v1/memories/search/"), timeout=6,
+                   json={"query": query, "user_id": user_id, "limit": limit})
+    return d.get("results") or []
+
+
+async def list_memories(user_id: str, limit: int = 50) -> List[dict]:
+    d = await _req("GET", _m("/v1/memories/"), params={"user_id": user_id, "limit": limit})
+    return (d.get("results") or [])[:limit]
+
+
+async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = None,
+                     category: Optional[str] = None, infer: bool = True) -> Any:
+    payload: Dict[str, Any] = {
+        "messages": [{"role": "user", "content": text}], "user_id": user_id,
+        "infer": infer, "tags": tags or ["brain-assist"],
+        "metadata": {"source_ui": "brain-assist"}}
+    if category:
+        payload["category"] = category
+    # infer=True fa girare l'estrazione LLM di mem0: puo' metterci secondi.
+    return await _req("POST", _m("/v1/memories/"), timeout=60, json=payload)
+
+
+async def journal_add(text: str, user_id: str, tags: Optional[List[str]] = None,
+                      date: Optional[str] = None) -> Any:
+    return await _req("POST", _m("/v1/journal/"), json={
+        "text": text, "user_id": user_id, "tags": tags or ["brain-assist"],
+        "source_ui": "brain-assist", "date": date})
+
+
+async def journal_list(user_id: str, limit: int = 30) -> Any:
+    return await _req("GET", _m("/v1/journal/"), params={"user_id": user_id, "limit": limit})
+
+
+async def ask(query: str, user_id: str, *, include_shared: bool, limit: int = 8,
+              timeout: float = 15.0) -> dict:
+    return await _req("POST", _m("/v1/ask"), timeout=timeout, json={
+        "query": query, "user_id": user_id, "limit": limit,
+        "include_shared": include_shared})
+
+
+async def today(user_id: str) -> Any:
+    return await _req("GET", _m("/v1/today"), params={"user_id": user_id}, timeout=20)
+
+
+# ── Calendario, contatti, posizione ─────────────────────────────────────────
+async def calendar_events(user_id: str, start: Optional[str] = None,
+                          end: Optional[str] = None) -> dict:
+    params = {"user_id": user_id}
+    if start:
+        params["start"] = start
+    if end:
+        params["end"] = end
+    return await _req("GET", _m("/v1/calendar/events"), params=params, timeout=15)
+
+
+async def calendar_create(user_id: str, fields: Dict[str, Any]) -> dict:
+    """New event in `user_id`'s writable calendar (mem0-api picks it)."""
+    return await _req("POST", _m("/v1/calendar/events"), json={**fields, "user_id": user_id},
+                      timeout=20)
+
+
+async def calendar_update(user_id: str, uid: str, fields: Dict[str, Any]) -> dict:
+    return await _req("PATCH", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
+                      json={**fields, "user_id": user_id}, timeout=20)
+
+
+async def calendar_linked(user_id: str) -> Optional[bool]:
+    """Has `user_id` a CalDAV calendar at all? False only when mem0-api says
+    it is not configured (503, `_cal_pick_calendar`); None when unknown
+    (mem0-api or Nextcloud unreachable): the caller then goes on as before."""
+    try:
+        await _req("GET", _m("/v1/calendar/calendars"), params={"user_id": user_id}, timeout=10)
+    except ApiError as e:
+        return False if e.message == "upstream HTTP 503" else None
+    return True
+
+
+async def calendar_delete(user_id: str, uid: str) -> dict:
+    """Delete one event of `user_id`'s own calendar (mem0-api checks the owner)."""
+    return await _req("DELETE", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
+                      params={"user_id": user_id}, timeout=20)
+
+
+async def contacts(user_id: str, query: str = "", limit: int = 20) -> dict:
+    return await _req("GET", _m("/v1/crm/contacts"),
+                      params={"user_id": user_id, "query": query, "limit": limit})
+
+
+async def contact(user_id: str, contact_id: int) -> dict:
+    return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"),
+                      params={"user_id": user_id})
+
+
+async def location_current(user_id: str) -> dict:
+    return await _req("GET", _m("/v1/location/current"), params={"user_id": user_id})
+
+
+# ── Documenti (eri-rag-api) ──────────────────────────────────────────────
+async def documents_search(query: str, user_id: str, limit: int = 8) -> dict:
+    return await _req("POST", f"{settings().rag_api}/v1/search", timeout=20,
+                      json={"query": query, "user_id": user_id, "limit": limit})
+
+
+async def documents_search_in(query: str, user_ids: List[str], limit: int, source: str,
+                              doc_id_prefixes: List[str], timeout: float = 20) -> dict:
+    """Search restricted to doc ids under some prefixes (SPEC §21.6). The
+    caller has already checked that every user id is readable."""
+    return await _req("POST", f"{settings().rag_api}/v1/search", timeout=timeout,
+                      json={"query": query, "user_id": user_ids[0], "user_ids": user_ids,
+                            "limit": limit, "source": source,
+                            "doc_id_prefixes": doc_id_prefixes})
+
+
+async def documents_list(user_id: str, source: str, doc_id_prefix: Optional[str] = None,
+                         timeout: float = 30) -> dict:
+    """Indexed documents of one user and source. `doc_id_prefix` restricts
+    them to a folder or one document (an older RAG ignores it and returns
+    everything: callers filter again)."""
+    params = {"user_id": user_id, "source": source}
+    if doc_id_prefix:
+        params["doc_id_prefix"] = doc_id_prefix
+    return await _req("GET", f"{settings().rag_api}/v1/sources", timeout=timeout, params=params)
+
+
+async def documents_enqueue(payload: Dict[str, Any]) -> dict:
+    return await _req("POST", f"{settings().rag_api}/v1/jobs/ingest", timeout=30, json=payload)
+
+
+async def document(doc_id: str, user_id: str, source: Optional[str] = None,
+                   timeout: float = 15.0) -> dict:
+    params = {"doc_id": doc_id, "user_id": user_id}
+    if source:
+        params["source"] = source
+    return await _req("GET", f"{settings().rag_api}/v1/document", params=params, timeout=timeout)
+
+
+# ── Progetti di uno spazio (SPEC §51-§52), letti/scritti COME la persona ────
+# mem0-api /v1/internal/spaces/…: il token di servizio porta `as_user`, e
+# mem0-api applica le regole di appartenenza di QUELLA persona (404 se non è
+# membro). Il chiamante deve aver già autenticato la persona (require_owner).
+
+async def space_projects(space_id: str, user_id: str) -> List[dict]:
+    d = await _req("GET", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects"),
+                   params={"as_user": user_id}, timeout=15)
+    return list((d or {}).get("projects") or [])
+
+
+async def set_project_link(space_id: str, project_id: str, user_id: str,
+                           link: Dict[str, Any]) -> dict:
+    return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"
+                                 f"{quote(project_id, safe='')}/links"),
+                      params={"as_user": user_id}, json=link, timeout=15)
+
+
+async def space_audit(space_id: str, user_id: str, action: str, target: str,
+                      detail: Optional[Dict[str, Any]] = None) -> dict:
+    """A row in the space's audit (SPEC §54.7), written by mem0-api as the
+    person (who must be a member). Names only, never a secret."""
+    return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/audit"),
+                      params={"as_user": user_id},
+                      json={"action": action, "target": target, "detail": detail or {}}, timeout=8)

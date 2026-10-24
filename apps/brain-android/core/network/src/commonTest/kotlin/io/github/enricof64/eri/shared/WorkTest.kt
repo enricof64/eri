@@ -1,0 +1,261 @@
+package io.github.enricof64.eri.shared
+
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.nav.BrainRoute
+import io.github.enricof64.eri.shared.net.WorkApi
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.work.MyWork
+import io.github.enricof64.eri.shared.work.ProjectHub
+import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.work.Ticket
+import io.github.enricof64.eri.shared.work.TicketAttachment
+import io.github.enricof64.eri.shared.work.TicketDraft
+import io.github.enricof64.eri.shared.work.WorkRules
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The Lavoro shell's pure rules and its client (SPEC §77). Fictional data only. */
+class WorkTest {
+    private val ws = "ws_01JAAAAAAAAAAAAAAAAAAAAAAA"
+    private val tk = "tk_01JAAAAAAAAAAAAAAAAAAAAAA1"
+
+    @Test
+    fun dueFallsOnTheRightDay() {
+        fun d(x: String?) = WorkRules.due(x, "2026-10-15", "2026-10-16", "2026-10-18")
+        assertEquals(WorkRules.Due.OVERDUE, d("2026-10-14"))
+        assertEquals(WorkRules.Due.TODAY, d("2026-10-15"))
+        assertEquals(WorkRules.Due.TOMORROW, d("2026-10-16T00:00:00Z"))
+        assertEquals(WorkRules.Due.SOON, d("2026-10-18"))
+        assertEquals(WorkRules.Due.LATER, d("2026-11-01"))
+        assertEquals(WorkRules.Due.NONE, d(null))
+        assertEquals(WorkRules.Due.NONE, d("domani"))
+    }
+
+    @Test
+    fun boardAndWorkflow() {
+        val t = listOf(
+            Ticket(id = "a", statusCategory = "started", updatedAt = "1"),
+            Ticket(id = "b", statusCategory = "done"),
+            Ticket(id = "c", statusCategory = "started", updatedAt = "2"),
+            Ticket(id = "d", statusCategory = "review"),
+        )
+        val board = WorkRules.board(t).toMap()
+        assertEquals(listOf("c", "a"), board["started"]!!.map { it.id })
+        assertEquals(listOf("d"), board["review"]!!.map { it.id })
+        assertTrue(board.values.flatten().none { it.id == "b" })
+        assertEquals("todo", WorkRules.workflow(null).first { it.category == "unstarted" }.id)
+    }
+
+    @Test
+    fun assignedAcrossSpacesDueFirstNoDuplicates() {
+        val w = BrainJson.decodeFromString(MyWork.serializer(), """{"spaces":[
+            {"space":{"id":"$ws","name":"Lavoro"},"counts":{"assigned":2},
+             "assigned":[{"id":"x","key":"ACME-2","title":"B","due":null},{"id":"y","key":"ACME-1","title":"A","due":"2026-10-20"}],
+             "due_soon":[{"id":"y"}],"in_review":[]}]}""")
+        val a = WorkRules.assignedToMe(w, null)
+        assertEquals(listOf("y", "x"), a.map { it.id })
+        assertEquals(ws, a.first().spaceId)
+        assertTrue(WorkRules.assignedToMe(w, "ws_other").isEmpty())
+    }
+
+    @Test
+    fun problemsInWords() {
+        assertEquals(WorkRules.Problem.CONFLICT, WorkRules.problem(409, "tickets.conflict"))
+        assertEquals(WorkRules.Problem.OFFLINE, WorkRules.problem(0, "network"))
+        assertEquals(WorkRules.Problem.NOT_FOUND, WorkRules.problem(404, "space.not_found"))
+        assertEquals(WorkRules.Problem.FORBIDDEN, WorkRules.problem(403, "space.forbidden"))
+        assertNull(WorkRules.problem(422, "tickets.bad_title"))
+    }
+
+    @Test
+    fun reposAndFolders() {
+        val links = listOf(
+            ProjectLink("repo", "https://git.example/acme/app", role = "mirror"),
+            ProjectLink("repo", "https://github.example/acme/app", role = "primary"),
+            ProjectLink("note_folder", "Lavoro/Acme"),
+        )
+        val (p, m) = WorkRules.repos(links)
+        assertEquals("https://github.example/acme/app", p!!.ref)
+        assertEquals(1, m.size)
+        assertEquals("Lavoro/Acme", WorkRules.folder(links, "note_folder"))
+        assertNull(WorkRules.folder(links, "nextcloud_folder"))
+    }
+
+    @Test
+    fun hubWithFailedSectionsStillDecodes() {
+        val hub = BrainJson.decodeFromString(ProjectHub.serializer(), """{"space_id":"$ws",
+            "project":{"id":"pr_1","name":"Acme","links":[]},
+            "sections":{"tickets":{"open":3,"by_category":{"started":1}},"code":{"available":true,"forge":{"available":false,"reason":"no_connection"}}},
+            "errors":{"docs":"timeout","chats":"error"},"partial":true}""")
+        assertEquals(3, hub.sections.tickets!!.open)
+        assertNull(hub.sections.docs)
+        assertEquals("no_connection", hub.sections.code!!.forge!!.reason)
+        assertTrue(hub.partial)
+    }
+
+    @Test
+    fun workTicketLinks() {
+        assertEquals(BrainRoute.WorkTicket(ws, tk), BrainRoute.parse("brain://work/$ws/tickets/$tk"))
+        assertEquals(BrainRoute.WorkTicket(ws, tk), BrainRoute.parse("brain://work/tickets/$tk?space=$ws"))
+        assertEquals(BrainRoute.WorkTicket(null, tk), BrainRoute.parse("brain://work/tickets/$tk"))
+        assertTrue(BrainRoute.parse("brain://work/tickets/../x") is BrainRoute.Unknown)
+    }
+
+    @Test
+    fun clientSendsTheSpaceOnlyWhereTheHubWantsIt() = runTest {
+        val seen = mutableListOf<Triple<String, String?, String?>>()
+        val bodies = mutableListOf<String>()
+        val engine = MockEngine { req ->
+            seen += Triple(req.method.value + " " + req.url.encodedPath, req.headers["X-Brain-Space"], req.headers["If-Match"] ?: req.headers["Idempotency-Key"])
+            if (req.method.value != "GET") bodies += req.body.toByteArray().decodeToString()
+            respond("""{"id":"$tk","key":"ACME-1","version":3}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val api = WorkApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine), ws)
+        api.hub("pr_1")
+        api.tickets(assignee = "me")
+        api.update("ACME-1", TicketDraft(title = "Nuovo", version = 2))
+        api.create("pr_1", TicketDraft(title = "Login lento"), "app-1")
+        assertEquals(Triple("GET /v1/app/spaces/$ws/projects/pr_1/hub", ws, null), seen[0])
+        assertEquals(Triple("GET /v1/app/spaces/$ws/tickets", null, null), seen[1])
+        assertEquals(Triple("PATCH /v1/app/spaces/$ws/tickets/ACME-1", null, "2"), seen[2])
+        assertEquals(Triple("POST /v1/app/spaces/$ws/projects/pr_1/tickets", null, "app-1"), seen[3])
+        // a PATCH carries only what changed (no nulls that would clear fields)
+        assertEquals("""{"title":"Nuovo","version":2}""", bodies[0])
+        assertFailsWith<IllegalArgumentException> { WorkApi("https://brain.example", "t", brainHttpClient(engine), "personal:alice") }
+    }
+
+    @Test
+    fun attachmentsDecodeAndSplit() {
+        val t = BrainJson.decodeFromString(Ticket.serializer(), """{"id":"$tk","key":"ACME-1","attachments":[
+            {"id":"ta_1","name":"login.png","mime":"image/png","size":2516582,"comment_id":null},
+            {"id":"ta_2","name":"log.txt","mime":"text/plain","size":900,"comment_id":"tc_1"},
+            {"id":"ta_3","name":"x.svg","mime":"image/svg+xml","size":10}]}""")
+        assertEquals(listOf("ta_1", "ta_3"), WorkRules.ownFiles(t).map { it.id })
+        assertEquals(listOf("ta_2"), WorkRules.commentFiles(t, "tc_1").map { it.id })
+        assertTrue(t.attachments[0].isImage)
+        assertTrue(!t.attachments[2].isImage)            // SVG is never shown in place
+        assertEquals("2,4 MB", WorkRules.size(2516582))
+        assertEquals("900 B", WorkRules.size(900))
+        assertEquals("3 KB", WorkRules.size(3 * 1024 + 10))
+        // an older server: no attachments field at all
+        assertTrue(BrainJson.decodeFromString(Ticket.serializer(), """{"id":"x"}""").attachments.isEmpty())
+    }
+
+    @Test
+    fun fileNamesAndInitials() {
+        assertEquals("passwd", WorkRules.fileName("../../etc/passwd", null, "foto"))
+        assertEquals("schermata.png", WorkRules.fileName("C:\\tmp\\schermata.png", "image/png", "foto"))
+        assertEquals("env", WorkRules.fileName(".env", null, "foto"))
+        assertEquals("foto-1.jpg", WorkRules.fileName(null, "image/jpeg", "foto-1"))
+        assertEquals("foto-1.bin", WorkRules.fileName("  ", "application/x-foo", "foto-1"))
+        assertEquals("AR", WorkRules.initials("Alice Rossi"))
+        assertEquals("BO", WorkRules.initials("bob"))
+        assertEquals("?", WorkRules.initials(null))
+        assertEquals(WorkRules.Problem.FILE_TOO_LARGE, WorkRules.problem(413, "tickets.file_too_large"))
+        assertEquals(WorkRules.Problem.TOO_MANY_FILES, WorkRules.problem(409, "tickets.too_many_attachments"))
+    }
+
+    @Test
+    fun attachmentCallsCarryTheSpaceAndTheComment() = runTest {
+        val seen = mutableListOf<Triple<String, String?, String>>()
+        val engine = MockEngine { req ->
+            val body = if (req.method.value == "POST") req.body.toByteArray().decodeToString() else ""
+            seen += Triple(req.method.value + " " + req.url.encodedPath + (req.url.encodedQuery.takeIf { it.isNotBlank() }?.let { "?$it" } ?: ""),
+                req.headers["X-Brain-Space"], body)
+            when (req.method.value) {
+                "GET" -> respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+                else -> respond("""{"id":"ta_1","name":"shot.png","mime":"image/png","size":3,"comment_id":"tc_9"}""",
+                    HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+        val api = WorkApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine), ws)
+        val a: TicketAttachment = api.upload("ACME-1", byteArrayOf(9, 9), "sh\"ot.png", "image/png", commentId = "tc_9")
+        assertEquals("tc_9", a.commentId)
+        assertEquals(listOf(1, 2, 3), api.attachment("ta_1", inline = true).map { it.toInt() })
+        api.deleteAttachment("ta_1")
+        assertEquals("POST /v1/app/spaces/$ws/tickets/ACME-1/attachments", seen[0].first)
+        assertEquals(ws, seen[0].second)
+        val form = seen[0].third
+        assertTrue(Regex("name=\"?comment_id\"?").containsMatchIn(form) && "tc_9" in form, form)
+        assertTrue("filename=\"shot.png\"" in form, form)       // no quote breaks the header
+        assertEquals(Triple("GET /v1/app/spaces/$ws/attachments/ta_1?inline=1", ws, ""), seen[1])
+        assertEquals("DELETE /v1/app/spaces/$ws/attachments/ta_1", seen[2].first)
+        assertEquals(ws, seen[2].second)
+    }
+
+    @Test
+    fun aRefusedUploadSaysWhy() = runTest {
+        val engine = MockEngine {
+            respond("""{"error":{"code":"tickets.file_too_large","message":"at most 20 MB per file"}}""",
+                HttpStatusCode.PayloadTooLarge, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val api = WorkApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine), ws)
+        val e = assertFailsWith<io.github.enricof64.eri.shared.net.BrainApiException> { api.upload("ACME-1", byteArrayOf(1), "a.bin", "application/octet-stream") }
+        assertEquals("tickets.file_too_large", e.code)
+    }
+
+    @Test
+    fun eriOnATicket() {
+        assertTrue(WorkRules.isEri("agent:eri"))
+        assertTrue(!WorkRules.isEri("eri") && !WorkRules.isEri(null))
+        assertEquals("12", WorkRules.prInput(" #12 "))
+        assertEquals("7", WorkRules.prInput("7"))
+        assertEquals("https://github.example/acme/app/pull/9", WorkRules.prInput("https://github.example/acme/app/pull/9"))
+        assertEquals("https://forge.example/acme/app/pulls/3/files", WorkRules.prInput("https://forge.example/acme/app/pulls/3/files"))
+        assertNull(WorkRules.prInput("0"))
+        assertNull(WorkRules.prInput("PR tre"))
+        assertNull(WorkRules.prInput("javascript:alert(1)"))
+        assertNull(WorkRules.prInput("https://user:tok@github.example/acme/app/pull/9"))
+        assertNull(WorkRules.prInput("https://github.example/acme/app/issues/9"))
+        val st = BrainJson.decodeFromString(io.github.enricof64.eri.shared.work.EriStatus.serializer(), """{"ticket_id":"$tk",
+            "assigned":true,"available":true,"working":false,"pr":"https://github.example/acme/app/pull/7",
+            "session":{"id":"abc","status":"idle","can_open":true,"session_mode":"plan","plan_state":"proposed",
+            "can_execute":true,"deep_link":"brain://code/abc"},"repo":{"url":"https://github.example/acme/app"}}""")
+        assertTrue(st.session!!.canExecute && st.session!!.sessionMode == "plan")
+        // who cannot open the session gets no id
+        val hidden = BrainJson.decodeFromString(io.github.enricof64.eri.shared.work.EriStatus.serializer(),
+            """{"available":false,"reason":"no_code_permission","working":true,"session":{"status":"running","working":true,"can_open":false}}""")
+        assertNull(hidden.session!!.id)
+        assertEquals("no_code_permission", hidden.reason)
+        val t = BrainJson.decodeFromString(Ticket.serializer(), """{"id":"$tk","assignee":"agent:eri",
+            "links":[{"kind":"code_session","ref":"abc","meta":{"deep_link":"brain://code/abc"}}]}""")
+        assertEquals("code_session", t.links.single().kind)
+    }
+
+    @Test
+    fun eriCallsCarryTheSpace() = runTest {
+        val seen = mutableListOf<Triple<String, String?, String>>()
+        val engine = MockEngine { req ->
+            val body = if (req.method.value == "POST") req.body.toByteArray().decodeToString() else ""
+            seen += Triple(req.method.value + " " + req.url.encodedPath, req.headers["X-Brain-Space"], body)
+            val json = when {
+                req.url.encodedPath.endsWith("/close-with-pr") -> """{"id":"$tk","status":"done","status_category":"done"}"""
+                req.url.encodedPath.endsWith("/execute") -> """{"review":{"started":true}}"""
+                req.method.value == "POST" -> """{"started":true,"session":{"id":"abc","status":"queued","can_open":true}}"""
+                else -> """{"available":true}"""
+            }
+            respond(json, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val api = WorkApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine), ws)
+        assertTrue(api.eri("ACME-1").available)
+        assertEquals("abc", api.startEri("ACME-1", plan = true).session?.id)
+        api.executePlan("ACME-1")
+        assertEquals("done", api.closeWithPr("ACME-1", "12").statusCategory)
+        assertEquals(listOf("GET", "POST", "POST", "POST").map { it }, seen.map { it.first.substringBefore(' ') })
+        assertEquals("/v1/app/spaces/$ws/tickets/ACME-1/eri", seen[1].first.substringAfter(' '))
+        assertTrue(seen.all { it.second == ws })
+        assertTrue("\"plan\":true" in seen[1].third, seen[1].third)
+        assertEquals("/v1/app/spaces/$ws/tickets/ACME-1/eri/execute", seen[2].first.substringAfter(' '))
+        assertTrue("\"pr\":\"12\"" in seen[3].third, seen[3].third)
+    }
+}

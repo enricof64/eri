@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ERI Code: the QuERI welcome banner and the live activity line (SPEC §90). -->
+<resources>
+    <string name="code_banner_hello">ready when you are</string>
+    <string name="code_banner_project">project</string>
+    <string name="code_banner_model">model</string>
+    <string name="code_banner_planner">plans with %1$s</string>
+    <string name="code_banner_mode">mode</string>
+    <string name="code_banner_access">access</string>
+    <string name="code_banner_access_full">full (internet, GitHub, MCP)</string>
+    <string name="code_banner_access_sandbox">sandbox (the model only)</string>
+    <string name="code_banner_access_server">+ server</string>
+
+    <string name="code_activity_details">Details</string>
+    <string name="code_activity_queued">Queued</string>
+    <string name="code_activity_queued_pos">Queued · %1$d of %2$d</string>
+    <string name="code_activity_starting">Starting the sandbox</string>
+    <string name="code_activity_requesting">Waiting for the model</string>
+    <string name="code_activity_waiting_turn">The model is answering a chat first</string>
+    <string name="code_activity_loading">Loading the model %1$s</string>
+    <string name="code_activity_model_busy">The model is busy with other requests</string>
+    <string name="code_activity_prefill">Reading the prompt</string>
+    <string name="code_activity_thinking">Thinking</string>
+    <string name="code_activity_generating">Writing</string>
+    <string name="code_activity_processing">Going on</string>
+    <string name="code_activity_tool">Running %1$s</string>
+    <string name="code_activity_approval">Waiting for your approval</string>
+    <string name="code_activity_retrying">Retrying (%1$d/%2$d)</string>
+    <string name="code_activity_retry_in">in %1$s</string>
+    <string name="code_activity_model_error">The model answered with an error</string>
+    <string name="code_activity_compacting">Condensing the context</string>
+    <string name="code_activity_slots">slots %1$d/%2$d busy</string>
+    <string name="code_activity_ahead_first">ahead: %1$s</string>
+    <string name="code_activity_other_session">another session</string>
+    <string name="code_activity_running">running</string>
+    <string name="code_activity_waiting">waiting</string>
+    <string name="code_activity_model">model</string>
+    <string name="code_activity_last_call">last call</string>
+    <string name="code_activity_session">session</string>
+    <string name="code_activity_ahead">ahead</string>
+    <string name="code_activity_error">error</string>
+    <plurals name="code_activity_calls">
+        <item quantity="one">%1$d call</item>
+        <item quantity="other">%1$d calls</item>
+    </plurals>
+    <plurals name="code_activity_turns">
+        <item quantity="one">%1$d chat turn in progress</item>
+        <item quantity="other">%1$d chat turns in progress</item>
+    </plurals>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Condividi con ERI» (share sheet, Direct Share) and the home-screen widgets. -->
+<resources>
+    <string name="share_label">Ask ERI</string>
+    <string name="share_title">Share with ERI</string>
+    <string name="share_nothing">Nothing to share: the app passed no text and no readable file.</string>
+    <string name="share_close">Close</string>
+    <string name="share_rejected">Left out «%1$s»: %2$s</string>
+    <string name="share_prompt_hint">What should I do with it? (optional)</string>
+    <string name="share_ask_eri">Ask ERI</string>
+    <string name="share_agents">Or an agent</string>
+    <string name="share_quick">Quick actions</string>
+    <string name="share_save_brain">Save to ERI Brain</string>
+    <string name="share_add_task">Add as a task</string>
+    <string name="share_saved_memory">Saved to your ERI Brain.</string>
+    <string name="share_saved_task">Task added: «%1$s».</string>
+    <string name="share_file_error">The file could not be read: %1$s</string>
+    <string name="share_confirm_default">Go ahead?</string>
+    <string name="share_confirm_yes">Yes, go ahead</string>
+    <string name="share_confirm_no">No</string>
+    <string name="share_done">Done</string>
+
+    <string name="widget_quick_label">ERI quick</string>
+    <string name="widget_quick_description">Talk to ERI, start a chat or open a recent agent</string>
+    <string name="widget_ask">Ask ERI…</string>
+    <string name="widget_ask_short">Ask…</string>
+    <string name="widget_mic">Talk to ERI</string>
+    <string name="widget_no_agents">Your recent agents appear here once you use them in ERI Chat.</string>
+    <string name="widget_today_label">Today</string>
+    <string name="widget_today_description">Next events, tasks due and tonight\'s dinner</string>
+    <string name="widget_today_title">Today</string>
+    <string name="widget_today_offline">offline</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_today_loading">Loading…</string>
+    <string name="widget_today_no_profile">Open ERI Chat and connect a profile.</string>
+    <string name="widget_today_no_events">Nothing else in the calendar today</string>
+    <string name="widget_today_more_tasks">+%1$d more tasks</string>
+    <string name="widget_today_no_dinner">no dinner planned</string>
+    <string name="widget_today_all_day">All day</string>
+</resources>

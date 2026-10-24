@@ -1,0 +1,475 @@
+package io.github.enricof64.eri.ui.work
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
+import io.github.enricof64.eri.shared.history.CodeForkCleanup
+import io.github.enricof64.eri.shared.history.CodeForkList
+import io.github.enricof64.eri.shared.history.ForkGraph
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.net.WorkApi
+import io.github.enricof64.eri.shared.spaces.SpaceMember
+import io.github.enricof64.eri.shared.spaces.SpaceProject
+import io.github.enricof64.eri.shared.work.EriStatus
+import io.github.enricof64.eri.shared.work.HeldComment
+import io.github.enricof64.eri.shared.work.LinkCheck
+import io.github.enricof64.eri.shared.work.MyWork
+import io.github.enricof64.eri.shared.work.ProjectCode
+import io.github.enricof64.eri.shared.work.ProjectHub
+import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.work.Ticket
+import io.github.enricof64.eri.shared.work.TicketDraft
+import io.github.enricof64.eri.shared.work.TicketAttachment
+import io.github.enricof64.eri.shared.work.TrackerStatus
+import io.github.enricof64.eri.shared.work.WebhookStatus
+import io.github.enricof64.eri.shared.work.WorkRules
+import io.github.enricof64.eri.shared.work.WorkflowStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** A file chosen on the phone, read and ready to send (SPEC §84). */
+class PickedFile(val name: String, val mime: String, val bytes: ByteArray) {
+    val size: Long get() = bytes.size.toLong()
+}
+
+/** One part of the screen: loading, its data, or why it is missing (each part fails alone). */
+data class Part<T>(val data: T? = null, val loading: Boolean = false, val error: Throwable? = null)
+
+/** Per project: the hub (SPEC §61.3), and its tracker / webhook state for «Altro». */
+data class WorkUi(
+    val myWork: Part<MyWork> = Part(),
+    val projects: Part<List<SpaceProject>> = Part(),
+    /** Open tickets of the whole space (the Ticket tab's «Tutti i progetti» and the board). */
+    val allOpen: Part<List<Ticket>> = Part(),
+    val mine: Part<List<Ticket>> = Part(),
+    val hubs: Map<String, Part<ProjectHub>> = emptyMap(),
+    /** «Codice» per project, also behind the list's PR/CI chip (cached 120 s on the server). */
+    val code: Map<String, ProjectCode> = emptyMap(),
+    /** SPEC §86: the local forks of each project's repo («Fork» in «Codice»). */
+    val forks: Map<String, Part<CodeForkList>> = emptyMap(),
+    /** SPEC §86: the last cleanup of each project (what was removed / kept). */
+    val forksDone: Map<String, CodeForkCleanup> = emptyMap(),
+    val forksBusy: Set<String> = emptySet(),
+    /** SPEC §87: the fork graph per project, shown when the project is in [graphOpen]; the states drawn. */
+    val graphs: Map<String, Part<ForkGraph>> = emptyMap(),
+    val graphOpen: Set<String> = emptySet(),
+    val graphInclude: Set<String> = setOf("active", "abandoned"),
+    val projectTickets: Map<String, Part<List<Ticket>>> = emptyMap(),
+    val ticket: Part<Ticket> = Part(),
+    /** SPEC §85: may ERI work on the open ticket, its session, the PR to suggest (null = unknown / older server). */
+    val eri: EriStatus? = null,
+    /** An ERI action is on its way (the buttons wait). */
+    val eriBusy: Boolean = false,
+    val workflows: Map<String, List<WorkflowStatus>> = emptyMap(),
+    val members: List<SpaceMember> = emptyList(),
+    val held: List<HeldComment> = emptyList(),
+    val trackers: Map<String, TrackerStatus> = emptyMap(),
+    val webhooks: Map<String, WebhookStatus> = emptyMap(),
+    val folders: Map<String, LinkCheck> = emptyMap(),
+    val connections: List<CodeForgeConnection>? = null,
+    /** A one-shot message (saved, refused…), already in words. */
+    val message: String? = null,
+    /** Set after a successful save: the sheet closes. */
+    val saved: Long = 0,
+    /** Files being sent to the open ticket (the sheet shows a progress row). */
+    val uploading: Int = 0,
+)
+
+/**
+ * The Lavoro shell of ONE work space (SPEC §77). Everything goes through
+ * [WorkApi] as the person; nothing here is cached on disk (the data is the
+ * space's, the device may be shared between profiles).
+ */
+class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewModel() {
+    private val _state = MutableStateFlow(WorkUi())
+    val state: StateFlow<WorkUi> = _state.asStateFlow()
+
+    /** Turns an error into words (set by the screen: strings live in resources). */
+    var describe: (Throwable) -> String = { it.message ?: "Errore" }
+
+    private suspend fun api(): WorkApi = app.repository.workApi(spaceId)
+
+    private fun launchSafe(onError: (Throwable) -> Unit = { e -> say(e) }, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e) }
+        }
+    }
+
+    private fun say(e: Throwable) = _state.update { it.copy(message = describe(e)) }
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    /** A message already in words (e.g. «ERI Chat is not installed»). */
+    fun tell(text: String) = _state.update { it.copy(message = text) }
+
+    /** A new project of the space (SPEC §51.2; owners/admins), then its page. */
+    fun createProject(name: String, then: (String) -> Unit) = launchSafe {
+        val p = app.repository.spacesApi().createProject(spaceId, name)
+        refreshProjects()
+        then(p.id)
+    }
+
+    // ── Oggi ─────────────────────────────────────────────────────────────────
+    fun refreshToday() {
+        _state.update { it.copy(myWork = it.myWork.copy(loading = true, error = null)) }
+        launchSafe({ e -> _state.update { it.copy(myWork = Part(error = e)) } }) {
+            val w = api().myWork()
+            _state.update { it.copy(myWork = Part(w)) }
+        }
+        loadHeld()
+        refreshProjects()
+    }
+
+    fun loadHeld() = launchSafe({ /* older server or no right: the card stays hidden */ }) {
+        val h = api().held().held
+        _state.update { it.copy(held = h) }
+    }
+
+    fun publish(commentId: String, done: String) = launchSafe {
+        api().publish(commentId)
+        _state.update { st -> st.copy(held = st.held.filterNot { it.commentId == commentId }, message = done) }
+    }
+
+    // ── Progetti ─────────────────────────────────────────────────────────────
+    fun refreshProjects() {
+        _state.update { it.copy(projects = it.projects.copy(loading = true, error = null)) }
+        launchSafe({ e -> _state.update { it.copy(projects = Part(it.projects.data, error = e)) } }) {
+            val ps = app.repository.spacesApi().projects(spaceId).filter { it.status != "archived" }
+            _state.update { it.copy(projects = Part(ps)) }
+            refreshAllOpen()
+            // the PR/CI chip of the list: a few projects with a repo, each alone
+            coroutineScope {
+                ps.filter { it.hasRepo }.take(MAX_CODE_CHIPS).map { p ->
+                    async {
+                        runCatching { api().code(p.id) }.getOrNull()?.let { c -> _state.update { it.copy(code = it.code + (p.id to c)) } }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
+    fun refreshAllOpen() {
+        _state.update { it.copy(allOpen = it.allOpen.copy(loading = true, error = null), mine = it.mine.copy(loading = true, error = null)) }
+        launchSafe({ e -> _state.update { it.copy(allOpen = Part(it.allOpen.data, error = e), mine = Part(it.mine.data, error = e)) } }) {
+            val a = api()
+            val all = a.tickets(open = true, limit = 200).tickets
+            val mine = a.tickets(assignee = "me", open = true, limit = 200).tickets
+            _state.update { it.copy(allOpen = Part(all), mine = Part(mine)) }
+        }
+    }
+
+    fun openProject(pid: String) {
+        _state.update { it.copy(hubs = it.hubs + (pid to (it.hubs[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(hubs = it.hubs + (pid to Part(it.hubs[pid]?.data, error = e))) } }) {
+            val h = api().hub(pid)
+            _state.update { st ->
+                st.copy(hubs = st.hubs + (pid to Part(h)), code = h.sections.code?.let { st.code + (pid to it) } ?: st.code)
+            }
+            loadFolders(pid, h.project.links)
+        }
+        loadProjectTickets(pid)
+        loadWorkflow(pid)
+        loadMembers()
+    }
+
+    fun loadProjectTickets(pid: String) {
+        _state.update { it.copy(projectTickets = it.projectTickets + (pid to (it.projectTickets[pid] ?: Part()).copy(loading = true))) }
+        launchSafe({ e -> _state.update { it.copy(projectTickets = it.projectTickets + (pid to Part(error = e))) } }) {
+            val t = api().tickets(project = pid, open = true, limit = 200).tickets
+            _state.update { it.copy(projectTickets = it.projectTickets + (pid to Part(t))) }
+        }
+    }
+
+    /** SPEC §86: the project's local forks (code permission; the error stays in the card). */
+    fun loadForks(pid: String) {
+        _state.update { it.copy(forks = it.forks + (pid to (it.forks[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(forks = it.forks + (pid to Part(it.forks[pid]?.data, error = e))) } }) {
+            val d = api().forks(pid)
+            _state.update { it.copy(forks = it.forks + (pid to Part(d))) }
+        }
+    }
+
+    /** SPEC §87: show or hide the fork graph of [pid] (loaded when shown). */
+    fun toggleGraph(pid: String) {
+        val open = pid !in _state.value.graphOpen
+        _state.update { it.copy(graphOpen = if (open) it.graphOpen + pid else it.graphOpen - pid) }
+        if (open) loadGraph(pid)
+    }
+
+    /** SPEC §87: draw or hide one state (`active` | `merged` | `abandoned`); one at least stays. */
+    fun toggleGraphState(pid: String, state: String) {
+        val cur = _state.value.graphInclude
+        val next = if (state in cur) cur - state else cur + state
+        if (next.isEmpty()) return
+        _state.update { it.copy(graphInclude = next) }
+        loadGraph(pid)
+    }
+
+    fun loadGraph(pid: String) {
+        _state.update { it.copy(graphs = it.graphs + (pid to (it.graphs[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(graphs = it.graphs + (pid to Part(it.graphs[pid]?.data, error = e))) } }) {
+            val order = listOf("active", "merged", "abandoned")
+            val g = api().forksGraph(pid, order.filter { it in _state.value.graphInclude })
+            _state.update { it.copy(graphs = it.graphs + (pid to Part(g))) }
+        }
+    }
+
+    /** SPEC §86: «Pulisci» ([fork]) or «Pulisci i fork uniti» (null); the server keeps every safety rule. */
+    fun cleanForks(pid: String, fork: String?) {
+        if (pid in _state.value.forksBusy) return
+        _state.update { it.copy(forksBusy = it.forksBusy + pid) }
+        viewModelScope.launch {
+            try {
+                val r = api().cleanForks(pid, listOfNotNull(fork))
+                _state.update { it.copy(forksDone = it.forksDone + (pid to r)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(e)
+            }
+            _state.update { it.copy(forksBusy = it.forksBusy - pid) }
+            loadForks(pid)
+            if (pid in _state.value.graphOpen) loadGraph(pid)
+        }
+    }
+
+    fun refreshCode(pid: String) = launchSafe {
+        val c = api().code(pid)
+        _state.update { it.copy(code = it.code + (pid to c)) }
+    }
+
+    private suspend fun loadFolders(pid: String, links: List<ProjectLink>) {
+        for (kind in listOf("note_folder", "nextcloud_folder")) {
+            val ref = WorkRules.folder(links, kind) ?: continue
+            val c = runCatching { api().checkLink(pid, kind, ref) }.getOrNull() ?: continue
+            _state.update { it.copy(folders = it.folders + ("$pid/$kind" to c)) }
+        }
+    }
+
+    /** Links a folder of the space's Nextcloud to the project (checked first, SPEC §62). */
+    fun linkFolder(pid: String, kind: String, ref: String, notConfigured: String) = launchSafe {
+        val a = api()
+        val c = a.checkLink(pid, kind, ref)
+        if (!c.ok) {
+            _state.update { it.copy(message = if (c.reason == "not_configured") notConfigured else (c.reason ?: "?"), folders = it.folders + ("$pid/$kind" to c)) }
+            return@launchSafe
+        }
+        a.addLink(pid, kind, c.ref ?: ref)
+        openProject(pid)
+    }
+
+    fun loadWorkflow(pid: String) = launchSafe({ }) {
+        if (pid in _state.value.workflows) return@launchSafe
+        val w = WorkRules.workflow(api().workflow(pid))
+        _state.update { it.copy(workflows = it.workflows + (pid to w)) }
+    }
+
+    fun loadMembers() = launchSafe({ }) {
+        if (_state.value.members.isNotEmpty()) return@launchSafe
+        val m = app.repository.spacesApi().members(spaceId).members
+        _state.update { it.copy(members = m) }
+    }
+
+    // ── tickets ──────────────────────────────────────────────────────────────
+    fun openTicket(ref: String) {
+        _state.update { it.copy(ticket = Part(loading = true)) }
+        launchSafe({ e -> _state.update { it.copy(ticket = Part(error = e)) } }) {
+            val t = api().ticket(ref)
+            _state.update { it.copy(ticket = Part(t), eri = null) }
+            t.project?.id?.let { loadWorkflow(it) }
+            loadMembers()
+            loadEri(t.id.ifBlank { ref })
+        }
+    }
+
+    fun closeTicket() = _state.update { it.copy(ticket = Part(), eri = null) }
+
+    // ── ERI on the ticket (SPEC §85) ─────────────────────────────────────────
+    /** What the sheet shows about ERI; an older server (404) leaves it hidden. */
+    fun loadEri(ref: String) = launchSafe({ _state.update { it.copy(eri = null) } }) {
+        val e = api().eri(ref)
+        _state.update { it.copy(eri = e) }
+    }
+
+    /** «Prepara un piano» ([plan]) or «Fai lavorare ERI»; [then] gets the session to open. */
+    fun startEri(ref: String, plan: Boolean, done: String) = eriAction(ref) {
+        val out = api().startEri(ref, plan)
+        out.ticket?.let { t -> _state.update { it.copy(ticket = Part(t)) } }
+        tell(done)
+    }
+
+    /** «Esegui il piano»: the proposed plan of the ticket's session runs. */
+    fun executePlan(ref: String, done: String) = eriAction(ref) {
+        api().executePlan(ref)
+        tell(done)
+    }
+
+    /** «Chiudi con PR»: the PR linked, the ticket closed (with [status], else the first «done»). */
+    fun closeWithPr(ref: String, pr: String, status: String?, done: String) = eriAction(ref) {
+        api().closeWithPr(ref, pr, status)
+        tell(done)
+    }
+
+    private fun eriAction(ref: String, block: suspend () -> Unit) {
+        _state.update { it.copy(eriBusy = true) }
+        launchSafe({ e -> _state.update { it.copy(eriBusy = false) }; say(e) }) {
+            block()
+            val t = api().ticket(ref)
+            val e = runCatching { api().eri(ref) }.getOrNull()
+            _state.update { it.copy(ticket = Part(t), eri = e ?: it.eri, eriBusy = false) }
+            refreshAllOpen()
+            t.project?.id?.let { loadProjectTickets(it) }
+        }
+    }
+
+    private fun afterWrite(t: Ticket, text: String) {
+        _state.update { it.copy(ticket = Part(t), message = text, saved = System.nanoTime()) }
+        refreshAllOpen()
+        t.project?.id?.let { loadProjectTickets(it) }
+        refreshTodayQuiet()
+    }
+
+    private fun refreshTodayQuiet() = launchSafe({ }) {
+        val w = api().myWork()
+        _state.update { it.copy(myWork = Part(w)) }
+    }
+
+    /** Create: a fresh idempotency key per sheet, so a retried tap never makes two tickets; then its files. */
+    fun create(pid: String, draft: TicketDraft, idempotencyKey: String, done: String, files: List<PickedFile> = emptyList()) = launchSafe {
+        val t = api().create(pid, draft, idempotencyKey)
+        val ref = t.id.ifBlank { t.key }
+        if (files.isNotEmpty()) sendFiles(ref, files, null)
+        afterWrite(api().ticket(ref), done)
+    }
+
+    /** A versioned edit; on `409 tickets.conflict` the newest ticket is loaded and the person told. */
+    fun update(ref: String, draft: TicketDraft, done: String) = launchSafe({ e -> conflictOr(ref, e) }) {
+        val t = api().update(ref, draft)
+        afterWrite(api().ticket(t.id.ifBlank { ref }), done)
+    }
+
+    fun transition(ref: String, status: String, version: Int?, done: String) = launchSafe({ e -> conflictOr(ref, e) }) {
+        val t = api().transition(ref, status, version)
+        afterWrite(api().ticket(t.id.ifBlank { ref }), done)
+    }
+
+    fun comment(ref: String, body: String, done: String, files: List<PickedFile> = emptyList()) = launchSafe {
+        val c = api().comment(ref, body)
+        if (files.isNotEmpty() && c.id.isNotBlank()) sendFiles(ref, files, c.id)
+        afterWrite(api().ticket(ref), done)
+    }
+
+    /** A versioned change of one field from the sheet (type, priority, assignee): no editor, no close. */
+    fun setField(ref: String, draft: TicketDraft, done: String) = launchSafe({ e -> conflictOr(ref, e) }) {
+        val t = api().update(ref, draft)
+        val fresh = api().ticket(t.id.ifBlank { ref })
+        _state.update { it.copy(ticket = Part(fresh), message = done) }
+        refreshAllOpen()
+        fresh.project?.id?.let { loadProjectTickets(it) }
+    }
+
+    fun unassign(ref: String, version: Int, done: String) = launchSafe({ e -> conflictOr(ref, e) }) {
+        api().unassign(ref, version)
+        val fresh = api().ticket(ref)
+        _state.update { it.copy(ticket = Part(fresh), message = done) }
+        refreshAllOpen()
+    }
+
+    // ── attachments (SPEC §84) ───────────────────────────────────────────────
+    /** Thumbnails and full views already fetched (memory only: the device may be shared). */
+    private val images = object : LinkedHashMap<String, ByteArray>(32, 0.75f, true) {
+        private var bytes = 0L
+        override fun put(key: String, value: ByteArray): ByteArray? {
+            bytes += value.size
+            return super.put(key, value)?.also { bytes -= it.size }
+        }
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
+            val drop = bytes > MAX_IMAGE_CACHE && size > 1
+            if (drop && eldest != null) bytes -= eldest.value.size
+            return drop
+        }
+    }
+
+    /** The bytes of an attachment (an image asked inline), cached in memory. */
+    suspend fun attachmentBytes(a: TicketAttachment): ByteArray {
+        synchronized(images) { images[a.id] }?.let { return it }
+        val b = api().attachment(a.id, inline = a.isImage)
+        if (a.isImage) synchronized(images) { images[a.id] = b }
+        return b
+    }
+
+    /** Files to the ticket (or to the person's comment [commentId]); too big ones are said, not sent. */
+    fun attach(ref: String, files: List<PickedFile>, done: String) = launchSafe {
+        val sent = sendFiles(ref, files, null)
+        if (sent > 0) {
+            val t = api().ticket(ref)
+            _state.update { it.copy(ticket = Part(t), message = done) }
+        }
+    }
+
+    fun deleteAttachment(ref: String, id: String, done: String) = launchSafe {
+        api().deleteAttachment(id)
+        synchronized(images) { images.remove(id) }
+        val t = api().ticket(ref)
+        _state.update { it.copy(ticket = Part(t), message = done) }
+    }
+
+    /** One by one, so one refusal does not lose the others; returns how many arrived. */
+    private suspend fun sendFiles(ref: String, files: List<PickedFile>, commentId: String?): Int {
+        var sent = 0
+        val ok = files.filter { it.size in 1..WorkRules.MAX_FILE_BYTES }
+        if (ok.size < files.size) say(BrainApiException(413, "tickets.file_too_large", "too large"))
+        _state.update { it.copy(uploading = it.uploading + ok.size) }
+        try {
+            for (f in ok) {
+                try {
+                    api().upload(ref, f.bytes, f.name, f.mime, commentId)
+                    sent++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    say(e)
+                }
+                _state.update { it.copy(uploading = (it.uploading - 1).coerceAtLeast(0)) }
+            }
+        } finally {
+            _state.update { it.copy(uploading = 0) }
+        }
+        return sent
+    }
+
+    private fun conflictOr(ref: String, e: Throwable) {
+        say(e)
+        if (e is BrainApiException && e.code == "tickets.conflict") openTicket(ref)
+    }
+
+    // ── Altro ────────────────────────────────────────────────────────────────
+    fun loadAltro() {
+        loadMembers()
+        launchSafe({ _state.update { it.copy(connections = null) } }) {
+            val c = app.repository.spacesApi().spaceConnections(spaceId)
+            _state.update { it.copy(connections = c) }
+        }
+        launchSafe({ }) {
+            val ps = _state.value.projects.data ?: app.repository.spacesApi().projects(spaceId).also { p -> _state.update { it.copy(projects = Part(p)) } }
+            for (p in ps.filter { it.hasRepo }.take(MAX_CODE_CHIPS)) {
+                runCatching { api().tracker(p.id) }.getOrNull()?.let { t -> _state.update { it.copy(trackers = it.trackers + (p.id to t)) } }
+                runCatching { api().webhook(p.id) }.getOrNull()?.let { w -> _state.update { it.copy(webhooks = it.webhooks + (p.id to w)) } }
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_CODE_CHIPS = 12
+        /** Images kept in memory for the sheet (thumbnails and full views). */
+        const val MAX_IMAGE_CACHE = 24L * 1024 * 1024
+    }
+}

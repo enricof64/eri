@@ -1,0 +1,96 @@
+-- 0002_example.sql.template
+--
+-- ESEMPIO, NON VIENE ESEGUITO. Il runner considera solo i file che finiscono
+-- in `.sql`: questo finisce in `.sql.template` e quindi viene ignorato.
+-- Per scrivere una migrazione vera: copia questo file in
+-- `NNNN_descrizione_breve.sql` (numero successivo all'ultimo esistente),
+-- cancella i pezzi che non ti servono e scrivi il tuo SQL.
+--
+-- ===========================================================================
+-- CONVENZIONI
+-- ===========================================================================
+--
+--  1. Nome file: `NNNN_snake_case.sql` — 4 cifre, zero-padded, progressive.
+--     Il numero è l'ordine di applicazione. Non si riusa un numero già preso.
+--  2. La `version` registrata in schema_migrations è il nome del file senza
+--     `.sql` (es. `0002_aggiunge_tag_ai_progetti`).
+--  3. Ogni file gira dentro UNA transazione: o passa tutto o non passa niente.
+--     Non scrivere BEGIN/COMMIT qui dentro, li mette il runner.
+--  4. Una migrazione già rilasciata è immutabile. Se sbagli, correggi con una
+--     migrazione NUOVA (vedi README, sezione rollback).
+--  5. SQL puro e leggibile. Se serve logica, si fa in SQL (DO $$ ... $$),
+--     non in Python: questi file devono restare eseguibili anche con psql.
+--  6. Scrivi SQL idempotente quando puoi (IF NOT EXISTS). Costa nulla e rende
+--     sicuro il rerun dopo un'interruzione a metà.
+--
+-- ===========================================================================
+-- ATTENZIONE ALLE ISTRUZIONI CHE NON POSSONO STARE IN TRANSAZIONE
+-- ===========================================================================
+--
+-- `CREATE INDEX CONCURRENTLY`, `ALTER TYPE ... ADD VALUE` (su Postgres < 12) e
+-- `VACUUM` non funzionano dentro un blocco transazionale. Su tabelle grandi
+-- (jarvis_rag ha decine di migliaia di chunk) un CREATE INDEX normale prende
+-- un lock in scrittura: se il tempo di blocco è un problema, crea l'indice a
+-- mano fuori migrazione e lascia qui solo un `CREATE INDEX IF NOT EXISTS` che
+-- diventerà un no-op.
+
+
+-- ---------------------------------------------------------------------------
+-- Esempio 1 — aggiungere una colonna
+-- ---------------------------------------------------------------------------
+-- Sempre con un DEFAULT o NULLable: una colonna NOT NULL senza default fallisce
+-- su una tabella già popolata.
+
+ALTER TABLE projects
+    ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}'::text[];
+
+
+-- ---------------------------------------------------------------------------
+-- Esempio 2 — creare una tabella
+-- ---------------------------------------------------------------------------
+-- Vincoli inline: così `IF NOT EXISTS` salta la tabella intera e non prova ad
+-- aggiungere un vincolo che esiste già.
+
+CREATE TABLE IF NOT EXISTS project_links (
+    project_slug text NOT NULL,
+    url          text NOT NULL,
+    label        text,
+    created_at   timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT project_links_pkey PRIMARY KEY (project_slug, url),
+    CONSTRAINT project_links_project_fkey
+        FOREIGN KEY (project_slug) REFERENCES projects (slug) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS project_links_slug_idx
+    ON project_links (project_slug);
+
+
+-- ---------------------------------------------------------------------------
+-- Esempio 3 — backfill di dati
+-- ---------------------------------------------------------------------------
+-- Va bene nella stessa migrazione dello schema *se* è piccolo. Se tocca
+-- centinaia di migliaia di righe, tienilo fuori: una transazione lunghissima
+-- blocca le altre migrazioni in attesa dell'advisory lock.
+
+UPDATE projects
+   SET tags = ARRAY['legacy']
+ WHERE status = 'archived'
+   AND tags = '{}'::text[];
+
+
+-- ---------------------------------------------------------------------------
+-- Esempio 4 — aggiungere un vincolo a una tabella che esiste già
+-- ---------------------------------------------------------------------------
+-- `ADD CONSTRAINT` non supporta IF NOT EXISTS: si controlla il catalogo.
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'projects_status_chk'
+    ) THEN
+        ALTER TABLE projects
+            ADD CONSTRAINT projects_status_chk
+            CHECK (status IN ('active', 'paused', 'archived'));
+    END IF;
+END
+$$;

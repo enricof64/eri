@@ -1,0 +1,1000 @@
+{
+ "agents.alice": {
+  "body": {
+   "results": [
+    {
+     "archived": false,
+     "color": null,
+     "created_at": "<ts>",
+     "deletable": true,
+     "description": "",
+     "editable": false,
+     "emoji": null,
+     "hidden": false,
+     "id": "<id0>",
+     "instructions": "",
+     "knowledge": [],
+     "lang": null,
+     "languages": [],
+     "last_conversation_id": null,
+     "last_used_at": null,
+     "model": null,
+     "name": "Di Bob",
+     "owner": "bob",
+     "shared": true,
+     "source": null,
+     "starters": [],
+     "tools": null,
+     "updated_at": "<ts>",
+     "visibility": "everyone"
+    },
+    {
+     "archived": false,
+     "color": null,
+     "created_at": "<ts>",
+     "deletable": true,
+     "description": "",
+     "editable": true,
+     "emoji": null,
+     "hidden": false,
+     "id": "<id1>",
+     "instructions": "",
+     "knowledge": [],
+     "lang": null,
+     "languages": [],
+     "last_conversation_id": null,
+     "last_used_at": null,
+     "model": null,
+     "name": "Pubblico",
+     "owner": "alice",
+     "shared": false,
+     "source": null,
+     "starters": [],
+     "tools": null,
+     "updated_at": "<ts>",
+     "visibility": "everyone"
+    },
+    {
+     "archived": false,
+     "color": null,
+     "created_at": "<ts>",
+     "deletable": true,
+     "description": "",
+     "editable": true,
+     "emoji": null,
+     "hidden": false,
+     "id": "<id2>",
+     "instructions": "Cucina.",
+     "knowledge": [],
+     "lang": null,
+     "languages": [],
+     "last_conversation_id": null,
+     "last_used_at": null,
+     "model": null,
+     "name": "Cuoco",
+     "owner": "alice",
+     "shared": false,
+     "source": null,
+     "starters": [],
+     "tools": null,
+     "updated_at": "<ts>",
+     "visibility": "private"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "agents.bob": {
+  "body": {
+   "results": [
+    {
+     "archived": false,
+     "color": null,
+     "created_at": "<ts>",
+     "deletable": false,
+     "description": "",
+     "editable": false,
+     "emoji": null,
+     "hidden": false,
+     "id": "<id1>",
+     "instructions": "",
+     "knowledge": [],
+     "lang": null,
+     "languages": [],
+     "last_conversation_id": null,
+     "last_used_at": null,
+     "model": null,
+     "name": "Pubblico",
+     "owner": "alice",
+     "shared": true,
+     "source": null,
+     "starters": [],
+     "tools": null,
+     "updated_at": "<ts>",
+     "visibility": "everyone"
+    },
+    {
+     "archived": false,
+     "color": null,
+     "created_at": "<ts>",
+     "deletable": true,
+     "description": "",
+     "editable": true,
+     "emoji": null,
+     "hidden": false,
+     "id": "<id0>",
+     "instructions": "",
+     "knowledge": [],
+     "lang": null,
+     "languages": [],
+     "last_conversation_id": null,
+     "last_used_at": null,
+     "model": null,
+     "name": "Di Bob",
+     "owner": "bob",
+     "shared": false,
+     "source": null,
+     "starters": [],
+     "tools": null,
+     "updated_at": "<ts>",
+     "visibility": "everyone"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "approvals": {
+  "body": {
+   "results": [
+    {
+     "arg": "notes",
+     "channel": "app",
+     "created": "<ts>",
+     "decided_at": null,
+     "expires": "<ts>",
+     "expires_in": "<ts>",
+     "finished": null,
+     "id": "<id3>",
+     "kind": "mcp",
+     "nonce": "<id4>",
+     "rc": null,
+     "requester": "ERI per Alice (app)",
+     "result": null,
+     "status": "pending",
+     "text": "Crea una nota",
+     "verb": "mcp"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "approvals.conversation": {
+  "body": {
+   "results": [
+    {
+     "agent": "ERI",
+     "arg": "notes",
+     "body": "Approva?",
+     "can_approve": true,
+     "channel": "app",
+     "conversation_id": "<id5>",
+     "created": "<ts>",
+     "decided_at": null,
+     "expires": "<ts>",
+     "expires_in": "<ts>",
+     "finished": null,
+     "id": "<id3>",
+     "kind": "mcp",
+     "nonce": "<id4>",
+     "open_link": "brain://chat/<id5>",
+     "params": {},
+     "params_text": "",
+     "rc": null,
+     "requester": "ERI per Alice (app)",
+     "result": null,
+     "status": "pending",
+     "text": "Crea una nota",
+     "title": "ERI vuole creare una nota",
+     "verb": "mcp"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "artifacts": {
+  "body": {
+   "next_before": null,
+   "results": [
+    {
+     "conversation_id": "<id5>",
+     "conversation_title": "prima domanda",
+     "created_at": "<ts>",
+     "id": "<id6>",
+     "language": null,
+     "latest_version": 1,
+     "owner": "alice",
+     "title": "Nota",
+     "type": "markdown",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "bg": {
+  "body": {
+   "tasks": [
+    {
+     "conversation_id": "<id5>",
+     "created": "<ts>",
+     "deep_link": "brain://chat/<id5>?task_id=<id7>",
+     "error": null,
+     "finished": null,
+     "goal": "cerca i prezzi",
+     "id": "<id7>",
+     "notified": false,
+     "origin": "assist",
+     "result": "",
+     "started": null,
+     "status": "queued",
+     "steps": 0
+    }
+   ],
+   "user_id": "alice"
+  },
+  "status": 200
+ },
+ "code.connections": [
+  {
+   "base_url": "https://api.github.com",
+   "check": {
+    "ok": true
+   },
+   "created": "<ts>",
+   "id": "c0nnect10n01",
+   "label": "Mio",
+   "login": "alice-gh",
+   "provider": "github",
+   "token_hint": "ghp_…",
+   "updated": "<ts>",
+   "web_url": "https://github.com"
+  }
+ ],
+ "code.sessions": [
+  {
+   "approvals": {},
+   "awaiting_first_message": false,
+   "branch": null,
+   "conversation_id": "<id5>",
+   "cost": null,
+   "created": "<ts>",
+   "deep_link": "brain://code/5e55i0n00001",
+   "id": "5e55i0n00001",
+   "mode": "worktree",
+   "model": "eri-code",
+   "paid": false,
+   "path": "/code/app",
+   "plan_state": null,
+   "planner_model": null,
+   "pr_url": null,
+   "session_mode": "classic",
+   "status": "idle",
+   "summary": null,
+   "title": "Sessione",
+   "updated": "<ts>"
+  }
+ ],
+ "followups": {
+  "body": {
+   "followups": [
+    {
+     "agent_id": null,
+     "agent_name": "",
+     "check": "ricontrolla il prezzo",
+     "conversation_id": "<id5>",
+     "created_at": "<ts>",
+     "deep_link": "brain://chat/<id5>",
+     "end_reason": null,
+     "every_s": null,
+     "expires_at": null,
+     "id": "<id8>",
+     "last_result": "",
+     "last_run_at": null,
+     "last_status": null,
+     "max_runs": 1,
+     "next_run": "<ts>",
+     "running": "<ts>",
+     "runs": 0,
+     "state": "active",
+     "until": ""
+    }
+   ],
+   "limits": {
+    "max_active": 5,
+    "max_delay_s": 604800.0,
+    "max_runs": 24,
+    "max_span_s": 86400.0,
+    "min_delay_s": 60.0,
+    "min_interval_s": 300.0
+   },
+   "server_now": "<ts>"
+  },
+  "status": 200
+ },
+ "history.categories": {
+  "body": {
+   "counts": {
+    "api": 0,
+    "assistant": 0,
+    "chat": 3,
+    "code": 0,
+    "imported": 0,
+    "secretary": 0,
+    "whatsapp": 0
+   },
+   "last_updated_at": "<ts>"
+  },
+  "status": 200
+ },
+ "history.conversation": {
+  "body": {
+   "context": {
+    "at": "<ts>",
+    "auto": true,
+    "condensations": 0,
+    "condense_at": 0.75,
+    "condensed": false,
+    "condensed_at": null,
+    "condensing": false,
+    "estimated": false,
+    "last_prompt_tokens": 100,
+    "model": "eri-tastiera",
+    "percent": 22.4,
+    "source": "estimate",
+    "summary_chars": 0,
+    "turns": 1,
+    "upto_id": null,
+    "used_tokens": 7341,
+    "window_tokens": 32768
+   },
+   "conversation": {
+    "agent_id": null,
+    "archived": false,
+    "category": "chat",
+    "channel": "app",
+    "created_at": "<ts>",
+    "current_message_id": "<id9>",
+    "daily": false,
+    "deep_link": "brain://chat/<id5>",
+    "id": "<id5>",
+    "knowledge_folders": [],
+    "message_count": 2,
+    "model": "eri-tastiera",
+    "owner": "alice",
+    "pinned": false,
+    "preview": "risposta uno",
+    "project_id": null,
+    "read_only": false,
+    "running": "<ts>",
+    "shared": false,
+    "summary": "",
+    "title": "prima domanda",
+    "title_source": "first_message",
+    "updated_at": "<ts>"
+   },
+   "has_more": false,
+   "messages": [
+    {
+     "attachments": [],
+     "channel": "app",
+     "content": "prima domanda",
+     "created_at": "<ts>",
+     "id": "<id10>",
+     "input": "text",
+     "kind": "message",
+     "model": null,
+     "parent_id": null,
+     "role": "user",
+     "sender": null,
+     "seq": 1,
+     "timings": null,
+     "tools": []
+    },
+    {
+     "attachments": [],
+     "channel": "app",
+     "content": "risposta uno",
+     "created_at": "<ts>",
+     "id": "<id9>",
+     "input": "text",
+     "kind": "message",
+     "model": "eri-tastiera",
+     "parent_id": "<id10>",
+     "role": "assistant",
+     "sender": null,
+     "seq": 2,
+     "timings": "<ts>",
+     "tools": []
+    }
+   ],
+   "next_before_seq": null
+  },
+  "status": 200
+ },
+ "history.conversations": {
+  "body": {
+   "next_before": null,
+   "results": [
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": "<id9>",
+     "daily": false,
+     "deep_link": "brain://chat/<id5>",
+     "id": "<id5>",
+     "knowledge_folders": [],
+     "message_count": 2,
+     "model": "eri-tastiera",
+     "owner": "alice",
+     "pinned": false,
+     "preview": "risposta uno",
+     "project_id": null,
+     "read_only": false,
+     "running": "<ts>",
+     "shared": false,
+     "summary": "",
+     "title": "prima domanda",
+     "title_source": "first_message",
+     "updated_at": "<ts>"
+    },
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": null,
+     "daily": false,
+     "deep_link": "brain://chat/<id11>",
+     "id": "<id11>",
+     "knowledge_folders": [],
+     "message_count": 0,
+     "model": null,
+     "owner": "alice",
+     "pinned": false,
+     "preview": "",
+     "project_id": "<id12>",
+     "read_only": false,
+     "running": "<ts>",
+     "shared": false,
+     "summary": "",
+     "title": "Nel progetto",
+     "title_source": "user",
+     "updated_at": "<ts>"
+    },
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": null,
+     "daily": false,
+     "deep_link": "brain://chat/<id13>",
+     "id": "<id13>",
+     "knowledge_folders": [],
+     "message_count": 0,
+     "model": null,
+     "owner": "home",
+     "pinned": false,
+     "preview": "",
+     "project_id": "<id14>",
+     "read_only": false,
+     "running": "<ts>",
+     "shared": true,
+     "summary": "",
+     "title": "Di casa",
+     "title_source": "user",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "history.conversations.bob": {
+  "body": {
+   "next_before": null,
+   "results": [
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": "<id15>",
+     "daily": false,
+     "deep_link": "brain://chat/<id16>",
+     "id": "<id16>",
+     "knowledge_folders": [],
+     "message_count": 2,
+     "model": "eri-tastiera",
+     "owner": "bob",
+     "pinned": false,
+     "preview": "risposta per bob",
+     "project_id": null,
+     "read_only": false,
+     "running": "<ts>",
+     "shared": false,
+     "summary": "",
+     "title": "domanda di bob",
+     "title_source": "first_message",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "history.conversations.mine": {
+  "body": {
+   "next_before": null,
+   "results": [
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": "<id9>",
+     "daily": false,
+     "deep_link": "brain://chat/<id5>",
+     "id": "<id5>",
+     "knowledge_folders": [],
+     "message_count": 2,
+     "model": "eri-tastiera",
+     "owner": "alice",
+     "pinned": false,
+     "preview": "risposta uno",
+     "project_id": null,
+     "read_only": false,
+     "running": "<ts>",
+     "shared": false,
+     "summary": "",
+     "title": "prima domanda",
+     "title_source": "first_message",
+     "updated_at": "<ts>"
+    },
+    {
+     "agent_id": null,
+     "archived": false,
+     "category": "chat",
+     "channel": "app",
+     "created_at": "<ts>",
+     "current_message_id": null,
+     "daily": false,
+     "deep_link": "brain://chat/<id11>",
+     "id": "<id11>",
+     "knowledge_folders": [],
+     "message_count": 0,
+     "model": null,
+     "owner": "alice",
+     "pinned": false,
+     "preview": "",
+     "project_id": "<id12>",
+     "read_only": false,
+     "running": "<ts>",
+     "shared": false,
+     "summary": "",
+     "title": "Nel progetto",
+     "title_source": "user",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "history.export": {
+  "body": {
+   "conversations": [
+    {
+     "conversation": {
+      "agent_id": null,
+      "archived": false,
+      "category": "chat",
+      "channel": "app",
+      "created_at": "<ts>",
+      "current_message_id": "<id9>",
+      "daily": false,
+      "deep_link": "brain://chat/<id5>",
+      "id": "<id5>",
+      "knowledge_folders": [],
+      "message_count": 2,
+      "model": "eri-tastiera",
+      "owner": "alice",
+      "pinned": false,
+      "preview": "risposta uno",
+      "project_id": null,
+      "read_only": false,
+      "running": "<ts>",
+      "shared": false,
+      "summary": "",
+      "title": "prima domanda",
+      "title_source": "first_message",
+      "updated_at": "<ts>"
+     },
+     "messages": [
+      {
+       "attachments": [],
+       "channel": "app",
+       "content": "prima domanda",
+       "created_at": "<ts>",
+       "id": "<id10>",
+       "input": "text",
+       "kind": "message",
+       "model": null,
+       "parent_id": null,
+       "role": "user",
+       "sender": null,
+       "seq": 1,
+       "timings": null,
+       "tools": []
+      },
+      {
+       "attachments": [],
+       "channel": "app",
+       "content": "risposta uno",
+       "created_at": "<ts>",
+       "id": "<id9>",
+       "input": "text",
+       "kind": "message",
+       "model": "eri-tastiera",
+       "parent_id": "<id10>",
+       "role": "assistant",
+       "sender": null,
+       "seq": 2,
+       "timings": "<ts>",
+       "tools": []
+      }
+     ],
+     "project": null
+    },
+    {
+     "conversation": {
+      "agent_id": null,
+      "archived": false,
+      "category": "chat",
+      "channel": "app",
+      "created_at": "<ts>",
+      "current_message_id": null,
+      "daily": false,
+      "deep_link": "brain://chat/<id11>",
+      "id": "<id11>",
+      "knowledge_folders": [],
+      "message_count": 0,
+      "model": null,
+      "owner": "alice",
+      "pinned": false,
+      "preview": "",
+      "project_id": "<id12>",
+      "read_only": false,
+      "running": "<ts>",
+      "shared": false,
+      "summary": "",
+      "title": "Nel progetto",
+      "title_source": "user",
+      "updated_at": "<ts>"
+     },
+     "messages": [],
+     "project": {
+      "archived": false,
+      "color": null,
+      "conversation_count": null,
+      "created_at": "<ts>",
+      "default_agent_id": null,
+      "description": "",
+      "icon": null,
+      "id": "<id12>",
+      "instructions": "",
+      "kind": "user",
+      "knowledge_folders": [],
+      "name": "Lavori di casa",
+      "owner": "alice",
+      "shared": false,
+      "system": false,
+      "updated_at": "<ts>"
+     }
+    },
+    {
+     "conversation": {
+      "agent_id": null,
+      "archived": false,
+      "category": "chat",
+      "channel": "app",
+      "created_at": "<ts>",
+      "current_message_id": null,
+      "daily": false,
+      "deep_link": "brain://chat/<id13>",
+      "id": "<id13>",
+      "knowledge_folders": [],
+      "message_count": 0,
+      "model": null,
+      "owner": "home",
+      "pinned": false,
+      "preview": "",
+      "project_id": "<id14>",
+      "read_only": false,
+      "running": "<ts>",
+      "shared": true,
+      "summary": "",
+      "title": "Di casa",
+      "title_source": "user",
+      "updated_at": "<ts>"
+     },
+     "messages": [],
+     "project": {
+      "archived": false,
+      "color": null,
+      "conversation_count": null,
+      "created_at": "<ts>",
+      "default_agent_id": null,
+      "description": "",
+      "icon": null,
+      "id": "<id14>",
+      "instructions": "",
+      "kind": "user",
+      "knowledge_folders": [],
+      "name": "Spesa",
+      "owner": "home",
+      "shared": true,
+      "system": false,
+      "updated_at": "<ts>"
+     }
+    }
+   ],
+   "exported_at": "<ts>",
+   "format": "brain-assist.history",
+   "projects": [
+    {
+     "archived": false,
+     "color": null,
+     "conversation_count": 1,
+     "created_at": "<ts>",
+     "default_agent_id": null,
+     "description": "",
+     "icon": null,
+     "id": "<id12>",
+     "instructions": "",
+     "kind": "user",
+     "knowledge_folders": [],
+     "name": "Lavori di casa",
+     "owner": "alice",
+     "shared": false,
+     "system": false,
+     "updated_at": "<ts>"
+    },
+    {
+     "archived": false,
+     "color": null,
+     "conversation_count": 1,
+     "created_at": "<ts>",
+     "default_agent_id": null,
+     "description": "",
+     "icon": null,
+     "id": "<id14>",
+     "instructions": "",
+     "kind": "user",
+     "knowledge_folders": [],
+     "name": "Spesa",
+     "owner": "home",
+     "shared": true,
+     "system": false,
+     "updated_at": "<ts>"
+    }
+   ],
+   "version": 1
+  },
+  "status": 200
+ },
+ "history.projects": {
+  "body": {
+   "results": [
+    {
+     "archived": false,
+     "color": null,
+     "conversation_count": 1,
+     "created_at": "<ts>",
+     "default_agent_id": null,
+     "description": "",
+     "icon": null,
+     "id": "<id12>",
+     "instructions": "",
+     "kind": "user",
+     "knowledge_folders": [],
+     "name": "Lavori di casa",
+     "owner": "alice",
+     "shared": false,
+     "system": false,
+     "updated_at": "<ts>"
+    },
+    {
+     "archived": false,
+     "color": null,
+     "conversation_count": 1,
+     "created_at": "<ts>",
+     "default_agent_id": null,
+     "description": "",
+     "icon": null,
+     "id": "<id14>",
+     "instructions": "",
+     "kind": "user",
+     "knowledge_folders": [],
+     "name": "Spesa",
+     "owner": "home",
+     "shared": true,
+     "system": false,
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "mcp.servers": {
+  "body": {
+   "can_manage": true,
+   "servers": [
+    {
+     "auth": {
+      "configured": false,
+      "header": "Authorization"
+     },
+     "can_manage": true,
+     "created_at": "<ts>",
+     "detected_transport": null,
+     "enabled": true,
+     "id": "<id17>",
+     "last_error": null,
+     "last_ok_at": null,
+     "name": "Notes",
+     "offer_to_eri": true,
+     "owner": "alice",
+     "server_info": {},
+     "shared": false,
+     "slug": "notes",
+     "spec_url": null,
+     "template": null,
+     "timeout_s": 15.0,
+     "tool_allow": [],
+     "tool_deny": [],
+     "tool_settings": {},
+     "tools_available": 0,
+     "tools_count": 0,
+     "tools_fetched_at": null,
+     "transport": "auto",
+     "type": "mcp",
+     "updated_at": "<ts>",
+     "url": "https://mcp.example/mcp"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "notifications": {
+  "body": {
+   "next_before": null,
+   "results": [
+    {
+     "body": "il corpo",
+     "category": "job",
+     "channels": {},
+     "created_at": "<ts>",
+     "deep_link": "brain://chat/<id5>",
+     "error": null,
+     "id": "<id18>",
+     "read": false,
+     "read_at": null,
+     "source": "test",
+     "status": "pending",
+     "title": "Un avviso"
+    }
+   ],
+   "unread": 1
+  },
+  "status": 200
+ },
+ "notifications.unread": {
+  "body": {
+   "unread": 1
+  },
+  "status": 200
+ },
+ "schedules": {
+  "body": {
+   "agents_available": true,
+   "limits": {
+    "default_runtime_s": 300.0,
+    "max_per_user": 20,
+    "max_runtime_s": 1800.0,
+    "min_interval_s": 900.0
+   },
+   "presets": [
+    {
+     "example": {
+      "cron": "0 8 * * 1-5",
+      "kind": "cron"
+     },
+     "fields": [
+      "cron"
+     ],
+     "kind": "cron"
+    },
+    {
+     "example": {
+      "days": [
+       "mon"
+      ],
+      "kind": "weekly",
+      "time": "08:00"
+     },
+     "fields": [
+      "days",
+      "time"
+     ],
+     "kind": "weekly"
+    },
+    {
+     "example": {
+      "every_hours": 4,
+      "kind": "hourly",
+      "minute": 0
+     },
+     "fields": [
+      "every_hours",
+      "minute"
+     ],
+     "kind": "hourly"
+    },
+    {
+     "example": {
+      "kind": "daily",
+      "time": "08:00"
+     },
+     "fields": [
+      "time"
+     ],
+     "kind": "daily"
+    }
+   ],
+   "schedules": [
+    {
+     "agent_id": "eri",
+     "conversation_id": null,
+     "created_at": "<ts>",
+     "cron": "0 8 * * *",
+     "deep_link": null,
+     "enabled": true,
+     "id": "<id19>",
+     "last_error": null,
+     "last_run_at": null,
+     "last_status": null,
+     "max_runtime_s": 300.0,
+     "name": "Ogni mattina",
+     "next_run": "<ts>",
+     "next_run_local": "<ts>",
+     "notify": "always",
+     "prompt": "riassumi la giornata",
+     "running": "<ts>",
+     "schedule": {
+      "cron": "0 8 * * *",
+      "kind": "cron"
+     },
+     "timezone": "Europe/Paris",
+     "updated_at": "<ts>"
+    }
+   ],
+   "timezone": "Europe/Paris"
+  },
+  "status": 200
+ }
+}

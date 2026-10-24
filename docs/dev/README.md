@@ -1,0 +1,29 @@
+# Developer guides
+
+These guides are task-oriented and written for people who fork Second Brain,
+and for the AI coding agents they work with. Read [`AGENTS.md`](../../AGENTS.md)
+first: it has the repo map, the exact CI commands and the hard rules. These
+pages assume you have read it.
+
+| Guide | Read it when you want to… |
+|---|---|
+| [architecture.md](architecture.md) | understand how the services fit together, and follow one request through brain-assist |
+| [connectors.md](connectors.md) | bring a new external service (bookmarks, notes, photos…) into the brain |
+| [tool-servers.md](tool-servers.md) | build a new specialised agent backed by its own tool server, like `finance-agent` |
+| [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md) | add a built-in tool to the assistant, or ship an agent preset |
+| [android.md](android.md) | change or add an Android app or a `core:*` module |
+| [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
+| [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
+| [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |
+| [privacy-guard.md](privacy-guard.md) | understand why a commit/push was blocked for personal data, or set the guard up on your machine |
+| [deploy.md](deploy.md) | run your own instance |
+| [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
+
+The sources of truth these guides point to:
+
+- [`docs/brain-assist/SPEC.md`](../brain-assist/SPEC.md): the contract between brain-assist and its clients, in numbered sections (§).
+- [`docs/adr/`](../adr/): architecture decision records.
+- [`packages/brain_core/connectors/CONTRIBUTING.md`](../../packages/brain_core/connectors/CONTRIBUTING.md): the connector template.
+- [`docs/i18n.md`](../i18n.md): dashboard translations.
+- [`apps/brain-android/README.md`](../../apps/brain-android/README.md): the Android build in depth.
+- [`docs/deploy/`](../deploy/README.md): reverse proxy, OIDC, backups.

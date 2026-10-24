@@ -1,0 +1,6 @@
+{
+  "htmlLabels": false,
+  "fontFamily": "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif",
+  "flowchart": { "htmlLabels": false, "curve": "basis", "useMaxWidth": false, "wrappingWidth": 260 },
+  "sequence": { "useMaxWidth": false, "mirrorActors": false, "width": 110, "actorMargin": 24, "boxMargin": 8, "noteMargin": 8, "messageMargin": 30 }
+}

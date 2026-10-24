@@ -1,0 +1,189 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "Europe/Rome",
+  "automerge": false,
+  "prConcurrentLimit": 6,
+  "prHourlyLimit": 0,
+  "labels": [
+    "dependencies"
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose"
+      ],
+      "groupName": "base images"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchManagers": [
+        "gradle",
+        "gradle-wrapper"
+      ],
+      "groupName": "Android (Gradle)"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "groupName": "npm tools"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "npm"
+      ],
+      "groupName": "npm tools"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "groupName": "base images"
+    },
+    {
+      "description": "Pi: one pin for the code-sandbox image and the eri CLI (ADR 0006, pin-check `pi-pin-diverged`), one PR for both locks, not every release",
+      "matchPackageNames": [
+        "@earendil-works/**"
+      ],
+      "groupName": "Pi",
+      "minimumReleaseAge": "3 days",
+      "schedule": [
+        "before 6am on monday"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "groupName": "wa-bridge (Go)"
+    },
+    {
+      "matchPackageNames": [
+        "ghcr.io/renovatebot/renovate"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchManagers": [
+        "pip_requirements",
+        "pip-compile",
+        "pep621"
+      ],
+      "enabled": false
+    },
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "matchPackageNames": [
+        "postgres",
+        "pgvector/pgvector"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Python images stay on the 3.14 series: a new minor is a deliberate PR, made once every lock has wheels for it (slim images have no compiler; on 2026-10-19 kuzu and pyyaml had no cp315 wheels). See docs/dev/pinning.md.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "python"
+      ],
+      "allowedVersions": "/^3\\.14\\./"
+    },
+    {
+      "description": "The iii engine moves with the iii-sdk of the agentmemory release, never alone (agentmemory/Dockerfile): only digest updates here.",
+      "matchPackageNames": [
+        "iiidev/iii"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "androidx.core 1.19+ needs compileSdk 37 and AGP >= 9.1 (aar-metadata): capped until the AGP 9 migration of apps/brain-android.",
+      "matchPackageNames": [
+        "androidx.core:**"
+      ],
+      "allowedVersions": "<1.19.0"
+    },
+    {
+      "description": "androidx.lifecycle 2.11+ (the compose artifacts) needs compileSdk 37 and AGP >= 9.1: capped until the AGP 9 migration.",
+      "matchPackageNames": [
+        "androidx.lifecycle:**"
+      ],
+      "allowedVersions": "<2.11.0"
+    },
+    {
+      "description": "ktor 3.6+ brings okhttp-android 5.5, which needs compileSdk 37: capped until the AGP 9 / compileSdk 37 migration.",
+      "matchPackageNames": [
+        "io.ktor:**"
+      ],
+      "allowedVersions": "<3.6.0"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "codegraph CLI installed with npm install -g in a Dockerfile",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG CODEGRAPH_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "@colbymchenry/codegraph",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "uv image used by scripts/lock-requirements.sh (the renovate workflow reads its version too)",
+      "managerFilePatterns": [
+        "/^scripts/lock-requirements\\.sh$/"
+      ],
+      "matchStrings": [
+        "UV_IMAGE:-(?<depName>ghcr\\.io/astral-sh/uv):(?<currentValue>[^@\\s\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Renovate's own image in .github/workflows/renovate.yml",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/renovate\\.yml$/"
+      ],
+      "matchStrings": [
+        "renovate-image: (?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    }
+  ]
+}

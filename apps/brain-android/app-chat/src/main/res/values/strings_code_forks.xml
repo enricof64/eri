@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §86: local forks of a project in the ERI Code picker -->
+    <plurals name="code_forks_chip">
+        <item quantity="one">%1$d active fork</item>
+        <item quantity="other">%1$d active forks</item>
+    </plurals>
+    <string name="code_forks_none">No local forks.</string>
+    <string name="code_forks_summary">%1$d merged · %2$d active · %3$d abandoned</string>
+    <string name="code_fork_state_merged">already merged</string>
+    <string name="code_fork_state_active">active</string>
+    <string name="code_fork_state_abandoned">abandoned</string>
+    <string name="code_fork_clone">clone</string>
+    <string name="code_fork_clean">clean</string>
+    <string name="code_fork_dirty">uncommitted changes</string>
+    <string name="code_fork_days">%1$d d ago</string>
+    <string name="code_fork_pr_open">PR #%1$d open</string>
+    <string name="code_fork_pr_merged">PR #%1$d merged</string>
+    <string name="code_fork_pr_closed">PR #%1$d closed</string>
+    <string name="code_fork_kept">kept: %1$s</string>
+    <string name="code_fork_clean_one">Clean up</string>
+    <plurals name="code_forks_clean_all">
+        <item quantity="one">Clean up the merged fork</item>
+        <item quantity="other">Clean up the %1$d merged forks</item>
+    </plurals>
+    <string name="code_forks_confirm_title">Clean up forks</string>
+    <plurals name="code_forks_confirm">
+        <item quantity="one">Remove %1$d merged fork? Only merged forks without changes are removed; clones go to the trash for 30 days.</item>
+        <item quantity="other">Remove %1$d merged forks? Only merged forks without changes are removed; clones go to the trash for 30 days.</item>
+    </plurals>
+    <string name="code_forks_done">Cleanup: %1$d removed, %2$d skipped, %3$d errors.</string>
+</resources>

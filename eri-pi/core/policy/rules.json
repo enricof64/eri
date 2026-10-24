@@ -1,0 +1,105 @@
+{
+  "_comment": "ERI Code tool-call rules (SPEC §25.6, §83; ADR 0005). Source shared by code-runner (policy.py; a pytest keeps its defaults equal to this file) and eri-pi (policy.ts). ask = the default (internal sandbox) regime; ask_full_access = a sandbox with internet, and every local eri run.",
+  "deny": [
+    {
+      "pattern": "\\b(docker|podman|nsenter|chroot|mount|umount)\\b",
+      "reason": "container/host control"
+    },
+    {
+      "pattern": "\\b(sudo|su|doas)\\b",
+      "reason": "privilege escalation"
+    },
+    {
+      "pattern": "\\b(ssh|scp|sftp|rsync)\\b",
+      "reason": "remote shell"
+    },
+    {
+      "pattern": "/var/run/docker\\.sock|/proc/1/",
+      "reason": "host access"
+    }
+  ],
+  "ask": [
+    {
+      "pattern": "\\b(npm|pnpm|yarn|bun)\\s+(publish|unpublish|deprecate|owner|dist-tag|login|adduser|token)\\b|\\b(twine|flit)\\s+(upload|publish)\\b|\\b(poetry|cargo|uv)\\s+publish\\b|\\bgem\\s+push\\b",
+      "reason": "package publish",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\b(gh|hub|glab)\\b",
+      "reason": "forge CLI",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-zA-Z]*f[a-zA-Z]*|checkout\\s+--\\s|rebase|filter-branch)\\b",
+      "reason": "git history/destructive",
+      "scope": "destructive"
+    },
+    {
+      "pattern": "\\b(pip3?|pipx|uv|poetry|npm|pnpm|yarn|bun|apt|apt-get|apk|gem|cargo|go)\\s+(install|add|i|get|sync|ci)\\b",
+      "reason": "package install",
+      "scope": "workspace"
+    },
+    {
+      "pattern": "\\bnpx\\b|\\bbunx\\b|\\bpnpm\\s+dlx\\b",
+      "reason": "one-shot package runner",
+      "scope": "workspace"
+    },
+    {
+      "pattern": "\\b(python3?|node|ruby|perl|lua|php|deno)\\s+(?:-+\\w[\\w-]*\\s+)*-+(?:e|c|eval)\\b",
+      "reason": "inline interpreter code",
+      "scope": "workspace"
+    },
+    {
+      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b",
+      "reason": "network tool",
+      "scope": "workspace"
+    },
+    {
+      "pattern": "\\bpython3?\\s+-m\\s+(pip|http\\.server|urllib)\\b",
+      "reason": "network/package via python",
+      "scope": "workspace"
+    }
+  ],
+  "ask_full_access": [
+    {
+      "pattern": "\\b(npm|pnpm|yarn|bun)\\s+(publish|unpublish|deprecate|owner|dist-tag|login|adduser|token)\\b|\\b(twine|flit)\\s+(upload|publish)\\b|\\b(poetry|cargo|uv)\\s+publish\\b|\\bgem\\s+push\\b",
+      "reason": "package publish",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\b(gh|hub|glab)\\b",
+      "reason": "forge CLI",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-zA-Z]*f[a-zA-Z]*|checkout\\s+--\\s|rebase|filter-branch)\\b",
+      "reason": "git history/destructive",
+      "scope": "destructive"
+    },
+    {
+      "pattern": "\\b(pip3?|pipx|uv|poetry|npm|pnpm|yarn|bun|apt|apt-get|apk|gem|cargo|go)\\s+(install|add|i|get|sync|ci)\\b",
+      "reason": "package install",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\bnpx\\b|\\bbunx\\b|\\bpnpm\\s+dlx\\b",
+      "reason": "one-shot package runner",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\b(python3?|node|ruby|perl|lua|php|deno)\\s+(?:-+\\w[\\w-]*\\s+)*-+(?:e|c|eval)\\b",
+      "reason": "inline interpreter code",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b",
+      "reason": "network tool",
+      "scope": "external"
+    },
+    {
+      "pattern": "\\bpython3?\\s+-m\\s+(pip|http\\.server|urllib)\\b",
+      "reason": "network/package via python",
+      "scope": "external"
+    }
+  ]
+}

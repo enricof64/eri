@@ -1,0 +1,315 @@
+package io.github.enricof64.eri.shared.net
+
+import io.github.enricof64.eri.shared.history.CodeCapabilities
+import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCheckResult
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeDiff
+import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeForkCleanup
+import io.github.enricof64.eri.shared.history.CodeForkCleanupRequest
+import io.github.enricof64.eri.shared.history.CodeForkList
+import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeFinishResult
+import io.github.enricof64.eri.shared.history.CodeMessageRequest
+import io.github.enricof64.eri.shared.history.CodeModeRequest
+import io.github.enricof64.eri.shared.history.CodePermissionRequest
+import io.github.enricof64.eri.shared.history.CodePermissionResult
+import io.github.enricof64.eri.shared.history.CodeModeResult
+import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.CodePlanResponse
+import io.github.enricof64.eri.shared.history.CodePlanReviewRequest
+import io.github.enricof64.eri.shared.history.CodeProjectList
+import io.github.enricof64.eri.shared.history.CodeSession
+import io.github.enricof64.eri.shared.history.CodeSessionList
+import io.github.enricof64.eri.shared.history.PaidUsage
+import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import io.github.enricof64.eri.shared.model.ApprovalRequest
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * ERI Code (SPEC §25) for ONE profile: projects, models, sessions, the live
+ * event stream, diff, check, finish, and the phone approvals of a session.
+ * Same host, token and error handling ([BrainApiException]) as [HistoryApi].
+ */
+class CodeApi(
+    serverUrl: String,
+    private val token: String,
+    private val http: HttpClient,
+) {
+    val baseUrl: String = normalizeServerUrl(serverUrl)
+
+    suspend fun projects(): CodeProjectList =
+        get("/v1/code/projects", CodeProjectList.serializer()) { parameter("details", "true") }
+
+    suspend fun models(): CodeModelList = get("/v1/code/models", CodeModelList.serializer())
+
+    /** SPEC §86: the local forks of a main project folder, with their state. */
+    suspend fun forks(project: String, fresh: Boolean = false): CodeForkList =
+        get("/v1/code/forks", CodeForkList.serializer()) { parameter("project", project); if (fresh) parameter("fresh", "true") }
+
+    /** SPEC §86: remove the merged, clean forks of [project] ([paths] empty = all of them). */
+    suspend fun cleanForks(project: String, paths: List<String> = emptyList()): CodeForkCleanup =
+        post("/v1/code/forks/cleanup", BrainJson.encodeToString(CodeForkCleanupRequest.serializer(),
+            CodeForkCleanupRequest(project, paths)), CodeForkCleanup.serializer())
+
+    /**
+     * The project picker (SPEC §28.1): local projects with GitHub/Forgejo/graph
+     * badges and the connections to clone from. An older server (404) has only
+     * `/v1/code/projects`: its folders, without forges.
+     */
+    suspend fun catalog(): CodeCatalog = try {
+        get("/v1/code/catalog", CodeCatalog.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404) CodeCatalog(projects = projects().results) else throw e
+    }
+
+    /**
+     * The shared model registry for [use] (`chat` | `code`, SPEC §25.4): any
+     * profile may read it; paid models appear only for paid users (P3).
+     */
+    suspend fun registry(use: String = "chat"): CodeModelList =
+        get("/v1/models/registry", CodeModelList.serializer()) { parameter("use", use) }
+
+    /** What a conversation or a Code session ([ref]) cost on paid models (P3). */
+    suspend fun paidUsage(ref: String, days: Int = 30): PaidUsage =
+        get("/v1/models/paid/usage", PaidUsage.serializer()) { parameter("ref", ref); parameter("days", days) }
+
+    /** The forges for push / draft PR. A server without the endpoint (404) has none. */
+    suspend fun capabilities(): CodeCapabilities = try {
+        get("/v1/code/capabilities", CodeCapabilities.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404) CodeCapabilities() else throw e
+    }
+
+    suspend fun sessions(limit: Int = 50): CodeSessionList =
+        get("/v1/code/sessions", CodeSessionList.serializer()) { parameter("limit", limit) }
+
+    suspend fun session(id: String): CodeSession = get("/v1/code/sessions/${seg(id)}", CodeSession.serializer())
+
+    suspend fun create(body: CodeCreateRequest): CodeSession =
+        post("/v1/code/sessions", BrainJson.encodeToString(CodeCreateRequest.serializer(), body), CodeSession.serializer())
+
+    /** Events after [after], without waiting (the history of a session when it opens). */
+    suspend fun eventsSnapshot(id: String, after: Int = 0): CodeEventsSnapshot =
+        get("/v1/code/sessions/${seg(id)}/events", CodeEventsSnapshot.serializer()) {
+            parameter("after", after); parameter("wait", 0)
+        }
+
+    /**
+     * The live stream (SSE, `id: <seq>` + `data: <event>`) from [after]; `null`
+     * is a keep-alive. It ends when the server closes it: the caller reconnects
+     * from the last seq it saw.
+     */
+    fun events(id: String, after: Int): Flow<JsonObject?> = flow {
+        val stmt = http.prepareGet("$baseUrl/v1/code/sessions/${seg(id)}/events") {
+            auth()
+            parameter("after", after)
+            header("Accept", "text/event-stream")
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+        }
+        val parser = SseParser()
+        try {
+            stmt.execute { resp ->
+                check(resp)
+                val ch = resp.bodyAsChannel()
+                while (true) {
+                    val line = ch.readUTF8Line() ?: break
+                    when (val out = parser.line(line)) {
+                        SseParser.Ping -> emit(null)
+                        is SseParser.Event -> runCatching { BrainJson.parseToJsonElement(out.data).jsonObject }
+                            .getOrNull()?.let { emit(it) }
+                        null -> Unit
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BrainApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+    }
+
+    suspend fun message(id: String, text: String, delivery: String = "prompt",
+                        attachments: List<String> = emptyList()): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/message",
+            BrainJson.encodeToString(CodeMessageRequest.serializer(),
+                CodeMessageRequest(text, delivery, attachments)), JsonObject.serializer())
+
+    /**
+     * SPEC §25.18: store a phone file in the session's workspace (`.uploads/`).
+     * The raw bytes go in the body, the name in `X-File-Name`; the same name
+     * replaces the previous file (the phone's "the updated plan file").
+     */
+    suspend fun uploadFile(id: String, name: String, bytes: ByteArray): JsonObject =
+        decode(call {
+            http.post("$baseUrl/v1/code/sessions/${seg(id)}/files") {
+                auth()
+                header("X-File-Name", name)
+                contentType(ContentType.Application.OctetStream)
+                setBody(bytes)
+                timeout { requestTimeoutMillis = 11 * 60_000L; socketTimeoutMillis = 11 * 60_000L }
+            }
+        }, JsonObject.serializer())
+
+    /** SPEC §25.18: the bytes of one uploaded file (the phone renders the images in the chat). */
+    suspend fun fileBytes(id: String, name: String): ByteArray =
+        call { http.get("$baseUrl/v1/code/sessions/${seg(id)}/files/${seg(name)}") { auth() } }.bodyAsBytes()
+
+    suspend fun resume(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/resume", "{}", JsonObject.serializer())
+
+    suspend fun abort(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/abort", "{}", JsonObject.serializer())
+
+    /** «Compatta ora»: the agent condenses its context (idle sessions; 409 `session.busy` / `compact.empty`). */
+    suspend fun compact(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/compact", "{}", JsonObject.serializer())
+
+    suspend fun diff(id: String): CodeDiff = get("/v1/code/sessions/${seg(id)}/diff", CodeDiff.serializer())
+
+    suspend fun check(id: String): CodeCheckResult = post("/v1/code/sessions/${seg(id)}/check", "{}", CodeCheckResult.serializer())
+
+    suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult =
+        post("/v1/code/sessions/${seg(id)}/finish", BrainJson.encodeToString(CodeFinishRequest.serializer(), body),
+            CodeFinishResult.serializer())
+
+    suspend fun delete(id: String) {
+        call { http.delete("$baseUrl/v1/code/sessions/${seg(id)}") { auth() } }
+    }
+
+    /** A phone approval; the nonce is there only for a token allowed to approve (403 otherwise). */
+    suspend fun approval(approvalId: String): ApprovalRequest =
+        get("/v1/app/approvals/${seg(approvalId)}", ApprovalRequest.serializer())
+
+    /** Approve or deny [key] (a runner request id, `start` or `pr`) of the session: same rules as §15. */
+    suspend fun decide(id: String, key: String, decision: String, nonce: String): ApprovalRequest =
+        post("/v1/code/sessions/${seg(id)}/approvals/${seg(key)}",
+            BrainJson.encodeToString(ApprovalDecision.serializer(), ApprovalDecision(decision, nonce)), ApprovalRequest.serializer())
+
+    /** The plan of a Plan / Task session with its documents (404 `code.plan_none` when it has none). */
+    suspend fun plan(id: String): CodePlanResponse = get("/v1/code/sessions/${seg(id)}/plan", CodePlanResponse.serializer())
+
+    /** `approve` | `revise` (with [feedback]) | `reject` a proposed plan (SPEC §25.16). */
+    suspend fun reviewPlan(id: String, action: String, feedback: String = ""): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/plan/review",
+            BrainJson.encodeToString(CodePlanReviewRequest.serializer(), CodePlanReviewRequest(action, feedback)), JsonObject.serializer())
+
+    /** Switch a running session to a STRICTER mode; 422 `code.openspec_consent` asks for [openspecInit]. */
+    suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean? = null): CodeModeResult =
+        post("/v1/code/sessions/${seg(id)}/mode",
+            BrainJson.encodeToString(CodeModeRequest.serializer(), CodeModeRequest(sessionMode, openspecInit)), CodeModeResult.serializer())
+
+    /** Switch the permission mode (SPEC §25.17) at any time; 422 `code.permission_confirm` without [confirmed]. */
+    suspend fun setPermission(id: String, mode: String, confirmed: Boolean): CodePermissionResult =
+        post("/v1/code/sessions/${seg(id)}/mode",
+            BrainJson.encodeToString(CodePermissionRequest.serializer(), CodePermissionRequest(mode, if (confirmed) true else null)),
+            CodePermissionResult.serializer())
+
+    private fun seg(s: String) = s.encodeURLPathPart()
+
+    private fun HttpRequestBuilder.auth() = bearerAuth(token)
+
+    private suspend fun <T> get(path: String, ser: KSerializer<T>, block: HttpRequestBuilder.() -> Unit = {}): T =
+        decode(call { http.get("$baseUrl$path") { auth(); block() } }, ser)
+
+    private suspend fun <T> post(path: String, json: String, ser: KSerializer<T>): T =
+        decode(call {
+            http.post("$baseUrl$path") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(json)
+                // a check or a finish (commit, push) can take minutes on the server
+                timeout { requestTimeoutMillis = 11 * 60_000L; socketTimeoutMillis = 11 * 60_000L }
+            }
+        }, ser)
+
+    private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
+        val resp = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+        check(resp)
+        return resp
+    }
+
+    private suspend fun check(resp: HttpResponse) {
+        if (resp.status.isSuccess()) return
+        val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+        val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+        throw BrainApiException(
+            status = resp.status.value,
+            code = detail?.code ?: "http_${resp.status.value}",
+            message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
+        )
+    }
+
+    private suspend fun <T> decode(resp: HttpResponse, ser: KSerializer<T>): T {
+        val text = resp.bodyAsText()
+        return try {
+            BrainJson.decodeFromString(ser, text)
+        } catch (e: Exception) {
+            throw BrainApiException(resp.status.value, "decode", "Unexpected response format: ${e.message}", e)
+        }
+    }
+}
+
+/** Line-by-line Server-Sent Events parser: `data:` lines joined, a blank line ends an event, `:` comments are pings. */
+class SseParser {
+    sealed interface Out
+    data object Ping : Out
+    data class Event(val id: String?, val data: String) : Out
+
+    private var id: String? = null
+    private val data = StringBuilder()
+    private var hasData = false
+
+    /** Feed one line (without the newline); an [Out] when it completes something. */
+    fun line(raw: String): Out? {
+        val line = raw.removeSuffix("\r")
+        if (line.isEmpty()) {
+            if (!hasData) { id = null; return null }
+            val ev = Event(id, data.toString())
+            data.clear(); hasData = false; id = null
+            return ev
+        }
+        if (line.startsWith(":")) return if (line.startsWith(": ping")) Ping else null
+        val field = line.substringBefore(':')
+        val value = line.substringAfter(':', "").removePrefix(" ")
+        when (field) {
+            "data" -> { if (hasData) data.append('\n'); data.append(value); hasData = true }
+            "id" -> id = value
+        }
+        return null
+    }
+}

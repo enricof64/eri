@@ -1,0 +1,207 @@
+/**
+ * Interface localisation. No dependencies, no build step, no framework.
+ *
+ * WHY A TOP-LEVEL AWAIT HERE IS SAFE (and is fatal in app.js)
+ * -----------------------------------------------------------
+ * app.js deliberately avoids top-level await: it is a *hub* — nearly every tab
+ * imports it back, so awaiting there leaves app.js mid-evaluation while a tab
+ * waits for app.js to finish, and neither ever completes (see the comment at the
+ * bottom of app.js).
+ *
+ * This module is the opposite: it is a *leaf*. It imports nothing. Its top-level
+ * await depends only on `fetch`, never on another module, so it always settles.
+ * Every importer simply waits for it before evaluating — which is exactly what we
+ * want, because it means `t()` is a plain synchronous function everywhere else.
+ * That is the whole trick: pay the asynchrony once, in the only place where it
+ * cannot deadlock, and keep the other ~5.700 lines synchronous.
+ *
+ * Rule for contributors: NEVER add an import to this file.
+ *
+ * ESCAPING: `t()` returns plain text and never escapes. Interpolated values may
+ * come from the API or the user, so in an HTML context always write
+ * escHtml(t(<key>, { name })) — same discipline the rest of the code already
+ * follows for API data.
+ */
+
+// Languages shipped in ../locales/. Adding one = add the JSON file + one line here.
+export const AVAILABLE = {
+  en: 'English',
+  it: 'Italiano',
+};
+
+const FALLBACK_LANG = 'en';
+const STORE_KEY = 'sb-lang';
+const LOCALES_URL = new URL('../locales/', import.meta.url);
+
+/** 'it-CH' → 'it' if we ship it, '' otherwise. */
+function normalise(tag) {
+  const base = String(tag || '').toLowerCase().split('-')[0];
+  return Object.hasOwn(AVAILABLE, base) ? base : '';
+}
+
+/** Explicit choice wins, then the browser preference list, then English. */
+function detect() {
+  const stored = normalise(localStorage.getItem(STORE_KEY));
+  if (stored) return stored;
+  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language])
+    if (normalise(tag)) return normalise(tag);
+  return FALLBACK_LANG;
+}
+
+/** The active language code, e.g. 'it'. Fixed for the lifetime of the page. */
+export const lang = detect();
+
+/** Nested JSON → flat dotted map, so lookups are one property access. */
+function flatten(obj, prefix = '', out = {}) {
+  for (const [k, v] of Object.entries(obj || {})) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out);
+    else out[key] = String(v);
+  }
+  return out;
+}
+
+async function loadCatalog(code) {
+  try {
+    const res = await fetch(new URL(`${code}.json`, LOCALES_URL));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return flatten(await res.json());
+  } catch (e) {
+    // A missing catalog must degrade, never blank the page: we continue with
+    // whatever else loaded. If *English* is the one that failed, keys show
+    // through — ugly, loud, and impossible to mistake for a working page.
+    console.warn(`[i18n] locale '${code}' not loaded: ${e.message}`);
+    return {};
+  }
+}
+
+// ── the only await in the module graph ───────────────────────────────────────
+const [strings, englishOnly] = await Promise.all([
+  loadCatalog(lang),
+  lang === FALLBACK_LANG ? null : loadCatalog(FALLBACK_LANG),
+]);
+/** English catalog, used whenever the active language has no entry for a key. */
+const english = englishOnly || strings;
+
+document.documentElement.lang = lang;
+
+const plurals = new Intl.PluralRules(lang);
+const warned = new Set();
+
+function interpolate(str, vars) {
+  if (!vars) return str;
+  return str.replace(/\{(\w+)\}/g, (m, name) =>
+    Object.hasOwn(vars, name) ? String(vars[name]) : m);
+}
+
+function lookup(key) {
+  const hit = strings[key];
+  return hit !== undefined ? hit : english[key];
+}
+
+/**
+ * Translate `key`.
+ *
+ * @param {string} key           dotted key, e.g. 'tab.cerca.placeholder'
+ * @param {object} [vars]        values for `{placeholders}`; a numeric `count`
+ *                               also selects the plural form (`key_one`, …).
+ * @param {string} [fallbackText] last resort before showing the raw key — used
+ *                               for text the backend already sends in English
+ *                               (connector labels), so an unknown key still
+ *                               renders something a human can read.
+ *
+ * Resolution order: active language → English → fallbackText → the key itself.
+ */
+export function t(key, vars, fallbackText) {
+  let k = key;
+  if (vars && typeof vars.count === 'number') {
+    const cat = `${key}_${plurals.select(vars.count)}`;
+    k = lookup(cat) !== undefined ? cat
+      : (lookup(`${key}_other`) !== undefined ? `${key}_other` : key);
+  }
+  let s = lookup(k);
+  if (s === undefined) s = fallbackText;
+  if (s === undefined) {
+    if (!warned.has(key)) { warned.add(key); console.warn(`[i18n] missing key: ${key}`); }
+    return key;
+  }
+  return interpolate(s, vars);
+}
+
+/** True when the key exists in either catalog. For conditional UI, not for text. */
+export function has(key) { return lookup(key) !== undefined; }
+
+/** Locale-aware number. Never hand-format numbers into a translation string. */
+export function n(value, opts) {
+  return new Intl.NumberFormat(lang, opts).format(value);
+}
+
+/**
+ * Locale-aware date/time. Accepts a Date, an ISO string, or anything `Date`
+ * parses; returns the input unchanged when it is not a date (the API sometimes
+ * sends already-formatted labels) and an em dash when it is empty.
+ */
+export function d(value, opts = { dateStyle: 'short', timeStyle: 'short' }) {
+  if (value === null || value === undefined || value === '') return '—';
+  const dt = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  return new Intl.DateTimeFormat(lang, opts).format(dt);
+}
+
+/**
+ * Translate static markup in place.
+ *
+ *   <span data-i18n="nav.more">                  → textContent
+ *   <button data-i18n-attrs="aria-label=nav.more;title=nav.more">
+ *
+ * Only elements carrying those attributes are touched, so an element can keep
+ * literal children (an icon glyph) next to a translated `<span>`.
+ */
+export function applyStatic(root = document) {
+  for (const el of root.querySelectorAll('[data-i18n]'))
+    el.textContent = t(el.dataset.i18n);
+  for (const el of root.querySelectorAll('[data-i18n-attrs]'))
+    for (const pair of el.dataset.i18nAttrs.split(';')) {
+      const [attr, key] = pair.split('=').map(s => s && s.trim());
+      if (attr && key) el.setAttribute(attr, t(key));
+    }
+}
+
+/**
+ * Persist a language choice and reload.
+ *
+ * Reloading is deliberate. Tabs render to HTML strings and keep the result in
+ * the DOM; there is no reactive layer to re-run them, and a "re-render
+ * everything" bus would be a framework in disguise — precisely what this
+ * codebase is built to avoid. Changing language is a rare, explicit act, and a
+ * reload costs ~200 ms against 16 tabs of re-render plumbing.
+ */
+export function setLang(code) {
+  if (!Object.hasOwn(AVAILABLE, code) || code === lang) return;
+  localStorage.setItem(STORE_KEY, code);
+  location.reload();
+}
+
+/** Render the language `<select>` into `el`. Built with DOM nodes, not HTML. */
+export function mountLanguagePicker(el) {
+  if (!el) return;
+  el.textContent = '';
+  const label = document.createElement('label');
+  label.className = 'lang-picker';
+  const hint = document.createElement('span');
+  hint.className = 'visually-hidden';
+  hint.textContent = t('lang.label');
+  const select = document.createElement('select');
+  select.className = 'lang-select';
+  select.title = t('lang.label');
+  for (const [code, name] of Object.entries(AVAILABLE)) {
+    const opt = document.createElement('option');
+    opt.value = code;
+    opt.textContent = name;          // language names stay in their own language
+    opt.selected = code === lang;
+    select.appendChild(opt);
+  }
+  select.addEventListener('change', e => setLang(e.target.value));
+  label.append(hint, select);
+  el.appendChild(label);
+}

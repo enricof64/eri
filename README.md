@@ -1,0 +1,826 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-orb-dark.png">
+    <img src="docs/img/logo-orb-light.png" width="128" alt="ERI Brain: the ERI orb">
+  </picture>
+</p>
+
+<h1 align="center">ERI Brain</h1>
+
+<p align="center"><sub>Formerly <i>Second Brain</i>.</sub></p>
+
+<p align="center">
+  <b>Your life's memory, self-hosted — and an assistant that actually remembers.</b>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <a href="https://github.com/enricof64/eri/actions/workflows/pr.yml"><img alt="CI" src="https://github.com/enricof64/eri/actions/workflows/pr.yml/badge.svg"></a>
+  <a href="https://docs.docker.com/compose/"><img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white"></a>
+  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white"></a>
+  <a href="https://github.com/pgvector/pgvector"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white"></a>
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg"></a>
+</p>
+
+<p align="center">
+  <img src="docs/img/apps/brain.svg" width="48" alt="ERI Brain">&nbsp;&nbsp;
+  <img src="docs/img/apps/chat.svg" width="48" alt="ERI Chat">&nbsp;&nbsp;
+  <img src="docs/img/apps/note.svg" width="48" alt="ERI Note">&nbsp;&nbsp;
+  <img src="docs/img/apps/task.svg" width="48" alt="ERI Task">
+  <br>
+  <sub>ERI Brain · ERI Chat · ERI Note · ERI Task</sub>
+</p>
+
+<br>
+
+ERI Brain collects what is already scattered across the services you run —
+your files, your scanned documents, your photos, your calendar, your notes, your
+contacts — turns it into something you can ask questions of in plain language,
+and exposes it two ways: to any AI client that speaks
+[MCP](https://modelcontextprotocol.io/), and to its own assistant runtime, with
+a web chat, Android apps, voice and a WhatsApp channel on top. Everything stays
+on your own machine: your documents, your database, your choice of model.
+
+It is meant for people who already self-host a few things and would like their
+assistant to actually know who they are — and, for a household, for each person
+to have their own assistant that only ever touches *their* accounts.
+
+---
+
+## What you get
+
+The **core** needs only Docker and an OpenAI-compatible model endpoint. The
+rest needs a **provider** (a service you run, linked by each person under
+*Settings → Connected modules*) or an optional **module** (a compose profile or
+a side service).
+
+| Feature | Needs | Provider |
+|---|---|---|
+| Chat with ERI (web), agents, skills, timers, artifacts | core | — |
+| Memories, journal, unified search (`/v1/ask`) | core | — |
+| Document search (hybrid RAG, embeddings) | core; the documents come from the sources below | — |
+| MCP server for AI clients (Claude, Cursor…) | core | — |
+| Weather, reading a web page | core | Open-Meteo (no key) |
+| Tasks (ERI Task, task tools, morning brief) | a task store | **today: Nextcloud** (CalDAV). Also any CalDAV server, or Vikunja |
+| Calendar | CalDAV | any CalDAV server; Nextcloud credentials are reused |
+| Files, «save this to my cloud» | Nextcloud | **today: Nextcloud only** |
+| Notes (ERI Note) | Nextcloud Notes | **today: Nextcloud only** |
+| Scanned documents | Paperless-ngx | — |
+| Photos | Immich | — |
+| Contacts | Monica | — |
+| E-mail | IMAP + SMTP | any mail provider |
+| WhatsApp | `wa-bridge` (its own compose) | — |
+| Home (lights, climate, cameras) | Home Assistant | — |
+| Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
+| Finance *(experimental)* | `finance` profile + Wealthfolio | — |
+| Health *(experimental)* | `health` profile + Open Wearables | — |
+| Web search, deep research | SearXNG | — |
+| Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
+| Better ranking of search results | `rerank` profile | — |
+| ERI Code *(experimental)* | `code-runner` stack, not in the compose file | — |
+| Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider (Pocket ID, Keycloak, Authentik…) |
+
+Without OIDC the apps and the `eri` CLI still pair with a code from the
+dashboard.
+
+**Honestly: without Nextcloud, about half of the features are not available
+yet.** That is the current state, not the design. Providers are pluggable:
+tasks go through a `TaskBackend` ([ADR 0001](docs/adr/0001-eri-task-backbone.md)),
+sources and accounts are connectors (one file each, see [Connectors](#connectors)),
+sign-in is any OIDC provider ([ADR 0007](docs/adr/0007-pluggable-sign-in-for-apps-and-cli.md)).
+Nextcloud is the first implementation; other cloud providers can sit next to
+it. To add one, start from [CONTRIBUTING.md](CONTRIBUTING.md) and
+[`docs/dev/`](docs/dev/README.md).
+
+### Stable and experimental
+
+**Stable** — the core: memories, documents and search (RAG), journal, tasks,
+chat and the assistant, the dashboard and the Android apps. Upgrades keep
+their APIs and stored data working; a change that breaks them is documented in
+the [upgrade guide](docs/operate/upgrade.md).
+
+**Experimental** — the **Finance**, **Health** and **Chef** agents
+(`finance-agent`, `health-agent`, `chef-agent`), **ERI Code** and the
+phone's offline mode. They work
+and are in daily use, but their APIs, tool names and stored data can change
+or be dropped between releases without a migration path, and there is no
+guarantee of correctness. Do not rely on them for decisions that matter
+(money, health), and keep your own copy of anything you enter there. The
+dashboard marks the Finance and Health sections with a **BETA** badge: it
+means the same thing.
+
+---
+
+## What it remembers
+
+Four layers, queried separately or all at once through a single endpoint
+(`POST /v1/ask`, exposed as the `ask_brain` MCP tool).
+
+| Layer | What it holds | How it is searched |
+|---|---|---|
+| **Memories** | Short durable facts about a person, with tags, category and validity dates | Vector search over pgvector |
+| **Documents** | Everything the connectors bring in, chunked and embedded | **Hybrid**: pgvector cosine + PostgreSQL full-text, merged with Reciprocal Rank Fusion, then re-scored by a cross-encoder reranker |
+| **Coding sessions** | A per-project journal of development work | Semantic search, newest first |
+| **Journal** | Dated entries of what happened — including **voice notes**, transcribed and analysed on arrival | By date range or semantically |
+
+The hybrid search matters more than it sounds: pure vector search is bad at
+exact tokens. An invoice number, a surname, a serial — full-text finds those,
+the vectors find the paraphrases, RRF merges the two rankings, and the
+cross-encoder decides the final order.
+
+---
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/architecture-requests-dark.svg">
+  <img src="docs/img/architecture-requests-light.svg" alt="Architecture: how clients reach ERI Brain — browser and Android apps through your reverse proxy to the dashboard and brain-assist, WhatsApp through wa-bridge, AI clients through the MCP servers; all of them end at mem0-api and eri-rag-api on PostgreSQL with pgvector">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/architecture-requests.mmd`](docs/img/architecture-requests.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](scripts/render-diagrams.sh).
+
+```mermaid
+flowchart TB
+    subgraph clients["Clients"]
+        direction LR
+        WEB["Browser"]
+        APPS["Android apps"]
+        WA["WhatsApp"]
+        AIC["AI clients"]
+    end
+
+    PROXY["Your reverse proxy<br/>TLS · oauth2-proxy (OIDC)"]
+
+    subgraph sb["ERI Brain"]
+        WAB["wa-bridge"]
+        DASH["mem0-dashboard<br/>web UI · nginx"]
+        ASSIST["brain-assist<br/>assistant runtime"]
+        MCP["mem0-mcp<br/>eri-coding-mcp"]
+        API["mem0-api<br/>memories · /v1/ask"]
+        RAG["eri-rag-api<br/>with reranker"]
+    end
+
+    DB[("PostgreSQL<br/>with pgvector")]
+
+    WEB --> PROXY
+    APPS --> PROXY
+    PROXY --> DASH
+    PROXY --> ASSIST
+    WA --> WAB --> ASSIST
+    AIC -- MCP --> MCP
+    DASH --> ASSIST
+    DASH --> API & RAG
+    ASSIST --> API & RAG
+    MCP --> API
+    API & RAG --> DB
+```
+
+</details>
+
+Behind the APIs: what ERI Brain itself talks to.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/architecture-backends-dark.svg">
+  <img src="docs/img/architecture-backends-light.svg" alt="Architecture: what ERI Brain calls — mem0-ingest pulls your services and feeds eri-rag-api, brain-assist calls agent tool servers with your credentials and ERI Code, and every service uses your OpenAI-compatible model endpoint">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/architecture-backends.mmd`](docs/img/architecture-backends.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](scripts/render-diagrams.sh).
+
+```mermaid
+flowchart LR
+    ASSIST["brain-assist"]
+    ING["mem0-ingest"]
+    RAG["eri-rag-api"]
+    API["mem0-api"]
+
+    CODE["ERI Code<br/>code-runner · sandbox"]
+    AG["Agent tool servers<br/>chef · finance · health<br/>your MCP / OpenAPI"]
+    SRC["Your services<br/>Nextcloud · Paperless<br/>Immich · CalDAV<br/>Mealie · Wealthfolio · …"]
+    LLM["OpenAI-compatible<br/>endpoint<br/>chat · embeddings<br/>STT · TTS"]
+
+    ASSIST --> CODE
+    ASSIST -- "your<br/>credentials" --> AG
+    AG --> SRC
+    ING -- "pulls on<br/>a schedule" --> SRC
+    ING -- chunks --> RAG
+    ASSIST & ING & RAG & API --> LLM
+```
+
+</details>
+
+`mem0-api` and `eri-rag-api` are the memory: they own the data and the
+search. Everything else is a way in. The dashboard is the web UI and the
+reverse proxy in front of the APIs; **brain-assist** is the assistant — it
+holds the conversation, picks the tools, asks for approvals, and is the only
+component that talks to agent tool servers on a person's behalf.
+
+| Service | Role |
+|---|---|
+| `postgres` (pgvector) | The only stateful component that really matters: memories, chunks, users, tokens, chat history |
+| `mem0-api` | Memories, journal, coding sessions, unified retrieval (`/v1/ask`), user registry and grants, connector registry |
+| `eri-rag-api` | Document chunks, embeddings, hybrid search |
+| `reranker` | Cross-encoder scoring for the RAG; runs fine on CPU |
+| `mem0-ingest` | Pulls every connector on a schedule, writes chunks and a plain-Markdown mirror |
+| `mem0-dashboard` | Web UI — plain ES modules, no build step — and the nginx in front of the APIs and of brain-assist |
+| `brain-assist` | The assistant runtime: chat over WebSocket/REST, agents, tools, approvals, voice, history, schedules, notifications. Contract: [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md) |
+| `mem0-mcp` | MCP server for the personal world (memories, journal, documents, contacts, tasks) |
+| `eri-coding-mcp` | MCP server for the code world (coding sessions, code graph) |
+| `brain-auth` *(profile `auth`)* | [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy): OIDC login in front of the dashboard |
+| `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |
+| `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
+| `chef-agent`, `finance-agent`, `health-agent` *(profiles)* | Tool servers of the packaged agents, **experimental** — see [Agents](#agents) |
+| `agentmemory-gateway` *(profile `agentmemory`)* | Per-owner authentication and namespacing in front of an agentmemory instance shared by coding agents ([`docs/identity/agent-memory.md`](docs/identity/agent-memory.md)) |
+| `wa-bridge` | WhatsApp sidecar (Go, whatsmeow); own reference compose in [`wa-bridge/`](wa-bridge/) |
+| `noop-bridge` | Optional: wearable data from the NOOP app into Open Wearables ([`noop-bridge/README.md`](noop-bridge/README.md)) |
+| `code-runner`, `code-docker-proxy`, `code-sandbox` | **ERI Code**, experimental — see below |
+
+Every ingested document is also mirrored as Markdown with YAML frontmatter, so
+your corpus stays greppable and portable even if you throw the vector database
+away.
+
+### A message to the assistant
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/message-flow-dark.svg">
+  <img src="docs/img/message-flow-light.svg" alt="Sequence of one message: brain-assist resolves who you are, fetches memories and documents in your scope, asks the model, requests your approval on the phone for writes, calls the tool server with your credentials, and streams back an answer with citations">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/message-flow.mmd`](docs/img/message-flow.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](scripts/render-diagrams.sh).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant A as brain-assist
+    participant M as Memory
+    participant L as Model
+    participant T as Tool server
+    participant P as Phone
+
+    U->>A: message<br/>(token or OIDC)
+    A->>A: resolve person<br/>and scope
+    A->>M: memories + documents<br/>in that scope
+    A->>A: fit context budget,<br/>condense old turns
+    A->>L: prompt +<br/>allowed tools
+    L-->>A: tool call
+    opt the call writes something
+        A->>P: approval request
+        P-->>A: approve / deny
+    end
+    A->>T: call + signed identity<br/>+ your credentials
+    T-->>A: result + sources
+    A->>L: tool result
+    L-->>A: answer (streamed)
+    A-->>U: answer, citations,<br/>reasoning
+```
+
+</details>
+
+Each step has its section in the SPEC: identity and channels (§8), context
+budget and condensation (§34), connectable MCP/OpenAPI servers (§19), the
+credential broker (§32), approvals and auto-resume (§15, §26), citations and the
+reasoning block (§37).
+
+---
+
+## The assistant
+
+`brain-assist` is a FastAPI service and the single gateway for the apps: one
+host, one token. What it does today, all verifiable in
+[`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md):
+
+- **Agents, an agent gallery and the Agent Studio** — custom agents with their
+  own prompt, model, tools and starters, private, shared or public; the Studio
+  builds them (templates, «help me write it», tools grouped by source, a test
+  chat on the unsaved agent, versions, export/import in the packaged-preset
+  JSON) and manages their tool sources; Open WebUI agents can be imported (§17).
+- **Tool routing** — every turn sees all the tools, in a stable order, to keep
+  the prompt cache warm; a fast rule-based router prefetches predictable
+  read-only answers and escalates hard questions (§1.4).
+- **Tool servers** — each person can connect remote MCP servers and OpenAPI
+  tool servers; their tools become available to the assistant and to the agents
+  that allow them, behind an SSRF guard and with secrets encrypted (§19).
+- **Approvals** — anything that writes asks first: an approval card in the
+  conversation or a notification on the phone; once decided, the conversation
+  resumes by itself (§15, §26). `ask_user` lets the model ask a structured
+  question mid-turn (§22.1).
+- **Artifacts** — pages and documents the model produces, rendered as untrusted
+  output (§18).
+- **Long conversations** — a token budget per turn, a rolling summary of the
+  oldest turns, context usage shown in the clients (§34).
+- **Skills** — text-only guidance in the Agent Skills format that shapes how the
+  assistant works for each person: built-in, install-wide or personal, always in
+  the prompt or read on request; the built-in «ADHD / focus» skill (short, actionable,
+  one step at a time, no guilt) is on by default and can be turned off; skills can be
+  imported from a GitHub URL after review, text only (§42).
+- **Sources and reasoning** — numbered inline citations pointing at what a tool
+  really returned, and a collapsible reasoning block (§37).
+- **Time** — in-chat timers (§33), scheduled tasks (§20), check-ins that re-ask a
+  question until answered (used for medication reminders), and a morning brief
+  with a planning agent, *ERI Agenda* (§35).
+- **Tasks** — one task model behind a `TaskBackend`, per person: CalDAV VTODO
+  on their Nextcloud by default, or — optional integration — their own
+  Vikunja, linked from *Connected modules*; shared household lists. ERI, the
+  ERI Task app, the dashboard, `/v1/today` and the MCP task tools all read the
+  caller's own store (§36, §36.11, [ADR 0001](docs/adr/0001-eri-task-backbone.md)).
+- **Channels** — the web chat in the dashboard, the Android apps, an
+  OpenAI-compatible API, and WhatsApp through `wa-bridge` (§8,
+  [`whatsapp-pairing.md`](docs/brain-assist/whatsapp-pairing.md)).
+- **Voice** — speech-to-text and text-to-speech through any OpenAI-compatible
+  `/audio/transcriptions` and `/audio/speech` endpoint, streamed sentence by
+  sentence, with barge-in on the phone.
+- **Notifications** — UnifiedPush, no Firebase (§4.A).
+
+The assistant's display name defaults to *ERI* and is set with `ASSISTANT_NAME`.
+
+### ERI Code *(experimental)*
+
+A Claude-Code-like coding agent driven from the chat, local models by default
+(§25, §27, §28). `brain-assist` never runs code: it talks to `code-runner`,
+which starts one sandbox container per prompt (the Pi engine in RPC mode,
+read-only root, no capabilities, network limited to a model egress) through
+`code-docker-proxy`, the only container that touches the Docker socket and
+which validates every create request against an allowlist. Host access, when
+enabled, goes through a separate broker (`code-hostd`) with every mutating step
+approved on the phone. It is restricted to the owners listed in `CODE_OWNERS`,
+is not in `docker-compose.yml`, and has only run on one installation.
+
+---
+
+## Agents
+
+Packaged agents are an agent preset plus a small **OpenAPI tool server**: the
+model decides *what* to do, the server does the plumbing of one product and
+answers in compact text. Each ships a `scripts/register.py` that registers the
+server and the preset in brain-assist, and runs under its own compose profile.
+
+The Chef, Finance and Health agents are **experimental** (see
+[Stable and experimental](#stable-and-experimental)): their tools and data can
+change between releases.
+
+| Agent | Tool server | What it does |
+|---|---|---|
+| **Chef** *(experimental)* | [`chef-agent/`](chef-agent/) | A sous-chef on [Mealie](https://mealie.io/): recipes, meal plan, shopping list, scaling and cooking arithmetic, a cited cooking manual, recipes read from a video link (§30) |
+| **Finance** *(experimental)* | [`finance-agent/`](finance-agent/) | Portfolio from [Wealthfolio](https://wealthfolio.app/), cash flow from a bank-transactions table read through a `SELECT`-only role, what-if arithmetic; one write (record an activity), always confirmed |
+| **Health** *(experimental)* | [`health-agent/`](health-agent/) | Sleep, HRV, activity and trends from Open Wearables (optionally fed by `noop-bridge`), lab results, medications and supplements with interaction checks, a cited health manual, deterministic symptom triage. Per-person data encrypted at rest (AES-256-GCM, per-person derived keys) ([README](health-agent/README.md)) |
+| **Agenda** | built into brain-assist | Morning brief, free slots, events and tasks, meeting prep (§35) |
+| **Media** | `media-agent` — separate project, not in this repository | Films, series, music and downloads across Jellyfin and the *arr stack; brain-assist already supports it as a broker client (§31.4) |
+
+**Agents act only with the caller's own credentials.** No agent holds a
+service account. On every call brain-assist sends a short-lived **signed
+identity** (`X-Brain-Identity`: an Ed25519 JWS bound to that one server, two
+minutes, public keys at `GET /v1/broker/jwks`) and, only to servers the operator
+trusts, the caller's **own** connector configuration — never anybody else's.
+A person who has not linked, say, their Mealie account gets "connect your
+account", not the administrator's. Verifying the identity is a few lines with
+[`packages/brain_core/broker.py`](packages/brain_core/broker.py); a minimal
+server is in [`integrations/broker-example/`](integrations/broker-example/).
+The contract is SPEC §32.
+
+---
+
+## Apps
+
+One Gradle build, Kotlin Multiplatform with only the Android target on, several
+apps on a shared core — [`apps/brain-android/`](apps/brain-android/README.md):
+
+| App | What it is |
+|---|---|
+| **ERI Brain** | The full app (Today view, profiles, QR pairing) plus the **Assist**: a voice pill over the current app, opened with the side key as the device's digital assistant, with phone tools (timers, calls, messages, navigation…), screen and camera context on request, an **Android Auto** mode, and an experimental fully offline mode (on-device model and voice) |
+| **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue |
+| **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
+| **ERI Task** | Tasks on CalDAV through the server's task API |
+
+CI builds each app on every change that touches it and produces a versioned,
+consistently signed **debug APK**. Each version tag `v*` also builds the four
+apps in **release** (R8, signed with the project's release key) and attaches
+them to a [GitHub Release](https://github.com/enricof64/eri/releases). Many
+parts have been run on an emulator only — the app README has an honest
+*compiles / tested / executed* table.
+
+### Install the apps
+
+There is no store listing yet. Install and update the apps from GitHub
+Releases with [Obtainium](https://github.com/ImranR98/Obtainium):
+
+1. In Obtainium, *Add app* → URL `https://github.com/enricof64/eri`.
+2. Set *Filter APKs by regular expression* to the app you want:
+   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-` or `^eri-task-`.
+3. Repeat for each app. Obtainium then installs every new release.
+
+Every Release lists the APKs' SHA-256 in `SHA256SUMS`; all four apps carry the
+same release certificate. The apps need your own ERI server: the first launch
+asks for its address (or a QR code from the dashboard).
+**F-Droid:** coming.
+
+<details>
+<summary>Installa le app (italiano)</summary>
+
+Non c'è ancora uno store. Le app si installano e si aggiornano dalle GitHub
+Releases con [Obtainium](https://github.com/ImranR98/Obtainium):
+
+1. In Obtainium, *Aggiungi app* → URL `https://github.com/enricof64/eri`.
+2. In *Filtra APK con espressione regolare* scrivi l'app che vuoi:
+   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-` o `^eri-task-`.
+3. Ripeti per ogni app. Da lì Obtainium installa ogni nuova release.
+
+Ogni Release elenca gli SHA-256 degli APK in `SHA256SUMS`; le quattro app hanno
+lo stesso certificato di release. Serve un tuo server ERI: al primo avvio l'app
+ne chiede l'indirizzo (o il QR della dashboard).
+**F-Droid:** in arrivo.
+
+</details>
+
+---
+
+## Connectors
+
+A connector answers three questions — *what exists*, *what is it*, *whose is
+it* — and nothing else. The incremental window, the change detection, the
+deletion of stale documents, the Markdown mirror, the retries: all of that is
+written once, in the pipeline.
+
+**Per-user** connectors mean everyone connects their own account and owns what
+they import. **Shared** connectors are one instance for the whole deployment,
+where ownership is decided by a routing rule instead of by credentials.
+
+### Sources the brain reads
+
+| | Connector | What it brings in | Scope |
+|---|---|---|---|
+| ☁ | [Nextcloud](https://nextcloud.com/) | Files and folders over WebDAV | Per-user — folder rules still available on a shared account |
+| 🗄 | [Paperless-ngx](https://docs.paperless-ngx.com/) | Scanned and archived documents | Shared — routed **by tag** |
+| 📷 | [Immich](https://immich.app/) | Photo metadata day by day: places, people, captions | Per-user |
+| 🌍 | [Dawarich](https://dawarich.app/) | Location timeline: where you were and when | Per-user |
+| ☺ | [Monica CRM](https://www.monicahq.com/) | Contacts, notes, recurrences, reminders | Per-user |
+| 📚 | [SiYuan](https://b3log.org/siyuan/en/) | Personal wiki | Shared — routed **by notebook**, each notebook decides whether it also distils memories |
+| ▦ | [AFFiNE](https://affine.pro/) | Notes and whiteboards | Shared — routed **by workspace** |
+| 🔗 | [Linkding](https://linkding.link/) | Bookmarks with their tags, descriptions and personal notes | Per-user |
+| 📰 | [Miniflux](https://miniflux.app/) | Articles from the RSS feeds you follow, as readable text | Per-user |
+| 📌 | [Karakeep](https://docs.karakeep.app/) | Saved links, text notes and the passages you highlighted | Per-user |
+| 🎙 | HiNotes | Recordings and transcripts from the HiDock voice recorder | Per-user |
+| € | Wealthfolio | Accounts, holdings, net worth | Per-user |
+| ▦ | Calendar (CalDAV) | Past and upcoming appointments, anchored in time | Per-user |
+| ❤ | Open Wearables | Sleep, activity and vitals from wearable devices | Per-user |
+| 🔔 | Push notifications | Outbound webhook for proactive messages — the one connector that writes *out* instead of reading in | Per-user |
+| 🧠 | Generative model | The model the brain thinks with: distillation, auto-tagging, summaries, entity extraction | Shared |
+| 🧭 | Embedding model | Turns documents into vectors for semantic search | Shared |
+
+### Accounts the assistant and agents act with
+
+These ingest nothing: they hold each person's credentials so that the
+assistant's tools and the agents work *as that person*, and the service itself
+decides what they may see.
+
+| Connector | Used by |
+|---|---|
+| E-mail (IMAP + SMTP, any number of mailboxes) | Mail tools in brain-assist (read, triage; send only after confirmation), and tool servers that declare the `email` connector |
+| Home Assistant | Home tools: state, control, camera snapshots, with the person's own HA token |
+| Mealie | The Chef agent |
+| Jellyfin, Radarr, Sonarr, Prowlarr, SABnzbd, Deluge, Aurral, slskd, Navidrome, Jellyseerr, Audiobookshelf | The media agent |
+| Tasks | Which task store a person uses: CalDAV by default, or their own Vikunja (optional integration: `backend = vikunja` + URL + API token) |
+
+Credentials go in the dashboard (**Settings → My connections**) or in the
+environment. The resolution order is always registry first, environment second,
+so an existing deployment configured through `.env` keeps working and can move
+to the UI one service at a time. Secret fields are **encrypted at rest** with
+AES-256-GCM once a key is configured (`CONNECTOR_KEY_FILE`; generate one with
+`python -m brain_core.connector_crypto genkey`), bound to their owner, row and
+field so a ciphertext copied elsewhere does not decrypt —
+[`packages/brain_core/connector_crypto.py`](packages/brain_core/connector_crypto.py).
+
+### Adding a connector is one file
+
+Drop a `<service>.py` into `packages/brain_core/connectors/`. There is no list
+to update, no compose file to touch, no UI code to change: the registry
+discovers sibling modules and indexes the `Connector` subclasses, and the
+settings form is generated from the field declarations.
+
+A fully commented template, the house rules, and the traps worth knowing are in
+[`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md).
+
+---
+
+## Bring your own model
+
+**Any OpenAI-compatible endpoint works.** The code only needs
+`/v1/chat/completions` and `/v1/embeddings` — plus `/v1/audio/transcriptions`
+and `/v1/audio/speech` if you want voice — which is why this runs equally well
+against OpenAI, Ollama, llama.cpp, vLLM, LiteLLM, OpenRouter, or whatever you
+have behind a gateway. You configure it in the dashboard: base URL, key, model
+name. You can even point the bulk work (distillation, auto-tagging) at a cheaper
+model than the one used for answers, and the assistant keeps a small model
+registry so each agent can use a different one.
+
+> [!WARNING]
+> The **embedding** model is different. Pick it at installation and leave it
+> alone. Every chunk already indexed is a vector of a fixed width produced by
+> one specific model; change the model and the width may no longer fit the
+> column, and even at equal width the coordinates mean something else — search
+> starts returning confident nonsense instead of failing loudly. Changing it is
+> a migration: it means re-embedding the entire corpus.
+
+---
+
+## Authentication and multi-user
+
+ERI Brain is genuinely multi-tenant, and the mechanism is worth understanding
+before you expose anything.
+
+**Login is OIDC**, handled by [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy)
+sitting in front of the dashboard. Any provider works — Pocket ID, Authentik,
+Keycloak, Auth0 are all fine; the project does not prescribe one. Apps, MCP
+clients and agents use **per-person tokens** (`sbmcp_*`) minted in the
+dashboard, each carrying the scope it may see; the Android apps can pair with a
+QR code.
+
+**Identity is decided by the port the request arrived on.** This is the part
+that is not obvious. A proxy proves identity by *setting* headers like
+`X-Forwarded-Email` — but those headers are exactly what an attacker would
+forge, so no rule that inspects headers can tell an authenticated request from a
+direct one. The only thing a client cannot lie about is which socket the request
+came in through. So the dashboard listens on two ports: the LAN port never
+produces an identity no matter what headers arrive, and a second port — not
+published on the host, reachable only by the authenticating proxy — is the only
+one where identity headers are believed. Everything else in that header family
+is overwritten on the way through. The reasoning, and the nginx behaviours it
+depends on, are documented at the top of
+[`mem0-dashboard/nginx.conf`](mem0-dashboard/nginx.conf).
+
+**Isolation is the default.** A newly created user sees themselves and nothing
+else — they do not even know the others exist. Visibility is extended by
+explicit grants, one row each:
+
+- `member` — the user belongs to a shared container (a `family` scope holding
+  the mortgage, the house, joint plans). Membership grants access to the
+  container, **not** to the other members. Conversations of a shared account
+  are stored once and visible to every member.
+- `reader` — the user may read another account's data. Granted one person at a
+  time.
+
+Neither is transitive. Access to a person's *services* is not a grant at all:
+it lives in the services themselves, because every tool and agent acts with the
+caller's own account (SPEC §31).
+
+**Administrators** create users and grants, can configure another person's
+connected modules — every such action lands in an audit table (SPEC §32.6) —
+and see the server's state, including a *System → Updates* view of which
+containers are behind (an admin-only snapshot written by a host-side script;
+no web-facing container gets the Docker socket). One non-negotiable exception:
+other people's email addresses never appear in the "who can I see" listing, not
+even for an admin.
+
+**Agent users.** A user can be an AI agent with memories of its own, made
+visible to selected people. This is precisely what the `reader` grant exists
+for: an agent visible to one person and not to another used to be inexpressible
+when visibility was inferred from shared group membership.
+
+> [!CAUTION]
+> The LAN port of the dashboard grants **project-administrator privileges** by
+> design — it is the emergency access path for when OIDC is down. Do not expose
+> that port beyond a trusted network, and do not port-forward it. Anything
+> reachable from outside must go through the authenticating proxy.
+
+**The dashboard's Chat tab** talks to the assistant as the signed-in person
+without holding any token: nginx forwards `/assist/` with the OIDC e-mail and a
+secret shared only with brain-assist (`ASSIST_PROXY_SECRET`), and refuses
+cross-site requests. See SPEC §16.7.
+
+The full model, including credential precedence (OIDC identity beats the admin
+token, deliberately) is in
+[`packages/brain_core/auth/README.md`](packages/brain_core/auth/README.md) and
+[`packages/brain_core/scopes/README.md`](packages/brain_core/scopes/README.md).
+
+---
+
+## Connecting an AI client
+
+Two MCP endpoints, both streamable-HTTP and both authenticated with a bearer
+token you create in the dashboard:
+
+| Endpoint | World |
+|---|---|
+| `http://<host>:8767/mcp` | Personal — memories, journal, documents, contacts, tasks |
+| `http://<host>:8768/mcp` | Coding — session journal and code graph |
+
+They work with Claude Code, the Claude desktop and web clients, and any other
+MCP client. Remote clients that want OAuth with dynamic client registration use
+the `auth` profile's `brain-mcp-oauth` and `coding-mcp-oauth` instead. A good
+client calls `how_this_brain_works` once to learn the conventions,
+`search_memories` at the start of a conversation, and `log_coding_session` at
+the end of a development session.
+
+Coding agents that share an agentmemory instance can go through
+`agentmemory-gateway` with a "connect an agent" token, so each one reads and
+writes only its own namespace. Plugins for third-party agent hosts live in
+[`integrations/`](integrations/README.md).
+
+**Optional add-ons**
+
+| Add-on | What it does |
+|---|---|
+| [Hermes memory provider](integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. Installed into a Hermes instance, never started by the compose |
+
+**Optional / side services** — not published as images; you build them from
+upstream on your machine, and ERI Brain works without them.
+
+| Service | What it is | Why you would want it | How |
+|---|---|---|---|
+| [agentmemory](https://github.com/rohitg00/agentmemory) | Persistent memory of the coding agents (Claude Code, Pi, Hermes…): sessions, observations, lessons, context at session start. Runs on the [iii](https://github.com/iii-hq/iii) engine | It is the agents' long-term memory: `agentmemory-gateway` gives each person their own namespace, the dashboard's *AgentMem* tab and ERI Code's lessons read from it | Build it locally from upstream with the compose overlay, env vars and health check in [`docs/agentmemory.md`](docs/agentmemory.md). Not published because iii is Elastic-2.0 |
+
+---
+
+## Quickstart
+
+**Guided install (recommended):** `./install.sh` sets up the minimal profile on
+macOS (Docker Desktop) or Linux. It asks for your OpenAI-compatible endpoint,
+generates the internal secrets, starts the core services and checks them end
+to end. The step-by-step guide is
+[`docs/install/quickstart.md`](docs/install/quickstart.md)
+([italiano](docs/install/quickstart.it.md)). Platform notes (Linux, macOS, Unraid) and the ERI_HOST_PLATFORM profile: [`docs/install/README.md`](docs/install/README.md). The manual path follows.
+
+> [!IMPORTANT]
+> **One from-scratch install so far.** On 2026-10-21 the guided install ran on
+> a clean Apple-Silicon Mac, following only the docs: about 7 minutes, every
+> check green. One run is
+> not many: expect to hit something on other hardware. Two things worth knowing
+> in advance:
+>
+> - **The images live on GHCR and may still be private.** If `docker compose
+>   up -d` reports `denied` while pulling, build them yourself — every service
+>   also carries a `build:` section, so `docker compose build` needs no token.
+> - **The reranker is optional** (`rerank` profile). On first start it
+>   downloads roughly 2 GB of model weights. Search works without it; it just
+>   ranks worse.
+>
+> If you do run it, [say what broke](https://github.com/enricof64/eri/issues) —
+> that report is the most useful contribution to this project right now.
+
+```bash
+git clone https://github.com/enricof64/eri.git
+cd eri
+cp .env.example .env
+```
+
+Fill in the handful of variables that are genuinely required:
+
+| Variable | What it is |
+|---|---|
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | The database. Any long password. |
+| `BRAIN_ADMIN_TOKEN` | Administrative access to the APIs. Generate with `openssl rand -hex 32`. |
+| `BRAIN_REST_TOKEN` | The service token containers use to talk to each other. Same generator. |
+| `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | Your OpenAI-compatible endpoint, reachable **from the containers** (behind a VPN such as Tailscale or WireGuard: keep it on, Docker Desktop uses it). Leave the key empty for local servers that do not ask for one. |
+| `EMBED_MODEL` | The embedding model. Choose carefully — see the warning above. |
+
+Then:
+
+```bash
+docker compose up -d
+```
+
+and open the dashboard at `http://localhost:8769`. From there: connect your
+services under **Settings → My connections**, confirm the model configuration,
+and trigger the first ingest.
+
+That starts eight containers: PostgreSQL, the two APIs, the ingest
+scheduler, the dashboard, the two MCP servers and brain-assist (port `8790`;
+its model, voice and search settings go in an optional `brain-assist.env`, see
+the comments in `docker-compose.yml`). The guided install's minimal profile
+starts seven: the same without the coding MCP server (`eri-coding-mcp`).
+Nothing else is needed to have a working brain. Optional profiles sit on top:
+
+```bash
+docker compose --profile auth up -d          # OIDC login + OAuth MCP endpoints
+docker compose --profile code up -d          # code-graph tooling
+docker compose --profile rerank up -d        # reranker (~5 GB, amd64); also set RERANK_URL=http://reranker:7997
+docker compose --profile chef up -d          # Chef agent tool server (experimental)
+docker compose --profile finance up -d       # Finance agent tool server (experimental)
+docker compose --profile health up -d        # Health agent tool server (experimental)
+docker compose --profile agentmemory up -d   # gateway in front of agentmemory
+```
+
+agentmemory itself is a side service you build locally: see
+[`docs/agentmemory.md`](docs/agentmemory.md).
+
+Each agent profile then needs its `scripts/register.py` run once, and its URL
+trusted in brain-assist (`MCP_BROKER_TRUSTED` / `MCP_USER_CONNECTORS`, documented
+in [`.env.example`](.env.example)). `wa-bridge`, `noop-bridge` and ERI Code are
+not in the main compose file: their own folders (and, for ERI Code, SPEC §25.11)
+say how to run them.
+
+For anything reachable from outside your LAN, read
+[`docs/deploy/`](docs/deploy/README.md) first: reverse proxy (Caddy, nginx,
+Traefik), OIDC providers, backup and restore.
+
+Leave `BRAIN_TRUST_IDENTITY_HEADER=0` until an authenticating proxy is actually
+in front of the API. On an open network, trusting that header means anyone can
+claim to be anyone.
+
+Everything the containers keep lives in named Docker volumes — the database,
+the semantic graph, the Markdown mirror. `docker compose down` leaves them
+alone; `docker compose down -v` deletes them, which for the Markdown mirror is
+not recoverable by re-running the ingest (it is incremental, and its watermark
+does not move backwards).
+
+> [!TIP]
+> `SB_TAG` pins every image of the project at once. The default is `latest`,
+> which is fine for trying it out and wrong for anything that restarts by
+> itself: a merge to `main` would change what you are running at the next
+> reboot, without anybody deciding it. Put `SB_TAG=sha-81d79fb` (or a release
+> tag) in your `.env` once the thing works.
+
+### Environment variables
+
+Every variable is documented inline in [`.env.example`](.env.example), grouped
+by purpose and explaining which ones are worth setting versus configuring from
+the UI. Nothing outside the core block is mandatory: a connector left empty is
+simply skipped, and the system starts anyway.
+
+---
+
+## Where help is needed
+
+Concretely, in rough order of usefulness:
+
+1. **Somebody installing this on a machine that isn't the author's, and saying
+   what happened.** One clean install on an Apple-Silicon Mac has worked;
+   Linux hosts, Intel
+   Macs and NAS boxes have no report yet. A bug report from such a run — the
+   variable that was unclear, the container that never went healthy, the step
+   the README skips — is worth more than any new feature. Same for the parts
+   deliberately left out of the compose file (`vdirsyncer`, `agentmemory`,
+   `wa-bridge`, ERI Code, the reverse-proxy setup in front of the `auth`
+   profile): they are documented in place, not solved.
+2. **New connectors.** One file, no plumbing — Readeck, Joplin, Obsidian
+   vaults, Actual Budget are all natural fits, and Linkding, Miniflux and
+   Karakeep are already in as worked examples to copy. Start from
+   [`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md).
+3. **New agents.** A tool server that verifies the broker's signed identity and
+   works with the caller's own credentials —
+   [`integrations/broker-example/`](integrations/broker-example/) is the
+   smallest one, `chef-agent/` a complete one.
+4. **A third language.** The dashboard is fully localised in English and
+   Italian, with a linter in CI that fails on a missing key. Adding a language
+   is a JSON file and an entry in the picker; [`docs/i18n.md`](docs/i18n.md) §4
+   is the procedure. What is *not* localised, deliberately, is API error text:
+   it is diagnostics, and it is English. The agents' own answers are Italian
+   for now.
+5. **Tests.** Offline suites — no network, no database, no containers — cover
+   the auth and scope resolvers, the connector registry, the ingest pipeline,
+   the RAG search path, brain-assist and every agent. Still bare: most
+   ingestors other than Nextcloud, the multi-layer fusion behind `/v1/ask`, and
+   everything whose semantics belong to PostgreSQL — queue leases, advisory
+   locks, `websearch_to_tsquery` — which needs a container to mean anything.
+6. **Documentation of real deployments.** [`docs/deploy/`](docs/deploy/) covers
+   reverse proxies, OIDC providers and backup/restore, written by reading the
+   code rather than by operating a cluster: every claim cites a file, and every
+   procedure nobody has run says so. Corrections from someone who *has* run
+   them are worth more than new sections.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the practical details.
+
+---
+
+## Status
+
+This is a working system that runs daily for a small household against a real
+corpus, now being extracted into something anyone can install. The memory
+layer (APIs, ingest, MCP servers, dashboard) is the most mature part. The
+assistant runtime and the packaged agents are in daily use but move fast; the
+Android apps are built and tested by CI but much of them has only been run on
+an emulator; **ERI Code**, the **Finance**, **Health** and **Chef** agents,
+the offline phone mode and the media agent integration are experimental (see
+[Stable and experimental](#stable-and-experimental)). Expect rough edges, Italian-language comments and
+SPEC sections, and a few modules under active migration — `packages/brain_core`
+in particular is the new tree, integrated one piece at a time.
+
+The design record lives in [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md)
+(the contract between server and apps, section by section),
+[`docs/adr/`](docs/adr/) (architecture decisions) and each service's own README.
+
+## Credits
+
+ERI Brain builds on many open-source projects and on ideas from people who
+shared them. [CREDITS.md](CREDITS.md) thanks the projects, people and work that
+shaped its design; [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the
+third-party code, assets and dependencies with their licences and required
+notices, including the optional services that are **not** open source
+(noop_sync and NOOP are non-commercial) and the published images whose
+dependencies carry copyleft terms.
+
+## License
+
+[MIT](LICENSE), see also [NOTICE](NOTICE). Third-party components keep their own
+licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

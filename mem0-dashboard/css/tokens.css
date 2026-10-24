@@ -1,0 +1,147 @@
+/* Design tokens of the dashboard — the 2026-10 web redesign (handoff
+ * «Second Brain Web», DESIGN.md §1).
+ *
+ * Three groups, and the distinction matters:
+ *  1. the design tokens (--bg, --s1…--s3, --line, --line2, --t1…--t3, the four
+ *     tones and --glass). They are the vocabulary new code uses.
+ *  2. the runtime variables (--accent, --on-accent, --pad, --gap, --fs,
+ *     --font-ui), which js/theme-boot.js writes on <html> from Impostazioni →
+ *     Aspetto, so they cannot be derived here.
+ *  3. compatibility aliases (--surface, --text-dim, --cyan…). The sections not
+ *     redesigned yet use those names; pointing them at the new tokens restyles
+ *     everything at once, and each page PR then moves its own CSS to the new
+ *     names. Remove an alias only when nothing reads it any more.
+ *
+ * The UI is monochrome: colour comes only from the ERI orb and from 6–8px dots
+ * and small accents (the four tones). The primary button is --t1 on --bg, so it
+ * inverts with the theme.
+ */
+:root,
+html[data-theme="dark"] {
+  /* ── 1. design tokens, dark theme (default) ─────────────────────────── */
+  --bg: #0C0D0F;
+  --s1: #131417;            /* cards, inputs */
+  --s2: #1B1C20;            /* segmented track, active nav row, user bubble */
+  --s3: #26272C;            /* bar tracks, sheet handle */
+  --line: rgba(255, 255, 255, .06);    /* card borders, row separators */
+  --line2: rgba(255, 255, 255, .12);   /* inputs, chips, pills */
+  --t1: #EEEEF0;
+  --t2: #A4A6AD;
+  --t3: #6E7078;
+  --amber: #F4B860;
+  --lilac: #B3A6FF;
+  --aqua: #7FD6C8;
+  --rose: #FF8A80;
+  --glass: rgba(12, 13, 15, .86);
+  --scrim: rgba(0, 0, 0, .45);
+  --ask-shadow: 0 14px 40px -24px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #F7F7F5;
+  --s1: #FFFFFF;
+  --s2: #F0F0ED;
+  --s3: #E4E4E0;
+  --line: rgba(17, 18, 20, .07);
+  --line2: rgba(17, 18, 20, .14);
+  --t1: #141518;
+  --t2: #575A62;
+  --t3: #8A8C93;
+  --amber: #B97A12;
+  --lilac: #6C5BD6;
+  --aqua: #22907F;
+  --rose: #CF4A40;
+  --glass: rgba(247, 247, 245, .88);
+  --scrim: rgba(0, 0, 0, .32);
+  --ask-shadow: 0 14px 40px -24px rgba(0, 0, 0, .22);
+  color-scheme: light;
+}
+
+:root {
+  /* ── 2. runtime variables ───────────────────────────────────────────── */
+  /* --accent: the colour Impostazioni → Aspetto lets a person pick. The
+   * redesign's default is «neutro» = the ink colour, so buttons and active
+   * states stay monochrome; the coloured presets remain a personal choice.
+   * --on-accent is the text on an --accent fill (theme-boot.js sets both). */
+  --accent: var(--t1);
+  --on-accent: var(--bg);
+
+  /* Density: slider 1–10, default 7 (formulas in theme-boot.js). */
+  --pad: 14.0px;
+  --gap: 11.3px;
+  --fs: 13.3px;
+
+  /* Geist for the interface, Geist Mono for labels, ids and numbers. The
+   * «mono» typography of Aspetto switches --font-ui to the mono family. */
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-icons: 'Material Symbols Rounded';
+
+  /* ── radii (DESIGN.md §1) ───────────────────────────────────────────── */
+  --r-card: 22px;      /* cards */
+  --r-list: 18px;      /* inner rows, list cards */
+  --r-input: 14px;     /* small cards, inputs */
+  --r-btn: 10px;       /* nav items, square buttons */
+  --r-tag: 6px;        /* status badges */
+  --r-pill: 999px;     /* chips, pills, ask bars */
+
+  --nav-h: 60px;
+  --sidebar-w: 248px;
+  /* Width of the third column, the assistant dock. 0 = closed; js/dock.js
+   * writes it on <html>. */
+  --dock-w: 0px;
+
+  /* ── 3. compatibility aliases ───────────────────────────────────────── */
+  --bg-2: var(--bg);           /* sidebar, topbar, dock: one background now */
+  --surface: var(--s1);
+  --surface-2: var(--s2);
+  --border: var(--line);
+  --border-2: var(--line2);
+  --text: var(--t1);
+  --text-2: var(--t2);
+  --text-dim: var(--t3);
+  --text-strong: var(--t1);
+  --text-muted: var(--t2);
+  --accent-2: var(--lilac);    /* accent on text and icons */
+  --cyan: var(--aqua);
+  --violet: var(--lilac);
+  --green: var(--aqua);
+  --red: var(--rose);
+  --glow: color-mix(in oklab, var(--t1) 8%, transparent);
+  --shadow: 0 1px 3px rgba(0, 0, 0, .18);
+  --grid: color-mix(in oklab, var(--t1) 5%, transparent);
+
+  /* The six-step spacing scale and the type sizes tied to the density. */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --f-xs: calc(var(--fs) * .82);
+  --f-s:  calc(var(--fs) * .90);
+  --f-m:  var(--fs);
+  --f-l:  calc(var(--fs) * 1.20);
+  --f-xl: calc(var(--fs) * 1.50);
+
+  --radius-s: var(--r-tag);
+  --radius-m: var(--r-input);
+  --radius-l: var(--r-card);
+
+  /* `--font` meant «the dashboard's font», which was mono everywhere. Its last
+   * readers are the graph's node labels, which are mono in the design too. */
+  --font: var(--font-mono);
+}
+
+/* ── animations ──────────────────────────────────────────────────────────── */
+@keyframes sb-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes sb-pulse {
+  0%, 100% { opacity: .35; }
+  50%      { opacity: 1; }
+}
+@keyframes sb-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

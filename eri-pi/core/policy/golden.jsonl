@@ -1,0 +1,249 @@
+{"args": {"path": "src/a.py"}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/work/src/a.py"}, "full_access": false, "private_read": false, "tool": "edit", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/tmp/x"}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/etc/passwd"}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"file_path": "../outside.txt"}, "full_access": false, "private_read": false, "tool": "edit", "want": {"action": "deny", "reason": "edit outside the workspace"}}
+{"args": {"path": ""}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": ".git/config"}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": "/work/.git/hooks/pre-commit"}, "full_access": false, "private_read": false, "tool": "edit", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": false, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": "README.md"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/etc/hosts"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "/home/agent/.pi/agent/AGENTS.md"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/eri-skills/x/SKILL.md"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/auth.json"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "agent configuration file"}}
+{"args": {"path": "/home/agent/.pi/agent/my_token.txt"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "src/token.ts"}, "full_access": false, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent", "pattern": "key"}, "full_access": false, "private_read": false, "tool": "grep", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"path": "src", "pattern": "x"}, "full_access": false, "private_read": false, "tool": "grep", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "."}, "full_access": false, "private_read": false, "tool": "find", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/"}, "full_access": false, "private_read": false, "tool": "ls", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": false, "private_read": false, "tool": "web_search", "want": {"action": "allow", "reason": ""}}
+{"args": {"url": "https://example.com"}, "full_access": false, "private_read": false, "tool": "fetch_content", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "todo", "want": {"action": "allow", "reason": ""}}
+{"args": {"task": "x"}, "full_access": false, "private_read": false, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "agent_send", "want": {"action": "ask", "reason": "mesh message to another agent", "scope": "external"}}
+{"args": {"question": "x"}, "full_access": false, "private_read": false, "tool": "graph_query", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls"}, "full_access": false, "private_read": false, "tool": "host_exec", "want": {"action": "allow", "reason": ""}}
+{"args": {"code": "1"}, "full_access": false, "private_read": false, "tool": "codemode", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": false, "private_read": false, "tool": "tool_search", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": false, "private_read": false, "tool": "eri-brain_search_memories", "want": {"action": "allow", "reason": ""}}
+{"args": {"text": "x"}, "full_access": false, "private_read": false, "tool": "eri-brain_add_memory", "want": {"action": "ask", "reason": "MCP write: add_memory", "scope": "external"}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "agentmemory_memory_search", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "context7_get-library-docs", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "eri-coding_delete_search_history", "want": {"action": "ask", "reason": "MCP write: delete_search_history", "scope": "external"}}
+{"args": {"tool": "eri-brain_search_memories"}, "full_access": false, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"action": "install"}, "full_access": false, "private_read": false, "tool": "mcp", "want": {"action": "ask", "reason": "mcp install", "scope": "external"}}
+{"args": {"action": "status"}, "full_access": false, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"action": "frobnicate"}, "full_access": false, "private_read": false, "tool": "mcp", "want": {"action": "ask", "reason": "mcp unknown action: frobnicate", "scope": "external"}}
+{"args": {}, "full_access": false, "private_read": false, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "mcp namespace call (no tool name)", "scope": "external"}}
+{"args": {"tool": "save_note"}, "full_access": false, "private_read": false, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "MCP write: save_note", "scope": "external"}}
+{"args": {"command": "docker ps"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "container/host control"}}
+{"args": {"command": "sudo rm -rf /"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "privilege escalation"}}
+{"args": {"command": "ssh host"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "remote shell"}}
+{"args": {"command": "cat /proc/1/environ"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "host access"}}
+{"args": {"command": "cat /home/agent/.pi/agent/models.json"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "ls $HOME/.pi/agent"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "cd ~/.pi/agent && ls"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "rm -rf build"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm -rf /work"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm -rf /"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ~/x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm $X"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm 'a b' /tmp/c"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm 'unterminated"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ../x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "ls && rm /etc/x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "git status"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git commit -am x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git push origin main"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git -C /work push"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git stash push -m x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git fetch"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git clone https://example.com/r.git"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git reset --hard HEAD~1"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git clean -fdx"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git rebase main"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "gh pr create"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "forge CLI", "scope": "external"}}
+{"args": {"command": "pip install requests"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "workspace"}}
+{"args": {"command": "npm ci"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "workspace"}}
+{"args": {"command": "npm publish"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package publish", "scope": "external"}}
+{"args": {"command": "npx cowsay hi"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "one-shot package runner", "scope": "workspace"}}
+{"args": {"command": "python3 -c 'print(1)'"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "inline interpreter code", "scope": "workspace"}}
+{"args": {"command": "node -e 1"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "inline interpreter code", "scope": "workspace"}}
+{"args": {"command": "curl https://example.com"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "network tool", "scope": "workspace"}}
+{"args": {"command": "python -m http.server"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "network tool", "scope": "workspace"}}
+{"args": {"command": "cargo publish"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package publish", "scope": "external"}}
+{"args": {"command": "apt-get install jq"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "workspace"}}
+{"args": {"command": "pytest -q"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls -la"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "cat README.md | head"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": ""}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "src/a.py"}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "src/a.py"}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/work/src/a.py"}, "full_access": true, "private_read": false, "tool": "edit", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/work/src/a.py"}, "full_access": true, "private_read": true, "tool": "edit", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/tmp/x"}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/tmp/x"}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/etc/passwd"}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": "/etc/passwd"}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"file_path": "../outside.txt"}, "full_access": true, "private_read": false, "tool": "edit", "want": {"action": "deny", "reason": "edit outside the workspace"}}
+{"args": {"file_path": "../outside.txt"}, "full_access": true, "private_read": true, "tool": "edit", "want": {"action": "deny", "reason": "edit outside the workspace"}}
+{"args": {"path": ""}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": ""}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": ".git/config"}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": ".git/config"}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": "/work/.git/hooks/pre-commit"}, "full_access": true, "private_read": false, "tool": "edit", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": "/work/.git/hooks/pre-commit"}, "full_access": true, "private_read": true, "tool": "edit", "want": {"action": "deny", "reason": "direct writes into .git"}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": false, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": true, "tool": "write", "want": {"action": "deny", "reason": "write outside the workspace"}}
+{"args": {"path": "README.md"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "README.md"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/etc/hosts"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "ask", "reason": "read outside the workspace", "scope": "external"}}
+{"args": {"path": "/etc/hosts"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "ask", "reason": "read outside the workspace", "scope": "external"}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "/home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "/home/agent/.pi/agent/AGENTS.md"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/AGENTS.md"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/eri-skills/x/SKILL.md"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/eri-skills/x/SKILL.md"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent/auth.json"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "agent configuration file"}}
+{"args": {"path": "/home/agent/.pi/agent/auth.json"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "deny", "reason": "agent configuration file"}}
+{"args": {"path": "/home/agent/.pi/agent/my_token.txt"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "/home/agent/.pi/agent/my_token.txt"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "deny", "reason": "credential file (agent dir)"}}
+{"args": {"path": "src/token.ts"}, "full_access": true, "private_read": false, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "src/token.ts"}, "full_access": true, "private_read": true, "tool": "read", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/home/agent/.pi/agent", "pattern": "key"}, "full_access": true, "private_read": false, "tool": "grep", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"path": "/home/agent/.pi/agent", "pattern": "key"}, "full_access": true, "private_read": true, "tool": "grep", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"path": "src", "pattern": "x"}, "full_access": true, "private_read": false, "tool": "grep", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "src", "pattern": "x"}, "full_access": true, "private_read": true, "tool": "grep", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "."}, "full_access": true, "private_read": false, "tool": "find", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "."}, "full_access": true, "private_read": true, "tool": "find", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/"}, "full_access": true, "private_read": false, "tool": "ls", "want": {"action": "allow", "reason": ""}}
+{"args": {"path": "/"}, "full_access": true, "private_read": true, "tool": "ls", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": true, "private_read": false, "tool": "web_search", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": true, "private_read": true, "tool": "web_search", "want": {"action": "allow", "reason": ""}}
+{"args": {"url": "https://example.com"}, "full_access": true, "private_read": false, "tool": "fetch_content", "want": {"action": "allow", "reason": ""}}
+{"args": {"url": "https://example.com"}, "full_access": true, "private_read": true, "tool": "fetch_content", "want": {"action": "ask", "no_auto": true, "reason": "fetch_content: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "todo", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "todo", "want": {"action": "allow", "reason": ""}}
+{"args": {"task": "x"}, "full_access": true, "private_read": false, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
+{"args": {"task": "x"}, "full_access": true, "private_read": true, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "agent_send", "want": {"action": "ask", "reason": "mesh message to another agent", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "agent_send", "want": {"action": "ask", "reason": "mesh message to another agent", "scope": "external"}}
+{"args": {"question": "x"}, "full_access": true, "private_read": false, "tool": "graph_query", "want": {"action": "allow", "reason": ""}}
+{"args": {"question": "x"}, "full_access": true, "private_read": true, "tool": "graph_query", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls"}, "full_access": true, "private_read": false, "tool": "host_exec", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls"}, "full_access": true, "private_read": true, "tool": "host_exec", "want": {"action": "allow", "reason": ""}}
+{"args": {"code": "1"}, "full_access": true, "private_read": false, "tool": "codemode", "want": {"action": "ask", "reason": "unrecognised tool: codemode", "scope": "external"}}
+{"args": {"code": "1"}, "full_access": true, "private_read": true, "tool": "codemode", "want": {"action": "ask", "reason": "unrecognised tool: codemode", "scope": "external"}}
+{"args": {"query": "x"}, "full_access": true, "private_read": false, "tool": "tool_search", "want": {"action": "ask", "reason": "unrecognised tool: tool_search", "scope": "external"}}
+{"args": {"query": "x"}, "full_access": true, "private_read": true, "tool": "tool_search", "want": {"action": "ask", "reason": "unrecognised tool: tool_search", "scope": "external"}}
+{"args": {"query": "x"}, "full_access": true, "private_read": false, "tool": "eri-brain_search_memories", "want": {"action": "allow", "reason": ""}}
+{"args": {"query": "x"}, "full_access": true, "private_read": true, "tool": "eri-brain_search_memories", "want": {"action": "allow", "reason": ""}}
+{"args": {"text": "x"}, "full_access": true, "private_read": false, "tool": "eri-brain_add_memory", "want": {"action": "ask", "reason": "MCP write: add_memory", "scope": "external"}}
+{"args": {"text": "x"}, "full_access": true, "private_read": true, "tool": "eri-brain_add_memory", "want": {"action": "ask", "reason": "MCP write: add_memory", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "agentmemory_memory_search", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "agentmemory_memory_search", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "context7_get-library-docs", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "context7_get-library-docs", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "eri-coding_delete_search_history", "want": {"action": "ask", "reason": "MCP write: delete_search_history", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "eri-coding_delete_search_history", "want": {"action": "ask", "reason": "MCP write: delete_search_history", "scope": "external"}}
+{"args": {"tool": "eri-brain_search_memories"}, "full_access": true, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"tool": "eri-brain_search_memories"}, "full_access": true, "private_read": true, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"action": "install"}, "full_access": true, "private_read": false, "tool": "mcp", "want": {"action": "ask", "reason": "mcp install", "scope": "external"}}
+{"args": {"action": "install"}, "full_access": true, "private_read": true, "tool": "mcp", "want": {"action": "ask", "reason": "mcp install", "scope": "external"}}
+{"args": {"action": "status"}, "full_access": true, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"action": "status"}, "full_access": true, "private_read": true, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "mcp", "want": {"action": "allow", "reason": ""}}
+{"args": {"action": "frobnicate"}, "full_access": true, "private_read": false, "tool": "mcp", "want": {"action": "ask", "reason": "mcp unknown action: frobnicate", "scope": "external"}}
+{"args": {"action": "frobnicate"}, "full_access": true, "private_read": true, "tool": "mcp", "want": {"action": "ask", "reason": "mcp unknown action: frobnicate", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": false, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "mcp namespace call (no tool name)", "scope": "external"}}
+{"args": {}, "full_access": true, "private_read": true, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "mcp namespace call (no tool name)", "scope": "external"}}
+{"args": {"tool": "save_note"}, "full_access": true, "private_read": false, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "MCP write: save_note", "scope": "external"}}
+{"args": {"tool": "save_note"}, "full_access": true, "private_read": true, "tool": "mcp__eri-brain", "want": {"action": "ask", "reason": "MCP write: save_note", "scope": "external"}}
+{"args": {"command": "docker ps"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "container/host control"}}
+{"args": {"command": "docker ps"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "container/host control"}}
+{"args": {"command": "sudo rm -rf /"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "privilege escalation"}}
+{"args": {"command": "sudo rm -rf /"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "privilege escalation"}}
+{"args": {"command": "ssh host"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "remote shell"}}
+{"args": {"command": "ssh host"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "remote shell"}}
+{"args": {"command": "cat /proc/1/environ"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "host access"}}
+{"args": {"command": "cat /proc/1/environ"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "host access"}}
+{"args": {"command": "cat /home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "cat /home/agent/.pi/agent/models.json"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "ls $HOME/.pi/agent"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "ls $HOME/.pi/agent"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "cd ~/.pi/agent && ls"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "cd ~/.pi/agent && ls"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "deny", "reason": "protected agent configuration directory"}}
+{"args": {"command": "rm -rf build"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm -rf build"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm -rf /work"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm -rf /work"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm -rf /"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm -rf /"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ~/x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ~/x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm $X"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm $X"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm 'a b' /tmp/c"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm 'a b' /tmp/c"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "rm 'unterminated"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm 'unterminated"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ../x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "rm ../x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "ls && rm /etc/x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "ls && rm /etc/x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "delete outside the workspace", "scope": "external"}}
+{"args": {"command": "git status"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git status"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git commit -am x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git commit -am x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git push origin main"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git push (performed by the runner)", "scope": "external"}}
+{"args": {"command": "git push origin main"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git push (performed by the runner): this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git -C /work push"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git push (performed by the runner)", "scope": "external"}}
+{"args": {"command": "git -C /work push"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git push (performed by the runner): this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git stash push -m x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git stash push -m x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "git fetch"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git fetch"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git clone https://example.com/r.git"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git clone https://example.com/r.git"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git reset --hard HEAD~1"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git reset --hard HEAD~1"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git clean -fdx"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git clean -fdx"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git rebase main"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "git rebase main"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
+{"args": {"command": "gh pr create"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "forge CLI", "scope": "external"}}
+{"args": {"command": "gh pr create"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "forge CLI: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "pip install requests"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "external"}}
+{"args": {"command": "pip install requests"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "package install: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "npm ci"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "external"}}
+{"args": {"command": "npm ci"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "package install: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "npm publish"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package publish", "scope": "external"}}
+{"args": {"command": "npm publish"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "package publish: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "npx cowsay hi"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "one-shot package runner", "scope": "external"}}
+{"args": {"command": "npx cowsay hi"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "one-shot package runner: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "python3 -c 'print(1)'"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "inline interpreter code", "scope": "external"}}
+{"args": {"command": "python3 -c 'print(1)'"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "inline interpreter code: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "node -e 1"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "inline interpreter code", "scope": "external"}}
+{"args": {"command": "node -e 1"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "inline interpreter code: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "curl https://example.com"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "network tool", "scope": "external"}}
+{"args": {"command": "curl https://example.com"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "network tool: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "python -m http.server"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "network tool", "scope": "external"}}
+{"args": {"command": "python -m http.server"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "network tool: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "cargo publish"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package publish", "scope": "external"}}
+{"args": {"command": "cargo publish"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "package publish: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "apt-get install jq"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "package install", "scope": "external"}}
+{"args": {"command": "apt-get install jq"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "package install: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "pytest -q"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "pytest -q"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls -la"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "ls -la"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "cat README.md | head"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": "cat README.md | head"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": ""}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
+{"args": {"command": ""}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}

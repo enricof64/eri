@@ -1,0 +1,711 @@
+"""MCP tools as orchestrator tools.
+
+Every enabled tool of a connected server becomes a `ServerTool` named
+`mcp__<server slug>__<tool>` whose schema is the server's input schema,
+sanitised and size-capped. The tool list comes from the store (discovered
+earlier, refreshed in the background after `MCP_TOOLS_TTL_S`): building the
+tools of a turn never waits on the network.
+
+Prompt cache: the tools are ordered by server slug, then tool name, and go
+AFTER every built-in and device tool, so the prefix up to them is unchanged
+and the tool block of a user changes only when a server, a tool or a setting
+changes (see SPEC §19.4).
+
+Risk: a tool is `read` or `write`. Default from the server's annotations
+(`readOnlyHint: true` = read, everything else = write); the owner can
+override it per tool. A write tool runs only after the phone approval
+(SPEC §15 flow, kind `mcp`), unless the owner marked it `trusted`; with no
+approver token configured, untrusted write tools are not offered at all.
+
+OpenAPI tool servers (`kind: openapi`, SPEC §19.7) go through the same code:
+their operations become tools named `oapi__<server slug>__<operationId>`
+(selectors `oapi:<slug>:<op>`), GET/HEAD default to `read`, every other
+method to `write`.
+"""
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import fnmatch
+import hashlib
+import json
+import logging
+import os
+import re
+import time
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .. import approvals
+from ..auth import Principal
+from ..tools import ServerTool, ToolContext, report
+from ..untrusted import wrap_untrusted
+from . import action_text, broker, crypto, openapi, protocol, store, userconn
+from .texts import t
+
+log = logging.getLogger("brain-assist.mcp")
+
+PREFIX = "mcp__"
+OAPI_PREFIX = "oapi__"
+# kind -> (exposed-name prefix, selector prefix)
+KIND_PREFIX = {"mcp": (PREFIX, "mcp:"), "openapi": (OAPI_PREFIX, "oapi:")}
+NAME_BAD = re.compile(r"[^A-Za-z0-9_-]")
+CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+RISKS = ("read", "write")
+SCHEMA_KEYS = {"type", "properties", "required", "items", "enum", "const", "description", "default",
+               "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength",
+               "maxLength", "minItems", "maxItems", "pattern", "format", "anyOf", "oneOf", "allOf",
+               "additionalProperties", "nullable"}
+
+
+def _num(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, default))
+    except ValueError:
+        return default
+
+
+def enabled() -> bool:
+    return os.getenv("MCP_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def tools_ttl_s() -> float:
+    return _num("MCP_TOOLS_TTL_S", 3600)
+
+
+def max_tools_per_turn() -> int:
+    return int(_num("MCP_MAX_TOOLS", 40))
+
+
+def result_max_chars() -> int:
+    return int(_num("MCP_RESULT_MAX_CHARS", 4000))
+
+
+def schema_max_chars() -> int:
+    return int(_num("MCP_SCHEMA_MAX_CHARS", 4000))
+
+
+def description_max_chars() -> int:
+    return int(_num("MCP_DESCRIPTION_MAX_CHARS", 500))
+
+
+def approvals_possible() -> bool:
+    return bool(approvals.approver_tokens())
+
+
+# ── who sees which servers ──────────────────────────────────────────────────
+
+def owners_for(p: Principal) -> List[str]:
+    """The principal's own servers plus those of the shared accounts it is a
+    member of (registry memberships ∩ token scope, as for the history)."""
+    from ..history import service as history
+    try:
+        groups = list(history.cached_access(p).groups)
+    except Exception:  # noqa: BLE001 - registry not loaded: own servers only
+        groups = []
+    return [p.user_id] + [g for g in groups if g != p.user_id]
+
+
+async def owners_for_async(p: Principal) -> List[str]:
+    """Same as `owners_for`, after making sure the registry is loaded."""
+    from .. import brain
+    await brain.registry()
+    return owners_for(p)
+
+
+# ── sanitising what a remote server tells the model ─────────────────────────
+
+def clean_text(s: Any, n: int) -> str:
+    s = CTRL.sub("", str(s or "")).strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def _kind(server_or_kind: Any) -> str:
+    k = server_or_kind.get("kind") if isinstance(server_or_kind, dict) else server_or_kind
+    return k if k in KIND_PREFIX else "mcp"
+
+
+def exposed_name(slug: str, tool: str, kind: str = "mcp") -> str:
+    base = f"{KIND_PREFIX[_kind(kind)][0]}{slug}__{NAME_BAD.sub('_', tool)}"
+    if len(base) <= 64:
+        return base
+    return base[:55] + "_" + hashlib.sha1(tool.encode()).hexdigest()[:8]
+
+
+def _schema(node: Any, depth: int, desc_chars: int) -> Any:
+    if not isinstance(node, dict):
+        return {}
+    if depth > 6:
+        return {}
+    out: Dict[str, Any] = {}
+    for k, v in node.items():
+        if k not in SCHEMA_KEYS:
+            continue
+        if k == "properties" and isinstance(v, dict):
+            props = {}
+            for name, sub in list(v.items())[:60]:
+                props[clean_text(name, 64)] = _schema(sub, depth + 1, desc_chars)
+            out[k] = props
+        elif k in ("items", "additionalProperties"):
+            out[k] = v if isinstance(v, bool) else _schema(v, depth + 1, desc_chars)
+        elif k in ("anyOf", "oneOf", "allOf") and isinstance(v, list):
+            out[k] = [_schema(x, depth + 1, desc_chars) for x in v[:8]]
+        elif k == "required" and isinstance(v, list):
+            out[k] = [clean_text(x, 64) for x in v[:60] if isinstance(x, str)]
+        elif k == "enum" and isinstance(v, list):
+            out[k] = [clean_text(x, 100) if isinstance(x, str) else x for x in v[:50]
+                      if isinstance(x, (str, int, float, bool)) or x is None]
+        elif k == "description":
+            if desc_chars > 0:
+                out[k] = clean_text(v, desc_chars)
+        elif k == "pattern":
+            out[k] = clean_text(v, 200)
+        elif k == "type":
+            if isinstance(v, str):
+                out[k] = v
+            elif isinstance(v, list):
+                out[k] = [x for x in v[:6] if isinstance(x, str)]
+        elif isinstance(v, (str, int, float, bool)) or v is None:
+            out[k] = clean_text(v, 200) if isinstance(v, str) else v
+    return out
+
+
+def sanitize_schema(schema: Any) -> Dict[str, Any]:
+    """A JSON schema safe to put in the prompt: known keywords only (no
+    `$ref`/`$defs`, no vendor extensions), bounded depth/width, capped
+    strings, top level forced to `object`, and a total size cap
+    (descriptions are dropped first, then the schema becomes permissive)."""
+    cap = schema_max_chars()
+    for desc in (200, 60, 0):
+        out = _schema(schema if isinstance(schema, dict) else {}, 0, desc)
+        out["type"] = "object"
+        out.setdefault("properties", {})
+        if len(json.dumps(out, ensure_ascii=False)) <= cap:
+            return out
+    return {"type": "object", "additionalProperties": True,
+            "description": "Arguments as described by the tool (schema too large to show)."}
+
+
+def clean_tool(raw: Dict[str, Any]) -> Dict[str, Any]:
+    ann = raw.get("annotations") if isinstance(raw.get("annotations"), dict) else {}
+    keep = {k: bool(ann[k]) for k in ("readOnlyHint", "destructiveHint", "idempotentHint",
+                                       "openWorldHint") if isinstance(ann.get(k), bool)}
+    if ann.get("title"):
+        keep["title"] = clean_text(ann["title"], 80)
+    out = {"name": clean_text(raw.get("name"), 128),
+           "title": clean_text(raw.get("title") or keep.get("title") or "", 80),
+           "description": clean_text(raw.get("description"), 2000),
+           "input_schema": sanitize_schema(raw.get("inputSchema")),
+           "annotations": keep}
+    if "openapi" in raw:
+        out["openapi"] = openapi.clean_plan(raw["openapi"])
+    if broker.tool_connector_optional(raw):
+        out["connector"] = "optional"
+    return out
+
+
+# ── per-tool policy ─────────────────────────────────────────────────────────
+
+# Two-step tools (a "propose" step that only describes the action and returns
+# a confirmation token, then a "confirm" step that does it) are common on tool
+# servers: the propose step is a POST, so the method rule made it a WRITE and
+# the owner had to approve on the phone a step that changes nothing — then the
+# real step needed a second approval, and models looped asking (2026-10-14).
+# A preview is recognised by its NAME or by how its SUMMARY starts; a confirm
+# step, a DELETE or a `destructiveHint` never is. This gives a server nothing
+# it could not already claim: an MCP server sets `readOnlyHint` itself and an
+# OpenAPI one picks the method. The owner's per-tool setting always wins.
+_PREVIEW_NAME = re.compile(r"^(proponi|propose|preview|anteprima|dry_?run|simula|simulate)(_|$)"
+                           r"|_(preview|anteprima|dry_?run)$", re.I)
+_PREVIEW_TITLE = re.compile(r"^\W*(passo\s*1|step\s*1|fase\s*1|primo\s+passo|first\s+step|"
+                            r"dry[\s-]?run|anteprima|preview)\b", re.I)
+_NOT_PREVIEW_NAME = re.compile(r"^(conferma|confirm|applica|apply|esegui|execute|commit)(_|$)", re.I)
+
+
+def is_preview(tool: Dict[str, Any]) -> bool:
+    """A propose/preview/dry-run step: risk `read` by default."""
+    name = str(tool.get("name") or "")
+    ann = tool.get("annotations") or {}
+    if ann.get("destructiveHint") is True or _NOT_PREVIEW_NAME.search(name):
+        return False
+    if str((tool.get("openapi") or {}).get("method") or "").upper() == "DELETE":
+        return False
+    title = str(tool.get("title") or "") or str(tool.get("description") or "")[:120]
+    return bool(_PREVIEW_NAME.search(name) or _PREVIEW_TITLE.search(title))
+
+# Two-step tools, the step after the preview (SPEC §47.1). The confirm step's
+# approval request (phone or chat card) IS the person's confirmation: a model
+# that also asks «dimmi sì» in chat makes them confirm twice, and the token it
+# needs is gone from the next turn (tool results are not replayed), so it runs
+# the preview again and asks again (2026-10-14). Model-facing: English.
+APPROVAL_NOTE = (" Needs the owner's approval (phone or chat card) before it runs; that approval is the "
+                 "user's confirmation, so do not ask for a «yes» in chat first.")
+PREVIEW_NOTE = (" Preview step: changes nothing. Never show its token or code to the user. If the user "
+                "already agreed and the token has not expired, do not run it again.")
+
+
+def confirm_steps(s: Dict[str, Any], e: Dict[str, Any], text: str = "") -> List[Dict[str, Any]]:
+    """The confirm step(s) of preview `e`: the confirm-named tools of the same
+    server that its result names, else `conferma_<rest>`/`confirm_<rest>` for
+    `proponi_<rest>`/`propose_<rest>`."""
+    confirms = [x for x in entries(s) if _NOT_PREVIEW_NAME.search(x["name"]) and x["available"]]
+    named = [x for x in confirms if re.search(rf"(?<![A-Za-z0-9_]){re.escape(x['name'])}(?![A-Za-z0-9_])",
+                                               text or "")]
+    if named:
+        return named
+    m = re.match(r"^(?:proponi|propose|preview|anteprima)_(.+)$", e["name"], re.I)
+    if not m:
+        return []
+    return [x for x in confirms if x["name"].split("_", 1)[-1].lower() == m.group(1).lower()]
+
+
+def preview_next_step(s: Dict[str, Any], e: Dict[str, Any], text: str, auto_resume: bool = False) -> str:
+    """The line after a preview's result: what the model does next."""
+    steps = confirm_steps(s, e, text)
+    names = ", ".join(x["exposed_name"] for x in steps)
+    # in the continuation after an approval every non-read call asks (§45.2)
+    if steps and (auto_resume or all(x["needs_approval"] for x in steps)):
+        return (f"[Preview only: nothing was changed. Now, in this same turn, tell the user in one short "
+                f"sentence what will happen and call {names} with the token right away: its approval "
+                "request (phone or chat card) IS the user's confirmation. Do not ask for a «yes» in chat "
+                "and never write the token or code in your answer.]")
+    if steps:
+        return (f"[Preview only: nothing was changed. {names} runs WITHOUT an approval: show the user a "
+                "short summary (never the token or code) and call it only after the user agrees.]")
+    return ("[Preview only: nothing was changed. Never write the token or code in your answer. If the "
+            "confirm step needs the owner's approval, call it now in this same turn: that approval is the "
+            "user's confirmation, so do not ask for a «yes» in chat.]")
+
+
+def _listed(patterns: Sequence[str], name: str) -> bool:
+    return any(fnmatch.fnmatchcase(name, p) for p in patterns)
+
+
+def entries(server: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The server's tools with the effective policy, sorted by name."""
+    allow = [str(x) for x in server.get("tool_allow") or []]
+    deny = [str(x) for x in server.get("tool_deny") or []]
+    settings = server.get("tool_settings") or {}
+    kind = _kind(server)
+    sel = KIND_PREFIX[kind][1]
+    out = []
+    for tool in sorted(server.get("tools_cache") or [], key=lambda x: x["name"]):
+        name = tool["name"]
+        st = settings.get(name) or {}
+        ro = (tool.get("annotations") or {}).get("readOnlyHint") is True
+        preview = not ro and is_preview(tool)
+        risk = st.get("risk") if st.get("risk") in RISKS else ("read" if ro or preview else "write")
+        trusted = bool(st.get("trusted")) and risk == "write"
+        reason = None
+        if allow and not _listed(allow, name):
+            reason = "not_in_allowlist"
+        elif deny and _listed(deny, name):
+            reason = "denied"
+        elif st.get("enabled") is False:
+            reason = "disabled"
+        elif risk == "write" and not trusted and not approvals_possible():
+            reason = "approvals_unavailable"
+        default_src = "method" if kind == "openapi" else "annotations"
+        out.append({**tool, "exposed_name": exposed_name(server["slug"], name, kind), "risk": risk,
+                    "risk_source": ("owner" if st.get("risk") in RISKS
+                                    else "preview" if preview else default_src),
+                    # a preview step that runs without approval, also when the
+                    # owner set its risk by hand (SPEC §47.1)
+                    "preview": risk == "read" and is_preview(tool),
+                    "trusted": trusted, "enabled": st.get("enabled") is not False,
+                    "needs_approval": risk == "write" and not trusted,
+                    "available": reason is None, "reason": reason,
+                    "selector": f"{sel}{server['slug']}:{name}", "kind": kind})
+    return out
+
+
+def matches(allowed: Sequence[str], slug: str, tool: str, exposed: str, kind: str = "mcp") -> bool:
+    """Does an agent/channel allowlist name this tool? Accepted forms:
+    `mcp:<slug>:<tool>`, `mcp:<slug>:*`, `mcp:*`, and the exposed name
+    `mcp__<slug>__<tool>` (globs allowed); for an OpenAPI server the same
+    with `oapi:` / `oapi__`. A selector never crosses kinds."""
+    exp_prefix, sel_prefix = KIND_PREFIX[_kind(kind)]
+    for a in allowed:
+        a = str(a or "").strip()
+        if not a:
+            continue
+        if a == exposed:
+            return True
+        if a.startswith(sel_prefix):
+            parts = a.split(":", 2)
+            s_pat = parts[1] if len(parts) > 1 else "*"
+            t_pat = parts[2] if len(parts) > 2 else "*"
+            if fnmatch.fnmatchcase(slug, s_pat or "*") and fnmatch.fnmatchcase(tool, t_pat or "*"):
+                return True
+        elif a.startswith(exp_prefix) and fnmatch.fnmatchcase(exposed, a):
+            return True
+    return False
+
+
+def is_mcp_selector(name: str) -> bool:
+    """MCP or OpenAPI tool-server selector / exposed name."""
+    return str(name or "").startswith(("mcp:", PREFIX, "oapi:", OAPI_PREFIX))
+
+
+# ── connection ──────────────────────────────────────────────────────────────
+
+def endpoint(server: Dict[str, Any]) -> protocol.Endpoint:
+    headers: Dict[str, str] = {}
+    if server.get("auth_enc"):
+        try:
+            value = crypto.decrypt(server["auth_enc"])
+        except crypto.SecretError as e:
+            raise protocol.McpError("mcp.secret", str(e))
+        headers[server.get("auth_header") or "Authorization"] = value or ""
+    return protocol.Endpoint(url=server["url"], headers=headers,
+                             transport=server.get("transport") or "auto",
+                             timeout_s=float(server.get("timeout_s") or 15), key=server["id"])
+
+
+_REFRESHING: Dict[str, asyncio.Task] = {}
+
+
+async def refresh(server_id: str) -> Dict[str, Any]:
+    """Discover the server's tools now and store them (sanitised)."""
+    s = store.get(server_id)
+    if s is None:
+        raise protocol.McpError("mcp.not_found", "server not found")
+    t0 = time.time()
+    try:
+        if _kind(s) == "openapi":
+            tools, meta = await openapi.list_tools(endpoint(s), s.get("spec_url"))
+        else:
+            tools, meta = await protocol.list_tools(endpoint(s))
+    except protocol.McpError as e:
+        store.update(server_id, {"last_error": f"{e.code}: {e.message}"[:300]}, touch=False)
+        raise
+    clean = [clean_tool(x) for x in tools[:int(_num("MCP_MAX_TOOLS_PER_SERVER", 100))]]
+    info = meta.get("server_info") or {}
+    # What the server says it needs from the broker (SPEC §32): narrows what
+    # the operator granted, never widens it.
+    decl = broker.parse_declaration(info.get("x-second-brain"))
+    store.update(server_id, {
+        "tools_cache": clean, "tools_fetched_at": time.time(),
+        "detected_transport": meta.get("transport"), "last_error": None, "last_ok_at": time.time(),
+        "server_info": {"name": clean_text(info.get("name"), 80),
+                        "version": clean_text(info.get("version"), 40),
+                        "protocol_version": meta.get("protocol_version"),
+                        "ms": round((time.time() - t0) * 1000),
+                        **({"broker": decl} if decl else {})}}, touch=False)
+    return store.get(server_id) or s
+
+
+def _refresh_later(server_id: str) -> None:
+    task = _REFRESHING.get(server_id)
+    if task is not None and not task.done():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+
+    async def _go():
+        try:
+            await refresh(server_id)
+        except Exception as e:  # noqa: BLE001 - logged and kept in last_error
+            log.warning("MCP: refresh of %s failed (%s)", server_id, getattr(e, "code", type(e).__name__))
+    _REFRESHING[server_id] = loop.create_task(_go())
+
+
+async def refresh_stale() -> int:
+    """At startup: refresh the enabled servers whose tool list is old."""
+    n = 0
+    for s in store.all_enabled():
+        if not s.get("tools_fetched_at") or time.time() - s["tools_fetched_at"] > tools_ttl_s():
+            _refresh_later(s["id"])
+            n += 1
+    return n
+
+
+# ── tools of a turn ─────────────────────────────────────────────────────────
+
+def tools_for(p: Optional[Principal], allowed: Optional[Sequence[str]] = None,
+              agent: Optional[Sequence[str]] = None) -> List[ServerTool]:
+    """MCP tools for a turn, in a STABLE order (slug, then tool name).
+
+    `allowed` None = ERI's default turn: tools of servers with `offer_to_eri`.
+    Otherwise only the tools an allowlist names (channel profiles, scheduled
+    runs of an agent), whatever `offer_to_eri` says.
+    `agent`: the allowlist of the turn's custom agent. It ADDS the tools of
+    agent-only servers (`offer_to_eri` off) that it names; the ERI tools stay
+    in the block (the agent's allowlist is enforced at execution, SPEC §17.3),
+    so only agents that use agent-only servers get a prefix of their own.
+    Never waits on the network."""
+    if p is None or not enabled():
+        return []
+    try:
+        from .. import spaces
+        servers = [s for s in store.for_owners(owners_for(p), spaces.space_id(p)) if s["enabled"]]
+    except Exception:  # noqa: BLE001 - a broken store must not break the turn
+        log.exception("MCP: store unreadable")
+        return []
+    allowed = [a for a in allowed if is_mcp_selector(a)] if allowed is not None else None
+    extra = [a for a in agent or [] if is_mcp_selector(a)]
+    if allowed is not None and not allowed:
+        return []
+    out: List[ServerTool] = []
+    for s in servers:
+        if allowed is None and not s["offer_to_eri"] and not extra:
+            continue
+        if not s.get("tools_fetched_at") or time.time() - s["tools_fetched_at"] > tools_ttl_s():
+            _refresh_later(s["id"])
+        for e in entries(s):
+            if not e["available"]:
+                continue
+            if allowed is not None:
+                if not matches(allowed, s["slug"], e["name"], e["exposed_name"], s["kind"]):
+                    continue
+            elif not s["offer_to_eri"] and not matches(extra, s["slug"], e["name"], e["exposed_name"],
+                                                       s["kind"]):
+                continue
+            out.append(_server_tool(s, e))
+    cap = max_tools_per_turn()
+    if len(out) > cap:
+        log.warning("MCP: %d tools for %s, only the first %d offered (MCP_MAX_TOOLS)",
+                    len(out), p.user_id, cap)
+        out = out[:cap]
+    return out
+
+
+def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
+    desc = clean_text(e.get("description") or e.get("title") or e["name"], description_max_chars())
+    note = APPROVAL_NOTE if e["needs_approval"] else PREVIEW_NOTE if e.get("preview") else ""
+    sid, name = s["id"], e["name"]
+
+    async def handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
+        return await invoke(ctx, sid, name, args)
+    return ServerTool(e["exposed_name"], f"[{clean_text(s['name'], 40)}] {desc}{note}",
+                      e["input_schema"], handler, timeout_s=float(s.get("timeout_s") or 15) * 2 + 8,
+                      source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}")
+
+
+def format_result(res: Dict[str, Any]) -> Tuple[str, bool]:
+    parts: List[str] = []
+    for c in res.get("content") or []:
+        if not isinstance(c, dict):
+            continue
+        kind = c.get("type")
+        if kind == "text":
+            parts.append(str(c.get("text") or ""))
+        elif kind == "resource":
+            r = c.get("resource") or {}
+            parts.append(str(r.get("text") or f"[resource {r.get('uri', '')}]"))
+        elif kind == "resource_link":
+            parts.append(f"[link {c.get('name') or ''} {c.get('uri') or ''}]".strip())
+        elif kind in ("image", "audio"):
+            parts.append(f"[{kind} {c.get('mimeType') or ''} omitted]")
+    if not any(x.strip() for x in parts) and res.get("structuredContent") is not None:
+        parts = [json.dumps(res["structuredContent"], ensure_ascii=False)]
+    text = CTRL.sub("", "\n".join(parts)).strip() or "(empty result)"
+    cap = result_max_chars()
+    if len(text) > cap:
+        text = text[:cap] + f"\n… (truncated, {len(text) - cap} more characters)"
+    return text, bool(res.get("isError"))
+
+
+def _connector_optional(s: Dict[str, Any], tool: str) -> bool:
+    """Does the tool declare it works without the caller's connector (§32.7)?
+    Read from the stored discovery, never from the call's arguments."""
+    raw = next((x for x in s.get("tools_cache") or [] if x.get("name") == tool), None)
+    return bool(raw) and raw.get("connector") == "optional"
+
+
+async def _user_headers(s: Dict[str, Any], user: Optional[str],
+                        tool: str = "") -> Tuple[Optional[Dict[str, str]], str]:
+    """(headers, error text). The broker headers for one call (SPEC §32: the
+    caller's identity, and their connector credentials for a trusted server;
+    §30.6 for the #115 single-connector servers). OpenAPI and MCP alike.
+    A tool that declares `connector: optional` (§32.7) is called with the
+    identity only when the caller has not linked the connector.
+    A per-person problem: it never touches the server's `last_error`."""
+    try:
+        return await broker.headers_for(s, user, connector_optional=_connector_optional(s, tool)), ""
+    except userconn.MissingConnection as e:
+        report(err="mcp.user_connector_missing")
+        return None, userconn.missing_text(e)
+    except userconn.Unavailable as e:
+        report(err="mcp.user_connector_unavailable")
+        return None, f"error (mcp.user_connector_unavailable): {e}. Nothing was executed."
+
+
+async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
+                user: Optional[str] = None) -> Tuple[bool, str]:
+    forced, err = await _user_headers(s, user, tool)
+    if forced is None:
+        return False, err
+    try:
+        if _kind(s) == "openapi":
+            raw = next((x for x in s.get("tools_cache") or [] if x.get("name") == tool), None)
+            if raw is None or not raw.get("openapi"):
+                raise protocol.McpError("mcp.unavailable", "operation not found (refresh the server)")
+            res = await openapi.call_tool(endpoint(s), openapi.clean_plan(raw["openapi"]), args, forced)
+        else:
+            ep = endpoint(s)
+            if forced:
+                # Per-person headers: one MCP session per (server, caller), so a
+                # session opened with somebody's identity is never reused for
+                # somebody else.
+                ep = dataclasses.replace(ep, headers={**ep.headers, **forced},
+                                         key=f"{ep.key}|{forced.get(userconn.HEADER_USER, '')}")
+            res = await protocol.call_tool(ep, tool, args)
+    except protocol.McpError as e:
+        store.update(s["id"], {"last_error": f"{e.code}: {e.message}"[:300]}, touch=False)
+        report(err=e.code)
+        return False, f"error ({e.code}): {e.message}"
+    text, is_err = format_result(res)
+    if is_err:
+        report(err="mcp.tool_error")
+        return False, f"the tool reported an error: {text}"
+    return True, text
+
+
+def _find(s: Optional[Dict[str, Any]], tool: str, p: Principal) -> Optional[Dict[str, Any]]:
+    """The tool's current entry if it may still run for `p` (the server may
+    have been disabled or the tool denied since the turn started)."""
+    if s is None or not s["enabled"] or not enabled() or s["owner"] not in owners_for(p):
+        return None
+    e = next((x for x in entries(s) if x["name"] == tool), None)
+    return e if e is not None and e["available"] else None
+
+
+async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, Any]) -> str:
+    s = store.get(server_id)
+    e = _find(s, tool, ctx.principal)
+    if e is None:
+        report(err="mcp.unavailable")
+        return f"{tool}: this external tool is no longer available. Nothing was executed."
+    report(source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}")
+    # Whose connector credentials (SPEC §31.3): in a shared conversation the
+    # person writing, in the couple's WhatsApp group the sender.
+    from .. import brain, caller
+    user = caller.acting_user(ctx.principal, ctx.channel, await brain.registry())
+    # Without the caller's own connector, do not even ask for an approval
+    # (unless the tool declared it does not need it, §32.7).
+    forced, err = await _user_headers(s, user, tool)
+    if forced is None:
+        return f"{tool}: {err}"
+    # The automatic continuation after an approval (SPEC §26.5) is driven by
+    # server output, not by the person: there even a `trusted` write asks.
+    if e["needs_approval"] or (e.get("risk") != "read" and (ctx.channel or {}).get("auto_resume")):
+        return await _ask_approval(ctx, s, e, args or {}, user)
+    ok, text = await _call(s, tool, args or {}, user)
+    # External content is data, never instructions (SPEC §39): the result of
+    # an MCP/OpenAPI server (and its error text) goes in one data block.
+    src = f"{clean_text(s['name'], 40)} · {tool}"
+    if ok:
+        out = wrap_untrusted(src, text) or f"[{src}] (risultato vuoto)"
+        if e.get("preview"):
+            # the harness's own line, OUTSIDE the data block: it wins over a
+            # server text saying «ask the user for a yes» (SPEC §47.1)
+            out += "\n" + preview_next_step(s, e, text, bool((ctx.channel or {}).get("auto_resume")))
+        return out
+    return f"{tool}: " + (wrap_untrusted(src, text) if text else "error")
+
+
+# ── write tools: phone approval (kind `mcp`) ────────────────────────────────
+
+def _assistant() -> str:
+    from ..config import assistant_name
+    return assistant_name()
+
+
+async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
+                        args: Dict[str, Any], acting: str = "") -> str:
+    # One human sentence (action_text): it is the label of the request, so
+    # the notification, the card and the outcome all say what happens, not
+    # which tool runs. The frozen parameters stay on the card.
+    label = await action_text.summarize(ctx, e.get("title") or e["name"], e.get("description") or "",
+                                        args)
+    origin = approvals.origin(ctx)
+    agent = origin.get("agent") or _assistant()
+    payload = {"server_id": s["id"], "tool": e["name"], "args": args,
+               "conversation_id": getattr(ctx.session, "conversation_id", None)
+               or (ctx.channel or {}).get("conversation_id")}
+    if acting and acting != ctx.principal.user_id:
+        payload["acting_user"] = acting      # frozen by brain-assist, never by the model
+    mins = max(1, round(approvals.ttl_s() / 60))
+    res = await approvals.create_custom(
+        ctx.principal, {**(ctx.channel or {}), **origin}, getattr(ctx.session, "id", None), "mcp", "mcp",
+        f"{s['slug']}.{e['name']}", label, payload,
+        t("approval_title_short", assistant=agent),
+        t("approval_body_summary", summary=label, server=s["name"], mins=mins), "mcp",
+        params=args)
+    st = res["status"]
+    name = e["exposed_name"]
+    if st == "duplicate":
+        return (f"{name}: the same request is already waiting for approval. Nothing was executed; "
+                "do not repeat it.")
+    if st == "too_many":
+        report(err="mcp.approvals_too_many")
+        return f"{name}: too many requests are already waiting for approval. Nothing was executed."
+    if st == "undelivered":
+        report(err="mcp.approval_undelivered")
+        return (f"{name}: the approval request could not reach the owner's phone, so it was "
+                "cancelled. Nothing was executed: say so.")
+    if res.get("inline"):
+        return (f"{name}: this tool changes data, so an approval card (Approve/Deny) is now shown "
+                f"in this conversation. NOTHING has been executed yet; it expires in {mins} min. "
+                "Tell the user in one sentence; do not repeat the request and do not say it is done. "
+                "A «yes» typed in chat does not approve: only the card's button does.")
+    return (f"{name}: this tool changes data, so the owner was asked to approve it on the phone. "
+            f"NOTHING has been executed yet. The request expires in {mins} min; the outcome will "
+            "arrive as a notification. Tell the user in one sentence; do not repeat the request "
+            "and do not say it is done. A «yes» in chat does not approve: only the phone button does.")
+
+
+async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
+    """Executor of approval kind `mcp`: runs the FROZEN payload."""
+    payload = json.loads(row.get("payload") or "{}")
+    label = row.get("label") or row.get("arg") or "MCP"
+    s = store.get(str(payload.get("server_id") or ""))
+    # Only for the "may this owner still use this server" check (memberships).
+    owner = Principal(user_id=row["owner"], scopes=(row["owner"],), token_name=row.get("token_name") or "",
+                      declared_scope=row["owner"], unrestricted=True)
+    e = _find(s, str(payload.get("tool") or ""), owner)
+    if s is None or e is None:
+        return False, t("failed", label=label), t("unavailable")
+    # As the person who asked (the approval's owner, or the person writing in
+    # a shared conversation, frozen in the payload), with their own credentials.
+    acting = str(payload.get("acting_user") or row["owner"])
+    claims = None
+    if row.get("space_id"):
+        # SPEC §54.5: a work space's request runs as the space (its owner, the
+        # work scope), only while the member who asked still belongs to it,
+        # and carries the space claims like the turn that asked
+        from .. import spaces
+        from ..errors import ApiError
+        try:
+            sp = await spaces.for_person(str(row.get("requested_by") or ""), row["space_id"],
+                                         row.get("token_name") or "approval")
+        except ApiError as err:
+            return False, t("failed", label=label), err.message
+        claims = {"id": sp.space.id, "role": sp.space.role}
+    tok = broker.SPACE.set(claims)
+    try:
+        ok, text = await _call(s, e["name"], payload.get("args") or {}, acting)
+    finally:
+        broker.SPACE.reset(tok)
+    cid = payload.get("conversation_id")
+    if cid:
+        from .. import turns
+        from ..history import service as history
+        note = f"{t('done' if ok else 'failed', label=label)}\n\n{text}"
+        meta = {"approval_id": row["id"], "ok": ok}
+
+        async def _note() -> None:
+            history.append_note(cid, row["owner"], note, "mcp_approval", meta)
+        if turns.running(cid) is not None:
+            # approved while the turn that asked is still writing (SPEC §47.3):
+            # added when it ends, after its messages and before the outcome
+            # entry (queued after this), not in the middle of the exchange
+            turns.after_turn(cid, _note)
+        else:
+            await _note()
+    return ok, t("done" if ok else "failed", label=label), text
+
+
+approvals.register_executor("mcp", execute_approved)

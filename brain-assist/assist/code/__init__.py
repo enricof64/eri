@@ -1,0 +1,9 @@
+"""ERI Code (SPEC §25): `/v1/code/*`, the bridge to code-runner."""
+from .routes import router  # noqa: F401
+from . import service  # noqa: F401
+from . import forges  # noqa: F401
+from . import repo_inventory  # noqa: F401
+from . import github_app  # noqa: F401
+from . import github_users  # noqa: F401
+from . import forks  # noqa: F401
+from . import local_llm  # noqa: F401

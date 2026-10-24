@@ -1,0 +1,1152 @@
+/**
+ * Agent Studio — the «Studio» page of the web chat (docs/brain-assist/SPEC.md
+ * §17.7, §19.8): the place where people build and manage their agents,
+ * separate from the gallery where they pick who to talk to.
+ *
+ *   Agenti            mine / of my shared accounts / published by others
+ *   Modelli e preset  instruction templates, packaged agents (ERI Chef…),
+ *                     import a preset file
+ *   Sorgenti          tool sources: MCP and OpenAPI servers, their tools and
+ *                     approvals, templates to add one, «Create agent»
+ *   Skill             ERI Skills (§42): text-only guidance, on/off and mode per
+ *                     person (js/chat/skills-ui.js)
+ *   builder           full page: identity, instructions (templates + «help me
+ *                     write it»), model, tools grouped by source with their
+ *                     approval state, knowledge, starters, who can use it,
+ *                     versions, duplicate, export — and a test chat on the
+ *                     side that runs the UNSAVED agent (`agent_draft`).
+ *
+ * Every server string is escaped; secrets are write-only (never prefilled,
+ * never returned). Permissions are the server's: this page only hides what
+ * the API would refuse. Pure logic: js/chat/studio.js (tests/studio.test.mjs).
+ */
+import { t, lang, d as fmtIn } from '../i18n.js';
+import { escHtml, toast, modal } from '../ui.js';
+import { assist, ChatSocket } from './client.js';
+import { agentForm, agentBody, agentGlyph, cssColor, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
+import { TurnState, newTurnId } from './stream.js';
+import { renderMarkdown } from './markdown.js';
+import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
+import * as SX from './studio.js';
+import * as skillsUi from './skills-ui.js';
+
+const enc = encodeURIComponent;
+// the color input needs a value; the theme accent when it is a plain #rrggbb
+const FALLBACK_COLOR = '#7c5cff';
+let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton()}
+let host = null;       // the .chat-page element
+let root = null;       // our wrapper inside it (listeners live here)
+
+const ST = {
+  sub: 'agents',       // agents | presets | sources | skills
+  page: 'list',        // list | builder | source | add
+  mcp: null,           // GET /v1/mcp (can_manage, approvals_available…)
+  servers: null,
+  srcTpl: null,        // GET /v1/mcp/templates
+  agentTpl: null,      // GET /v1/agents/templates
+  catalogue: null,     // GET /v1/agents/tools
+  builder: null,       // {agent, base, selected, mode, prevInstr, busy}
+  source: null,        // {server, tools}
+  add: null,           // {tpl, probe}
+};
+// the builder's test chat (one at a time)
+const T = { sock: null, conv: null, msgs: [], turn: null, note: '' };
+
+const fail = e => toast(ctx ? ctx.errorText(e) : String(e?.message || e));
+const badge = (text, tone) => `<span class="chat-auto-badge" data-tone="${escHtml(tone || 'idle')}">${escHtml(text)}</span>`;
+const note = (text, tone) => `<p class="chat-auto-note" data-tone="${escHtml(tone || 'warn')}">${escHtml(text)}</p>`;
+const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return ''; } };
+
+// ── mounting ────────────────────────────────────────────────────────────────
+
+/** `c`: {me, agents, reloadAgents, errorText, startChat, sideButton}. */
+export function configure(c) {
+  ctx = c;
+  skillsUi.configure({ render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
+}
+
+export function mount(el) {
+  host = el;
+  if (!root || !root.isConnected || root.parentNode !== el) {
+    el.innerHTML = '<div class="st"></div>';
+    root = el.querySelector('.st');
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+    root.addEventListener('input', onInput);
+    root.addEventListener('submit', onSubmit);
+    root.addEventListener('keydown', onKey);
+    root.addEventListener('toggle', onToggle, true);
+  }
+  render();
+  loadBasics();
+}
+
+export function unmount() {
+  disposeTest();
+  host = null; root = null;
+}
+
+/** Agents changed elsewhere (reload): redraw a list, never a form being edited. */
+export function refresh() {
+  if (alive() && (ST.page === 'list' || ST.page === 'source')) render();
+}
+
+/** Opens a sub view (`agents`, `presets`, `sources`, `skills`) — e.g. from the account menu. */
+export function show(sub) {
+  if (SX.SUBVIEWS.includes(sub)) ST.sub = sub;
+  skillsUi.reset();
+  leaveBuilder();
+  ST.page = 'list';
+  if (root) render();
+}
+
+/**
+ * The builder for a saved agent (`a`), a new one (`null`) or a pre-filled
+ * new one (`{draft}`: a preset-shaped object, e.g. from «Create agent»).
+ */
+export async function openBuilder(a, { draft = null } = {}) {
+  leaveBuilder();
+  ST.page = 'builder';
+  const src = a || draft || null;
+  const form = agentForm(src);
+  ST.builder = { agent: a || null, base: form, selected: form.tools.slice(), mode: form.toolsMode,
+    prevInstr: null, busy: false, unmapped: (a && a.unmapped_tools) || [] };
+  if (root) render();
+  try { await loadCatalogue(); } catch (e) { fail(e); }
+  if (root && ST.page === 'builder') renderPicker();
+}
+
+function alive() { return !!(root && root.isConnected); }
+
+async function loadBasics() {
+  const jobs = [];
+  if (!ST.mcp) jobs.push(assist('/v1/mcp').then(d => { ST.mcp = d; }).catch(() => { ST.mcp = { enabled: false, can_manage: false }; }));
+  if (!ST.agentTpl) jobs.push(assist(`/v1/agents/templates?lang=${enc(lang)}`).then(d => { ST.agentTpl = d; }).catch(() => { ST.agentTpl = { templates: [], presets: [] }; }));
+  if (ST.sub === 'sources' || ST.page === 'source') jobs.push(loadSources());
+  if (!jobs.length) return;
+  await Promise.all(jobs);
+  if (alive()) render();
+}
+
+async function loadSources() {
+  try {
+    const [list, tpl] = await Promise.all([assist('/v1/mcp/servers'), assist(`/v1/mcp/templates?lang=${enc(lang)}`)]);
+    ST.servers = list.servers || [];
+    ST.srcTpl = tpl;
+  } catch (e) { fail(e); ST.servers = ST.servers || []; ST.srcTpl = ST.srcTpl || { templates: [], groups: [] }; }
+}
+
+async function loadCatalogue(force = false) {
+  if (ST.catalogue && !force) return ST.catalogue;
+  ST.catalogue = await assist('/v1/agents/tools');
+  return ST.catalogue;
+}
+
+async function reloadPresets() {
+  try { ST.agentTpl = await assist(`/v1/agents/templates?lang=${enc(lang)}`); } catch (e) { fail(e); }
+}
+
+// ── rendering ───────────────────────────────────────────────────────────────
+
+function render() {
+  if (!alive()) return;
+  if (ST.page === 'builder') { root.innerHTML = builderHtml(); afterBuilderRender(); return; }
+  if (ST.page === 'source') { root.innerHTML = headHtml() + sourceHtml(); return; }
+  if (ST.page === 'add') { root.innerHTML = headHtml() + addHtml(); root.querySelector('.st-add input:not([type=hidden])')?.focus(); return; }
+  let body = '';
+  if (ST.sub === 'agents') body = agentsHtml();
+  else if (ST.sub === 'presets') body = presetsHtml();
+  else if (ST.sub === 'skills') body = skillsUi.html();
+  else body = sourcesHtml();
+  root.innerHTML = headHtml() + body;
+}
+
+function headHtml() {
+  const tab = (id, label) => `<button type="button" role="tab" class="st-tab${ST.sub === id ? ' active' : ''}"
+      aria-selected="${ST.sub === id}" data-st-sub="${escHtml(id)}">${escHtml(label)}</button>`;
+  return `<header class="chat-page-head st-head">` + ctx.sideButton() + `
+      <h2>${escHtml(t('tab.chat.studio.title'))}</h2><span class="chat-grow"></span>
+      <button type="button" class="btn chat-page-btn" data-st="import">${escHtml(t('tab.chat.studio.import'))}</button>
+      <button type="button" class="btn btn--primary chat-page-btn" data-st="new">＋ ${escHtml(t('tab.chat.agents.new'))}</button>
+    </header>
+    <p class="chat-auto-dim st-lead">${escHtml(t('tab.chat.studio.lead'))}</p>
+    <nav class="st-tabs" role="tablist" aria-label="${escHtml(t('tab.chat.studio.title'))}">`
+    + tab('agents', t('tab.chat.studio.sub.agents')) + tab('presets', t('tab.chat.studio.sub.presets'))
+    + tab('sources', t('tab.chat.studio.sub.sources')) + tab('skills', t('tab.chat.studio.sub.skills')) + `</nav>
+    <input type="file" accept="application/json,.json" class="st-file" hidden>`;
+}
+
+// ── agents ──────────────────────────────────────────────────────────────────
+
+function agentScope(a) {
+  if (a.visibility === 'everyone') return t('tab.chat.agents.public');
+  if (a.shared) return t('tab.chat.shared_of', { owner: a.owner });
+  return t('tab.chat.agents.private');
+}
+
+function agentCard(a) {
+  const color = cssColor(a.color);
+  const tools = a.tools === null || a.tools === undefined ? t('tab.chat.studio.tools_all_short')
+    : t('tab.chat.studio.tools_n', { n: String(a.tools.length) });
+  const acts = [`<button type="button" class="btn" data-st="chat" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.chat'))}</button>`];
+  if (a.editable) acts.push(`<button type="button" class="btn" data-st="edit" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.gallery.act_edit'))}</button>`);
+  acts.push(`<button type="button" class="btn" data-st="dup" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.gallery.act_duplicate'))}</button>`);
+  acts.push(`<button type="button" class="btn" data-st="export" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.export'))}</button>`);
+  return `<li class="st-agent"${color ? ` style="--gal-color:${escHtml(color)}"` : ''}>
+    <button type="button" class="st-agent-main" data-st="${a.editable ? 'edit' : 'chat'}" data-id="${escHtml(a.id)}">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(agentGlyph(a))}</span>
+      <span class="st-agent-txt"><strong>${escHtml(a.name)}</strong>
+        <small>${escHtml(a.description || agentScope(a))}</small>
+        <small class="chat-auto-dim">${escHtml(agentScope(a))} · ${escHtml(tools)}${a.source === 'preset' ? ' · ' + escHtml(t('tab.chat.studio.from_preset')) : ''}</small></span>
+    </button>
+    <div class="chat-form-actions chat-auto-actions">` + acts.join('') + `</div></li>`;
+}
+
+function agentsHtml() {
+  const g = SX.studioGroups(ctx.agents(), ctx.me()?.user_id);
+  const sec = (title, list, emptyKey) => `<section class="chat-gal-sec"><h3>${escHtml(title)}</h3>`
+    + (list.length ? '<ul class="st-agents">' + list.map(agentCard).join('') + '</ul>'
+      : `<p class="chat-auto-empty">${escHtml(t(emptyKey))}</p>`) + '</section>';
+  let html = sec(t('tab.chat.studio.mine'), g.mine, 'tab.chat.studio.mine_empty');
+  if (g.shared.length) html += sec(t('tab.chat.studio.shared'), g.shared, 'tab.chat.studio.mine_empty');
+  if (g.others.length) html += sec(t('tab.chat.studio.others'), g.others, 'tab.chat.studio.mine_empty');
+  return html;
+}
+
+// ── templates and presets ───────────────────────────────────────────────────
+
+function presetsHtml() {
+  const d = ST.agentTpl;
+  if (!d) return `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`;
+  const tpls = (d.templates || []).filter(x => x.id !== 'server').map(x => `<li class="st-tile">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(x.emoji || '✦')}</span>
+      <strong>${escHtml(x.name)}</strong><small>${escHtml(x.description || '')}</small>
+      <button type="button" class="btn" data-st="from-template" data-id="${escHtml(x.id)}">${escHtml(t('tab.chat.studio.use_template'))}</button>
+    </li>`).join('');
+  const presets = (d.presets || []).map(p => {
+    const missing = (p.missing_servers || []).length
+      ? `<small class="chat-auto-err">${escHtml(t('tab.chat.studio.needs_sources', { list: p.missing_servers.join(', ') }))}</small>` : '';
+    const btn = p.installed_id
+      ? `<button type="button" class="btn" data-st="edit" data-id="${escHtml(p.installed_id)}">${escHtml(t('tab.chat.studio.open'))}</button>`
+      : `<button type="button" class="btn btn--primary" data-st="install" data-id="${escHtml(p.id)}">${escHtml(t('tab.chat.studio.install'))}</button>`;
+    const pc = cssColor(p.color);
+    return `<li class="st-tile"${pc ? ` style="--gal-color:${escHtml(pc)}"` : ''}>
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(p.emoji || '✦')}</span>
+      <strong>${escHtml(p.name)}</strong><small>${escHtml(p.description || '')}</small>` + missing + `
+      <div class="chat-form-actions chat-auto-actions">` + btn
+      + ((p.missing_servers || []).length ? `<button type="button" class="btn" data-st-sub="sources">${escHtml(t('tab.chat.studio.sub.sources'))}</button>` : '')
+      + '</div></li>';
+  }).join('');
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.templates'))}</h3>
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.templates_hint'))}</p>
+      <ul class="st-tiles">` + tpls + `</ul></section>
+    <section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.presets'))}</h3>
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.presets_hint'))}</p>`
+    + (presets ? '<ul class="st-tiles">' + presets + '</ul>' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.presets_empty'))}</p>`)
+    + '</section>';
+}
+
+// ── tool sources ────────────────────────────────────────────────────────────
+
+function tplOf(id) { return ((ST.srcTpl && ST.srcTpl.templates) || []).find(x => x.id === id) || null; }
+
+function sourceCard(s) {
+  const st = SX.sourceState(s);
+  const used = SX.agentsUsing(ctx.agents(), s.slug, s.type);
+  const tp = tplOf(s.template);
+  return `<li class="st-src">
+    <button type="button" class="st-src-main" data-st="source" data-id="${escHtml(s.id)}">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml((tp && tp.emoji) || (s.type === 'openapi' ? '🧾' : '🔌'))}</span>
+      <span class="st-agent-txt"><strong>${escHtml(s.name)}</strong>
+        <span class="chat-auto-row">` + badge(t(`tab.chat.mcp.type.${s.type === 'openapi' ? 'openapi' : 'mcp'}`), 'idle')
+        + badge(t(`tab.chat.studio.src.state.${st.key}`), st.tone)
+        + (s.shared ? badge(t('tab.chat.mcp.shared', { owner: s.owner }), 'idle') : '') + `</span>
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.mcp.count', { available: String(s.tools_available ?? 0), total: String(s.tools_count ?? 0) }))}
+          · ${escHtml(s.offer_to_eri ? t('tab.chat.mcp.offered') : t('tab.chat.mcp.agents_only'))}
+          · ${escHtml(t('tab.chat.studio.src.used_by', { n: String(used.length) }))}</small>
+        ${s.last_error ? `<small class="chat-auto-err">${escHtml(s.last_error)}</small>` : ''}</span>
+    </button></li>`;
+}
+
+function sourcesHtml() {
+  if (!ST.servers || !ST.srcTpl) { loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); }); return `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`; }
+  const info = ST.mcp || {};
+  const manage = !!info.can_manage;
+  let html = `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.lead'))}</p>`;
+  if (info.enabled === false) html += note(t('tab.chat.mcp.disabled'), 'err');
+  if (manage && info.approvals_available === false) html += note(t('tab.chat.mcp.no_approvals'));
+  if (manage && info.encryption_available === false) html += note(t('tab.chat.mcp.no_encryption'));
+  if (!manage) html += note(t('tab.chat.mcp.read_only'), 'idle');
+  html += `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.src.connected'))}</h3>`
+    + (ST.servers.length ? '<ul class="st-srcs">' + ST.servers.map(sourceCard).join('') + '</ul>'
+      : `<p class="chat-auto-empty">${escHtml(t('tab.chat.mcp.empty'))}</p>`) + '</section>';
+  if (manage) {
+    for (const g of SX.groupTemplates(ST.srcTpl.templates, ST.srcTpl.groups)) {
+      html += `<section class="chat-gal-sec"><h3>${escHtml(t(`tab.chat.studio.src.group.${g.group}`))}</h3><ul class="st-tiles">`
+        + g.items.map(x => `<li class="st-tile">
+            <span class="chat-gal-av" aria-hidden="true">${escHtml(x.emoji)}</span>
+            <strong>${escHtml(x.custom ? t(`tab.chat.studio.src.custom.${x.type}`) : x.name)}</strong>
+            <small>${escHtml(x.description || '')}</small>
+            <span class="chat-auto-row">` + badge(t(`tab.chat.mcp.type.${x.type === 'openapi' ? 'openapi' : 'mcp'}`), 'idle')
+            + (x.added ? badge(t('tab.chat.studio.src.added'), 'ok') : '') + `</span>
+            <button type="button" class="btn" data-st="add" data-id="${escHtml(x.id)}">${escHtml(t('tab.chat.studio.src.add'))}</button>
+          </li>`).join('') + '</ul></section>';
+    }
+  }
+  return html;
+}
+
+function sourceHtml() {
+  const s = ST.source && ST.source.server;
+  if (!s) return `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`;
+  const manage = !!(ST.mcp && ST.mcp.can_manage) && s.can_manage !== false;
+  const st = SX.sourceState(s);
+  const used = SX.agentsUsing(ctx.agents(), s.slug, s.type);
+  let html = `<div class="chat-auto-row st-src-head">
+      <button type="button" class="btn" data-st="back">← ${escHtml(t('tab.chat.studio.sub.sources'))}</button>
+      <strong>${escHtml(s.name)}</strong><code class="chat-auto-mono">${escHtml(s.slug)}</code>`
+    + badge(t(`tab.chat.studio.src.state.${st.key}`), st.tone)
+    + (s.auth && s.auth.configured ? badge(t('tab.chat.mcp.auth_set'), 'ok') : '') + `</div>
+    <div class="chat-auto-mono chat-auto-dim">${escHtml(s.url)}</div>
+    ${s.last_error ? `<div class="chat-auto-err">${escHtml(s.last_error)}</div>` : ''}
+    <div class="chat-form-actions chat-auto-actions">
+      <button type="button" class="btn btn--primary" data-st="make-agent" data-id="${escHtml(s.id)}">✦ ${escHtml(t('tab.chat.studio.src.make_agent'))}</button>`
+    + (manage ? `<label class="chat-check"><input type="checkbox" data-st-c="src-enabled"${s.enabled ? ' checked' : ''}> ${escHtml(t('tab.chat.mcp.enabled'))}</label>
+      <label class="chat-check"><input type="checkbox" data-st-c="src-offer"${s.offer_to_eri ? ' checked' : ''}> ${escHtml(t('tab.chat.mcp.f.offer'))}</label>
+      <button type="button" class="btn" data-st="src-test">${escHtml(t('tab.chat.mcp.test'))}</button>
+      <button type="button" class="btn" data-st="src-refresh">${escHtml(t('tab.chat.mcp.refresh'))}</button>
+      <button type="button" class="btn btn--danger" data-st="src-del">${escHtml(t('tab.chat.delete'))}</button>` : '') + `
+    </div>`;
+  if (used.length) {
+    html += `<div class="chat-auto-row"><span class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.used_by_list'))}</span>`
+      + used.map(a => `<button type="button" class="chat-agent-chip" data-st="${a.editable ? 'edit' : 'chat'}" data-id="${escHtml(a.id)}">`
+        + `<span>${escHtml(agentGlyph(a))}</span><span>${escHtml(a.name)}</span></button>`).join('') + '</div>';
+  }
+  const tl = ST.source.tools;
+  html += `<h3 class="st-h3">${escHtml(t('tab.chat.mcp.tools'))}</h3>`;
+  if (!tl) return html + `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`;
+  if (tl.error) html += note(t('tab.chat.mcp.probe_fail', { code: tl.error.code || '?', message: tl.error.message || '' }), 'err');
+  const tools = tl.tools || [];
+  if (!tools.length) html += `<p class="chat-auto-empty">${escHtml(t('tab.chat.mcp.no_tools'))}</p>`;
+  html += '<ul class="chat-auto-list">' + tools.map(x => srcToolRow(x, manage)).join('') + '</ul>';
+  return html;
+}
+
+function srcToolRow(x, manage) {
+  const reason = toolReasonKey(x.reason);
+  const risk = x.risk === 'read' ? badge(t('tab.chat.mcp.risk.read'), 'ok') : badge(t('tab.chat.mcp.risk.write'), 'warn');
+  const ctl = manage ? `<div class="chat-form-actions chat-auto-actions">
+      <label class="chat-check"><input type="checkbox" data-st-c="tool-enabled" data-tool="${escHtml(x.name)}"${x.enabled ? ' checked' : ''}>
+        ${escHtml(t('tab.chat.studio.src.expose'))}</label>
+      <label class="chat-check">${escHtml(t('tab.chat.mcp.risk.label'))}
+        <select data-st-c="tool-risk" data-tool="${escHtml(x.name)}">
+          <option value="read"${x.risk === 'read' ? ' selected' : ''}>${escHtml(t('tab.chat.mcp.risk.read'))}</option>
+          <option value="write"${x.risk === 'write' ? ' selected' : ''}>${escHtml(t('tab.chat.mcp.risk.write'))}</option>
+        </select></label>
+      ${x.risk === 'write' ? `<label class="chat-check"><input type="checkbox" data-st-c="tool-approval" data-tool="${escHtml(x.name)}"${x.trusted ? '' : ' checked'}>
+        ${escHtml(t('tab.chat.studio.ask_approval'))}</label>` : ''}
+    </div>` : '';
+  return `<li class="chat-auto-item">
+    <div class="chat-auto-row"><strong>${escHtml(x.title || x.name)}</strong>
+      <code class="chat-auto-mono">${escHtml(x.exposed_name || '')}</code>`
+      + (x.method ? `<code class="chat-auto-mono chat-auto-dim">${escHtml(`${x.method} ${x.path || ''}`)}</code>` : '') + risk
+      + (x.needs_approval && x.available ? badge(t('tab.chat.mcp.needs_approval'), 'idle') : '')
+      + (reason ? badge(t(reason), 'warn') : '') + `</div>
+    ${x.description ? `<div class="chat-auto-dim">${escHtml(x.description)}</div>` : ''}` + ctl + '</li>';
+}
+
+async function openSource(id, refresh = false) {
+  leaveBuilder();
+  ST.page = 'source';
+  if (!ST.servers) await loadSources();
+  const s = (ST.servers || []).find(x => x.id === id);
+  if (!s) { ST.page = 'list'; render(); return; }
+  ST.source = { server: s, tools: null };
+  render();
+  try {
+    const tl = await assist(`/v1/mcp/servers/${enc(id)}/tools${refresh ? '?refresh=true' : ''}`);
+    tl.tools = sortTools(tl.tools);
+    if (ST.source && ST.source.server.id === id) ST.source.tools = tl;
+  } catch (e) { fail(e); if (ST.source) ST.source.tools = { tools: [], error: { code: e.code, message: e.message } }; }
+  if (refresh) { await loadSources(); if (ST.source) ST.source.server = (ST.servers || []).find(x => x.id === id) || ST.source.server; }
+  if (alive() && ST.page === 'source') render();
+}
+
+async function patchSourceTool(name, fields) {
+  const s = ST.source.server;
+  const y = host ? host.scrollTop : 0;
+  try {
+    const upd = await assist(`/v1/mcp/servers/${enc(s.id)}/tools/${enc(name)}`, { method: 'PATCH', body: fields });
+    ST.source.tools.tools = (ST.source.tools.tools || []).map(x => (x.name === name ? { ...x, ...upd } : x));
+    ST.catalogue = null;
+  } catch (e) { fail(e); }
+  render();
+  if (host) host.scrollTop = y;
+}
+
+async function patchSource(fields) {
+  const s = ST.source.server;
+  try {
+    ST.source.server = await assist(`/v1/mcp/servers/${enc(s.id)}`, { method: 'PATCH', body: fields });
+    ST.servers = (ST.servers || []).map(x => (x.id === s.id ? ST.source.server : x));
+    ST.catalogue = null;
+  } catch (e) { fail(e); }
+  render();
+}
+
+/** «Create agent from this server»: the packaged preset (installed once) or a pre-filled builder. */
+async function makeAgent(sid) {
+  try {
+    const d = await assist(`/v1/mcp/servers/${enc(sid)}/agent-draft?lang=${enc(lang)}`);
+    if (d.preset) {
+      await reloadPresets();
+      const p = ((ST.agentTpl && ST.agentTpl.presets) || []).find(x => x.id === d.preset);
+      if (p && p.installed_id) { await ctx.reloadAgents(); openBuilder(findAgent(p.installed_id)); return; }
+      const a = await assist(`/v1/agents/presets/${enc(d.preset)}/install`, { body: { lang } });
+      await ctx.reloadAgents(); ST.catalogue = null;
+      toast(t('tab.chat.studio.installed', { name: a.name }));
+      openBuilder(findAgent(a.id) || a);
+      return;
+    }
+    openBuilder(null, { draft: d.agent });
+  } catch (e) { fail(e); }
+}
+
+// ── add a source (template or manual) ───────────────────────────────────────
+
+function ownerSelect(name = 'owner') {
+  const owners = SX.ownerChoices(ctx.me());
+  if (owners.length < 2) return '';
+  return `<label class="chat-field"><span>${escHtml(t('tab.chat.studio.owner'))}</span><select name="${escHtml(name)}">`
+    + owners.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('') + '</select></label>';
+}
+
+function addHtml() {
+  const tp = ST.add && ST.add.tpl;
+  if (!tp) return '';
+  const head = `<div class="chat-auto-row"><button type="button" class="btn" data-st="back">← ${escHtml(t('tab.chat.studio.sub.sources'))}</button>
+    <span class="chat-gal-av" aria-hidden="true">${escHtml(tp.emoji)}</span>
+    <strong>${escHtml(tp.custom ? t(`tab.chat.studio.src.custom.${tp.type}`) : tp.name)}</strong></div>
+    <p class="chat-auto-dim">${escHtml(tp.description || '')}</p>`;
+  let fields = '';
+  if (tp.custom) {
+    const transports = TRANSPORTS.map(x => `<option value="${escHtml(x)}">${escHtml(t(`tab.chat.mcp.transport.${x}`))}</option>`).join('');
+    fields = `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.name'))}</span><input name="name" maxlength="60" required></label>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.url'))}</span>
+        <input name="url" type="url" maxlength="2048" required placeholder="${escHtml(t(tp.type === 'openapi' ? 'tab.chat.mcp.f.url_hint_openapi' : 'tab.chat.mcp.f.url_hint'))}"></label>`
+      + (tp.type === 'openapi'
+        ? `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.spec_url'))}</span>
+            <input name="spec_url" maxlength="2048" placeholder="${escHtml(t('tab.chat.mcp.f.spec_url_hint'))}"></label>`
+        : `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.transport'))}</span><select name="transport">` + transports + '</select></label>') + `
+      <div class="chat-auto-grid">
+        <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.header'))}</span><input name="header" maxlength="64" value="Authorization"></label>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.secret'))}</span>
+          <input name="secret" type="password" maxlength="4096" autocomplete="new-password" placeholder="${escHtml(t('tab.chat.mcp.f.secret_hint'))}"></label>
+      </div>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.timeout'))}</span><input name="timeout_s" type="number" min="2" max="120" value="15"></label>`;
+  } else {
+    fields = `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.name'))}</span>
+      <input name="name" maxlength="60" required value="${escHtml(tp.name)}"></label>`
+      + (tp.url ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.fixed_url'))} <code class="chat-auto-mono">${escHtml(tp.url)}</code></p>` : '')
+      + tp.fields.map(f => `<label class="chat-field"><span>${escHtml(f.label)}${f.required ? ' *' : ''}</span>
+          <input name="f_${escHtml(f.key)}" ${f.kind === 'secret' ? 'type="password" autocomplete="new-password"' : f.kind === 'url' ? 'type="url"' : ''}
+            maxlength="${f.kind === 'secret' ? '4096' : '2048'}" placeholder="${escHtml(f.placeholder || '')}"
+            value="${escHtml(f.kind === 'secret' ? '' : f.default || '')}"${f.required && !f.default ? ' required' : ''}>
+          ${f.help ? `<small class="chat-auto-dim">${escHtml(f.help)}</small>` : ''}</label>`).join('');
+    if (tp.fields.some(f => f.kind === 'secret')) fields += `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.secret_note'))}</p>`;
+  }
+  const probe = ST.add.probe;
+  return head + `<form class="chat-form st-add" data-st-form="add" autocomplete="off">` + fields + ownerSelect() + `
+      <label class="chat-check"><input type="checkbox" name="offer_to_eri"${tp.offer_to_eri ? ' checked' : ''}> ${escHtml(t('tab.chat.mcp.f.offer'))}</label>
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.offer_hint'))}</p>
+      <div class="chat-auto-probe" aria-live="polite">` + (probe ? probeHtml(probe) : '') + `</div>
+      <div class="chat-form-actions">
+        <button type="button" class="btn" data-st="back">${escHtml(t('common.cancel'))}</button>
+        <span class="chat-grow"></span>
+        <button type="button" class="btn" data-st="probe">${escHtml(t('tab.chat.studio.src.test_discover'))}</button>
+        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
+      </div></form>`;
+}
+
+function probeHtml(r) {
+  if (r.testing) return `<p class="chat-auto-dim">${escHtml(t('tab.chat.mcp.testing'))}</p>`;
+  if (r.errorText) return note(r.errorText, 'err');
+  if (!r.ok) return note(t('tab.chat.mcp.probe_fail', { code: r.error?.code || '?', message: r.error?.message || '' }), 'err');
+  const list = (r.tools || []).slice(0, 40).map(x => `<li><code class="chat-auto-mono">${escHtml(x.name)}</code>
+      <span class="chat-auto-dim">${escHtml(x.description || '')}</span></li>`).join('');
+  return note(t('tab.chat.mcp.probe_ok', { name: r.server_info?.name || '?', transport: r.transport || '?',
+    count: String(r.tools_count ?? 0), ms: String(r.ms ?? 0) }), 'ok')
+    + (list ? '<ul class="st-probe-tools">' + list + '</ul>' : '');
+}
+
+function addValues() {
+  const f = new FormData(root.querySelector('form[data-st-form="add"]'));
+  const tp = ST.add.tpl;
+  if (tp.custom) {
+    const raw = { type: tp.type, name: f.get('name'), url: f.get('url'), spec_url: f.get('spec_url'),
+      transport: f.get('transport'), header: f.get('header'), secret: f.get('secret'), timeout_s: f.get('timeout_s'),
+      offer_to_eri: f.get('offer_to_eri') === 'on' };
+    return { custom: true, raw, body: serverBody(raw), owner: f.get('owner') };
+  }
+  const raw = {};
+  for (const x of tp.fields) raw[x.key] = f.get('f_' + x.key);
+  const { values, missing } = SX.templateValues(tp, raw);
+  return { custom: false, values, missing, name: String(f.get('name') || '').trim(), owner: f.get('owner'),
+    offer: f.get('offer_to_eri') === 'on' };
+}
+
+async function probeAdd() {
+  const v = addValues();
+  if (!v.custom && v.missing.length) { toast(t('tab.chat.studio.src.missing', { list: v.missing.join(', ') })); return; }
+  ST.add.probe = { testing: true };
+  root.querySelector('.chat-auto-probe').innerHTML = probeHtml(ST.add.probe);
+  try {
+    ST.add.probe = v.custom
+      ? await assist('/v1/mcp/test', { body: serverBody(v.raw, { forTest: true }) })
+      : await assist(`/v1/mcp/templates/${enc(ST.add.tpl.id)}/test`, { body: { values: v.values } });
+  } catch (e) { ST.add.probe = { errorText: ctx.errorText(e) }; }
+  const box = root.querySelector('.chat-auto-probe');
+  if (box) box.innerHTML = probeHtml(ST.add.probe);
+}
+
+async function saveAdd() {
+  const v = addValues();
+  let saved;
+  try {
+    if (v.custom) {
+      const body = { ...v.body };
+      if (v.owner) body.owner = String(v.owner);
+      saved = await assist('/v1/mcp/servers', { body });
+    } else {
+      if (v.missing.length) { toast(t('tab.chat.studio.src.missing', { list: v.missing.join(', ') })); return; }
+      const body = { values: v.values, offer_to_eri: v.offer };
+      if (v.name) body.name = v.name;
+      if (v.owner) body.owner = String(v.owner);
+      saved = await assist(`/v1/mcp/templates/${enc(ST.add.tpl.id)}`, { body });
+    }
+  } catch (e) { fail(e); return; }
+  toast(t('tab.chat.mcp.saved'));
+  ST.add = null; ST.catalogue = null;
+  await loadSources();
+  openSource(saved.id);
+}
+
+// ── builder ─────────────────────────────────────────────────────────────────
+
+function findAgent(id) { return (ctx.agents() || []).find(a => a.id === id) || null; }
+
+function builderHtml() {
+  const b = ST.builder;
+  const a = b.agent;
+  const f = b.base;
+  const editable = !a || a.editable;
+  const tpl = (ST.agentTpl && ST.agentTpl.templates) || [];
+  const models = (ST.catalogue && ST.catalogue.models) || [];
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  const modelOpts = [`<option value="">${escHtml(t('tab.chat.agents.model_default'))}</option>`]
+    .concat(models.map(m => `<option value="${escHtml(m.id)}"${m.id === f.model ? ' selected' : ''}>`
+      + escHtml(m.kind === 'other' ? m.id : t(`tab.chat.agents.model_${m.kind}`) + ' — ' + m.id) + '</option>'));
+  if (f.model && !models.some(m => m.id === f.model)) modelOpts.push(`<option value="${escHtml(f.model)}" selected>${escHtml(f.model)}</option>`);
+  const mode = (v, label) => `<label class="chat-check"><input type="radio" name="toolsMode" value="${escHtml(v)}"${b.mode === v ? ' checked' : ''}> ${escHtml(label)}</label>`;
+  const title = a ? (editable ? t('tab.chat.agents.edit') : a.name) : t('tab.chat.agents.new');
+  const owner = !a ? ownerSelect() : `<p class="chat-auto-dim">${escHtml(agentScopeLine(a))}</p>`;
+  const unmapped = (b.unmapped || []).length
+    ? `<p class="chat-auto-note">${escHtml(t('tab.chat.agents.unmapped', { list: b.unmapped.join(', ') }))}</p>` : '';
+  return `<header class="chat-page-head st-head">` + ctx.sideButton() + `
+      <button type="button" class="btn" data-st="back">← ${escHtml(t('tab.chat.studio.title'))}</button>
+      <h2>${escHtml(title)}</h2><span class="chat-grow"></span>
+      <button type="button" class="btn st-test-toggle" data-st="test-toggle">${escHtml(t('tab.chat.studio.test.title'))}</button>
+    </header>
+    <div class="st-builder">
+    <form class="chat-form st-form" data-st-form="agent" autocomplete="off">
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.studio.b.identity'))}</legend>
+        <div class="st-row">
+          <label class="chat-field"><span>${escHtml(t('tab.chat.agents.emoji'))}</span>
+            <input name="emoji" maxlength="8" size="3" value="${escHtml(f.emoji)}"></label>
+          <label class="chat-field"><span>${escHtml(t('tab.chat.project.color'))}</span>
+            <input type="color" name="color" value="${escHtml(f.color || cssColor(accent) || FALLBACK_COLOR)}"></label>
+          <label class="chat-field chat-grow"><span>${escHtml(t('tab.chat.project.name'))}</span>
+            <input name="name" maxlength="80" required value="${escHtml(f.name)}"></label>
+        </div>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.project.description'))}</span>
+          <input name="description" maxlength="500" value="${escHtml(f.description)}"></label>
+        ${a && editable && (a.languages || []).length > 1 ? `<label class="chat-field"><span>${escHtml(t('tab.chat.studio.b.lang'))}</span>
+          <select data-st-c="agent-lang">${a.languages.map(l => `<option value="${escHtml(l)}"${l === a.lang ? ' selected' : ''}>${escHtml(langName(l))}</option>`).join('')}</select>
+          <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.lang_hint'))}</small></label>` : ''}
+      </fieldset>
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.project.instructions'))}</legend>
+        <div class="st-row st-row--wrap">
+          <label class="chat-field chat-grow"><span>${escHtml(t('tab.chat.studio.b.template'))}</span>
+            <select data-st-c="template"><option value="">${escHtml(t('tab.chat.studio.b.template_pick'))}</option>`
+            + tpl.map(x => `<option value="${escHtml(x.id)}">${escHtml(`${x.emoji} ${x.name}`)}</option>`).join('') + `</select></label>
+          <button type="button" class="btn" data-st="write"${b.busy ? ' disabled' : ''}>✨ ${escHtml(t(b.busy ? 'tab.chat.studio.b.writing' : 'tab.chat.studio.b.write'))}</button>
+          ${b.prevInstr !== null ? `<button type="button" class="btn" data-st="write-undo">${escHtml(t('tab.chat.studio.b.write_undo'))}</button>` : ''}
+        </div>
+        <label class="chat-field"><span class="st-sr">${escHtml(t('tab.chat.project.instructions'))}</span>
+          <textarea name="instructions" rows="12" maxlength="8000"
+            placeholder="${escHtml(t('tab.chat.agents.instructions_hint'))}">${escHtml(f.instructions)}</textarea></label>
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.write_hint'))}</small>
+      </fieldset>
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.agents.model'))}</legend>
+        <select name="model">` + modelOpts.join('') + `</select>
+      </fieldset>
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.agents.tools'))}</legend>
+        <div class="chat-seg-row">` + mode(TOOLS_ALL, t('tab.chat.agents.tools_all'))
+          + mode(TOOLS_NONE, t('tab.chat.agents.tools_none')) + mode(TOOLS_CUSTOM, t('tab.chat.agents.tools_custom')) + `</div>
+        <div class="st-picker"${b.mode === TOOLS_CUSTOM ? '' : ' hidden'}></div>
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.agents.tools_hint'))}</small>` + unmapped + `
+        <button type="button" class="btn st-link" data-st-sub-go="sources">${escHtml(t('tab.chat.studio.b.add_source'))}</button>
+      </fieldset>
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.studio.b.knowledge'))}</legend>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.agents.knowledge'))}</span>
+          <textarea name="knowledge" rows="3" placeholder="${escHtml(t('tab.chat.agents.knowledge_hint'))}">${escHtml(f.knowledge)}</textarea></label>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.agents.starters'))}</span>
+          <textarea name="starters" rows="4" placeholder="${escHtml(t('tab.chat.agents.starters_hint'))}">${escHtml(f.starters)}</textarea></label>
+      </fieldset>
+      <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.agents.visibility'))}</legend>` + owner + `
+        <select name="visibility">
+          <option value="private"${f.visibility === 'private' ? ' selected' : ''}>${escHtml(t('tab.chat.studio.b.vis_private'))}</option>
+          <option value="everyone"${f.visibility === 'everyone' ? ' selected' : ''}>${escHtml(t('tab.chat.agents.public'))}</option>
+        </select>
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.vis_hint'))}</small>
+      </fieldset>
+      <div class="chat-form-actions st-actions">`
+        + (a && a.deletable ? `<button type="button" class="btn btn--danger" data-st="delete">${escHtml(t('tab.chat.delete'))}</button>` : '')
+        + (a && editable ? `<button type="button" class="btn" data-st="versions">${escHtml(t('tab.chat.studio.b.versions'))}</button>` : '')
+        + `<button type="button" class="btn" data-st="export-form">${escHtml(t('tab.chat.studio.export'))}</button>`
+        + (a ? `<button type="button" class="btn" data-st="dup" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.gallery.act_duplicate'))}</button>` : '') + `
+        <span class="chat-grow"></span>
+        ${a ? `<button type="button" class="btn" data-st="chat" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.chat'))}</button>` : ''}
+        ${editable ? `<button class="btn btn--primary">${escHtml(t('common.save'))}</button>` : ''}
+      </div>
+    </form>
+    <aside class="st-test" aria-label="${escHtml(t('tab.chat.studio.test.title'))}">` + testHtml() + `</aside>
+    </div>`;
+}
+
+function agentScopeLine(a) {
+  const who = a.shared ? t('tab.chat.shared_of', { owner: a.owner }) : t('tab.chat.studio.owner_me');
+  return t('tab.chat.studio.b.owned_by', { who });
+}
+
+function afterBuilderRender() { renderPicker(); }
+
+/** The tool picker, grouped by source, re-rendered alone (the form keeps its values). */
+function renderPicker() {
+  const box = root && root.querySelector('.st-picker');
+  if (!box) return;
+  const b = ST.builder;
+  if (!ST.catalogue) { box.innerHTML = `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`; return; }
+  const groups = SX.toolGroups(ST.catalogue.tools);
+  const manage = !!(ST.mcp && ST.mcp.can_manage);
+  const open = b.openGroups || (b.openGroups = new Set(['builtin']));
+  let html = '';
+  for (const g of groups) {
+    const state = SX.groupState(g, b.selected);
+    const label = g.kind === 'builtin' ? t('tab.chat.studio.b.g_builtin') : g.kind === 'device' ? t('tab.chat.studio.b.g_device') : g.server;
+    const count = g.tools.filter(x => SX.isSelected(b.selected, x.name, g)).length;
+    const unfold = open.has(g.key) || state === 'some';
+    html += `<div class="st-group" data-key="${escHtml(g.key)}"><div class="st-group-head">
+        <label class="chat-check" title="${escHtml(t('tab.chat.studio.b.g_all'))}">
+          <input type="checkbox" data-st-c="group" data-key="${escHtml(g.key)}"${state === 'all' ? ' checked' : ''} data-mixed="${state === 'some' ? '1' : ''}">
+          <strong>${escHtml(label)}</strong></label>`
+      + (g.kind === 'server' ? badge(t(`tab.chat.mcp.type.${g.protocol === 'openapi' ? 'openapi' : 'mcp'}`), 'idle') : '')
+      + (g.pattern && state === 'all' ? `<code class="chat-auto-mono chat-auto-dim">${escHtml(g.pattern)}</code>` : '') + `</div>
+      <details data-key="${escHtml(g.key)}"${unfold ? ' open' : ''}>
+        <summary>${escHtml(t('tab.chat.studio.b.g_tools', { n: String(count), total: String(g.tools.length) }))}</summary>
+        <div class="st-tools">` + g.tools.map(x => toolRow(x, g, manage)).join('') + '</div></details></div>';
+  }
+  const extra = SX.extraSelected(b.selected, groups);
+  if (extra.length) {
+    html += `<div class="st-extra"><span class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.extra'))}</span>`
+      + extra.map(n => `<span class="pf-chip"><code>${escHtml(n)}</code>
+          <button type="button" class="chat-icon" data-st="drop-tool" data-name="${escHtml(n)}" aria-label="${escHtml(t('tab.chat.delete'))}">✕</button></span>`).join('') + '</div>';
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('input[data-mixed="1"]').forEach(i => { i.indeterminate = true; });
+}
+
+function toolRow(x, g, manage) {
+  const on = SX.isSelected(ST.builder.selected, x.name, g);
+  let extra = '';
+  if (x.kind === 'mcp') {
+    extra += x.risk === 'read' ? badge(t('tab.chat.mcp.risk.read'), 'ok') : badge(t('tab.chat.mcp.risk.write'), 'warn');
+    if (x.risk === 'write') {
+      extra += manage
+        ? `<label class="chat-check st-approval" title="${escHtml(t('tab.chat.studio.b.approval_hint'))}"><input type="checkbox" data-st-c="approval"
+            data-sid="${escHtml(x.server_id || '')}" data-tool="${escHtml(x.tool || '')}"${x.trusted ? '' : ' checked'}> ${escHtml(t('tab.chat.studio.ask_approval'))}</label>`
+        : badge(t(x.trusted ? 'tab.chat.studio.b.trusted' : 'tab.chat.mcp.needs_approval'), x.trusted ? 'warn' : 'idle');
+    }
+  }
+  return `<div class="st-tool"><label class="chat-check" title="${escHtml(x.description || x.name)}">
+      <input type="checkbox" data-st-c="tool" data-name="${escHtml(x.name)}" data-key="${escHtml(g.key)}"${on ? ' checked' : ''}>
+      <code>${escHtml(x.kind === 'mcp' ? (x.tool || x.name) : x.name.replace(/^device:/, ''))}</code>
+      <small>${escHtml(x.description || '')}</small></label>` + extra + '</div>';
+}
+
+function groupByKey(key) {
+  return SX.toolGroups((ST.catalogue && ST.catalogue.tools) || []).find(g => g.key === key) || null;
+}
+
+/** The builder's current API body (agentBody of the form + the picker's selection). */
+function currentBody() {
+  const form = root.querySelector('form[data-st-form="agent"]');
+  const fd = new FormData(form);
+  const b = ST.builder;
+  return agentBody({
+    name: fd.get('name') ?? b.base.name, description: fd.get('description') ?? b.base.description,
+    emoji: fd.get('emoji') ?? b.base.emoji, color: fd.get('color') ?? b.base.color,
+    instructions: form.querySelector('[name=instructions]')?.value ?? b.base.instructions,
+    model: fd.get('model') ?? b.base.model, toolsMode: b.mode, tools: b.selected,
+    starters: fd.get('starters') ?? b.base.starters, knowledge: fd.get('knowledge') ?? b.base.knowledge,
+    visibility: fd.get('visibility') ?? b.base.visibility,
+  });
+}
+
+async function saveBuilder() {
+  const b = ST.builder;
+  const body = currentBody();
+  if (!body.name) { toast(t('tab.chat.studio.b.name_required')); return; }
+  const owner = root.querySelector('form[data-st-form="agent"] select[name=owner]')?.value;
+  try {
+    let saved;
+    if (b.agent) saved = await assist(`/v1/agents/${enc(b.agent.id)}`, { method: 'PATCH', body });
+    else saved = await assist('/v1/agents', { body: owner ? { ...body, owner } : body });
+    toast(t('tab.chat.agents.saved'));
+    await ctx.reloadAgents();
+    const fresh = findAgent(saved.id) || saved;
+    // keep the test chat: same agent, now saved
+    b.agent = fresh; b.base = agentForm(fresh); b.selected = b.base.tools.slice(); b.mode = b.base.toolsMode;
+    b.unmapped = fresh.unmapped_tools || [];
+    render();
+  } catch (e) { fail(e); }
+}
+
+function applyTemplate(id) {
+  const tp = ((ST.agentTpl && ST.agentTpl.templates) || []).find(x => x.id === id);
+  if (!tp) return;
+  const form = root.querySelector('form[data-st-form="agent"]');
+  const ta = form.querySelector('[name=instructions]');
+  if (ta.value.trim() && !confirm(t('tab.chat.studio.b.template_replace'))) return;
+  const name = form.querySelector('[name=name]').value.trim() || tp.name;
+  if (!form.querySelector('[name=name]').value.trim()) form.querySelector('[name=name]').value = tp.name;
+  if (!form.querySelector('[name=emoji]').value.trim()) form.querySelector('[name=emoji]').value = tp.emoji || '';
+  if (!form.querySelector('[name=description]').value.trim()) form.querySelector('[name=description]').value = tp.description || '';
+  ta.value = String(tp.instructions || '').split('{name}').join(name);
+  const st = form.querySelector('[name=starters]');
+  if (!st.value.trim()) st.value = (tp.starters || []).join('\n');
+  if ((tp.tools || []).length || tp.id === 'writer') {
+    ST.builder.mode = tp.tools.length ? TOOLS_CUSTOM : TOOLS_NONE;
+    ST.builder.selected = tp.tools.slice();
+    form.querySelectorAll('input[name=toolsMode]').forEach(r => { r.checked = r.value === ST.builder.mode; });
+    root.querySelector('.st-picker').hidden = ST.builder.mode !== TOOLS_CUSTOM;
+    renderPicker();
+  }
+}
+
+async function writeInstructions() {
+  const b = ST.builder;
+  const body = currentBody();
+  b.busy = true;
+  const btn = root.querySelector('[data-st="write"]');
+  if (btn) { btn.disabled = true; btn.textContent = '✨ ' + t('tab.chat.studio.b.writing'); }
+  try {
+    const d = await assist('/v1/agents/instructions', { body: {
+      name: body.name, description: body.description, instructions: body.instructions,
+      tools: Array.isArray(body.tools) ? body.tools.slice(0, 100) : null, starters: body.starters, lang } });
+    const ta = root && root.querySelector('[name=instructions]');
+    if (ta) { b.prevInstr = ta.value; ta.value = d.instructions || ta.value; }
+  } catch (e) { fail(e); }
+  b.busy = false;
+  if (!alive() || ST.page !== 'builder') return;
+  // only the instructions row changes: keep the rest of the form as typed
+  const row = root.querySelector('[data-st="write"]')?.parentElement;
+  if (row) {
+    const w = row.querySelector('[data-st="write"]');
+    w.disabled = false; w.textContent = '✨ ' + t('tab.chat.studio.b.write');
+    if (b.prevInstr !== null && !row.querySelector('[data-st="write-undo"]')) {
+      w.insertAdjacentHTML('afterend', `<button type="button" class="btn" data-st="write-undo">${escHtml(t('tab.chat.studio.b.write_undo'))}</button>`);
+    }
+  }
+}
+
+/** A language's own name («English», «italiano»), the code when the browser cannot tell. */
+function langName(code) {
+  try { return new Intl.DisplayNames([code], { type: 'language' }).of(code) || code; } catch (e) { return code; }
+}
+
+/** SPEC §17.8: the agent's texts in another language it was installed with (a new version). */
+async function switchLanguage(sel) {
+  const a = ST.builder && ST.builder.agent;
+  if (!a || sel.value === a.lang) return;
+  if (!confirm(t('tab.chat.studio.b.lang_confirm', { lang: langName(sel.value) }))) { sel.value = a.lang || ''; return; }
+  try {
+    const saved = await assist(`/v1/agents/${enc(a.id)}/language`, { method: 'PUT', body: { lang: sel.value } });
+    await ctx.reloadAgents();
+    toast(t('tab.chat.studio.b.lang_done', { lang: langName(sel.value) }));
+    const fresh = findAgent(saved.id) || saved;
+    ST.builder.agent = fresh; ST.builder.base = agentForm(fresh); ST.builder.selected = ST.builder.base.tools.slice();
+    ST.builder.mode = ST.builder.base.toolsMode; ST.builder.unmapped = fresh.unmapped_tools || [];
+    render();
+  } catch (err) { fail(err); sel.value = a.lang || ''; }
+}
+
+async function versionsModal() {
+  const a = ST.builder.agent;
+  let d;
+  try { d = await assist(`/v1/agents/${enc(a.id)}/versions`); } catch (e) { fail(e); return; }
+  const rows = (d.versions || []).map((v, i) => `<li class="chat-auto-item"><div class="chat-auto-row">
+      <strong>${escHtml(t('tab.chat.studio.v.n', { n: String(v.n) }))}</strong>
+      <span class="chat-auto-dim">${escHtml(when(v.created_at))}${v.created_by ? ' · ' + escHtml(v.created_by) : ''}</span>`
+      + (v.note ? badge(v.note, 'idle') : '') + (i === 0 ? badge(t('tab.chat.studio.v.current'), 'ok') : '') + `
+      <span class="chat-grow"></span>
+      ${i === 0 ? '' : `<button type="button" class="btn" data-restore="${escHtml(String(v.n))}">${escHtml(t('tab.chat.studio.v.restore'))}</button>`}</div>
+      <div class="chat-auto-dim">${escHtml(v.snapshot?.name || '')} — ${escHtml(String(v.snapshot?.instructions || '').slice(0, 160))}</div></li>`).join('');
+  const bk = modal(`<h2 id="st-v-h">${escHtml(t('tab.chat.studio.b.versions'))}</h2>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.v.hint'))}</p>
+    <ul class="chat-auto-list">` + (rows || `<li class="chat-auto-empty">${escHtml(t('tab.chat.studio.v.empty'))}</li>`) + `</ul>
+    <div class="chat-form-actions"><span class="chat-grow"></span><button type="button" class="btn" data-close>${escHtml(t('common.close'))}</button></div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'st-v-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.addEventListener('click', async e => {
+    const r = e.target.closest('[data-restore]');
+    if (!r) return;
+    if (!confirm(t('tab.chat.studio.v.confirm', { n: r.dataset.restore }))) return;
+    try {
+      const saved = await assist(`/v1/agents/${enc(a.id)}/versions/${enc(r.dataset.restore)}/restore`, { method: 'POST' });
+      bk.remove();
+      await ctx.reloadAgents();
+      toast(t('tab.chat.studio.v.restored', { n: r.dataset.restore }));
+      const fresh = findAgent(saved.id) || saved;
+      ST.builder.agent = fresh; ST.builder.base = agentForm(fresh); ST.builder.selected = ST.builder.base.tools.slice();
+      ST.builder.mode = ST.builder.base.toolsMode; ST.builder.unmapped = fresh.unmapped_tools || [];
+      render();
+    } catch (err) { fail(err); }
+  });
+}
+
+function download(name, obj) {
+  const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportAgent(id) {
+  try {
+    const p = await assist(`/v1/agents/${enc(id)}/export`);
+    download(SX.exportFileName(p.name), p);
+  } catch (e) { fail(e); }
+}
+
+async function importFile(file) {
+  if (!file) return;
+  if (file.size > SX.PRESET_MAX_BYTES) { toast(t('tab.chat.studio.imp.size')); return; }
+  const r = SX.parsePreset(await file.text());
+  if (r.error) { toast(t(`tab.chat.studio.imp.${r.error}`)); return; }
+  try {
+    const a = await assist('/v1/agents/import', { body: { preset: r.preset, lang } });
+    await ctx.reloadAgents();
+    toast(t('tab.chat.studio.imp.done', { name: a.name }));
+    openBuilder(findAgent(a.id) || a);
+  } catch (e) { fail(e); }
+}
+
+async function duplicate(id) {
+  const a = findAgent(id);
+  try {
+    const copy = await assist(`/v1/agents/${enc(id)}/duplicate`,
+      { body: { name: t('tab.chat.gallery.copy_of', { name: a ? a.name : '' }).slice(0, 80) } });
+    await ctx.reloadAgents();
+    openBuilder(findAgent(copy.id) || copy);
+  } catch (e) { fail(e); }
+}
+
+function leaveBuilder() {
+  if (ST.page === 'builder') disposeTest();
+  if (ST.page !== 'builder') return;
+  ST.builder = null;
+}
+
+// ── test chat (the unsaved agent) ───────────────────────────────────────────
+
+function testHtml() {
+  const rows = T.msgs.map(m => `<div class="st-msg st-msg--${escHtml(m.role)}">`
+    + (m.role === 'assistant' ? '<div class="chat-md">' + renderMarkdown(m.text || '') + '</div>' : `<p>${escHtml(m.text)}</p>`)
+    + (m.error ? `<small class="chat-auto-err">${escHtml(m.error)}</small>` : '') + '</div>').join('');
+  const live = T.turn ? `<div class="st-msg st-msg--assistant st-msg--live">`
+    + (T.turn.text ? '<div class="chat-md">' + renderMarkdown(T.turn.text) + '</div>' : `<p class="chat-auto-dim">${escHtml(T.turn.status || t('tab.chat.studio.test.thinking'))}</p>`) + '</div>' : '';
+  return `<div class="st-test-head"><strong>${escHtml(t('tab.chat.studio.test.title'))}</strong><span class="chat-grow"></span>
+      <button type="button" class="btn" data-st="test-reset"${T.msgs.length ? '' : ' disabled'}>${escHtml(t('tab.chat.studio.test.reset'))}</button></div>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.test.hint'))}</p>
+    <div class="st-test-log" aria-live="polite">` + (rows || live ? rows + live : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.test.empty'))}</p>`) + `</div>
+    ${T.note ? note(T.note, 'idle') : ''}
+    <form class="st-test-form" data-st-form="test">
+      <textarea class="st-test-input" rows="2" maxlength="8000" placeholder="${escHtml(t('tab.chat.studio.test.placeholder'))}"
+        aria-label="${escHtml(t('tab.chat.studio.test.placeholder'))}"${T.turn ? ' disabled' : ''}></textarea>
+      <button class="btn btn--primary"${T.turn ? ' disabled' : ''}>${escHtml(t('tab.chat.studio.test.send'))}</button>
+    </form>`;
+}
+
+function renderTest() {
+  const box = root && root.querySelector('.st-test');
+  if (!box) return;
+  const typed = box.querySelector('.st-test-input')?.value || '';
+  box.innerHTML = testHtml();
+  const input = box.querySelector('.st-test-input');
+  if (input) { input.value = typed; if (!T.turn) input.focus(); }
+  const log = box.querySelector('.st-test-log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+function testSocket() {
+  if (!T.sock) {
+    T.sock = new ChatSocket({ lang, onMessage: onTestMessage, onState: () => {} });
+  }
+  return T.sock;
+}
+
+function onTestMessage(msg) {
+  if (msg.type === 'device_action') {
+    T.sock?.send({ type: 'action_result', id: msg.id, ok: false, error: 'unsupported' });
+    return;
+  }
+  if (msg.type === 'approval_request') { T.note = t('tab.chat.studio.test.approval'); renderTest(); return; }
+  if (!T.turn) return;
+  if (!T.turn.apply(msg)) return;
+  if (T.turn.done) {
+    const tr = T.turn;
+    T.msgs.push({ role: 'assistant', text: tr.text,
+      error: tr.error && !tr.cancelled ? (ctx.errorText({ code: tr.error.code, message: tr.error.message })) : '' });
+    T.turn = null;
+  }
+  renderTest();
+}
+
+async function testSend(text) {
+  if (T.turn || !text.trim()) return;
+  const body = currentBody();
+  T.note = '';
+  try {
+    if (!T.conv) {
+      T.conv = await assist('/v1/history/conversations',
+        { body: { title: t('tab.chat.studio.test.conv_title', { name: body.name || t('tab.chat.agents.new') }).slice(0, 200) } });
+    }
+  } catch (e) { fail(e); return; }
+  const turnId = newTurnId();
+  T.turn = new TurnState(turnId);
+  T.msgs.push({ role: 'user', text });
+  renderTest();
+  const box = root.querySelector('.st-test-input');
+  if (box) box.value = '';
+  try {
+    await testSocket().sendAll([{ type: 'text', turn_id: turnId, text, conversation_id: T.conv.id,
+      agent_draft: SX.draftFromBody(body) }]);
+  } catch (e) {
+    T.msgs.push({ role: 'assistant', text: '', error: ctx.errorText({ code: 'ws.closed' }) });
+    T.turn = null;
+    renderTest();
+  }
+}
+
+/** The test conversation is scratch: deleted when the test restarts or the builder closes. */
+function disposeTest() {
+  if (T.turn && T.sock) T.sock.send({ type: 'cancel', turn_id: T.turn.turnId });
+  if (T.conv) assist(`/v1/history/conversations/${enc(T.conv.id)}`, { method: 'DELETE' }).catch(() => {});
+  if (T.sock) T.sock.close();
+  T.sock = null; T.conv = null; T.msgs = []; T.turn = null; T.note = '';
+}
+
+// ── events ──────────────────────────────────────────────────────────────────
+
+async function onClick(e) {
+  const x = e.target;
+  const sub = x.closest('[data-st-sub],[data-st-sub-go]');
+  if (sub) {
+    const to = sub.dataset.stSub || sub.dataset.stSubGo;
+    if (ST.page === 'builder' && sub.dataset.stSubGo && !confirm(t('tab.chat.studio.b.leave'))) return;
+    show(to);
+    if (to === 'sources') loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); });
+    if (to === 'presets') reloadPresets().then(() => { if (alive() && ST.sub === 'presets' && ST.page === 'list') render(); });
+    if (to === 'skills') skillsUi.load();
+    return;
+  }
+  if (ST.sub === 'skills' && skillsUi.onClick(e)) return;
+  const b = x.closest('[data-st]');
+  if (!b) return;
+  const id = b.dataset.id;
+  switch (b.dataset.st) {
+    case 'new': openBuilder(null); break;
+    case 'import': root.querySelector('.st-file')?.click(); break;
+    case 'edit': { const a = findAgent(id); if (a) openBuilder(a); break; }
+    case 'chat': leaveBuilder(); ctx.startChat(id); break;
+    case 'dup': duplicate(id); break;
+    case 'export': exportAgent(id); break;
+    case 'export-form': {
+      const body = currentBody();
+      download(SX.exportFileName(body.name), SX.presetFromAgent(body));
+      break;
+    }
+    case 'back':
+      leaveBuilder();
+      ST.page = 'list'; ST.add = null;
+      render();
+      break;
+    case 'from-template': {
+      const tp = ((ST.agentTpl && ST.agentTpl.templates) || []).find(v => v.id === id);
+      if (!tp) return;
+      await openBuilder(null, { draft: { name: tp.name, emoji: tp.emoji, description: tp.description,
+        instructions: String(tp.instructions || '').split('{name}').join(tp.name), starters: tp.starters,
+        tools: tp.tools.length || tp.id === 'writer' ? tp.tools : null } });
+      break;
+    }
+    case 'install': {
+      b.disabled = true;
+      try {
+        const a = await assist(`/v1/agents/presets/${enc(id)}/install`, { body: { lang } });
+        await ctx.reloadAgents(); await reloadPresets();
+        toast(t('tab.chat.studio.installed', { name: a.name }));
+        openBuilder(findAgent(a.id) || a);
+      } catch (err) { fail(err); b.disabled = false; }
+      break;
+    }
+    case 'source': openSource(id); break;
+    case 'add': {
+      const tp = tplOf(id);
+      if (!tp) return;
+      leaveBuilder();
+      ST.page = 'add'; ST.add = { tpl: tp, probe: null };
+      render();
+      break;
+    }
+    case 'probe': probeAdd(); break;
+    case 'make-agent': makeAgent(id); break;
+    case 'src-test': {
+      b.disabled = true;
+      try {
+        const r = await assist(`/v1/mcp/servers/${enc(ST.source.server.id)}/test`, { body: {} });
+        toast(r.ok ? t('tab.chat.mcp.probe_ok', { name: r.server_info?.name || '?', transport: r.transport || '?',
+          count: String(r.tools_count ?? 0), ms: String(r.ms ?? 0) })
+          : t('tab.chat.mcp.probe_fail', { code: r.error?.code || '?', message: r.error?.message || '' }));
+      } catch (err) { fail(err); }
+      openSource(ST.source.server.id, false).then(() => loadSources());
+      break;
+    }
+    case 'src-refresh': ST.catalogue = null; openSource(ST.source.server.id, true); break;
+    case 'src-del': {
+      const s = ST.source.server;
+      if (!confirm(t('tab.chat.mcp.delete_confirm', { name: s.name }))) return;
+      try { await assist(`/v1/mcp/servers/${enc(s.id)}`, { method: 'DELETE' }); } catch (err) { fail(err); return; }
+      ST.source = null; ST.page = 'list'; ST.catalogue = null;
+      await loadSources(); render();
+      break;
+    }
+    case 'write': writeInstructions(); break;
+    case 'write-undo': {
+      const ta = root.querySelector('[name=instructions]');
+      if (ta && ST.builder.prevInstr !== null) { ta.value = ST.builder.prevInstr; ST.builder.prevInstr = null; b.remove(); }
+      break;
+    }
+    case 'versions': versionsModal(); break;
+    case 'delete': {
+      const a = ST.builder.agent;
+      if (!confirm(t('tab.chat.agents.delete_confirm', { name: a.name }))) return;
+      try { await assist(`/v1/agents/${enc(a.id)}`, { method: 'DELETE' }); } catch (err) { fail(err); return; }
+      leaveBuilder(); ST.page = 'list';
+      await ctx.reloadAgents(); render();
+      break;
+    }
+    case 'drop-tool': {
+      ST.builder.selected = ST.builder.selected.filter(n => n !== b.dataset.name);
+      renderPicker();
+      break;
+    }
+    case 'test-reset': disposeTest(); renderTest(); break;
+    case 'test-toggle': root.querySelector('.st-builder')?.classList.toggle('st-builder--test'); break;
+    default: break;
+  }
+}
+
+async function onChange(e) {
+  if (ST.sub === 'skills' && skillsUi.onChange(e)) return;
+  const x = e.target;
+  if (x.matches('.st-file')) { const f = x.files && x.files[0]; x.value = ''; importFile(f); return; }
+  if (x.name === 'toolsMode' && ST.builder) {
+    ST.builder.mode = x.value;
+    const box = root.querySelector('.st-picker');
+    if (box) box.hidden = x.value !== TOOLS_CUSTOM;
+    return;
+  }
+  const c = x.dataset && x.dataset.stC;
+  if (!c) return;
+  if (c === 'template') { applyTemplate(x.value); x.value = ''; return; }
+  if (c === 'agent-lang') { switchLanguage(x); return; }
+  if (c === 'tool') {
+    const g = groupByKey(x.dataset.key);
+    ST.builder.selected = SX.toggleTool(ST.builder.selected, x.dataset.name, g, x.checked);
+    keepOpen(x); renderPicker();
+    return;
+  }
+  if (c === 'group') {
+    const g = groupByKey(x.dataset.key);
+    if (g) ST.builder.selected = SX.toggleGroup(ST.builder.selected, g, x.checked);
+    keepOpen(x); renderPicker();
+    return;
+  }
+  if (c === 'approval') {
+    // Server-wide: the same tool asks (or not) for every agent and for ERI.
+    if (!x.checked && !confirm(t('tab.chat.mcp.trusted_confirm'))) { x.checked = true; return; }
+    try {
+      await assist(`/v1/mcp/servers/${enc(x.dataset.sid)}/tools/${enc(x.dataset.tool)}`,
+        { method: 'PATCH', body: { trusted: !x.checked } });
+      await loadCatalogue(true);
+      keepOpen(x); renderPicker();
+    } catch (err) { fail(err); x.checked = !x.checked; }
+    return;
+  }
+  if (c === 'tool-enabled') patchSourceTool(x.dataset.tool, { enabled: x.checked });
+  else if (c === 'tool-risk') patchSourceTool(x.dataset.tool, { risk: x.value });
+  else if (c === 'tool-approval') {
+    if (!x.checked && !confirm(t('tab.chat.mcp.trusted_confirm'))) { x.checked = true; return; }
+    patchSourceTool(x.dataset.tool, { trusted: !x.checked });
+  } else if (c === 'src-enabled') patchSource({ enabled: x.checked });
+  else if (c === 'src-offer') patchSource({ offer_to_eri: x.checked });
+}
+
+function keepOpen(x) {
+  const d = x.closest('.st-group');
+  if (d && ST.builder) (ST.builder.openGroups || (ST.builder.openGroups = new Set())).add(d.dataset.key);
+}
+
+/** A tool group folded or unfolded by hand stays so across re-renders. */
+function onToggle(e) {
+  const d = e.target;
+  if (!(d instanceof HTMLElement) || d.tagName !== 'DETAILS' || !d.dataset.key || !ST.builder) return;
+  const open = ST.builder.openGroups || (ST.builder.openGroups = new Set());
+  if (d.open) open.add(d.dataset.key); else open.delete(d.dataset.key);
+}
+
+function onInput(e) { skillsUi.onInput(e); /* forms keep their own values; the skills search filters in place */ }
+
+function onSubmit(e) {
+  const f = e.target.dataset.stForm;
+  if (!f) return;
+  e.preventDefault();
+  if (f === 'agent') saveBuilder();
+  else if (f === 'skill') skillsUi.submit(e.target);
+  else if (f === 'skill-import') skillsUi.submitImport(e.target);
+  else if (f === 'skill-collection') skillsUi.submitCollection(e.target);
+  else if (f === 'add') saveAdd();
+  else if (f === 'test') testSend(root.querySelector('.st-test-input')?.value || '');
+}
+
+function onKey(e) {
+  // Enter sends in the test chat, Shift+Enter is a new line (like the chat)
+  if (e.key === 'Enter' && !e.shiftKey && e.target.matches('.st-test-input')) {
+    e.preventDefault();
+    testSend(e.target.value);
+  }
+}
+

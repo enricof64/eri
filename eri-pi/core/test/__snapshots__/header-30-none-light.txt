@@ -1,0 +1,10 @@
+
+ERI Code · eri 0.1.0 (Pi 1.3.⎋[0m…⎋[0m
+pronto quando vuoi
+
+progetto  eri · main
+modello   eri-high
+accesso   locale · ~/src/eri
+
+/ comandi · /hotkeys tasti · ⎋[0m…⎋[0m
+

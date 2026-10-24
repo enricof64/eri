@@ -1,0 +1,432 @@
+package io.github.enricof64.eri.shared.model
+
+import io.github.enricof64.eri.shared.history.ArtifactRef
+import io.github.enricof64.eri.shared.history.Citation
+import io.github.enricof64.eri.shared.history.AskAnswer
+import io.github.enricof64.eri.shared.history.AskRequest
+import io.github.enricof64.eri.shared.history.TurnStatus
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+// Messaggi del WebSocket `/v1/assist/ws` — SPEC §1.3.
+// Il discriminatore è il campo `type` (default di kotlinx.serialization), con i
+// valori esatti del contratto in @SerialName. L'audio NON passa da qui: viaggia
+// in frame binari.
+
+@Serializable
+enum class Risk {
+    @SerialName("low") LOW,
+    @SerialName("medium") MEDIUM,
+    @SerialName("high") HIGH;
+
+    fun atLeast(other: Risk): Boolean = ordinal >= other.ordinal
+}
+
+/** Uno strumento del telefono, come l'app lo annuncia nel `hello` (SPEC §1.6). */
+@Serializable
+data class DeviceToolSpec(
+    val name: String,
+    val description: String,
+    /** JSON Schema degli argomenti. */
+    val parameters: JsonObject,
+    val risk: Risk = Risk.LOW,
+)
+
+@Serializable
+enum class AssistMode {
+    @SerialName("overlay") OVERLAY,
+    @SerialName("app") APP,
+    @SerialName("car") CAR,
+    @SerialName("cover") COVER,
+}
+
+// ── Client → server ─────────────────────────────────────────────────────────
+
+@Serializable
+sealed class ClientMessage {
+
+    @Serializable @SerialName("hello")
+    data class Hello(
+        @SerialName("device_id") val deviceId: String,
+        @SerialName("app_version") val appVersion: String,
+        val lang: String = "it",
+        val mode: AssistMode = AssistMode.APP,
+        @SerialName("device_tools") val deviceTools: List<DeviceToolSpec> = emptyList(),
+        val tts: Boolean = true,
+        @SerialName("audio_format") val audioFormat: String = "pcm16_16k",
+        /** Solo se non si può mettere l'header Authorization all'handshake. */
+        val token: String? = null,
+        /** Riprende una sessione ancora viva (TTL 30 min) dello stesso token (server P1). */
+        @SerialName("session_id") val sessionId: String? = null,
+        /**
+         * Which client is talking (SPEC §16.2/§16.5): the channel, hence the
+         * category, of the conversations it creates. Absent = `assist`. The
+         * chat app MUST send `chat`, or its turns land in the daily assistant
+         * conversation.
+         */
+        val client: String? = null,
+        /** Continue this conversation (history §16.2); 404 if not visible to the token. */
+        @SerialName("conversation_id") val conversationId: String? = null,
+        /**
+         * The active WORK space (`ws_…`, SPEC §53.1/§56): the connection acts in it.
+         * Null = the personal space, and the key is not sent at all (explicitNulls off).
+         */
+        @SerialName("space_id") val spaceId: String? = null,
+        /**
+         * SPEC §91: tentative `transcript` (final=false) while a voice turn is
+         * spoken. Null = not sent (older servers, car mode): finals only.
+         */
+        val partials: Boolean? = null,
+    ) : ClientMessage()
+
+    @Serializable @SerialName("context")
+    data class Context(
+        @SerialName("foreground_app") val foregroundApp: String? = null,
+        @SerialName("screen_text") val screenText: String? = null,
+        val location: GeoPoint? = null,
+        val battery: Int? = null,
+        @SerialName("local_time") val localTime: String? = null,
+        val timezone: String? = null,
+        /**
+         * P6: `car` quando l'Assist gira sullo schermo dell'auto. Additivo: il
+         * server di oggi copia tutte le chiavi di `context` e la scrive nella
+         * riga «[Contesto: …; modalità car]»; risposte più brevi alla guida
+         * sono un lavoro del server, non ancora fatto.
+         */
+        val mode: String? = null,
+    ) : ClientMessage()
+
+    @Serializable @SerialName("audio_start")
+    data class AudioStart(@SerialName("turn_id") val turnId: String) : ClientMessage()
+
+    @Serializable @SerialName("audio_end")
+    data class AudioEnd(
+        @SerialName("turn_id") val turnId: String,
+        /** The conversation this spoken turn belongs to (a voice chat inside ERI Chat); null = the connection's. */
+        @SerialName("conversation_id") val conversationId: String? = null,
+        /** Explicit model (the chat's "Reason" toggle or model selector); honoured only if allowed. */
+        val model: String? = null,
+    ) : ClientMessage()
+
+    @Serializable @SerialName("text")
+    data class Text(
+        @SerialName("turn_id") val turnId: String,
+        val text: String,
+        /** The conversation this turn belongs to (history §16.2); null = the connection's. */
+        @SerialName("conversation_id") val conversationId: String? = null,
+        /** Parent message: an edit makes a new branch; `"root"` = a new first message. Null = the current leaf. */
+        @SerialName("parent_id") val parentId: String? = null,
+        /** Explicit model (e.g. a "reason" toggle); the server honours it only if allowed. */
+        val model: String? = null,
+        /** Answer to a question card (SPEC §22): the server rebuilds the text from it. */
+        @SerialName("ask_answer") val askAnswer: AskAnswer? = null,
+        /** Composer mode (SPEC §29.1): [MODE_DEEP_RESEARCH] = the «Deep Search» toggle; null = a normal turn. */
+        val mode: String? = null,
+    ) : ClientMessage() {
+        companion object {
+            /** The server queues a cited deep research on this message (SPEC §29.1). */
+            const val MODE_DEEP_RESEARCH = "deep_research"
+        }
+    }
+
+    /** A small attached file, before the `text` of the same turn (SPEC §13.1). */
+    @Serializable @SerialName("file")
+    data class File(
+        @SerialName("turn_id") val turnId: String,
+        val name: String,
+        val mime: String,
+        @SerialName("data_b64") val dataB64: String,
+    ) : ClientMessage()
+
+    /** A larger file in pieces: `file_start` → `file_chunk`… → `file_end` (SPEC §13.1). */
+    @Serializable @SerialName("file_start")
+    data class FileStart(
+        @SerialName("turn_id") val turnId: String,
+        val name: String,
+        val mime: String,
+        val size: Long,
+    ) : ClientMessage()
+
+    /** At most 1 MB decoded each. */
+    @Serializable @SerialName("file_chunk")
+    data class FileChunk(@SerialName("turn_id") val turnId: String, @SerialName("data_b64") val dataB64: String) : ClientMessage()
+
+    @Serializable @SerialName("file_end")
+    data class FileEnd(@SerialName("turn_id") val turnId: String) : ClientMessage()
+
+    /** Detach the connection from its conversation (and close the memory episode, §14). */
+    @Serializable @SerialName("end_session")
+    data object EndSession : ClientMessage()
+
+    @Serializable @SerialName("screenshot")
+    data class Screenshot(
+        @SerialName("turn_id") val turnId: String,
+        val mime: String = "image/jpeg",
+        @SerialName("data_b64") val dataB64: String,
+        /** P3: `screen` | `camera` | `gallery` (vedi `assist.vision.ImageSource`); assente = `screen`. */
+        val source: String? = null,
+    ) : ClientMessage()
+
+    @Serializable @SerialName("action_result")
+    data class ActionResult(
+        val id: String,
+        val ok: Boolean,
+        val result: JsonElement? = null,
+        val error: String? = null,
+    ) : ClientMessage()
+
+    @Serializable @SerialName("cancel")
+    data class Cancel(@SerialName("turn_id") val turnId: String) : ClientMessage()
+
+    @Serializable @SerialName("ping")
+    data object Ping : ClientMessage()
+
+    /**
+     * Re-attach to a turn still running for this conversation (SPEC §16.8),
+     * after the socket closed mid-answer. The server answers [ServerMessage.TurnState].
+     */
+    @Serializable @SerialName("attach")
+    data class Attach(@SerialName("conversation_id") val conversationId: String) : ClientMessage()
+
+    /**
+     * What the client shows (SPEC §26.3): `visible = false` when the app goes to
+     * background or leaves the conversation screen. Approval requests shown in
+     * this conversation then reach the phone as a push instead.
+     */
+    @Serializable @SerialName("view")
+    data class View(
+        @SerialName("conversation_id") val conversationId: String? = null,
+        val visible: Boolean = true,
+    ) : ClientMessage()
+}
+
+// ── Server → client ─────────────────────────────────────────────────────────
+
+@Serializable
+data class WsProfile(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String? = null,
+)
+
+@Serializable
+sealed class ServerMessage {
+
+    @Serializable @SerialName("ready")
+    data class Ready(
+        @SerialName("session_id") val sessionId: String,
+        val profile: WsProfile? = null,
+        @SerialName("server_version") val serverVersion: String? = null,
+        @SerialName("conversation_id") val conversationId: String? = null,
+    ) : ServerMessage()
+
+    @Serializable @SerialName("transcript")
+    data class Transcript(
+        @SerialName("turn_id") val turnId: String,
+        val text: String,
+        val final: Boolean = false,
+    ) : ServerMessage()
+
+    @Serializable @SerialName("status")
+    data class Status(@SerialName("turn_id") val turnId: String? = null, val text: String) : ServerMessage()
+
+    @Serializable @SerialName("text_delta")
+    data class TextDelta(@SerialName("turn_id") val turnId: String, val delta: String) : ServerMessage()
+
+    @Serializable @SerialName("text_done")
+    data class TextDone(@SerialName("turn_id") val turnId: String, val text: String) : ServerMessage()
+
+    /** Annuncia i frame binari PCM16 mono che seguono. */
+    @Serializable @SerialName("audio_start")
+    data class AudioStart(
+        @SerialName("turn_id") val turnId: String,
+        @SerialName("sample_rate") val sampleRate: Int = 24_000,
+    ) : ServerMessage()
+
+    @Serializable @SerialName("audio_end")
+    data class AudioEnd(@SerialName("turn_id") val turnId: String) : ServerMessage()
+
+    @Serializable @SerialName("device_action")
+    data class DeviceActionRequest(
+        val id: String,
+        @SerialName("turn_id") val turnId: String? = null,
+        val name: String,
+        val args: JsonObject = JsonObject(emptyMap()),
+        val risk: Risk = Risk.LOW,
+        @SerialName("confirm_text") val confirmText: String? = null,
+    ) : ServerMessage() {
+        fun toDeviceAction() = DeviceAction(id, turnId, name, args, risk, confirmText)
+    }
+
+    @Serializable @SerialName("done")
+    data class Done(
+        @SerialName("turn_id") val turnId: String,
+        @SerialName("expect_followup") val expectFollowup: Boolean = false,
+        val timings: Timings? = null,
+        /** Risposta a un `cancel` (server P1): il turno è stato interrotto. */
+        val cancelled: Boolean = false,
+        /** Trascrizione vuota: il server non ha chiamato il modello (server P1). */
+        val empty: Boolean = false,
+        /** History §16.2: the conversation and the stored answer of this turn. */
+        @SerialName("conversation_id") val conversationId: String? = null,
+        @SerialName("message_id") val messageId: String? = null,
+        /** Artifacts stored during this turn (SPEC §18.1), already announced by [ArtifactStored]. */
+        val artifacts: List<ArtifactRef> = emptyList(),
+        /** Project files the answer used (SPEC §21.4). */
+        val citations: List<Citation> = emptyList(),
+        /** Question card that ended the turn (SPEC §22): the answer is the next turn. */
+        val ask: AskRequest? = null,
+        /** In-chat timers started or changed in this turn (SPEC §33). */
+        val timers: List<io.github.enricof64.eri.shared.history.ChatTimer> = emptyList(),
+        /** How full the context is after this turn (SPEC §34.4): the composer's ring. */
+        val context: io.github.enricof64.eri.shared.history.ChatContext? = null,
+        /** Numbered sources the answer cites with `[n]` (SPEC §37.1); absent when none. */
+        val sources: List<io.github.enricof64.eri.shared.history.ChatSource> = emptyList(),
+    ) : ServerMessage()
+
+    /**
+     * The older turns were condensed into a summary before this turn's model
+     * call (SPEC §34.2): a subtle divider «Conversazione condensata».
+     */
+    @Serializable @SerialName("context_condensed")
+    data class ContextCondensed(
+        @SerialName("turn_id") val turnId: String? = null,
+        @SerialName("conversation_id") val conversationId: String? = null,
+        @SerialName("dropped_turns") val droppedTurns: Int = 0,
+        val reason: String? = null,
+        @SerialName("summary_chars") val summaryChars: Int = 0,
+    ) : ServerMessage()
+
+    /** A timer was started or changed during the turn (SPEC §33): shown live, before `done`. */
+    @Serializable @SerialName("timer")
+    data class TimerUpdated(
+        @SerialName("turn_id") val turnId: String? = null,
+        val timer: io.github.enricof64.eri.shared.history.ChatTimer,
+    ) : ServerMessage()
+
+    /**
+     * A version of an artifact was stored during the turn (SPEC §18.1): sent as
+     * soon as it is saved, before `text_done`, so a client can show it live.
+     */
+    @Serializable @SerialName("artifact")
+    data class ArtifactStored(
+        @SerialName("turn_id") val turnId: String? = null,
+        val artifact: ArtifactRef,
+    ) : ServerMessage()
+
+    /**
+     * One step of the turn's timeline (SPEC §23), live. [replay] = re-sent on
+     * `attach`: an interim `text` step then must not clear the snapshot's text.
+     */
+    @Serializable @SerialName("step")
+    data class Step(
+        @SerialName("turn_id") val turnId: String? = null,
+        val step: io.github.enricof64.eri.shared.history.ChatStep,
+        val replay: Boolean = false,
+    ) : ServerMessage()
+
+    /**
+     * A piece of the model's thought (SPEC §37.2), coalesced by the server:
+     * [delta] is appended to the text of the `reasoning` step [id] of the turn.
+     * The final step (`status: ok`) replaces it.
+     */
+    @Serializable @SerialName("reasoning_delta")
+    data class ReasoningDelta(
+        @SerialName("turn_id") val turnId: String? = null,
+        val id: String = "",
+        val delta: String = "",
+    ) : ServerMessage()
+
+    @Serializable @SerialName("error")
+    data class Error(
+        @SerialName("turn_id") val turnId: String? = null,
+        val code: String = "error",
+        val message: String = "",
+    ) : ServerMessage()
+
+    @Serializable @SerialName("pong")
+    data object Pong : ServerMessage()
+
+    /** The conversation of a turn is known (SPEC §16.8): from here on it can be re-attached. */
+    @Serializable @SerialName("turn_started")
+    data class TurnStarted(
+        @SerialName("turn_id") val turnId: String,
+        @SerialName("conversation_id") val conversationId: String,
+    ) : ServerMessage()
+
+    /**
+     * Answer to [ClientMessage.Attach] (SPEC §16.8): `streaming` with the text so
+     * far (the stream of [turnId] continues on this socket), or how the turn ended.
+     */
+    @Serializable @SerialName("turn_state")
+    data class TurnState(
+        @SerialName("conversation_id") val conversationId: String? = null,
+        val status: String = TurnStatus.NONE,
+        @SerialName("turn_id") val turnId: String? = null,
+        val text: String = "",
+        @SerialName("status_text") val statusText: String = "",
+        @SerialName("user_text") val userText: String = "",
+        val error: String? = null,
+    ) : ServerMessage() {
+        fun toStatus() = TurnStatus(conversationId, status, turnId, text, statusText, userText, error)
+    }
+
+    /**
+     * An approval asked from the conversation this client shows (SPEC §26.3):
+     * a card with Approva/Nega. [ApprovalCard.nonce] is present only when this
+     * client's token can approve; otherwise «Approva sul telefono».
+     */
+    @Serializable @SerialName("approval_request")
+    data class ApprovalRequested(
+        @SerialName("conversation_id") val conversationId: String? = null,
+        val approval: ApprovalCard,
+        val replay: Boolean = false,
+    ) : ServerMessage()
+
+    /** The request was decided / executed / expired: update the card. */
+    @Serializable @SerialName("approval_update")
+    data class ApprovalUpdated(
+        @SerialName("conversation_id") val conversationId: String? = null,
+        val approval: ApprovalCard,
+    ) : ServerMessage()
+
+    @Serializable @SerialName("session_ended")
+    data class SessionEnded(@SerialName("memory_queued") val memoryQueued: Boolean = false) : ServerMessage()
+
+    /**
+     * Un `type` che questa versione dell'app non conosce (server più nuovo).
+     * Non arriva mai dal server con questo nome: lo costruisce [WsCodec].
+     */
+    @Serializable @SerialName("__unknown")
+    data class Unknown(val originalType: String? = null, val raw: JsonObject? = null) : ServerMessage()
+}
+
+/** Codifica e decodifica dei messaggi WS, tollerante verso il futuro. */
+object WsCodec {
+    fun encode(message: ClientMessage): String =
+        BrainJson.encodeToString(ClientMessage.serializer(), message)
+
+    fun decodeServer(text: String): ServerMessage {
+        val obj = runCatching { BrainJson.parseToJsonElement(text) as JsonObject }.getOrNull()
+            ?: return ServerMessage.Unknown(null, null)
+        val type = (obj["type"] as? JsonPrimitive)?.contentOrNull
+        return try {
+            BrainJson.decodeFromJsonElement(ServerMessage.serializer(), obj)
+        } catch (e: SerializationException) {
+            ServerMessage.Unknown(type, obj)
+        } catch (e: IllegalArgumentException) {
+            ServerMessage.Unknown(type, obj)
+        }
+    }
+
+    /** Solo per i test e per un eventuale server finto in-app. */
+    fun encodeServer(message: ServerMessage): String =
+        BrainJson.encodeToString(ServerMessage.serializer(), message)
+
+    fun decodeClient(text: String): ClientMessage =
+        BrainJson.decodeFromString(ClientMessage.serializer(), text)
+}

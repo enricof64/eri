@@ -1,0 +1,51 @@
+# vdirsyncer config template — renderizzato con envsubst dall'entrypoint.
+# NON mettere segreti qui: arrivano dalle env del container.
+
+[general]
+status_path = "/data/status/"
+
+# ── Utente principale: Nextcloud (master, "a wins") ⇄ Monica ──────────────────────────
+# collections = null → gli URL degli storage puntano DIRETTAMENTE alla singola
+# collection (non alla home degli addressbook).
+[pair nc_monica_${VDIR_PROFILE}]
+a = "nc_${VDIR_PROFILE}"
+b = "monica_${VDIR_PROFILE}"
+collections = null
+conflict_resolution = "a wins"
+
+[storage nc_${VDIR_PROFILE}]
+type = "carddav"
+url = "${NEXTCLOUD_URL}/remote.php/dav/addressbooks/users/${NC_DAV_USER}/contacts/"
+username = "${NC_DAV_USER}"
+password = "${NC_DAV_APP_PASSWORD}"
+
+[storage monica_${VDIR_PROFILE}]
+type = "carddav"
+url = "http://monica:80/dav/addressbooks/${MONICA_DAV_EMAIL}/contacts/"
+username = "${MONICA_DAV_EMAIL}"
+password = "${MONICA_TOKEN}"
+
+# ── Secondo utente: pronto ma DISABILITATO────────────────────────────────────────
+# Prerequisiti: account Monica per il secondo utente + suo API token + sua app password
+# Nextcloud (utente NC: "${NC_DAV_USER_2}"). Poi: decommenta, aggiungi le env
+# NC_SECOND_APP_PASSWORD / MONICA_SECOND_TOKEN / MONICA_SECOND_DAV_EMAIL al
+# compose+.env, aggiungile a envsubst nell'entrypoint e aggiungi
+# discover/sync di nc_monica_second al loop.
+#
+# [pair nc_monica_second]
+# a = "nc_second"
+# b = "monica_second"
+# collections = null
+# conflict_resolution = "a wins"
+#
+# [storage nc_second]
+# type = "carddav"
+# url = "${NEXTCLOUD_URL}/remote.php/dav/addressbooks/users/${NC_DAV_USER_2}/contacts/"
+# username = "${NC_DAV_USER_2}"
+# password = "${NC_SECOND_APP_PASSWORD}"
+#
+# [storage monica_second]
+# type = "carddav"
+# url = "http://monica:80/dav/addressbooks/${MONICA_SECOND_DAV_EMAIL}/contacts/"
+# username = "${MONICA_SECOND_DAV_EMAIL}"
+# password = "${MONICA_SECOND_TOKEN}"

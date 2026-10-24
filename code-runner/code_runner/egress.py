@@ -1,0 +1,400 @@
+"""LLM egress proxy: the ONLY peer a sandbox can reach.
+
+Runs as its own container (same image, `python -m code_runner.egress`),
+attached to the internal sandbox network and to the network where LiteLLM
+lives. It has no Docker access. A sandbox call is accepted only with a valid
+session token (`tokens.py`, HMAC with CODE_EGRESS_KEY, shared with the
+runner) and only for the models in the token; the proxy then swaps in the
+real LiteLLM key (CODE_LLM_KEY_FILE), tags the request (`user`,
+`metadata.source = eri-code`) and streams the answer back.
+
+Interactive first (GPU policy, SPEC §25.8): with CODE_PRIORITY_URL set, before
+each completion the proxy asks brain-assist how many interactive turns are in
+flight and, while any is, waits (up to CODE_PRIORITY_MAX_WAIT_S) before
+forwarding. A generation already in flight is never interrupted.
+
+Package registries (Auto mode, SPEC §25.16) — OFF unless CODE_REGISTRY_EGRESS=1
+here AND the runner minted the session token with the `reg` claim
+(CODE_AUTO_REGISTRY_EGRESS=1, Auto sessions only). Then, and only for GET/HEAD:
+  /registry/pypi/simple/…  → CODE_REGISTRY_PYPI (https://pypi.org)/simple/…
+  /registry/pypi/files/…   → CODE_REGISTRY_PYPI_FILES (https://files.pythonhosted.org)/…
+  /registry/npm/…          → CODE_REGISTRY_NPM (https://registry.npmjs.org)/…
+Index pages / package metadata are rewritten so that file and tarball URLs
+point back here (the sandbox reaches nothing else). Read-only by construction:
+no upload, publish or login can pass (methods, paths).
+
+MCP servers of the owner (full access, SPEC §83.3) — OFF unless this proxy has
+the upstream URL (CODE_MCP_BRAIN_URL / CODE_MCP_CODING_URL) and the bearer
+(CODE_MCP_TOKEN_FILE), AND the session token carries the `mcp` claim (minted
+for full-access sessions only):
+  /mcp/eri-brain[/…]   → CODE_MCP_BRAIN_URL[/…]
+  /mcp/eri-coding[/…]  → CODE_MCP_CODING_URL[/…]
+The proxy swaps the session token for the MCP bearer, which therefore never
+enters the sandbox. Streamable HTTP is relayed as is (POST/GET/DELETE, SSE
+streamed, `mcp-session-id` passed both ways). WHICH tool may run is decided
+by the runner's policy before Pi calls it (eri-pi/core/src/runner/gate.ts); the proxy holds the
+credential, it does not inspect JSON-RPC (residual risk: ADR 0005 §9).
+
+Live activity (SPEC §90): every completion is followed as it passes (waiting
+for interactive turns, sent, loading/busy/prefill from llama-swap when
+CODE_LLAMA_SWAP_URL is set, reasoning/answer tokens, tokens per second, final
+usage) and the runner reads it with a long poll on `GET /activity/{sid}`
+(the session token is the credential; counts and timings only, never text).
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import re
+import time
+from typing import Any, Dict, Optional, Tuple
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from . import activity as act
+from . import tokens
+from .config import read_secret
+
+log = logging.getLogger("code-runner.egress")
+
+ALLOWED_PATHS = ("chat/completions", "models")
+MAX_BODY = 8 * 1024 * 1024
+
+
+def cfg() -> Dict[str, Any]:
+    e = os.environ
+    return {"upstream": e.get("CODE_LLM_UPSTREAM", "http://litellm:4000/v1").rstrip("/"),
+            "key": read_secret(e.get("CODE_LLM_KEY_FILE", "")) or e.get("CODE_LLM_KEY", ""),
+            "egress_key": read_secret(e.get("CODE_EGRESS_KEY_FILE", "")) or e.get("CODE_EGRESS_KEY", ""),
+            "priority_url": e.get("CODE_PRIORITY_URL", ""),
+            "priority_token": read_secret(e.get("CODE_PRIORITY_TOKEN_FILE", ""))
+            or e.get("CODE_PRIORITY_TOKEN", ""),
+            "priority_wait": float(e.get("CODE_PRIORITY_MAX_WAIT_S", "30")),
+            "timeout": float(e.get("CODE_LLM_TIMEOUT_S", "600")),
+            "registries": e.get("CODE_REGISTRY_EGRESS", "") in ("1", "true", "yes"),
+            "pypi": e.get("CODE_REGISTRY_PYPI", "https://pypi.org").rstrip("/"),
+            "pypi_files": e.get("CODE_REGISTRY_PYPI_FILES", "https://files.pythonhosted.org").rstrip("/"),
+            "npm": e.get("CODE_REGISTRY_NPM", "https://registry.npmjs.org").rstrip("/"),
+            "mcp": {"eri-brain": e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
+                    "eri-coding": e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/")},
+            "mcp_token": read_secret(e.get("CODE_MCP_TOKEN_FILE", "")),
+            "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/")}
+
+
+TRANSPORT: Optional[httpx.AsyncBaseTransport] = None   # tests inject a MockTransport
+STATS: Dict[str, Any] = {"requests": 0, "denied": 0, "delayed_s": 0.0}
+
+app = FastAPI(title="code-egress")
+
+
+def _err(status: int, code: str, msg: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": msg}}, status_code=status)
+
+
+async def _interactive_busy(c: httpx.AsyncClient, conf: Dict[str, Any]) -> int:
+    try:
+        r = await c.get(conf["priority_url"], timeout=3,
+                        headers={"Authorization": f"Bearer {conf['priority_token']}"})
+        return int(r.json().get("interactive", 0)) if r.status_code == 200 else 0
+    except Exception:  # noqa: BLE001 - priority is best effort, never a blocker
+        return 0
+
+
+async def yield_to_interactive(c: httpx.AsyncClient, conf: Dict[str, Any],
+                               on_wait: Optional[Any] = None) -> float:
+    """Wait while interactive turns are running; the seconds waited.
+    `on_wait(n)` is awaited each time n > 0 turns are seen (live activity)."""
+    if not conf["priority_url"]:
+        return 0.0
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < conf["priority_wait"]:
+        n = await _interactive_busy(c, conf)
+        if n <= 0:
+            break
+        if on_wait is not None:
+            await on_wait(n)
+        await asyncio.sleep(2.0)
+    return time.monotonic() - t0
+
+
+@app.get("/health")
+async def health():
+    conf = cfg()
+    return {"status": "ok", "configured": bool(conf["key"] and len(conf["egress_key"]) >= 32),
+            **STATS}
+
+
+REG_PATH = re.compile(r"^[A-Za-z0-9@%+._~/-]{1,400}$")
+REWRITE_MAX = 64 * 1024 * 1024        # index/metadata documents rewritten in memory
+
+
+def _token_of(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    if auth.lower().startswith("basic "):
+        try:
+            return base64.b64decode(auth[6:].strip()).decode().split(":", 1)[1]
+        except (ValueError, IndexError, UnicodeDecodeError):
+            return ""
+    return ""
+
+
+def registry_target(conf: Dict[str, Any], registry: str, path: str) -> Optional[Tuple[str, bool]]:
+    """(upstream URL, rewrite?) for a registry route; None when not allowed."""
+    if not REG_PATH.match(path) or ".." in path.split("/") or "//" in path:
+        return None
+    if registry == "pypi":
+        if path.startswith("simple/") or path == "simple":
+            return f"{conf['pypi']}/{path}", True
+        if path.startswith("files/packages/"):
+            return f"{conf['pypi_files']}/{path[len('files/'):]}", False
+        return None
+    if registry == "npm":
+        if path.startswith("-/"):                      # npm's own API (search, login, audit…): no
+            return None
+        return f"{conf['npm']}/{path}", not path.endswith(".tgz")
+    return None
+
+
+def rewrite(body: bytes, conf: Dict[str, Any], public: str, registry: str) -> bytes:
+    """Point file/tarball URLs of an index document back at this proxy."""
+    if registry == "pypi":
+        return body.replace(conf["pypi_files"].encode() + b"/", f"{public}/registry/pypi/files/".encode())
+    return body.replace(conf["npm"].encode() + b"/", f"{public}/registry/npm/".encode())
+
+
+@app.api_route("/registry/{registry}/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH"])
+async def registry_proxy(registry: str, path: str, request: Request):
+    conf = cfg()
+    STATS["requests"] += 1
+    if not conf["registries"]:
+        STATS["denied"] += 1
+        return _err(403, "egress.registry_off", "package registries are not enabled on this proxy")
+    claims = tokens.verify(conf["egress_key"], _token_of(request))
+    if claims is None:
+        STATS["denied"] += 1
+        return _err(401, "egress.token", "invalid or expired session token")
+    if not claims.get("reg"):
+        STATS["denied"] += 1
+        return _err(403, "egress.registry", "this session may not use package registries")
+    if request.method not in ("GET", "HEAD"):
+        STATS["denied"] += 1
+        return _err(405, "egress.method", "registries are read-only")
+    target = registry_target(conf, registry, path)
+    if target is None:
+        STATS["denied"] += 1
+        return _err(403, "egress.path", "registry path not allowed")
+    url, do_rewrite = target
+    if request.url.query:
+        url += "?" + request.url.query
+    accept = request.headers.get("accept") or "*/*"
+    headers = {"Accept": accept, "User-Agent": request.headers.get("user-agent", "eri-code-egress")}
+    if do_rewrite:
+        headers["Accept-Encoding"] = "identity"
+    client = httpx.AsyncClient(transport=TRANSPORT, timeout=httpx.Timeout(conf["timeout"], connect=10),
+                               follow_redirects=False)
+    try:
+        upstream = await client.send(client.build_request(request.method, url, headers=headers), stream=True)
+    except httpx.HTTPError as e:
+        await client.aclose()
+        return _err(502, "egress.upstream", type(e).__name__)
+    ctype = upstream.headers.get("content-type", "application/octet-stream")
+    public = str(request.base_url).rstrip("/")
+    if do_rewrite and upstream.status_code == 200:
+        try:
+            body = b""
+            async for chunk in upstream.aiter_bytes():
+                body += chunk
+                if len(body) > REWRITE_MAX:
+                    return _err(502, "egress.too_big", "registry document too large")
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+        from fastapi.responses import Response
+        return Response(rewrite(body, conf, public, registry), status_code=200, media_type=ctype)
+
+    async def relay():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    status = upstream.status_code if upstream.status_code < 300 or upstream.status_code >= 400 else 502
+    return StreamingResponse(relay(), status_code=status, media_type=ctype)
+
+
+MCP_FWD_HEADERS = ("content-type", "accept", "mcp-session-id", "mcp-protocol-version",
+                   "last-event-id")
+
+
+@app.api_route("/mcp/{server}", methods=["GET", "POST", "DELETE"])
+@app.api_route("/mcp/{server}/{path:path}", methods=["GET", "POST", "DELETE"])
+async def mcp_proxy(server: str, request: Request, path: str = ""):
+    """An MCP server of the owner, the bearer added HERE (SPEC §83.3)."""
+    conf = cfg()
+    STATS["requests"] += 1
+    claims = tokens.verify(conf["egress_key"], _token_of(request))
+    if claims is None:
+        STATS["denied"] += 1
+        return _err(401, "egress.token", "invalid or expired session token")
+    if not claims.get("mcp"):
+        STATS["denied"] += 1
+        return _err(403, "egress.mcp", "this session may not use the MCP servers")
+    base = conf["mcp"].get(server) or ""
+    if not base or not conf["mcp_token"]:
+        STATS["denied"] += 1
+        return _err(403, "egress.mcp_server", "MCP server not configured on this proxy")
+    if path and (not REG_PATH.match(path) or ".." in path.split("/") or "//" in path):
+        STATS["denied"] += 1
+        return _err(403, "egress.path", "MCP path not allowed")
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        return _err(413, "egress.too_big", "request too large")
+    url = f"{base}/{path}" if path else base
+    if request.url.query:
+        url += "?" + request.url.query
+    headers = {k: request.headers[k] for k in MCP_FWD_HEADERS if k in request.headers}
+    headers["Authorization"] = f"Bearer {conf['mcp_token']}"
+    client = httpx.AsyncClient(transport=TRANSPORT, timeout=httpx.Timeout(conf["timeout"], connect=10),
+                               follow_redirects=False)
+    try:
+        upstream = await client.send(client.build_request(request.method, url, headers=headers,
+                                                          content=raw or None), stream=True)
+    except httpx.HTTPError as e:
+        await client.aclose()
+        return _err(502, "egress.upstream", type(e).__name__)
+
+    async def relay():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    back = {k: upstream.headers[k] for k in ("mcp-session-id",) if k in upstream.headers}
+    status = upstream.status_code if upstream.status_code < 300 or upstream.status_code >= 400 else 502
+    return StreamingResponse(relay(), status_code=status, headers=back,
+                             media_type=upstream.headers.get("content-type", "application/json"))
+
+
+@app.api_route("/v1/{path:path}", methods=["GET", "POST"])
+async def proxy(path: str, request: Request):
+    conf = cfg()
+    STATS["requests"] += 1
+    auth = request.headers.get("authorization", "")
+    claims = tokens.verify(conf["egress_key"], auth[7:] if auth.lower().startswith("bearer ") else "")
+    if claims is None:
+        STATS["denied"] += 1
+        return _err(401, "egress.token", "invalid or expired session token")
+    if path not in ALLOWED_PATHS:
+        STATS["denied"] += 1
+        return _err(403, "egress.path", "only chat/completions and models are allowed")
+    models = list(claims.get("models") or [])
+    if path == "models":
+        return {"object": "list", "data": [{"id": m, "object": "model"} for m in models]}
+    if request.method != "POST":
+        return _err(405, "egress.method", "POST only")
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        return _err(413, "egress.too_big", "request too large")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return _err(400, "egress.json", "invalid JSON")
+    if body.get("model") not in models:
+        STATS["denied"] += 1
+        return _err(403, "egress.model", "model not allowed for this session")
+    body["user"] = f"eri-code:{claims['sid']}"
+    meta = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+    body["metadata"] = {**meta, "source": "eri-code", "code_session": claims["sid"]}
+    headers = {"Authorization": f"Bearer {conf['key']}", "Content-Type": "application/json"}
+    client = httpx.AsyncClient(transport=TRANSPORT, timeout=httpx.Timeout(conf["timeout"], connect=10))
+    tr = act.tracker(claims["sid"])
+    model = str(body["model"])
+    await tr.begin(model, act.prompt_chars(body))
+    if act.UPSTREAM.get(model):
+        tr.st["upstream"] = act.UPSTREAM[model]
+
+    async def on_wait(n: int) -> None:
+        await tr.phase(act.WAITING_TURN, interactive=n)
+
+    waited = await yield_to_interactive(client, conf, on_wait)
+    tr.waited(waited)
+    STATS["delayed_s"] = round(STATS["delayed_s"] + waited, 1)
+    await tr.phase(act.REQUESTING)
+    probe = (asyncio.get_running_loop().create_task(act.probe(client, conf["llama_swap"], tr, model))
+             if conf["llama_swap"] else None)
+
+    def stop_probe() -> None:
+        if probe is not None and not probe.done():
+            probe.cancel()
+
+    req = client.build_request("POST", f"{conf['upstream']}/chat/completions", json=body, headers=headers)
+    try:
+        upstream = await client.send(req, stream=True)
+    except httpx.HTTPError as e:
+        stop_probe()
+        await tr.error(502, type(e).__name__)
+        await tr.end()
+        await client.aclose()
+        return _err(502, "egress.upstream", type(e).__name__)
+    up = act.upstream_of(upstream.headers, conf["llama_swap"])
+    if up:
+        act.UPSTREAM[model] = up
+        tr.st["upstream"] = up
+    if upstream.status_code >= 400:
+        stop_probe()
+        await tr.error(upstream.status_code)
+
+    async def relay():
+        meter = act.StreamMeter()
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+                for kind, val in meter.feed(chunk):
+                    if kind in (act.THINKING, act.GENERATING):
+                        stop_probe()
+                        await tr.token(kind, val)
+                    elif kind == "usage":
+                        tr.usage(val)
+                    elif kind == "error":
+                        stop_probe()
+                        await tr.error(upstream.status_code, val)
+        finally:
+            stop_probe()
+            await tr.end()
+            await upstream.aclose()
+            await client.aclose()
+
+    ctype = upstream.headers.get("content-type", "application/json")
+    return StreamingResponse(relay(), status_code=upstream.status_code, media_type=ctype)
+
+
+@app.get("/activity/{sid}")
+async def activity(sid: str, request: Request, after: int = 0, wait: float = 0):
+    """The live LLM activity of one session, for the runner (SPEC §90).
+    Long poll: answers when the version passes `after`, or after `wait` s.
+    The session token is the credential, and it must be THIS session's."""
+    claims = tokens.verify(cfg()["egress_key"], _token_of(request))
+    if claims is None or claims.get("sid") != sid:
+        return _err(401, "egress.token", "invalid or expired session token")
+    return await act.tracker(sid).wait(after, max(0.0, min(float(wait), 25.0)))
+
+
+def main() -> None:
+    import uvicorn
+    logging.basicConfig(level=logging.INFO)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("CODE_EGRESS_PORT", "8080")))
+
+
+if __name__ == "__main__":
+    main()

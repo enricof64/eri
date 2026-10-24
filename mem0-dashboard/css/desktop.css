@@ -1,0 +1,187 @@
+/* Desktop layout (≥ 900px): sidebar 248 · content · dock. Redesign 2026-10,
+ * handoff «Second Brain Web» step 2. Loaded with media="(min-width: 900px)".
+ */
+
+body {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--dock-w);
+  height: 100vh;
+  overflow: hidden;
+}
+#mobile-head, #bottom-nav, #sheet-backdrop, .sheet { display: none; }
+
+/* ── sidebar ─────────────────────────────────────────────────────────────── */
+#sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  height: 100vh;
+  min-height: 0;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
+.brand-orb {
+  width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+}
+.brand-text {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 15px; font-weight: 600; line-height: 1; letter-spacing: -.2px;
+}
+.brand-text span {
+  font-family: var(--font-mono);
+  font-size: 10px; font-weight: 500; letter-spacing: .08em;
+  color: var(--t3);
+}
+
+#space-switch { margin: 0 14px 10px; }
+#space-switch[hidden] { display: none; }
+
+#nav-search {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 14px 8px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  color: var(--t3);
+  text-align: left;
+}
+#nav-search .ms { font-size: 18px; }
+#nav-search .nav-search-label { flex: 1; font-size: 13.5px; }
+#nav-search:hover { color: var(--t1); border-color: var(--t3); }
+#nav-search kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px; font-weight: 500;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: var(--s2);
+  color: var(--t3);
+}
+
+.nav-list {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; scrollbar-width: none;
+  padding: 4px 10px 10px;
+}
+.nav-list::-webkit-scrollbar { display: none; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; padding-bottom: 10px; }
+.nav-group-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px; font-weight: 500; line-height: 1;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--t3);
+  padding: 12px 10px 6px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 11px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-btn);
+  color: var(--t2);
+  text-align: left;
+}
+.nav-item .nav-icon { font-size: 19px; color: inherit; }
+.nav-item .nav-label { flex: 1 1 auto; font-size: 13.5px; font-weight: 500; }
+.nav-item:hover { background: var(--s2); color: var(--t1); }
+.nav-item.active { background: var(--s2); color: var(--t1); }
+.nav-beta {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 500;
+  color: var(--t3); padding: 3px 5px; border-radius: 5px; border: 1px solid var(--line2);
+}
+
+/* ── sidebar foot: the person, the archive, language, theme ───────────── */
+.side-foot {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px 16px;
+  border-top: 1px solid var(--line);
+}
+.side-avatar {
+  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--s2); border: 1px solid var(--line2);
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 600;
+}
+.side-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.side-name { font-size: 13px; font-weight: 500; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+
+/* ── centre column ───────────────────────────────────────────────────────── */
+#center { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
+
+#topbar {
+  display: flex; align-items: center; gap: 14px;
+  height: 64px;
+  padding: 0 20px 0 32px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.topbar-head { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.topbar-title {
+  display: flex; align-items: center;
+  font-size: 16px; font-weight: 600; line-height: 1; letter-spacing: -.2px;
+  margin: 0;
+}
+#topbar-sub {
+  font-size: 12.5px; line-height: 1.2;
+  color: var(--t3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+#main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 32px 48px;
+  display: flex; flex-direction: column;
+  gap: var(--gap);
+}
+
+/* ── the ERI button and the dock ─────────────────────────────────────────── */
+#dock-btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 4px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-pill);
+  font-size: 13px; font-weight: 600;
+  color: var(--t1);
+}
+.eri-btn-orb { width: 28px; height: 28px; flex: 0 0 28px; display: inline-grid; place-items: center; }
+#dock-btn:hover { background: var(--s1); }
+#dock-btn[aria-expanded="true"] { background: var(--s2); border-color: var(--t3); }
+
+#dock {
+  grid-column: 3;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html[data-dock="closed"] #dock { border-left: 0; }
+
+@media (max-width: 1399.98px) {
+  body { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px; }
+  #dock {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: 380px;
+    max-width: 92vw;
+    z-index: 300;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, .35);
+  }
+  html[data-dock="closed"] #dock { display: none; }
+}
+
+/* The Chat tab is the same conversation, wider: no dock and no ERI button
+ * there (handoff step 4). The stored open/closed choice is kept. */
+html[data-active-tab="chat"] body { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px; }
+html[data-active-tab="chat"] #dock, html[data-active-tab="chat"] #dock-btn { display: none; }

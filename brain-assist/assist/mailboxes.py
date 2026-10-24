@@ -1,0 +1,227 @@
+"""Whose mailboxes a mail tool may touch (SPEC §32.4).
+
+Every person links their own mailboxes in Settings → Connected modules →
+E-mail (the multi-account `email` connector of mem0-api's registry). The mail
+tools work on the CALLER's mailboxes only:
+
+- `connector` mailboxes: the caller's own, read from
+  `GET /v1/internal/connections/email` (service token, 60 s cache, the same
+  path every per-user connector uses);
+- `legacy` mailboxes: the deployment's himalaya config (`MAIL_HIMALAYA_CONFIG`,
+  P9) belong to ONE person only, the legacy mail owner — `MAIL_LEGACY_OWNER`,
+  else the first of `MAIL_OWNERS`, else the registry's primary user (else
+  `MAIL_OWNERS`' historical default). Nobody
+  else ever reaches them. A connector mailbox with the same name wins.
+
+Where: private conversations only (app, API, the owner's own channel). Shared
+conversations (a family chat, the couple's WhatsApp group) and the secretary
+never see anybody's mail.
+
+Connector mailboxes run through himalaya like the legacy ones, with a config
+generated here: one TOML per person in a 0700 directory, WITHOUT secrets (the
+password reaches the child process as an environment variable read by
+`auth.cmd = "printenv …"`, and only for that call). The file name is a hash of
+its content, so an unchanged configuration is reused and a changed one never
+overwrites a file another call is still reading.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import tempfile
+import time
+from typing import Any, Dict, List, Set, Tuple
+
+from . import himalaya
+
+log = logging.getLogger("brain-assist.mail")
+
+CONNECTOR = "email"
+HAS_TTL_S = 60.0
+_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+
+_HAS: Dict[str, Any] = {"at": 0.0, "users": set(), "task": None}
+
+
+def reset() -> None:
+    _HAS.update({"at": 0.0, "users": set(), "task": None})
+
+
+# ── who owns the deployment's (legacy) mailboxes ────────────────────────────
+
+def legacy_owner() -> str:
+    v = os.getenv("MAIL_LEGACY_OWNER", "").strip().lower()
+    if v:
+        return v
+    from . import authz                      # MAIL_OWNERS, else the primary user
+    owners = authz.owners("MAIL_OWNERS")
+    return owners[0] if owners else ""
+
+
+def private_context(ctx: Any) -> bool:
+    """Mail lives only in a person's private conversation."""
+    p = getattr(ctx, "principal", None)
+    if p is None or getattr(p, "speaker", ""):
+        return False
+    role = (getattr(ctx, "channel", None) or {}).get("role")
+    return role in (None, "", "owner")
+
+
+# ── the caller's connector mailboxes ────────────────────────────────────────
+
+async def _connector_rows(user: str) -> Dict[str, Dict[str, Any]]:
+    """{instance id: resolved config} of `user` ({} if none or unavailable)."""
+    from .mcp_client import userconn
+    try:
+        users = await userconn.connections(CONNECTOR)
+    except userconn.Unavailable as e:
+        log.warning("mail: connector registry unavailable (%s)", type(e).__name__)
+        return {}
+    _HAS.update({"at": time.time(), "users": {u for u, c in users.items() if c}})
+    mine = users.get(user) or {}
+    inst = mine.get("instances") if isinstance(mine, dict) else None
+    return {k: v for k, v in (inst or {}).items() if _NAME.match(str(k)) and isinstance(v, dict)}
+
+
+def _toml(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    return json.dumps(str(v))            # a JSON string is a valid TOML basic string
+
+
+def render(boxes: List[Tuple[str, Dict[str, Any], str]]) -> str:
+    """himalaya 1.x TOML for (name, resolved config, password env var) triples.
+    No secret in it: passwords are read with `printenv <var>`."""
+    out = []
+    for name, c, var in boxes:
+        enc = {"tls": "tls", "starttls": "start-tls"}
+        lines = [
+            f"[accounts.{name}]",
+            f"email = {_toml(c.get('address'))}",
+        ]
+        if c.get("display_name"):
+            lines.append(f"display-name = {_toml(c['display_name'])}")
+        lines += [
+            'folder.aliases.inbox = "INBOX"',
+            f"folder.aliases.sent = {_toml(c.get('sent_folder') or 'Sent')}",
+            f"folder.aliases.drafts = {_toml(c.get('drafts_folder') or 'Drafts')}",
+            'backend.type = "imap"',
+            f"backend.host = {_toml(c.get('imap_host'))}",
+            f"backend.port = {int(c.get('imap_port') or 993)}",
+            f"backend.login = {_toml(c.get('login') or c.get('address'))}",
+            f"backend.encryption.type = {_toml(enc.get(c.get('imap_security'), 'tls'))}",
+            'backend.auth.type = "password"',
+            f"backend.auth.cmd = {_toml('printenv ' + var)}",
+            'message.send.backend.type = "smtp"',
+            f"message.send.backend.host = {_toml(c.get('smtp_host'))}",
+            f"message.send.backend.port = {int(c.get('smtp_port') or 465)}",
+            f"message.send.backend.login = {_toml(c.get('login') or c.get('address'))}",
+            f"message.send.backend.encryption.type = {_toml(enc.get(c.get('smtp_security'), 'tls'))}",
+            'message.send.backend.auth.type = "password"',
+            f"message.send.backend.auth.cmd = {_toml('printenv ' + var)}",
+        ]
+        out.append("\n".join(lines))
+    return "\n\n".join(out) + "\n"
+
+
+def _runtime_dir() -> str:
+    d = os.getenv("MAIL_RUNTIME_DIR", "").strip() or os.path.join(tempfile.gettempdir(),
+                                                                  "brain-assist-mail")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(d, 0o700)
+    except OSError:
+        pass
+    return d
+
+
+def _write_config(user: str, text: str) -> str:
+    digest = hashlib.sha256(f"{user}\n{text}".encode()).hexdigest()[:24]
+    path = os.path.join(_runtime_dir(), f"{digest}.toml")
+    if not os.path.isfile(path):
+        tmp = f"{path}.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    return path
+
+
+async def for_user(user: str) -> List[himalaya.Account]:
+    """The mailboxes `user` may use: their connector ones, plus the legacy
+    ones when they are the legacy owner. Default first."""
+    user = (user or "").strip().lower()
+    if not user:
+        return []
+    rows = await _connector_rows(user)
+    boxes: List[himalaya.Account] = []
+    triples = []
+    for i, (iid, c) in enumerate(sorted(rows.items())):
+        if not (c.get("address") and c.get("password") and c.get("imap_host") and c.get("smtp_host")):
+            continue                         # incomplete: the settings page says what is missing
+        var = f"SB_MAIL_PW_{i}"
+        triples.append((iid, c, var))
+        boxes.append(himalaya.Account(name=iid, email=str(c.get("address") or ""),
+                                      default=bool(c.get("default")), source="connector",
+                                      label=str(c.get("label") or ""), owner=user,
+                                      env={var: str(c.get("password") or "")}))
+    if triples:
+        path = _write_config(user, render(triples))
+        for b in boxes:
+            b.config = path
+    if user == legacy_owner() and himalaya.configured():
+        taken = {b.name.lower() for b in boxes}
+        for a in himalaya.accounts():
+            if a.name.lower() not in taken:
+                a.owner = user
+                boxes.append(a)
+    boxes.sort(key=lambda b: (not b.default, b.source != "connector", b.name))
+    return boxes
+
+
+async def for_ctx(ctx: Any) -> List[himalaya.Account]:
+    if not private_context(ctx):
+        return []
+    return await for_user(ctx.principal.user_id)
+
+
+# ── which profiles are offered the mail tools (sync, prompt-cache friendly) ──
+
+def _refresh_soon() -> None:
+    t = _HAS.get("task")
+    if t is not None and not t.done():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+
+    async def _go():
+        try:
+            await _connector_rows("")
+        except Exception as e:  # noqa: BLE001
+            log.warning("mail: refresh of linked mailboxes failed (%s)", type(e).__name__)
+    _HAS["task"] = loop.create_task(_go())
+
+
+def known_users() -> Set[str]:
+    if time.time() - float(_HAS["at"] or 0) > HAS_TTL_S:
+        _refresh_soon()
+    return set(_HAS["users"])
+
+
+def offered_to(principal: Any) -> bool:
+    """Offer the mail tools to the legacy owner (when the deployment config
+    exists) and to whoever has linked at least one mailbox."""
+    uid = (getattr(principal, "user_id", "") or "").strip().lower()
+    if not uid:
+        return False
+    if uid == legacy_owner() and himalaya.configured():
+        return True
+    return uid in known_users()

@@ -1,0 +1,26 @@
+# gitleaks configuration: the default rules plus an allowlist of KNOWN false
+# positives only, attached to the rule that reports them (generic-api-key).
+# Each entry is a fake value in a test fixture, matched by file AND value
+# (condition = AND), so the same string in any other file is still reported.
+# New false positives: prefer a `gitleaks:allow` comment on the line.
+# This replaces .gitleaksignore, whose <commit>:<file>:<rule>:<line>
+# fingerprints are tied to one history and mean nothing in a fresh repository.
+# (Rule-level allowlists: gitleaks 8.24 ignores `condition` in the global one.)
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "wa-bridge Go tests: fake bridge token"
+condition = "AND"
+paths = ['''(^|/)wa-bridge/bridge_test\.go$''']
+regexes = ['''^0123456789abcdef$''']
+
+[[rules.allowlists]]
+description = "eri-pi CLI tests: fake ecs1 bearer tokens for a loopback endpoint"
+condition = "AND"
+paths = ['''(^|/)eri-pi/cli/test/(unit|e2e)\.test\.ts$''']
+regexes = ['''^ecs1\.eyJzaWQiOiJ[A-Za-z0-9]{1,8}In0\.c2lnbmF0dXJl$''']

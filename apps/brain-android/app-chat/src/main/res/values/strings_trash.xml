@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 30-day trash (SPEC §74) -->
+<resources>
+    <string name="trash_title">Trash</string>
+    <string name="trash_sub">Deleted chats stay here for %1$d days, then they are gone for good.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_restored">Restored</string>
+    <string name="trash_purge">Delete forever</string>
+    <string name="trash_purge_text">Delete «%1$s» forever? This cannot be undone.</string>
+    <string name="trash_empty_all">Empty trash</string>
+    <string name="trash_empty_text">Delete every chat in the trash forever? This cannot be undone.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">Deleted for good in %d day</item>
+        <item quantity="other">Deleted for good in %d days</item>
+    </plurals>
+</resources>

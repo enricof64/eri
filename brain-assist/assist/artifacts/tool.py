@@ -1,0 +1,453 @@
+"""The `artifact` server tool (SPEC §18).
+
+The model calls `artifact(action, id?, type, title, content, ...)`; the content
+is stored as a new VERSION of an artifact of the current conversation, and the
+client gets an `artifact` event so it can open the side panel while the model
+is still writing its (short) answer.
+
+Offered only to chat clients (`ARTIFACT_CLIENTS`, default `chat,app`): the
+voice/overlay Assist, WhatsApp and the secretary have no panel to show it in.
+The set is fixed per client, so the prompt prefix stays cacheable.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import uuid
+from typing import Any, Dict, List, Optional, Tuple
+
+from ..tools import ServerTool, ToolContext, clip, register, report
+from . import spec
+from .store import store
+
+log = logging.getLogger("brain-assist.artifacts")
+
+NAME = "artifact"
+READ_CHARS = 12000
+HISTORY_CHARS = 8000          # see "the artifact calls in the conversation context"
+PLACEHOLDER = re.compile(r"^\s*\[(\d+ characters, )?(stored|content)\b", re.I)
+
+DESCRIPTION = (
+    "Create or update an ARTIFACT: content shown to the user in a side panel next to the chat, "
+    "versioned and downloadable. Use it for things to look at, reuse or download: web pages and "
+    "small interactive apps (type html: ONE self-contained file, inline CSS/JS, no external "
+    "resources — network is blocked), svg images, mermaid diagrams, charts from data (chart), "
+    "documents (markdown), code files (code + language). Not for short answers or snippets. "
+    "After creating it, answer in one or two sentences and do NOT repeat the content. "
+    "To change one: action=update with its id and the full new content (or old_text + new_text "
+    "for a small edit); action=list shows this conversation's artifacts. "
+    "For a FILE THE USER ATTACHED use action=from_attachment with its attachment_id: the "
+    "artifact is made from the file's original bytes (an HTML file becomes a live preview). "
+    "Never retype an attached file into content. "
+    'chart content is JSON: {"kind":"line|bar|area|pie|scatter","title":"","x_label":"",'
+    '"y_label":"","unit":"","labels":["..."],"series":[{"name":"","values":[1,2]}]}.')
+
+PARAMETERS: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string",
+                   "enum": ["create", "update", "list", "read", "from_attachment"]},
+        "id": {"type": "string", "description": "artifact id (update/read)"},
+        "attachment_id": {"type": "string",
+                          "description": "from_attachment: id of a file the user attached"},
+        "type": {"type": "string", "enum": list(spec.TYPES)},
+        "title": {"type": "string"},
+        "language": {"type": "string", "description": "for type code: python, kotlin, sql…"},
+        "content": {"type": "string", "description": "the whole content"},
+        "old_text": {"type": "string", "description": "update: exact text to replace"},
+        "new_text": {"type": "string", "description": "update: replacement"},
+    },
+    "required": ["action"],
+}
+
+
+def clients() -> List[str]:
+    raw = os.getenv("ARTIFACT_CLIENTS", "chat,app")
+    return [c.strip().lower() for c in raw.split(",") if c.strip()]
+
+
+def enabled_for(client: str) -> bool:
+    return (client or "").lower() in clients()
+
+
+CONVERT = "convert_file"
+
+
+def offer(names: List[str], client: str) -> List[str]:
+    """The tool list of a turn with `artifact` added (chat clients, at the end
+    if the router did not include it) or removed (everyone else). SPEC §81:
+    `convert_file` right after it, same clients, when a converter is configured."""
+    from ..convert import engine
+    names = [n for n in names if n not in (NAME, CONVERT)]
+    if enabled_for(client):
+        names.append(NAME)
+        if engine.enabled():
+            names.append(CONVERT)
+    return names
+
+
+def max_tokens() -> int:
+    """Generation budget of a step that may write an artifact (it is a tool
+    argument, so the usual short-answer cap would truncate it)."""
+    try:
+        return max(512, int(os.getenv("ARTIFACT_MAX_TOKENS", "8000")))
+    except ValueError:
+        return 8000
+
+
+def link(refs: List[Dict[str, Any]], message_id: Optional[str]) -> None:
+    if not message_id:
+        return
+    try:
+        store().link_message(refs, message_id)
+    except Exception:  # noqa: BLE001 — never fail an answer already given
+        log.exception("artifacts: versions not linked to message %s", message_id)
+
+
+def ref(art: Dict[str, Any]) -> Dict[str, Any]:
+    """What clients receive in events and in message metadata."""
+    out = {"id": art["id"], "version": int(art["latest_version"]), "type": art["type"],
+           "title": art["title"], "conversation_id": art["conversation_id"]}
+    if art.get("language"):
+        out["language"] = art["language"]
+    return out
+
+
+# ── the artifact calls in the conversation context ──────────────────────────
+# Artifact calls stay in the context (session history, and the context rebuilt
+# from the archive) WITH their real content up to HISTORY_CHARS: a genuine
+# example the model can edit with old_text/new_text. Larger calls are left out
+# entirely (call + result). A placeholder in their place was measured to be
+# IMITATED: the model then "created" artifacts whose content was the
+# placeholder. The list in the user message (`context_line`) still tells the
+# model which artifacts exist and their ids.
+
+def _call_size(call: Dict[str, Any]) -> int:
+    fn = call.get("function") or {}
+    if fn.get("name") != NAME:
+        return 0
+    try:
+        args = json.loads(fn.get("arguments") or "{}")
+    except ValueError:
+        return 0
+    if not isinstance(args, dict):
+        return 0
+    return max(len(str(args.get(k) or "")) for k in ("content", "new_text", "old_text"))
+
+
+def compact_history(msgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """A turn's messages as they stay in the session history: artifact calls
+    larger than HISTORY_CHARS are removed together with their result."""
+    drop: set = set()
+    out: List[Dict[str, Any]] = []
+    for m in msgs:
+        calls = m.get("tool_calls")
+        if m.get("role") == "assistant" and calls:
+            big = {c.get("id") for c in calls if _call_size(c) > HISTORY_CHARS}
+            if big:
+                drop |= big
+                keep = [c for c in calls if c.get("id") not in big]
+                if not keep and not (m.get("content") or "").strip():
+                    continue
+                m = ({**m, "tool_calls": keep} if keep
+                     else {k: v for k, v in m.items() if k != "tool_calls"})
+        if m.get("role") == "tool" and m.get("tool_call_id") in drop:
+            continue
+        out.append(m)
+    return out
+
+
+def replay(refs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Tool call + result messages standing for the artifact calls of an
+    archived turn (the context rebuilt from the archive is text only), with
+    the REAL content of that version when it is small enough."""
+    calls, results = [], []
+    st = store()
+    for r in refs:
+        try:
+            v = st.version(str(r.get("id") or ""), int(r.get("version") or 1))
+        except (TypeError, ValueError):
+            v = None
+        if v is None or len(v["content"]) > HISTORY_CHARS:
+            continue
+        if v["type"] not in spec.TYPES or v.get("data") is not None:
+            # SPEC §81: a converted file is not something the model wrote; a
+            # replayed «create pdf» call would be imitated with a summary as content
+            continue
+        cid = "call_" + uuid.uuid4().hex[:12]
+        first = int(v["version"]) == 1
+        args: Dict[str, Any] = {"action": "create" if first else "update"}
+        if not first:
+            args["id"] = r["id"]
+        args.update({"type": v["type"], "title": v["title"]})
+        if v.get("language"):
+            args["language"] = v["language"]
+        args["content"] = v["content"]
+        calls.append({"id": cid, "type": "function",
+                      "function": {"name": NAME, "arguments": json.dumps(args, ensure_ascii=False)}})
+        results.append({"role": "tool", "tool_call_id": cid,
+                        "content": f"Artifact {r['id']} v{v['version']} saved."})
+    if not calls:
+        return []
+    return [{"role": "assistant", "content": "", "tool_calls": calls}] + results
+
+
+def context_line(cid: Optional[str]) -> str:
+    """User-message line listing the conversation's artifacts (ids for updates)."""
+    if not cid:
+        return ""
+    try:
+        arts = store().by_conversation(cid)
+    except Exception:  # noqa: BLE001
+        return ""
+    if not arts:
+        return ""
+    items = "; ".join(f"{a['id']} v{a['latest_version']} {a['type']} «{a['title']}»"
+                      for a in arts[-10:])
+    return ("(Artifacts of this conversation — to change one, call artifact with action=update "
+            f"and its id: {items})")
+
+
+def _real(content: str) -> str:
+    if len(content) < 200 and PLACEHOLDER.match(content):
+        raise spec.ArtifactInvalid("content is a placeholder: write the complete content itself")
+    return content
+
+
+def _resolve(cid: str, args: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The artifact an update/read refers to: by id; else by exact title; else
+    the only artifact of the conversation (the model often forgets the id once
+    the conversation is reloaded from the archive)."""
+    st = store()
+    aid = str(args.get("id") or "").strip()
+    if aid:
+        art = st.get(aid)
+        return art if art and art["conversation_id"] == cid else None
+    arts = st.by_conversation(cid)
+    title = spec.clean_title(args.get("title")).lower()
+    if title:
+        same = [a for a in arts if a["title"].lower() == title]
+        if len(same) == 1:
+            return same[0]
+    return arts[0] if len(arts) == 1 else None
+
+
+async def _emit(ctx: ToolContext, r: Dict[str, Any]) -> None:
+    ctx.artifacts.append(r)
+    if ctx.emit is not None:
+        try:
+            await ctx.emit({"type": "artifact", "turn_id": ctx.turn_id, "artifact": r})
+        except Exception:  # noqa: BLE001 — a closed socket must not fail the tool
+            log.debug("artifact event not delivered", exc_info=True)
+
+
+async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    conv = ctx.conversation or {}
+    cid, owner = conv.get("id"), conv.get("owner")
+    if not cid or not owner:
+        report(source="artifacts", err="no_conversation")
+        return "Artifacts are not available here (no conversation to attach them to)."
+    action = str(args.get("action") or "create").strip().lower()
+    st = store()
+    try:
+        if action == "list":
+            arts = st.by_conversation(cid)
+            report(source="artifacts", results=len(arts))
+            if not arts:
+                return "No artifacts in this conversation."
+            return "\n".join(f"- {a['id']} v{a['latest_version']} {a['type']}"
+                             f"{'/' + a['language'] if a.get('language') else ''}: {a['title']}"
+                             for a in arts)
+        if action == "read":
+            art = _resolve(cid, args)
+            if art is None:
+                return "Artifact not found in this conversation: use action=list."
+            v = st.version(art["id"])
+            report(source="artifacts", results=1)
+            return clip(f"{art['id']} v{art['latest_version']} {art['type']} «{art['title']}»:\n"
+                        + (v or {}).get("content", ""), READ_CHARS)
+        if action == "create":
+            return await _create(ctx, cid, owner, args)
+        if action == "update":
+            return await _update(ctx, cid, args)
+        if action in ("from_attachment", "attachment"):
+            return await _from_attachment(ctx, cid, owner, args)
+        raise spec.ArtifactInvalid("action must be create, update, list, read or from_attachment")
+    except spec.ArtifactInvalid as e:
+        report(source="artifacts", err="invalid")
+        return f"Artifact NOT saved: {e}. Fix it and call the tool again."
+
+
+async def _create(ctx: ToolContext, cid: str, owner: str, args: Dict[str, Any]) -> str:
+    st = store()
+    lim = spec.limits()
+    if st.count_conversation(cid) >= lim["max_per_conversation"]:
+        raise spec.ArtifactInvalid(f"this conversation already has {lim['max_per_conversation']} "
+                                   "artifacts: update an existing one")
+    type_ = spec.normalise_type(args.get("type"))
+    language = spec.clean_language(args.get("language")) if type_ == "code" else None
+    content = _real(spec.validate(type_, args.get("content"), language))
+    title = spec.clean_title(args.get("title")) or type_.capitalize()
+    return await _store_new(ctx, cid, owner, type_, title, content, language)
+
+
+def _made_this_turn(ctx: ToolContext) -> Dict[str, str]:
+    """digest of (type, title, content) -> artifact id, for this turn."""
+    d = getattr(ctx, "_artifact_digests", None)
+    if d is None:
+        d = {}
+        setattr(ctx, "_artifact_digests", d)
+    return d
+
+
+async def _store_new(ctx: ToolContext, cid: str, owner: str, type_: str, title: str,
+                     content: str, language: Optional[str], data: Optional[bytes] = None,
+                     note: str = "") -> str:
+    """Create the artifact, or — for the SAME content created earlier in this
+    turn — answer with that one instead of a duplicate (SPEC §81: a model in
+    a loop made the same artifact over and over)."""
+    st = store()
+    h = hashlib.sha256()
+    for part in (type_, title, language or "", content):
+        h.update(part.encode() + b"\x00")
+    if data is not None:
+        h.update(data)
+    key = h.hexdigest()
+    seen = _made_this_turn(ctx)
+    if key in seen and st.get(seen[key]) is not None:
+        report(source="artifacts", results=0, err="duplicate")
+        return (f"Artifact {seen[key]} with exactly this content was ALREADY created in this turn: "
+                "nothing new was saved. Do not call artifact again for it; tell the user it is "
+                "in the side panel.")
+    from .. import spaces
+    art = st.create(cid, owner, type_, title, content, language=language, turn_id=ctx.turn_id,
+                    space_id=spaces.space_id(ctx.principal), data=data)
+    seen[key] = art["id"]
+    r = ref(art)
+    await _emit(ctx, r)
+    report(source="artifacts", results=1)
+    return (f"Artifact {art['id']} v1 created ({type_}, «{title}»){note}. The user sees it in the "
+            "side panel: do not repeat its content, say in one or two sentences what it is.")
+
+
+# Attachment extension -> code language (from_attachment of a source/data file)
+_LANG_OF_EXT = {"py": "python", "js": "javascript", "ts": "typescript", "kt": "kotlin",
+                "java": "java", "go": "go", "rs": "rust", "c": "c", "cpp": "cpp", "cs": "csharp",
+                "rb": "ruby", "php": "php", "swift": "swift", "sh": "bash", "sql": "sql",
+                "json": "json", "yaml": "yaml", "yml": "yaml", "toml": "toml", "xml": "xml",
+                "css": "css", "csv": "csv", "ini": "ini", "lua": "lua", "dart": "dart",
+                "ics": "text", "vcf": "text", "log": "text", "txt": "text", "tsv": "text"}
+
+
+def attachment_kind(name: str, mime: str) -> Optional[Tuple[str, Optional[str]]]:
+    """(artifact type, language) an attached file becomes, None = not showable."""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if mime == "application/pdf":
+        return "pdf", None
+    if ext == "svg":
+        return "svg", None
+    if mime == "text/html" or ext in ("html", "htm"):
+        return "html", None
+    if mime == "text/markdown" or ext in ("md", "markdown"):
+        return "markdown", None
+    if ext == "mmd":
+        return "mermaid", None
+    if mime.startswith("text/") or mime in ("application/json", "application/xml",
+                                            "application/yaml"):
+        return "code", _LANG_OF_EXT.get(ext, "text")
+    return None
+
+
+async def _from_attachment(ctx: ToolContext, cid: str, owner: str, args: Dict[str, Any]) -> str:
+    """SPEC §81: an artifact made from the ORIGINAL bytes of an attached file
+    (never retyped by the model, so never truncated or invented)."""
+    from .. import attachments
+    st = store()
+    lim = spec.limits()
+    if st.count_conversation(cid) >= lim["max_per_conversation"]:
+        raise spec.ArtifactInvalid(f"this conversation already has {lim['max_per_conversation']} "
+                                   "artifacts: update an existing one")
+    want = str(args.get("attachment_id") or args.get("id") or "").strip()
+    att = attachments.find(ctx.session, want)
+    if att is None:
+        held = attachments.current(ctx.session) if ctx.session is not None else []
+        report(source="artifacts", err="no_attachment")
+        if not held:
+            return ("Artifact NOT saved: no attached file is available any more (files are kept "
+                    "10 minutes after upload). Ask the user to attach the file again. Do NOT "
+                    "rewrite it from memory.")
+        ids = ", ".join(f"{a.id} «{a.name}»" for a in held)
+        return f"Artifact NOT saved: attachment '{want}' not found. Attached files: {ids}."
+    kind = attachment_kind(att.name, att.mime)
+    if kind is None:
+        report(source="artifacts", err="unsupported")
+        return (f"Artifact NOT saved: «{att.name}» ({att.mime}) cannot be shown as an artifact. "
+                "To get a PDF of it use convert_file with this attachment_id.")
+    type_, language = kind
+    title = spec.clean_title(args.get("title")) or att.name
+    if type_ == "pdf":
+        if att.size > lim["max_file_bytes"]:
+            raise spec.ArtifactInvalid(f"the PDF is too large for an artifact ({att.size} bytes, "
+                                       f"limit {lim['max_file_bytes']})")
+        from .. import user_texts
+        summary = user_texts.t("file_summary", kind="PDF", name=att.name,
+                               size=attachments.human_size(att.size))
+        return await _store_new(ctx, cid, owner, "pdf", title, summary, None, data=att.data,
+                                note=f" from the attached file «{att.name}», bytes unchanged")
+    text = attachments._decode_text(att.data)
+    if len(text.encode()) > lim["max_bytes"]:
+        raise spec.ArtifactInvalid(
+            f"«{att.name}» is {len(text.encode())} bytes, over the artifact limit "
+            f"({lim['max_bytes']}): use convert_file for a PDF of it instead")
+    content = spec.validate(type_, text, language)
+    return await _store_new(ctx, cid, owner, type_, title, content, language,
+                            note=f" from the attached file «{att.name}», content unchanged")
+
+
+async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
+    st = store()
+    lim = spec.limits()
+    art = _resolve(cid, args)
+    if art is None:
+        raise spec.ArtifactInvalid("artifact not found in this conversation (use action=list, "
+                                   "or action=create for a new one)")
+    if spec.is_binary(art["type"]):
+        raise spec.ArtifactInvalid(f"{art['id']} is a converted file ({art['type']}): it cannot "
+                                   "be edited; change its source and call convert_file again")
+    if art["type"] not in spec.TYPES:
+        raise spec.ArtifactInvalid(f"{art['id']} is a {art['type']} card: call mostra_ui again "
+                                   "for a new one")
+    if int(art["latest_version"]) >= lim["max_versions"]:
+        raise spec.ArtifactInvalid(f"this artifact reached {lim['max_versions']} versions: "
+                                   "create a new one")
+    type_ = spec.normalise_type(args.get("type")) if args.get("type") else art["type"]
+    language = (spec.clean_language(args.get("language")) or art.get("language")) \
+        if type_ == "code" else None
+    title = spec.clean_title(args.get("title")) or art["title"]
+    if args.get("content") is not None:
+        content = args["content"]
+    elif args.get("old_text"):
+        cur = (st.version(art["id"]) or {}).get("content", "")
+        old, new = str(args["old_text"]), str(args.get("new_text") or "")
+        n = cur.count(old)
+        if n != 1:
+            raise spec.ArtifactInvalid("old_text " + ("was not found" if n == 0 else
+                                                      f"occurs {n} times") +
+                                       ": pass a unique exact excerpt, or the full content")
+        content = cur.replace(old, new, 1)
+    else:
+        raise spec.ArtifactInvalid("update needs content, or old_text and new_text")
+    content = _real(spec.validate(type_, content, language))
+    art = st.add_version(art["id"], type_, title, content, language=language, turn_id=ctx.turn_id)
+    r = ref(art)
+    await _emit(ctx, r)
+    report(source="artifacts", results=1)
+    return (f"Artifact {art['id']} updated to v{art['latest_version']} («{title}»). Do not repeat "
+            "its content: say briefly what changed.")
+
+
+TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
+                           handler=handle, source="artifacts", timeout_s=10))

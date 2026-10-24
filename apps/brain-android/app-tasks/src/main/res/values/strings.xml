@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.tasks.appName).
+         The assistant's name comes from the server (/v1/me assistant_name) or brain.assistantName. -->
+    <string name="assistant_fallback_name">the assistant</string>
+    <string name="onboarding_subtitle">Your tasks, also offline, on your own Nextcloud — shared with whom you choose.\nConnect a profile to start.</string>
+    <string name="use_second_brain_profile">Use the ERI Brain profile</string>
+    <string name="second_brain_profile_not_shared">ERI Brain did not share a profile.</string>
+    <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
+    <string name="qr_invalid">Not a profile QR: %1$s</string>
+    <string name="logout_body">Your tasks on this phone are deleted (they stay on the server). Changes not synced yet are never deleted without asking you.</string>
+
+    <!-- views -->
+    <string name="view_inbox">Inbox</string>
+    <string name="view_today">Today</string>
+    <string name="view_upcoming">Upcoming</string>
+    <string name="view_overdue">Overdue</string>
+    <string name="view_completed">Completed</string>
+    <string name="lists">Lists</string>
+    <string name="labels">Labels</string>
+    <string name="shared_by">shared by %1$s</string>
+    <string name="header_overdue">Late</string>
+    <string name="header_today">Today</string>
+    <string name="header_tomorrow">Tomorrow</string>
+    <string name="header_later">Later</string>
+    <string name="search_hint">Search tasks</string>
+    <string name="menu">Menu</string>
+    <string name="settings">Settings</string>
+    <string name="search">Search</string>
+    <string name="close">Close</string>
+    <string name="show_done">Show completed</string>
+    <string name="hide_done">Hide completed</string>
+    <string name="offline_banner">Offline: changes are saved on the phone and synced later.</string>
+    <string name="not_configured_banner">No task store is linked for you yet: link your Nextcloud in ERI Brain settings (Connected modules).</string>
+
+    <!-- quick add -->
+    <string name="quick_hint">Add… «call Anna tomorrow at 6pm»</string>
+    <string name="quick_add">Add</string>
+    <string name="quick_voice">Add by voice</string>
+    <string name="quick_added">Added «%1$s»</string>
+    <string name="quick_added_in">Added «%1$s» to %2$s</string>
+    <string name="no_list">No list yet: sync with the server first.</string>
+
+    <!-- row actions -->
+    <string name="action_done">Done</string>
+    <string name="action_undone">Not done</string>
+    <string name="action_snooze">Tomorrow</string>
+    <string name="action_snooze_hour">Snooze 1 h</string>
+    <string name="deleted">Task deleted</string>
+    <string name="undo">Undo</string>
+    <string name="subtasks_count">%1$d/%2$d</string>
+
+    <!-- editor -->
+    <string name="back">Back</string>
+    <string name="title_hint">What needs doing?</string>
+    <string name="notes_hint">Notes</string>
+    <string name="list">List</string>
+    <string name="due">Due</string>
+    <string name="no_due">No date</string>
+    <string name="add_time">Add time</string>
+    <string name="clear">Clear</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_none">Does not repeat</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_weekdays">Every weekday</string>
+    <string name="repeat_weekly">Every week</string>
+    <string name="repeat_monthly">Every month</string>
+    <string name="repeat_yearly">Every year</string>
+    <string name="priority">Priority</string>
+    <string name="priority_none">None</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_medium">Medium</string>
+    <string name="priority_high">High</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminder_at_due">At the due time</string>
+    <string name="reminder_before">%1$s before</string>
+    <string name="reminder_add">Add reminder</string>
+    <string name="reminder_needs_due">Set a due date first.</string>
+    <string name="reminder_exact_off">Reminders may ring a few minutes late: allow «Alarms &amp; reminders» for exact times.</string>
+    <string name="reminder_notif_off">Notifications are off for this app: reminders cannot be shown.</string>
+    <string name="allow">Allow</string>
+    <string name="label_add">Add label</string>
+    <string name="subtasks">Subtasks</string>
+    <string name="subtask_add">Add a step</string>
+    <string name="delete">Delete</string>
+    <string name="delete_task_text">Delete «%1$s» and its subtasks? It is deleted on the server too.</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="unsynced">Not synced yet</string>
+    <string name="read_only_list">This list is shared read-only.</string>
+
+    <!-- ask ERI -->
+    <string name="ask_eri">Ask %1$s</string>
+    <string name="ask_plan">Plan it</string>
+    <string name="ask_breakdown">Break into subtasks</string>
+    <string name="ask_schedule">Schedule it in my calendar</string>
+    <string name="ask_plan_text">Help me plan the task [%1$s] «%2$s»%3$s: what are the steps and how long will it take?</string>
+    <string name="ask_breakdown_text">Break the task [%1$s] «%2$s»%3$s into concrete subtasks and add them with task_add (parent %1$s).</string>
+    <string name="ask_schedule_text">Find time in my calendar for the task [%1$s] «%2$s»%3$s and propose a slot (calendar_free, then calendar_add).</string>
+    <string name="ask_due_suffix">, due %1$s</string>
+    <string name="ask_needs_sync">Sync first: the assistant needs the task on the server.</string>
+    <string name="chat_missing_title">%1$s is not installed</string>
+    <string name="chat_missing_text">Install it from %1$s, then try again.</string>
+    <string name="open_download">Open download page</string>
+    <string name="voice_unavailable">No voice input on this phone: install ERI Brain for the voice pill.</string>
+
+    <!-- settings -->
+    <string name="sync">Sync</string>
+    <string name="sync_now">Sync now</string>
+    <string name="last_sync">Last sync: %1$s</string>
+    <string name="never_synced">Never synced yet</string>
+    <string name="pending_count">Waiting for sync: %1$d</string>
+    <string name="offline_hint">Offline: tasks are saved on the phone and sync as soon as the server is reachable.</string>
+    <string name="sync_model">Tasks live in your own task store (CalDAV on Nextcloud: the same lists work in Tasks.org, DAVx5 and Apple Reminders). The phone keeps a copy: everything works offline. If a task changes in two places, the changes are merged field by field and no text is lost.</string>
+    <string name="backend_label">Store: %1$s</string>
+    <string name="error_not_linked">No task store is linked for this user: link Nextcloud (or the «Tasks» connector) in ERI Brain settings.</string>
+    <string name="error_auth">The server refused the token of this profile.</string>
+    <string name="error_generic">Sync error: %1$s</string>
+    <string name="lists_settings">Lists</string>
+    <string name="list_visible">Show in Today and Upcoming</string>
+    <string name="new_list">New list</string>
+    <string name="list_name">Name</string>
+    <string name="rename">Rename</string>
+    <string name="share">Share</string>
+    <string name="share_title">Share «%1$s»</string>
+    <string name="share_can_edit">Can edit</string>
+    <string name="share_not_possible">%1$s has no account on your task server yet.</string>
+    <string name="share_unsupported">This task store cannot share lists (move to CalDAV).</string>
+    <string name="share_nobody">Nobody else on this server.</string>
+    <string name="online_only">Needs the server: you are offline.</string>
+    <string name="failed">Failed: %1$s</string>
+    <string name="reminders_settings">Reminders</string>
+    <string name="notifications_on">Notifications allowed</string>
+    <string name="exact_on">Exact alarms allowed</string>
+
+    <!-- notifications and widget -->
+    <string name="channel_reminders">Task reminders</string>
+    <string name="widget_label">Today\'s tasks</string>
+    <string name="widget_description">Today\'s and overdue tasks, tick them off, add a new one.</string>
+    <string name="widget_title">Today</string>
+    <string name="widget_empty">Nothing due today</string>
+    <string name="widget_no_profile">Open ERI Task to connect a profile</string>
+    <!-- shared lists (SPEC §36.9) -->
+    <string name="view_assigned">Assigned to me</string>
+    <string name="members_desc">Shared with %1$s</string>
+    <string name="completed_by">completed by %1$s</string>
+    <string name="completed_by_you">completed by you</string>
+    <string name="created_by">added by %1$s</string>
+    <string name="assigned_you">me</string>
+    <string name="assigned_to">Assigned to</string>
+    <string name="assigned_nobody">Nobody</string>
+    <string name="shared_list_new">New shared list</string>
+    <string name="shared_list_hint">Home, Extra shopping, Holidays…</string>
+    <string name="shared_list_with">Shared with</string>
+    <string name="shared_list_pending_hint">No Nextcloud linked yet: they get the list as soon as they link it.</string>
+    <string name="shared_list_owner">Owner</string>
+    <string name="list_notify">Notify me of the others\' changes</string>
+    <string name="create">Create</string>
+    <string name="share_pending">Waiting: %1$s gets it when they link Nextcloud.</string>
+
+    <!-- ERI Task's own push (shared lists, SPEC §36.9) -->
+    <string name="channel_shared">Shared lists</string>
+    <string name="channel_shared_desc">What the others add, complete, assign or delete in your shared lists</string>
+    <string name="channel_reminders_desc">Reminders of your tasks</string>
+    <string name="notif_settings_title">Notifications</string>
+    <string name="notif_settings_toggle">Shared-list notifications in ERI Task</string>
+    <string name="notif_settings_body">Changes of the others to the lists where «Notify me» is on. Off: they arrive in ERI Brain.</string>
+    <string name="notif_settings_no_distributor">Install a UnifiedPush distributor (the ntfy app) to receive notifications.</string>
+    <string name="notif_settings_error">Registration failed: %1$s</string>
+    <string name="notif_settings_ok">Active on this phone.</string>
+    <string name="notif_settings_pending">Registering this phone…</string>
+    <string name="notif_settings_denied">Notifications are blocked for ERI Task: allow them in Android settings.</string>
+    <string name="notif_settings_system">Android notification settings</string>
+    <string name="list_notify_in_brain">They arrive in ERI Brain: turn on Notifications below to get them here.</string>
+    <string name="created_by_other_app">added in another app</string>
+    <string name="completed_by_other_app">completed in another app</string>
+    <!-- Lists from the drawer, Mealie shopping list (SPEC §36.10) -->
+    <string name="new_list_drawer">New list</string>
+    <string name="list_color">Colour</string>
+    <string name="list_color_desc">Colour %1$s</string>
+    <string name="list_share_with">Shared with…</string>
+    <string name="list_edit">Edit</string>
+    <string name="list_delete_title">Delete «%1$s»?</string>
+    <string name="list_delete_body">The list and all its tasks are deleted (open: %1$d). This cannot be undone.</string>
+    <string name="list_delete_shared">It is shared: it disappears for the other members too.</string>
+    <string name="list_delete_not_owner">This list is shared with you by %1$s: only its owner can delete it. Ask them to delete it or to stop sharing it with you; you can also hide it in Settings.</string>
+    <string name="list_owner_unknown">another person</string>
+    <string name="shopping">Shopping</string>
+    <string name="shopping_pick_list">Choose the list</string>
+    <string name="shopping_add_hint">Add: 2 kg potatoes, milk…</string>
+    <string name="shopping_clear_body">Remove the checked items from the list (%1$d)?</string>
+    <string name="shopping_empty">The list is empty.</string>
+    <string name="shopping_other">Other</string>
+    <string name="shopping_from_recipe">from the recipe «%1$s»</string>
+    <string name="shopping_not_sent">not sent yet</string>
+    <string name="shopping_offline">Offline: showing the last copy of the list.</string>
+    <string name="shopping_pending">Offline: changes waiting for the server: %1$d.</string>
+    <string name="shopping_not_linked">Mealie is not linked: ERI Brain → Settings → Connected modules → Mealie.</string>
+    <string name="shopping_error">The shopping list could not be updated: %1$s</string>
+    <!-- redesign v1 (handoff «ERI Task») -->
+    <string name="late_yesterday">yesterday</string>
+    <string name="late_days">%1$d d ago</string>
+    <string name="row_new">new</string>
+    <string name="chip_priority">Priority</string>
+    <string name="chip_reminder_short">%1$d min before</string>
+    <string name="day_after_tomorrow">Day after tomorrow</string>
+    <string name="priority_high_long">High priority</string>
+    <string name="sheet_edit">Edit</string>
+    <string name="split_thinking">Breaking the task into steps…</string>
+    <string name="split_steps">Break into steps</string>
+    <string name="sheet_yesterday">Yesterday</string>
+    <string name="sheet_days_ago">%1$d days ago</string>
+    <string name="empty_title">Nothing here</string>
+    <string name="empty_hint">Type or dictate a task below.</string>
+    <string name="empty_today_hint">Nothing due today. Type or dictate a task below.</string>
+    <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
+    <string name="shared_with_names">shared with %1$s</string>
+    <string name="sync_store_nextcloud">Nextcloud</string>
+    <string name="sync_store_vikunja">Vikunja</string>
+    <string name="sync_ok_ago">Synced with %1$s · %2$s</string>
+    <string name="sync_ok">Synced with %1$s</string>
+    <string name="sync_offline">Offline · saved on the phone</string>
+    <string name="sync_offline_pending">Offline · %1$d to send</string>
+    <string name="sync_error_short">Sync error</string>
+    <string name="sync_not_linked">No task store linked</string>
+    <string name="shopping_clear_got">Clear picked</string>
+    <string name="shopping_to_get">%1$d to get</string>
+    <string name="shopping_open_recipe">Open «%1$s»</string>
+    <plurals name="task_count">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <!-- ERI helps: day plan, break into steps (SPEC §44) -->
+    <string name="plan_title">Today\'s plan</string>
+    <string name="plan_thinking_title">Thinking…</string>
+    <string name="plan_done_title">Here\'s the plan</string>
+    <string name="plan_hide">Hide until tomorrow</string>
+    <string name="plan_idle_text">%1$d overdue and %2$d for today. %3$s can order them around your appointments.</string>
+    <string name="plan_thinking_text">Looking at your agenda, priorities and due dates…</string>
+    <string name="plan_offline">The plan needs the connection.</string>
+    <string name="plan_error">The plan did not work. Try again.</string>
+    <string name="plan_make">Plan the day</string>
+    <string name="plan_retry">Try again</string>
+    <string name="plan_again">Plan again</string>
+    <string name="split_none">No new steps</string>
+    <string name="split_failed_offline">Breaking a task into steps needs the connection.</string>
+    <string name="split_failed">Could not break the task into steps. Try again.</string>
+    <plurals name="split_added">
+        <item quantity="one">%d step added</item>
+        <item quantity="other">%d steps added</item>
+    </plurals>
+    <!-- SPEC §79: «Lavoro: assegnati a me» -->
+    <string name="work_list_title">Work: assigned to me</string>
+    <string name="work_list_subtitle">Tickets of your work spaces · read-only · open in ERI Brain</string>
+    <string name="work_list_loading">Loading…</string>
+    <string name="work_list_empty">Nothing assigned to you.</string>
+    <string name="work_list_open_cd">Ticket %1$s: %2$s. Opens in ERI Brain.</string>
+    <string name="work_list_setting">Show «Work: assigned to me»</string>
+    <string name="work_list_setting_hint">The open tickets assigned to you in your work spaces, next to your lists. Read-only; nothing is copied into your personal tasks.</string>
+    <string name="work_list_unavailable">Work spaces are not available on this server.</string>
+</resources>

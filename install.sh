@@ -1,0 +1,420 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# install.sh — ERI Brain, minimal profile, on a fresh machine (#377).
+#
+#   ./install.sh                  asks for the model endpoint, then installs
+#   ./install.sh --help           every option
+#
+# What it does, in order (docs/install/quickstart.md tells the same story):
+#   1. checks Docker, Docker Compose and the machine;
+#   2. writes `.env` (from install/minimal.env.example) and `brain-assist.env`:
+#      internal secrets GENERATED here, model endpoint ASKED (or read from the
+#      environment), nothing secret ever printed;
+#   3. gets the images: pull from the registry, or build them here when the
+#      pull is refused (or with --build);
+#   4. starts the minimal profile: postgres, mem0-api, eri-rag-api,
+#      mem0-mcp, brain-assist, mem0-dashboard, mem0-ingest;
+#   5. waits for every health check, then runs the smoke checks
+#      (install/smoke.py inside the containers: model, embeddings, a memory
+#      written, found and deleted);
+#   6. prints what to do next.
+#
+# Idempotent: re-running keeps `.env` (and the database), fills only what is
+# missing, re-syncs brain-assist.env from `.env`, pulls/builds again and
+# re-checks. It is also how you apply a change made to `.env` by hand.
+#
+# Portable on purpose: macOS bash 3.2 and BSD tools (no associative arrays,
+# no `sed -i`, no GNU-only flags), Linux bash 4/5.
+# ─────────────────────────────────────────────────────────────────────────────
+set -eu
+set -o pipefail
+
+cd "$(dirname "$0")"
+ROOT="$(pwd)"
+ENV_FILE="$ROOT/.env"
+BA_FILE="$ROOT/brain-assist.env"
+TEMPLATE="$ROOT/install/minimal.env.example"
+SMOKE="$ROOT/install/smoke.py"
+
+CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
+BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
+
+INTERACTIVE=1; MODE=auto; RERANK=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+
+usage() {
+  cat <<'EOF'
+Usage: ./install.sh [options]
+
+  -y, --non-interactive   never ask: take values from the environment / .env
+      --build             build the images on this machine (no registry needed)
+      --pull              only pull the images, never build
+      --with-rerank       also start the reranker (~5 GB, amd64 only)
+      --lan               publish the ports on all interfaces (default: 127.0.0.1)
+      --skip-smoke        start the services, skip the smoke checks
+      --wait SECONDS      how long to wait for the health checks (default 420)
+  -h, --help              this help
+
+Values can come from the environment (first) or from .env (then):
+  LLM_BASE_URL  LLM_API_KEY  LLM_MODEL  LLM_MODEL_DEEP  LLM_MODEL_FAST
+  EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY
+  ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME
+
+Example, without questions:
+  LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=... LLM_MODEL=my-model \
+    ./install.sh -y
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -y|--non-interactive) INTERACTIVE=0 ;;
+    --build) MODE=build ;;
+    --pull) MODE=pull ;;
+    --with-rerank) RERANK=1 ;;
+    --lan) LAN=1 ;;
+    --skip-smoke) SMOKE_ON=0 ;;
+    --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+NO_TTY=0
+if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
+
+# ── output ──────────────────────────────────────────────────────────────────
+if [ -t 1 ]; then B=$(printf '\033[1m'); G=$(printf '\033[32m'); Y=$(printf '\033[33m'); R=$(printf '\033[31m'); N=$(printf '\033[0m')
+else B=; G=; Y=; R=; N=; fi
+T0=$(date +%s)
+step() { echo; echo "${B}==> $*${N}  (+$(( $(date +%s) - T0 ))s)"; }
+say()  { echo "    $*"; }
+ok()   { echo "    ${G}ok${N}  $*"; }
+warn() { echo "    ${Y}!!${N}  $*"; }
+die()  { echo; echo "${R}STOP:${N} $*" >&2; exit 1; }
+
+# ── .env helpers (no sed -i: BSD and GNU disagree) ──────────────────────────
+# get_kv FILE KEY -> the value, quotes removed; empty when absent
+get_kv() {
+  [ -f "$1" ] || return 0
+  K="$2" awk -F= '
+    $1 == ENVIRON["K"] { sub(/^[^=]*=/, ""); v = $0 }
+    END { if (v ~ /^'\''.*'\''$/ || v ~ /^".*"$/) v = substr(v, 2, length(v) - 2); printf "%s", v }' "$1"
+}
+# set_kv FILE KEY VALUE -> replaces the KEY= line, or appends it
+set_kv() {
+  _f="$1"; _k="$2"; _v="$3"
+  case "$_v" in
+    *"'"*) die "the value of $_k contains a single quote: not supported in $(basename "$_f")" ;;
+    *[[:space:]\$\#\"\\]*) _v="'$_v'" ;;
+  esac
+  _tmp="$(mktemp "${_f}.XXXXXX")"
+  K="$_k" V="$_v" awk '
+    BEGIN { done = 0 }
+    index($0, ENVIRON["K"] "=") == 1 { if (!done) print ENVIRON["K"] "=" ENVIRON["V"]; done = 1; next }
+    { print }
+    END { if (!done) print ENVIRON["K"] "=" ENVIRON["V"] }' "$_f" > "$_tmp"
+  chmod 600 "$_tmp"
+  mv "$_tmp" "$_f"
+}
+has_key() { [ -f "$1" ] && grep -q "^$2=" "$1"; }
+
+gen_secret() {
+  if command -v openssl >/dev/null 2>&1; then openssl rand -hex 32
+  else od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; fi
+}
+
+# ask VAR "question" DEFAULT [secret]
+# Precedence: environment > .env > answer > DEFAULT. Writes the result to .env.
+ask() {
+  _var="$1"; _q="$2"; _def="$3"; _secret="${4:-}"
+  eval "_env=\${$_var:-}"
+  _cur="$(get_kv "$ENV_FILE" "$_var")"
+  if [ -n "$_env" ]; then _val="$_env"
+    # The shell wins, as before; say so when it differs from .env (never print the values).
+    if [ -n "$_cur" ] && [ "${_env%/}" != "${_cur%/}" ]; then
+      case "$_var:$_env" in
+        LLM_BASE_URL:*://localhost*|LLM_BASE_URL:*://127.0.0.1*) ;;
+        *) warn "$_var: the value exported in your shell wins and differs from .env (unset $_var to use the .env one)." ;;
+      esac
+    fi
+  elif [ -n "$_cur" ]; then _val="$_cur"
+  elif [ "$INTERACTIVE" = 1 ]; then
+    if [ -n "$_secret" ]; then
+      printf '    %s: ' "$_q" > /dev/tty
+      stty -echo < /dev/tty 2>/dev/null || true
+      IFS= read -r _val < /dev/tty || _val=""
+      stty echo < /dev/tty 2>/dev/null || true
+      echo > /dev/tty
+    else
+      if [ -n "$_def" ]; then printf '    %s [%s]: ' "$_q" "$_def" > /dev/tty
+      else printf '    %s: ' "$_q" > /dev/tty; fi
+      IFS= read -r _val < /dev/tty || _val=""
+    fi
+    [ -n "$_val" ] || _val="$_def"
+  else _val="$_def"; fi
+  set_kv "$ENV_FILE" "$_var" "$_val"
+  eval "$_var=\$_val"
+}
+
+compose() { docker compose "$@"; }
+port_of() { echo "${1##*:}"; }   # "127.0.0.1:8769" -> 8769
+
+# ═════════════════════════════════════════════════════════════════════════════
+step "1/6 Checking the machine"
+OS="$(uname -s)"; ARCH="$(uname -m)"
+say "system: $OS $ARCH"
+command -v docker >/dev/null 2>&1 || die "Docker is not installed. macOS: install Docker Desktop (https://docs.docker.com/desktop/). Linux: Docker Engine + the compose plugin."
+docker info >/dev/null 2>&1 || die "Docker is installed but not running (Docker Desktop: open it and wait for 'Engine running'), or this user cannot use it."
+CV="$(docker compose version --short 2>/dev/null || true)"
+[ -n "$CV" ] || die "'docker compose' (v2) is missing. Docker Desktop includes it; on Linux install docker-compose-plugin."
+CV="${CV#v}"; CMAJ="${CV%%.*}"; CREST="${CV#*.}"; CMIN="${CREST%%.*}"
+if [ "$CMAJ" -lt 2 ] 2>/dev/null || { [ "$CMAJ" -eq 2 ] && [ "$CMIN" -lt 24 ]; } 2>/dev/null; then
+  die "Docker Compose $CV is too old: 2.24 or newer is needed (env_file with 'required: false')."
+fi
+ok "docker compose $CV"
+command -v curl >/dev/null 2>&1 || die "curl is missing."
+MEM="$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)"
+MEM_GB=$(( MEM / 1024 / 1024 / 1024 ))
+if [ "$MEM_GB" -lt 6 ]; then
+  warn "Docker can use only ${MEM_GB} GB of RAM: give it at least 6 GB (Docker Desktop → Settings → Resources)."
+else ok "${MEM_GB} GB of RAM for Docker"; fi
+[ -f docker-compose.yml ] && [ -f "$TEMPLATE" ] || die "run ./install.sh from a clone of the repository (docker-compose.yml and install/ missing)."
+
+# ═════════════════════════════════════════════════════════════════════════════
+step "2/6 Configuration (.env, brain-assist.env)"
+if [ "$NO_TTY" = 1 ]; then
+  say "no terminal: non-interactive mode (values from the environment, then .env, then the defaults)."
+fi
+if [ -f "$ENV_FILE" ]; then
+  say ".env exists: keeping every value in it, filling only what is empty."
+else
+  cp "$TEMPLATE" "$ENV_FILE"; chmod 600 "$ENV_FILE"
+  ok "created .env from install/minimal.env.example"
+fi
+umask 077
+
+FIRST_DB=1
+# (grep without -q: with pipefail an early exit of grep fails the pipe)
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
+if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/null; then FIRST_DB=0; fi
+for k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
+  if [ -z "$(get_kv "$ENV_FILE" "$k")" ]; then
+    [ "$k" = POSTGRES_PASSWORD ] && [ "$FIRST_DB" = 0 ] && \
+      warn "a postgres-data volume already exists: a NEW password will not match it (see quickstart, 'Start over')."
+    set_kv "$ENV_FILE" "$k" "$(gen_secret)"; ok "$k generated"
+  fi
+done
+
+say "The language model: any OpenAI-compatible endpoint (OpenAI, OpenRouter, LiteLLM, vLLM, llama.cpp, Ollama…)."
+ask LLM_BASE_URL "Base URL of the endpoint (ends with /v1)" ""
+LLM_BASE_URL="${LLM_BASE_URL%/}"
+case "$LLM_BASE_URL" in
+  http://*|https://*) ;;
+  *) die "LLM_BASE_URL must start with http:// or https:// (got '${LLM_BASE_URL}'). Edit .env or pass it in the environment." ;;
+esac
+case "$LLM_BASE_URL" in
+  *://localhost*|*://127.0.0.1*)
+    NEW="$(echo "$LLM_BASE_URL" | sed -e 's#://localhost#://host.docker.internal#' -e 's#://127\.0\.0\.1#://host.docker.internal#')"
+    warn "localhost inside a container is the container itself: using $NEW"
+    [ "$OS" = Linux ] && warn "on Linux host.docker.internal needs Docker 20.10+ and an extra_hosts entry; a LAN IP is simpler."
+    LLM_BASE_URL="$NEW" ;;
+esac
+set_kv "$ENV_FILE" LLM_BASE_URL "$LLM_BASE_URL"
+ask LLM_API_KEY "API key (input hidden; empty if the endpoint needs none)" "" secret
+ask LLM_MODEL "Chat model name, as the endpoint calls it" ""
+[ -n "$LLM_MODEL" ] || die "LLM_MODEL is required (the model name your endpoint expects)."
+ask LLM_MODEL_DEEP "Reasoning model (Enter = same as chat)" "$LLM_MODEL"
+ask LLM_MODEL_FAST "Fast model for background tasks (Enter = same as chat)" "$LLM_MODEL"
+ask EMBED_MODEL "Embedding model, 1024 dimensions (cannot be changed later)" "bge-m3"
+EMBED_BASE_URL="$(get_kv "$ENV_FILE" EMBED_BASE_URL)"
+
+DEF_USER=owner
+BRAIN_DEFAULT_USER="${ERI_USER:-${BRAIN_DEFAULT_USER:-}}"
+ask BRAIN_DEFAULT_USER "Your user id (short, lowercase letters/digits; appears in logs)" "$DEF_USER"
+BRAIN_DEFAULT_USER="$(echo "$BRAIN_DEFAULT_USER" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')"
+[ -n "$BRAIN_DEFAULT_USER" ] || die "the user id is empty after removing invalid characters."
+set_kv "$ENV_FILE" BRAIN_DEFAULT_USER "$BRAIN_DEFAULT_USER"
+say "user id: $BRAIN_DEFAULT_USER"
+BRAIN_PRIMARY_NAME="${ERI_NAME:-${BRAIN_PRIMARY_NAME:-}}"
+ask BRAIN_PRIMARY_NAME "Your name" "$BRAIN_DEFAULT_USER"
+BRAIN_PRIMARY_EMAIL="${ERI_EMAIL:-${BRAIN_PRIMARY_EMAIL:-}}"
+ask BRAIN_PRIMARY_EMAIL "Your e-mail (only used to recognise you in the web chat)" "${BRAIN_DEFAULT_USER}@localhost.localdomain"
+set_kv "$ENV_FILE" ASSIST_LAN_EMAIL "$BRAIN_PRIMARY_EMAIL"
+
+if [ -z "${TZ:-}" ] && [ -z "$(get_kv "$ENV_FILE" TZ)" ]; then
+  TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's#.*zoneinfo/##p')"
+  [ -n "$TZ" ] || TZ="$(cat /etc/timezone 2>/dev/null || true)"
+fi
+ask TZ "Time zone" "UTC"
+
+if [ "$LAN" = 1 ]; then
+  for k in SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_MEM0_MCP_PORT SB_CODING_MCP_PORT; do
+    v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-8769}")"
+  done
+  warn "--lan: the dashboard port gives ADMIN rights to anyone on your network (docs/deploy/reverse-proxy.md)."
+fi
+if [ "$RERANK" = 1 ]; then
+  set_kv "$ENV_FILE" COMPOSE_PROFILES rerank
+  set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"
+fi
+case "$(get_kv "$ENV_FILE" COMPOSE_PROFILES)" in *rerank*) RERANK=1 ;; esac
+
+# Image tag: on arm64, the multi-arch images when they are published.
+SB_TAG="${SB_TAG:-$(get_kv "$ENV_FILE" SB_TAG)}"; SB_TAG="${SB_TAG:-latest}"
+PREFIX="${SB_IMAGE_PREFIX:-$(get_kv "$ENV_FILE" SB_IMAGE_PREFIX)}"; PREFIX="${PREFIX:-ghcr.io/enricof64/eri}"
+case "$ARCH" in
+  arm64|aarch64)
+    if [ "$SB_TAG" = latest ] && [ "$MODE" != build ]; then
+      if docker manifest inspect "$PREFIX/mem0-api:multiarch" >/dev/null 2>&1; then
+        SB_TAG=multiarch; ok "arm64: using the multi-arch images (SB_TAG=multiarch)"
+      else
+        say "arm64: no multi-arch images published yet: trying the amd64 ones (emulated, slower); if the pull is refused they are built here, natively (--build skips the pull)."
+      fi
+    fi ;;
+esac
+set_kv "$ENV_FILE" SB_TAG "$SB_TAG"
+
+# brain-assist reads its own env file. The keys below are DERIVED from .env and
+# rewritten on every run; any other line you add to brain-assist.env is kept.
+[ -f "$BA_FILE" ] || { printf '# brain-assist settings. Keys marked in install.sh are rewritten from .env on every run.\n' > "$BA_FILE"; chmod 600 "$BA_FILE"; }
+LLM_API_KEY="$(get_kv "$ENV_FILE" LLM_API_KEY)"
+set_kv "$BA_FILE" LITELLM_BASE "$LLM_BASE_URL"
+set_kv "$BA_FILE" LITELLM_KEY "$LLM_API_KEY"
+set_kv "$BA_FILE" INTERNAL_TOKEN "$(get_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN)"
+set_kv "$BA_FILE" ASSIST_MODEL "$LLM_MODEL"
+set_kv "$BA_FILE" ASSIST_MODEL_DEEP "$LLM_MODEL_DEEP"
+if [ "$LLM_MODEL_DEEP" = "$LLM_MODEL" ]; then set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL"
+else set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL,$LLM_MODEL_DEEP"; fi
+# The aliases of the reference deployment (eri-nothink, eri-high…) mapped to
+# your models: every role that has its own variable gets one of the three.
+for k in CALLS_MODEL MEMORY_END_SESSION_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
+set_kv "$BA_FILE" BG_MODEL "$LLM_MODEL_DEEP"
+set_kv "$BA_FILE" ASSIST_TZ "$TZ"
+# Web search and research need services the minimal profile does not run:
+# empty = off (your own SearXNG / Firecrawl can go here later).
+has_key "$BA_FILE" SEARXNG_URL || set_kv "$BA_FILE" SEARXNG_URL ""
+has_key "$BA_FILE" FIRECRAWL_URL || set_kv "$BA_FILE" FIRECRAWL_URL ""
+ok ".env and brain-assist.env ready (mode 600, not printed)"
+say "chat=$LLM_MODEL deep=$LLM_MODEL_DEEP fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
+say "endpoint=$LLM_BASE_URL${EMBED_BASE_URL:+ embeddings endpoint=$EMBED_BASE_URL}"
+
+SERVICES="$CORE"; [ "$RERANK" = 1 ] && SERVICES="$SERVICES reranker"
+compose config -q || die "docker compose rejects the configuration (see the message above)."
+
+# ═════════════════════════════════════════════════════════════════════════════
+step "3/6 Images (tag $SB_TAG)"
+# 0 when every image of $BUILT already exists on this machine (built before)
+# Every image is published under its compose service name.
+have_local_images() {
+  for s in $BUILT; do docker image inspect "$PREFIX/$s:$SB_TAG" >/dev/null 2>&1 || return 1; done
+}
+build_images() {
+  if have_local_images; then
+    say "rebuilding $BUILT from the local cache (a few seconds when nothing changed)…"
+  else
+    say "building $BUILT here (first time: 5-15 minutes)…"
+  fi
+  compose build $BUILT || die "the build failed (see above)."
+  THIRD="postgres"; [ "$RERANK" = 1 ] && THIRD="$THIRD reranker"
+  compose pull $THIRD || die "cannot pull $THIRD from Docker Hub (network?)."
+}
+case "$MODE" in
+  build) build_images ;;
+  *)
+    if compose pull $SERVICES; then ok "images pulled"
+    elif [ "$MODE" = pull ]; then
+      die "the pull failed. If the images are private: docker login ghcr.io (a token with read:packages), or run with --build."
+    elif have_local_images; then
+      say "the registry did not give the images (not public yet, or offline): using the ones built on this machine."
+      build_images
+    else
+      warn "the pull failed (images not public yet, or no network to the registry): building locally instead."
+      build_images
+    fi ;;
+esac
+
+# ═════════════════════════════════════════════════════════════════════════════
+step "4/6 Starting: $SERVICES"
+# A first start can trip over itself (a dependency still creating its tables
+# when the next one checks it): `restart: unless-stopped` heals that, so retry
+# `up` a few times before calling it broken.
+UP_FAILED=1
+for attempt in 1 2 3; do
+  if compose up -d $SERVICES; then UP_FAILED=0; break; fi
+  [ "$attempt" = 3 ] || { warn "docker compose up failed (attempt $attempt/3): retrying in 20 s…"; sleep 20; }
+done
+[ "$UP_FAILED" = 0 ] || warn "docker compose up still fails: checking each service…"
+
+# ═════════════════════════════════════════════════════════════════════════════
+step "5/6 Waiting for the health checks (up to ${WAIT_S}s; the first start is the slowest)"
+deadline=$(( $(date +%s) + WAIT_S ))
+while :; do
+  pending=""; broken=""
+  for s in $SERVICES; do
+    [ "$s" = reranker ] && continue   # no health check: it downloads ~2 GB first
+    cid="$(compose ps -q "$s" 2>/dev/null | head -1)"
+    if [ -z "$cid" ]; then broken="$broken $s"; continue; fi
+    st="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo "gone none")"
+    case "$st" in
+      "running healthy"|"running none") ;;
+      "running starting") pending="$pending $s" ;;
+      "running unhealthy") pending="$pending $s(unhealthy)" ;;
+      restarting*|exited*|dead*|gone*) broken="$broken $s" ;;
+      *) pending="$pending $s" ;;
+    esac
+  done
+  if [ -z "$pending" ] && [ -z "$broken" ]; then ok "all services healthy"; break; fi
+  if [ -n "$broken" ] || [ "$(date +%s)" -ge "$deadline" ]; then
+    for s in $broken $pending; do
+      s="${s%(unhealthy)}"
+      echo; warn "last log lines of $s:"; compose logs --no-color --tail 25 "$s" 2>&1 | sed 's/^/      /'
+    done
+    die "not healthy:${broken}${pending}. Logs above; full logs: docker compose logs <service>."
+  fi
+  say "waiting for:$pending"
+  sleep 10
+done
+
+FAIL=0
+if [ "$SMOKE_ON" = 1 ]; then
+  step "6/6 Smoke checks"
+  DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
+  # From this machine, as your browser will. ERI_SMOKE_DASHBOARD=container
+  # checks from inside the container instead (CI, where Docker runs elsewhere).
+  for p in / /js/app.js /locales/en.json; do
+    if [ "${ERI_SMOKE_DASHBOARD:-host}" = container ]; then
+      if compose exec -T mem0-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then ok "dashboard $p (inside the container)"
+      else warn "dashboard $p does not answer inside the container"; FAIL=1; fi
+    elif curl -fsS -o /dev/null "http://127.0.0.1:$DASH$p"; then ok "dashboard $p"
+    else warn "dashboard $p does not answer on http://127.0.0.1:$DASH (port published? see SB_DASHBOARD_PORT)"; FAIL=1; fi
+  done
+  run_check() { # service check
+    out="$(compose exec -T "$1" python - "$2" < "$SMOKE" 2>&1 | tail -1)" || true
+    case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
+  }
+  run_check brain-assist deep
+  run_check brain-assist chat
+  run_check mem0-api embed
+  run_check mem0-api memory
+else
+  step "6/6 Smoke checks skipped (--skip-smoke)"
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
+DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
+echo
+if [ "$FAIL" = 0 ]; then echo "${G}${B}ERI is running${N}  ($(( $(date +%s) - T0 )) s)"
+else echo "${Y}${B}ERI is running, but some checks failed${N} (see the !! lines above; quickstart → Troubleshooting)"; fi
+cat <<EOF
+
+  Open           http://localhost:$DASH        (dashboard and Chat tab)
+  Status         docker compose ps
+  Logs           docker compose logs -f brain-assist
+  Stop / start   docker compose stop   |   ./install.sh  (re-checks everything)
+  Settings       .env and brain-assist.env (secrets: never share them)
+  Guide          docs/install/quickstart.md
+
+  Next steps: ask something in the Chat tab, save a memory, add a task.
+  Connect your services (calendar, files…) from Settings in the dashboard.
+EOF
+exit "$FAIL"

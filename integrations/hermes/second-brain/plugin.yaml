@@ -1,0 +1,5 @@
+name: second-brain
+version: 0.2.0
+description: "Second Brain memory provider: injects the caller's persona and relevant memories, distils durable facts back into the brain, archives conversations. Optional add-on, configured via SECOND_BRAIN_* variables."
+pip_dependencies:
+  - requests>=2.28

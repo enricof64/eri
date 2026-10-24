@@ -1,0 +1,536 @@
+{
+ "_nota": "Regole generiche (Francia/Italia). Ordine = priorità: vince la prima regola il cui segno corrisponde. 'parole' sono confrontate sulla descrizione in MAIUSCOLO senza accenti, a parola intera; una parola che finisce con * vale come prefisso. 'segno': '+' solo entrate, '-' solo uscite, '' entrambi. 'tipo': entrata | uscita | trasferimento | investimento. Le regole personali (datore di lavoro, inquilini, familiari) vanno nel file FINANCE_CATEGORIES_FILE, che viene prima di queste.",
+ "regole": [
+  {
+   "categoria": "Trasferimenti interni",
+   "tipo": "trasferimento",
+   "segno": "",
+   "parole": [
+    "VIR CPTE A CPTE",
+    "VIREMENT VERS*",
+    "VIREMENT INTERNE",
+    "GIROCONTO",
+    "GIRO CONTO",
+    "TOP-UP",
+    "TOP UP",
+    "TRANSFER TO",
+    "TRANSFER FROM",
+    "EXCHANGED TO",
+    "EXCHANGED FROM",
+    "VERSO CARTA",
+    "RICARICA CARTA",
+    "REVOLUT",
+    "VIREMENT PERMANENT",
+    "VR.PERMANENT"
+   ]
+  },
+  {
+   "categoria": "Rimborsi carta",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "REMBOURST CB",
+    "REMBOURSEMENT CB",
+    "REMB CB",
+    "STORNO",
+    "RIMBORSO",
+    "REFUND",
+    "REMBOURSEMENT"
+   ]
+  },
+  {
+   "categoria": "Stipendio",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "SALAIRE",
+    "SALAIRES",
+    "STIPENDIO",
+    "EMOLUMENTI",
+    "PAYROLL",
+    "PAIE",
+    "RETRIBUZIONE"
+   ]
+  },
+  {
+   "categoria": "Affitti percepiti",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "LOYER",
+    "LOYERS",
+    "AFFITTO",
+    "AIRBNB",
+    "BOOKING.COM",
+    "ABRITEL",
+    "VRBO"
+   ]
+  },
+  {
+   "categoria": "Rimborsi sanitari",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "CPAM",
+    "AMELI",
+    "MUTUELLE",
+    "COMPLEMENT SECU",
+    "CPMS",
+    "REMBOURSEMENT SOINS"
+   ]
+  },
+  {
+   "categoria": "Interessi e cedole",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "INTERETS",
+    "INTERESSI",
+    "CEDOLA",
+    "COUPON",
+    "DIVIDENDE",
+    "DIVIDENDO",
+    "INTEREST"
+   ]
+  },
+  {
+   "categoria": "Investimenti e risparmio",
+   "tipo": "investimento",
+   "segno": "",
+   "parole": [
+    "PEA",
+    "ASSURANCE VIE",
+    "ASSURANCE-VIE",
+    "LIVRET",
+    "DEGIRO",
+    "TRADE REPUBLIC",
+    "BOURSORAMA",
+    "FINARY",
+    "SCPI",
+    "YOMONI",
+    "NALO",
+    "LINXEA",
+    "FONDI PENSIONE",
+    "MOONEY"
+   ]
+  },
+  {
+   "categoria": "Mutuo e prestiti",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "ECHEANCE PRET",
+    "PRET IMMO",
+    "RATA MUTUO",
+    "MUTUO",
+    "FINANZIAMENTO",
+    "REMBOURSEMENT PRET"
+   ]
+  },
+  {
+   "categoria": "Carta di credito (saldo)",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "PAGAMENTO NEXI",
+    "NEXI",
+    "AMERICAN EXPRESS",
+    "AMEX",
+    "CARTASI",
+    "CARTA SI"
+   ]
+  },
+  {
+   "categoria": "Casa e utenze",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "OCTOPUS",
+    "EDF",
+    "ENGIE",
+    "TOTALENERGIES",
+    "ENEL",
+    "VEOLIA",
+    "SUEZ",
+    "EAU DE PARIS",
+    "HERA",
+    "IREN",
+    "A2A",
+    "SECURITAS",
+    "DOMOTEC",
+    "SYNDIC",
+    "COPROPRIETE",
+    "FONCIA",
+    "NEXITY",
+    "CONDOMINIO",
+    "SDC",
+    "SYNDIC*",
+    "CHAUFFAGE"
+   ]
+  },
+  {
+   "categoria": "Telefono e internet",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "FREE TELECOM",
+    "FREE MOBILE",
+    "SFR",
+    "ORANGE",
+    "BOUYGUES",
+    "SOSH",
+    "ILIAD",
+    "TIM",
+    "VODAFONE",
+    "WINDTRE",
+    "FASTWEB",
+    "HO. MOBILE"
+   ]
+  },
+  {
+   "categoria": "Assicurazioni",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "ASSURANC*",
+    "ALLIANZ",
+    "AXA",
+    "GENERALI",
+    "CARDIF",
+    "SWISSLIFE",
+    "SWISS LIFE",
+    "MAIF",
+    "MACIF",
+    "MATMUT",
+    "GROUPAMA",
+    "FINAXY",
+    "ASSICURAZ*",
+    "UNIPOL",
+    "PREVOYANCE"
+   ]
+  },
+  {
+   "categoria": "Abbonamenti digitali",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "NETFLIX",
+    "SPOTIFY",
+    "APPLE.COM",
+    "APPLE.COM/BILL",
+    "ICLOUD",
+    "GOOGLE",
+    "YOUTUBE",
+    "DISNEY",
+    "PRIME VIDEO",
+    "AMAZON PRIME",
+    "CANAL",
+    "DEEZER",
+    "OPENAI",
+    "CHATGPT",
+    "ANTHROPIC",
+    "CLAUDE.AI",
+    "NETLIFY",
+    "GITHUB",
+    "DROPBOX",
+    "MICROSOFT",
+    "ADOBE",
+    "NOTION",
+    "HETZNER",
+    "OVH",
+    "CLOUDFLARE",
+    "DAZN",
+    "AUDIBLE",
+    "SCALEWAY",
+    "GAMMA.APP",
+    "PLAYSTATION",
+    "SONY INTERACTIV*",
+    "NINTENDO",
+    "STEAM"
+   ]
+  },
+  {
+   "categoria": "Spesa alimentare",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "CARREFOUR",
+    "MONOPRIX",
+    "FRANPRIX",
+    "LECLERC",
+    "AUCHAN",
+    "LIDL",
+    "ALDI",
+    "INTERMARCHE",
+    "CASINO",
+    "PICARD",
+    "ESSELUNGA",
+    "COOP",
+    "CONAD",
+    "SUPERMERC*",
+    "SUPERMARCHE",
+    "BIOCOOP",
+    "NATURALIA",
+    "G20",
+    "EUROSPIN",
+    "CARREFOUR CITY",
+    "GRAND FRAIS",
+    "LA GRANDE EPICERIE",
+    "PAM",
+    "INTERMARC*",
+    "BOUCHERIE",
+    "PRIMEUR",
+    "FROMAGERIE",
+    "MARKET",
+    "EPICERIE",
+    "CARREF*"
+   ]
+  },
+  {
+   "categoria": "Ristoranti e bar",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "RESTAURANT",
+    "RESTAURANTS",
+    "RISTORANTE",
+    "CAFE",
+    "CAFFE",
+    "BAR",
+    "BRASSERIE",
+    "BISTROT",
+    "PIZZ*",
+    "TRATTORIA",
+    "OSTERIA",
+    "UBER EATS",
+    "UBER * EATS",
+    "DELIVEROO",
+    "JUST EAT",
+    "GLOVO",
+    "MCDONALD*",
+    "BURGER",
+    "SUSHI",
+    "BOULANGERIE",
+    "STARBUCKS",
+    "PATISSERIE",
+    "GELATERIA",
+    "TABAC",
+    "TRAITEUR",
+    "TABACCHERIA"
+   ]
+  },
+  {
+   "categoria": "Trasporti",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "SNCF",
+    "RATP",
+    "NAVIGO",
+    "UBER",
+    "BOLT",
+    "TAXI",
+    "G7",
+    "TRENITALIA",
+    "ITALO",
+    "AUTOROUTE*",
+    "AUTOROUTES",
+    "AUTOSTRAD*",
+    "TELEPASS",
+    "VINCI",
+    "SANEF",
+    "APRR",
+    "ESSO",
+    "SHELL",
+    "Q8",
+    "ENI",
+    "TOTAL",
+    "PARKING",
+    "INDIGO",
+    "SAEMES",
+    "LIME",
+    "VELIB",
+    "IDFM",
+    "ZEPLUG",
+    "CHARGEMAP",
+    "IONITY",
+    "ELECTRA",
+    "FREE2MOVE",
+    "GETAROUND",
+    "NORAUTO",
+    "FEU VERT",
+    "SPEEDY",
+    "MIDAS"
+   ]
+  },
+  {
+   "categoria": "Viaggi",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "HOTEL",
+    "AIRBNB",
+    "BOOKING",
+    "EASYJET",
+    "RYANAIR",
+    "AIR FRANCE",
+    "VUELING",
+    "ITA AIRWAYS",
+    "LUFTHANSA",
+    "EXPEDIA",
+    "TRAINLINE",
+    "TRANSAVIA",
+    "EUROSTAR"
+   ]
+  },
+  {
+   "categoria": "Salute",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "PHARMACIE",
+    "FARMACIA",
+    "DOCTOLIB",
+    "DR",
+    "DOCTEUR",
+    "MEDECIN",
+    "DENTISTE",
+    "DENTISTA",
+    "OPTIC*",
+    "LABORATOIRE",
+    "OSPEDALE",
+    "MEDICINE",
+    "CLINIQUE"
+   ]
+  },
+  {
+   "categoria": "Animali",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "VETERINAIRE",
+    "VETERINARIO",
+    "ZOOPLUS",
+    "ANIMALIS",
+    "MAXI ZOO",
+    "CROQUETTES",
+    "CIBO CANI"
+   ]
+  },
+  {
+   "categoria": "Shopping",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "AMAZON",
+    "FNAC",
+    "DARTY",
+    "ZARA",
+    "UNIQLO",
+    "DECATHLON",
+    "IKEA",
+    "LEROY MERLIN",
+    "CASTORAMA",
+    "BOULANGER",
+    "APPLE STORE",
+    "ZALANDO",
+    "VINTED",
+    "SEPHORA",
+    "GALERIES LAFAYETTE",
+    "PRINTEMPS",
+    "BHV",
+    "PAYPAL",
+    "LDLC",
+    "CDISCOUNT",
+    "ALIEXPRESS",
+    "TEMU"
+   ]
+  },
+  {
+   "categoria": "Banca e commissioni",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "COMMISSIONS",
+    "COTISATION",
+    "FRAIS",
+    "AGIOS",
+    "IMPOSTA DI BOLLO",
+    "BOLLO",
+    "COMPETENZE",
+    "CANONE",
+    "SPESE TENUTA",
+    "INTERETS DEBITEURS"
+   ]
+  },
+  {
+   "categoria": "Tasse",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "DGFIP",
+    "IMPOTS",
+    "IMPOT",
+    "TRESOR PUBLIC",
+    "TAXE",
+    "F24",
+    "AGENZIA ENTRATE",
+    "URSSAF"
+   ]
+  },
+  {
+   "categoria": "Prelievi contante",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "RETRAIT",
+    "RETRAIT DAB",
+    "PRELIEVO",
+    "ATM",
+    "CASH WITHDRAWAL"
+   ]
+  },
+  {
+   "categoria": "Bonifici ricevuti",
+   "tipo": "entrata",
+   "segno": "+",
+   "parole": [
+    "VS. FAVORE",
+    "VS FAVORE",
+    "VOSTRO FAVORE",
+    "VIR SEPA RECU",
+    "VIR SEPA INST RECU",
+    "BONIFICO DA"
+   ]
+  },
+  {
+   "categoria": "Cura della persona",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "PLANITY",
+    "COIFFEUR",
+    "COIFFURE",
+    "BARBIER",
+    "PARRUCCHIERE",
+    "ESTETICA",
+    "INSTITUT"
+   ]
+  },
+  {
+   "categoria": "Bonifici a terzi",
+   "tipo": "uscita",
+   "segno": "-",
+   "parole": [
+    "VIREMENT SEPA EMIS",
+    "VIR SEPA EMIS",
+    "VIR SEPA INST EMIS",
+    "BONIFICO A",
+    "VOSTRA DISPOSIZIONE",
+    "VS DISPOSIZIONE",
+    "VS. DISPOSIZIONE",
+    "DISPOSIZIONE DI BONIFICO"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- SPEC §33: in-chat timers also set the Clock app's timer (AlarmClock.ACTION_SET_TIMER) -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- offline banner: is there a network at all (normal permission, no prompt) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- ERI Code: approving from the session view asks for the unlock (BiometricPrompt) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- ERI Chat's own notifications (chat answers, ERI Code, approvals asked from a chat) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- dictation and the in-chat voice mode: our own STT (server, or Second Brain's offline),
+         never the system recogniser. MODIFY_AUDIO_SETTINGS: communication mode for the echo canceller. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- SPEC §40: the phone's position for ERI («weather here», «a pharmacy nearby»): asked on
+         first use with a rationale, only while the app is in use; never background location. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- "Use the Second Brain profile": see Second Brain (package visibility, API 30+).
+         The signature permission that guards the exchange comes from core:onboarding. -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+        <!-- photo capture -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
+         migrate with a backup (same choice as Second Brain). -->
+    <application
+        android:name=".ChatApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Chat">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- brain://chat/<id>: a conversation of the history (notifications of
+                 background tasks, links from the other apps). SPEC §16.2. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="chat" />
+            </intent-filter>
+            <!-- brain://code/<id>: an ERI Code session (the end-of-run notification). SPEC §25. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="code" />
+            </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the identity provider sends the browser back
+                 here; one path per app, so two ERI apps never take each other's sign-in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/chat" />
+            </intent-filter>
+            <!-- Direct Share targets (the recent agents, dynamic shortcuts) -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- «Condividi con ERI»: text, links, images, PDFs, audio and any file from other apps
+             (ACTION_SEND / ACTION_SEND_MULTIPLE), and the Direct Share targets of the recent
+             agents. A light sheet over the sharing app; no storage permission: only the
+             granted URIs are read. -->
+        <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Chat.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Home-screen widgets (Jetpack Glance): «ERI rapido» and «Oggi» -->
+        <receiver
+            android:name=".widget.QuickWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_quick_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.TodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+
+        <!-- UnifiedPush (SPEC §4.A.3): endpoints and messages of THIS app (instance = profile id) -->
+        <service
+            android:name=".push.ChatPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- «Approva» on an approval notification: the unlock, then the decision (no UI of its own) -->
+        <activity
+            android:name=".push.ChatApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- «Nega» on an approval notification: no unlock needed -->
+        <receiver
+            android:name=".push.ChatApprovalDenyReceiver"
+            android:exported="false" />
+
+        <!-- Camera photos for a turn (cache/camera/), granted only to the camera app for the capture. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

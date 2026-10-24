@@ -1,0 +1,61 @@
+package io.github.enricof64.eri.shared.history
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// Citations of an answer and the per-user chat preferences (SPEC §37). Every
+// field has a default: a source the server enriches later still decodes.
+
+/**
+ * One numbered source of an answer (SPEC §37.1): `[n]` in the text points to
+ * it. Always something a tool returned in that turn: a web page ([KIND_WEB],
+ * [url]) or a Brain document ([KIND_BRAIN], [docId], opened in the app).
+ */
+@Serializable
+data class ChatSource(
+    val n: Int = 0,
+    /** [KIND_WEB] | [KIND_BRAIN]; anything else is shown like a web source. */
+    val kind: String = KIND_WEB,
+    val title: String = "",
+    val url: String? = null,
+    val domain: String? = null,
+    /** Brain document (`paperless:12`), for `GET /v1/app/document?doc_id=`. */
+    @SerialName("doc_id") val docId: String? = null,
+    /** Brain connector (`paperless`, `nextcloud`, …). */
+    val source: String? = null,
+    /** The document in its own app (Paperless, Nextcloud…), when known. */
+    val link: String? = null,
+    /** Whose Brain the document belongs to (the `user_id=` of the document call). */
+    @SerialName("user_id") val userId: String? = null,
+    /** Web: the page was actually read (`read_url`), not only found by a search. */
+    val read: Boolean? = null,
+) {
+    val isBrain: Boolean get() = kind == KIND_BRAIN
+
+    companion object {
+        const val KIND_WEB = "web"
+        const val KIND_BRAIN = "brain"
+    }
+}
+
+/** A chunk of a Brain document. */
+@Serializable
+data class BrainDocumentChunk(val text: String = "")
+
+/** `GET /v1/app/document?doc_id=&user_id=` (SPEC §37.1): what the app shows of a cited Brain document. */
+@Serializable
+data class BrainDocument(
+    val title: String? = null,
+    val chunks: List<BrainDocumentChunk> = emptyList(),
+    val link: String? = null,
+) {
+    /** The document's text: its chunks, in order, separated by a blank line. */
+    val text: String get() = chunks.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+}
+
+/** `GET/PUT /v1/app/chat/prefs` (SPEC §37.3): the user's chat preferences, the same on every device. */
+@Serializable
+data class ChatPrefs(
+    /** Show the «Ragionamento» block above answers; false = hidden entirely. */
+    @SerialName("show_thinking") val showThinking: Boolean = true,
+)

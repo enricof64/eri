@@ -1,0 +1,494 @@
+[Italiano](configuration.it.md) · [Index](README.md)
+
+# Configuration reference
+
+**Source of truth: [`.env.example`](../../.env.example).** Every variable in this
+file is listed below, grouped by the section headers of `.env.example`. If this
+page and the file disagree, the file wins; fix this page.
+
+- `docker-compose.yml` reads `.env`. The six variables marked
+  *yes* (in the Core section) are required: compose refuses to start without them.
+- `brain-assist` does **not** read `.env` for everything. In `docker-compose.yml`
+  its `env_file` is `brain-assist.env` (path from `BRAIN_ASSIST_ENV`, default
+  `./brain-assist.env`, optional). The sections titled `brain-assist: ...` in
+  `.env.example` say that their variables go in that file.
+- Instance settings can also be changed in the dashboard (Sistema, Istanza).
+  Precedence: a variable set in the environment beats the value saved in the
+  dashboard, which beats the default.
+- Commented lines (`# VAR=`) are examples or defaults you can enable. A variable
+  listed here as *no* is optional: an empty value means the feature is skipped
+  or off.
+
+Italian version: [configuration.it.md](configuration.it.md). Column *Default / example*
+shows the value in `.env.example`; `(empty)` means the file leaves it blank.
+Descriptions are one line each; the comments in `.env.example` have the detail.
+
+Total variables: **291** (100 active lines, 191 commented examples).
+
+
+## Core (required)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `POSTGRES_USER` | no | `mem0` | Database user of the bundled PostgreSQL |
+| `POSTGRES_PASSWORD` | yes | `(placeholder, change it)` | Database password; docker compose refuses to start without it |
+| `POSTGRES_DB` | no | `mem0` | Database name |
+| `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
+| `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
+| `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on mem0-api /v1/internal/* besides BRAIN_REST_TOKEN |
+| `REST_AUTH_MODE` | no | `log` | off, log (warn and let through) or enforce (answer 401) |
+| `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Trust X-Forwarded-Email; keep 0 until an authenticating proxy is in front of the API |
+| `CORS_ORIGINS` | no | `http://localhost:8769` | Browser origins allowed to call the APIs |
+
+## Language model (OpenAI-compatible)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `LLM_BASE_URL` | yes | `http://litellm:4000/v1` | OpenAI-compatible endpoint, reachable from the containers |
+| `LLM_MODEL` | yes | `il-tuo-modello` | Model name on that endpoint |
+| `LLM_API_KEY` | no | (empty) | API key of the endpoint; empty for local servers |
+| `EMBED_MODEL` | yes | `bge-m3` | Embedding model; must output 1024 dimensions and must not change later |
+| `COMPOSE_PROFILES` | no | `rerank` | Compose profile to enable (here the reranker) |
+| `RERANK_URL` | no | `http://reranker:7997` | Reranker endpoint; empty = no rerank |
+
+## Authentication (optional, recommended if exposed)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `OIDC_CLIENT_ID` | no | (empty) | OIDC client id of the brain-auth login proxy |
+| `OIDC_CLIENT_SECRET` | no | (empty) | OIDC client secret of the login proxy |
+| `BRAIN_COOKIE_SECRET` | no | (empty) | Cookie secret of the login proxy |
+
+## Per-user connectors
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `NEXTCLOUD_URL` | no | (empty) | Nextcloud URL (files and folders) |
+| `INGEST_TLS_VERIFY` | no | `1` | TLS certificate check of the ingest towards Paperless, Nextcloud and HiNotes. `0` disables it (self-signed certificate on a trusted LAN); a file path uses that CA bundle |
+| `NEXTCLOUD_USER` | no | (empty) | Nextcloud user |
+| `NEXTCLOUD_PASSWORD` | no | (empty) | Nextcloud app password (not your login password) |
+| `NEXTCLOUD_INGEST_PATH` | no | `/` | Folder to ingest from Nextcloud |
+| `MONICA_URL` | no | (empty) | Monica CRM URL (contacts and reminders) |
+| `MONICA_TOKEN` | no | (empty) | Monica API token |
+| `IMMICH_URL` | no | (empty) | Immich URL (photo metadata) |
+| `IMMICH_API_KEY` | no | (empty) | Immich API key (Account, API Keys) |
+| `DAWARICH_URL` | no | (empty) | Dawarich URL (location history) |
+| `DAWARICH_TOKEN` | no | (empty) | Dawarich API token |
+| `DAWARICH_HOST` | no | (empty) | Host header, only when Dawarich is behind a reverse proxy |
+| `WEARABLES_URL` | no | (empty) | Open Wearables URL (sleep and activity) |
+| `WEARABLES_TOKEN` | no | (empty) | Open Wearables token |
+| `WEARABLES_USER_ID` | no | (empty) | Open Wearables user id |
+| `HINOTES_URL` | no | (empty) | HiNotes URL (voice transcripts) |
+| `HINOTES_EMAIL` | no | (empty) | HiNotes account e-mail |
+| `HINOTES_PASSWORD` | no | (empty) | HiNotes account password |
+| `HERMES_PUSH_URL` | no | (empty) | Webhook URL for proactive notifications |
+| `HERMES_PUSH_SECRET` | no | (empty) | Secret of the proactive notification webhook |
+
+## Shared connectors (one instance for the whole deployment)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `PAPERLESS_URL` | no | (empty) | Paperless-ngx URL (scanned documents) |
+| `PAPERLESS_TOKEN` | no | (empty) | Paperless-ngx API token |
+| `SIYUAN_URL` | no | (empty) | SiYuan URL (wiki) |
+| `SIYUAN_TOKEN` | no | (empty) | SiYuan API token |
+| `AFFINE_URL` | no | (empty) | AFFiNE URL (notes and whiteboards) |
+| `AFFINE_TOKEN` | no | (empty) | AFFiNE API token |
+| `AFFINE_WORKSPACE_ID` | no | (empty) | AFFiNE workspace id |
+
+## Identity (who "you" are when nobody says)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `BRAIN_DEFAULT_USER` | no | `nomeutente` | User who gets requests that carry no user_id; must exist in the registry |
+| `BRAIN_OWNER_NAME` | no | (empty) | Owner name used in texts and prompts (empty = display name in the registry) |
+
+## brain-assist: installation values (go in brain-assist.env)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `OPS_SSH_TARGET` | no | `root@192.0.2.10` | SSH host of the ops broker; empty = ops tools off |
+| `WEATHER_HOME_NAME` | no | `(example in file)` | Home town for weather when no coordinates are given |
+| `WEATHER_HOME_LAT` | no | `(example in file)` | Home latitude |
+| `WEATHER_HOME_LON` | no | `(example in file)` | Home longitude |
+| `WEATHER_DEFAULT_LOCATION` | no | (empty) | Location for ERI weather when it differs from WEATHER_HOME_NAME |
+| `OVERPASS_URL` | no | `https://overpass-api.de/api/interpreter` | Overpass endpoint for nearby places |
+| `NOMINATIM_URL` | no | `https://nominatim.openstreetmap.org` | Nominatim endpoint for addresses; empty = no addresses |
+| `OSRM_URL` | no | (empty) | OSRM routing endpoint; empty = estimated travel times |
+| `OSM_USER_AGENT` | no | `second-brain-eri/1.0` | User-Agent for OSM services (their usage policy) |
+| `NOMINATIM_EMAIL` | no | (empty) | Optional contact address for the public Nominatim |
+| `HERE_DAWARICH_MAX_AGE_H` | no | `12` | Dawarich location points older than this are ignored (falls back to home) |
+| `HERE_PHONE_LOCATION` | no | `1` | 0 = never ask the phones for their location |
+| `HA_NOISE_EXTRA` | no | (empty) | Regex of Home Assistant entities to hide |
+| `HA_DENY_EXTRA` | no | (empty) | Regex of extra security entities (alarm/camera brands) never shown or controlled |
+| `TURN_DRAIN_S` | no | `30` | On shutdown, wait this many seconds for replies in progress |
+| `BRAIN_HOUSEHOLD_NAMES` | no | (empty) | Extra names that trigger the Brain, besides the registry |
+| `STT_PARTIALS_MS` | no | `1000` | Interim speech text every N ms; 0 = final text only |
+| `MODEL_BYOK` | no | `all` | Who may add their own cloud model keys: all, owners or off |
+| `PAID_GEMINI_API` | no | (empty) | Gemini API base URL override, for tests or a proxy |
+| `BRAIN_SHARED_SCOPE` | no | `family` | Scope of the data shared by several people (e.g. a mortgage); pick it at first start |
+| `BRAIN_PRIMARY_USER` | no | (empty) | First start only: id of the admin seeded into an empty registry |
+| `BRAIN_PRIMARY_NAME` | no | (empty) | First start only: admin display name |
+| `BRAIN_PRIMARY_EMAIL` | no | (empty) | First start only: admin e-mail |
+| `BRAIN_AGENT_USER` | no | (empty) | First start only: id of the AI agent user |
+| `BRAIN_AGENT_NAME` | no | (empty) | First start only: display name of the AI agent |
+| `BRAIN_INSIGHTS_ENABLED` | no | `0` | Nightly insights on the home page (off by default) |
+| `SPACES_ENABLED` | no | `0` | Work spaces; off = every request stays in the personal space; change it on mem0-api, eri-rag-api and brain-assist together |
+| `TRASH_RETENTION_DAYS` | no | `30` | Days deleted tickets and chats stay in the trash (1 to 3650) |
+| `PROJECT_MOVES_STORE` | no | (empty) | File that records project moves; empty = next to CHAT_HISTORY_STORE |
+
+## Routing (which document belongs to whom)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `INGEST_USER` | no | `nomeutente` | Default owner of ingested documents |
+| `NC_USER_RULES` | no | (empty) | Top-level Nextcloud folder to user rules (only for the shared accounts below) |
+| `NC_SHARED_ACCOUNTS` | no | (empty) | Nextcloud accounts that are shared, so the folder rules apply |
+| `PAPERLESS_USER_MAP` | no | (empty) | Paperless owner map, brain_user=paperless_user |
+| `PAPERLESS_TAG_USERS` | no | (empty) | Explicit override: route Paperless documents by tag |
+| `PAPERLESS_UNOWNED_USER` | no | (empty) | Owner of Paperless documents with no owner; empty = INGEST_USER |
+| `PAPERLESS_UNMATCHED` | no | `quarantine` | Owner not in the map: quarantine (not indexed) or a user |
+| `AFFINE_WS_OWNERS` | no | (empty) | AFFiNE workspace ids to users, user=ws-id |
+| `CALDAV_OWNER` | no | (empty) | Owner of the default credential of the single-user connectors; empty = BRAIN_DEFAULT_USER |
+| `CALDAV_FAMILY_CALENDARS` | no | (empty) | Calendars of CALDAV_OWNER shared with BRAIN_SHARED_SCOPE |
+| `SIYUAN_OWNER` | no | (empty) | Owner of SiYuan notebooks not mapped in the dashboard |
+| `MONICA_OWNER` | no | (empty) | Owner of Monica data |
+| `IMMICH_OWNER` | no | (empty) | Owner of Immich data |
+| `DAWARICH_OWNER` | no | (empty) | Owner of Dawarich data |
+| `WEARABLES_OWNER` | no | (empty) | Owner of Open Wearables data |
+| `WEALTHFOLIO_OWNER` | no | (empty) | Owner of Wealthfolio connector data |
+| `HINOTES_OWNER` | no | (empty) | Owner of HiNotes data |
+
+## Services bundled in the compose file
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `MONICA_APP_KEY` | no | (empty) | Monica application key (php artisan key:generate) |
+| `MONICA_DB_PASSWORD` | no | (empty) | Password of Monica's database |
+| `MONICA_DB_ROOT_PASSWORD` | no | (empty) | Root password of Monica's database |
+| `MONICA_DAV_EMAIL` | no | (empty) | CalDAV account used to sync Monica contacts |
+| `LITELLM_MASTER_KEY` | no | (empty) | LiteLLM master key, if you use LiteLLM |
+| `OLLAMA_BASE_URL` | no | (empty) | Ollama URL, if you run one alongside |
+
+## Optional integrations
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `ASSIST_INTERNAL_TOKEN` | no | (empty) | Token mem0-api uses to read task stores through brain-assist; same value as brain-assist INTERNAL_TOKEN |
+| `HC_PING_URL_INGEST` | no | (empty) | Heartbeat URL pinged after each ingest cycle (healthchecks.io or similar) |
+| `GRAPHIFY_LLM_KEY` | no | (empty) | Key of the LLM used by the code graph |
+| `SIYUAN_PROJECTS_NOTEBOOK_ID` | no | (empty) | SiYuan notebook that holds the project cards |
+| `PDF_TEXT_ENGINE` | no | `pymupdf` | PDF text extractor; empty or auto = permissive default; pymupdf needs an image you build yourself |
+| `MSG_ENGINE` | no | `extract-msg` | Outlook .msg extractor; empty or auto = permissive default; extract-msg needs an image you build yourself |
+| `OCR_MAX_SIDE` | no | `3000` | Longest side (px) of images sent to OCR; 0 or empty = off |
+
+## Web chat in the dashboard (SPEC §16)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `ASSIST_PROXY_SECRET` | no | (empty) | Secret shared by dashboard and brain-assist for the web chat; empty = the chat cannot log in |
+| `ASSIST_PROXY_IDENTITIES` | no | (empty) | E-mail to scope map, used only when the registry lookup is refused |
+| `ERI_APP_OIDC_CLIENT_ID` | no | (empty) | Public OIDC client for "Accedi con Pocket ID" in the apps and the CLI |
+| `ERI_APP_OIDC_NAME` | no | `Pocket ID` | Label of the sign-in button |
+| `ERI_AUTH_PROVIDERS` | no | `(JSON example in file)` | Extra OIDC providers as a JSON list |
+| `OIDC_SUB_MAP` | no | (empty) | Provider subject id to user; checked first |
+| `OIDC_SCOPE_MAP` | no | (empty) | E-mail to scope; checked after the registry |
+| `OIDC_REQUIRE_SUB` | no | `0` | 1 = only OIDC_SUB_MAP counts |
+| `OIDC_DEFAULT_SCOPE` | no | (empty) | Scope of unmapped identities; empty (recommended) = 401 |
+| `ASSIST_LAN_EMAIL` | no | (empty) | Registered e-mail that LAN visitors chat as (off by default) |
+| `ASSIST_LAN_IDENTITY` | no | `0` | brain-assist side of the LAN identity; both settings are needed |
+| `ASSIST_ALLOWED_ORIGINS` | no | (empty) | Extra origins allowed to use the chat's cookie identity |
+| `TOOL_OUTPUT_MAX_CHARS` | no | `6000` | Max characters of a tool result fed back to the model |
+| `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` | no | (empty) | Per-tool limits, e.g. read_url=5000 |
+| `SKILLS_MAX_CHARS` | no | `20000` | Max size of a stored skill (characters) |
+| `SKILLS_ALWAYS_MAX_CHARS` | no | `6000` | Max size of one always-on skill (characters) |
+| `SKILLS_ALWAYS_BUDGET` | no | `12000` | Total budget of a person's always-on skills (characters) |
+| `SKILLS_IMPORT_MAX_BYTES` | no | `131072` | Largest SKILL.md that can be imported from a URL (bytes) |
+| `SKILLS_HUB_URL` | no | (empty) | Skills hub index (GitHub repo or URL) for the catalog; empty = installed skills only |
+| `ASSIST_REASONING_MODEL` | no | (empty) | Model behind the chat's Reason toggle; empty = toggle hidden |
+| `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
+
+## Instance settings (dashboard: System, Instance)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `ASSIST_TZ` | no | (empty) | Time zone; empty = TZ, then UTC |
+| `ASSIST_MODEL` | no | `eri-tastiera` | Chat model alias (LiteLLM) |
+| `ASSIST_MODEL_DEEP` | no | `eri-high` | Reasoning model alias |
+| `ASSIST_MODELS_ALLOWED` | no | (empty) | Models a client may request; empty = the two above plus the defaults |
+| `STT_MODEL` | no | `whisper-1` | Speech-to-text model alias |
+| `STT_VOCABULARY` | no | (empty) | Words to favour in speech recognition |
+| `STT_PROMPT` | no | (empty) | Custom Whisper prompt; set but empty = no prompt at all |
+| `STT_HINTS` | no | `1` | 0 = never send a context sentence to speech-to-text |
+| `TTS_MODEL` | no | `tts-1` | Text-to-speech model |
+| `TTS_VOICE` | no | `alloy` | Text-to-speech voice |
+
+## brain-assist: conversation history (SPEC §16)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CHAT_HISTORY_STORE` | no | `/data/history.sqlite` | SQLite file of the conversation history |
+| `CHAT_HISTORY_RETENTION_DAYS` | no | `0` | Days to keep chats; 0 = forever (each user can change it) |
+| `CHAT_HISTORY_AUTO_TITLE` | no | `on` | Automatic chat titles (on or off) |
+| `CHAT_HISTORY_TITLE_MODEL` | no | (empty) | Model for titles; empty = ASSIST_MODEL |
+| `CHAT_HISTORY_WA_SPLIT` | no | `daily` | How WhatsApp conversations are split: daily, idle or none |
+| `CHAT_HISTORY_WA_IDLE_S` | no | `21600` | Pause (seconds) that starts a new WhatsApp conversation |
+| `CHAT_HISTORY_API_MODE` | no | `always` | When the API stores history: always or header |
+| `CHAT_HISTORY_SECRETARY_PROJECT` | no | `Secretary` | Name of the project used for the secretary's chats |
+
+## brain-assist: context budget and condensing (SPEC §34)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CONTEXT_CONDENSE_AT` | no | `0.75` | Share of the window that triggers condensing the history |
+| `CONTEXT_KEEP_TURNS` | no | `4` | Turns kept verbatim |
+| `CONTEXT_MAX_TURNS` | no | `40` | Cap on verbatim turns (0 = budget only) |
+| `CONTEXT_MAX_TOKENS` | no | `32768` | Cap on the window actually used (0 = the model's own) |
+| `CONTEXT_WINDOW_DEFAULT` | no | `32768` | Window size of a model with no data |
+| `CONTEXT_WINDOWS` | no | (empty) | Window size per model, e.g. eri-tastiera=32768 |
+| `CONTEXT_WINDOW_LOOKUP` | no | `on` | Read max_input_tokens from LiteLLM /model/info |
+| `CONDENSE_MODEL` | no | (empty) | Model that condenses; empty = title model, then ASSIST_MODEL |
+| `CONDENSE_TIMEOUT_S` | no | `120` | Timeout (seconds) of one condensing call |
+| `CONTEXT_SUMMARY_TOKENS` | no | `1200` | Size of the summary, in tokens |
+| `CONTEXT_CONDENSE_INPUT_CHARS` | no | `24000` | Max input characters of the single condensing call |
+| `CONTEXT_BG_CONDENSE` | no | `on` | Condense in the background after the turn (off = during the turn) |
+| `CONTEXT_PRECONDENSE_AT` | no | `0.65` | Share of the window that starts background condensing |
+| `CONTEXT_BG_CONCURRENCY` | no | `2` | Background condensations running in parallel |
+| `CONTEXT_CONDENSE_BACKOFF_S` | no | `60` | Wait after a failed condensation; doubles at each failure |
+| `CONTEXT_CONDENSE_BACKOFF_MAX_S` | no | `3600` | Ceiling of that backoff (seconds) |
+| `CONTEXT_WINDOW_REFRESH_S` | no | `600` | How often window sizes are refreshed from LiteLLM (seconds) |
+
+## brain-assist: artifacts (SPEC §18)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `ARTIFACTS_STORE` | no | (empty) | Artifacts database; empty = next to CHAT_HISTORY_STORE |
+| `ARTIFACT_CLIENTS` | no | `chat,app` | Clients that receive the artifact tool |
+| `ARTIFACT_MAX_BYTES` | no | `300000` | Max size of one artifact version |
+| `ARTIFACT_MAX_VERSIONS` | no | `30` | Max versions kept per artifact |
+| `ARTIFACT_MAX_PER_CONVERSATION` | no | `50` | Max artifacts per conversation |
+| `ARTIFACT_MAX_TOKENS` | no | `8000` | Max tokens one step can generate for an artifact |
+| `ARTIFACT_MAX_FILE_BYTES` | no | `20971520` | Max size of a binary artifact, e.g. a converted PDF |
+
+## brain-assist: attachments and conversion (SPEC §81)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `FILE_TEXT_CHARS` | no | `48000` | Text of attachments shown to the model in one turn |
+| `FILE_TEXT_WINDOW_SHARE` | no | `0.35` | Never more than this share of the context window |
+| `FILE_TEXT_KEEP_CHARS` | no | `200000` | Extracted text kept in memory per file |
+| `CONVERT_URL` | no | (empty) | Document converter URL; empty = no convert_file tool |
+| `CONVERT_MAX_BYTES` | no | `26214400` | Max size of an input file to convert |
+| `CONVERT_TIMEOUT_S` | no | `90` | Conversion timeout (seconds) |
+| `CONVERT_CONCURRENCY` | no | `1` | Conversions running in parallel |
+| `CONVERT_PAPER` | no | `a4` | Paper size: a4 or letter |
+| `SB_CONVERT_MEM_LIMIT` | no | `1g` | Memory limit of the gotenberg container |
+
+## mem0-api: connector secrets encrypted at rest
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CONNECTOR_KEY_FILE` | no | `/run/secrets/connectors/connector.key` | Key file that encrypts connector secrets at rest |
+| `CONNECTOR_ENCRYPTION` | no | `warn` | off, warn (default, logs at startup) or required (refuses to start) |
+
+## brain-assist: connectable MCP servers (SPEC §19)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `MCP_SECRET_KEY` | no | (empty) | Key that encrypts MCP auth secrets (Fernet key or passphrase of 32+ characters) |
+| `MCP_SECRET_KEY_FILE` | no | (empty) | Same key read from a file (preferred) |
+| `MCP_ALLOWED_NETWORKS` | no | (empty) | CIDR ranges the SSRF guard lets through (LAN, Docker network) |
+| `MCP_ALLOWED_HOSTS` | no | (empty) | Host names the SSRF guard lets through |
+| `MCP_OWNERS` | no | (empty) | Who may add, change or delete MCP servers; empty = MAIL_OWNERS |
+
+## brain-assist: multi-user rules (SPEC §31)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CODE_TOKEN_NAMES` | no | (empty) | Token names that count as the owner's ERI Code clients (empty = default name patterns) |
+| `CODE_LOCAL_LLM` | no | `0` | 1 = the eri CLI model calls go through code-egress |
+| `CODE_EGRESS_URL` | no | `http://code-egress:8080/v1` | code-egress endpoint for the local model relay |
+| `CODE_PERMISSION_BYPASS` | no | `0` | code-runner: bypass permissions for sandbox-only sessions |
+| `CODE_FULL_ACCESS` | no | `0` | ERI Code full access (network, GitHub, MCP) with phone approval for risky actions |
+| `CODE_FULL_ACCESS_OWNER` | no | `<user-id>` | The only profile allowed to open full-access sessions |
+| `CODE_GITHUB_TOKEN_FILE` | no | (empty) | File with the fine-grained GitHub token (read by code-runner only) |
+| `CODE_MCP_TOKEN_FILE` | no | (empty) | File with the MCP bearer (read by code-egress only) |
+| `CODE_GITHUB_USER_NAME` | no | (empty) | Git author name for commits made by ERI Code |
+| `CODE_GITHUB_USER_EMAIL` | no | (empty) | Git author e-mail for those commits |
+| `CODE_MCP_BRAIN_URL` | no | (empty) | Brain MCP upstream as seen by code-egress |
+| `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
+| `CODE_MCP_AGENTMEMORY_URL` | no | (empty) | agentmemory gateway URL reached by the sandbox |
+| `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
+| `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
+| `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |
+| `CODE_FORKS_GRACE_H` | no | `6` | Hours after the last activity before a git-proven fork counts as merged |
+| `CODE_FORKS_AUTOCLEAN` | no | `0` | Daily cleanup of merged, clean forks (off by default) |
+| `CODE_FORKS_AUTOCLEAN_INTERVAL_S` | no | `86400` | Interval (seconds) of that cleanup |
+| `CODE_FORKS_TRASH_DAYS` | no | `30` | Days before trashed fork clones are deleted |
+| `LOCATION_SHARE_DEFAULT_USERS` | no | (empty) | Users whose current position is shared by default |
+| `HA_ALLOWED_URLS` | no | (empty) | Home Assistant URLs allowed for personal connectors |
+| `HOME_OWNERS` | no | (empty) | Users with full Home Assistant access (empty = MAIL_OWNERS) |
+| `HOME_PARTNER_DOMAINS` | no | `light,climate,media_player` | Entity domains the partner may control |
+| `HOME_PARTNER_AREAS` | no | (empty) | Areas the partner may control; empty = all except the private ones |
+| `HOME_PRIVATE_AREAS` | no | `(example in file)` | Areas hidden from the partner |
+| `HOME_PARTNER_ENTITIES` | no | (empty) | Extra entity ids the partner may control |
+| `HOME_PERSONAL_PATTERN` | no | (empty) | Extra regex of personal (phone) entities |
+| `MCP_ENABLED` | no | `1` | Turn MCP servers on (1) |
+| `MCP_STORE` | no | `/data/mcp.sqlite` | SQLite file of the MCP registry |
+| `MCP_TOOLS_TTL_S` | no | `3600` | Seconds before the tool list is refreshed in the background |
+| `MCP_MAX_TOOLS` | no | `40` | MCP tools offered per turn |
+| `MCP_MAX_SERVERS` | no | `20` | MCP servers per account |
+| `MCP_RESULT_MAX_CHARS` | no | `4000` | Max characters of an MCP result |
+| `MCP_USER_CONNECTORS` | no | `(example in file)` | OpenAPI tool servers that act as the caller (connector=base URL); operator-only |
+
+## brain-assist: connector credential broker (SPEC §32)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `MCP_BROKER_TRUSTED` | no | `(example in file)` | Base URLs of tool servers trusted to receive the caller's connector credentials |
+| `MCP_BROKER_IDENTITY` | no | `all` | Who receives the signed caller identity: all, trusted or off |
+| `MCP_BROKER_TTL_S` | no | `120` | Lifetime (seconds) of the signed identity |
+| `MCP_BROKER_KEY_FILE` | no | `/data/broker_ed25519.pem` | Ed25519 signing key (PEM, created 0600 on first use) |
+
+## brain-assist: per-person mailboxes (SPEC §32.4)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `MAIL_LEGACY_OWNER` | no | (empty) | Owner of the deployment's himalaya config (else first of MAIL_OWNERS, else primary user) |
+| `MAIL_RUNTIME_DIR` | no | `/tmp/brain-assist-mail` | Where per-person mail configs are generated (no secrets, 0700) |
+| `MAIL_EXTRA_IMAP_PORTS` | no | (empty) | Extra IMAP ports allowed besides 993 and 143 |
+| `MAIL_EXTRA_SMTP_PORTS` | no | (empty) | Extra SMTP ports allowed besides 465 and 587 |
+
+## brain-assist: ERI Code forge connections (SPEC §25.13)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CODE_FORGE_HOSTS` | no | (empty) | Hosts allowed to be private or plain http (e.g. forgejo) |
+| `CODE_FORGE_DEFAULT_URL` | no | (empty) | Prefill of the Forgejo card |
+| `CODE_FORGE_DEFAULT_PUBLIC_URL` | no | (empty) | Public URL of the Forgejo instance |
+| `CODE_GITHUB_API` | no | `https://api.github.com` | GitHub API URL (for GitHub Enterprise) |
+| `CODE_GITHUB_WEB` | no | `https://github.com` | GitHub web URL |
+
+## brain-assist: GitHub App for everyone (SPEC §89)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `GITHUB_APP_ID` | no | (empty) | Id of the single GitHub App used by everyone |
+| `GITHUB_APP_SLUG` | no | (empty) | URL name of the App (github.com/apps/slug) |
+| `GITHUB_APP_CLIENT_ID` | no | (empty) | Client ID of the App |
+| `GITHUB_APP_PRIVATE_KEY_FILE` | no | (empty) | Mounted .pem private key (or GITHUB_APP_PRIVATE_KEY) |
+| `GITHUB_APP_CLIENT_SECRET_FILE` | no | (empty) | Client secret from a file (or GITHUB_APP_CLIENT_SECRET) |
+| `GITHUB_APP_WEBHOOK_SECRET_FILE` | no | (empty) | Webhook secret from a file (or GITHUB_APP_WEBHOOK_SECRET) |
+| `GITHUB_APP_CALLBACK_URL` | no | (empty) | Public https URL of the dashboard, used as callback |
+| `GITHUB_APP_OWNER` | no | (empty) | Account that owns the App (shown to admins) |
+| `MCP_SCHEMA_MAX_CHARS` | no | `4000` | Max size of an MCP tool schema (characters) |
+| `MCP_DESCRIPTION_MAX_CHARS` | no | `500` | Max length of an MCP tool description |
+| `MCP_MAX_RESPONSE_BYTES` | no | `2000000` | Max size of an MCP response (bytes) |
+| `MCP_SESSION_TTL_S` | no | `600` | Lifetime (seconds) of an MCP session |
+
+## brain-assist: scheduled tasks (SPEC §20)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `SCHEDULES_ENABLED` | no | `1` | Turn scheduled tasks on (1) |
+| `SCHEDULES_STORE` | no | `/data/schedules.sqlite` | SQLite file of scheduled tasks |
+| `SCHEDULES_TZ` | no | (empty) | Time zone of schedules; empty = ASSIST_TZ |
+| `SCHEDULES_MODEL` | no | (empty) | Model for scheduled runs; empty = BG_MODEL, then ASSIST_MODEL_DEEP |
+| `SCHEDULES_MAX_STEPS` | no | `10` | Max steps per run |
+| `SCHEDULES_DEFAULT_RUNTIME_S` | no | `300` | Default time limit of a run (seconds) |
+| `SCHEDULES_MAX_RUNTIME_S` | no | `1800` | Maximum time limit of a run (seconds) |
+| `SCHEDULES_MISFIRE_GRACE_S` | no | `3600` | A slot found later than this is recorded as missed |
+| `SCHEDULES_MIN_INTERVAL_S` | no | `900` | Minimum interval between runs (seconds) |
+| `SCHEDULES_MAX_PER_USER` | no | `20` | Max scheduled tasks per person |
+| `SCHEDULES_WORKER` | no | `1` | 0 = no scheduler loop (tests) |
+| `ASSIST_LANG` | no | (empty) | Language of notification texts: it, en or fr; empty = CHAT_HISTORY_LANG |
+
+## brain-assist: follow-ups (SPEC §48)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `FOLLOWUPS_ENABLED` | no | `1` | Turn follow-up checks on (1) |
+| `FOLLOWUPS_CLIENTS` | no | `chat,app` | Clients offered the follow_up tool |
+| `FOLLOWUPS_STORE` | no | (empty) | SQLite file; empty = next to CHAT_HISTORY_STORE |
+| `FOLLOWUPS_MAX_ACTIVE` | no | `5` | Max active follow-ups per person |
+| `FOLLOWUPS_MIN_DELAY_S` | no | `60` | Minimum delay before a follow-up (seconds) |
+| `FOLLOWUPS_MAX_DELAY_S` | no | `604800` | Maximum delay before a follow-up (seconds) |
+| `FOLLOWUPS_MIN_INTERVAL_S` | no | `300` | Minimum gap between two checks of a repeat (seconds) |
+| `FOLLOWUPS_MAX_RUNS` | no | `24` | Max checks of one repeat |
+| `FOLLOWUPS_MAX_SPAN_S` | no | `86400` | A repeat ends this many seconds after its first check |
+| `FOLLOWUPS_USER_LIMITS` | no | (empty) | JSON per-person overrides, e.g. max_active |
+| `FOLLOWUPS_RUN_TIMEOUT_S` | no | `300` | Timeout of one follow-up run (seconds) |
+| `FOLLOWUPS_TICK_S` | no | `5` | Loop tick (seconds) |
+| `FOLLOWUPS_WORKER` | no | `1` | 0 = no loop (tests) |
+
+## brain-assist: ERI Agenda, morning brief (SPEC §35)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `AGENDA_PHONE_TTL_S` | no | `43200` | Life (seconds) of the work calendar uploaded from the phone, kept in memory |
+| `AGENDA_CHEF_SLUG` | no | `chef` | Slug of the ERI Chef tool server (dinner, shopping list) |
+
+## brain-assist: earcons, voice cues (SPEC §41)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `EARCONS_DIR` | no | `/earcons` | Directory of the voice-cue pack; unset = feature off |
+| `EARCONS_USERS` | no | (empty) | Users allowed to use the pack; empty = the owner |
+| `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
+| `SEARXNG_URL` | no | `http://SearXNG:8080` | Search endpoint used by deep research |
+| `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Web reader for research; empty = the built-in public reader |
+| `BG_MODEL` | no | `eri-high` | Model for background jobs (research) |
+| `BG_BUDGET_S` | no | `600` | Time budget of a background job (seconds) |
+| `RESEARCH_LIVE` | no | `1` | 0 = report only, no live steps in the chat |
+
+## Agent memory (agentmemory behind agentmemory-gateway)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `AGENTMEMORY_GATEWAY_SECRET` | no | (empty) | Shared by dashboard and gateway; empty = the AgentMem tab gets 403 |
+| `AGENTMEMORY_SECRET` | no | (empty) | agentmemory's own bearer, held only by the gateway |
+| `SB_AGENTMEM_BIND` | no | `100.x.y.z` | Address the gateway listens on (default loopback) |
+| `SB_AGENTMEM_PORT` | no | `3110` | Gateway port |
+
+## Install-specific hosts, names and paths
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `NTFY_PUBLIC_BASE` | no | `https://ntfy.example.com` | UnifiedPush/ntfy server the phone apps register with; empty = push off |
+| `PUSH_ALLOWED_PREFIXES` | no | (empty) | Allowed push endpoint prefixes; empty = NTFY_PUBLIC_BASE |
+| `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
+| `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
+| `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
+| `CODING_DISPLAY_NAME` | no | `ERI Coding` | Name the coding MCP presents itself with (OAuth metadata) |
+| `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where mem0-api, mem0-mcp, mem0-ingest and brain-assist reach the RAG service |
+| `RAG_UPSTREAM` | no | `http://eri-rag-api:8771` | The same, for the dashboard's nginx (`/rag/`) |
+| `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: container name of the RAG service for the ops tools (status, logs, restart) |
+| `BRAIN_AGENT_USER` | no | `assistant` | mem0-api: id of the agent scope created on a new install; brain-assist: agent ids hidden from the app's personal views (comma-separated) |
+| `MAIL_AUTOREPLY_<X>` | no | see SPEC §9 | Auto-reply job (`mail-autoreply`); an unset variable falls back to its historical name `MAIL_JARVIS_<X>` |
+| `LLM_MODEL` (host scripts) | no | `eri-nothink` | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…) |
+| `CRON_METRICS_JOB` | no | `cron_eri` | Pushgateway job the host-cron scripts push their exit code to |
+| `GRAPHIFY_IMAGE` | no | `second-brain-eri-coding-mcp:local` | Image `update-graphs.sh` runs graphify in |
+| `SIYUAN_DEFAULT_NOTEBOOK` | no | (empty) | SiYuan notebook (by name) for notes written without one; empty = HTTP 422 |
+| `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Install directory shown in Sistema, Automazioni |
+| `BRAIN_COMPOSE_DIR` | no | `/srv/second-brain` | Compose directory shown in Sistema, Automazioni |
+| `BRAIN_MARKDOWN_DIR` | no | (empty) | Markdown mirror directory; default is <BRAIN_INSTALL_DIR>/markdown/ |
+
+## finance-agent: your own tax profile
+
+The packaged «ERI Finance» preset (`finance-agent/agent/eri-finance.json`) is
+generic: it asks for, or looks up, the user's country of tax residence and the
+wrappers they use, and never assumes one country's rules. To ship your own
+profile without putting it in the repository, keep a local copy of the preset
+outside it and point the services at it:
+
+| Where | Variable | What it does |
+|---|---|---|
+| brain-assist | `AGENT_PRESETS_DIR` | `:`-separated preset folders, first match wins: e.g. `/app/presets-local:/app/presets`, with your `eri-finance.json` mounted read-only in `/app/presets-local` |
+| `finance-agent/scripts/register.py` | `FINANCE_AGENT_FILE` | Path of the preset the script registers (default: the generic one) |
+| finance-agent | `FINANCE_FIRE_NOTE` | Note appended to `simula_fire` (default: generic, about public pension and taxation where you live) |
+| finance-agent | `FINANCE_REBALANCE_NOTE` | Note appended to `simula_ribilanciamento` (default: generic, about taxes and wrappers) |
+
+An agent already installed from the preset keeps the instructions it was
+installed with: these variables only change what is offered or registered next.
+Bank categories (`finance_agent/data/categorie.json`) are generic; personal
+rules go in `FINANCE_CATEGORIES_FILE`.

@@ -1,0 +1,560 @@
+package io.github.enricof64.eri.chat
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.chat.artifacts.ApiArtifactSource
+import io.github.enricof64.eri.chat.artifacts.ArtifactLibraryViewModel
+import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
+import io.github.enricof64.eri.chat.data.PrefsReasoningStore
+import io.github.enricof64.eri.chat.data.PrefsSeenStore
+import io.github.enricof64.eri.chat.agents.AgentsViewModel
+import io.github.enricof64.eri.chat.automation.ApiAutomationSource
+import io.github.enricof64.eri.chat.automation.McpViewModel
+import io.github.enricof64.eri.chat.automation.SchedulesViewModel
+import io.github.enricof64.eri.chat.conversation.ConversationViewModel
+import io.github.enricof64.eri.chat.history.HistoryViewModel
+import io.github.enricof64.eri.chat.offline.OfflineChat
+import io.github.enricof64.eri.shared.localbrain.CacheKinds
+import io.github.enricof64.eri.chat.projects.ProjectFoldersViewModel
+import io.github.enricof64.eri.chat.data.ApiProjectFolderSource
+import io.github.enricof64.eri.chat.ui.ChatHome
+import io.github.enricof64.eri.chat.ui.readAttachment
+import io.github.enricof64.eri.chat.share.ChatRequest
+import io.github.enricof64.eri.chat.share.ChatRequestInbox
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import io.github.enricof64.eri.profileshare.ImportSharedProfile
+import io.github.enricof64.eri.profileshare.ProfileSharePlatform
+import io.github.enricof64.eri.shared.model.AssistMode
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.nav.BrainRoute
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.spaces.SpaceRules
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.account.AccountDialogs
+import io.github.enricof64.eri.ui.account.AccountSection
+import io.github.enricof64.eri.ui.account.AccountViewModel
+import io.github.enricof64.eri.ui.account.WithTokenBanner
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.theme.BrainAppTheme
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    /** Conversation to open (deep link `brain://chat/<id>`, notification). */
+    private val openRequests = MutableStateFlow<String?>(null)
+    /** A new chat with this text in the composer (`brain://chat` + EXTRA_TEXT, from ERI Note). */
+    private val draftRequests = MutableStateFlow<String?>(null)
+    /** Code session to open (`brain://code/<id>`, the end-of-run notification). */
+    private val codeRequests = MutableStateFlow<String?>(null)
+    /** A new chat from the share sheet, a widget or a shortcut. */
+    private val chatRequests = MutableStateFlow<ChatRequest?>(null)
+    /** A deep link naming a space (`?space=`, SPEC §54.6): switch first, then open what it points at. */
+    private val spaceRequests = MutableStateFlow<SpaceJump?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            BrainAppTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        // Back from «Accedi con <provider>»: the onboarding finishes it (SPEC §94.6).
+        if (io.github.enricof64.eri.ui.oidc.OidcRedirects.offer(intent?.dataString)) return
+        when (intent?.action) {
+            ACTION_OPEN_REQUEST -> { ChatRequestInbox.take()?.let { chatRequests.value = it }; return }
+            ACTION_NEW_CHAT -> { newChat(intent); return }
+        }
+        val parsed = BrainRoute.parse(intent?.dataString)
+        val space = SpaceRules.spaceOfLink(intent?.dataString)
+        if (space != null && (parsed is BrainRoute.Code || parsed is BrainRoute.Chat)) {
+            // SPEC §78: `brain://chat?space=&project=&visibility=` (+ EXTRA_TEXT) = a new chat in that work project
+            val u = io.github.enricof64.eri.shared.nav.BrainUri.parse(intent?.dataString ?: "")
+            val project = u?.query?.get("project")?.takeIf { PROJECT_ID.matches(it) }
+            val draft = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.take(MAX_DRAFT_CHARS)
+            spaceRequests.value = SpaceJump(
+                space, (parsed as? BrainRoute.Chat)?.conversationId, (parsed as? BrainRoute.Code)?.sessionId,
+                projectId = project.takeIf { parsed is BrainRoute.Chat },
+                codeProjectId = project.takeIf { parsed is BrainRoute.Code },
+                private = u?.query?.get("visibility") == "private",
+                draft = draft.takeIf { parsed is BrainRoute.Chat },
+                announce = true,
+            )
+            return
+        }
+        if (parsed is BrainRoute.Code) {
+            parsed.sessionId?.let { codeRequests.value = it }
+            return
+        }
+        val route = parsed as? BrainRoute.Chat ?: return
+        val id = route.conversationId
+        if (id != null) {
+            openRequests.value = id
+            return
+        }
+        // Only put in the composer, never sent: the user reads it and writes the question.
+        intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+            ?.let { draftRequests.value = it.take(MAX_DRAFT_CHARS) }
+    }
+
+    /** The new chat a widget or a shortcut asks for; switches to its profile first when it names another one. */
+    private fun newChat(intent: Intent) {
+        val req = ChatRequest(
+            profileId = intent.getStringExtra(EXTRA_PROFILE_ID),
+            agentId = intent.getStringExtra(EXTRA_AGENT_ID),
+            voice = intent.getBooleanExtra(EXTRA_VOICE, false),
+        )
+        val profiles = chatContainer.profiles
+        val target = req.profileId?.takeIf { id -> profiles.state.value.profiles.any { it.id == id } }
+        lifecycleScope.launch {
+            if (target != null && profiles.state.value.active?.id != target) profiles.setActive(target)
+            chatRequests.value = req
+        }
+    }
+
+    companion object {
+        /** From the share sheet: take the request waiting in [ChatRequestInbox]. */
+        const val ACTION_OPEN_REQUEST = "io.github.enricof64.eri.chat.action.OPEN_SHARED"
+        /** From a widget or a shortcut: a new chat, optionally with an agent, a profile, the voice mode. */
+        const val ACTION_NEW_CHAT = "io.github.enricof64.eri.chat.action.NEW_CHAT"
+        const val EXTRA_PROFILE_ID = "io.github.enricof64.eri.chat.extra.PROFILE_ID"
+        const val EXTRA_AGENT_ID = "io.github.enricof64.eri.chat.extra.AGENT_ID"
+        const val EXTRA_VOICE = "io.github.enricof64.eri.chat.extra.VOICE"
+
+        fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_NEW_CHAT)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply {
+                    profileId?.let { putExtra(EXTRA_PROFILE_ID, it) }
+                    agentId?.let { putExtra(EXTRA_AGENT_ID, it) }
+                    if (voice) putExtra(EXTRA_VOICE, true)
+                }
+    }
+}
+
+/** The localised texts of offline mode (SPEC §16.9). */
+fun offlineTexts(context: Context, assistantName: String): OfflineChat.Texts {
+    val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+    return OfflineChat.Texts(
+        system = context.getString(R.string.offline_system_prompt, assistantName),
+        cacheHeader = context.getString(R.string.offline_cache_header),
+        date = { ms -> synchronized(fmt) { fmt.format(java.util.Date(ms)) } },
+        citation = { date, kinds -> context.getString(R.string.offline_citation, date, kinds) },
+        kind = { k ->
+            when (k) {
+                CacheKinds.TODAY -> context.getString(R.string.offline_kind_today)
+                CacheKinds.MEMORIES -> context.getString(R.string.offline_kind_memories)
+                CacheKinds.TASKS -> context.getString(R.string.offline_kind_tasks)
+                CacheKinds.CONTACTS -> context.getString(R.string.offline_kind_contacts)
+                CacheKinds.NOTIFICATIONS -> context.getString(R.string.offline_kind_notifications)
+                else -> k
+            }
+        },
+        notInstalled = context.getString(R.string.offline_unavailable, assistantName),
+        noModel = context.getString(R.string.offline_no_model, assistantName),
+        failed = context.getString(R.string.offline_failed),
+        noAttachments = context.getString(R.string.offline_no_attachments),
+    )
+}
+
+/** The personal space's name: the server's, else «Personale» in the user's language. */
+fun personalName(context: Context, s: io.github.enricof64.eri.shared.spaces.SpaceSnapshot): String =
+    s.spaces.firstOrNull { !it.isWork }?.name?.takeIf { it.isNotBlank() && it != "Personale" }
+        ?: context.getString(R.string.space_personal)
+
+/** Server errors in the user's language, without HTTP jargon where possible. */
+fun describeError(context: Context, e: Throwable): String = when {
+    e is BrainApiException && e.code == "no_profile" -> context.getString(R.string.error_no_profile)
+    // ERI Code / paid models (P3): e.g. 507 code.disk_low, 402 models.budget_exceeded — said plainly
+    e is BrainApiException && io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code) != null ->
+        context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code)!!))
+    // «Condensa ora» (SPEC §34.2): nothing to condense, a turn running, failed
+    e is BrainApiException && e.code.startsWith("context.") && io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code) != null ->
+        context.getString(io.github.enricof64.eri.chat.ui.condenseErrorRes(io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code)!!))
+    e is BrainApiException && e.isNetwork -> context.getString(R.string.error_network)
+    e is BrainApiException && e.code == "history.forbidden" -> context.getString(R.string.error_forbidden)
+    e is BrainApiException && e.isAuth -> context.getString(R.string.error_auth)
+    e is BrainApiException && e.code == "history.read_only" -> context.getString(R.string.error_read_only)
+    e is BrainApiException && e.status == 404 -> context.getString(R.string.error_not_found)
+    e is BrainApiException && e.status >= 500 -> context.getString(R.string.error_server, e.status)
+    else -> e.message ?: e::class.simpleName ?: "?"
+}
+
+/** A deep link into a space: the space, then the conversation or the Code session it opens. */
+data class SpaceJump(
+    val spaceId: String,
+    val conversationId: String? = null,
+    val codeSessionId: String? = null,
+    /** SPEC §78: start a chat in this work project (brain project id) of the space… */
+    val projectId: String? = null,
+    /** …private to its author instead of shared with the project. */
+    val private: Boolean = false,
+    /** Text for the composer of the chat it opens (never sent). */
+    val draft: String? = null,
+    /** Show the chat folder [folderId] in «Progetti» once there. */
+    val folderId: String? = null,
+    /** A new personal chat (SPEC §78: «new chat» outside a work project). */
+    val newChat: Boolean = false,
+    /** A deep link from outside: say «Passato a …»; a tap inside the app moves quietly. */
+    val announce: Boolean = false,
+    /** `brain://code?space=&project=`: a new ERI Code session on that work project. */
+    val codeProjectId: String? = null,
+)
+
+/** A code request that is not a session id: a new session on a work project (SPEC §78). */
+const val NEW_SESSION_PREFIX = "new:"
+
+private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
+
+/** A draft handed over by another app is cut here (a chat message is not a document). */
+private const val MAX_DRAFT_CHARS = 8_000
+
+@Composable
+private fun ChatApp(
+    app: ChatContainer,
+    openRequests: MutableStateFlow<String?>,
+    draftRequests: MutableStateFlow<String?>,
+    codeRequests: MutableStateFlow<String?>,
+    chatRequests: MutableStateFlow<ChatRequest?>,
+    spaceRequests: MutableStateFlow<SpaceJump?>,
+    onOpenHandled: () -> Unit,
+) {
+    val profiles by app.profiles.state.collectAsStateWithLifecycle()
+    val active = profiles.active
+    val spacesState by app.spaces.state.collectAsStateWithLifecycle()
+    // One account view model for the app: the account page and the 401 banner open the same dialogs.
+    val account = viewModel(key = "account") { AccountViewModel(app.accounts, app.logoutHooks) }
+    AccountDialogs(account, BuildConfig.SECOND_BRAIN_PACKAGE, stringResource(R.string.logout_body))
+    if (active == null) {
+        ProfileOnboarding(app)
+        return
+    }
+    // Application context: the view models outlive this activity.
+    val context = LocalContext.current.applicationContext
+    val describe: (Throwable) -> String = { e -> describeError(context, e) }
+    val texts = ConversationViewModel.Texts(
+        connectionLost = stringResource(R.string.connection_lost),
+        reconnectFailed = stringResource(R.string.reconnect_failed),
+        unsupportedDeviceAction = stringResource(R.string.unsupported_device_action),
+        offlineCopy = stringResource(R.string.offline_banner),
+        sourceUnavailable = stringResource(R.string.source_unavailable),
+        notDelivered = stringResource(R.string.message_not_delivered),
+        errorText = { code ->
+            io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(it)) }
+        },
+    )
+    val offlineTexts = offlineTexts(context, BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) })
+    // SPEC §56: the active space. Personal = the keys of before; a work space gets its own
+    // view models, offline copy and bus, so nothing of one world shows in the other.
+    val snapshot = spacesState[active.id] ?: io.github.enricof64.eri.shared.spaces.SpaceSnapshot()
+    val workSpace = SpaceRules.activeWork(snapshot)
+    val vmKey = active.id + (workSpace?.let { "@" + it.id } ?: "")
+    val switchedText = stringResource(R.string.space_switched)
+    val spaceGoneText = stringResource(R.string.space_unavailable)
+    LaunchedEffect(active.id) { runCatching { app.repository.refreshSpaces() } }
+    // SPEC §78: the space follows the open chat; only a link from outside says so
+    val selectSpace: suspend (String?, Boolean) -> Boolean = { id, announce ->
+        runCatching { app.spaces.select(active.id, id) }
+            .onSuccess { sp -> if (announce) Toast.makeText(context, switchedText.format(sp?.name ?: personalName(context, snapshot)), Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, spaceGoneText, Toast.LENGTH_SHORT).show() }
+            .isSuccess
+    }
+    var pendingFolder by remember(active.id) { mutableStateOf<String?>(null) }
+    var pendingDraft by remember(active.id) { mutableStateOf<Pair<String, String>?>(null) }
+    val spaceJump by spaceRequests.collectAsStateWithLifecycle()
+    val lastProjectPrefs = remember(active.id) { context.getSharedPreferences("chat-space-project-" + active.id.replace(Regex("[^A-Za-z0-9_-]"), "_"), Context.MODE_PRIVATE) }
+    LaunchedEffect(spaceJump, active.id) {
+        val j = spaceJump ?: return@LaunchedEffect
+        spaceRequests.value = null
+        val target = j.spaceId.takeIf(SpaceRules::isWorkId)
+        if (target != workSpace?.id) {
+            // a space this device has not heard of yet: ask the server before giving up
+            if (target != null && app.spaces.snapshot(active.id).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
+            if (!selectSpace(target, j.announce)) return@LaunchedEffect
+        }
+        j.conversationId?.let { openRequests.value = it }
+        j.codeSessionId?.let { codeRequests.value = it }
+        // SPEC §78: «Apri sessione sul repo principale» (Second Brain): Code's new session on that project
+        if (j.codeProjectId != null && j.codeSessionId == null) codeRequests.value = NEW_SESSION_PREFIX + j.codeProjectId
+        j.folderId?.let { pendingFolder = it }
+        if (j.newChat) chatRequests.value = ChatRequest()
+        // SPEC §78: a chat in a work project — its folder (created on first use), then the chat
+        if (target != null && j.projectId != null) {
+            runCatching {
+                val h = app.repository.history()
+                val name = runCatching { app.repository.spacesApi().projects(target) }.getOrNull()?.firstOrNull { it.id == j.projectId }?.name
+                val folder = h.projects(archived = null).firstOrNull { it.brainProjectId == j.projectId }
+                    ?: h.createProject(io.github.enricof64.eri.shared.history.ProjectCreate(name = name?.ifBlank { null } ?: j.projectId, brainProjectId = j.projectId))
+                val conv = h.createConversation(io.github.enricof64.eri.shared.history.ConversationCreate(
+                    projectId = folder.id, visibility = if (j.private) "private" else "project"))
+                lastProjectPrefs.edit().putString(target, j.projectId).apply()
+                conv.id
+            }.onSuccess { id ->
+                j.draft?.let { pendingDraft = id to it }
+                openRequests.value = id
+            }.onFailure { e -> Toast.makeText(context, describeError(context, e), Toast.LENGTH_LONG).show() }
+        } else if (j.draft != null && j.conversationId == null) draftRequests.value = j.draft
+    }
+    val bus = app.busFor(vmKey)
+    val cache = remember(vmKey) { app.cacheFor(active.id, workSpace?.id) }
+
+    // One pair of view models per profile (and space): switching starts fresh.
+    // SPEC §78: with a work space «Recenti» and «Progetti» show every space at once
+    val everywhere = snapshot.enabled && snapshot.spaces.any { it.isWork }
+    val history = viewModel(key = "history-$vmKey" + if (everywhere) "-all" else "") {
+        HistoryViewModel(app.history, cache, bus, describe, seenStore = PrefsSeenStore(context, active.id), everywhere = everywhere)
+    }
+    val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
+    // The recent agents become launcher / Direct Share shortcuts and the buttons of the «ERI rapido» widget.
+    val agentList = agents.state.collectAsStateWithLifecycle().value.agents
+    LaunchedEffect(active.id, agentList) {
+        if (agentList.isNotEmpty()) io.github.enricof64.eri.chat.share.AgentShortcuts.publish(context, active.id, agentList)
+    }
+    val conversation = viewModel(key = "conversation-$vmKey") {
+        ConversationViewModel(
+            source = app.history,
+            cache = cache,
+            bus = bus,
+            connect = { hello -> app.repository.assistSocket(inSpace = true).connect(hello) },
+            hello = { sessionId ->
+                ClientMessage.Hello(
+                    deviceId = app.deviceId,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    lang = Locale.getDefault().language.ifBlank { "en" },
+                    mode = AssistMode.APP,
+                    tts = false,
+                    sessionId = sessionId,
+                    client = ConversationViewModel.CHAT_CLIENT,
+                )
+            },
+            readAttachment = { a -> readAttachment(context.contentResolver, a) },
+            reasoningModel = BuildConfig.REASONING_MODEL.ifBlank { null },
+            texts = texts,
+            describe = describe,
+            // offline answers come from Second Brain's PERSONAL cache: never in a work space (design §3.5)
+            offline = if (workSpace != null) null else OfflineChat(
+                app.localBrain, app.pendingFor(active.id), app.reachability, offlineTexts,
+                ownerServer = active.serverUrl, ownerUserId = active.userId,
+            ),
+            reasoningStore = PrefsReasoningStore(context, active.id),
+            // SPEC §37.3: «Mostra il ragionamento», cached per profile
+            chatPrefsStore = io.github.enricof64.eri.chat.data.PrefsChatPrefsStore(context, active.id),
+            models = io.github.enricof64.eri.chat.conversation.ApiChatModelSource(app.repository),
+            // inline approval cards decide with the ACTIVE profile (the one whose socket showed them)
+            // SPEC §33: an in-chat timer also sets the phone's Clock timer (one alarm only)
+            phoneTimer = { seconds, label -> ClockTimer.start(context.applicationContext, seconds, label) },
+            // SPEC §33.4: in the background the Clock waits for the user (Android blocks the intent)
+            clockHost = AndroidClockTimerHost(context.applicationContext, active.id),
+            // SPEC §40: the phone's position when the server asks (permission on first use)
+            phoneLocation = io.github.enricof64.eri.chat.ui.chatLocationTool(context, active.id),
+            // SPEC §16.8.1: a sent message stays on the phone until the server has stored it
+            outboxStore = io.github.enricof64.eri.chat.data.PrefsOutboxStore(context, active.id),
+            decideApproval = { id, decision, nonce ->
+                (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).decideApproval(id, decision, nonce)
+            },
+        )
+    }
+
+    // Back in the foreground: a turn that kept running on the server while the
+    // app was away is re-attached, or its finished answer shown (SPEC §16.8).
+    LifecycleStartEffect(conversation) {
+        conversation.onForeground()
+        onStopOrDispose { conversation.onBackground() }
+    }
+
+    val artifacts = viewModel(key = "artifacts-$vmKey") {
+        ArtifactViewModel(ApiArtifactSource(app.repository), describe, lang = Locale.getDefault().language)
+    }
+    val library = viewModel(key = "artifact-library-$vmKey") { ArtifactLibraryViewModel(ApiArtifactSource(app.repository), describe) }
+
+    // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back.
+    val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
+    var assistantName by remember(active.id) { mutableStateOf(fallbackName) }
+    var userName by remember(active.id) { mutableStateOf(active.displayName ?: active.userId ?: active.name) }
+    // the empty chat's greeting: the real name only (an id or a profile label would read oddly)
+    var userDisplayName by remember(active.id) { mutableStateOf(active.displayName?.trim()?.takeIf { it.isNotEmpty() }) }
+    LaunchedEffect(active.id) {
+        val me = runCatching { app.repository.api().me() }.getOrNull()
+        me?.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let { assistantName = it }
+        me?.displayName?.trim()?.takeIf { it.isNotEmpty() }?.let { userName = it; userDisplayName = it }
+    }
+    // Shared accounts this profile can write to (family projects): the scope minus the user.
+    val sharedAccounts = if (workSpace != null) emptyList() else active.scope.filter { it != (active.userId ?: active.scope.firstOrNull()) }
+
+    val automation = remember { ApiAutomationSource(app.repository) }
+    val mcp = viewModel(key = "mcp-$vmKey") { McpViewModel(automation, describe) }
+    val schedules = viewModel(key = "schedules-$vmKey") { SchedulesViewModel(automation, describe) }
+    val studio = viewModel(key = "studio-$vmKey") {
+        io.github.enricof64.eri.chat.studio.StudioViewModel(io.github.enricof64.eri.chat.studio.ApiStudioSource(app.repository), describe)
+    }
+    val projectFolders = viewModel(key = "project-folders-$vmKey") {
+        ProjectFoldersViewModel(ApiProjectFolderSource(app.repository), describe)
+    }
+
+    val code = viewModel(key = "code-$vmKey") {
+        io.github.enricof64.eri.chat.code.CodeViewModel(io.github.enricof64.eri.chat.code.ApiCodeSource(app.repository), describe)
+    }
+
+    val online by app.reachability.onlineFlow.collectAsStateWithLifecycle()
+    // The server rejected the token (401 anywhere): a banner with "Change token", instead of a stuck app.
+    // SPEC §40: the chat on screen = a position may be read; the permission dialog lives here
+    io.github.enricof64.eri.chat.ui.LocationPermissionHost()
+    WithTokenBanner(account) {
+    ChatHome(
+        history = history,
+        conversation = conversation,
+        artifacts = artifacts,
+        agents = agents,
+        appName = stringResource(R.string.app_name),
+        assistantName = assistantName,
+        sharedAccounts = sharedAccounts,
+        openRequests = openRequests,
+        onOpenRequestHandled = onOpenHandled,
+        mcp = mcp,
+        schedules = schedules,
+        studio = studio,
+        projectFolders = projectFolders,
+        library = library,
+        userName = userName,
+        userDisplayName = userDisplayName,
+        reachability = app.reachability,
+        draftRequests = draftRequests,
+        onDraftRequestHandled = { draftRequests.value = null },
+        code = code,
+        codeRequests = codeRequests,
+        onCodeRequestHandled = { codeRequests.value = null },
+        chatRequests = chatRequests,
+        onChatRequestHandled = { chatRequests.value = null },
+        spaces = io.github.enricof64.eri.chat.ui.ChatSpaces(
+            snapshot = snapshot,
+            active = workSpace,
+            personalName = personalName(context, snapshot),
+            onSelect = { id -> selectSpace(id, false) },
+            projects = { id -> app.repository.spacesApi().projects(id) },
+            startWorkChat = { project, private ->
+                val h = app.repository.history()
+                // the project's chat folder (SPEC §54.3): one per project, created on first use
+                val folder = h.projects(archived = null).firstOrNull { it.brainProjectId == project.id }
+                    ?: h.createProject(io.github.enricof64.eri.shared.history.ProjectCreate(name = project.name.ifBlank { project.id }, brainProjectId = project.id))
+                val conv = h.createConversation(io.github.enricof64.eri.shared.history.ConversationCreate(
+                    projectId = folder.id, visibility = if (private) "private" else "project"))
+                lastProjectPrefs.edit().putString(workSpace?.id ?: "", project.id).apply()
+                conv.id
+            },
+            lastProject = { lastProjectPrefs.getString(workSpace?.id ?: "", null) },
+            openIn = { sid, cid ->
+                val personal = "personal:" + (active.userId ?: "")
+                spaceRequests.value = SpaceJump(sid ?: personal, conversationId = cid, newChat = cid == null)
+            },
+            startIn = { sid, pid, private -> spaceRequests.value = SpaceJump(sid, projectId = pid, private = private) },
+            openProjectIn = { sid, fid -> spaceRequests.value = SpaceJump(sid ?: ("personal:" + (active.userId ?: "")), folderId = fid) },
+            createWorkProject = { sid, name -> app.repository.spacesApi().createProject(sid, name) },
+            pendingFolder = pendingFolder,
+            onPendingFolderHandled = { pendingFolder = null },
+            pendingDraft = pendingDraft,
+            onPendingDraftHandled = { pendingDraft = null },
+        ),
+        accountSection = {
+            androidx.compose.foundation.layout.Column {
+                io.github.enricof64.eri.ui.components.BrainThemePicker(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
+                io.github.enricof64.eri.chat.ui.NotificationsSection(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
+                io.github.enricof64.eri.chat.ui.LocationSection(active.id, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
+                AccountSection(account, online)
+            }
+        },
+    )
+    }
+}
+
+/** Onboarding from core:onboarding, plus "use the Second Brain profile" when that app can share it. */
+@Composable
+private fun ProfileOnboarding(app: ChatContainer) {
+    val ctx = LocalContext.current
+    val localRes = LocalResources.current
+    val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val notShared = stringResource(R.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(R.string.qr_camera_denied)
+
+    val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
+        if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
+    }
+    val canImport = remember { ProfileSharePlatform.canShare(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
+    val scanQr = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> Toast.makeText(ctx, localRes.getString(R.string.qr_invalid, p.reason), Toast.LENGTH_LONG).show()
+            }
+            QrScanResult.CameraDenied -> Toast.makeText(ctx, cameraDenied, Toast.LENGTH_LONG).show()
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+
+    OnboardingScreen(
+        vm = vm,
+        isFirstProfile = true,
+        onDone = { invite = null },
+        onBack = null,
+        onScanQr = scanQr,
+        invite = invite,
+        firstProfileTitle = stringResource(R.string.app_name),
+        firstProfileSubtitle = stringResource(R.string.onboarding_subtitle),
+        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+        oidcApp = "chat",
+        extraAction = if (canImport) {
+            {
+                OutlinedButton(
+                    onClick = { importProfile.launch(Unit) },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) { Text(stringResource(R.string.use_second_brain_profile)) }
+            }
+        } else null,
+    )
+}

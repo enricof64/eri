@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Meteo dell'Assist senza server (PhoneInfoTools): ultima posizione nota, approssimativa.
+         Facoltativo: senza, si usa la località delle ultime previsioni. Mai in background. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- SPEC §40: «dove sono?», meteo e luoghi vicini dalla posizione VERA del telefono
+         (device tool current_location). Solo «mentre usi l'app», chiesto al primo uso con
+         una spiegazione; mai ACCESS_BACKGROUND_LOCATION. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Timer e sveglie via AlarmClock: permesso "normal", nessun dialog. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Notifiche UnifiedPush (SPEC §4.A): chiesto a runtime, con spiegazione,
+         solo quando l'utente attiva le notifiche. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 "Live updates": the pill's ongoing notification as a status-bar chip / Now Bar
+         (assist/voice/PillNotification). Normal permission, the user can turn it off per app. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- P9 ops: «Approva» chiede lo sblocco (BiometricPrompt, biometria o PIN). Permesso normale. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- CAMERA arriva dal manifest di zxing-android-embedded ed è chiesto a
+         runtime solo al tocco su «Scansiona un QR». -->
+    <!-- Voce (P1): microfono, chiesto con spiegazione a schermo solo quando
+         l'utente vuole parlare. Il servizio in primo piano «microphone» tiene
+         vivo l'ascolto se l'Assist perde la finestra durante una conversazione
+         (obbligatorio come tipo da Android 14). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Download dei modelli offline (P4a/P4b, centinaia di MB o GB): servizio in
+         primo piano «dataSync» con notifica di avanzamento + wake lock parziale,
+         così lo schermo spento o l'app in background non lo interrompono. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Sezioni: diario vocale (registrazione chiesta al primo uso) e mappa
+         (osmdroid controlla la rete prima di scaricare le tessere). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Device Agent P2 «Mani»: TUTTI chiesti al primo uso dello strumento, con
+         una riga di spiegazione (DevicePermissionActivity), mai all'avvio.
+         SEND_SMS/CALL_PHONE: l'app è installata a mano (Obtainium), non passa
+         dalla revisione di Play. setTorchMode non vuole il permesso CAMERA. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- «Non disturbare»: accesso speciale concesso dalle impostazioni. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Le funzioni di telefonia NON sono obbligatorie: l'app si installa anche su un tablet. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- P3 «Occhi»: foto e videochiamata a turni. CAMERA è chiesto a runtime
+         SOLO al tocco su «Scatta una foto» o «Videochiamata a turni»; la
+         galleria usa il Photo Picker, che non vuole permessi di archivio. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- P7 «Chiamate»: stato della chiamata e numero (PHONE_STATE + registro), scheda
+         sopra la chiamata. Tutti chiesti SOLO quando l'utente accende la scheda o
+         l'import (Profili → Chiamate), con spiegazione. NON CallScreeningService:
+         il ruolo è unico e lo usa SpamBlocker. Le registrazioni si leggono con
+         SAF (cartella scelta dall'utente), niente permessi di archivio. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- open_app: vedere le app con un'icona nel launcher (visibilità dei pacchetti, API 30+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- navigate: Waze se installato, altrimenti una qualunque app che apre geo: -->
+        <package android:name="com.waze" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <!-- P6 auto: conferma a voce (riconoscitore e TTS di sistema, di un altro pacchetto). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- P4: voce delle risposte locali (TextToSpeech di sistema) -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- "Continue in the chat app": is it installed? (the id comes from build.gradle.kts) -->
+        <package android:name="${chatPackage}" />
+    </queries>
+
+    <!-- allowBackup=false: i token sono cifrati con una chiave del Keystore che
+         non migra con un backup; ripristinarli produrrebbe solo token illeggibili. -->
+    <application
+        android:name=".BrainApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
+        android:theme="@style/Theme.Brain">
+
+        <!-- P4: LiteRT-LM sulla GPU (OpenCL). Facoltative: senza, il modello locale va su CPU. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Deep link brain://… (notifiche, QR, altre app): vedi shared/nav/BrainRoute. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" />
+            </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the identity provider sends the browser back
+                 here; one path per app, so two ERI apps never take each other's sign-in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/brain" />
+            </intent-filter>
+        </activity>
+
+        <!-- «ERI Work» (SPEC §77): a second launcher icon that opens Second Brain in the
+             last work space used (ui/work/WorkLauncher). Same activity, own label and lilac icon. -->
+        <activity-alias
+            android:name=".WorkLauncher"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/work_launcher_label"
+            android:icon="@mipmap/ic_work_launcher"
+            android:roundIcon="@mipmap/ic_work_launcher_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- ── Notifiche UnifiedPush: riceve endpoint e messaggi dal connector ── -->
+        <service
+            android:name=".push.BrainPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Scanner QR di ZXing: la libreria lo blocca in orizzontale
+             (sensorLandscape); sui pieghevoli, e da Android 16 che ignora comunque i
+             blocchi sugli schermi grandi, lo si lascia libero di ruotare. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            tools:remove="android:screenOrientation" />
+
+        <!-- ── Assist: ruolo di assistente digitale (P1, scheletro) ───────── -->
+        <service
+            android:name=".assist.BrainVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".assist.BrainVoiceInteractionSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- Voce (P1): permesso del microfono chiesto dall'Assist (la sessione non è un'Activity). -->
+        <activity
+            android:name=".assist.MicPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent" />
+
+        <!-- Assist col telefono bloccato: pannello minimo SOPRA il blocco (ora, data,
+             meteo, timer, sveglia); il resto chiede lo sblocco e prosegue nell'Assist.
+             Opaco di proposito: un'attività traslucida non copre il blocco e resta
+             invisibile. configChanges: chiudere/aprire il pieghevole (schermo esterno)
+             non la ricrea e non perde la domanda. -->
+        <activity
+            android:name=".assist.AssistLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:taskAffinity="io.github.enricof64.eri.lockassist"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Brain.LockAssist" />
+
+        <!-- P9 ops: dettaglio di una richiesta di ERI di agire sul server, «Approva» con
+             sblocco (BiometricPrompt). Niente showWhenLocked: col telefono bloccato
+             Android chiede prima lo sblocco anche solo per aprirla. -->
+        <activity
+            android:name=".approvals.ApprovalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent" />
+
+        <!-- Profile sharing with the other apps of the family (ERI Chat, …): only
+             apps signed with OUR key can start it (signature permission defined in
+             core/onboarding), and it asks the user before answering. -->
+        <activity
+            android:name=".profileshare.ShareProfileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:permission="${brainSharePermission}"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent">
+            <intent-filter>
+                <action android:name="io.github.enricof64.eri.action.SHARE_PROFILE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Device Agent P2: permessi degli strumenti, chiesti al primo uso (anche dall'Assist). -->
+        <!-- SPEC §16.9: the on-device model and brain cache lent to ERI Chat offline.
+             Bound only by apps signed with OUR key (signature permission from
+             core/onboarding); the service checks the caller's signature again. -->
+        <service
+            android:name=".localbrain.LocalBrainService"
+            android:exported="true"
+            android:permission="${brainLocalBrainPermission}">
+            <intent-filter>
+                <action android:name="io.github.enricof64.eri.action.LOCAL_BRAIN" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".device.DevicePermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent" />
+
+        <!-- P3: galleria, scatto e permesso fotocamera per conto della pillola dell'Assist. -->
+        <activity
+            android:name=".assist.AssistMediaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent" />
+
+        <!-- "Continue in the chat app" (Assist pill, notification action): asks for the
+             unlock when the phone is locked, then opens the chat app on the conversation
+             with an explicit intent, or says where to get the app. Not exported. -->
+        <activity
+            android:name=".chat.ContinueInChatActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent" />
+
+        <!-- Il microfono del widget «ERI rapido» di ERI Chat: apre la pillola dell'Assist
+             (se Second Brain è l'assistente attivo), altrimenti Second Brain sulla scheda ERI.
+             Esportata solo per le app della famiglia (permesso di firma). -->
+        <activity
+            android:name=".assist.AssistLaunchActivity"
+            android:exported="true"
+            android:permission="${brainSharePermission}"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Brain.Translucent">
+            <intent-filter>
+                <action android:name="io.github.enricof64.eri.action.START_ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- «Condividi con ERI»: testo, link, foto, PDF e file qualunque da altre app
+             (ACTION_SEND / ACTION_SEND_MULTIPLE). Foglio trasparente sopra l'app che
+             condivide; nessun permesso di archivio: si legge solo l'URI concesso. -->
+        <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:label="ERI"
+            android:icon="@mipmap/ic_launcher"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Brain.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- read_notifications: attivato dall'utente in Impostazioni → Accesso alle notifiche. -->
+        <service
+            android:name=".device.BrainNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- P7: inizio/fine chiamata → scheda del chiamante e scansione delle registrazioni.
+             Esportato perché lo manda il sistema (protetto da READ_PHONE_STATE). -->
+        <receiver
+            android:name=".calls.CallStateReceiver"
+            android:exported="true"
+            android:permission="android.permission.READ_PHONE_STATE">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+        <!-- P7: «Annulla» sulla notifica della chiamata salvata. -->
+        <receiver
+            android:name=".calls.CallUndoReceiver"
+            android:exported="false" />
+        <!-- P9 ops: «Nega» sulla notifica di approvazione (nessuno sblocco: negare non esegue nulla). -->
+        <receiver
+            android:name=".approvals.ApprovalDenyReceiver"
+            android:exported="false" />
+        <!-- dnd con «until»: spegne Non disturbare all'ora chiesta. -->
+        <receiver
+            android:name=".device.DndOffReceiver"
+            android:exported="false" />
+        <!-- «ERI in auto» come chat nelle notifiche (car/CarChat): «Rispondi» dettato in
+             Android Auto e «Segna come letto». Solo dai PendingIntent della notifica. -->
+        <receiver
+            android:name=".car.CarChatReceiver"
+            android:exported="false" />
+        <!-- P3: file temporanei delle foto scattate (cache/photos) per l'app fotocamera. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <service
+            android:name=".assist.voice.VoiceCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- P4b voce offline: parola di attivazione (sherpa-onnx KWS, tutto sul
+             telefono). Spenta di default; accesa da Profili → Voce offline, con notifica fissa. -->
+        <service
+            android:name=".assist.voice.offline.WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Download dei modelli offline: acceso solo mentre si scarica (DownloadCenter). -->
+        <service
+            android:name=".download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".assist.BrainRecognitionService"
+            android:exported="true"
+            tools:ignore="ExportedService"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition_service" />
+        </service>
+        <!-- ── P6 «ERI in auto»: app della Car App Library per Android Auto ──
+             Categoria IOT: non esiste una categoria «assistente vocale»; IOT è
+             quella delle app che fanno azioni su cose collegate (ERI comanda casa,
+             telefono, navigazione) e usa solo template generici (lista, messaggio).
+             Android Auto mostra le app della Car App Library SOLO se installate da
+             Google Play: «Origini sconosciute» (opzioni sviluppatore di AA) NON vale
+             per loro. Da sideload serve un'installazione avviata «a nome» di Play
+             (Obtainium con Shizuku e «Impostare Google Play come fonte di installazione»): vedi
+             car/CarInstallSource.kt e il README (sezione Auto). Il tasto voce del
+             volante resta a Gemini/Assistente Google. -->
+        <service
+            android:name=".car.EriCarAppService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- Livello minimo dell'API dell'auto: 1. Il microfono dell'auto
+             (CarAudioRecord) chiede il livello 5 e si controlla a runtime; sotto,
+             si usa il microfono del telefono. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+    </application>
+</manifest>

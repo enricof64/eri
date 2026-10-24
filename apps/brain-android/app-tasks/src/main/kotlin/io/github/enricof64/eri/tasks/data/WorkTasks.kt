@@ -1,0 +1,70 @@
+package io.github.enricof64.eri.tasks.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// ERI Task's «Lavoro: assegnati a me» (SPEC §71.2, §79): a READ-ONLY list of the
+// open tickets assigned to the person in their work spaces. Nothing here is
+// stored on the phone or synced into a personal list: it is read when shown.
+
+@Serializable
+data class WorkTasks(
+    val list: WorkListInfo = WorkListInfo(),
+    /** The person turned the list on (`PUT /v1/tasks/work/settings`); off by default. */
+    val enabled: Boolean = false,
+    /** The work spaces it covers (empty = all of the person's). */
+    val spaces: List<String> = emptyList(),
+    /** Only when [enabled]: true = spaces are on and «my work» answered; false = not on this server; null = not asked. */
+    val available: Boolean? = null,
+    val items: List<WorkTask> = emptyList(),
+)
+
+@Serializable
+data class WorkListInfo(
+    val id: String = "work:assigned",
+    val name: String = "",
+    @SerialName("read_only") val readOnly: Boolean = true,
+)
+
+@Serializable
+data class WorkTask(
+    val id: String = "",
+    val key: String = "",
+    val title: String = "",
+    val status: String = "",
+    @SerialName("status_category") val statusCategory: String = "",
+    val priority: String = "none",
+    val due: String? = null,
+    @SerialName("due_soon") val dueSoon: Boolean = false,
+    val trust: String? = null,
+    val project: WorkTaskProject? = null,
+    val space: WorkTaskSpace? = null,
+    /** `brain://work/<space>/tickets/<id>`: opens the ticket in the Second Brain app. */
+    @SerialName("deep_link") val deepLink: String? = null,
+)
+
+@Serializable
+data class WorkTaskProject(val id: String = "", val key: String? = null, val slug: String? = null, val name: String? = null)
+
+@Serializable
+data class WorkTaskSpace(val id: String = "", val name: String = "")
+
+/** The pure rules of the list (unit-tested). */
+object WorkTaskRules {
+    /** The drawer shows the list only when the person turned it on and the server could answer. */
+    fun inDrawer(w: WorkTasks?): Boolean = w != null && w.enabled && w.available == true
+
+    private val LINK = Regex("^brain://work/(ws_[0-9A-HJKMNP-TV-Z]{26}/)?tickets/tk_[0-9A-HJKMNP-TV-Z]{26}(\\?space=ws_[0-9A-HJKMNP-TV-Z]{26})?$")
+
+    /** Due first (earliest on top), then by key; tickets without a due date last. */
+    fun sorted(items: List<WorkTask>): List<WorkTask> =
+        items.sortedWith(compareBy<WorkTask> { it.due?.take(10) ?: "9999-99-99" }.thenBy { it.key })
+
+    /** Only a well-formed work-ticket link leaves the app (to Second Brain, never anything else). */
+    fun safeLink(t: WorkTask): String? = t.deepLink?.takeIf { LINK.matches(it) }
+
+    /** «ACME-12 · Acme Care · Lavoro». */
+    fun meta(t: WorkTask): String = listOfNotNull(
+        t.key.ifBlank { null }, t.project?.name ?: t.project?.slug ?: t.project?.key, t.space?.name?.ifBlank { null },
+    ).joinToString(" · ")
+}

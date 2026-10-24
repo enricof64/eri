@@ -1,0 +1,74 @@
+package io.github.enricof64.eri.chat.agents
+
+import io.github.enricof64.eri.shared.history.ChatAgent
+import java.text.Normalizer
+
+/** An entry of a gallery card's menu (long press). */
+enum class GalleryAction { EDIT, DUPLICATE, HIDE, SHOW, DELETE }
+
+/** What tapping a card does: open the agent's last chat, or a new chat with it ([agentId] null = the assistant). */
+sealed interface GalleryPick {
+    data class Resume(val conversationId: String) : GalleryPick
+    data class NewChat(val agentId: String?) : GalleryPick
+}
+
+/**
+ * The gallery's sections. [eri]: whether the assistant's card matches the
+ * search; [recent]: the user's last used agents, newest first (none while
+ * searching); [all]: every visible agent in picker order; [hidden]: the ones
+ * the user hid (shown collapsed).
+ */
+data class GallerySections(
+    val eri: Boolean,
+    val recent: List<ChatAgent>,
+    val all: List<ChatAgent>,
+    val hidden: List<ChatAgent>,
+)
+
+/**
+ * The agent gallery (SPEC §17.6), pure: search, sections, card actions.
+ * `hidden`, `lastUsedAt` and `lastConversationId` are the signed-in user's
+ * own view of an agent (server `agent_prefs`).
+ */
+object AgentGallery {
+    const val RECENT_MAX = 6
+    private val MARKS = Regex("\\p{Mn}+")
+
+    /** Lower case, without accents: «Città» matches «citta». */
+    fun fold(s: String): String = MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase().trim()
+
+    /** Every word of [query] in the name or the description. */
+    fun matches(name: String, description: String, query: String): Boolean {
+        val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return true
+        val hay = fold("$name $description")
+        return words.all { it in hay }
+    }
+
+    fun sections(agents: List<ChatAgent>, query: String, assistantName: String, recentMax: Int = RECENT_MAX): GallerySections {
+        val usable = AgentForm.pickerOrder(agents).filter { matches(it.name, it.description, query) }
+        val shown = usable.filter { !it.hidden }
+        val recent = if (fold(query).isNotEmpty()) emptyList() else shown.filter { it.lastUsedAt != null }
+            .sortedByDescending { it.lastUsedAt }.take(recentMax)
+        return GallerySections(
+            eri = matches(assistantName, "", query),
+            recent = recent,
+            all = shown,
+            hidden = usable.filter { it.hidden },
+        )
+    }
+
+    /** Editing needs `editable`; deleting the server's `deletable`; anyone may duplicate or hide. */
+    fun actions(a: ChatAgent): List<GalleryAction> = buildList {
+        if (a.editable) add(GalleryAction.EDIT)
+        add(GalleryAction.DUPLICATE)
+        add(if (a.hidden) GalleryAction.SHOW else GalleryAction.HIDE)
+        if (a.deletable ?: a.editable) add(GalleryAction.DELETE)
+    }
+
+    /** A new chat by default; the agent's last chat when the user prefers it and there is one. */
+    fun pick(a: ChatAgent?, resume: Boolean): GalleryPick {
+        val last = a?.lastConversationId
+        return if (resume && last != null) GalleryPick.Resume(last) else GalleryPick.NewChat(a?.id)
+    }
+}

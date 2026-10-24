@@ -1,0 +1,279 @@
+"""Configuration from environment variables (read once; tests call `reset()`).
+
+Every deployment detail (paths, uid/gid, images, networks, URLs, secrets) is
+an environment variable: nothing about a particular host is baked in.
+Secrets are read from files (`*_FILE`), never from the image.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Optional, Tuple
+
+from . import hostplatform
+
+
+def _num(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def _int(name: str, default: int) -> int:
+    return int(_num(name, default))
+
+
+def read_secret(path: str) -> str:
+    """The content of a secret file, stripped; '' when unset or unreadable."""
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Workspaces. `root` is the path INSIDE the runner; `host_root` the same
+    # directory on the Docker host (bind mounts of sandboxes are resolved by
+    # the daemon, i.e. on the host). Mount the share at the same path in the
+    # runner and they are equal.
+    root: str = "/projects"
+    host_root: str = "/projects"
+    worktree_prefix: str = "wt-code-"
+    state_dir: str = "/data"
+    host_state_dir: str = "/data"
+    file_uid: int = 1000
+    file_gid: int = 1000
+    # Sandbox
+    sandbox_image: str = "code-sandbox:latest"
+    sandbox_network: str = "code-sandbox"
+    egress_url: str = "http://code-egress:8080/v1"
+    mem: str = "6g"
+    cpus: str = "6"
+    pids: int = 512
+    docker_bin: str = "docker"
+    # Where the docker CLI talks to (DOCKER_HOST): code-docker-proxy, never
+    # the raw host socket (SPEC §25.1). `docker_direct` is a dev-only opt-out.
+    docker_host: str = ""
+    docker_direct: bool = False
+    # Budgets (per prompt)
+    wall_s: float = 1200.0
+    stall_s: float = 600.0
+    max_llm_calls: int = 60
+    approval_timeout_s: float = 150.0
+    # Engine
+    engine: str = "pi"
+    # Git identity of the runner's commits
+    git_name: str = "ERI Code"
+    git_email: str = "eri-code@localhost"
+    # Auth: brain-assist -> runner
+    token: str = ""
+    # Shared HMAC key runner <-> egress proxy (sandbox session tokens)
+    egress_key: str = ""
+    # Callbacks to brain-assist (approval requests are pulled by brain-assist
+    # through the event stream). One callback (SPEC §88): at push/PR time the
+    # runner asks brain-assist for a GitHub App token of the session's repo,
+    # authenticated with `token` above. Empty = no App, the PAT below only.
+    assist_url: str = ""
+    github_token: str = ""
+    github_user_name: str = ""   # full access: author identity for commits
+    github_user_email: str = ""
+    github_api: str = "https://api.github.com"
+    policy_file: str = ""
+    direct_max_mb: int = 500
+    check_timeout_s: float = 600.0
+    reply_language: str = "Italian"
+    # P3 hardening: disk guard, stale-worktree cleanup, orphan reconciliation
+    min_free_gb: float = 10.0
+    min_free_pct: float = 3.0
+    gc_days: float = 14.0               # 0 = automatic cleanup off
+    gc_interval_s: float = 21600.0
+    reconcile_s: float = 300.0
+    context_chars: int = 6000           # cap of the project-context block
+    # Full access (SPEC §83): the sandbox network is NOT internal — it reaches
+    # the internet. Gated by the policy matrix (phone for risky actions),
+    # scoped credentials (GitHub, MCP) and the full Pi toolset.
+    full_access: bool = False
+    # only this profile may open full-access sessions: the scoped credentials
+    # (GitHub, MCP) are personal, so a session of another profile must not
+    # inherit them (SPEC §83.3)
+    full_access_owner: str = "owner"
+    # remote MCP servers wired in a full-access session: set = wired. The
+    # sandbox reaches them ONLY through the egress proxy, which holds their
+    # bearer (CODE_MCP_TOKEN_FILE on the proxy, never on the runner side)
+    mcp_brain_url: str = ""
+    mcp_coding_url: str = ""
+    mcp_agentmemory_url: str = ""
+    pi_extra_dir: str = ""
+    # Session modes (SPEC §25.16)
+    auto_max_wall_s: float = 3600.0     # Auto: total agent time per session
+    auto_max_llm_calls: int = 200       # Auto: total LLM calls per session
+    auto_max_failures: int = 6          # Auto: consecutive failed tool calls
+    auto_registry_egress: bool = False  # Auto: pip/npm through code-egress (also needs it there)
+    # Permission mode Bypass (SPEC §25.17): off unless the operator enables it;
+    # even then never with host tools, on a direct folder or in a work space
+    permission_bypass: bool = False
+    plan_agent_verify: bool = True      # Plan: an agent review before archiving
+    openspec_timeout_s: float = 120.0
+    plan_max_tasks: int = 60            # tasks executed per run at most
+    # Code graph + coding journal for the sandbox's graph_* tools (SPEC §28.4):
+    # the eri-coding MCP, bearer read from a FILE (never env, never the sandbox)
+    graph_mcp_url: str = ""
+    graph_mcp_token: str = field(default="", repr=False)
+    graph_timeout_s: float = 30.0
+    graph_chars: int = 12000
+    # Clone sessions (SPEC §28.2): `git clone` / `git fetch` time limit
+    clone_timeout_s: float = 600.0
+    # Host tools (SPEC §27.7). `host_projects`: top-level projects whose
+    # sessions get host_ls/host_read/host_write/host_exec (`*` = every
+    # project, empty = none). `hostd_socket`: the code-hostd broker; unset =
+    # legacy in-runner execution (server root bind-mounted at /host).
+    host_projects: Tuple[str, ...] = ("server",)
+    hostd_socket: str = ""
+    # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
+    # in it (mounted at the same path in the runner); the age of an
+    # «abbandonato» fork; the wait after the last activity before a git-only
+    # proof makes a fork «già unito»; the optional daily cleanup (off by
+    # default) and how long trashed clones are kept
+    forks_extra_repos: Tuple[str, ...] = ()
+    forks_stale_days: float = 30.0
+    forks_grace_h: float = 6.0
+    forks_autoclean: bool = False
+    forks_autoclean_interval_s: float = 86400.0
+    forks_trash_days: float = 30.0
+
+    @staticmethod
+    def from_env() -> "Settings":
+        e = os.environ
+        root = e.get("CODE_ROOT", "/projects").rstrip("/") or "/"
+        state = e.get("CODE_STATE_DIR", "/data").rstrip("/") or "/"
+        return Settings(
+            root=root,
+            host_root=(e.get("CODE_HOST_ROOT", "") or root).rstrip("/") or "/",
+            worktree_prefix=e.get("CODE_WORKTREE_PREFIX", "wt-code-") or "wt-code-",
+            state_dir=state,
+            host_state_dir=(e.get("CODE_HOST_STATE_DIR", "") or state).rstrip("/") or "/",
+            file_uid=_int("CODE_FILE_UID", 1000),
+            file_gid=_int("CODE_FILE_GID", 1000),
+            sandbox_image=e.get("CODE_SANDBOX_IMAGE", "code-sandbox:latest"),
+            sandbox_network=e.get("CODE_SANDBOX_NETWORK", "code-sandbox"),
+            egress_url=e.get("CODE_EGRESS_URL", "http://code-egress:8080/v1").rstrip("/"),
+            mem=e.get("CODE_SANDBOX_MEM", "6g"),
+            cpus=e.get("CODE_SANDBOX_CPUS", "6"),
+            pids=_int("CODE_SANDBOX_PIDS", 512),
+            docker_bin=e.get("CODE_DOCKER_BIN", "docker"),
+            docker_host=e.get("DOCKER_HOST", ""),
+            docker_direct=e.get("CODE_DOCKER_DIRECT", "") in ("1", "true", "yes"),
+            wall_s=_num("CODE_WALL_S", 1200),
+            stall_s=_num("CODE_STALL_S", 600),
+            max_llm_calls=_int("CODE_MAX_LLM_CALLS", 60),
+            approval_timeout_s=_num("CODE_APPROVAL_TIMEOUT_S", 150),
+            engine=e.get("CODE_ENGINE", "pi"),
+            git_name=e.get("CODE_GIT_NAME", "ERI Code"),
+            git_email=e.get("CODE_GIT_EMAIL", "eri-code@localhost"),
+            token=read_secret(e.get("CODE_RUNNER_TOKEN_FILE", "")) or e.get("CODE_RUNNER_TOKEN", ""),
+            egress_key=read_secret(e.get("CODE_EGRESS_KEY_FILE", "")) or e.get("CODE_EGRESS_KEY", ""),
+            assist_url=e.get("CODE_ASSIST_URL", "").strip().rstrip("/"),
+            github_token=read_secret(e.get("CODE_GITHUB_TOKEN_FILE", "")),
+            github_user_name=e.get("CODE_GITHUB_USER_NAME", "").strip(),
+            github_user_email=e.get("CODE_GITHUB_USER_EMAIL", "").strip(),
+            github_api=e.get("CODE_GITHUB_API", "https://api.github.com").rstrip("/"),
+            policy_file=e.get("CODE_POLICY_FILE", ""),
+            direct_max_mb=_int("CODE_DIRECT_MAX_MB", 500),
+            check_timeout_s=_num("CODE_CHECK_TIMEOUT_S", 600),
+            # language of the agent's answers (code stays English); `off` = no instruction
+            reply_language=(e.get("CODE_REPLY_LANGUAGE") or e.get("ASSISTANT_LANGUAGE") or "Italian").strip(),
+            min_free_gb=_num("CODE_MIN_FREE_GB", 10),
+            min_free_pct=_num("CODE_MIN_FREE_PCT", 3),
+            gc_days=_num("CODE_WORKTREE_GC_DAYS", 14),
+            gc_interval_s=_num("CODE_GC_INTERVAL_S", 21600),
+            reconcile_s=_num("CODE_RECONCILE_S", 300),
+            context_chars=_int("CODE_CONTEXT_CHARS", 6000),
+            full_access=e.get("CODE_FULL_ACCESS", "") in ("1", "true", "yes"),
+            full_access_owner=e.get("CODE_FULL_ACCESS_OWNER", "owner").strip() or "owner",
+            mcp_brain_url=e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
+            mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
+            mcp_agentmemory_url=e.get("CODE_MCP_AGENTMEMORY_URL", "").strip().rstrip("/"),
+            pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
+            auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 3600),
+            auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 200),
+            auto_max_failures=_int("CODE_AUTO_MAX_FAILURES", 6),
+            auto_registry_egress=e.get("CODE_AUTO_REGISTRY_EGRESS", "") in ("1", "true", "yes"),
+            permission_bypass=e.get("CODE_PERMISSION_BYPASS", "") in ("1", "true", "yes"),
+            plan_agent_verify=e.get("CODE_PLAN_AGENT_VERIFY", "1") not in ("0", "false", "no"),
+            openspec_timeout_s=_num("CODE_OPENSPEC_TIMEOUT_S", 120),
+            plan_max_tasks=_int("CODE_PLAN_MAX_TASKS", 60),
+            graph_mcp_url=e.get("CODE_GRAPH_MCP_URL", "").strip(),
+            graph_mcp_token=read_secret(e.get("CODE_GRAPH_MCP_TOKEN_FILE", "")),
+            graph_timeout_s=_num("CODE_GRAPH_TIMEOUT_S", 30),
+            graph_chars=_int("CODE_GRAPH_CHARS", 12000),
+            clone_timeout_s=_num("CODE_CLONE_TIMEOUT_S", 600),
+            host_projects=tuple(x.strip() for x in e.get("CODE_HOST_PROJECTS", "server").split(",")
+                                if x.strip()),
+            hostd_socket=e.get("CODE_HOSTD_SOCKET", "").strip(),
+            forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
+                                    if x.strip().startswith("/")),
+            forks_stale_days=_num("CODE_FORKS_STALE_DAYS", 30),
+            forks_grace_h=_num("CODE_FORKS_GRACE_H", 6),
+            forks_autoclean=e.get("CODE_FORKS_AUTOCLEAN", "") in ("1", "true", "yes"),
+            forks_autoclean_interval_s=_num("CODE_FORKS_AUTOCLEAN_INTERVAL_S", 86400),
+            forks_trash_days=_num("CODE_FORKS_TRASH_DAYS", 30),
+        )
+
+    def host_path(self, runner_path: str) -> str:
+        """Translate a path under `root` or `state_dir` to the Docker host."""
+        for inner, outer in ((self.root, self.host_root), (self.state_dir, self.host_state_dir)):
+            if runner_path == inner or runner_path.startswith(inner.rstrip("/") + "/"):
+                return outer + runner_path[len(inner):]
+        raise ValueError("path outside the configured roots")
+
+
+RAW_SOCKETS: Tuple[str, ...] = ("unix:///var/run/docker.sock", "unix:///run/docker.sock")
+
+
+def docker_problem(s: Optional[Settings] = None) -> Optional[str]:
+    """Why the Docker endpoint is unsafe, or None. The runner must reach Docker
+    only through code-docker-proxy (DOCKER_HOST); the raw host socket is
+    root-equivalent. CODE_DOCKER_DIRECT=1 silences this (dev only)."""
+    s = s or settings()
+    if s.docker_direct:
+        return None
+    if not s.docker_host:
+        return "DOCKER_HOST unset: point it at code-docker-proxy (raw socket not allowed)"
+    if s.docker_host.rstrip("/") in RAW_SOCKETS:
+        return "DOCKER_HOST is the raw host socket: point it at code-docker-proxy"
+    return None
+
+
+@lru_cache(maxsize=1)
+def settings() -> Settings:
+    return Settings.from_env()
+
+
+def reset() -> None:
+    settings.cache_clear()
+
+
+def forbidden_roots() -> Tuple[str, ...]:
+    """Workspace roots refused outright, from the host platform profile
+    (ERI_HOST_PLATFORM; Unraid: the FUSE user share, where parallel I/O froze
+    the host)."""
+    return hostplatform.PROFILE.workspace_forbidden_roots
+
+
+def root_problem(s: Optional[Settings] = None) -> Optional[str]:
+    """Why the configured root is unusable, or None (`/`, or a root under one
+    of the platform profile's forbidden roots)."""
+    s = s or settings()
+    for bad in forbidden_roots():
+        for p in (s.root, s.host_root, os.path.realpath(s.root)):
+            if p == bad or p.startswith(bad + "/"):
+                return f"workspace root under {bad} is not allowed"
+    if s.root == "/" or s.host_root == "/":
+        return "workspace root cannot be /"
+    return None

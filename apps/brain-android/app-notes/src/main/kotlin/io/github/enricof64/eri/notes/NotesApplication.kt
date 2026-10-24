@@ -1,0 +1,129 @@
+package io.github.enricof64.eri.notes
+
+import android.app.Application
+import android.content.Context
+import io.github.enricof64.eri.notes.account.KeptNotes
+import io.github.enricof64.eri.notes.data.SqliteNoteStore
+import io.github.enricof64.eri.notes.sync.ApiNotesRemote
+import io.github.enricof64.eri.notes.sync.SyncCoordinator
+import io.github.enricof64.eri.notes.sync.SyncEngine
+import io.github.enricof64.eri.notes.sync.SyncScheduler
+import io.github.enricof64.eri.security.KeystoreSecretStorage
+import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.net.NetworkReachability
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
+import io.github.enricof64.eri.shared.profile.LogoutHooks
+import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import io.github.enricof64.eri.shared.profile.ProfileDefaults
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.shared.profile.SessionWatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+/** One profile's notes: the local database and its sync. */
+class ProfileNotes(val store: SqliteNoteStore, val sync: SyncCoordinator)
+
+/** Hand-written dependencies: a few objects do not need a DI framework. */
+class NotesContainer(private val context: Context) {
+    /** This app's OWN profiles and tokens (its own Keystore key): sharing copies, never links. */
+    val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    /** Sees every authenticated response: a 401 to the active token shows the "change token" banner. */
+    val session = SessionWatch(profiles) { System.currentTimeMillis() }
+    val http = brainHttpClient(observer = session::observe)
+    val repository = BrainRepository(profiles, http)
+    /** Change token, log out, switch/remove profiles (core:network, shared with ERI Chat). */
+    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    private val notesDir = File(context.noBackupFilesDir, "notes")
+    private val kept = KeptNotes(notesDir)
+
+    /** The family's shared "can we reach the server" rule (core:network), the same as ERI Chat's. */
+    val reachability = NetworkReachability(context)
+
+    /** Outlives screens: syncs started by an edit finish even if the editor closes. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val perProfile = HashMap<String, ProfileNotes>()
+
+    /** The notes of [profileId] (one database file per profile, in no_backup/). */
+    fun notesFor(profileId: String): ProfileNotes = synchronized(perProfile) {
+        perProfile.getOrPut(profileId) {
+            val file = dbFile(profileId)
+            // The same account logged out earlier with "keep them on this phone": take its notes back.
+            profiles.state.value.profiles.firstOrNull { it.id == profileId }?.let { kept.adopt(it, file) }
+            val store = SqliteNoteStore(context, file)
+            val engine = SyncEngine(
+                store = store,
+                remote = ApiNotesRemote(repository, profileId),
+                clock = { System.currentTimeMillis() / 1000 },
+                conflictTitle = { title, at -> context.getString(R.string.conflict_title, title, conflictDate(at)) },
+                untitled = context.getString(R.string.untitled),
+                newId = { UUID.randomUUID().toString() },
+            )
+            ProfileNotes(store, SyncCoordinator(store, engine, reachability, scope))
+        }
+    }
+
+    private fun dbFile(profileId: String) = File(notesDir, profileId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".db")
+
+    /** What "Log out" means for notes: unsynced notes are never deleted without an explicit choice. */
+    val logoutHooks = object : LogoutHooks {
+        override val canKeepLocal = true
+
+        override suspend fun unsynced(profile: Profile): Int = notesFor(profile.id).store.dirty().size
+
+        override suspend fun syncNow(profile: Profile): Int {
+            val notes = notesFor(profile.id)
+            // The sync talks with the ACTIVE profile's token: another profile cannot be synced from here.
+            if (profiles.state.value.active?.id == profile.id) notes.sync.syncNow(force = true)
+            return notes.store.dirty().size
+        }
+
+        override suspend fun cleanup(profile: Profile, keepLocal: Boolean) {
+            val notes = synchronized(perProfile) { perProfile.remove(profile.id) }
+            notes?.sync?.stop()
+            notes?.store?.close()
+            if (profiles.state.value.profiles.isEmpty()) SyncScheduler.cancelAll(context)
+            val file = dbFile(profile.id)
+            if (keepLocal) kept.keep(profile, file) else KeptNotes.deleteDatabase(file)
+        }
+    }
+
+    /** The active profile's sync (WorkManager job); null without a profile. */
+    fun activeSync(): SyncCoordinator? = profiles.state.value.active?.let { notesFor(it.id).sync }
+
+    /** A local edit happened: sync soon in the app, and once the network is there in the background. */
+    fun afterLocalChange(profileId: String) {
+        notesFor(profileId).sync.requestSoon()
+        SyncScheduler.afterLocalChange(context)
+    }
+
+    /** «8 Oct 14:02»: no `/` (the title becomes a file name on Nextcloud). */
+    private fun conflictDate(epochSeconds: Long): String {
+        val locale = Locale.getDefault()
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMHHmm")
+        return SimpleDateFormat(pattern, locale).format(Date(epochSeconds * 1000))
+    }
+}
+
+class NotesApplication : Application() {
+    lateinit var container: NotesContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        // Before anything reads the profiles: this deployment's default server (build setting).
+        ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
+        container = NotesContainer(this)
+        SyncScheduler.schedulePeriodic(this)
+    }
+}
+
+val Context.notesContainer: NotesContainer get() = (applicationContext as NotesApplication).container

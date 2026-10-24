@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The browser bar follows the system theme; js/theme-boot.js and the
+     theme toggle overwrite both when the person picks one explicitly. -->
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0D0F">
+<title>ERI Brain</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" type="image/png" href="icons/favicon-light-32.png" sizes="32x32" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!-- Prima dei fogli di stile e senza defer: imposta data-theme su <html> mentre
+     il browser non ha ancora dipinto, altrimenti si vede un lampo scuro
+     aprendo in tema chiaro. Il design lo vuole inline; la CSP con
+     script-src 'self' rifiuta l'inline, quindi è un file. Vedi js/theme-boot.js. -->
+<script src="js/theme-boot.js"></script>
+<!-- I @font-face prima dei token: il browser inizia a scaricare i due woff2
+     mentre parsa il resto, e con font-display:swap il testo è leggibile subito. -->
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<!-- components prima di settings e dei due layout: definisce le classi con
+     stato (hover, focus, attivo) che gli altri fogli possono sovrascrivere. -->
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/chat-artifacts.css">
+<link rel="stylesheet" href="css/work.css">
+<link rel="stylesheet" href="css/desktop.css" media="(min-width: 900px)">
+<link rel="stylesheet" href="css/mobile.css" media="(max-width: 899.98px)">
+</head>
+<body>
+<a class="visually-hidden" href="#main" data-i18n="app.skip_to_content">Skip to content</a>
+
+<nav id="sidebar" data-i18n-attrs="aria-label=app.sections">
+  <div class="brand">
+    <!-- The mark is decoration (aria-hidden): the product name follows. -->
+    <span class="brand-orb" data-orb="brand" aria-hidden="true"></span>
+    <span class="brand-text">ERI Brain<span data-i18n="app.brand_subtitle">MEMORY LAYER</span></span>
+  </div>
+
+  <!-- Space switch (SPEC §56): a Personale/Lavoro segmented control drawn by
+       js/spaces.js. Hidden unless the server has spaces on and the person has
+       at least two: for everybody else the dashboard is unchanged. -->
+  <div id="space-switch" class="space-seg" role="group" data-i18n-attrs="aria-label=app.space.label" hidden></div>
+
+  <!-- Opens the ⌘K palette (js/search-palette.js), not the Cerca section. -->
+  <button id="nav-search" type="button" data-action="search-palette">
+    <span class="ms" aria-hidden="true">search</span>
+    <span class="nav-search-label" data-i18n="nav.ask_the_brain">Ask the brain…</span>
+    <kbd>⌘K</kbd>
+  </button>
+
+  <div id="nav-desktop" class="nav-list"></div>
+
+  <!-- The person, the archive being read (chips: switching one changes the
+       memory you look at, not who you are) and the theme. The language is in
+       Impostazioni → Aspetto (and in the mobile «Altro» sheet). -->
+  <div class="side-foot">
+    <span id="side-avatar" class="side-avatar" aria-hidden="true"></span>
+    <div class="side-id">
+      <div id="side-name" class="side-name"></div>
+      <div id="user-switch" class="user-switch" role="group" data-i18n-attrs="aria-label=app.active_user"></div>
+    </div>
+    <button id="theme-toggle" class="icon-btn" type="button" data-action="theme-toggle" aria-pressed="false"></button>
+  </div>
+</nav>
+
+<!-- Mobile header (PWA): orb, page title and subtitle, the space pill and the
+     theme button. Hidden on desktop by desktop.css. -->
+<header id="mobile-head">
+  <span class="mh-orb" data-orb="head" aria-hidden="true"></span>
+  <div class="mh-head">
+    <div id="mh-title" class="mh-title"></div>
+    <div id="mh-sub" class="mh-sub"></div>
+  </div>
+  <button id="mh-space" class="space-pill" type="button" data-action="space-next" hidden></button>
+  <button id="theme-toggle-m" class="icon-btn" type="button" data-action="theme-toggle" aria-pressed="false"></button>
+</header>
+
+<!-- Central column: fixed top bar + content that scrolls on its own. -->
+<div id="center">
+  <header id="topbar">
+    <div class="topbar-head">
+      <h1 class="topbar-title"><span id="topbar-title"></span><!-- The active work space (SPEC §56): an amber «LAVORO» pill, no frame. --><span id="space-badge" class="work-pill" hidden></span></h1>
+      <div id="topbar-sub"></div>
+    </div>
+    <!-- Services pill: js/app.js:renderStatusPill from GET /v1/health/services.
+         Born hidden and stays hidden if the fetch fails: «0/0» would be false. -->
+    <div id="topbar-status" class="topbar-pill" hidden></div>
+    <button id="dock-btn" type="button" data-action="dock-toggle" aria-expanded="false">
+      <span class="eri-btn-orb" data-orb="topbar" aria-hidden="true"></span>
+      <span id="dock-btn-name">ERI</span>
+    </button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<!-- Third grid column: js/dock.js builds it on first open. Hidden on mobile. -->
+<aside id="dock" data-i18n-attrs="aria-label=dock.conversation"></aside>
+
+<!-- Mobile bottom bar: a floating glass pill drawn by js/app.js
+     (renderBottomNav), whose items depend on the active space. -->
+<nav id="bottom-nav" data-i18n-attrs="aria-label=app.main_nav"></nav>
+
+<div id="sheet-backdrop" hidden></div>
+<div id="sheet-more" class="sheet" role="dialog" aria-modal="true" data-i18n-attrs="aria-label=app.more_sections"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- Configurazione runtime, generata da nginx (vedi nginx.conf, location
+     /config.js). Classico e non `type="module"`: deve aver già popolato
+     window.SB_CONFIG quando i moduli girano, e i moduli sono differiti per
+     definizione. Se manca — pagina servita senza nginx, per esempio — i moduli
+     leggono window.SB_CONFIG?.… e ripiegano sui default, che sono i più
+     prudenti: nessuno sfondo raster. -->
+<script src="config.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

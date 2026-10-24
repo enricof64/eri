@@ -1,0 +1,250 @@
+// Lavoro on the web: the shell of a work space and the pure rules of
+// js/work/model.js (SPEC §58–§71). No DOM, no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import * as SM from '../js/shell-model.js';
+import * as M from '../js/work/model.js';
+
+test('Lavoro shell: Oggi · Progetti · Ticket · Chat · Altro, then the space-aware sections', () => {
+  const groups = SM.navGroups(true).map(g => [g.group, g.items.map(x => x.id)]);
+  assert.deepEqual(groups, [
+    ['lavoro', ['lavoro', 'progetti', 'ticket', 'chat', 'altro']],
+    ['conoscenza', ['cerca', 'memorie', 'rag', 'journal', 'sessioni']],
+  ]);
+  for (const g of SM.navGroups(true)) for (const x of g.items) assert.equal(x.space, true, x.id);
+  assert.deepEqual(SM.bottomItems(true).map(x => x.id || x.action), ['lavoro', 'progetti', 'eri', 'ticket', 'more']);
+});
+
+test('a section that does not exist in the space lands on its Oggi', () => {
+  // personal-only sections in a work space → Oggi Lavoro
+  for (const id of ['oggi', 'calendario', 'task', 'crm', 'finanza', 'salute', 'grafo', 'wiki', 'sistema', 'nope'])
+    assert.equal(SM.tabAllowed(id, true), false, id);
+  assert.equal(SM.landing(true), 'lavoro');
+  // work-only sections in Personal → Oggi
+  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) assert.equal(SM.tabAllowed(id, false), false, id);
+  assert.equal(SM.landing(false), 'oggi');
+  // ERI (mobile) everywhere
+  assert.equal(SM.tabAllowed('eri', true), true);
+  assert.equal(SM.tabAllowed('eri', false), true);
+});
+
+test('the personal shell does not change when Lavoro exists', () => {
+  const personal = SM.navGroups(false).flatMap(g => g.items.map(x => x.id));
+  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) assert.ok(!personal.includes(id), id);
+  assert.deepEqual(SM.bottomItems(false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
+  assert.ok(SM.sheetItems(false).every(x => x.id && !x.section && !x.action));
+});
+
+test("Lavoro's Altro sheet: members, GitHub/Forgejo, accounts, folders, agents, settings, the rest, Torna a Personale", () => {
+  const items = SM.sheetItems(true);
+  assert.deepEqual(items.filter(x => x.section).map(x => x.section),
+    ['members', 'forges', 'accounts', 'folders', 'agents', 'settings']);
+  assert.deepEqual(items.filter(x => !x.section && !x.action).map(x => x.id), ['chat', 'cerca', 'memorie', 'rag', 'journal', 'sessioni']);
+  assert.equal(items[items.length - 1].action, 'personal');
+});
+
+test('due dates: overdue, today, tomorrow, this week, later', () => {
+  assert.equal(M.dueInfo(null, '2026-10-15'), null);
+  assert.deepEqual(M.dueInfo('2026-10-13', '2026-10-15'), { key: 'overdue', tone: 'rose', days: 2 });
+  assert.equal(M.dueInfo('2026-10-15', '2026-10-15').key, 'today');
+  assert.equal(M.dueInfo('2026-10-16T00:00:00Z', '2026-10-15').key, 'tomorrow');
+  assert.equal(M.dueInfo('2026-10-19', '2026-10-15').key, 'soon');
+  assert.equal(M.dueInfo('2026-11-30', '2026-10-15').key, 'date');
+});
+
+test('«Assegnati a me»: due first, then priority, then latest activity; no duplicates', () => {
+  const a = { id: 'a', due: '2026-10-20', priority: 'none', updated_at: '1' };
+  const b = { id: 'b', due: '2026-10-16', priority: 'none', updated_at: '1' };
+  const c = { id: 'c', due: null, priority: 'urgent', updated_at: '1' };
+  const d = { id: 'd', due: null, priority: 'none', updated_at: '9' };
+  assert.deepEqual(M.sortTickets([a, c, d, b]).map(x => x.id), ['b', 'a', 'c', 'd']);
+  const work = { assigned: [a, c], due_soon: [a, b] };
+  assert.deepEqual(M.myRows(work).map(x => x.id), ['b', 'a', 'c']);
+  assert.deepEqual(M.myRows(null), []);
+});
+
+test('board: workflow order, open columns only unless asked, unknown status kept by category', () => {
+  const tks = [{ id: '1', status: 'todo', status_category: 'unstarted' }, { id: '2', status: 'gone', status_category: 'started' },
+    { id: '3', status: 'done', status_category: 'done' }];
+  const cols = M.board(tks, null);
+  assert.deepEqual(cols.map(c => c.id), ['backlog', 'todo', 'in_progress', 'in_review']);
+  assert.deepEqual(cols.find(c => c.id === 'in_progress').items.map(x => x.id), ['2']);
+  assert.equal(M.board(tks, null, { withClosed: true }).find(c => c.id === 'done').items.length, 1);
+});
+
+test('edit: only changed fields, always with the version read', () => {
+  const before = { title: 'A', body: 'x', type: 'task', priority: 'none', assignee: null, due: '2026-10-20', labels: ['b', 'a'], version: 7 };
+  assert.deepEqual(M.ticketPatch(before, { title: 'A', body: 'x', type: 'task', priority: 'none', assignee: '', due: '2026-10-20', labels: ['a', 'b'] }), {});
+  assert.deepEqual(M.ticketPatch(before, { title: 'B', assignee: 'bob', due: '', labels: ['a'] }),
+    { title: 'B', assignee: 'bob', due: null, labels: ['a'], version: 7 });
+  assert.deepEqual(M.parseLabels(' iOS, paywall,ios ,, '), ['ios', 'paywall']);
+});
+
+test('ticket references safe for a path', () => {
+  assert.ok(M.isTicketRef('ACME-12'));
+  assert.ok(M.isTicketRef('tk_01JTAAAAAAAAAAAAAAAAAAAAAA'));
+  for (const bad of ['', '12', '../x', 'ACME-12/comments', 'a b']) assert.ok(!M.isTicketRef(bad), bad);
+});
+
+test('repos: primary and mirrors (SPEC §52), labels from any URL form', () => {
+  const p = { links: [
+    { kind: 'repo', ref: 'https://github.com/acme/app.git', role: 'primary', meta: { provider: 'github' } },
+    { kind: 'repo', ref: 'git@forge.example:acme/app.git', role: 'mirror' },
+    { kind: 'tracker', ref: 'https://github.com/acme/app' }] };
+  const r = M.repos(p);
+  assert.equal(M.repoLabel(r.primary.ref), 'github.com/acme/app');
+  assert.equal(M.repoLabel(r.mirrors[0].ref), 'forge.example/acme/app');
+  assert.equal(M.trackers(p).length, 1);
+  // a single unclassified repo counts as primary, a lone mirror never does
+  assert.ok(M.repos({ links: [{ kind: 'repo', ref: 'https://github.com/a/b' }] }).primary);
+  assert.equal(M.repos({ links: [{ kind: 'repo', ref: 'x', role: 'mirror' }] }).primary, null);
+  assert.equal(M.repoLabel('https://user:tok@github.com/a/b'), 'github.com/a/b');
+});
+
+test('code: CI from the default branch, PRs to review exclude my own and drafts', () => {
+  const forge = { repo: { default_branch: 'main' }, ci: [
+    { branch: 'feat', status: 'completed', conclusion: 'failure' },
+    { branch: 'main', status: 'completed', conclusion: 'success' }],
+  pulls: [{ number: 1, author: 'Alice-GH' }, { number: 2, author: 'bob' }, { number: 3, author: 'carol', draft: true }] };
+  assert.equal(M.ciState(forge).state, 'ok');
+  assert.equal(M.ciState({ ci: [{ status: 'in_progress' }] }).state, 'running');
+  assert.equal(M.ciState({ ci: [{ status: 'completed', conclusion: 'failure' }] }).tone, 'rose');
+  assert.equal(M.ciState({}), null);
+  const mine = M.loginsOf([{ login: 'alice-gh', user_id: 'alice' }, { login: 'bobby', user_id: 'bob' }], 'alice');
+  assert.deepEqual(M.prsToReview(forge, mine).map(p => p.number), [2]);
+});
+
+test('tracker and webhook states (SPEC §68–§70)', () => {
+  assert.equal(M.trackerState({ imported: true }, false).state, 'off');
+  assert.equal(M.trackerState({ imported: true, paused_reason: 'no_connection' }, true).reason, 'no_connection');
+  assert.equal(M.trackerState({ imported: false }, true).state, 'not_imported');
+  assert.equal(M.trackerState({ imported: true }, true).state, 'syncing');
+  assert.equal(M.webhookState({ enabled: false }).state, 'disabled');
+  assert.equal(M.webhookState({ configured: false }).state, 'none');
+  assert.equal(M.webhookState({ configured: true, installed: false }).state, 'manual');
+  assert.equal(M.webhookState({ configured: true, installed: true, deliveries: 3 }).state, 'receiving');
+});
+
+test("the agents' policy body: known operations and values only (SPEC §66.3)", () => {
+  const body = M.policyBody({ read: 'approve', create: 'deny', close: 'approve', edit_others: 'nope', max_writes_10m: '15', extra: 'allow' });
+  assert.deepEqual(body, { create: 'deny', close: 'approve', max_writes_10m: 15 });
+  assert.deepEqual(M.policyChoices('read'), ['allow', 'deny']);
+  assert.equal(M.policyBody({ max_writes_10m: '-3' }).max_writes_10m, undefined);
+});
+
+test('folders (SPEC §62): normalised like the server, never the root or ..', () => {
+  assert.equal(M.folderRef('nextcloud_folder', 'Lavoro\\Acme/ '), '/Lavoro/Acme');
+  assert.equal(M.folderRef('note_folder', '/Lavoro//Acme/'), 'Lavoro/Acme');
+  assert.equal(M.folderRef('note_folder', '../x'), '');
+  assert.equal(M.folderRef('nextcloud_folder', '/'), '');
+});
+
+test('activity lines say what changed, never the text', () => {
+  assert.deepEqual(M.eventLine({ kind: 'status', key: 'ACME-1', diff: { status: 'done' } }), { kind: 'status', key: 'ACME-1', value: 'done' });
+  assert.equal(M.eventLine({ kind: 'field', key: 'A-1', diff: { assignee: 'bob' } }).kind, 'assign');
+  assert.equal(M.eventLine({ kind: 'weird', key: 'A-1' }).kind, 'other');
+  assert.equal(M.badge({ key: 'ACME' }), 'ACM');
+  assert.equal(M.badge({ name: 'Sito vetrina' }), 'SV');
+});
+
+test('my work of one space out of GET /v1/me/work', () => {
+  const w = { spaces: [{ space: { id: 'ws_a' }, counts: { assigned: 1 } }, { space: { id: 'ws_b' } }] };
+  assert.equal(M.workOf(w, 'ws_b').space.id, 'ws_b');
+  assert.equal(M.workOf(w, 'ws_c'), null);
+  assert.equal(M.workOf(null, 'ws_a'), null);
+});
+
+test('nginx sends no new header: the dashboard names the space in the path and the selector', () => {
+  const api = readFileSync(new URL('../js/work/api.js', import.meta.url), 'utf8');
+  // every brain-assist route of Lavoro is under /v1/app/spaces/<sid>/
+  assert.match(api, /assist\(`\/v1\/app\/spaces\/\$\{enc\(sid\)\}\$\{path\}`/);
+  // «my work» is the person's, never sent with a space header
+  assert.match(api, /meWork = \(\) => mem\('', '\/v1\/me\/work'\)/);
+});
+
+test('attachments: images by their stored type, ticket files apart from comment files, size cap', () => {
+  assert.equal(M.isImage({ mime: 'image/png' }), true);
+  assert.equal(M.isImage({ mime: 'IMAGE/JPEG' }), true);
+  assert.equal(M.isImage({ mime: 'image/svg+xml' }), false);   // never shown in place
+  assert.equal(M.isImage({ mime: 'application/pdf' }), false);
+  assert.equal(M.isImage(null), false);
+  const tk = { attachments: [
+    { id: 'ta_1', mime: 'image/png' },
+    { id: 'ta_2', mime: 'application/pdf', comment_id: 'tc_1' },
+    { id: 'ta_3', mime: 'image/webp', comment_id: 'tc_1' },
+    { id: 'ta_4', mime: 'text/plain' }] };
+  const { own, byComment } = M.splitAttachments(tk);
+  assert.deepEqual(own.map(a => a.id), ['ta_1', 'ta_4']);
+  assert.deepEqual(byComment.tc_1.map(a => a.id), ['ta_2', 'ta_3']);
+  assert.deepEqual(M.splitAttachments({}), { own: [], byComment: {} });
+  const { ok, tooBig } = M.checkFiles([{ name: 'a.png', size: 10 }, { name: 'b.mov', size: 30 }, { name: 'empty', size: 0 }], 20);
+  assert.deepEqual(ok.map(f => f.name), ['a.png']);
+  assert.deepEqual(tooBig.map(f => f.name), ['b.mov']);
+  assert.equal(M.MAX_FILE_BYTES, 20 * 1024 * 1024);
+  assert.equal(M.pastedName('image/png', new Date(2026, 9, 18, 9, 5, 7)), 'screenshot-20261018-090507.png');
+  assert.equal(M.pastedName('application/x-foo', new Date(2026, 0, 1, 0, 0, 0)), 'screenshot-20260101-000000.bin');
+});
+
+test('the ticket drawer: thumbnails through the inline door, paste and drop, comment files, listeners per render', () => {
+  const ui = readFileSync(new URL('../js/work/ticket-ui.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../js/work/api.js', import.meta.url), 'utf8');
+  assert.match(api, /attachments\/\$\{enc\(aid\)\}\?inline=1/);
+  assert.match(api, /fd\.append\('comment_id', commentId\)/);
+  for (const ev of ['paste', 'drop', 'dragover']) assert.match(ui, new RegExp(`addEventListener\\('${ev}'`));
+  assert.match(ui, /bound\?\.abort\(\)/);
+  assert.match(ui, /URL\.revokeObjectURL/);
+  assert.match(ui, /type="file" multiple/);
+});
+
+test('ERI on a ticket: the drawer by state, the PR typed in «Chiudi con PR» (SPEC §85)', () => {
+  assert.equal(M.isEri('agent:eri'), true);
+  assert.equal(M.isEri('eri'), false);
+  // older server: nothing; a closed ticket with nothing on it: nothing
+  assert.equal(M.eriView(null, true), null);
+  assert.equal(M.eriView({ available: true }, false), null);
+  assert.deepEqual(M.eriView({ available: true }, true), { state: 'start' });
+  assert.deepEqual(M.eriView({ available: false, reason: 'no_repo' }, true), { state: 'off', reason: 'no_repo' });
+  const plan = { status: 'idle', can_open: true, id: 'abc', session_mode: 'plan', plan_state: 'proposed', can_execute: true };
+  assert.deepEqual(M.eriView({ session: plan }, true), { state: 'plan_ready', sessionId: 'abc', canExecute: true });
+  assert.equal(M.eriView({ session: { ...plan, plan_state: 'exploring', can_execute: false, working: true } }, true).state, 'planning');
+  assert.equal(M.eriView({ session: { status: 'running', working: true, can_open: true, id: 'x' } }, true).state, 'working');
+  // who may not open the session gets no id; an ended session lets ERI start again
+  assert.equal(M.eriView({ session: { status: 'running', working: true, can_open: false } }, true).sessionId, null);
+  assert.deepEqual(M.eriView({ available: true, session: { status: 'finished' } }, true), { state: 'start' });
+  assert.equal(M.prInput(' #12 '), '12');
+  assert.equal(M.prInput('https://github.example/acme/app/pull/9'), 'https://github.example/acme/app/pull/9');
+  for (const bad of ['0', '#000', 'PR tre', 'javascript:alert(1)', 'https://u:p@github.example/acme/app/pull/9',
+    'https://github.example/acme/app/issues/9']) assert.equal(M.prInput(bad), null, bad);
+  const ui = readFileSync(new URL('../js/work/ticket-ui.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../js/work/api.js', import.meta.url), 'utf8');
+  for (const act of ['eri-plan', 'eri-work', 'eri-execute', 'eri-open']) assert.match(ui, new RegExp(`'${act}'`));
+  assert.match(api, /\/tickets\/\$\{enc\(ref\)\}\/eri`/);
+  assert.match(api, /\/eri\/execute`/);
+  assert.match(api, /\/close-with-pr`/);
+  const conf = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+  assert.match(conf, /\/\(attachments\|eri\|eri\/execute\|close-with-pr\)\|/);
+});
+
+// «Architettura» (issue #355)
+test('architecture: the viewer URL is always a plain path of this origin', () => {
+  const WS = 'ws_01JABCDEFGHJKMNPQRSTVWXYZ0', P = 'pr_01JAAAAAAAAAAAAAAAAAAAAAAA';
+  assert.equal(M.archRenderUrl(WS, P, 'modules', { theme: 'dark', lang: 'it' }),
+    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=modules&theme=dark&lang=it`);
+  // anything unexpected falls back to the defaults, never into the URL
+  assert.equal(M.archRenderUrl(WS, P, 'x"><script>', { theme: 'neon', lang: 'it&x=1' }),
+    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=services&theme=light&lang=en`);
+  assert.ok(M.archRenderUrl('a/b', '../c', 'services').includes('/spaces/a%2Fb/projects/..%2Fc/'));
+});
+
+test('architecture: when and from', () => {
+  assert.equal(M.archWhen('', 'it'), '');
+  assert.equal(M.archWhen('nope', 'it'), '');
+  const s = M.archWhen('2026-10-21T06:00:00Z', 'it', 'UTC');
+  assert.ok(s.includes('21') && s.includes('ottobre') && s.includes('06'), s);
+  assert.equal(M.archFiles(null), '');
+  assert.equal(M.archFiles({ files: ['docker-compose.yml'] }), 'docker-compose.yml');
+  assert.equal(M.archFiles({ files: ['docker-compose.dev.yml', 'docker-compose.yml', 'web/compose.yaml'] }),
+    'docker-compose.yml +2');
+});

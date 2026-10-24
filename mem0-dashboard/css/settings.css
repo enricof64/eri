@@ -1,0 +1,474 @@
+/* Impostazioni (tab Sistema) — restyling della fase 12.
+ *
+ * Storia breve, perché spiega la forma del file. La riscrittura v2 del 23/07
+ * portò il JS della sezione ma non il suo CSS: .settings-section, .settings-row,
+ * .status-dot, .btn-primary, .search-input non esistevano in nessun foglio e la
+ * pagina rendeva come div senza stile. Il 28/07 il foglio è nato, con la
+ * struttura a sotto-sezioni. Il 30/07 (questa fase) è passato ai token del
+ * design: prima usava --s-*, --f-* e --radius-* ovunque, cioè gli ALIAS di
+ * compatibilità di tokens.css, che esistono per le sezioni non ancora rifatte.
+ * Una sezione rifatta che continua a usarli non è rifatta.
+ *
+ * ── Perché qui i corpi del testo sono rapporti e non i px della specifica ────
+ * Il README dà misure assolute (13.5px per il nome di una card, 12.5px per la
+ * descrizione, 10.5px per i meta). Le sezioni rifatte prima di questa le hanno
+ * prese alla lettera, ed è accettabile lì. Qui no: è QUESTA sezione a ospitare
+ * lo slider di densità, e la densità muove `--fs` da 15px a 12.5px. Con misure
+ * assolute l'utente muoverebbe lo slider e vedrebbe cambiare gli spazi ma non
+ * il testo proprio nella schermata in cui sta scegliendo — cioè il comando
+ * sembrerebbe rotto nell'unico posto dove viene usato (UI refactor plan
+ * §7.6). I fattori sono tarati su --fs = 13.3px (densità 7): 1.0 ≈ 13.3,
+ * .94 ≈ 12.5, .83 ≈ 11, .79 ≈ 10.5, .72 ≈ 9.6. Alla densità di default le
+ * misure della specifica sono rispettate entro mezzo pixel (§8.7: fedeltà
+ * tipografica all'80%), alle altre densità la sezione scala invece di spezzarsi.
+ *
+ * Le spaziature usano --pad e --gap dove sono spazi di card (e quindi devono
+ * seguire la densità) e la scala --s-* dove sono distanze fisse interne a un
+ * controllo, che a densità 1 diventerebbero assurde.
+ */
+
+/* ── alias v1 → v2 dei bottoni ───────────────────────────────────────────── */
+/* btn-primary/btn-danger/btn-ghost qui, btn--primary in base.css: due
+ * convenzioni nate in due momenti diversi. L'alias resta finché tutte le
+ * sezioni non usano una sola forma; rinominarle ora vorrebbe dire toccare i
+ * tab che questa fase non ha in carico. */
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-danger  { color: var(--red); border-color: var(--red); }
+.btn-ghost   { border-color: transparent; color: var(--text-2); }
+.btn-sm { min-height: 30px; padding: 4px 11px; border-radius: var(--r-btn);
+  font-size: calc(var(--fs) * .83); }
+.btn-primary:hover { background: var(--accent); border-color: var(--accent-2); }
+.btn-danger:hover  { background: var(--glow); }
+.btn-ghost:hover   { border-color: var(--border-2); color: var(--text); }
+
+.search-input { padding: 7px 10px; min-height: 34px; border-radius: var(--r-input);
+  font-size: calc(var(--fs) * .94); }
+.search-input:hover { border-color: var(--accent); }
+
+/* ── page: sub-nav column + body (redesign 2026-10, DESIGN.md §4) ─────────── */
+/* A sub-nav column replaces the long scrolling page: group labels in mono,
+ * one item per sub-section, active in the nav surface. On a phone the column
+ * becomes one horizontal row of chips. */
+.set-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; width: 100%; max-width: 1240px; margin: 0 auto; }
+.set-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.set-nav-group { margin: 12px 10px 4px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.set-nav-group:first-child { margin-top: 0; }
+.set-nav button { display: flex; align-items: center; min-height: 36px; padding: 0 10px; text-align: left; border-radius: var(--r-btn);
+  font-size: 13.5px; font-weight: 500; color: var(--t2); }
+.set-nav button:hover { background: var(--s2); color: var(--t1); }
+.set-nav button.active { background: var(--s2); color: var(--t1); }
+.set-body { min-width: 0; }
+
+/* ── sections and key/value rows (DESIGN.md §2 «Card») ────────────────── */
+.settings-section { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 6px 20px 14px; margin-bottom: 12px; }
+.settings-title { display: flex; align-items: center; min-height: 44px; font-size: 14.5px; font-weight: 600; color: var(--t1); }
+.settings-note { font-size: calc(var(--fs) * .94); color: var(--t3); margin-top: var(--s-2); line-height: 1.5; text-wrap: pretty; }
+
+.settings-row { display: flex; gap: var(--s-3); padding: 10px 0; align-items: baseline; border-bottom: 1px solid var(--line); font-size: calc(var(--fs) * .98); flex-wrap: wrap; }
+.settings-row:last-child { border-bottom: none; }
+.settings-key { flex: 0 0 190px; color: var(--t3); }
+.settings-row--center { align-items: center; gap: var(--s-2); }
+/* A key sized on its content: where the row is a FORM (name + select + check
+   + save) rather than a key/value pair. */
+.settings-key--auto { flex: 0 0 auto; min-width: 150px; }
+.set-select { min-width: 150px; }
+.settings-val { flex: 1; min-width: 200px; color: var(--t1); word-break: break-word; }
+.settings-row code, .copyable { font-family: var(--font-mono); background: var(--s2); border-radius: 6px; padding: 1px 6px; font-size: calc(var(--fs) * .83); }
+.copyable:hover { color: var(--t1); background: var(--s3); }
+
+/* Inline error text (it was `style="color:var(--red)"` eight times in JS). */
+.settings-err { color: var(--rose); font-size: calc(var(--fs) * .94); }
+.settings-warn { color: var(--amber); }
+.settings-dim { color: var(--t3); }
+.settings-cyan { color: var(--aqua); }
+.settings-strong { color: var(--t1); }
+.settings-mono { font-family: var(--font-mono); }
+.settings-tight { margin: 0 0 var(--s-2); }
+.copyable { cursor: pointer; }
+
+/* ── status indicators: 7px dots, the only colour ─────────────────────── */
+.status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+.status-ok   { background: var(--aqua); }
+.status-bad  { background: var(--rose); }
+.status-warn { background: var(--amber); }
+.status-off  { background: var(--line2); }
+
+/* Status chip: mono, pill, neutral; the tone only as the text colour. */
+.set-chip { display: inline-block; font-family: var(--font-mono); font-size: calc(var(--fs) * .79); letter-spacing: .04em; text-transform: uppercase;
+  padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--line2); color: var(--t3); white-space: nowrap; }
+.set-chip--ok   { color: var(--aqua); }
+.set-chip--warn { color: var(--amber); }
+.set-chip--bad  { color: var(--rose); }
+.set-chip--beta { border-style: dashed; }
+
+/* ── overview: five stats (auto-fit) ─────────────────────────────────── */
+.kpi-strip { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 12px; }
+.kpi { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px 18px; }
+.kpi-num { font-size: 26px; font-weight: 600; letter-spacing: -.6px; color: var(--t1); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi-lbl { margin-top: 4px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.kpi--warn .kpi-num::after, .kpi--bad .kpi-num::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 10px; vertical-align: middle; }
+.kpi--warn .kpi-num::after { background: var(--amber); }
+.kpi--bad .kpi-num::after { background: var(--rose); }
+
+/* «Da sistemare»: a checklist, one row per thing to fix, instead of a wall. */
+.set-todo { list-style: none; margin: 0; padding: 0; }
+.set-todo-row { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--t1); }
+.set-todo-row:first-child { border-top: 0; }
+.set-todo-row .tdot { transform: translateY(-1px); }
+.set-todo-row--ok { color: var(--t2); }
+
+/* ── services (Panoramica): name, latency, ONLINE badge ──────────────── */
+.svc-row { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; border-bottom: 1px solid var(--line); }
+.svc-row:last-child { border-bottom: none; }
+.svc-row-name { font-family: var(--font-mono); font-size: 13px; color: var(--t1); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.svc-row-val { font-family: var(--font-mono); font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+
+/* ── catalogo connettori (sezione Connettori) ────────────────────────────── */
+.cat-intro { max-width: 640px; font-size: calc(var(--fs) * .94); color: var(--text-2);
+  margin-bottom: var(--pad); text-wrap: pretty; }
+.cat-grid { display: grid; gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.cat-card { display: flex; flex-direction: column; gap: 7px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-list); padding: var(--pad); }
+.cat-card:hover { border-color: var(--border-2); }
+.cat-head { display: flex; align-items: center; gap: var(--s-2); }
+/* Quadrato 30px con iniziali mono colorate. Le iniziali al posto del logo del
+ * servizio: un logo remoto viola il vincolo "nessuna CDN" e uno locale
+ * significherebbe versionare quattordici marchi altrui. */
+.cat-mark { flex: 0 0 auto; width: 30px; height: 30px; display: flex;
+  align-items: center; justify-content: center; border-radius: var(--r-tag);
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-family: var(--font-mono); font-size: calc(var(--fs) * .83); font-weight: 700;
+  letter-spacing: .02em; text-transform: uppercase; }
+.cat-mark--ai       { color: var(--violet); }
+.cat-mark--doc      { color: var(--amber); }
+.cat-mark--note     { color: var(--cyan); }
+.cat-mark--people   { color: var(--violet); }
+.cat-mark--place    { color: var(--cyan); }
+.cat-mark--life     { color: var(--green); }
+.cat-mark--other    { color: var(--text-2); }
+.cat-name { font-size: var(--fs); font-weight: 600; color: var(--text);
+  flex: 1 1 auto; min-width: 0; }
+.cat-desc { font-size: calc(var(--fs) * .94); color: var(--text-2); line-height: 1.5;
+  text-wrap: pretty; flex: 1 1 auto; }
+/* #381: what a not-linked connector unlocks, and its docs */
+.cat-unlocks { color: var(--text); }
+.cat-docs { font-size: calc(var(--fs) * .88); align-self: flex-start; }
+.cat-foot { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap;
+  margin-top: auto; padding-top: 7px; border-top: 1px solid var(--border); }
+.cat-meta { font-family: var(--font-mono); font-size: calc(var(--fs) * .79);
+  color: var(--text-dim); flex: 1 1 auto; }
+.cat-cfg { font-size: calc(var(--fs) * .83); color: var(--accent-2);
+  border-radius: var(--r-btn); padding: 3px 7px; }
+.cat-cfg:hover { background: var(--glow); }
+.cat-cfg:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+/* Slot tratteggiato: stessa grammatica di .not-linked e .nav-beta — il
+ * tratteggio in questa interfaccia significa sempre "qui non c'è ancora nulla". */
+.cat-slot { display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 5px; min-height: 120px; text-align: center;
+  border: 1px dashed var(--border-2); border-radius: var(--r-list); padding: var(--pad);
+  color: var(--text-dim); }
+.cat-slot-title { font-size: calc(var(--fs) * .94); color: var(--text-2); }
+.cat-slot-hint { font-family: var(--font-mono); font-size: calc(var(--fs) * .79); }
+
+/* ── pipeline di ingest (sezione Sorgenti) ───────────────────────────────── */
+.pipe-row { display: flex; align-items: center; gap: var(--s-3); padding: 8px 0;
+  border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.pipe-row:last-child { border-bottom: none; }
+.pipe-main { flex: 1 1 200px; min-width: 0; }
+.pipe-name { font-size: var(--fs); color: var(--text); }
+.pipe-sched { font-family: var(--font-mono); font-size: calc(var(--fs) * .83);
+  color: var(--text-dim); }
+.pipe-last { font-family: var(--font-mono); font-size: calc(var(--fs) * .83);
+  color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── schede sorgente ─────────────────────────────────────────────────────── */
+.conn-grid { display: grid; gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.conn { background: var(--surface); border: 1px solid var(--border);
+  border-left: 3px solid var(--border-2); border-radius: var(--r-list);
+  padding: var(--pad); }
+.conn--ok   { border-left-color: var(--green); }
+.conn--warn { border-left-color: var(--amber); }
+.conn--off  { border-left-color: var(--border-2); opacity: .65; }
+.conn-head { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 6px; }
+.conn-name { color: var(--text); font-size: var(--fs); font-weight: 600; }
+.conn-kind { font-family: var(--font-mono); font-size: calc(var(--fs) * .79);
+  color: var(--text-dim); margin-left: auto; text-transform: uppercase;
+  letter-spacing: .06em; }
+.conn-nums { display: flex; gap: var(--s-4); margin: var(--s-2) 0; }
+.conn-num b { font-family: var(--font-mono); font-size: calc(var(--fs) * 1.35);
+  font-weight: 600; letter-spacing: -.02em; color: var(--text); display: block;
+  line-height: 1.2; }
+.conn-num span { font-family: var(--font-mono); font-size: calc(var(--fs) * .72);
+  text-transform: uppercase; letter-spacing: .16em; color: var(--text-dim); }
+.conn-meta { font-size: calc(var(--fs) * .83); color: var(--text-dim); line-height: 1.6; }
+.conn-meta b { color: var(--text-2); font-weight: normal; }
+/* Il fondo dell'errore era `rgba(255,85,85,.08)`, un rosso fisso su cui il tema
+ * chiaro non aveva presa. --glow è tenue in entrambi i temi e il colore
+ * dell'errore resta nel testo e nel bordo, dove si legge. */
+.conn-err { font-size: calc(var(--fs) * .83); color: var(--red); margin-top: var(--s-2);
+  background: var(--glow); border: 1px solid var(--red); border-radius: var(--r-tag);
+  padding: 4px 8px; word-break: break-word; }
+
+/* ── barra di ripartizione per utente ────────────────────────────────────── */
+.split { display: flex; height: 6px; border-radius: 3px; overflow: hidden;
+  background: var(--surface-2); margin: var(--s-2) 0 var(--s-1); }
+.split i { display: block; height: 100%; }
+.split-legend { display: flex; gap: var(--s-3); flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: calc(var(--fs) * .79); color: var(--text-dim); }
+.split-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+  margin-right: 4px; }
+
+/* ── tabelle ─────────────────────────────────────────────────────────────── */
+.set-table { width: 100%; border-collapse: collapse; font-size: calc(var(--fs) * .94); }
+.set-table th { text-align: left; font-family: var(--font-mono);
+  font-size: calc(var(--fs) * .72); font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--text-dim);
+  padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border-2); white-space: nowrap; }
+.set-table td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border);
+  vertical-align: top; }
+.set-table td.num { text-align: right; font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; }
+.set-table td.mono { font-family: var(--font-mono); }
+.set-table td.mono--model { color: var(--cyan); }
+.set-table tr:last-child td { border-bottom: none; }
+.set-scroll { overflow-x: auto; }
+
+/* ── registro utenti ─────────────────────────────────────────────────────── */
+/* Avatar 26px con l'iniziale: la specifica ne chiede uno e non abbiamo foto
+ * profilo da nessuna parte per gli utenti del registro (Monica ha gli avatar
+ * dei CONTATTI, che sono un'altra cosa). */
+.usr-avatar { flex: 0 0 auto; display: inline-flex; align-items: center;
+  justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--surface-2); border: 1px solid var(--border-2);
+  font-family: var(--font-mono); font-size: calc(var(--fs) * .83); font-weight: 600;
+  color: var(--text-2); text-transform: uppercase; }
+.usr-head { display: flex; align-items: center; gap: var(--s-2); }
+.usr-id { font-family: var(--font-mono); color: var(--text); }
+.usr-actions { display: flex; gap: var(--s-1); flex-wrap: wrap; }
+.usr-off { opacity: .45; }
+
+/* ── automazioni ─────────────────────────────────────────────────────────── */
+.auto-grid { display: grid; gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.auto-card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-list); padding: var(--pad); }
+.auto-head { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 5px; }
+.auto-name { font-size: var(--fs); font-weight: 600; color: var(--text);
+  flex: 1 1 auto; min-width: 0; }
+.auto-desc { font-size: calc(var(--fs) * .94); color: var(--text-2); line-height: 1.5;
+  text-wrap: pretty; }
+.auto-sched { font-family: var(--font-mono); font-size: calc(var(--fs) * .79);
+  color: var(--text-dim); margin-top: 6px; letter-spacing: .04em; }
+
+/* ── sezione Aspetto ─────────────────────────────────────────────────────── */
+.asp-group { padding: var(--s-3) 0; border-bottom: 1px solid var(--border); }
+.asp-group:last-child { border-bottom: none; }
+.asp-label { font-family: var(--font-mono); font-size: calc(var(--fs) * .72);
+  font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--text-dim); margin-bottom: 7px; }
+.asp-chips { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+.asp-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px;
+  padding: 5px 13px; border-radius: var(--r-pill); border: 1px solid var(--border-2);
+  color: var(--text-2); font-size: calc(var(--fs) * .94); }
+.asp-chip:hover { color: var(--text); border-color: var(--accent); }
+.asp-chip[aria-pressed="true"] { color: var(--text); background: var(--glow);
+  border-color: var(--accent); }
+/* Il focus deve restare visibile ANCHE sulla chip attiva, che ha già un bordo
+ * d'accento: senza offset i due bordi si confondono e la tastiera "sparisce"
+ * proprio sull'elemento selezionato (Definition of done). */
+.asp-chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.asp-swatch { width: 14px; height: 14px; border-radius: 50%;
+  border: 1px solid var(--border-2); }
+/* La chip della tipografia mostra il font che promette: è l'unico modo di
+ * scegliere un carattere senza leggerne il nome. */
+.asp-chip--mono { font-family: var(--font-mono); }
+.asp-chip--mixed { font-family: 'Geist', system-ui, sans-serif; }
+
+.asp-slider { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.asp-range { flex: 1 1 220px; max-width: 320px; min-height: 34px; padding: 0;
+  background: none; border: none; accent-color: var(--accent); }
+.asp-range:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
+.asp-out { font-family: var(--font-mono); font-size: calc(var(--fs) * .94);
+  color: var(--text); min-width: 2.5em; font-variant-numeric: tabular-nums; }
+.asp-scale { display: flex; justify-content: space-between; max-width: 320px;
+  font-family: var(--font-mono); font-size: calc(var(--fs) * .72);
+  letter-spacing: .16em; text-transform: uppercase; color: var(--text-dim);
+  margin-top: 3px; }
+.asp-metrics { font-family: var(--font-mono); font-size: calc(var(--fs) * .79);
+  color: var(--text-dim); margin-top: 7px; }
+.asp-lang { max-width: 260px; }
+/* Il selettore di lingua nasce per la sidebar, dove è deliberatamente discreto
+ * (opacity .75). In una pagina di impostazioni è un comando come gli altri. */
+.asp-lang .lang-select { opacity: 1; padding: 7px 10px; min-height: 34px;
+  border-radius: var(--r-input); font-size: calc(var(--fs) * .94);
+  border-color: var(--border-2); }
+
+/* ── interruttore 36×20 (specifica: card delle automazioni) ──────────────── */
+/* Un <button aria-pressed> e non un checkbox travestito: la traccia e il pallino
+ * sono due div e un input:checked+span avrebbe richiesto di nascondere l'input
+ * vero, che è il modo classico di perdere il focus da tastiera. Qui il bottone
+ * È il controllo, quindi :focus-visible funziona senza trucchi. */
+.sb-toggle { flex: 0 0 auto; display: flex; align-items: center; width: 36px;
+  height: 20px; padding: 2px; border-radius: 11px; background: var(--border-2);
+  justify-content: flex-start; }
+.sb-toggle[aria-pressed="true"] { background: var(--accent); justify-content: flex-end; }
+.sb-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.sb-toggle i { display: block; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: var(--shadow); }
+/* Sola lettura: l'interruttore mostra lo stato di un job di cron, che da qui non
+ * si può ancora spegnere (nessun endpoint). Il cursore lo dice prima del clic. */
+.sb-toggle[disabled] { cursor: default; opacity: .75; }
+
+/* ── blocchi di credenziali per-utente ───────────────────────────────────── */
+.svc { border: 1px solid var(--border); border-radius: var(--r-list);
+  padding: var(--pad); margin-bottom: var(--gap); background: var(--bg-2); }
+.svc-head { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 6px;
+  font-size: var(--fs); font-weight: 600; color: var(--text); }
+.svc-fields { display: grid; gap: var(--s-3);
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.svc-field label { display: block; font-size: calc(var(--fs) * .83);
+  color: var(--text-dim); margin-bottom: 4px; }
+.svc-field input { width: 100%; }
+.svc-actions { display: flex; gap: var(--s-2); margin-top: var(--pad); }
+.svc-set { color: var(--green); }
+.svc-unset { color: var(--text-dim); }
+.svc-env { color: var(--amber); }
+
+/* ── token MCP appena creato ─────────────────────────────────────────────── */
+/* Era un blocco inline con `rgba(139,233,253,.07)` cablato: un fondo ciano fisso
+ * che sul tema chiaro restava un velo azzurro sopra un testo scuro. */
+.token-new { border: 1px solid var(--cyan); background: var(--glow);
+  border-radius: var(--r-input); padding: 10px 12px; margin-bottom: 10px;
+  font-size: calc(var(--fs) * .94); }
+.token-new-row { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap;
+  margin-top: 6px; }
+.token-new code { word-break: break-all; font-family: var(--font-mono); }
+
+/* ── barre di composizione dei form ──────────────────────────────────────── */
+.set-form-row { display: flex; gap: var(--s-2); margin-top: var(--pad);
+  align-items: center; flex-wrap: wrap; }
+.set-form-row--top { margin-top: 0; margin-bottom: var(--pad); }
+/* Le larghezze dei campi erano cinque `style="max-width:…"` inline. Non sono
+   colori né stati, quindi inline sarebbero state ammesse (§2.3), ma sono anche
+   l'unica cosa che decide se questa barra sta su una riga o su tre: averle in un
+   punto solo è ciò che permette di verificarlo. */
+.set-w-id   { max-width: 130px; }
+.set-w-name { max-width: 180px; }
+.set-w-kind { max-width: 170px; }
+.set-w-mail { max-width: 220px; }
+.set-w-user { max-width: 240px; }
+/* Riga di spunta in un modale: verticale, non in linea come quelle dei form. */
+.set-check-row { margin-bottom: 6px; cursor: pointer; }
+.set-inline-label { display: flex; align-items: center; gap: 6px;
+  font-size: calc(var(--fs) * .94); color: var(--text-2); }
+/* accent-color tinge la spunta nativa: un checkbox costruito a mano perderebbe
+ * il focus di sistema, che è ciò che la Definition of done chiede di conservare
+ * proprio su questi controlli. */
+.set-inline-label input[type="checkbox"] { width: 15px; height: 15px;
+  accent-color: var(--accent); }
+.set-inline-label input[type="checkbox"]:focus-visible { outline: 2px solid var(--cyan);
+  outline-offset: 2px; }
+
+/* ── Visibilità (chi vede chi) ───────────────────────────────────────────── */
+/* La matrice usa .set-table; qui solo i simboli e le righe di concessione.
+   I marcatori sono centrati e non a destra come le celle numeriche, perché
+   sono glifi e non cifre: allineati a destra la matrice si legge male. */
+.vis-matrix td.num, .vis-matrix th.num { text-align: center; }
+.vis-matrix th.vis-th-agent { color: var(--violet); }
+.vis-m { color: var(--green); }
+.vis-r { color: var(--cyan); }
+.vis-ind { color: var(--amber); }
+.vis-self, .vis-no { color: var(--text-dim); }
+
+.vis-chip { display: inline-block; font-style: normal; font-family: var(--font-mono);
+  font-size: calc(var(--fs) * .79); background: var(--surface-2);
+  border: 1px solid var(--border-2); border-radius: var(--r-pill);
+  padding: 1px 9px; margin: 0 4px 4px 0; color: var(--cyan); }
+.vis-chip-self { color: var(--text-dim); border-style: dashed; }
+
+.vis-grant { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap;
+  padding: 4px 0; }
+.vis-obj { color: var(--text); font-size: calc(var(--fs) * .94); min-width: 110px; }
+.vis-origin { color: var(--text-dim); font-size: calc(var(--fs) * .83); flex: 1;
+  min-width: 140px; }
+.vis-add { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap;
+  margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px dashed var(--border); }
+.vis-add select { max-width: 240px; }
+
+/* ── guardia mobile ──────────────────────────────────────────────────────── */
+/* §7.3: index.html è condiviso. Le colonne fisse e i minmax() delle griglie
+ * sopra sono tutti sotto i 300px, quindi reggono un telefono; qui si sistemano
+ * solo le righe chiave/valore, la sub-nav (che a dieci chip non ci sta) e i due
+ * controlli che a 360px diventerebbero illeggibili. */
+@media (max-width: 899.98px) {
+  .settings-key { flex: 0 0 100%; }
+  .settings-val { min-width: 0; }
+  .set-page { grid-template-columns: 1fr; gap: 12px; }
+  .set-nav { position: static; flex-direction: row; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; gap: 6px; }
+  .set-nav::-webkit-scrollbar { display: none; }
+  .set-nav-group { display: none; }
+  .set-nav button { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: var(--r-pill); white-space: nowrap; font-size: 12.5px; }
+  .set-nav button.active { background: var(--t1); border-color: var(--t1); color: var(--bg); }
+  .settings-section { padding: 4px 16px 12px; }
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vis-origin { flex: 0 0 100%; }
+  .vis-add select { max-width: 100%; flex: 1 1 160px; }
+  .asp-range, .asp-scale { max-width: none; }
+  .pipe-last { text-align: left; }
+}
+
+/* «Collega l'app» (js/tabs/collega-app.js). Il QR resta nero su bianco in
+   entrambi i temi: un QR a colori invertiti molti lettori non lo leggono. */
+.app-link-form { display: flex; gap: var(--s-2); align-items: flex-end; flex-wrap: wrap; margin: var(--s-3) 0; }
+.app-link-form label { display: flex; flex-direction: column; gap: var(--s-1); font-size: .85em; }
+.app-link-form input { max-width: 260px; }
+.app-qr-img { width: min(320px, 100%); margin: var(--s-3) 0; background: #fff; padding: var(--s-2); border-radius: var(--r-2, 8px); }
+.app-qr-img svg { display: block; width: 100%; height: auto; }
+.app-link-form .app-approve-check { flex-direction: row; align-items: center; gap: var(--s-1); }
+.app-roles { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); flex-basis: 100%; }
+.app-role { display: inline-flex; align-items: center; gap: var(--s-1); font-size: .85em; }
+.app-role.is-locked { opacity: .75; }
+.app-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2);
+  padding: var(--s-2) 0; border-top: 1px solid var(--border); }
+.app-token-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); }
+.app-kind--cli { color: var(--violet); }
+.app-token-used.is-never { color: var(--text-muted); font-style: italic; }
+
+/* ── Modelli API a pagamento ─────────────────────────────────────────────── */
+.paid-bar { position: relative; height: 6px; margin: 4px 0 8px; border-radius: var(--r-pill);
+  background: var(--surface-2); overflow: hidden; }
+.paid-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--green); border-radius: inherit; }
+.paid-bar--over > span { background: var(--red); }
+.paid-err { color: var(--red); }
+.paid-add-model { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.paid-add-model select { max-width: 100%; }
+
+/* ── Aggiornamenti (Sistema → Aggiornamenti) ─────────────────────────────── */
+/* Bordo tratteggiato = versione fissata nel compose: stesso colore di stato,
+ * forma diversa, così «fissata · novità» e «da aggiornare» restano distinguibili
+ * anche senza leggere l'etichetta. */
+.set-chip--pinned { border-style: dashed; }
+.upd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3);
+  margin: var(--s-2) 0 var(--gap); }
+.upd-search { flex: 1 1 220px; min-width: 0; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); }
+.upd-only { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-size: calc(var(--fs) * .94); color: var(--text-2); cursor: pointer; }
+.upd-proj { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
+.upd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s-3);
+  padding: 7px 0; border-bottom: 1px solid var(--border); }
+.upd-row:last-child { border-bottom: none; }
+.upd-main { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; }
+.upd-name { font-family: var(--font-mono); font-size: calc(var(--fs) * .94); color: var(--text);
+  overflow-wrap: anywhere; }
+.upd-image { font-family: var(--font-mono); font-size: calc(var(--fs) * .8); color: var(--text-dim);
+  overflow-wrap: anywhere; }
+.upd-info { flex: 1 0 100%; font-size: calc(var(--fs) * .83); color: var(--text-2); }
+
+/* ── Sistema → Spazi (SPEC §56) ─────────────────────────────────────────── */
+.set-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+/* `.set-form-row` is display:flex, which beats the `hidden` attribute */
+[data-sp-projects][hidden] { display: none; }

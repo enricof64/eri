@@ -1,0 +1,2856 @@
+/**
+ * Tab Chat — the web version of the assistant's chat app (mirrors the Android
+ * «app-chat»): conversation history on the left, a streamed conversation on
+ * the right.
+ *
+ * Server: brain-assist, through nginx at `/assist/` (see js/chat/client.js for
+ * why there is no token in the browser). Contract: docs/brain-assist/SPEC.md
+ *   §16  history  — projects, conversations, categories, search, branches,
+ *                   regenerate, promote, export (REST /v1/history/…)
+ *   §1.3 turns    — WebSocket /v1/assist/ws, `hello {client:"chat"}`,
+ *                   `text {conversation_id, parent_id?, model?}`, streamed
+ *                   `text_delta` → `done {conversation_id, message_id}`
+ *   §13  files    — `file` / `file_start…file_end` before the `text`
+ *   §17  agents   — the agent gallery (the «Agenti» page, also opened by the
+ *                   header's agent button), badge, starters, editor
+ *                   (REST /v1/agents/…; helpers in js/chat/agents.js and
+ *                   js/chat/gallery.js)
+ *   §25  code     — the «Code» page (ERI Code sessions): js/chat/code-ui.js
+ *   §17.7 studio  — the «Studio» page where agents are built and managed, and
+ *                   its tool sources (MCP / OpenAPI, §19.8): js/chat/studio-ui.js
+ *   §22  layout   — side panel like the Claude app (Projects, Code,
+ *                   Artifacts, Scheduled, Agents, then every conversation),
+ *                   question cards (`ask_user`, helpers in js/chat/ask.js)
+ *   §33  timers   — timer cards with a live countdown (`timer`, helpers in
+ *                   js/chat/timers.js); REST /v1/timers/{id}/{action}
+ *
+ * Identity: the chat is ALWAYS the signed-in person (OIDC), never the
+ * dashboard's "active archive" chip — that chip chooses which memories you
+ * browse, while a conversation is something you say. Shared-account
+ * conversations (family…) appear because the person is a member (§16.6).
+ *
+ * The assistant's name comes from `/v1/me` → `assistant_name`, else the
+ * translated fallback: nothing about one installation is written here.
+ */
+import { t, lang, d as fmtDate } from '../i18n.js';
+import { escHtml, toast, modal, icon, orb } from '../ui.js';
+import { assist, ChatSocket, AssistError, BASE } from '../chat/client.js';
+import { api } from '../api.js';
+import { workSpace, personalSpace, spaces as allSpaces, spacesEnabled } from '../space-state.js';
+import * as PM from '../project-move.js';
+import { openMoveDialog } from '../project-move-ui.js';
+import * as SC from '../chat/space-chat.js';
+import { headActions } from '../chat/head-actions.js';
+import { renderMarkdown } from '../chat/markdown.js';
+import { openAgendaPanel, openSchedulesPanel } from '../chat/automation-ui.js';
+import { openTrashPanel } from '../chat/trash-ui.js';
+import {
+  TurnState, newTurnId, fileMessages, checkFiles, fmtSize,
+  safeSnippet, siblingTarget, editParent, exportName, adoptsResearchTurn,
+} from '../chat/stream.js';
+import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel } from '../chat/artifacts.js';
+import { createArtifactPanel } from '../chat/artifacts-panel.js';
+import { cardPending, patchLive, renderKeeping, sig as htmlSig } from '../chat/inline-cards.js';
+import * as pf from '../chat/project-folders-ui.js';
+import * as codeUi from '../chat/code-ui.js';
+import { sessionOfConversation } from '../chat/code.js';
+import * as studioUi from '../chat/studio-ui.js';
+import { firstNextcloud, mergedFolders, addFolder, removeFolder, scopeOf, MAX_FOLDERS } from '../chat/project-folders.js';
+import {
+  agentGlyph, pickerAgents, findAgent, cssColor,
+} from '../chat/agents.js';
+import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } from '../chat/gallery.js';
+import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/ask.js';
+import * as appr from '../chat/approvals.js';
+import * as tmr from '../chat/timers.js';
+import * as cctx from '../chat/chat-context.js';
+import { groupSteps, thoughtSeconds, fmtMs, prettyTool } from '../chat/steps.js';
+import { linkCitations, sourceList, lastLine } from '../chat/citations.js';
+import { compactionLine } from '../chat/context-ring.js';
+import {
+  chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
+  paidCost, usageTotal, costPerMtok, fmtMoney,
+} from '../chat/models.js';
+import {
+  ICONS as UI, convKind, parseSeen, serializeSeen, markSeen, isUnread, initials,
+  newChatAgent, newChatStartAgent, parseReasonPrefs, rememberReason, reasonForConversation,
+} from '../chat/layout.js';
+
+const CATEGORIES = ['chat', 'assistant', 'whatsapp', 'secretary', 'api', 'imported'];
+const SCOPES = ['all', 'mine', 'shared'];
+const PAGE = 40;
+const CFG = () => (typeof window !== 'undefined' && window.SB_CONFIG) || {};
+
+const store = {
+  get(k, dflt) { try { return localStorage.getItem(k) ?? dflt; } catch { return dflt; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  drop(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
+};
+// retired key: the agent of the next new chat is no longer remembered (new chats start with ERI)
+store.drop('sb-chat-agent');
+
+// Module state survives tab switches (the module is imported once); the DOM
+// does not — init() gets a fresh container each time and re-renders.
+const S = {
+  ctxMenu: false,            // context popover open (SPEC §34)
+  ctxBusy: false,            // «Condensa ora» running
+  me: null,
+  // in-chat approval cards (SPEC §26.3), by conversation id
+  approvals: {},
+  // '' = every category: «Recenti» lists all conversations, the category is
+  // a secondary filter (inside search, or the chip in the Recent header)
+  category: store.get('sb-chat-cat2', ''),
+  scope: store.get('sb-chat-scope', 'all'),
+  archived: false,
+  q: '',
+  projectId: null,                 // project filter
+  projects: [],
+  counts: {},
+  convs: [],
+  nextBefore: null,
+  current: null,                   // {conv, messages, hasMore, nextBeforeSeq}
+  files: [],                       // File objects waiting for the next turn
+  pendingFolders: [],              // folders linked to the NEXT new chat (SPEC §21.11)
+  // «Reason» toggle of the composer: per conversation, OFF for a new chat
+  reason: false,
+  reasonPrefs: parseReasonPrefs(store.get('sb-chat-reason-convs', '')),
+  // model selector of the composer (P3 §6): '' = «Automatico» (the server routes)
+  models: null,                    // chatModelOptions() of /v1/models/registry?use=chat
+  modelChoice: '',
+  paidConfirmed: parseConfirmed(store.get('sb-chat-paid-ok', '')),
+  paidCosts: {},                   // message id → paidCost() of a turn of this page
+  paidTotals: {},                  // conversation id → usageTotal()
+  turn: null,                      // TurnState of the streaming turn
+  openSteps: new Set(),            // expanded timeline rows (SPEC §23), kept across re-renders
+  showThinking: true,              // SPEC §37.3: the person's «Ragionamento» preference
+  turnKind: '',                    // 'send' | 'edit' | 'regenerate'
+  editing: null,                   // message id being edited
+  sideOpen: false,                 // drawer (narrow screens)
+  error: null,                     // blocking error (auth / unavailable)
+  art: new ArtifactPanelState(),   // artifacts of the open conversation (SPEC §18)
+  agents: [],                      // custom agents the person can use (§17)
+  pendingAgent: '',                // agent of the new chat on screen ('' = plain ERI); not remembered
+  galQuery: '',                    // search box of the agent gallery (§17.6)
+  galMenu: null,                   // '<section>:<agent id>' whose ⋯ menu is open
+  galResume: store.get('sb-chat-agent-resume', '0') === '1',   // tap = resume its last chat
+  // SPEC §56, work spaces only: the space's projects (mem0-api) and the
+  // visibility of the next new chat ('' = the server's default)
+  spaceProjects: null,
+  pendingVisibility: '',
+  view: 'chat',                    // chat | projects | project | artifacts | code
+  viewProject: null,               // project shown by the `project` view
+  projectConvs: null,              // its conversations (null = loading)
+  allArtifacts: null,              // the Artifacts page (null = loading)
+  artNext: null,
+  searchOpen: false,
+  modelMenu: false,
+  footMenu: false,
+  headMenu: false,           // the header's «⋯» overflow menu (narrow screens)
+  askDraft: null,                  // AskDraft of the answerable card
+  askHidden: new Set(),            // ask ids collapsed with «Cancel»
+  seen: parseSeen(store.get('sb-chat-seen', ''), Date.now() / 1000),
+};
+if (S.seen.fresh) store.set('sb-chat-seen', serializeSeen(S.seen));
+
+let root = null;
+let socket = null;
+let art = null;                    // artifacts panel bound to the current DOM
+let renderQueued = false;
+let reattachTimer = null;          // SPEC §16.8: reconnecting to a turn that kept running
+let reattachTries = 0;
+const REATTACH_TRIES = 6;
+let searchTimer = null;
+
+const assistantName = () => (S.me && S.me.assistant_name) || t('tab.chat.assistant_fallback');
+const reasoningModel = () => String(CFG().assistReasoningModel || '').trim();
+const projectById = id => S.projects.find(p => p.id === id) || null;
+const CAT_ICON = c => UI[c === 'chat' ? 'chat' : c] || UI.chat;
+const currentAgent = () => findAgent(S.agents, S.current?.conv ? S.current.conv.agent_id : S.pendingAgent);
+const speakerName = () => currentAgent()?.name || assistantName();
+const alive = () => root && root.isConnected;
+
+// ── lifecycle ────────────────────────────────────────────────────────────────
+export async function init(el) {
+  root = el;
+  root.classList.add('chat-host');
+  root.innerHTML = skeleton();
+  art = createArtifactPanel({
+    state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
+    assist, base: BASE, t, escHtml, toast, copyText, lang: () => lang,
+    // #354: a follow-up tapped in an OpenUI card goes into the chat as typed
+    onFollowup: text => { if (!S.turn || S.turn.done) send(text); },
+    // #354: an action tapped in a card: the server makes it an approval
+    // request (the Approva/Nega card arrives here or on the phone), never more
+    onCardAction: a => {
+      assist(`/v1/artifacts/${encodeURIComponent(a.id)}/action`,
+        { body: { version: a.version, action: a.action, form: a.form } })
+        .then(r => toast(t(r.status === 'duplicate' ? 'tab.chat.artifacts.action_waiting'
+          : r.status === 'created' ? 'tab.chat.artifacts.action_asked' : 'tab.chat.artifacts.action_failed')))
+        .catch(e => toast(errorText(e)));
+    },
+  });
+  // Project folders (SPEC §21): logic and DOM in js/chat/project-folders*.js
+  pf.configure({ assist, base: BASE, t, escHtml, toast, modal, errorText });
+  // ERI Code (SPEC §25): the «Code» page, owner only
+  studioUi.configure({
+    me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText,
+    startChat: id => { showView('chat'); pickFromGallery(id); },
+    sideButton: () => `<button type="button" class="chat-icon chat-menu" data-act="side-open"
+      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>`,
+  });
+  codeUi.configure({ assist, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,
+    markdown: md => renderMarkdown(md, mdLabels()),
+    // SPEC §91: a session opens where every conversation opens, in this view
+    openConversation: cid => { showView('chat'); openConversation(cid); },
+    icons: { code: UI.code, plus: UI.plus } });
+  bind();
+  if (!S.me) await boot();
+  else { renderAll(); refreshLists(); }
+  consumePending();
+}
+
+// ── opened from another page (Lavoro's project page) ────────────────────────
+// A chat, an ERI Code session, or a new chat to open as soon as this tab is
+// shown: the caller sets it, then switches tab.
+let pending = null;
+export function openLater(what) { pending = what || null; }
+function consumePending() {
+  const w = pending;
+  pending = null;
+  if (!w || !alive()) return;
+  if (w.code && /^[A-Za-z0-9_-]{1,64}$/.test(w.code)) codeUi.openInChat(w.code);
+  else if (w.codeNew) {
+    showView('code');
+    // SPEC §87: «Apri sessione ERI Code» on a fork's branch, from the fork graph
+    if (w.project) codeUi.startNewOn(w.project, w.base);
+  }
+  else if (w.conversation) openConversation(w.conversation);
+  else if (w.newChat) newChat();
+}
+
+export function refresh() {
+  // The dashboard's user chip does not change who is chatting (see header):
+  // only the lists are reloaded, to pick up changes made elsewhere.
+  if (S.me) refreshLists();
+}
+
+async function boot() {
+  S.error = null;
+  try {
+    S.me = await assist('/v1/me');
+  } catch (e) {
+    S.error = e;
+    renderAll();
+    return;
+  }
+  renderAll();
+  await refreshLists();
+  // Code is owner only: the entry disappears for anyone the server refuses
+  codeUi.probe().then(() => { if (alive()) renderSideChrome(); });
+  // `?code=<session id>` (a link from a notification): open that Code session
+  const codeLink = new URLSearchParams(location.search).get('code');
+  if (codeLink && /^[A-Za-z0-9_-]{1,64}$/.test(codeLink)) {
+    codeUi.openInChat(codeLink);
+    return;
+  }
+  const last = store.get('sb-chat-conv', '');
+  if (last && !S.current) openConversation(last, { quiet: true });
+}
+
+async function refreshLists() {
+  await Promise.all([loadCounts(), loadProjects(), loadConversations(), loadAgents(), S.models ? null : loadModels(),
+    loadChatPrefs(), loadSpaceProjects()]);
+}
+
+// ── work spaces (SPEC §54.2–§54.3, §56) ─────────────────────────────────────
+/** The active space changed (js/spaces.js): nothing of the old one is kept. */
+export function spaceChanged() {
+  socket?.close(); socket = null;
+  S.me = null; S.current = null; S.convs = []; S.projects = []; S.projectId = null;
+  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.counts = {};
+  S.view = 'chat'; S.viewProject = null; S.projectConvs = null; S.agents = [];
+  store.set('sb-chat-conv', '');
+  codeUi.reset();
+  syncCode();
+}
+
+async function loadSpaceProjects() {
+  const ws = workSpace();
+  if (!ws) { S.spaceProjects = null; return; }
+  try {
+    const d = await api(`/v1/spaces/${encodeURIComponent(ws.id)}/projects`, { space: false });
+    S.spaceProjects = d.projects || [];
+  } catch { S.spaceProjects = []; }
+  if (alive() && S.view === 'projects') renderPage();
+}
+
+const workChoices = () => SC.projectChoices(S.spaceProjects, S.projects);
+
+/** The chat folder of a project of the space, created on first use. */
+async function ensureFolder(choice) {
+  if (choice.folderId) return choice.folderId;
+  try {
+    const f = await assist('/v1/history/projects', { body: { name: choice.name, brain_project_id: choice.id } });
+    await loadProjects();
+    return f.id;
+  } catch (e) {
+    if (e && e.code === 'history.project_exists') {
+      await loadProjects();
+      const again = workChoices().find(c => c.id === choice.id);
+      if (again && again.folderId) return again.folderId;
+    }
+    throw e;
+  }
+}
+
+/** «+ Nuova chat» in a work space: which project, shared or private (§7.3). */
+async function pickProjectForChat() {
+  if (S.spaceProjects === null) await loadSpaceProjects();
+  const ws = workSpace();
+  const choices = workChoices();
+  const sel = SC.preselect(choices, store.get(SC.lastProjectKey(ws.id), ''));
+  const opts = choices.map(c => `<option value="${escHtml(c.id)}"${c.id === sel ? ' selected' : ''}>${escHtml(c.name)}</option>`).join('');
+  const bk = modal(`
+    <h2 id="chat-wproj-h">${escHtml(t('tab.chat.space.new_title', { space: ws.name || '' }))}</h2>
+    <form class="chat-form" data-form="work-chat">
+      ${choices.length
+        ? `<label class="chat-field"><span>${escHtml(t('tab.chat.space.project'))}</span>
+            <select name="project">` + opts + `</select></label>
+          <fieldset class="chat-field"><legend>${escHtml(t('tab.chat.space.visibility'))}</legend>
+            <label class="chat-check"><input type="radio" name="vis" value="project" checked>
+              ${escHtml(t('tab.chat.space.vis_project'))}</label>
+            <label class="chat-check"><input type="radio" name="vis" value="private">
+              ${escHtml(t('tab.chat.space.vis_private'))}</label>
+          </fieldset>`
+        : `<p class="chat-muted">${escHtml(t('tab.chat.space.no_projects'))}</p>`}
+      <div class="chat-form-actions">
+        <button type="button" class="btn btn-link" data-no-project>${escHtml(t('tab.chat.space.no_project'))}</button>
+        <span class="chat-grow"></span>
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        ${choices.length ? `<button class="btn btn--primary">${escHtml(t('tab.chat.new'))}</button>` : ''}
+      </div>
+    </form>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-wproj-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('[data-no-project]').onclick = () => {
+    bk.remove();
+    S.pendingVisibility = '';
+    newChat(null, { noProject: true });
+  };
+  (bk.querySelector('select') || bk.querySelector('button')).focus();
+  bk.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    const choice = choices.find(c => c.id === f.project?.value);
+    if (!choice) return;
+    const vis = f.querySelector('input[name="vis"]:checked')?.value || 'project';
+    bk.remove();
+    try {
+      const folder = await ensureFolder(choice);
+      store.set(SC.lastProjectKey(ws.id), choice.id);
+      newChat(folder, { visibility: vis });
+    } catch (err) { toast(errorText(err)); }
+  };
+}
+
+/** A new project of the work space (mem0-api), with its chat folder. */
+function workProjectForm() {
+  const ws = workSpace();
+  const bk = modal(`
+    <h2 id="chat-wnew-h">${escHtml(t('tab.chat.project.new'))}</h2>
+    <form class="chat-form" data-form="work-project">
+      <label class="chat-field"><span>${escHtml(t('tab.chat.project.name'))}</span>
+        <input name="name" maxlength="120" required></label>
+      <p class="chat-muted chat-muted--s">${escHtml(t('tab.chat.space.project_hint', { space: ws.name || '' }))}</p>
+      <div class="chat-form-actions">
+        <span class="chat-grow"></span>
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
+      </div>
+    </form>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-wnew-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('input').focus();
+  bk.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const name = e.target.name.value.trim();
+    if (!name) return;
+    bk.remove();
+    try {
+      const p = await api(`/v1/spaces/${encodeURIComponent(ws.id)}/projects`, { body: { name }, space: false });
+      await loadSpaceProjects();
+      const folder = await ensureFolder({ id: p.id, name: p.name, folderId: null });
+      openProject(folder);
+    } catch (err) { toast(errorText(err)); }
+  };
+}
+
+/** A project of the space that has no chat folder yet: make it, open it. */
+async function openBrainProject(pid) {
+  const choice = workChoices().find(c => c.id === pid);
+  if (!choice) return;
+  try { openProject(await ensureFolder(choice)); } catch (e) { toast(errorText(e)); }
+}
+
+/**
+ * SPEC §57: the space a chat folder's first-class project can be moved from —
+ * the active work space, or Personal — when the person administers it and has
+ * somewhere to move it to. Only a folder linked to a project moves.
+ */
+function projectMoveSource(p) {
+  if (!p || p.system || !p.brain_project_id || !spacesEnabled()) return null;
+  const src = workSpace() || personalSpace();
+  return src && PM.canMove(allSpaces(), src.id) ? src : null;
+}
+
+function moveProject(p) {
+  const source = projectMoveSource(p);
+  if (!source) return;
+  openMoveDialog({ spaces: allSpaces(), source, project: { id: p.brain_project_id, name: p.name },
+    onDone: async () => { S.viewProject = null; await loadProjects(); showView('projects'); } });
+}
+
+function errorText(e) {
+  const code = (e && e.code) || '';
+  if (e && (e.status === 401 || code.startsWith('auth.'))) return t('tab.chat.err.auth');
+  if (e && (e.status === 0 || e.status >= 500 || code === 'unavailable' || code === 'network'))
+    return t('tab.chat.err.unavailable');
+  if (e && e.status === 404) return t('tab.chat.err.not_found');
+  if (code && code.startsWith('file.')) return t('tab.chat.err.file', { code });
+  if (code === 'models.budget_exceeded' || (e && e.status === 402)) return t('tab.chat.models.budget_exceeded');
+  if (code === 'models.unavailable' || code === 'models.forbidden') return t('tab.chat.models.unavailable');
+  if (code === 'space.project_required' || code === 'history.project_required') return t('tab.chat.space.err.project_required');
+  if (code === 'history.forbidden') return t('tab.chat.space.err.manage');
+  if (code === 'space.not_found' || code === 'space.member_gone') return t('tab.chat.space.err.gone');
+  return t('tab.chat.err.generic', { message: (e && e.message) || code || '?' });
+}
+
+// ── data ─────────────────────────────────────────────────────────────────────
+/** The chat models of the registry (paid ones only for who may use them). No list = no selector. */
+/** SPEC §37.3: show the reasoning block? (server-side, shared with the app) */
+async function loadChatPrefs() {
+  try { S.showThinking = (await assist('/v1/app/chat/prefs')).show_thinking !== false; } catch { /* default: shown */ }
+}
+
+async function toggleThinking() {
+  const want = !S.showThinking;
+  S.showThinking = want;
+  S.footMenu = false; renderSideChrome(); renderMain(false);
+  try {
+    S.showThinking = (await assist('/v1/app/chat/prefs', { method: 'PUT', body: { show_thinking: want } })).show_thinking !== false;
+  } catch (e) { S.showThinking = !want; toast(errorText(e)); }
+  renderSideChrome(); renderMain(false);
+}
+
+async function loadModels() {
+  try {
+    S.models = chatModelOptions(await assist('/v1/models/registry?use=chat'));
+  } catch { S.models = chatModelOptions([]); }
+  const o = pickOption(S.models, S.modelChoice);
+  if (!o || o.key !== S.modelChoice) S.modelChoice = '';
+  if (alive()) renderComposer();
+}
+
+/** The paid model's cost note + price, confirmed once per conversation. Resolves true/false. */
+function confirmPaid(o) {
+  return new Promise(resolve => {
+    const c = costPerMtok(o.cost, lang);
+    const bk = modal(`<h2 id="paid-ok-h">${escHtml(t('tab.chat.models.confirm_title', { model: o.label }))}</h2>
+      <p>${escHtml(o.costNote || t('tab.chat.models.confirm_note'))}</p>
+      ${c ? `<p class="chat-muted">${escHtml(t('tab.chat.models.cost_mtok', c))}</p>` : ''}
+      ${o.cloud ? `<p class="chat-muted">${escHtml(t('tab.chat.models.privacy_note'))}</p>` : ''}
+      <div class="chat-form-actions">
+        <span class="chat-grow"></span>
+        <button type="button" class="btn" data-no>${escHtml(t('common.cancel'))}</button>
+        <button type="button" class="btn btn--primary" data-yes>${escHtml(t('tab.chat.models.confirm_yes'))}</button>
+      </div>`);
+    bk.querySelector('.modal').setAttribute('aria-labelledby', 'paid-ok-h');
+    let done = false;
+    const end = v => { if (done) return; done = true; bk.remove(); resolve(v); };
+    bk.querySelector('[data-yes]').onclick = () => end(true);
+    bk.querySelector('[data-no]').onclick = () => end(false);
+    bk.addEventListener('click', e => { if (e.target === bk) end(false); });
+    bk.querySelector('[data-yes]').focus();
+  });
+}
+
+/** Asks for a paid model before the first paid turn of the conversation. */
+async function paidOk(convId) {
+  const o = pickOption(S.models || [], S.modelChoice);
+  if (!needsPaidConfirm(o, convId, S.paidConfirmed)) return { ok: true, confirmed: false };
+  return { ok: await confirmPaid(o), confirmed: true };
+}
+
+function rememberPaid(convId) {
+  S.paidConfirmed = rememberConfirmed(S.paidConfirmed, convId);
+  store.set('sb-chat-paid-ok', JSON.stringify(S.paidConfirmed));
+}
+
+/** After a paid turn: its cost, then the conversation total. */
+async function notePaidTurn(turn, convId) {
+  const p = paidCost(turn && turn.timings);
+  if (!p) return;
+  if (turn.messageId) S.paidCosts[turn.messageId] = p;
+  if (!convId) return;
+  try {
+    const tot = usageTotal(await assist(`/v1/models/paid/usage?ref=${encodeURIComponent(convId)}&days=30`));
+    if (tot) S.paidTotals[convId] = tot;
+  } catch { /* the per-answer cost is enough */ }
+  if (alive() && S.current?.conv?.id === convId) renderMain(false);
+}
+
+async function loadCounts() {
+  try {
+    const d = await assist(`/v1/history/categories?scope=${encodeURIComponent(S.scope)}&archived=${S.archived}`);
+    S.counts = d.counts || {};
+  } catch { S.counts = {}; }
+  if (alive()) renderCats();
+}
+
+async function loadProjects() {
+  try {
+    const d = await assist(`/v1/history/projects?scope=${encodeURIComponent(S.scope)}&archived=false`);
+    S.projects = d.results || [];
+  } catch { S.projects = []; }
+  if (S.projectId && !projectById(S.projectId)) S.projectId = null;
+  if (alive()) { renderHead(); if (S.view === 'projects' || S.view === 'project') renderPage(); }
+}
+
+async function loadAgents() {
+  try {
+    const d = await assist('/v1/agents');
+    S.agents = d.results || [];
+  } catch { S.agents = []; }
+  if (S.pendingAgent && !findAgent(S.agents, S.pendingAgent)) S.pendingAgent = '';
+  if (alive() && S.view === 'agents') renderPage();
+  if (alive() && S.view === 'studio') studioUi.refresh();
+  // names and badges depend on the agents; never under an edit or a streaming turn
+  if (alive() && !S.turn && !S.editing) renderMain(false);
+}
+
+function listQuery(before) {
+  const p = new URLSearchParams({ scope: S.scope, archived: String(S.archived), limit: String(PAGE) });
+  if (S.category) p.set('category', S.category);
+  if (S.q.trim()) p.set('q', S.q.trim());
+  if (before) p.set('before', String(before));
+  return `/v1/history/conversations?${p}`;
+}
+
+async function loadConversations(more = false) {
+  const listEl = root?.querySelector('.chat-list');
+  if (!more && listEl && !S.convs.length) listEl.innerHTML = `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`;
+  try {
+    const d = await assist(listQuery(more ? S.nextBefore : null));
+    const rows = d.results || [];
+    S.convs = more ? S.convs.concat(rows) : rows;
+    S.nextBefore = d.next_before || null;
+  } catch (e) {
+    if (!more) S.convs = [];
+    if (alive() && listEl) listEl.innerHTML = `<div class="chat-muted">${escHtml(errorText(e))}</div>`;
+    return;
+  }
+  if (alive()) renderList();
+}
+
+async function openConversation(id, { quiet = false } = {}) {
+  S.editing = null;
+  S.view = 'chat';
+  S.modelMenu = false;
+  closeSide();
+  try {
+    const d = await assist(`/v1/history/conversations/${encodeURIComponent(id)}?limit=60`);
+    setCurrent(d);
+    S.reason = reasonForConversation(d.conversation, S.reasonPrefs, reasoningModel());
+    store.set('sb-chat-conv', id);
+  } catch (e) {
+    if (!quiet) toast(errorText(e));
+    store.set('sb-chat-conv', '');
+    S.current = null;
+  }
+  syncCode();
+  if (alive()) { renderSideChrome(); renderList(); renderMain(true); }
+  if (S.current?.conv?.id === id && !codeView()) {
+    resumeIfRunning(id);
+    // tell the server what is on screen: it replays pending approval cards
+    socket?.send({ type: 'view', conversation_id: id, visible: true });
+  }
+}
+
+/**
+ * The conversation may have a turn still running on the server (the page was
+ * reloaded or closed mid-answer, SPEC §16.8): show it and re-attach.
+ */
+async function resumeIfRunning(id) {
+  if (S.turn) return;
+  let st;
+  try { st = await assist(`/v1/history/conversations/${encodeURIComponent(id)}/turn`); }
+  catch { return; }
+  if (!st || st.status !== 'streaming' || S.turn || S.current?.conv?.id !== id) return;
+  S.turn = new TurnState(st.turn_id);
+  S.turnKind = 'send';
+  S.turn.conversationId = id;
+  S.turn.text = st.text || '';
+  S.turn.status = t('tab.chat.still_answering', { name: speakerName() });
+  if (st.user_text) S.current.messages.push({ id: 'local-' + st.turn_id, role: 'user', content: st.user_text, local: true });
+  if (alive()) renderMain(true);
+  reattachTries = 0;
+  scheduleReattach(id);
+}
+
+/** The socket closed mid-turn: the server keeps answering (§16.8), so reconnect and `attach`. */
+function stillAnswering() {
+  const cid = S.turn.conversationId || S.current?.conv?.id;
+  if (!cid || reattachTries >= REATTACH_TRIES) {
+    S.turn.apply({ type: 'error', code: 'ws.closed', message: '' });
+    finishTurn();
+    return;
+  }
+  S.turn.status = t('tab.chat.still_answering', { name: speakerName() });
+  scheduleStreamRender();
+  scheduleReattach(cid);
+}
+
+function scheduleReattach(cid) {
+  clearTimeout(reattachTimer);
+  const delay = reattachTries ? Math.min(1000 * 2 ** reattachTries, 15000) : 300;
+  reattachTries += 1;
+  reattachTimer = setTimeout(async () => {
+    if (!S.turn || S.turn.done || S.current?.conv?.id !== cid) return;
+    try {
+      await ensureSocket().connect();
+      if (!socket.send({ type: 'attach', conversation_id: cid })) throw new Error('ws.closed');
+    } catch {
+      if (!S.turn || S.turn.done) return;
+      if (reattachTries >= REATTACH_TRIES) {
+        S.turn.apply({ type: 'error', code: 'ws.closed', message: '' });
+        finishTurn();
+      } else scheduleReattach(cid);
+    }
+  }, delay);
+}
+
+/** Answer to `attach`: still running → keep streaming; finished → reload the conversation. */
+function onTurnState(msg) {
+  if (!S.turn || S.turn.done) return;
+  if (msg.status === 'streaming') {
+    if (msg.turn_id && msg.turn_id !== S.turn.turnId) {
+      const prev = S.turn;
+      S.turn = new TurnState(msg.turn_id);
+      S.turn.conversationId = prev.conversationId;
+    }
+    reattachTries = 0;
+    if (S.turn.apply(msg)) scheduleStreamRender();
+    return;
+  }
+  S.turn.apply({ ...msg, turn_id: S.turn.turnId });
+  finishTurn();
+}
+
+/** The conversation was looked at: it is no longer unread. */
+function markRead(conv) {
+  if (!conv) return;
+  markSeen(S.seen, conv.id, Math.max(Number(conv.updated_at || 0), Date.now() / 1000));
+  store.set('sb-chat-seen', serializeSeen(S.seen));
+}
+
+function setCurrent(d) {
+  S.current = { conv: d.conversation, messages: d.messages || [], hasMore: !!d.has_more,
+                nextBeforeSeq: d.next_before_seq ?? null, context: d.context || null };
+  markRead(d.conversation);
+  art?.setConversation(d.conversation?.id);
+  art?.learn(S.current.messages);
+}
+
+async function reloadCurrent() {
+  if (!S.current?.conv) return;
+  try {
+    const d = await assist(`/v1/history/conversations/${encodeURIComponent(S.current.conv.id)}?limit=60`);
+    setCurrent(d);
+  } catch { /* keep what we have */ }
+}
+
+async function loadEarlier() {
+  const c = S.current;
+  if (!c || !c.hasMore || c.nextBeforeSeq == null) return;
+  try {
+    const d = await assist(`/v1/history/conversations/${encodeURIComponent(c.conv.id)}/messages?before_seq=${c.nextBeforeSeq}&limit=60`);
+    c.messages = (d.messages || []).concat(c.messages);
+    c.hasMore = !!d.has_more; c.nextBeforeSeq = d.next_before_seq ?? null;
+    renderMain(false);
+  } catch (e) { toast(errorText(e)); }
+}
+
+/** Remembers the «Reason» toggle for a conversation (nothing to keep for a new chat yet). */
+function saveReason(convId) {
+  if (!convId) return;
+  S.reasonPrefs = rememberReason(S.reasonPrefs, convId, S.reason);
+  store.set('sb-chat-reason-convs', JSON.stringify(S.reasonPrefs));
+}
+
+/** A new chat: always the plain assistant (ERI), or in a project its default
+ * agent — never the agent of the previous chat (pickFromGallery picks one). */
+function newChat(projectId = null, { noProject = false, visibility = '' } = {}) {
+  // SPEC §56: in a work space every chat lives in a project — ask which one
+  if (workSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
+  S.pendingVisibility = workSpace() && projectId ? (visibility || 'project') : '';
+  S.current = null; S.editing = null; S.reason = false; S.pendingFolders = [];
+  S.view = 'chat'; S.modelMenu = false; S.ctxMenu = false;
+  S.projectId = projectId;
+  const p = projectId ? projectById(projectId) : null;
+  S.pendingAgent = newChatStartAgent(p, S.agents);
+  store.set('sb-chat-conv', '');
+  art?.setConversation(null);
+  closeSide();
+  syncCode();
+  renderSideChrome(); renderList(); renderMain(true);
+  root.querySelector('.chat-input')?.focus();
+}
+
+// ── turns ────────────────────────────────────────────────────────────────────
+function ensureSocket() {
+  if (!socket) {
+    socket = new ChatSocket({
+      lang,
+      onMessage: onSocketMessage,
+      onState: st => { if (st === 'auth') toast(t('tab.chat.err.auth')); },
+    });
+  }
+  return socket;
+}
+
+function onSocketMessage(msg) {
+  if (msg.type === 'device_action') {
+    // The web chat announces no device tools; never leave the server waiting.
+    socket?.send({ type: 'action_result', id: msg.id, ok: false, error: 'unsupported' });
+    return;
+  }
+  if (msg.type === 'error' && msg.code === 'ws.closed' && !msg.turn_id
+      && S.turn && !S.turn.done && S.turnKind !== 'regenerate') {
+    stillAnswering();
+    return;
+  }
+  if (msg.type === 'turn_state') { onTurnState(msg); return; }
+  if (msg.type === 'approval_request' || msg.type === 'approval_update') { onApproval(msg); return; }
+  if (msg.type === 'artifact' && msg.artifact && (!S.turn || msg.turn_id === S.turn.turnId)) {
+    art?.onEvent(msg.artifact);
+    renderHead();
+  }
+  if (adoptsResearchTurn(msg, S.turn, S.current?.conv?.id)) {
+    // SPEC §76.5: the Deep Research streams its steps here; «Stop» cancels it
+    S.turn = new TurnState(msg.turn_id);
+    S.turnKind = 'send';
+    S.turn.conversationId = msg.conversation_id;
+    if (alive()) renderMain(true);
+    return;
+  }
+  if (!S.turn) return;
+  if (S.turn.apply(msg)) {
+    if (S.turn.done) finishTurn();
+    else if (msg.type === 'context_condensed') renderMain(true);
+    else scheduleStreamRender();
+  }
+}
+
+/** An approval asked from a conversation (SPEC §26.3): a card in it. */
+function onApproval(msg) {
+  const cid = msg.conversation_id || msg.approval?.conversation_id || S.turn?.conversationId || S.current?.conv?.id;
+  if (!cid) return;
+  S.approvals[cid] = appr.applyCard(S.approvals[cid] || [], msg.approval);
+  if (cid === S.current?.conv?.id) {
+    renderMain(true);
+    if (msg.type === 'approval_request' && !msg.replay) startApprovalTicker();
+  }
+}
+
+let approvalTicker = null;
+/** Keep the countdown of pending cards moving (stops when none is pending). */
+function startApprovalTicker() {
+  if (approvalTicker) return;
+  approvalTicker = setInterval(() => {
+    const cards = S.approvals[S.current?.conv?.id] || [];
+    if (!alive() || !cards.some(c => c.status === 'pending')) { clearInterval(approvalTicker); approvalTicker = null; }
+    const box = root?.querySelector('.chat-approvals');
+    if (box) box.outerHTML = approvalsHtml();
+  }, 1000);
+}
+
+function approvalsHtml() {
+  const cards = S.approvals[S.current?.conv?.id] || [];
+  if (!cards.length) return '';
+  const now = Date.now() / 1000;
+  return '<div class="chat-approvals">' + cards.map(c => {
+    const st = appr.stateKey(c, now);
+    const left = c.status === 'pending' && c.expires > now
+      ? ` · ${escHtml(t('tab.chat.approval.expires', { time: appr.countdown(c, now) }))}` : '';
+    const buttons = appr.actionable(c, now)
+      ? `<div class="chat-form-actions">
+          <button type="button" class="btn" data-approval="deny" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.deny'))}</button>
+          <button type="button" class="btn btn--primary" data-approval="approve" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.approve'))}</button>
+        </div>` : '';
+    const det = appr.details(c.result);
+    return `<div class="chat-confirm chat-approval" role="group" aria-label="${escHtml(t('tab.chat.approval.label'))}">
+      <p><strong>${escHtml(c.outcomeTitle || c.title)}</strong></p>
+      ${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}
+      ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
+      ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
+      <small class="chat-muted chat-muted--s">${escHtml(t(`tab.chat.approval.state.${st}`))}${left}</small>
+      ${buttons}</div>`;
+  }).join('') + '</div>';
+}
+
+async function decideApproval(id, decision) {
+  const cid = S.current?.conv?.id;
+  const card = (S.approvals[cid] || []).find(c => c.id === id);
+  if (!card?.nonce) return;
+  try {
+    const r = await assist(`/v1/app/approvals/${encodeURIComponent(id)}`, { body: { decision, nonce: card.nonce } });
+    S.approvals[cid] = appr.applyCard(S.approvals[cid], { ...r, nonce: null, can_approve: false });
+  } catch (e) { toast(errorText(e)); }
+  renderMain(false);
+}
+
+/** Create the conversation first, so that the turn names it explicitly. */
+async function ensureConversation() {
+  if (S.current?.conv) return S.current.conv;
+  const proj = S.projectId ? projectById(S.projectId) : null;
+  const body = {};
+  if (proj && !proj.system) body.project_id = proj.id;
+  const agentId = newChatAgent(findAgent(S.agents, S.pendingAgent) ? S.pendingAgent : '', proj);
+  if (agentId) body.agent_id = agentId;
+  if (S.pendingFolders.length) body.knowledge_folders = S.pendingFolders;
+  const conv = await assist('/v1/history/conversations',
+                            { body: SC.withVisibility(body, !!workSpace(), S.pendingVisibility) });
+  S.pendingVisibility = '';
+  S.pendingFolders = [];
+  S.current = { conv, messages: [], hasMore: false, nextBeforeSeq: null };
+  store.set('sb-chat-conv', conv.id);
+  saveReason(conv.id);   // the toggle chosen before the first message belongs to it
+  art?.setConversation(conv.id);
+  // a brand-new conversation is a `chat`: show it where it lives
+  if (S.category && S.category !== 'chat') { S.category = ''; store.set('sb-chat-cat2', ''); }
+  return conv;
+}
+
+async function send(text, { edit = null, kind = 'send', askAnswer = null } = {}) {
+  if (S.turn && !S.turn.done) return;
+  const files = kind === 'send' ? S.files.slice() : [];
+  const why = checkFiles(files);
+  if (why) { toast(t(`tab.chat.files.${why}`)); return; }
+  if (!text.trim() && !files.length) return;
+  const paid = await paidOk(S.current?.conv?.id || '');
+  if (!paid.ok) return;
+  let conv;
+  try { conv = await ensureConversation(); }
+  catch (e) { toast(errorText(e)); return; }
+  if (conv.read_only) { toast(t('tab.chat.read_only')); return; }
+  if (paid.confirmed) rememberPaid(conv.id);
+
+  const turnId = newTurnId();
+  S.turn = new TurnState(turnId);
+  S.turnKind = kind;
+  S.editing = null;
+  // optimistic user message
+  const optimistic = {
+    id: 'local-' + turnId, role: 'user', content: text, local: true,
+    ask_answer: askAnswer || undefined,
+    attachments: files.map(f => ({ name: f.name, size: f.size, mime: f.type })),
+  };
+  if (kind === 'edit') {
+    const i = S.current.messages.findIndex(m => m.id === edit.editedId);
+    if (i >= 0) S.current.messages = S.current.messages.slice(0, i);
+  }
+  S.current.messages.push(optimistic);
+  S.files = [];
+  renderMain(true);
+  renderList();
+
+  try {
+    const msgs = [];
+    for (const f of files) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      msgs.push(...fileMessages(turnId, f.name, f.type || 'application/octet-stream', bytes));
+    }
+    const turn = { type: 'text', turn_id: turnId, text, conversation_id: conv.id };
+    if (kind === 'edit') turn.parent_id = edit.parent;
+    // SPEC §22: the answer to a question card; the server rewrites the text from it
+    if (askAnswer) turn.ask_answer = askAnswer;
+    const model = turnModel(S.modelChoice, S.reason, reasoningModel());
+    if (model) turn.model = model;
+    msgs.push(turn);
+    await ensureSocket().sendAll(msgs);
+  } catch (e) {
+    S.turn.apply({ type: 'error', code: e.message === 'auth' ? 'auth.invalid' : 'ws.closed', message: '' });
+    finishTurn();
+  }
+}
+
+function stop() {
+  if (!S.turn || S.turn.done) return;
+  if (S.turnKind === 'regenerate') return;     // REST: nothing to cancel server-side
+  socket?.send({ type: 'cancel', turn_id: S.turn.turnId });
+}
+
+async function finishTurn() {
+  const turn = S.turn;
+  renderStream();
+  const convId = turn?.conversationId || S.current?.conv?.id;
+  notePaidTurn(turn, convId);
+  if (turn?.context && S.current) S.current.context = turn.context;
+  if (turn?.error && !/^(file|image)\./.test(turn.error.code) && turn.error.code !== 'ws.closed')
+    toast(errorText({ code: turn.error.code, message: turn.error.message }));
+  await reloadCurrent();
+  const confirm = turn?.confirm || null;
+  const err = turn?.error || null;
+  S.turn = null; S.turnKind = '';
+  S.askDraft = null;
+  markRead(S.current?.conv);
+  if (S.current) S.current.confirm = confirm;
+  if (S.current && err) S.current.lastError = err;
+  if (alive()) renderMain(true);
+  loadConversations(); loadCounts();
+  // The automatic title arrives a moment after the first exchange (§16.3).
+  if (convId && S.current?.conv?.title_source !== 'user')
+    setTimeout(async () => {
+      if (S.current?.conv?.id !== convId) return;
+      const before = S.current.conv.title;
+      await reloadCurrent();
+      if (S.current?.conv?.title !== before && alive()) { renderHead(); loadConversations(); }
+    }, 5000);
+}
+
+async function regenerate() {
+  const c = S.current;
+  if (!c?.conv || (S.turn && !S.turn.done)) return;
+  const paid = await paidOk(c.conv.id);
+  if (!paid.ok) return;
+  if (paid.confirmed) rememberPaid(c.conv.id);
+  S.turn = new TurnState('regen');
+  S.turnKind = 'regenerate';
+  // hide the answer being replaced, show the streaming placeholder
+  const last = c.messages[c.messages.length - 1];
+  if (last && last.role === 'assistant') c.messages = c.messages.slice(0, -1);
+  S.turn.status = t('tab.chat.regenerating');
+  renderMain(true);
+  try {
+    const model = turnModel(S.modelChoice, S.reason, reasoningModel());
+    const r = await assist(`/v1/history/conversations/${encodeURIComponent(c.conv.id)}/regenerate`,
+                           { body: model ? { model } : {} });
+    S.turn.apply({ type: 'done', timings: (r && r.timings) || null, message_id: (r && r.message_id) || undefined });
+  } catch (e) {
+    S.turn.apply({ type: 'error', code: e.code || 'internal', message: e.message });
+  }
+  finishTurn();
+}
+
+async function switchBranch(msg, dir) {
+  const target = siblingTarget(msg, dir);
+  if (!target || (S.turn && !S.turn.done)) return;
+  try {
+    const d = await assist(`/v1/history/conversations/${encodeURIComponent(S.current.conv.id)}/branch`,
+                           { body: { message_id: target } });
+    setCurrent(d);
+    renderMain(false);
+  } catch (e) { toast(errorText(e)); }
+}
+
+async function promote(msg) {
+  try {
+    const d = await assist(`/v1/history/conversations/${encodeURIComponent(S.current.conv.id)}/promote`,
+                           { body: { message_id: msg.id } });
+    if (S.category && S.category !== 'chat') { S.category = ''; store.set('sb-chat-cat2', ''); }
+    setCurrent(d);
+    store.set('sb-chat-conv', d.conversation.id);
+    toast(t('tab.chat.promoted'));
+    renderAll();
+    refreshLists();
+  } catch (e) { toast(errorText(e)); }
+}
+
+// ── conversation actions ─────────────────────────────────────────────────────
+async function patchConversation(fields) {
+  const c = S.current?.conv;
+  if (!c) return;
+  try {
+    const conv = await assist(`/v1/history/conversations/${encodeURIComponent(c.id)}`,
+                              { method: 'PATCH', body: fields });
+    S.current.conv = conv;
+    renderHead();
+    loadConversations(); loadCounts(); loadProjects();
+  } catch (e) { toast(errorText(e)); }
+}
+
+function renameConversation() {
+  const c = S.current?.conv;
+  if (!c) return;
+  const bk = modal(`
+    <h2 id="chat-rename-h">${escHtml(t('tab.chat.rename'))}</h2>
+    <form class="chat-form" data-form="rename">
+      <input name="title" maxlength="200" required value="${escHtml(c.title || '')}"
+        aria-labelledby="chat-rename-h">
+      <div class="chat-form-actions">
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
+      </div>
+    </form>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-rename-h');
+  const input = bk.querySelector('input'); input.focus(); input.select();
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const title = input.value.trim();
+    bk.remove();
+    if (title && title !== c.title) patchConversation({ title });
+  };
+}
+
+function moveConversation() {
+  const c = S.current?.conv;
+  if (!c) return;
+  const options = [`<option value="">${escHtml(t('tab.chat.project.none'))}</option>`]
+    .concat(S.projects.filter(p => !p.system && p.owner === c.owner).map(p =>
+      `<option value="${escHtml(p.id)}"${p.id === c.project_id ? ' selected' : ''}>${escHtml(p.name)}</option>`));
+  const bk = modal(`
+    <h2 id="chat-move-h">${escHtml(t('tab.chat.move'))}</h2>
+    <form class="chat-form" data-form="move">
+      <select name="project" aria-labelledby="chat-move-h">` + options.join('') + `</select>
+      <div class="chat-form-actions">
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
+      </div>
+    </form>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-move-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const pid = bk.querySelector('select').value || null;
+    bk.remove();
+    patchConversation({ project_id: pid });
+  };
+}
+
+async function deleteConversation() {
+  const c = S.current?.conv;
+  const code = !!codeView();
+  if (!c || !confirm(code ? t('tab.chat.code.delete_confirm')
+    : t('tab.chat.delete_confirm', { title: c.title || t('tab.chat.untitled') }))) return;
+  try {
+    // SPEC §91: a Code conversation — its session (and workspace) goes, the chat to the bin
+    if (code) await codeUi.deleteSession();
+    await assist(`/v1/history/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+    toast(t('tab.chat.deleted'));
+    // in a work space the empty chat stays in the same project, no picker
+    if (workSpace()) newChat(c.project_id || null, { noProject: true }); else newChat();
+    loadConversations(); loadCounts(); loadProjects();
+  } catch (e) { toast(errorText(e)); }
+}
+
+async function exportConversation() {
+  const c = S.current?.conv;
+  if (!c) return;
+  try {
+    const res = await assist(`/v1/history/conversations/${encodeURIComponent(c.id)}/export?format=markdown`, { raw: true });
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = exportName(c.title, c.id);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { toast(errorText(e)); }
+}
+
+// ── projects ─────────────────────────────────────────────────────────────────
+function projectForm(p) {
+  const editing = !!p;
+  const owners = [S.me.user_id].concat((S.me.scope || []).filter(s => s !== S.me.user_id &&
+    S.me.declared_scope && S.me.declared_scope.split('+').includes(s)));
+  const ownerOptions = owners.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
+  const ownerSel = !editing && owners.length > 1
+    ? `<label class="chat-field"><span>${escHtml(t('tab.chat.project.owner'))}</span>
+         <select name="owner">` + ownerOptions + '</select></label>'
+    : '';
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  const colorValue = /^#[0-9a-fA-F]{6}$/.test(p?.color || '') ? p.color
+    : (/^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '');
+  const bk = modal(`
+    <h2 id="chat-proj-h">${escHtml(t(editing ? 'tab.chat.project.edit' : 'tab.chat.project.new'))}</h2>
+    <form class="chat-form" data-form="project">
+      <label class="chat-field"><span>${escHtml(t('tab.chat.project.name'))}</span>
+        <input name="name" maxlength="120" required value="${escHtml(p?.name || '')}"></label>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.project.description'))}</span>
+        <input name="description" maxlength="2000" value="${escHtml(p?.description || '')}"></label>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.project.instructions'))}</span>
+        <textarea name="instructions" rows="6" maxlength="8000"
+          placeholder="${escHtml(t('tab.chat.project.instructions_hint'))}">${escHtml(p?.instructions || '')}</textarea></label>
+      <label class="chat-field chat-field--row"><span>${escHtml(t('tab.chat.project.color'))}</span>
+        <input type="color" name="color" value="${escHtml(colorValue)}"></label>
+      ` + projectAgentField(p) + ownerSel + `
+      <label class="chat-field" data-brain-field hidden><span>${escHtml(t('tab.chat.project.brain'))}</span>
+        <select name="brain_project"></select>
+        <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.brain_hint'))}</small></label>
+      <div class="chat-field pf-field" data-pf-field hidden></div>
+      <div class="chat-form-actions">
+        ${editing ? `<button type="button" class="btn btn--danger" data-del>${escHtml(t('tab.chat.project.delete'))}</button>` : ''}
+        <span class="chat-grow"></span>
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
+      </div>
+    </form>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-proj-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('input[name=name]').focus();
+  const ownerSelect = bk.querySelector('select[name=owner]');
+  const brainSel = linkableToProject(p) ? bk.querySelector('select[name=brain_project]') : null;
+  if (brainSel) fillBrainProjects(brainSel, p);
+  const folderField = pf.mountFolderField(bk.querySelector('[data-pf-field]'), {
+    folders: p?.knowledge_folders || [],
+    ownerOf: () => (editing ? p.owner : (ownerSelect?.value || S.me.user_id)),
+  });
+  bk.querySelector('[data-del]')?.addEventListener('click', async () => {
+    if (!confirm(t('tab.chat.project.delete_confirm', { name: p.name }))) return;
+    try {
+      await assist(`/v1/history/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+      bk.remove();
+      if (S.projectId === p.id) S.projectId = null;
+      if (S.viewProject === p.id) showView('projects');
+      refreshLists();
+    } catch (e) { toast(errorText(e)); }
+  });
+  bk.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const body = { name: String(f.get('name') || '').trim(),
+                   description: String(f.get('description') || ''),
+                   instructions: String(f.get('instructions') || ''),
+                   color: String(f.get('color') || '') || null };
+    if (!editing && f.get('owner')) body.owner = String(f.get('owner'));
+    body.knowledge_folders = folderField.value();
+    // SPEC §22: new chats of the project start with this agent ('' = the assistant)
+    body.default_agent_id = String(f.get('default_agent') || '') || null;
+    // SPEC §54.3 (M4): the first-class project this personal folder belongs to,
+    // so that «Sposta in…» moves its chats with it (SPEC §57)
+    if (brainSel && !brainSel.disabled && brainSel.value !== (p.brain_project_id || '')) {
+      body.brain_project_id = brainSel.value;
+    }
+    try {
+      const saved = editing
+        ? await assist(`/v1/history/projects/${encodeURIComponent(p.id)}`, { method: 'PATCH', body })
+        : await assist('/v1/history/projects', { body });
+      bk.remove();
+      await loadProjects();
+      openProject(saved.id);
+    } catch (err) { toast(errorText(err)); }
+  };
+}
+
+/** A personal folder of mine can be linked to one of my projects (spaces on). */
+function linkableToProject(p) {
+  return !!p && !p.system && !workSpace() && spacesEnabled() && !!personalSpace()
+    && p.owner === S.me?.user_id;
+}
+
+async function fillBrainProjects(sel, p) {
+  const field = sel.closest('[data-brain-field]');
+  let list = [];
+  try {
+    const d = await api(`/v1/spaces/${encodeURIComponent(personalSpace().id)}/projects`, { space: false });
+    list = (d.projects || []).filter(x => x.status !== 'archived');
+  } catch { return; }
+  if (!list.length || !sel.isConnected) return;
+  const cur = p.brain_project_id || '';
+  sel.innerHTML = `<option value="">${escHtml(t('tab.chat.project.brain_none'))}</option>`
+    + list.map(x => `<option value="${escHtml(x.id)}"${x.id === cur ? ' selected' : ''}>${escHtml(x.name || x.slug)}</option>`).join('');
+  field.hidden = false;
+}
+
+/** The folders the open chat (or the new one) works with: its project's and its own (SPEC §21.11). */
+function chatFolders() {
+  const c = S.current?.conv;
+  const p = projectById(c ? c.project_id : S.projectId);
+  return c ? mergedFolders(p, c) : mergedFolders(p, null, S.pendingFolders);
+}
+
+/** «File» of the open chat (its project's folders and its own), in a dialog. */
+function chatFilesModal() {
+  const c = S.current?.conv;
+  const folders = chatFolders();
+  if (!c || !folders.length) return;
+  const bk = modal(`<div class="pf-modal"></div>
+    <div class="chat-form-actions"><span class="chat-grow"></span>
+      <button type="button" class="btn" data-close>${escHtml(t('common.close'))}</button></div>`);
+  bk.querySelector('.modal').classList.add('pf-modal-wide');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  pf.filesSection(bk.querySelector('.pf-modal'), { id: c.id, knowledge_folders: folders },
+                  { scope: scopeOf('conversation', c.id), title: t('tab.chat.pf.chat_files_title') });
+}
+
+/** «Collega cartella…» for this chat: a new chat keeps the list until it is created. */
+function linkChatFolder() {
+  const c = S.current?.conv;
+  if (c?.read_only) return;
+  const p = projectById(c ? c.project_id : S.projectId);
+  if (chatFolders().length >= MAX_FOLDERS) { toast(t('tab.chat.pf.full')); return; }
+  pf.openPicker({
+    owner: c?.owner || p?.owner || S.me?.user_id || '',
+    title: t('tab.chat.pf.link_chat'),
+    onChoose: (path, provider) => {
+      if (c) patchConversation({ knowledge_folders: addFolder(c.knowledge_folders, path, provider) });
+      else { S.pendingFolders = addFolder(S.pendingFolders, path, provider); renderHead(); }
+    },
+  });
+}
+
+function unlinkChatFolder(path, provider) {
+  const c = S.current?.conv;
+  if (c) patchConversation({ knowledge_folders: removeFolder(c.knowledge_folders, path, provider) });
+  else { S.pendingFolders = removeFolder(S.pendingFolders, path, provider); renderHead(); }
+}
+
+/** The project form's «Default agent» select (self-contained: one field). */
+function projectAgentField(p) {
+  const cur = p?.default_agent_id || '';
+  const opts = [`<option value="">${escHtml(assistantName())}</option>`]
+    .concat(pickerAgents(S.agents, S.me?.user_id).map(a =>
+      `<option value="${escHtml(a.id)}"${a.id === cur ? ' selected' : ''}>${escHtml(agentGlyph(a) + ' ' + a.name)}</option>`));
+  return `<label class="chat-field"><span>${escHtml(t('tab.chat.project.default_agent'))}</span>
+      <select name="default_agent">` + opts.join('') + `</select>
+      <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent_hint'))}</small></label>`;
+}
+
+// ── drawer (narrow screens) ──────────────────────────────────────────────────
+function openSide() { S.sideOpen = true; root?.querySelector('.chat')?.setAttribute('data-side', 'open'); }
+function closeSide() { S.sideOpen = false; root?.querySelector('.chat')?.setAttribute('data-side', 'closed'); }
+
+// ── rendering ────────────────────────────────────────────────────────────────
+function skeleton() {
+  const nav = (act, icon, label) => `<button type="button" class="chat-nav-item" data-act="${escHtml(act)}" data-nav="${escHtml(act)}">`
+    + icon + `<span>${escHtml(label)}</span></button>`;
+  return `
+  <div class="chat" data-side="closed">
+    <aside class="chat-side" aria-label="${escHtml(t('tab.chat.history'))}">
+      <div class="chat-side-head">
+        <span class="chat-app-name"></span>
+        <button type="button" class="chat-icon" data-act="search" aria-expanded="false"
+          aria-label="${escHtml(t('tab.chat.search'))}" title="${escHtml(t('tab.chat.search'))}">` + UI.search + `</button>
+        <button type="button" class="chat-icon chat-side-close" data-act="side-close"
+          aria-label="${escHtml(t('common.close'))}" title="${escHtml(t('common.close'))}">${icon('close', { size: 18 })}</button>
+      </div>
+      <button type="button" class="chat-new-pill chat-new-pill--top" data-act="new">` + UI.plus + `<span>${escHtml(t('tab.chat.new'))}</span></button>
+      <div class="chat-search-box" hidden>
+        <input type="search" class="chat-search" placeholder="${escHtml(t('tab.chat.search'))}"
+          aria-label="${escHtml(t('tab.chat.search'))}" value="${escHtml(S.q)}">
+        <div class="chat-cats" role="tablist" aria-label="${escHtml(t('tab.chat.categories'))}"></div>
+        <div class="chat-filters">
+          <div class="chat-seg" role="group" aria-label="${escHtml(t('tab.chat.scope.label'))}"></div>
+          <label class="chat-check"><input type="checkbox" data-act="archived"${S.archived ? ' checked' : ''}>
+            ${escHtml(t('tab.chat.archived'))}</label>
+        </div>
+      </div>
+      <nav class="chat-nav" aria-label="${escHtml(t('tab.chat.sections'))}">`
+        + nav('projects', UI.project, t('tab.chat.nav.projects'))
+        + nav('code', UI.code, t('tab.chat.nav.code'))
+        + nav('artifacts', UI.artifact, t('tab.chat.nav.artifacts'))
+        + nav('auto-schedules', UI.schedule, t('tab.chat.nav.scheduled'))   // panel title: t('tab.chat.sched.title')
+        + nav('agents', UI.agent, t('tab.chat.nav.agents'))
+        + nav('studio', UI.sparkle, t('tab.chat.nav.studio')) + `
+      </nav>
+      <div class="chat-recent-head"></div>
+      <nav class="chat-list" aria-label="${escHtml(t('tab.chat.conversations'))}"></nav>
+      <div class="chat-side-foot">
+        <div class="chat-foot-me">
+          <button type="button" class="chat-avatar" data-act="foot-menu" aria-haspopup="menu" aria-expanded="false"></button>
+          <div class="chat-pop chat-foot-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-act="auto-mcp">` + UI.plug + `<span>${escHtml(t('tab.chat.studio.sub.sources'))}</span></button>
+            <button type="button" role="menuitem" data-act="auto-skills"><span class="chat-think-icon" aria-hidden="true">${icon('auto_awesome', { size: 16 })}</span><span>${escHtml(t('tab.chat.studio.sub.skills'))}</span></button>
+            <button type="button" role="menuitem" data-act="auto-agenda">` + UI.schedule + `<span>${escHtml(t('tab.chat.agenda.title'))}</span></button>
+            <button type="button" role="menuitem" data-act="project-new">` + UI.project + `<span>${escHtml(t('tab.chat.project.new'))}</span></button>
+            <button type="button" role="menuitem" data-act="trash"><span class="chat-think-icon" aria-hidden="true">${icon('delete', { size: 16 })}</span><span>${escHtml(t('tab.chat.trash.open'))}</span></button>
+            <button type="button" role="menuitemcheckbox" data-act="show-thinking" aria-checked="false"><span class="chat-think-icon" aria-hidden="true">${icon('lightbulb', { size: 16 })}</span><span>${escHtml(t('tab.chat.think.show'))}</span><span class="chat-check-mark" aria-hidden="true"></span></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <div class="chat-scrim" data-act="side-close"></div>
+    <section class="chat-main" data-view="chat">
+      <header class="chat-head"></header>
+      <div class="chat-folderbar" hidden></div>
+      <div class="chat-code-head" hidden></div>
+      <div class="chat-log" role="log" aria-live="polite"></div>
+      <div class="chat-code-live" hidden></div>
+      <form class="chat-composer" autocomplete="off"></form>
+      <div class="chat-drop" hidden>${escHtml(t('tab.chat.drop'))}</div>
+      <div class="chat-page"></div>
+    </section>
+    <aside class="chat-art" hidden aria-label="${escHtml(t('tab.chat.artifacts.title'))}"></aside>
+  </div>`;
+}
+
+function renderAll() {
+  if (!alive()) return;
+  if (S.error) {
+    const auth = S.error.status === 401 || String(S.error.code || '').startsWith('auth.');
+    root.querySelector('.chat-main').innerHTML = `
+      <div class="chat-blocked">
+        <h2>${escHtml(t(auth ? 'tab.chat.err.auth_title' : 'tab.chat.err.unavailable_title'))}</h2>
+        <p>${escHtml(t(auth ? 'tab.chat.err.auth_body' : 'tab.chat.err.unavailable_body'))}</p>
+        <button type="button" class="btn" data-act="retry">${escHtml(t('tab.chat.retry'))}</button>
+      </div>`;
+    root.querySelector('.chat-side').hidden = true;
+    return;
+  }
+  root.querySelector('.chat-side').hidden = false;
+  renderSideChrome(); renderCats(); renderScope(); renderList();
+  if (S.view === 'chat') renderMain(true); else renderPage();
+}
+
+/** App name, search box state, avatar, the highlighted section. */
+function renderSideChrome() {
+  if (!alive()) return;
+  root.querySelector('.chat-app-name').textContent = assistantName();
+  const box = root.querySelector('.chat-search-box');
+  box.hidden = !S.searchOpen;
+  root.querySelector('[data-act="search"]').setAttribute('aria-expanded', String(S.searchOpen));
+  const name = (S.me && (S.me.display_name || S.me.user_id)) || '';
+  const av = root.querySelector('.chat-avatar');
+  av.textContent = initials(name);
+  av.title = name;
+  av.setAttribute('aria-label', t('tab.chat.account', { name }));
+  av.setAttribute('aria-expanded', String(S.footMenu));
+  root.querySelector('.chat-foot-menu').hidden = !S.footMenu;
+  const think = root.querySelector('[data-act="show-thinking"]');
+  if (think) {
+    think.setAttribute('aria-checked', String(S.showThinking));
+    think.querySelector('.chat-check-mark').textContent = S.showThinking ? '✓' : '';
+  }
+  root.querySelectorAll('[data-nav]').forEach(b => {
+    if (b.dataset.nav === 'code') b.hidden = codeUi.access() === 'forbidden';
+    const on = b.dataset.nav === S.view || (b.dataset.nav === 'projects' && S.view === 'project');
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+}
+
+function renderCats() {
+  const el = root?.querySelector('.chat-cats');
+  if (!el) return;
+  // every category; the ones with nothing are left out unless selected
+  const shown = CATEGORIES.filter(c => c === S.category || (S.counts[c] || 0) > 0);
+  const chip = (c, label, n) => `
+    <button type="button" role="tab" class="chat-cat${c === S.category ? ' active' : ''}"
+      aria-selected="${c === S.category}" data-cat="${escHtml(c)}">${escHtml(label)}<span
+      class="chat-count">${escHtml(String(n ?? ''))}</span></button>`;
+  el.innerHTML = chip('', t('tab.chat.cat.all'), '')
+    + shown.map(c => chip(c, t(`tab.chat.cat.${c}`), S.counts[c])).join('');
+}
+
+function renderScope() {
+  const el = root?.querySelector('.chat-seg');
+  if (!el) return;
+  el.innerHTML = SCOPES.map(s => `
+    <button type="button" class="chat-seg-btn${s === S.scope ? ' active' : ''}" aria-pressed="${s === S.scope}"
+      data-scope="${escHtml(s)}">${escHtml(t(`tab.chat.scope.${s}`))}</button>`).join('');
+}
+
+function projectDot(p) {
+  const color = p && /^#[0-9a-fA-F]{6}$/.test(p.color || '') ? p.color : '';
+  return `<span class="chat-dot"${color ? ` style="background:${escHtml(color)}"` : ''} aria-hidden="true"></span>`;
+}
+
+/** Title to show. Until the server writes one (the automatic title arrives a
+ * few seconds after the first exchange), the first question of the open
+ * conversation, else the list preview with the markdown punctuation removed —
+ * a raw table row is not a title. */
+function convTitle(c) {
+  if (c.title) return c.title;
+  if (S.current?.conv?.id === c.id) {
+    const first = S.current.messages.find(m => m.role === 'user');
+    if (first) return displayContent(first).split('\n')[0].slice(0, 120);
+  }
+  const plain = String(c.preview || '').replace(/[|`#*_>~]+|-{3,}/g, ' ').replace(/\s+/g, ' ').trim();
+  return plain || t('tab.chat.untitled');
+}
+
+/** A user message as typed: the server prefixes a turn with files with one
+ * bracketed line naming them («[file …: a.pdf]») — the chips already say it. */
+function displayContent(m) {
+  const text = String(m.content || '');
+  if (m.role === 'user' && (m.attachments || []).length) {
+    const nl = text.indexOf('\n');
+    const first = nl < 0 ? text : text.slice(0, nl);
+    if (/^\[[^\]]+\]$/.test(first.trim())) return nl < 0 ? '' : text.slice(nl + 1);
+  }
+  return text;
+}
+
+/** One row of «Recent» (also used by the project page): kind icon, title, dot. */
+function convRowHtml(c, activeId) {
+  const p = c.project_id ? projectById(c.project_id) : null;
+  const kind = convKind(c);
+  const icon = kind === 'project' && p && /^#[0-9a-fA-F]{6}$/.test(p.color || '')
+    ? `<span class="chat-row-ico" style="color:${escHtml(p.color)}" aria-hidden="true">` + UI.project + '</span>'
+    : '<span class="chat-row-ico" aria-hidden="true">' + (UI[kind] || UI.chat) + '</span>';
+  const running = c.running || (S.turn && !S.turn.done && S.current?.conv?.id === c.id);
+  const unread = !running && isUnread(c, S.seen, activeId);
+  const dot = running ? `<span class="chat-state chat-state--run" title="${escHtml(t('tab.chat.running'))}"></span>`
+    : unread ? `<span class="chat-state chat-state--new" title="${escHtml(t('tab.chat.unread'))}"></span>` : '';
+  const kindLabel = kind === 'project' && p ? p.name : t(`tab.chat.kind.${kind}`);
+  const snippet = c.match?.snippet ? safeSnippet(c.match.snippet) : '';
+  const wm = SC.convSpaceMeta(c);       // project label, needs_project, private (SPEC §54.2)
+  return `
+    <button type="button" class="chat-item${c.id === activeId ? ' active' : ''}${unread ? ' chat-item--unread' : ''}"
+      data-conv="${escHtml(c.id)}" title="${escHtml(kindLabel)}"${c.id === activeId ? ' aria-current="true"' : ''}>
+      <span class="chat-item-row">` + icon + `<span class="chat-item-title">${c.pinned ? '<span class="chat-pin" aria-hidden="true">' + icon('keep', { size: 13 }) + '</span>' : ''}${escHtml(convTitle(c))}</span>`
+      + dot + `</span>
+      ${c.shared || c.read_only || snippet || wm ? `<span class="chat-item-meta">
+        ${c.shared ? `<span class="chat-tag">⚭ ${escHtml(c.owner)}</span>` : ''}
+        ${c.read_only ? `<span class="chat-tag">${escHtml(t('tab.chat.read_only_short'))}</span>` : ''}
+        ${wm && wm.project ? `<span class="space-tag">${escHtml(wm.project)}</span>` : ''}
+        ${wm && wm.needsProject ? `<span class="space-tag space-tag--warn" title="${escHtml(t('tab.chat.space.needs_project_hint'))}">${escHtml(t('tab.chat.space.needs_project'))}</span>` : ''}
+        ${wm && wm.private ? `<span class="space-tag">${escHtml(t('tab.chat.space.private'))}</span>` : ''}
+      </span>` : ''}
+      ${snippet ? '<span class="chat-item-snip">' + snippet + '</span>' : ''}
+    </button>`;
+}
+
+function renderList() {
+  const el = root?.querySelector('.chat-list');
+  if (!el) return;
+  const head = root.querySelector('.chat-recent-head');
+  const filtered = !!(S.category || S.archived || S.scope !== 'all');
+  const filterLabel = [S.category ? t(`tab.chat.cat.${S.category}`) : '', S.archived ? t('tab.chat.archived') : '',
+    S.scope !== 'all' ? t(`tab.chat.scope.${S.scope}`) : ''].filter(Boolean).join(' · ');
+  head.innerHTML = `<span>${escHtml(t(S.q.trim() ? 'tab.chat.group.results' : 'tab.chat.recent'))}</span>`
+    + (filtered
+      ? `<button type="button" class="chat-filter-chip" data-act="filters-clear"
+          title="${escHtml(t('tab.chat.filters_clear'))}">` + UI.filter + `<span>${escHtml(filterLabel)}</span> ✕</button>`
+      : `<button type="button" class="chat-icon chat-filter-btn" data-act="search"
+          aria-label="${escHtml(t('tab.chat.filters'))}" title="${escHtml(t('tab.chat.filters'))}">` + UI.filter + '</button>');
+  if (!S.convs.length) {
+    el.innerHTML = `<div class="chat-muted">${escHtml(t(S.q.trim() ? 'tab.chat.no_results' : 'tab.chat.empty_list'))}</div>`;
+    return;
+  }
+  const activeId = S.view === 'chat' ? S.current?.conv?.id : null;
+  el.innerHTML = S.convs.map(c => convRowHtml(c, activeId)).join('')
+    + (S.nextBefore && !S.q.trim()
+      ? `<button type="button" class="btn chat-more" data-act="more">${escHtml(t('tab.chat.load_more'))}</button>` : '');
+}
+
+/** The header's agent button: who answers (ERI or an agent); it opens the
+ * agent gallery, where picking an agent starts a new chat with it (§17.6). */
+function modelButtonHtml() {
+  const ag = currentAgent();
+  const label = ag ? ag.name : assistantName();
+  const av = ag ? agentAvatar(ag, 'chat-agent-av--s') : '<span class="chat-model-mark" aria-hidden="true">' + orb(18, { nohalo: true, live: true }) + '</span>';
+  const hint = t('tab.chat.gallery.switch', { name: label });
+  return `<div class="chat-model-wrap"><button type="button" class="chat-model" data-act="model"
+    aria-label="${escHtml(hint)}" title="${escHtml(hint)}">` + av
+    + `<span>${escHtml(label)}</span>` + UI.down + '</button></div>';
+}
+
+function renderHead() {
+  const el = root?.querySelector('.chat-head');
+  if (!el) return;
+  const c = S.current?.conv;
+  const bar = root.querySelector('.chat-folderbar');
+  if (bar) {
+    const folders = c?.read_only ? [] : chatFolders();
+    bar.innerHTML = pf.chatFoldersHtml(folders, { files: !!c });
+    bar.hidden = !folders.length;
+  }
+  const menuBtn = `<button type="button" class="chat-icon chat-menu" data-act="side-open"
+      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>`;
+  if (!c) {
+    const p = S.projectId ? projectById(S.projectId) : null;
+    const subs = p ? `<div class="chat-sub">` + projectDot(p) + escHtml(t('tab.chat.in_project', { name: p.name })) + '</div>' : '';
+    el.innerHTML = menuBtn + modelButtonHtml() + `<div class="chat-head-main chat-head-main--end">${subs}</div>`;
+    return;
+  }
+  const p = c.project_id ? projectById(c.project_id) : null;
+  const sub = [];
+  if (p) sub.push(projectDot(p) + escHtml(p.name));
+  if (c.shared) sub.push(escHtml('⚭ ' + t('tab.chat.shared_of', { owner: c.owner })));
+  if (c.category !== 'chat' && !codeView()) sub.push(escHtml(t(`tab.chat.cat.${c.category}`)));
+  if (c.read_only) sub.push(escHtml(t('tab.chat.read_only_short')));
+  const wm = SC.convSpaceMeta(c);
+  if (wm) {
+    if (!p && wm.project) sub.push(escHtml(wm.project));
+    sub.push(escHtml(t(wm.private ? 'tab.chat.space.private' : wm.needsProject ? 'tab.chat.space.needs_project'
+      : 'tab.chat.space.shared')));
+  }
+  const list = headActions(c, { folders: chatFolders().length > 0, code: codeView(), wm }, t);
+  const act = x => `<button type="button" class="chat-icon" data-act="${escHtml(x.act)}"
+      aria-label="${escHtml(x.label)}" title="${escHtml(x.label)}"${x.pressed === undefined ? '' : ` aria-pressed="${x.pressed}"`}>${icon(x.glyph, { size: 18, fill: x.pressed === true })}</button>`;
+  // Narrow screens: the same actions behind «⋯», so the header stays one row
+  // and never spills over the messages (the icon row is hidden by CSS).
+  const item = x => `<button type="button" role="menuitem" data-act="${escHtml(x.act)}"${x.pressed === undefined ? '' : ` aria-pressed="${x.pressed}"`}>`
+    + `<span class="chat-think-icon" aria-hidden="true">${icon(x.glyph, { size: 16, fill: x.pressed === true })}</span><span>${escHtml(x.label)}</span></button>`;
+  const moreLabel = t('tab.chat.more_actions');
+  const more = `<div class="chat-head-more">
+      <button type="button" class="chat-icon" data-act="head-menu" aria-haspopup="menu" aria-expanded="${S.headMenu}"
+        aria-label="${escHtml(moreLabel)}" title="${escHtml(moreLabel)}">${icon('more_horiz', { size: 18 })}</button>
+      <div class="chat-pop chat-head-menu" role="menu" aria-label="${escHtml(moreLabel)}"${S.headMenu ? '' : ' hidden'}>` + list.map(item).join('') + `</div>
+    </div>`;
+  const actions = (art ? art.headButtonHtml() : '') + list.map(act).join('') + more;
+  el.innerHTML = menuBtn + (codeView() ? codeMarkHtml() : c.read_only ? '' : modelButtonHtml()) + `
+    <div class="chat-head-main">
+      <button type="button" class="chat-title" data-act="rename" title="${escHtml(t('tab.chat.rename'))}">${escHtml(convTitle(c))}</button>
+      ${sub.length ? '<div class="chat-sub">' + sub.join('<span class="chat-sep">·</span>') + '</div>' : ''}
+    </div>
+    <div class="chat-head-actions">` + actions + '</div>';
+}
+
+// ── pages: Projects, a project, Artifacts, Code (SPEC §22) ──────────────────
+function showView(view, projectId = null) {
+  if (S.view === 'code' && view !== 'code') codeUi.unmount();
+  if (S.view === 'studio' && view !== 'studio') studioUi.unmount();
+  S.view = view; S.viewProject = projectId; S.modelMenu = false;
+  closeSide();
+  syncCode();
+  if (view === 'chat') { renderSideChrome(); renderList(); renderMain(true); return; }
+  // a page takes the whole width: the artifact panel of the chat closes
+  if (S.art.open) { S.art.close(); art?.render(); }
+  if (view === 'artifacts') loadAllArtifacts();
+  if (view === 'agents') { S.galMenu = null; loadAgents(); }
+  if (view === 'project') loadProjectConvs(projectId);
+  renderSideChrome(); renderList(); renderPage();
+}
+
+function openProject(id) { showView('project', id); }
+
+async function loadProjectConvs(pid) {
+  S.projectConvs = null;
+  try {
+    const d = await assist(`/v1/history/conversations?project_id=${encodeURIComponent(pid)}&scope=all&limit=100`);
+    if (S.viewProject === pid) S.projectConvs = d.results || [];
+  } catch (e) { if (S.viewProject === pid) { S.projectConvs = []; toast(errorText(e)); } }
+  if (alive() && S.view === 'project' && S.viewProject === pid) renderPage();
+}
+
+async function loadAllArtifacts(more = false) {
+  if (!more) { S.allArtifacts = null; S.artNext = null; }
+  try {
+    const q = new URLSearchParams({ limit: '60' });
+    if (more && S.artNext) q.set('before', String(S.artNext));
+    const d = await assist(`/v1/artifacts?${q}`);
+    S.allArtifacts = (more ? S.allArtifacts || [] : []).concat(d.results || []);
+    S.artNext = d.next_before || null;
+  } catch (e) { S.allArtifacts = S.allArtifacts || []; toast(errorText(e)); }
+  if (alive() && S.view === 'artifacts') renderPage();
+}
+
+/** Opens an artifact of any conversation: its conversation, then the panel. */
+async function openArtifact(id, version, cid) {
+  if (S.current?.conv?.id !== cid) await openConversation(cid);
+  else showView('chat');
+  const b = document.createElement('button');
+  b.dataset.artOpen = id; b.dataset.artVer = String(version || 1);
+  art?.handleClick(b);
+  renderHead();
+}
+
+function pageHead(title, extra = '') {
+  return `<header class="chat-page-head"><button type="button" class="chat-icon chat-menu" data-act="side-open"
+      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>
+    <h2>${escHtml(title)}</h2><span class="chat-grow"></span>` + extra + '</header>';
+}
+
+function renderPage() {
+  if (!alive()) return;
+  const main = root.querySelector('.chat-main');
+  main.dataset.view = S.view;
+  const el = root.querySelector('.chat-page');
+  if (S.view === 'chat') { el.innerHTML = ''; return; }
+  if (S.view === 'code') {
+    codeUi.mount(el);
+    return;
+  }
+  if (S.view === 'agents') { renderGallery(el); return; }
+  if (S.view === 'studio') { studioUi.mount(el); return; }
+  if (S.view === 'projects') {
+    const list = S.projects.filter(p => !p.archived);
+    // SPEC §56: the space's projects that have no chat folder yet
+    const bare = workSpace() ? workChoices().filter(c => !c.folderId) : [];
+    const bareHtml = bare.map(c => `<button type="button" class="chat-card" data-open-brain="${escHtml(c.id)}">
+          <span class="chat-card-top"><strong>${escHtml(c.name)}</strong></span>
+          <span class="chat-card-meta"><span>${escHtml(t('tab.chat.space.no_chats_yet'))}</span></span>
+        </button>`).join('');
+    el.innerHTML = pageHead(t('tab.chat.nav.projects'), `<button type="button" class="btn btn--primary chat-page-btn" data-act="project-new">`
+      + UI.plus + `<span>${escHtml(t('tab.chat.project.new'))}</span></button>`)
+      + (list.length ? '<div class="chat-cards">' + list.map(p => {
+        const ag = findAgent(S.agents, p.default_agent_id);
+        return `<button type="button" class="chat-card" data-open-project="${escHtml(p.id)}">
+          <span class="chat-card-top">` + projectDot(p) + `<strong>${escHtml(p.name)}</strong>
+            ${p.shared ? `<span class="chat-tag">⚭ ${escHtml(p.owner)}</span>` : ''}</span>
+          <span class="chat-card-sub">${escHtml(p.description || '')}</span>
+          <span class="chat-card-meta"><span>${escHtml(t('tab.chat.project.count', { n: String(p.conversation_count ?? 0) }))}</span>
+            ${ag ? '<span class="chat-agent-badge">' + agentAvatar(ag, 'chat-agent-av--s') + `<span>${escHtml(ag.name)}</span></span>` : ''}</span>
+        </button>`;
+      }).join('') + bareHtml + '</div>'
+        : bareHtml ? '<div class="chat-cards">' + bareHtml + '</div>'
+          : `<div class="chat-muted">${escHtml(t('tab.chat.project.empty'))}</div>`);
+    return;
+  }
+  if (S.view === 'project') {
+    const p = projectById(S.viewProject);
+    if (!p) { el.innerHTML = pageHead(t('tab.chat.nav.projects')) + `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`; return; }
+    const ag = findAgent(S.agents, p.default_agent_id);
+    const convs = S.projectConvs;
+    const moveFrom = projectMoveSource(p);
+    el.innerHTML = pageHead(p.name, (p.system ? '' : `<button type="button" class="btn chat-page-btn" data-project-edit="${escHtml(p.id)}">${icon('edit', { size: 16 })} <span>${escHtml(t('tab.chat.project.edit'))}</span></button>`)
+      + (moveFrom ? `<button type="button" class="btn chat-page-btn" data-project-move="${escHtml(p.id)}">${icon('swap_horiz', { size: 16 })} <span>${escHtml(t('tab.sistema.spazi.move.action'))}</span></button>` : '')
+      + `<button type="button" class="btn btn--primary chat-page-btn" data-new-in="${escHtml(p.id)}">` + UI.plus
+      + `<span>${escHtml(t('tab.chat.new'))}</span></button>`)
+      + `<div class="chat-proj-info">` + projectDot(p)
+      + `<span>${escHtml(p.description || t('tab.chat.project.no_description'))}</span>
+        <span class="chat-agent-badge">${ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantName())}
+          <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent'))}</small></span>
+        ${p.instructions ? `<span class="chat-tag">${escHtml(t('tab.chat.project.has_instructions'))}</span>` : ''}</div>`
+      // «Cartelle e file» (SPEC §21.7): visible at the top, with an empty state
+      + (p.system ? '' : `<section class="pf-files pf-panel" data-pf-panel aria-label="${escHtml(t('tab.chat.pf.panel_title'))}"></section>`)
+      + `<button type="button" class="btn chat-back" data-act="projects">← ${escHtml(t('tab.chat.nav.projects'))}</button>`
+      + (convs === null ? `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`
+        : convs.length ? '<div class="chat-list chat-list--page">' + convs.map(c => convRowHtml(c, null)).join('') + '</div>'
+          : `<div class="chat-muted">${escHtml(t('tab.chat.project.no_chats'))}</div>`);
+    const panel = el.querySelector('[data-pf-panel]');
+    if (panel) {
+      pf.foldersPanel(panel, {
+        project: p, owner: p.owner,
+        save: async list => {
+          const saved = await assist(`/v1/history/projects/${encodeURIComponent(p.id)}`,
+                                     { method: 'PATCH', body: { knowledge_folders: list } });
+          const i = S.projects.findIndex(x => x.id === saved.id);
+          if (i >= 0) S.projects[i] = saved;
+          return saved;
+        },
+      });
+    }
+    return;
+  }
+  if (S.view === 'artifacts') {
+    const list = S.allArtifacts;
+    el.innerHTML = pageHead(t('tab.chat.nav.artifacts'))
+      + (list === null ? `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`
+        : list.length ? '<div class="chat-cards">' + list.map(a => `
+          <button type="button" class="chat-card chat-card--art" data-art-goto="${escHtml(a.id)}"
+            data-art-v="${escHtml(String(a.latest_version || 1))}" data-art-conv="${escHtml(a.conversation_id)}">
+            <span class="chat-card-top"><span class="art-card-icon" aria-hidden="true">${escHtml(ARTIFACT_ICONS[a.type] || '◻')}</span>
+              <strong>${escHtml(a.title || a.type)}</strong></span>
+            <span class="chat-card-sub">${escHtml(a.conversation_title || t('tab.chat.untitled'))}</span>
+            <span class="chat-card-meta"><span>${escHtml(typeLabel(a.type, t))}</span>
+              <span>${escHtml(t('tab.chat.artifacts.version', { n: a.latest_version || 1 }))}</span>
+              <span>${escHtml(fmtDate(new Date((a.updated_at || 0) * 1000), { dateStyle: 'short' }))}</span></span>
+          </button>`).join('') + '</div>'
+          + (S.artNext ? `<button type="button" class="btn chat-more" data-act="art-more">${escHtml(t('tab.chat.load_more'))}</button>` : '')
+          : `<div class="chat-muted">${escHtml(t('tab.chat.artifacts.none'))}</div>`);
+  }
+}
+
+function attachmentsHtml(list) {
+  if (!list || !list.length) return '';
+  return '<div class="chat-atts">' + list.map(a =>
+    `<span class="chat-att" title="${escHtml(a.mime || '')}">⎙ ${escHtml(a.name || '?')}${a.size ? ` <small>${escHtml(fmtSize(a.size))}</small>` : ''}</span>`
+  ).join('') + '</div>';
+}
+
+function branchHtml(m) {
+  if (!m.siblings || m.siblings.ids.length < 2) return '';
+  const i = m.siblings.index, nIds = m.siblings.ids.length;
+  const atFirst = i <= 0, atLast = i >= nIds - 1;
+  return `<span class="chat-branch" role="group" aria-label="${escHtml(t('tab.chat.branches'))}">
+    <button type="button" class="chat-icon" data-branch="-1" data-msg="${escHtml(m.id)}"${atFirst ? ' disabled' : ''}
+      aria-label="${escHtml(t('tab.chat.branch_prev'))}">‹</button>
+    <span class="chat-branch-n">${escHtml(String(i + 1))}/${escHtml(String(nIds))}</span>
+    <button type="button" class="chat-icon" data-branch="1" data-msg="${escHtml(m.id)}"${atLast ? ' disabled' : ''}
+      aria-label="${escHtml(t('tab.chat.branch_next'))}">›</button></span>`;
+}
+
+function mdLabels() { return { copy: t('common.copy') }; }
+
+function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = '' }) {
+  const who = m.role === 'user'
+    ? (m.sender || (S.me && S.me.display_name) || t('tab.chat.you'))
+    : speakerName();
+  const actions = [];
+  const btn = (a, glyph, label) => `<button type="button" class="chat-icon" data-msg-act="${escHtml(a)}"
+      data-msg="${escHtml(m.id)}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${icon(glyph, { size: 17 })}</button>`;
+  if (!m.local) {
+    actions.push(btn('copy', 'content_copy', t('common.copy')));
+    if (m.role === 'user' && !busy && !readOnly) actions.push(btn('edit', 'edit', t('tab.chat.edit')));
+    if (m.role === 'assistant' && isLastAssistant && !busy && !readOnly)
+      actions.push(btn('regen', 'refresh', t('tab.chat.regenerate')));
+    if ((category === 'assistant' || category === 'api') && !busy)
+      actions.push(btn('promote', 'open_in_new', t('tab.chat.promote')));
+    if (m.role === 'assistant' && !busy
+        && firstNextcloud(chatFolders()) >= 0)
+      actions.push(btn('save-file', 'upload', t('tab.chat.pf.save_action')));
+  }
+  let body;
+  if (S.editing === m.id) {
+    body = `<form class="chat-edit" data-edit="${escHtml(m.id)}">
+      <textarea class="chat-edit-input" rows="3">${escHtml(displayContent(m))}</textarea>
+      <div class="chat-form-actions">
+        <button type="button" class="btn" data-act="edit-cancel">${escHtml(t('common.cancel'))}</button>
+        <button class="btn btn--primary">${escHtml(t('tab.chat.edit_send'))}</button>
+      </div></form>`;
+  } else if (m.role === 'assistant') {
+    body = '<div class="chat-md">' + linkCitations(renderMarkdown(m.content, mdLabels()), m.sources) + '</div>';
+  } else {
+    body = `<div class="chat-plain">${escHtml(displayContent(m))}</div>`;
+  }
+  const tools = (m.tools || []).map(x => x && (x.tool || x.name)).filter(Boolean);
+  const timeline = m.role === 'assistant' ? stepsHtml(m.steps, m.id) : '';
+  const toolsHtml = tools.length && !timeline
+    ? `<span class="chat-tools" title="${escHtml(tools.join(', '))}">⚙ ${escHtml(tools.slice(0, 3).join(', ') + (tools.length > 3 ? '…' : ''))}</span>` : '';
+  const html = `
+    <article class="chat-msg chat-msg--${escHtml(m.role)}" data-id="${escHtml(m.id)}">
+      <div class="chat-msg-who">${m.role === 'assistant' ? `<span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62 })}</span>` : ''}${escHtml(who)}${m.created_at ? `<time>${escHtml(fmtDate(new Date(m.created_at * 1000), { timeStyle: 'short' }))}</time>` : ''}</div>`
+    + attachmentsHtml(m.attachments)
+    + timeline
+    + (m.role === 'assistant' && !String(m.content || '').trim() && m.ask ? '' : '<div class="chat-bubble">' + body + '</div>')
+    + (m.role === 'assistant' && art ? art.cardsHtml(messageRefs(m)) : '')
+    + (m.role === 'assistant' ? sourcesHtml(m) : '')
+    + (m.role === 'assistant' ? pf.citationsHtml(m, S.current?.conv) : '')
+    + (m.role === 'assistant' && m.ask ? askCardHtml(m) : '')
+    + (m.role === 'assistant' && m.timers?.length ? timerCardsHtml(m, readOnly) : '')
+    + footHtml
+    + '<div class="chat-msg-foot">'
+    + branchHtml(m) + toolsHtml + (m.role === 'assistant' ? costHtml(m, isLastAssistant) : '')
+    + '<span class="chat-msg-actions">' + actions.join('') + '</span></div></article>';
+  // OpenUI: a message with a card drawn inside it keeps its DOM (and the card's
+  // running frame) across re-renders while its markup does not change
+  return html.includes('data-art-inline=')
+    ? html.replace('<article ', '<article data-keep="' + htmlSig(html) + '" ') : html;
+}
+
+/** «≈ 0,012 $» under a paid answer; the conversation total under the last one. */
+function costHtml(m, isLast) {
+  const p = paidCost(m.timings) || S.paidCosts[m.id] || null;
+  if (!p) return '';
+  const tot = isLast ? S.paidTotals[S.current?.conv?.id || ''] : null;
+  const title = [p.model, p.input || p.output ? t('tab.chat.models.tokens', { input: p.input, output: p.output }) : '']
+    .filter(Boolean).join(' · ');
+  return `<span class="chat-cost" title="${escHtml(title)}">${escHtml('≈ ' + fmtMoney(p.amount, p.currency, lang))}`
+    + (tot ? ` · ${escHtml(t('tab.chat.models.total', { amount: fmtMoney(tot.amount, tot.currency, lang) }))}` : '')
+    + '</span>';
+}
+
+/** The model selector of the composer: «Automatico» + the registry's chat models. */
+function modelPickHtml(ro) {
+  const opts = S.models || [];
+  if (opts.length < 2) return '';
+  const label = o => {
+    if (o.auto) return t('tab.chat.models.auto');
+    const c = o.paid ? costPerMtok(o.cost, lang) : null;
+    return [o.label, o.paid ? t('tab.chat.models.paid') : '', c ? t('tab.chat.models.cost_short', c) : '',
+      o.available ? '' : t('tab.chat.models.unavailable_why', { why: o.reason || '' })].filter(Boolean).join(' · ');
+  };
+  const cur = pickOption(opts, S.modelChoice);
+  return `<select class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" data-model-pick
+      aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(t('tab.chat.models.label'))}"${ro ? ' disabled' : ''}>`
+    + opts.map(o => `<option value="${escHtml(o.key)}"${o.key === S.modelChoice ? ' selected' : ''}${o.available ? '' : ' disabled'}>${escHtml(label(o))}</option>`).join('')
+    + '</select>';
+}
+
+// ── step timeline (SPEC §23) ───────────────────────────────────────────────
+function toolLabel(name) {
+  return t(`tab.chat.steps.tool.${name}`, undefined, prettyTool(name));
+}
+
+function stepCallHtml(c) {
+  const bits = [];
+  if (c.args) bits.push(`<code>${escHtml(c.args)}</code>`);
+  const st = c.status === 'running' ? t('tab.chat.steps.running')
+    : c.status === 'error' ? t('tab.chat.steps.failed') : t('tab.chat.steps.ok');
+  bits.push(escHtml(st));
+  if (typeof c.results === 'number') bits.push(escHtml(t('tab.chat.steps.results', { count: c.results })));
+  const d = fmtMs(c.ms);
+  if (d) bits.push(escHtml(d));
+  if (c.error) bits.push(escHtml(c.error));
+  return `<li class="chat-step-call${c.status === 'error' ? ' chat-step-call--error' : ''}">${bits.join(' · ')}</li>`;
+}
+
+/**
+ * Condensed timeline above an answer: collapsed rows, one tap opens them.
+ * `scope` keeps the open rows of THIS message open across re-renders.
+ */
+function stepsHtml(steps, scope) {
+  // SPEC §37.3: the person may hide the reasoning entirely
+  const rows = groupSteps(S.showThinking ? steps
+    : (Array.isArray(steps) ? steps : []).filter(s => s?.kind !== 'reasoning'));
+  if (!rows.length) return '';
+  const row = (key, cls, label, body) => {
+    const k = `${scope}:${key}`;
+    const open = S.openSteps.has(k) ? ' open' : '';
+    return `<details class="chat-step ${cls}" data-step-key="${escHtml(k)}"${open}>
+      <summary aria-label="${escHtml(label)}"><span class="chat-step-label">${escHtml(label)}</span><span class="chat-step-chev" aria-hidden="true">›</span></summary>
+      <div class="chat-step-body">${body}</div></details>`;
+  };
+  const html = rows.map(r => {
+    if (r.type === 'text') return `<div class="chat-step-text">${escHtml(r.text)}</div>`;
+    if (r.type === 'loop') {
+      return `<div class="chat-step chat-step--loop" role="status"><span aria-hidden="true">${icon('warning', { size: 15 })}</span> ${escHtml(
+        t('tab.chat.steps.loop', { tool: toolLabel(r.tool), n: r.count }))}</div>`;
+    }
+    if (r.type === 'task') {
+      // one task of an ERI Code plan (§25.16): ✓ / ✗ / running, "1.2 · text"
+      const mark = r.status === 'running' ? '' : r.status === 'error' ? '✗' : '✓';
+      const label = [[r.task, r.text].filter(Boolean).join(' · '), fmtMs(r.ms), r.error].filter(Boolean).join(' — ');
+      const cls = 'chat-step chat-step--task chat-step--task-' + r.status + (r.status === 'running' ? ' chat-step--running' : '');
+      return `<div class="${escHtml(cls)}"${r.status === 'running' ? ' role="status"' : ''}>`
+        + (mark ? `<span class="chat-step-mark" aria-hidden="true">${escHtml(mark)}</span> ` : '')
+        + `<span class="chat-step-label">${escHtml(label)}</span></div>`;
+    }
+    if (r.type === 'compaction') {
+      // the engine condensed its context (ERI Code; ERI Chat's condensation too): a divider
+      const l = compactionLine(r);
+      const cls = 'chat-step chat-step--compaction' + (r.status === 'running' ? ' chat-step--running' : '')
+        + (r.status === 'error' ? ' chat-step--error' : '');
+      return `<div class="${escHtml(cls)}" role="separator" aria-label="${escHtml(t(l.key, l.params))}">`
+        + `<span class="chat-step-label">${escHtml(t(l.key, l.params))}</span></div>`;
+    }
+    if (r.type === 'perm') {
+      const mode = ['ask', 'auto', 'plan', 'bypass'].includes(r.mode) ? t(`tab.chat.code.perm.${r.mode}`) : r.mode;
+      return `<div class="chat-step chat-step--perm" role="note">${escHtml(t('tab.chat.steps.permission', { mode }))}</div>`;
+    }
+    if (r.type === 'auto' && r.readonly) {
+      return `<div class="chat-step chat-step--auto"><span class="chat-step-mark" aria-hidden="true">✓</span> ${escHtml(
+        t('tab.chat.steps.auto_readonly', { what: r.args }))}</div>`;
+    }
+    if (r.type === 'auto') {
+      const what = [r.reason, r.args].filter(Boolean).join(' · ');
+      return `<div class="chat-step chat-step--auto"><span class="chat-step-mark" aria-hidden="true">${icon('bolt', { size: 15 })}</span> ${escHtml(
+        t('tab.chat.steps.auto_approved', { what }))}</div>`;
+    }
+    if (r.type === 'reasoning') return thinkHtml(r, scope);
+    const name = toolLabel(r.name);
+    const label = r.count > 1 ? t('tab.chat.steps.used_n', { tool: name, n: r.count })
+      : t('tab.chat.steps.used', { tool: name });
+    const cls = 'chat-step--tool' + (r.error ? ' chat-step--error' : '') + (r.running ? ' chat-step--running' : '');
+    return row(r.key, cls, label, `<ul class="chat-step-calls">${r.calls.map(stepCallHtml).join('')}</ul>`);
+  }).join('');
+  return `<div class="chat-steps" role="group" aria-label="${escHtml(t('tab.chat.steps.label'))}">${html}</div>`;
+}
+
+/**
+ * The «Ragionamento» block (SPEC §37.2): collapsed by default; while the model
+ * thinks, the latest line shows under the label and the open block streams.
+ */
+function thinkHtml(r, scope) {
+  const k = `${scope}:${r.key}`;
+  const isOpen = S.openSteps.has(k);
+  const label = r.running ? t('tab.chat.think.running') : t('tab.chat.think.done', { n: thoughtSeconds(r.ms) });
+  const head = '<span class="chat-think-icon" aria-hidden="true">' + icon('lightbulb', { size: 15 }) + '</span><span class="chat-step-label">'
+    + escHtml(label) + '</span>';
+  if (!r.text) {
+    return '<div class="chat-step chat-think' + (r.running ? ' chat-think--running' : '') + '"'
+      + (r.running ? ' role="status"' : '') + '>' + head + '</div>';
+  }
+  const preview = r.running && !isOpen ? lastLine(r.text) : '';
+  return '<details class="chat-step chat-think' + (r.running ? ' chat-think--running' : '') + '" data-step-key="'
+    + escHtml(k) + '"' + (isOpen ? ' open' : '') + '><summary aria-label="' + escHtml(label) + '">' + head
+    + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
+    + '<div class="chat-step-body"><div class="chat-think-text">' + escHtml(r.text) + '</div></div></details>'
+    + (preview ? '<div class="chat-think-preview" aria-hidden="true">' + escHtml(preview) + '</div>' : '');
+}
+
+/** «Fonti» under an answer (SPEC §37.1): number, domain badge, domain, title. */
+function sourcesHtml(m) {
+  const list = sourceList(m.sources);
+  if (!list.length) return '';
+  const label = t('tab.chat.sources.label');
+  return '<div class="chat-sources" aria-label="' + escHtml(label) + '"><span class="chat-muted chat-muted--s">'
+    + escHtml(label) + '</span>'
+    + list.map(s => '<button type="button" class="chat-src" data-src="' + escHtml(String(s.n)) + '" title="'
+      + escHtml(s.title + (s.url ? ' — ' + s.url : '')) + '">'
+      + '<span class="chat-src-n">' + escHtml(String(s.n)) + '</span>'
+      + '<span class="chat-src-badge chat-src-badge--' + escHtml(s.kind) + '" aria-hidden="true">' + escHtml(s.badge) + '</span>'
+      + '<span class="chat-src-domain">' + escHtml(s.domain) + '</span>'
+      + '<span class="chat-src-title">' + escHtml(s.title) + '</span></button>').join('')
+    + '</div>';
+}
+
+/** A tapped [n] or «Fonti» chip: the page in a new tab, a Brain document in a dialog. */
+async function openSource(messageId, n) {
+  const m = (S.current?.messages || []).find(x => x.id === messageId);
+  const s = sourceList(m?.sources).find(x => x.n === n);
+  if (!s) return;
+  if (s.kind === 'web') { window.open(s.url, '_blank', 'noopener,noreferrer'); return; }
+  const bk = modal('<h2 id="chat-src-h">' + escHtml(s.title) + '</h2>'
+    + '<div class="chat-src-doc" aria-busy="true">…</div>'
+    + '<div class="chat-form-actions">'
+    + (s.link ? '<a class="btn" href="' + escHtml(s.link) + '" target="_blank" rel="noopener noreferrer">'
+      + escHtml(t('tab.chat.sources.open_original')) + '</a>' : '')
+    + '<span class="chat-grow"></span><button type="button" class="btn" data-close>'
+    + escHtml(t('common.close')) + '</button></div>');
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-src-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  const box = bk.querySelector('.chat-src-doc');
+  try {
+    const q = new URLSearchParams({ doc_id: s.docId });
+    if (s.userId) q.set('user_id', s.userId);
+    const d = await assist('/v1/app/document?' + q.toString());
+    const text = (Array.isArray(d?.chunks) ? d.chunks : []).map(c => String(c?.text || '')).join('\n\n').trim();
+    box.textContent = text || t('tab.chat.sources.empty');
+  } catch (e) {
+    box.textContent = errorText(e);
+  }
+  box.removeAttribute('aria-busy');
+}
+
+function streamHtml() {
+  const tr = S.turn;
+  if (!tr) return '';
+  const content = tr.text
+    ? '<div class="chat-md">' + linkCitations(renderMarkdown(tr.text, mdLabels()), null, true) + '</div>'
+    : `<div class="chat-typing"><span></span><span></span><span></span></div>`;
+  return `
+    <article class="chat-msg chat-msg--assistant chat-msg--live" data-live="1">
+      <div class="chat-msg-who"><span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62, mode: 'speaking' })}</span>${escHtml(speakerName())}</div>`
+    + stepsHtml(tr.steps, 'live') + `
+      <div class="chat-bubble">` + content + `</div>`
+    // OpenUI: a card being written is a skeleton; once stored it is drawn here
+    + (art ? art.cardsHtml(tr.artifacts, { pending: cardPending(tr.steps, tr.artifacts) }) : '') + `
+      <div class="chat-status" aria-live="polite">${escHtml(tr.status || '')}</div>
+    </article>`;
+}
+
+function emptyConversationHtml() {
+  const p = S.projectId ? projectById(S.projectId) : null;
+  const ag = currentAgent();
+  const sub = ag ? (ag.description || t('tab.chat.agents.hello_sub'))
+    : (p ? t('tab.chat.hello_project', { name: p.name }) : t('tab.chat.hello_sub'));
+  const mark = ag ? agentAvatar(ag, 'chat-agent-av--l')
+    // ERI's mark: the living orb (js/orb.js), as the dock and the apps
+    : '<div class="chat-hello-mark" aria-hidden="true">' + orb(220, { interactive: true, rings: true, core: 0.4, live: true }) + '</div>';
+  return `
+    <div class="chat-hello">` + mark + `
+      <h2>${escHtml(t('tab.chat.hello', { name: speakerName() }))}</h2>
+      <p>${escHtml(sub)}</p>` + startersHtml(ag)
+    + (p && !S.current ? pf.filesSectionHtml(p) : '') + `
+    </div>`;
+}
+
+// ── agents (SPEC §17) ────────────────────────────────────────────────────────
+function agentAvatar(a, cls = '') {
+  const color = cssColor(a?.color);
+  return `<span class="chat-agent-av ${escHtml(cls)}"${color ? ` style="background:${escHtml(color)}"` : ''}
+    aria-hidden="true">${escHtml(agentGlyph(a))}</span>`;
+}
+
+function agentBadge(a) {
+  return '<span class="chat-agent-badge">' + agentAvatar(a, 'chat-agent-av--s')
+    + `<span>${escHtml(a.name)}</span></span>`;
+}
+
+function startersHtml(a) {
+  const list = (a?.starters || []).slice(0, 8);
+  if (!list.length) return '';
+  return `<div class="chat-starters" role="group" aria-label="${escHtml(t('tab.chat.agents.starters'))}">`
+    + list.map((x, i) => `<button type="button" class="chat-starter" data-starter="${escHtml(String(i))}">${escHtml(x)}</button>`).join('')
+    + '</div>';
+}
+
+// ── agent gallery (SPEC §17.6) ──────────────────────────────────────────────
+/** The «Agenti» page: search, «Recenti», «Tutti» (the assistant first, then
+ * the agents, then «+ Nuovo agente»), «Nascosti» collapsed. */
+function renderGallery(el) {
+  const search = el.querySelector('.chat-gal-search');
+  const focused = !!search && document.activeElement === search;
+  el.innerHTML = pageHead(t('tab.chat.agents.title'), `<button type="button" class="btn btn--primary chat-page-btn" data-gal-new>`
+      + UI.plus + `<span>${escHtml(t('tab.chat.agents.new'))}</span></button>`)
+    + `<div class="chat-gal-tools">
+        <input type="search" class="chat-gal-search" value="${escHtml(S.galQuery)}"
+          placeholder="${escHtml(t('tab.chat.gallery.search'))}" aria-label="${escHtml(t('tab.chat.gallery.search'))}">
+        <label class="chat-check chat-gal-resume"><input type="checkbox" data-gal-resume${S.galResume ? ' checked' : ''}>
+          ${escHtml(t('tab.chat.gallery.resume'))}</label>
+      </div>
+      <div class="chat-gal-body"></div>`;
+  renderGalleryBody(el.querySelector('.chat-gal-body'));
+  if (focused) el.querySelector('.chat-gal-search')?.focus();
+}
+
+function renderGalleryBody(body) {
+  if (!body) return;
+  const sec = gallerySections(S.agents, { query: S.galQuery, userId: S.me?.user_id, assistantName: assistantName() });
+  const current = currentAgent()?.id || ERI_CARD;
+  const grid = (cards, label) => `<div class="chat-gal-grid" role="list" aria-label="${escHtml(label)}">` + cards.join('') + '</div>';
+  const searching = !!S.galQuery.trim();
+  const allCards = (sec.eri ? [eriCardHtml(current === ERI_CARD)] : [])
+    .concat(sec.all.map(a => agentCardHtml(a, current === a.id, 'a')))
+    .concat(searching ? [] : [`<div class="chat-gal-cell" role="listitem"><button type="button" class="chat-gal-card chat-gal-card--new" data-gal-new>
+        <span class="chat-gal-av chat-gal-av--new" aria-hidden="true">＋</span>
+        <span class="chat-gal-name">${escHtml(t('tab.chat.agents.new'))}</span>
+        <span class="chat-gal-desc">${escHtml(t('tab.chat.gallery.new_sub'))}</span></button></div>`]);
+  let html = '';
+  if (sec.recent.length) {
+    html += `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.gallery.recent'))}</h3>`
+      + grid(sec.recent.map(a => agentCardHtml(a, current === a.id, 'r')), t('tab.chat.gallery.recent')) + '</section>';
+  }
+  const allTitle = t(searching ? 'tab.chat.group.results' : 'tab.chat.gallery.all');
+  html += `<section class="chat-gal-sec"><h3>${escHtml(allTitle)}</h3>`
+    + (allCards.length ? grid(allCards, allTitle)
+      : `<div class="chat-muted">${escHtml(t('tab.chat.no_results'))}</div>`) + '</section>';
+  if (sec.hidden.length) {
+    const hidTitle = t('tab.chat.gallery.hidden', { n: String(sec.hidden.length) });
+    html += `<details class="chat-gal-sec chat-gal-hidden"${searching ? ' open' : ''}><summary>${escHtml(hidTitle)}</summary>`
+      + grid(sec.hidden.map(a => agentCardHtml(a, current === a.id, 'h')), hidTitle) + '</details>';
+  }
+  body.innerHTML = html;
+}
+
+function eriCardHtml(selected) {
+  return `<div class="chat-gal-cell" role="listitem"><button type="button" class="chat-gal-card${selected ? ' is-current' : ''}"
+      data-gal-pick="${ERI_CARD}"${selected ? ' aria-current="true"' : ''}>
+    <span class="chat-gal-av chat-gal-av--eri" aria-hidden="true">${orb(32, { nohalo: true })}</span>
+    <span class="chat-gal-name">${escHtml(assistantName())}</span>
+    <span class="chat-gal-desc">${escHtml(t('tab.chat.model.eri_sub'))}</span></button></div>`;
+}
+
+const GAL_ACT = {
+  edit: () => t('tab.chat.gallery.act_edit'), duplicate: () => t('tab.chat.gallery.act_duplicate'),
+  hide: () => t('tab.chat.gallery.act_hide'), show: () => t('tab.chat.gallery.act_show'),
+  delete: () => t('tab.chat.gallery.act_delete'),
+};
+
+/** A card; `sec` tells apart the same agent in «Recenti» and «Tutti» (one ⋯ menu open). */
+function agentCardHtml(a, selected, sec) {
+  const color = cssColor(a.color);
+  const menuKey = sec + ':' + a.id;
+  const open = S.galMenu === menuKey;
+  const menu = open ? `<div class="chat-pop chat-gal-menu" role="menu" aria-label="${escHtml(a.name)}">`
+    + cardActions(a).map(k => `<button type="button" role="menuitem"${k === 'delete' ? ' class="chat-gal-danger"' : ''}
+        data-gal-do="${escHtml(k)}" data-id="${escHtml(a.id)}">${escHtml(GAL_ACT[k]())}</button>`).join('')
+    + '</div>' : '';
+  const more = t('tab.chat.gallery.more', { name: a.name });
+  return `<div class="chat-gal-cell" role="listitem">
+    <button type="button" class="chat-gal-card${selected ? ' is-current' : ''}${a.hidden ? ' is-hidden' : ''}"
+      data-gal-pick="${escHtml(a.id)}"${selected ? ' aria-current="true"' : ''}${color ? ` style="--gal-color:${escHtml(color)}"` : ''}>
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(agentGlyph(a))}</span>
+      <span class="chat-gal-name">${escHtml(a.name)}</span>
+      <span class="chat-gal-desc">${escHtml(a.description || agentScopeLabel(a))}</span>
+    </button>
+    <div class="chat-gal-menu-wrap">
+      <button type="button" class="chat-icon chat-gal-more" data-gal-menu="${escHtml(menuKey)}" aria-haspopup="menu"
+        aria-expanded="${open}" aria-label="${escHtml(more)}" title="${escHtml(more)}">${icon('more_horiz', { size: 18 })}</button>` + menu + `
+    </div></div>`;
+}
+
+/** A card tapped: a new chat with that agent (or its last chat, when the
+ * person prefers it). */
+function pickFromGallery(id) {
+  S.galMenu = null;
+  const a = id === ERI_CARD ? null : findAgent(S.agents, id);
+  if (id !== ERI_CARD && !a) return;
+  const target = pickTarget(a, S.galResume);
+  if (target.open) { openConversation(target.open); return; }
+  // a work space: the agent's chat goes in the project on screen (no picker)
+  if (workSpace()) newChat(S.projectId, { noProject: true }); else newChat(null);
+  S.pendingAgent = target.agentId;
+  renderMain(true);
+  root.querySelector('.chat-input')?.focus();
+  if (a) {
+    S.agents = withPrefs(S.agents, a.id, { last_used_at: Date.now() / 1000 });
+    assist(`/v1/agents/${encodeURIComponent(a.id)}/used`, { method: 'POST' }).catch(() => {});
+  }
+}
+
+/** An entry of a card's ⋯ menu. */
+async function galleryAction(kind, id) {
+  S.galMenu = null;
+  const a = findAgent(S.agents, id);
+  if (!a) { renderPage(); return; }
+  try {
+    if (kind === 'edit') { openStudio(a); return; }
+    if (kind === 'hide' || kind === 'show') {
+      const saved = await assist(`/v1/agents/${encodeURIComponent(id)}/prefs`,
+        { method: 'PUT', body: { hidden: kind === 'hide' } });
+      S.agents = withPrefs(S.agents, id, { hidden: !!saved.hidden });
+      toast(t(kind === 'hide' ? 'tab.chat.gallery.hidden_done' : 'tab.chat.gallery.shown_done', { name: a.name }));
+    } else if (kind === 'duplicate') {
+      const copy = await assist(`/v1/agents/${encodeURIComponent(id)}/duplicate`,
+        { body: { name: t('tab.chat.gallery.copy_of', { name: a.name }).slice(0, 80) } });
+      await loadAgents();
+      openStudio(findAgent(S.agents, copy.id) || copy);
+      return;
+    } else if (kind === 'delete') {
+      if (!confirm(t('tab.chat.agents.delete_confirm', { name: a.name }))) { renderPage(); return; }
+      await assist(`/v1/agents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (S.pendingAgent === id) S.pendingAgent = '';
+      await loadAgents();
+      renderHead();
+    }
+  } catch (e) { toast(errorText(e)); }
+  if (alive() && S.view === 'agents') renderPage();
+}
+
+function agentScopeLabel(a) {
+  if (a.source === 'openwebui') return t('tab.chat.agents.imported');
+  if (a.visibility === 'everyone') return t('tab.chat.agents.public');
+  if (a.shared) return t('tab.chat.shared_of', { owner: a.owner });
+  return t('tab.chat.agents.private');
+}
+
+/** The Agent Studio's builder (SPEC §17.7) for an agent, or a new one (`null`). */
+function openStudio(a) {
+  showView('studio');
+  studioUi.openBuilder(a);
+}
+
+// ── question cards (SPEC §22) ───────────────────────────────────────────────
+/** The card of an assistant message: interactive when it can be answered now. */
+function askCardHtml(m) {
+  const ask = cleanAsk(m.ask);
+  if (!ask) return '';
+  const c = S.current;
+  const live = answerable(c?.messages || [], { readOnly: !!c?.conv?.read_only, busy: !!(S.turn && !S.turn.done) });
+  if (!live || live.id !== m.id) {
+    const done = answeredBy(c?.messages || [], ask.id);
+    return `<div class="chat-ask chat-ask--done"><div class="chat-ask-top">` + UI.check
+      + `<span>${escHtml(t(done ? 'tab.chat.ask.answered' : 'tab.chat.ask.closed'))}</span></div>`
+      + '<ul>' + ask.questions.map(q => `<li>${escHtml(q.question)}</li>`).join('') + '</ul></div>';
+  }
+  if (S.askHidden.has(ask.id)) {
+    return `<div class="chat-ask chat-ask--folded"><span>${escHtml(t('tab.chat.ask.waiting', { n: ask.questions.length }))}</span>
+      <button type="button" class="btn" data-act="ask-open">${escHtml(t('tab.chat.ask.answer'))}</button></div>`;
+  }
+  if (!S.askDraft || S.askDraft.ask.id !== ask.id) S.askDraft = new AskDraft(ask);
+  const d = S.askDraft;
+  const qi = d.page;
+  const q = d.question;
+  const type = q.multi ? 'checkbox' : 'radio';
+  const opts = q.options.map((o, oi) => `
+    <label class="chat-ask-opt${d.picked(qi, o.label) ? ' on' : ''}">
+      <input type="${type}" name="ask-${escHtml(String(qi))}" data-ask-opt="${escHtml(String(oi))}"${d.picked(qi, o.label) ? ' checked' : ''}>
+      <span class="chat-ask-opt-txt"><strong>${escHtml(o.label)}</strong>${o.description ? `<small>${escHtml(o.description)}</small>` : ''}</span>
+    </label>`).join('');
+  const other = q.allowOther ? `
+    <label class="chat-ask-opt chat-ask-opt--other${d.otherOn[qi] ? ' on' : ''}">
+      <input type="${type}" name="ask-${escHtml(String(qi))}" data-ask-other-on="1"${d.otherOn[qi] ? ' checked' : ''}>
+      <span class="chat-ask-opt-txt"><strong>${escHtml(t('tab.chat.ask.other'))}</strong>
+        <input type="text" class="chat-ask-other" maxlength="500" value="${escHtml(d.other[qi])}"
+          placeholder="${escHtml(t('tab.chat.ask.other_hint'))}" aria-label="${escHtml(t('tab.chat.ask.other'))}"></span>
+    </label>` : '';
+  return `<form class="chat-ask" data-ask="${escHtml(ask.id)}" aria-label="${escHtml(t('tab.chat.ask.label'))}">
+    <div class="chat-ask-top"><span class="chat-ask-title">${escHtml(q.title)}</span>
+      ${d.total > 1 ? `<span class="chat-ask-pager">${escHtml(String(qi + 1))}/${escHtml(String(d.total))}</span>` : ''}</div>
+    <p class="chat-ask-q">${escHtml(q.question)}</p>
+    ${q.multi ? `<small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.ask.multi'))}</small>` : ''}
+    <div class="chat-ask-opts" role="group">` + opts + other + `</div>
+    <div class="chat-form-actions">
+      <button type="button" class="btn" data-act="ask-cancel">${escHtml(t('common.cancel'))}</button>
+      ${d.isFirst ? '' : `<button type="button" class="btn" data-act="ask-prev">${escHtml(t('tab.chat.ask.back'))}</button>`}
+      ${d.isLast ? `<button type="submit" class="btn btn--primary">${escHtml(t('tab.chat.ask.send'))}</button>`
+        : `<button type="button" class="btn btn--primary" data-act="ask-next">${escHtml(t('tab.chat.ask.next'))}</button>`}
+    </div></form>`;
+}
+
+/** Sends the card's answer as the next turn. */
+// ── timer cards (SPEC §33) ──────────────────────────────────────────────────
+
+let timerTicker = null;
+let timerBook = null;
+const TIMER_RUNG_KEY = 'sb-chat-timers-rung';
+
+/** The message's timers, cleaned ONCE (the clock offset is taken on arrival). */
+function msgTimers(m) {
+  if (!m._timers) m._timers = (m.timers || []).map(x => tmr.cleanTimer(x)).filter(Boolean);
+  return m._timers;
+}
+
+function allTimers() {
+  return (S.current?.messages || []).flatMap(m => (m.role === 'assistant' && m.timers?.length ? msgTimers(m) : []));
+}
+
+function timerCardsHtml(m, readOnly) {
+  return msgTimers(m).map(tm => timerCardHtml(tm, readOnly)).join('');
+}
+
+function timerCardHtml(tm, readOnly) {
+  const now = Date.now();
+  const st = tmr.liveState(tm, now);
+  const left = tmr.remaining(tm, now);
+  const pct = Math.round(tmr.progress(tm, now) * 1000) / 10;
+  const btns = tmr.controls(tm, { readOnly, nowMs: now }).map(a => `<button type="button"
+      class="btn${a === 'cancel' ? '' : ' btn--primary'}" data-act="timer-${escHtml(a)}">${escHtml(timerWord(a))}</button>`).join('');
+  const hint = tm.phone
+    ? (st === 'cancelled' ? t('tab.chat.timer.phone_cancelled') : st === 'done' ? '' : t('tab.chat.timer.phone_hint'))
+    : '';
+  return `<div class="chat-timer chat-timer--${escHtml(st)}" data-timer="${escHtml(tm.id)}" data-state="${escHtml(st)}"
+      role="timer" aria-label="${escHtml(t('tab.chat.timer.label') + ': ' + tm.label)}">
+    <div class="chat-timer-top"><span class="chat-timer-label">⏱ ${escHtml(tm.label)}</span>
+      <span class="chat-timer-state">${escHtml(timerWord(st))}</span></div>
+    <div class="chat-timer-left">${escHtml(st === 'done' ? t('tab.chat.timer.done') : tmr.clock(left))}</div>
+    <div class="chat-timer-bar"><span style="width:${escHtml(String(pct))}%"></span></div>
+    ${tm.note ? `<p class="chat-timer-note">${escHtml(tm.note)}</p>` : ''}
+    ${hint ? `<small class="chat-muted chat-muted--s">${escHtml(hint)}</small>` : ''}`
+    + (btns ? '<div class="chat-form-actions">' + btns + '</div>' : '') + '</div>';
+}
+
+/** The translated word for a timer state or button (literal keys: i18n-lint). */
+function timerWord(k) {
+  switch (k) {
+    case 'running': return t('tab.chat.timer.running');
+    case 'paused': return t('tab.chat.timer.paused');
+    case 'cancelled': return t('tab.chat.timer.cancelled');
+    case 'pause': return t('tab.chat.timer.pause');
+    case 'resume': return t('tab.chat.timer.resume');
+    case 'add': return t('tab.chat.timer.add');
+    case 'cancel': return t('tab.chat.timer.cancel');
+    default: return t('tab.chat.timer.done');
+  }
+}
+
+/** Called after every render: keeps the countdown moving while a timer runs. */
+function syncTimers() {
+  const timers = allTimers();
+  if (!timerBook) timerBook = new tmr.AlarmBook(tmr.parseRung(store.get(TIMER_RUNG_KEY, '[]')));
+  timerBook.observe(timers);
+  // ask once for the browser notification, when a timer the browser rings for appears
+  if (timers.some(tm => !tm.phone && tmr.liveState(tm) === 'running')
+      && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    try { Notification.requestPermission(); } catch { /* old browsers */ }
+  }
+  if (timerTicker || !tmr.anyRunning(timers)) return;
+  timerTicker = setInterval(tickTimers, 1000);
+}
+
+function tickTimers() {
+  const timers = alive() ? allTimers() : [];
+  for (const tm of timers) {
+    const el = root.querySelector(`.chat-timer[data-timer="${CSS.escape(tm.id)}"]`);
+    if (!el) continue;
+    const st = tmr.liveState(tm);
+    if (el.dataset.state !== st) { el.outerHTML = timerCardHtml(tm, !!S.current?.conv?.read_only); continue; }
+    const left = el.querySelector('.chat-timer-left');
+    if (left && st === 'running') left.textContent = tmr.clock(tmr.remaining(tm));
+    const bar = el.querySelector('.chat-timer-bar > span');
+    if (bar) bar.style.width = `${Math.round(tmr.progress(tm) * 1000) / 10}%`;
+  }
+  if (timerBook) {
+    for (const tm of timerBook.observe(timers)) ringTimer(tm);
+    store.set(TIMER_RUNG_KEY, tmr.serializeRung(timerBook.rung));
+  }
+  if (!tmr.anyRunning(timers)) { clearInterval(timerTicker); timerTicker = null; }
+}
+
+/** The end of a timer without a phone behind it: notification + three beeps. */
+function ringTimer(tm) {
+  const title = '⏰ ' + tm.label;
+  const body = [t('tab.chat.timer.ended'), tm.note].filter(Boolean).join(' ');
+  toast(title + ' — ' + body);
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(title, { body, tag: tm.id, requireInteraction: true });
+    }
+  } catch { /* notifications blocked */ }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [0, 0.45, 0.9].forEach(at => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.35);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.4);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 2000);
+  } catch { /* no audio */ }
+}
+
+async function timerAction(el, action) {
+  const id = el?.closest('[data-timer]')?.dataset.timer;
+  if (!id) return;
+  try {
+    const raw = await assist(`/v1/timers/${encodeURIComponent(id)}/${action}`,
+      { method: 'POST', body: action === 'add' ? { seconds: 60 } : {} });
+    const fresh = tmr.cleanTimer(raw);
+    for (const m of S.current?.messages || []) {
+      if (!m._timers) continue;
+      m._timers = m._timers.map(x => (x.id === id && fresh ? fresh : x));
+    }
+    const card = root.querySelector(`.chat-timer[data-timer="${CSS.escape(id)}"]`);
+    if (card && fresh) card.outerHTML = timerCardHtml(fresh, !!S.current?.conv?.read_only);
+    syncTimers();
+  } catch (e) { toast(errorText(e)); }
+}
+
+function sendAskAnswer() {
+  const d = S.askDraft;
+  if (!d || (S.turn && !S.turn.done)) return;
+  const answer = d.answer();
+  S.askDraft = null;
+  send(answerText(answer), { askAnswer: answer });
+}
+
+// ── ERI Code in this view (SPEC §91) ────────────────────────────────────────
+// ONE conversation view: a Code conversation opens here, from any entry point
+// (Recenti, the Code page, a notification, a link), with Code's extras plugged
+// in by js/chat/code-ui.js (headline, status line, permission chip, «Modifiche»).
+
+/** What the Code session of the current conversation shows; null = a plain chat. */
+function codeView() {
+  return S.view === 'chat' && sessionOfConversation(S.current?.conv) ? codeUi.embedView() : null;
+}
+
+/** Follows (or stops following) the Code session of the conversation on screen. */
+function syncCode() {
+  if (!root) return;
+  const sid = S.view === 'chat' && codeUi.access() !== 'forbidden' ? sessionOfConversation(S.current?.conv) : null;
+  const head = root.querySelector('.chat-code-head');
+  const live = root.querySelector('.chat-code-live');
+  if (sid) {
+    if (codeUi.attachedTo() !== sid) {
+      root.querySelector('.chat-page').innerHTML = '';
+      head.innerHTML = codeUi.embedHeadHtml(); live.innerHTML = codeUi.embedLiveHtml();
+      head.hidden = false; live.hidden = false;
+      codeUi.attach(root.querySelector('.chat-main'), sid, {
+        onChange: () => { if (alive() && S.view === 'chat') renderMain(false); },
+        onLeave: () => newChat(),
+      });
+    }
+    return;
+  }
+  if (codeUi.attachedTo()) codeUi.detach();
+  if (head) { head.innerHTML = ''; head.hidden = true; }
+  if (live) { live.innerHTML = ''; live.hidden = true; }
+}
+
+/** «ERI Code» where a chat has its agent picker: it leads to the Code page. */
+function codeMarkHtml() {
+  return `<div class="chat-model-wrap"><button type="button" class="chat-model" data-act="code-page" title="${escHtml(t('tab.chat.nav.code'))}">`
+    + '<span class="chat-model-mark" aria-hidden="true">' + UI.code + `</span><span class="chat-code-mark">${escHtml(t('tab.chat.code.chat.name'))}</span></button></div>`;
+}
+
+function renderCodeMain(v, scrollToEnd) {
+  renderHead();
+  const log = root.querySelector('.chat-log');
+  const c = S.current;
+  const near = scrollToEnd || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const top = log.scrollTop;
+  if (!v.gone && v.tab && v.tab !== 'activity') {
+    log.innerHTML = codeUi.embedPanelHtml(v.tab);
+  } else {
+    // the session's turns once loaded; until then (or if it is gone) the conversation's archive
+    const msgs = v.messages || c?.messages || [];
+    const lastA = [...msgs].reverse().find(m => m.role === 'assistant');
+    log.innerHTML = codeUi.embedLeadHtml() + msgs.map(m => messageHtml(m, {
+      isLastAssistant: lastA && m.id === lastA.id, busy: !!v.active, readOnly: true, category: 'code',
+      footHtml: v.messages ? codeUi.embedFootHtml(m) : '',
+    })).join('') + codeUi.embedTailHtml();
+  }
+  renderComposer();
+  codeUi.paint();
+  log.scrollTop = near ? log.scrollHeight : top;
+}
+
+function renderCodeComposer(form, v) {
+  const prev = form.querySelector('.chat-input');
+  const draft = prev ? prev.value : '';
+  if (!v.canSend) {
+    form.innerHTML = `<div class="chat-code-closed" role="status">${icon('lock', { size: 16 })}<span>${escHtml(t(v.closedKey))}</span>`
+      + (v.failed || v.gone ? `<button type="button" class="btn" data-act="code-reopen">${escHtml(t('tab.chat.code.chat.retry'))}</button>` : '') + '</div>';
+    return;
+  }
+  form.innerHTML = `
+    <div class="chat-compose-row">
+      <textarea class="chat-input" rows="1" placeholder="${escHtml(v.hint)}" aria-label="${escHtml(v.hint)}">${escHtml(draft)}</textarea>
+    </div>
+    <div class="chat-compose-bar">
+      <button type="button" class="code-permchip" data-code-act="perm-menu" aria-haspopup="menu" aria-expanded="false"></button>
+      <span class="chat-grow"></span>
+      ${v.active ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
+          title="${escHtml(t('tab.chat.stop'))}"${v.busy ? ' disabled' : ''}>${icon('stop', { size: 19, fill: true })}</button>` : ''}
+      <button class="chat-send" aria-label="${escHtml(t('tab.chat.send'))}" title="${escHtml(t('tab.chat.send'))}"${v.busy ? ' disabled' : ''}>${icon('arrow_upward', { size: 19 })}</button>
+    </div>`;
+  autosize(form.querySelector('.chat-input'));
+}
+
+function renderMain(scrollToEnd) {
+  if (!alive()) return;
+  if (S.view !== 'chat') { renderPage(); return; }
+  const main = root.querySelector('.chat-main');
+  if (main) main.dataset.view = 'chat';
+  const cv = codeView();
+  if (cv) { renderCodeMain(cv, scrollToEnd); return; }
+  renderHead();
+  const log = root.querySelector('.chat-log');
+  const c = S.current;
+  const busy = !!(S.turn && !S.turn.done);
+  if (!c || (!c.messages.length && !S.turn)) {
+    log.innerHTML = emptyConversationHtml();
+    pf.mountFiles(log, projectById);
+  } else {
+    const lastA = [...c.messages].reverse().find(m => m.role === 'assistant');
+    const readOnly = !!c.conv?.read_only;
+    let html = c.hasMore
+      ? `<button type="button" class="btn chat-earlier" data-act="earlier">${escHtml(t('tab.chat.load_earlier'))}</button>` : '';
+    const divAfter = cctx.dividerAfter(c.messages, c.context);
+    const divider = cctx.dividerHtml({ escHtml, t });
+    html += c.messages.map(m => (m.local && S.turn?.condensed ? divider : '') + messageHtml(m, {
+      isLastAssistant: lastA && m.id === lastA.id && c.messages[c.messages.length - 1] === m,
+      busy, readOnly, category: c.conv?.category,
+    }) + (m.id === divAfter ? divider : '')).join('');
+    html += streamHtml();
+    html += approvalsHtml();
+    if (!S.turn && c.confirm) {
+      html += `<div class="chat-confirm" role="group">
+        <p>${escHtml(c.confirm.text || '')}</p>
+        <div class="chat-form-actions">
+          <button type="button" class="btn" data-confirm="no">${escHtml(t('tab.chat.confirm_no'))}</button>
+          <button type="button" class="btn btn--primary" data-confirm="yes">${escHtml(t('tab.chat.confirm_yes'))}</button>
+        </div></div>`;
+    }
+    if (!S.turn && c.lastError) {
+      html += `<div class="chat-error" role="alert">${escHtml(errorText(c.lastError))}</div>`;
+    }
+    renderKeeping(log, html);
+    art?.mountInline(log);
+  }
+  syncTimers();
+  renderComposer();
+  if (scrollToEnd) log.scrollTop = log.scrollHeight;
+  const ed = log.querySelector('.chat-edit-input');
+  if (ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
+}
+
+function scheduleStreamRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderStream(); });
+}
+
+function renderStream() {
+  if (!alive()) return;
+  const log = root.querySelector('.chat-log');
+  const live = log.querySelector('[data-live]');
+  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (!live) { renderMain(true); return; }
+  const tmp = document.createElement('div');
+  tmp.innerHTML = streamHtml();
+  // the text streams around a card already drawn in the answer (OpenUI)
+  patchLive(live, tmp.firstElementChild);
+  art?.mountInline(live.isConnected ? live : log);
+  if (near) log.scrollTop = log.scrollHeight;
+}
+
+function renderComposer() {
+  const form = root.querySelector('.chat-composer');
+  if (!form) return;
+  const cv = codeView();
+  if (cv) { renderCodeComposer(form, cv); return; }
+  const busy = !!(S.turn && !S.turn.done);
+  const ro = !!S.current?.conv?.read_only;
+  const prev = form.querySelector('.chat-input');
+  const draft = prev ? prev.value : '';
+  const model = reasoningModel();
+  // «Lavoro · Acme Care»: in a work space the composer names the world (§7.1)
+  const ws = workSpace();
+  const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '') : '';
+  const ph = where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
+    : t('tab.chat.placeholder', { name: speakerName() });
+  form.innerHTML = `
+    ${S.files.length ? '<div class="chat-atts chat-atts--pending">' + S.files.map((f, i) =>
+      `<span class="chat-att">${icon('attach_file', { size: 15 })} ${escHtml(f.name)} <small>${escHtml(fmtSize(f.size))}</small>
+        <button type="button" class="chat-att-x" data-file-x="${escHtml(String(i))}"
+          aria-label="${escHtml(t('tab.chat.files.remove', { name: f.name }))}">${icon('close', { size: 14 })}</button></span>`).join('') + '</div>' : ''}
+    ${ro ? `<div class="chat-muted chat-muted--s">${escHtml(t('tab.chat.read_only'))}</div>` : ''}
+    <div class="chat-compose-row">
+      <textarea class="chat-input" rows="1" placeholder="${escHtml(ph)}"
+        aria-label="${escHtml(ph)}"${ro ? ' disabled' : ''}>${escHtml(draft)}</textarea>
+    </div>
+    <div class="chat-compose-bar">
+      <button type="button" class="chat-icon" data-act="attach" aria-label="${escHtml(t('tab.chat.attach'))}"
+        title="${escHtml(t('tab.chat.attach'))}"${ro ? ' disabled' : ''}>${icon('attach_file', { size: 19 })}</button>
+      <button type="button" class="chat-icon" data-act="link-folder" aria-label="${escHtml(t('tab.chat.pf.link_chat'))}"
+        title="${escHtml(t('tab.chat.pf.link_chat'))}"${ro ? ' disabled' : ''}>${icon('folder_open', { size: 19 })}</button>
+      <input type="file" class="chat-file" multiple hidden>
+      ${modelPickHtml(ro)}
+      ${model ? `<button type="button" class="chat-toggle chat-reason${S.reason && !S.modelChoice ? ' active' : ''}" data-act="reason"
+        aria-pressed="${S.reason && !S.modelChoice ? 'true' : 'false'}" title="${escHtml(t(S.modelChoice ? 'tab.chat.models.reason_off' : 'tab.chat.reason_hint'))}"${ro || S.modelChoice ? ' disabled' : ''}>`
+        + UI.bulb + `<span>${escHtml(t('tab.chat.reason'))}</span><span class="chat-reason-state">${escHtml(t(S.reason ? 'tab.chat.reason_on' : 'tab.chat.reason_off'))}</span></button>` : ''}
+      <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
+      ${busy
+        ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
+            title="${escHtml(t('tab.chat.stop'))}"${S.turnKind === 'regenerate' ? ' disabled' : ''}>${icon('stop', { size: 19, fill: true })}</button>`
+        : `<button class="chat-send" aria-label="${escHtml(t('tab.chat.send'))}" title="${escHtml(t('tab.chat.send'))}"${ro ? ' disabled' : ''}>${icon('arrow_upward', { size: 19 })}</button>`}
+    </div>`;
+  autosize(form.querySelector('.chat-input'));
+}
+
+// ── context ring (SPEC §34) ─────────────────────────────────────────────────
+function ctxRingHtml(ro, busy) {
+  const ctx = S.current?.context;
+  if (!ctx || !S.current?.conv) return '';
+  return '<span class="chat-ctx-wrap">' + cctx.chatRingHtml(ctx, { escHtml, t, open: S.ctxMenu })
+    + (S.ctxMenu ? cctx.chatPopoverHtml(ctx, { escHtml, t, lang, busy: S.ctxBusy, disabled: ro || busy }) : '')
+    + '</span>';
+}
+
+/** «Condensa ora»: the older turns become the summary now. */
+async function condenseNow() {
+  const cid = S.current?.conv?.id;
+  if (!cid || S.ctxBusy || (S.turn && !S.turn.done)) return;
+  S.ctxBusy = true;
+  renderComposer();
+  try {
+    const r = await assist(`/v1/history/conversations/${encodeURIComponent(cid)}/condense`, { body: {} });
+    if (S.current?.conv?.id === cid) {
+      await reloadCurrent();
+      if (r?.context) S.current.context = { ...r.context };
+    }
+    toast(t('tab.chat.context.done', { n: r?.dropped_turns ?? 0 }));
+  } catch (e) {
+    toast(t(cctx.condenseErrorKey(e?.code)));
+  } finally {
+    S.ctxBusy = false;
+    S.ctxMenu = false;
+    if (alive()) renderMain(false);
+  }
+}
+
+function autosize(ta) {
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
+}
+
+// ── events ───────────────────────────────────────────────────────────────────
+function addFiles(list) {
+  const next = S.files.concat(Array.from(list || []));
+  const why = checkFiles(next);
+  if (why) { toast(t(`tab.chat.files.${why}`)); return; }
+  S.files = next;
+  renderComposer();
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch { /* nothing else to try */ }
+    ta.remove();
+  }
+  toast(t('common.copied'));
+}
+
+function findMessage(id) { return S.current?.messages.find(m => m.id === id) || null; }
+
+function bind() {
+  root.addEventListener('click', async e => {
+    const x = e.target;
+    // popovers close on any click outside them
+    if (S.modelMenu && !x.closest('.chat-model-wrap')) { S.modelMenu = false; renderHead(); }
+    if (S.ctxMenu && !x.closest('.chat-ctx-wrap')) { S.ctxMenu = false; renderComposer(); }
+    if (S.footMenu && !x.closest('.chat-foot-me')) { S.footMenu = false; renderSideChrome(); }
+    // the «⋯» menu closes on a click outside it, and after picking an item
+    if (S.headMenu && (!x.closest('.chat-head-more') || x.closest('.chat-head-menu [data-act]'))) { S.headMenu = false; renderHead(); }
+    if (art?.handleClick(x)) { renderHead(); return; }
+    if (S.galMenu && !x.closest('.chat-gal-menu-wrap')) { S.galMenu = null; renderPage(); }
+    const cite = x.closest('[data-cite],[data-src]');
+    if (cite) {
+      openSource(cite.closest('[data-id]')?.dataset.id, Number(cite.dataset.cite || cite.dataset.src));
+      return;
+    }
+    const gp = x.closest('[data-gal-pick]');
+    if (gp) { pickFromGallery(gp.dataset.galPick); return; }
+    const gm = x.closest('[data-gal-menu]');
+    if (gm) {
+      S.galMenu = S.galMenu === gm.dataset.galMenu ? null : gm.dataset.galMenu;
+      renderPage();
+      root.querySelector('.chat-gal-menu [role="menuitem"]')?.focus();
+      return;
+    }
+    const gd = x.closest('[data-gal-do]');
+    if (gd) { galleryAction(gd.dataset.galDo, gd.dataset.id); return; }
+    if (x.closest('[data-gal-new]')) { openStudio(null); return; }
+    const ap = x.closest('[data-approval]');
+    if (ap) { decideApproval(ap.dataset.id, ap.dataset.approval); return; }
+    const opt = x.closest('[data-ask-opt]');
+    if (opt && S.askDraft) {
+      const q = S.askDraft.question;
+      S.askDraft.toggle(S.askDraft.page, q.options[Number(opt.dataset.askOpt)]?.label);
+      renderMain(false);
+      return;
+    }
+    if (x.closest('[data-ask-other-on]') && S.askDraft) {
+      S.askDraft.toggleOther(S.askDraft.page);
+      renderMain(false);
+      root.querySelector('.chat-ask-other')?.focus();
+      return;
+    }
+    if (x.closest('.chat-ask-other')) return;
+    const goProj = x.closest('[data-open-project]');
+    if (goProj) { openProject(goProj.dataset.openProject); return; }
+    const goBrain = x.closest('[data-open-brain]');
+    if (goBrain) { openBrainProject(goBrain.dataset.openBrain); return; }
+    const newIn = x.closest('[data-new-in]');
+    if (newIn) { newChat(newIn.dataset.newIn); return; }
+    const ag = x.closest('[data-art-goto]');
+    if (ag) { openArtifact(ag.dataset.artGoto, Number(ag.dataset.artV), ag.dataset.artConv); return; }
+    const cat = x.closest('[data-cat]');
+    if (cat) {
+      S.category = cat.dataset.cat; store.set('sb-chat-cat2', S.category);
+      renderCats(); renderList(); loadConversations();
+      return;
+    }
+    const sc = x.closest('[data-scope]');
+    if (sc) {
+      S.scope = sc.dataset.scope; store.set('sb-chat-scope', S.scope);
+      renderScope(); refreshLists();
+      return;
+    }
+    const pe = x.closest('[data-project-edit]');
+    if (pe) { projectForm(projectById(pe.dataset.projectEdit)); return; }
+    const pm = x.closest('[data-project-move]');
+    if (pm) { moveProject(projectById(pm.dataset.projectMove)); return; }
+    const conv = x.closest('[data-conv]');
+    if (conv) { openConversation(conv.dataset.conv); return; }
+    const st = x.closest('[data-starter]');
+    if (st) {
+      const text = (currentAgent()?.starters || [])[Number(st.dataset.starter)];
+      if (text) send(text);
+      return;
+    }
+    const br = x.closest('[data-branch]');
+    if (br) { const m = findMessage(br.dataset.msg); if (m) switchBranch(m, Number(br.dataset.branch)); return; }
+    const cf = x.closest('[data-confirm]');
+    if (cf) {
+      if (S.current) S.current.confirm = null;
+      send(t(cf.dataset.confirm === 'yes' ? 'tab.chat.confirm_yes' : 'tab.chat.confirm_no'));
+      return;
+    }
+    const fx = x.closest('[data-file-x]');
+    if (fx) { S.files.splice(Number(fx.dataset.fileX), 1); renderComposer(); return; }
+    const code = x.closest('[data-action="copy-code"]');
+    if (code) { copyText(code.closest('.md-code')?.querySelector('code')?.textContent || ''); return; }
+    if (pf.handleClick(x)) return;
+    const unlink = x.closest('.pf-chatbar [data-pf-remove]');
+    if (unlink) { unlinkChatFolder(unlink.dataset.pfRemove, unlink.dataset.pfProv); return; }
+    const ma = x.closest('[data-msg-act]');
+    if (ma) {
+      const m = findMessage(ma.dataset.msg);
+      if (!m) return;
+      const a = ma.dataset.msgAct;
+      if (a === 'copy') copyText(m.content || '');
+      else if (a === 'edit') { S.editing = m.id; renderMain(false); }
+      else if (a === 'regen') regenerate();
+      else if (a === 'promote') promote(m);
+      else if (a === 'save-file' && S.current?.conv) pf.saveAnswer(S.current.conv, m);
+      return;
+    }
+    const act = x.closest('[data-act]')?.dataset.act;
+    switch (act) {
+      case 'new': newChat(); break;
+      case 'search':
+        S.searchOpen = !S.searchOpen; renderSideChrome();
+        if (S.searchOpen) { loadCounts(); root.querySelector('.chat-search')?.focus(); }
+        else if (S.q) { S.q = ''; root.querySelector('.chat-search').value = ''; loadConversations(); }
+        break;
+      case 'filters-clear':
+        S.category = ''; store.set('sb-chat-cat2', ''); S.archived = false; S.scope = 'all';
+        store.set('sb-chat-scope', 'all');
+        root.querySelector('[data-act="archived"]').checked = false;
+        renderCats(); renderScope(); refreshLists(); break;
+      case 'projects': showView('projects'); break;
+      case 'code': showView('code'); break;
+      case 'artifacts': showView('artifacts'); break;
+      case 'art-more': loadAllArtifacts(true); break;
+      case 'model': showView('agents'); break;
+      case 'ctx': S.ctxMenu = !S.ctxMenu; renderComposer(); break;
+      case 'ctx-condense': condenseNow(); break;
+      case 'foot-menu': S.footMenu = !S.footMenu; renderSideChrome(); break;
+      case 'head-menu':
+        S.headMenu = !S.headMenu; renderHead();
+        if (S.headMenu) root.querySelector('.chat-head-menu [role="menuitem"]')?.focus();
+        break;
+      case 'ask-cancel':
+        if (S.askDraft) S.askHidden.add(S.askDraft.ask.id);
+        renderMain(false); break;
+      case 'ask-open': S.askHidden.clear(); renderMain(true); break;
+      case 'ask-next': if (S.askDraft?.next()) renderMain(false); break;
+      case 'ask-prev': if (S.askDraft?.prev()) renderMain(false); break;
+      case 'timer-pause': timerAction(x, 'pause'); break;
+      case 'timer-resume': timerAction(x, 'resume'); break;
+      case 'timer-add': timerAction(x, 'add'); break;
+      case 'timer-cancel': timerAction(x, 'cancel'); break;
+      case 'side-open': openSide(); break;
+      case 'side-close': closeSide(); break;
+      case 'retry': boot(); break;
+      case 'more': loadConversations(true); break;
+      case 'earlier': loadEarlier(); break;
+      case 'project-new': S.footMenu = false; renderSideChrome();
+        if (workSpace()) workProjectForm(); else projectForm(null);
+        break;
+      case 'visibility': {
+        const wm = SC.convSpaceMeta(S.current?.conv);
+        if (wm) patchConversation({ visibility: wm.private ? 'project' : 'private' });
+        break;
+      }
+      case 'show-thinking': toggleThinking(); break;
+      case 'agents': showView('agents'); break;
+      case 'auto-mcp':
+        S.footMenu = false;
+        studioUi.show('sources');
+        showView('studio');
+        break;
+      case 'auto-skills':                 // SPEC §42: the person's skills
+        S.footMenu = false;
+        studioUi.show('skills');
+        showView('studio');
+        break;
+      case 'studio': showView('studio'); break;
+      case 'auto-agenda':
+        S.footMenu = false; renderSideChrome();
+        openAgendaPanel({ errorText, openConversation: id => openConversation(id) });
+        break;
+      case 'trash':                       // SPEC §74: chats (and, in a work space, tickets)
+        S.footMenu = false; renderSideChrome();
+        openTrashPanel({ errorText, onChange: () => { loadConversations(); loadCounts(); loadProjects(); } });
+        break;
+      case 'auto-schedules':
+        closeSide();
+        openSchedulesPanel({ errorText, openConversation: id => openConversation(id) });
+        break;
+      case 'rename': renameConversation(); break;
+      case 'move': moveConversation(); break;
+      case 'chat-files': chatFilesModal(); break;
+      case 'link-folder': linkChatFolder(); break;
+      case 'export': exportConversation(); break;
+      case 'delete': deleteConversation(); break;
+      case 'pin': patchConversation({ pinned: !S.current?.conv?.pinned }); break;
+      case 'archive': patchConversation({ archived: !S.current?.conv?.archived }); break;
+      case 'attach': root.querySelector('.chat-file')?.click(); break;
+      case 'stop': if (codeView()) codeUi.embedAbort(); else stop(); break;
+      case 'code-page': showView('code'); break;
+      case 'code-reopen': codeUi.reopen(); break;
+      case 'reason': S.reason = !S.reason; saveReason(S.current?.conv?.id); renderComposer(); break;
+      case 'edit-cancel': S.editing = null; renderMain(false); break;
+      default: break;
+    }
+  });
+
+  // Timeline rows remember being open across the live re-renders (SPEC §23).
+  root.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!(d instanceof HTMLElement) || !d.dataset.stepKey) return;
+    if (d.open) S.openSteps.add(d.dataset.stepKey); else S.openSteps.delete(d.dataset.stepKey);
+  }, true);
+  root.addEventListener('change', e => {
+    if (e.target.matches('[data-act="archived"]')) {
+      S.archived = e.target.checked; refreshLists();
+    } else if (e.target.matches('.chat-file')) {
+      addFiles(e.target.files); e.target.value = '';
+    } else if (e.target.matches('[data-gal-resume]')) {
+      S.galResume = e.target.checked; store.set('sb-chat-agent-resume', S.galResume ? '1' : '0');
+    } else if (e.target.matches('[data-model-pick]')) {
+      const o = pickOption(S.models || [], e.target.value);
+      S.modelChoice = o ? o.key : '';
+      // the cost note shows right away; the confirmation comes before the first paid turn
+      if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
+      renderComposer();
+    }
+  });
+
+  root.addEventListener('input', e => {
+    if (e.target.matches('.chat-search')) {
+      S.q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadConversations(), 300);
+    } else if (e.target.matches('.chat-gal-search')) {
+      S.galQuery = e.target.value;
+      renderGalleryBody(root.querySelector('.chat-gal-body'));
+    } else if (e.target.matches('.chat-input')) autosize(e.target);
+    else if (e.target.matches('.chat-ask-other') && S.askDraft) {
+      const was = S.askDraft.otherOn[S.askDraft.page];
+      S.askDraft.setOther(S.askDraft.page, e.target.value);
+      // reflect «Other» turning on without re-rendering under the caret
+      if (!was && S.askDraft.otherOn[S.askDraft.page]) {
+        const box = e.target.closest('.chat-ask-opt');
+        box?.classList.add('on');
+        const radio = box?.querySelector('[data-ask-other-on]');
+        if (radio) radio.checked = true;
+        root.querySelectorAll('.chat-ask-opt:not(.chat-ask-opt--other)').forEach(l => {
+          if (!S.askDraft.question.multi) { l.classList.remove('on'); l.querySelector('input').checked = false; }
+        });
+      }
+    }
+  });
+
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && S.galMenu) {
+      const id = S.galMenu;
+      S.galMenu = null; renderPage();
+      root.querySelector(`[data-gal-menu="${CSS.escape(id)}"]`)?.focus();
+      return;
+    }
+    if (e.key === 'Escape' && (S.modelMenu || S.footMenu || S.headMenu)) {
+      S.modelMenu = false; S.footMenu = false; S.headMenu = false; renderHead(); renderSideChrome();
+      return;
+    }
+    if (e.key === 'Enter' && e.target.matches('.chat-ask-other')) {
+      e.preventDefault();
+      if (S.askDraft?.isLast) sendAskAnswer(); else if (S.askDraft?.next()) renderMain(false);
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing
+        && (e.target.matches('.chat-input') || e.target.matches('.chat-edit-input'))) {
+      e.preventDefault();
+      e.target.closest('form')?.requestSubmit();
+    } else if (e.key === 'Escape' && S.editing && e.target.matches('.chat-edit-input')) {
+      S.editing = null; renderMain(false);
+    }
+  });
+
+  root.addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.matches('.chat-ask')) { sendAskAnswer(); return; }
+    if (f.matches('.chat-composer')) {
+      const ta = f.querySelector('.chat-input');
+      const text = ta.value;
+      // SPEC §91: a Code conversation — the message goes to its session (a steer while it works)
+      if (codeView()) {
+        if (!text.trim()) return;
+        ta.value = '';
+        codeUi.embedSend(text);
+        return;
+      }
+      if (S.turn && !S.turn.done) return;
+      if (!text.trim() && !S.files.length) return;
+      ta.value = '';
+      if (S.current) { S.current.confirm = null; S.current.lastError = null; }
+      send(text);
+    } else if (f.matches('.chat-edit')) {
+      const m = findMessage(f.dataset.edit);
+      const text = f.querySelector('textarea').value;
+      if (!m || !text.trim()) return;
+      if (S.current) S.current.lastError = null;
+      send(text, { kind: 'edit', edit: { parent: editParent(m), editedId: m.id } });
+    }
+  });
+
+  // drag & drop anywhere on the conversation
+  const main = root.querySelector('.chat-main');
+  const drop = root.querySelector('.chat-drop');
+  let depth = 0;
+  const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  main.addEventListener('dragenter', e => {
+    if (!hasFiles(e) || S.current?.conv?.read_only || codeView()) return;
+    e.preventDefault(); depth++; drop.hidden = false;
+  });
+  main.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+  main.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) drop.hidden = true; });
+  main.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; drop.hidden = true;
+    if (!S.current?.conv?.read_only && !codeView()) addFiles(e.dataTransfer.files);
+  });
+  // paste images/files into the composer
+  main.addEventListener('paste', e => {
+    const files = Array.from(e.clipboardData?.files || []);
+    if (files.length && e.target.matches('.chat-input')) { e.preventDefault(); addFiles(files); }
+  });
+}

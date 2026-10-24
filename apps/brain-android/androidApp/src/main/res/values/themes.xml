@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema della finestra: solo il fondo scuro, così all'avvio non lampeggia il bianco.
+         Tutto il resto è Compose (ui/theme/Theme.kt). -->
+    <style name="Theme.Brain" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Attività del permesso del microfono: trasparente sopra l'app corrente. -->
+    <style name="Theme.Brain.Translucent" parent="Theme.Brain">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
+
+    <!-- Pannello dell'Assist sopra la schermata di blocco: OPACO (una finestra
+         traslucida non copre il blocco e non si vede). -->
+    <style name="Theme.Brain.LockAssist" parent="Theme.Brain">
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+</resources>

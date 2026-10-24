@@ -1,0 +1,466 @@
+"""App FastAPI di brain-assist: /health, /v1/me, /v1/assist*, /v1/app/*, WS."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from typing import Any, Dict, List, Optional
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from . import __version__, attachments, http, llm, orchestrator, prompt, vision
+from .auth import Principal, require_principal
+from .errors import ApiError, body
+from .gateway import router as app_router
+from .spaces_gateway import router as app_spaces_router
+from .work_hub import router as work_hub_router
+from .tickets.eri_work import router as eri_work_router
+from .tickets.agent_gateway import router as agent_gateway_router
+from .tickets.sync.routes import router as ticket_sync_router
+from .project_move import router as project_move_router
+from .push import router as push_router
+from .app_routes_brain import router as app_brain_router
+from .app_routes_services import router as app_services_router
+from . import approvals, auth_exchange, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
+from .openai_compat import router as openai_router
+from .channels.routes import router as channels_router
+from .history.routes import router as history_router
+from .artifacts.routes import router as artifacts_router
+from .project_folders_routes import router as project_folders_router
+from .notes import router as notes_router
+from .tasks.routes import router as tasks_router
+from .tasks.internal_api import router as tasks_internal_router
+from .agents import router as agents_router
+from .importers.owi import router as owi_router
+from . import checkins, followups, mcp_client, schedules, timers, turns
+from . import chat_prefs
+from . import earcons
+from .skills.routes import router as skills_router
+from . import datadir
+from .agenda.routes import router as agenda_router
+from . import code as code_mod
+from . import paid_models
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# httpx logs every request URL at INFO: query strings carry coordinates
+# (Nominatim, SPEC §40.5) and API keys (Dawarich's `api_key`). Warnings only.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# Condividi con ERI: i file del multipart restano in MEMORIA (mai su disco).
+# Starlette di suo riversa in un file temporaneo ogni parte oltre 1 MB; qui il
+# tetto della memoria e' quello dei file allegati (FILE_MAX_BYTES, 50 MB).
+from starlette.formparsers import MultiPartParser as _MPP  # noqa: E402
+_MPP.spool_max_size = max(_MPP.spool_max_size, attachments.max_bytes() + 1024 * 1024)
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    # /data stores: 0600/0700 for what exists and for what the stores create
+    datadir.secure()
+    # P9: lavori in background rimasti a meta' da un riavvio -> di nuovo in coda
+    try:
+        n = bgtasks.recover()
+        if n:
+            logging.getLogger("brain-assist").warning("lavori in background ripresi: %d", n)
+    except Exception:  # noqa: BLE001 — /data non montato: l'Assist parte lo stesso
+        logging.getLogger("brain-assist").exception("ripristino dei lavori in background")
+    bgtasks.start_worker()
+    # B6: requests left `approved` by a restart (execution interrupted or
+    # never started): outcome unknown, never run again, the owner is told
+    try:
+        n = await approvals.recover()
+        if n:
+            logging.getLogger("brain-assist").warning("approvazioni interrotte da un riavvio: %d", n)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("ripristino delle approvazioni")
+    approvals.start_sweeper()
+    from . import instance as instance_settings
+    instance_settings.start()             # Sistema → Istanza: seed + refresh from mem0-api
+    timers.start_worker()                 # SPEC §33: ends the in-chat timers
+    followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti»
+    checkins.start_worker()               # ERI Health: check-ins re-asked until answered
+    from .tasks import shared as task_shared
+    task_shared.start_worker()            # §36.9: shared lists' batched notifications, pending shares
+    from .tickets import notifier as ticket_notifier
+    ticket_notifier.start_worker()        # SPEC §59: assigned / comment / closed pushes (work spaces)
+    from .tickets import files_sweep as ticket_files_sweep
+    ticket_files_sweep.start_worker()     # SPEC §64: files of attachments no ticket references
+    from . import trash as trash_purge
+    trash_purge.start_worker()            # SPEC §74: the 30-day trash, emptied daily
+    from .tickets.sync import worker as ticket_sync
+    ticket_sync.start_worker()            # SPEC §68: tracker sync, inbound (TICKETS_SYNC_ENABLED)
+    from .tickets.sync import hooks as ticket_hooks
+    await ticket_hooks.start_listener()   # SPEC §70: the webhook-only port, when webhooks are on
+    # P7: chiamate rimaste a meta' da un riavvio -> di nuovo in coda
+    try:
+        n = calls.recover()
+        if n:
+            logging.getLogger("brain-assist").warning("chiamate riprese: %d", n)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("ripristino delle chiamate")
+    calls.start_worker()
+    # P9: memoria di fine conversazione (sweeper; le conversazioni in attesa
+    # stanno su disco e sopravvivono al riavvio)
+    try:
+        n = memory_end.recover()
+        if n:
+            logging.getLogger("brain-assist").warning("memoria di fine conversazione: riprese %d", n)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("ripristino della memoria di fine conversazione")
+    memory_end.start_worker()
+    # SPEC §34 / harness review #7: context windows read once here and
+    # refreshed by a worker, never looked up in a turn
+    from . import context as ctx_budget
+    try:
+        await ctx_budget.start()
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("context windows at startup")
+    # MCP servers (SPEC §19): refresh stale tool lists in the background;
+    # scheduled tasks (SPEC §20): recover interrupted runs, start the loop.
+    try:
+        await mcp_client.refresh_stale()
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("MCP: refresh at startup")
+    await schedules.start()
+    # ERI Code (SPEC §25): follow again the sessions that were running
+    try:
+        n = code_mod.service.recover()
+        if n:
+            logging.getLogger("brain-assist").warning("ERI Code: sessions followed again: %d", n)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("ERI Code: recovery at startup")
+    # P9: canale WhatsApp (sidecar wa-bridge), solo se configurato. Registra
+    # anche il proprio client in notify() come canale di consegna.
+    from .channels import whatsapp
+    whatsapp.CHANNEL = whatsapp.build()
+    if whatsapp.CHANNEL is not None:
+        whatsapp.CHANNEL.start()
+        notify.set_whatsapp_sender(whatsapp.CHANNEL.sender())
+    try:
+        yield
+    finally:
+        # SPEC §16.8.1: a deploy must not cut off the answers being written
+        try:
+            await turns.drain(turns.drain_seconds())
+        except Exception:  # noqa: BLE001 — shutting down anyway
+            logging.getLogger("brain-assist").exception("shutdown: waiting for running turns")
+        if whatsapp.CHANNEL is not None:
+            notify.set_whatsapp_sender(None)
+            await whatsapp.CHANNEL.stop()
+            whatsapp.CHANNEL = None
+        await bgtasks.stop_worker()
+        await approvals.stop_sweeper()
+        await instance_settings.stop()
+        await timers.stop_worker()
+        await followups.stop_worker()
+        await checkins.stop_worker()
+        await task_shared.stop_worker()
+        await ticket_notifier.stop_worker()
+        await ticket_files_sweep.stop_worker()
+        await trash_purge.stop_worker()
+        await ticket_sync.stop_worker()
+        await ticket_hooks.stop_listener()
+        await calls.stop_worker()
+        await memory_end.stop_worker()
+        await ctx_budget.stop()
+        await schedules.stop()
+        await code_mod.service.stop_watchers()
+        await http.aclose()
+
+
+app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan)
+app.include_router(app_router)
+app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
+app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)
+app.include_router(eri_work_router)  # «Fai lavorare ERI» on a ticket (SPEC §85)
+app.include_router(agent_gateway_router)  # agents: tickets with a policy and approvals (SPEC §66)
+app.include_router(ticket_sync_router)  # a project's tracker: status, import preview, import (SPEC §68)
+# SPEC §70: POST /hooks/github/{hook_id} is NOT on this port — it has its own
+# listener (tickets/sync/hooks.py, TICKETS_WEBHOOK_PORT) serving that path only.
+app.include_router(project_move_router)  # move a project to another space (SPEC §57)
+app.include_router(push_router)  # notifiche UnifiedPush (SPEC 4.A)
+app.include_router(app_brain_router)   # sezioni dell'app (Memorie, Diario, File, Mappa, Grafo, Sistema)
+app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola lettura)
+app.include_router(notify.router)       # P9: preferenze dei canali di notifica
+app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
+app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
+app.include_router(skills_router)       # ERI Skills (SPEC §42)
+app.include_router(inbox.router)        # archivio delle notifiche (sezione «Notifiche»)
+app.include_router(bgtasks.router)      # P9/P5: lavori in background
+app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato
+app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
+app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
+app.include_router(calls.caller_router)  # P7a: /v1/app/caller (scheda del chiamante, indice dei numeri)
+app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
+app.include_router(location.router)     # consenso alla condivisione della posizione
+app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
+app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
+app.include_router(ops_devices.router)  # phones that may ask for / approve server actions
+app.include_router(pairing.router)      # «Collega l'app»: one-time QR code -> token (audit #21)
+app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
+auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
+app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
+app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
+app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
+app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
+app.include_router(history_router)      # conversation history (SPEC §16)
+app.include_router(agents_router)       # custom agents (SPEC §17)
+app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
+app.include_router(artifacts_router)    # artifacts (SPEC §18)
+app.include_router(timers.router)       # in-chat timers (SPEC §33)
+app.include_router(followups.router)    # follow-ups (SPEC §48)
+app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)
+app.include_router(agenda_router)       # ERI Agenda: brief prefs, phone calendar (SPEC §35)
+app.include_router(mcp_client.router)   # connected MCP servers (SPEC §19)
+app.include_router(schedules.router)    # scheduled tasks (SPEC §20)
+app.include_router(code_mod.router)     # ERI Code + model registry (SPEC §25)
+app.include_router(code_mod.forks.router)  # ERI Code: local forks of a project (SPEC §86)
+app.include_router(code_mod.local_llm.router)  # the eri CLI's models, relayed to code-egress (SPEC §93.5)
+app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
+app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
+app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)
+app.include_router(code_mod.forges.router)  # ERI Code: GitHub / Forgejo connections (SPEC §25.13)
+app.include_router(code_mod.repo_inventory.router)  # repos primary/mirror proposal (SPEC §52)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_exc(request: Request, exc: StarletteHTTPException):
+    if isinstance(exc.detail, dict) and "code" in exc.detail:
+        return JSONResponse(body(exc.detail["code"], exc.detail.get("message", "")),
+                            status_code=exc.status_code)
+    return JSONResponse(body(f"http.{exc.status_code}", str(exc.detail)), status_code=exc.status_code)
+
+
+@app.exception_handler(RequestValidationError)
+async def _val_exc(request: Request, exc: RequestValidationError):
+    first = (exc.errors() or [{}])[0]
+    loc = ".".join(str(x) for x in first.get("loc", []))
+    return JSONResponse(body("request.invalid", f"{loc}: {first.get('msg', 'invalid')}"),
+                        status_code=422)
+
+
+@app.exception_handler(Exception)
+async def _any_exc(request: Request, exc: Exception):
+    logging.getLogger("brain-assist").exception("errore non gestito")
+    return JSONResponse(body("internal", type(exc).__name__), status_code=500)
+
+
+@app.get("/health")
+async def health():
+    """Liveness for the Docker healthcheck: static and instant on purpose."""
+    return {"status": "ok", "version": __version__}
+
+
+@app.get("/health/deep")
+async def health_deep():
+    """Workers' heartbeats, databases, /data, LiteLLM; 503 when a critical
+    part is down (review 2026-10-13, #2). No auth, no personal data."""
+    from . import health as health_mod
+    code, out = await health_mod.deep()
+    return JSONResponse(out, status_code=code)
+
+
+@app.get("/v1/broker/jwks")
+async def broker_jwks():
+    """Public keys of the connector broker (SPEC §32): tool servers verify
+    `X-Brain-Identity` with them. Public by design, no auth."""
+    from .mcp_client import broker
+    return broker.jwks()
+
+
+@app.get("/v1/me")
+async def me(p: Principal = Depends(require_principal)):
+    persona = await prompt.persona_text(p)
+    out = {"user_id": p.user_id, "scope": list(p.scopes), "declared_scope": p.declared_scope,
+           "token_name": p.token_name, "display_name": p.display_name,
+           "persona": persona[:600], "server_version": __version__}
+    # Name the client apps show for the assistant (SPEC 1.2): an instance
+    # setting (ASSISTANT_NAME, or Sistema → Istanza), never a name baked into
+    # a client.
+    from .config import assistant_name
+    out["assistant_name"] = assistant_name()
+    return out
+
+
+class DeviceTool(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    description: str = ""
+    parameters: Dict[str, Any] = Field(default_factory=lambda: {"type": "object", "properties": {}})
+    risk: str = "low"
+
+
+class AssistIn(BaseModel):
+    session_id: Optional[str] = Field(None, max_length=64)
+    # vuoto ammesso solo con un'immagine (multipart): lo controlla l'orchestratore
+    text: str = Field("", max_length=8_000)
+    context: Optional[Dict[str, Any]] = None
+    device_tools: Optional[List[DeviceTool]] = None
+    model: Optional[str] = None
+    # Conversation history (SPEC §16): continue a stored conversation; with
+    # `parent_id` the new message branches off an earlier one (edit & resend).
+    conversation_id: Optional[str] = Field(None, max_length=64)
+    parent_id: Optional[str] = Field(None, max_length=64)
+    # Declared client (`chat`, `assist`, `voice`, `quick`...): the channel,
+    # hence the category, of a conversation this session creates (SPEC §16.5).
+    # Default: `app` (category `chat`).
+    client: Optional[str] = Field(None, max_length=16)
+    # Custom agent of this turn (SPEC §17), overriding the conversation's;
+    # "none" = plain ERI.
+    agent_id: Optional[str] = Field(None, max_length=64)
+    # answer to a question card (SPEC §22): {ask_id, answers:[{title, selected, other}]}
+    ask_answer: Optional[Dict[str, Any]] = None
+    # «Deep Search» toggle (SPEC §29.1): "deep_research" queues the research
+    # for this message; other values are ignored.
+    mode: Optional[str] = Field(None, max_length=32)
+    # Agent Studio test chat (SPEC §17.7): an unsaved agent for this turn
+    agent_draft: Optional[Dict[str, Any]] = None
+
+
+async def _parse_assist(request: Request) -> tuple:
+    """JSON oppure multipart (`audio` -> STT; `image` o, per compatibilita',
+    `screenshot` -> immagine del turno, P3)."""
+    ctype = request.headers.get("content-type", "")
+    extra: Dict[str, Any] = {}
+    if ctype.startswith("multipart/"):
+        import json as _json
+        import time as _t
+        import asyncio as _aio
+        form = await request.form()
+        data: Dict[str, Any] = {}
+        if form.get("json"):
+            data = _json.loads(form["json"])
+        for k in ("session_id", "text", "model", "conversation_id", "parent_id", "client",
+                  "agent_id"):
+            if form.get(k):
+                data[k] = form[k]
+        if form.get("context") and isinstance(form["context"], str):
+            try:
+                data["context"] = _json.loads(form["context"])
+            except ValueError:
+                raise ApiError(422, "request.invalid", "context: invalid JSON")
+        image = form.get("image")
+        if image is None:
+            image = form.get("screenshot")          # nome del campo prima di P3
+        if image is not None:
+            if not hasattr(image, "read"):
+                raise ApiError(422, "image.invalid", "image must be a file part")
+            raw = await image.read(vision.MAX_BYTES + 1)
+            src = form.get("source") if isinstance(form.get("source"), str) else None
+            # octet-stream o niente: decidono i byte (vision._sniff)
+            ct = image.content_type if (image.content_type or "").startswith("image/") else None
+            extra["image"] = await _aio.to_thread(vision.from_bytes, raw, ct, src or "screen")
+        # Condividi con ERI: uno o piu' campi `file` (qualunque tipo, tetto
+        # FILE_MAX_BYTES ciascuno, FILE_MAX_COUNT in tutto). Il nome e' quello
+        # della parte; il tipo vero lo decidono i byte.
+        parts = [f for f in form.getlist("file") if hasattr(f, "read")]
+        if len(form.getlist("file")) != len(parts):
+            raise ApiError(422, "file.invalid", "file must be a file part")
+        if len(parts) > attachments.max_count():
+            raise ApiError(413, "file.too_many", f"at most {attachments.max_count()} files per turn")
+        files = []
+        for part in parts:
+            raw = await part.read(attachments.max_bytes() + 1)
+            files.append(await _aio.to_thread(attachments.from_bytes, raw, part.filename,
+                                              part.content_type))
+        if files:
+            extra["files"] = files
+        audio = form.get("audio")
+        if audio is not None and hasattr(audio, "read"):
+            t0 = _t.perf_counter()
+            raw = await audio.read()
+            data["text"] = await llm.transcribe(raw, audio.filename or "audio.wav",
+                                                mime=audio.content_type or "audio/wav")
+            extra["stt"] = round((_t.perf_counter() - t0) * 1000)
+            extra["transcript"] = data["text"]
+            if not data["text"]:
+                raise ApiError(422, "stt.empty", "no speech recognised")
+        try:
+            return AssistIn(**data), extra
+        except Exception as e:  # noqa: BLE001
+            raise ApiError(422, "request.invalid", str(e)[:200])
+    try:
+        return AssistIn(**(await request.json())), extra
+    except ApiError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise ApiError(422, "request.invalid", str(e)[:200])
+
+
+@app.post("/v1/assist")
+async def assist(request: Request, p: Principal = Depends(require_principal)):
+    import time as _t
+    t0 = _t.perf_counter()
+    req, extra = await _parse_assist(request)
+    sess = orchestrator.get_session(p, req.session_id)
+    if req.client:
+        from .history import service as history
+        client = req.client.strip().lower()
+        if history.CHANNEL_RE.match(client):
+            sess.client = client
+    async with sess.lock:
+        if req.device_tools is not None:
+            orchestrator.set_device_tools(sess, [d.model_dump() for d in req.device_tools])
+        res = await orchestrator.start_turn(
+            p, sess, req.text, req.context, req.model, t0=t0,
+            extra_timings={k: v for k, v in extra.items() if k == "stt"},
+            image=extra.get("image"), files=extra.get("files"),
+            conversation_id=req.conversation_id, parent_id=req.parent_id, agent_id=req.agent_id,
+            input_kind="voice" if "stt" in extra else "text", ask_answer=req.ask_answer,
+            mode=req.mode, agent_draft=req.agent_draft, client="api")
+    out = res.as_dict()
+    if extra.get("transcript"):
+        out["transcript"] = extra["transcript"]
+    return out
+
+
+class ActionResultIn(BaseModel):
+    session_id: str
+    id: str
+    ok: bool
+    result: Any = None
+    error: Optional[str] = None
+
+
+@app.post("/v1/assist/action_result")
+async def action_result(req: ActionResultIn, p: Principal = Depends(require_principal)):
+    sess = orchestrator.get_session(p, req.session_id, create=False)
+    async with sess.lock:
+        res = await orchestrator.resume_turn(sess, req.id, req.ok, req.result, req.error)
+    return res.as_dict()
+
+
+class EndIn(BaseModel):
+    session_id: str = Field(min_length=1, max_length=64)
+
+
+@app.post("/v1/assist/end")
+async def assist_end(req: EndIn, p: Principal = Depends(require_principal)):
+    """«Nuova conversazione» nell'app: la conversazione e' finita adesso, la
+    memoria di fine conversazione non aspetta l'inattivita'. Idempotente."""
+    queued = memory_end.end_session(req.session_id, p.user_id, p.token_name, "app")
+    s = orchestrator.SESSIONS.get(req.session_id)
+    if s is not None and s.user_id == p.user_id and s.token_name == p.token_name:
+        orchestrator.SESSIONS.pop(req.session_id, None)
+    return {"session_id": req.session_id, "ended": True, "memory_queued": queued}
+
+
+@app.get("/v1/assist/debug/{session_id}")
+async def debug(session_id: str, p: Principal = Depends(require_principal)):
+    sess = orchestrator.get_session(p, session_id, create=False)
+    return {"session_id": sess.id, "user_id": sess.user_id,
+            "turns_in_history": sum(1 for m in sess.history if m.get("role") == "user"),
+            "pending_actions": list(sess.pending.awaiting) if sess.pending else [],
+            "device_tools": list(sess.device_tools), "last_turn": sess.last_timings}
+
+
+# WebSocket (P1)
+from . import ws as _ws  # noqa: E402
+
+app.add_api_websocket_route("/v1/assist/ws", _ws.assist_ws)
+# SPEC §91: live dictation (partials while speaking, then the final text)
+from . import dictation_ws as _dictation_ws  # noqa: E402
+
+app.add_api_websocket_route("/v1/app/transcribe/ws", _dictation_ws.dictation_ws)

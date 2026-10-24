@@ -1,0 +1,311 @@
+# I CANCELLI rapidi, riutilizzabili: segreti, licenze, versioni fissate, lint,
+# e il piano («What to check»). Secondi o un minuto ciascuno.
+#
+# Dal 2026-10-20 i test stanno in tests.yml e tutto ciò che è caro (test,
+# APK Android, immagini Docker) dichiara `needs:` su questo workflow nel
+# chiamante: un segreto trovato in 10 secondi ferma subito anche i 45 minuti
+# di build, invece di lasciarli girare (PR #348). Gli output `esegui` ed
+# `eri_pi` del piano passano a tests.yml come input.
+#
+# Non parte da solo: è un `workflow_call`, lo invocano pr.yml (prima del merge)
+# e publish.yml (prima di pubblicare le immagini). Tenerlo in un file solo
+# significa che i controlli sulla PR e i controlli su main non possono
+# divergere — è successo abbastanza spesso in giro da meritare l'astrazione.
+#
+# ── «SI VERIFICA UNA VOLTA SOLA, SULLA PR» (dal 2026-10-06) ─────────────────
+# Il job `piano` decide se lint e test servono davvero
+# (.github/actions/build-una-volta, logica in .github/scripts/):
+#   - PR: girano solo se la PR tocca qualcosa che lint/test LEGGONO. Il filtro
+#     è «tutto il repo MENO ciò che è certamente inerte» (docs/, i .md,
+#     l'app Android, i Dockerfile, i compose, gli altri workflow): una
+#     cartella nuova fa partire i test, non li fa saltare.
+#   - push su main (= il merge): se la testa della PR mergiata ha GLI STESSI
+#     file di main in quei percorsi e la run di pr.yml su quella testa è
+#     verde, non si ripetono — hanno già girato sullo stesso albero.
+#   - push diretti su main, tag v*, workflow_dispatch: girano sempre.
+# I segreti (gitleaks) girano SEMPRE: costano poco e un push diretto può
+# portare un segreto anche in un file .md.
+# Nel dubbio (API in errore, PR non trovata) si esegue.
+name: checks
+
+on:
+  workflow_call:
+    outputs:
+      esegui:
+        description: "Lint/test servono (vedi il job `piano`)."
+        value: ${{ jobs.piano.outputs.esegui }}
+      eri_pi:
+        description: "eri-pi va verificato (vedi il job `piano`)."
+        value: ${{ jobs.piano.outputs.eri_pi }}
+
+# I permessi effettivi sono quelli che il job chiamante concede. Qui non si
+# dichiara nulla: un workflow riutilizzabile non può chiedere più di quanto il
+# chiamante gli passa, e questi job non hanno bisogno di altro che leggere.
+#
+# Tre permessi, non uno: `contents: read` per il codice, `pull-requests: read`
+# per il job `secrets` (che su una PR chiede all'API l'elenco dei commit da
+# scandire) e per `piano` (che su main cerca la PR mergiata), `actions: read`
+# per `piano` (che su main cerca la run verde di pr.yml). Chi aggiunge un
+# chiamante nuovo li conceda tutti — con `pull-requests` mancante il job dei
+# segreti non dice «permesso mancante», dice «rosso», e sembra un segreto
+# trovato; con `actions` mancante `piano` non trova la run e si limita a
+# rieseguire tutto (fail-safe), cioè spreca minuti in silenzio.
+
+jobs:
+  piano:
+    name: What to check
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    outputs:
+      esegui: ${{ steps.codice.outputs.cambiato == 'true' && steps.codice.outputs.promuovibile != 'true' }}
+      eri_pi: ${{ steps.eripi.outputs.cambiato == 'true' && steps.eripi.outputs.promuovibile != 'true' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Pathspec di git (vedi lo script). Esclusione, non inclusione: ruff
+      # guarda tutti i .py del repo, i18n-lint/ui-lint la dashboard e scripts/,
+      # i test sei cartelle diverse — elencarle tutte sarebbe un elenco che
+      # invecchia. Nessun test legge un .md, un Dockerfile o un compose
+      # (verificato il 2026-10-06 con grep).
+      - name: Lint e test — cambiati? già verdi sulla PR?
+        id: codice
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          percorsi: |
+            .
+            :(exclude)docs
+            :(exclude)apps/brain-android
+            :(exclude,glob)**/*.md
+            :(exclude,glob)**/Dockerfile
+            :(exclude)LICENSE
+            :(exclude).env.example
+            :(exclude).dockerignore
+            :(exclude)docker-compose.yml
+            :(exclude)docker-compose.dev.yml
+            :(exclude)codegraph
+            :(exclude)vdirsyncer
+            :(exclude).github/workflows/images.yml
+            :(exclude).github/workflows/android-apk.yml
+            :(exclude).github/workflows/android-chat-apk.yml
+            :(exclude).github/workflows/android-notes-apk.yml
+            :(exclude).github/workflows/android-tasks-apk.yml
+            :(exclude).github/workflows/_android-app.yml
+            :(exclude).github/android-apps.json
+            :(exclude).github/gradle
+
+      # eri-pi (the eri CLI and the layer shared with ERI Code, ADR 0006): its
+      # own job, only when it or a file its tests read changes.
+      - name: eri-pi — cambiato? già verde sulla PR?
+        id: eripi
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          percorsi: |
+            eri-pi
+            .github/workflows/checks.yml
+            mem0-dashboard/js/chat/queri.js
+            mem0-dashboard/locales
+            apps/brain-android/app-chat/src/main/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt
+            code-runner/code_runner/engine.py
+            code-runner/code_runner/policy.py
+            code-runner/code_runner/sandbox.py
+
+  secrets:
+    name: Secrets
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # fetch-depth: 0 non è opzionale qui. Con la profondità 1 di default
+          # gitleaks vede solo lo stato finale dell'albero, e un segreto
+          # aggiunto in un commit e tolto in quello dopo — dentro la stessa PR —
+          # passerebbe. Su GitHub quel commit resta raggiungibile per sempre.
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The gitleaks binary version: explicit (= the default of the action at
+          # the pinned SHA). Never "latest".
+          GITLEAKS_VERSION: "8.24.3"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+          # Il commento automatico sulla PR è disattivato di proposito: per
+          # scriverlo l'azione vorrebbe `pull-requests: write`, cioè un permesso
+          # di scrittura concesso a un workflow che gira su codice non ancora
+          # revisionato. Senza quel permesso l'azione riceverebbe un 403 e il
+          # 403 finirebbe nel log al posto dell'elenco dei segreti trovati,
+          # cioè esattamente l'informazione che serve. Il riepilogo dello step
+          # qui sotto dice le stesse cose senza chiedere nulla.
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          # NOTA per il futuro: gitleaks-action è gratuito per i repository di
+          # un account personale. Se questo repo viene trasferito a una
+          # organization, l'azione pretende la variabile GITLEAKS_LICENSE e
+          # fallisce senza. In quel caso l'alternativa senza licenza è
+          # sostituire questo step con l'immagine ufficiale:
+          #   docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 \
+          #     git /repo --redact --exit-code 1
+
+      - name: Spiega il fallimento
+        if: failure()
+        run: |
+          {
+            echo "## Il controllo dei segreti non è passato"
+            echo
+            echo "**Prima di tutto: leggi il log dello step \`gitleaks\`.** Ci sono"
+            echo "due esiti diversi sotto questo stesso rosso, e trattarli allo"
+            echo "stesso modo fa perdere tempo o, peggio, fa ignorare il primo:"
+            echo
+            echo "· **Segreto trovato** — il log elenca file, riga e regola."
+            echo "  Il blocco è voluto: la storia precedente di questo progetto"
+            echo "  conteneva una chiave API in chiaro in 13 file, ed è il motivo"
+            echo "  per cui il repository è stato ricostruito da zero."
+            echo "· **L'azione non è riuscita a girare** — nel log c'è una"
+            echo "  eccezione e nessun elenco di segreti. Il caso tipico è un"
+            echo "  \`403 Resource not accessible by integration\` su"
+            echo "  \`/pulls/{n}/commits\`: manca \`pull-requests: read\` al job"
+            echo "  chiamante (vedi \`pr.yml\`). Nessun segreto è stato trovato,"
+            echo "  e nessuno è stato cercato."
+            echo
+            echo "Se è un segreto, nell'ordine:"
+            echo
+            echo "1. Guarda il log dello step gitleaks: indica file, riga e regola."
+            echo "2. Se è un segreto vero: **ruotalo subito**, non basta cancellarlo."
+            echo "   Il commit resta raggiungibile su GitHub anche dopo un force-push."
+            echo "3. Togli il valore dal codice e mettilo in una variabile"
+            echo "   d'ambiente, documentandola in \`.env.example\`."
+            echo "4. Se è un falso positivo (un placeholder, un esempio), aggiungi"
+            echo "   un commento \`gitleaks:allow\` sulla riga, oppure una voce"
+            echo "   (file E valore) nell'allowlist di \`.gitleaks.toml\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  licences:
+    name: Licences
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Every declared dependency (requirements, go.mod, Gradle catalog, npm in
+      # Dockerfiles) must be listed in THIRD_PARTY_NOTICES.md, and a new
+      # copyleft / non-commercial Python licence fails until it is decided
+      # (ACCEPTED in the script). Standard library only; PyPI down = warning.
+      - name: licence-check
+        run: python3 .github/scripts/licence-check.py
+
+  # Versions that can float (base images without digest, pip/npm installs
+  # without an exact version, actions by tag, `:latest`…): the 2026-10-14
+  # agentmemory outage was an unpinned `npm install -g` picked up by a
+  # rebuild. Also checks that every requirements.lock still satisfies its
+  # requirements.txt. Standard library, seconds: runs on every PR, like the
+  # licences. Exceptions: .github/pin-allowlist.txt. Guide: docs/dev/pinning.md.
+  pins:
+    name: Pinned versions
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: pin-check
+        run: python3 .github/scripts/pin-check.py --list
+
+  lint:
+    name: Lint
+    needs: piano
+    if: needs.piano.outputs.esegui == 'true'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.15"
+
+      # Versione fissata: un ruff che si aggiorna da solo può tingere di rosso
+      # una PR che non ha toccato niente, semplicemente perché è uscita una
+      # regola nuova. L'aggiornamento deve essere una decisione, non un evento.
+      - name: Installa ruff
+        run: pip install --disable-pip-version-check ruff==0.14.2
+
+      - name: ruff check
+        run: |
+          ruff check \
+            --config .github/ruff.toml \
+            --output-format=github \
+            .
+        # --output-format=github fa comparire ogni violazione come annotazione
+        # sulla riga esatta nel diff della PR: si capisce cosa è rotto senza
+        # aprire i log.
+
+      # Finché questo controllo non c'era, la CI non guardava una riga di
+      # JavaScript: una chiave usata in una tab e mai aggiunta a en.json passava
+      # il merge e si manifestava come chiave grezza a schermo, che è il modo in
+      # cui una traduzione sembra rotta anche quando è solo incompleta.
+      # Node pinned: the dashboard tests import ES modules from .js files with
+      # no package.json, which needs Node >= 22 module detection. GitHub's
+      # runners ship it, a self-hosted one may have an older system node.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: i18n-lint
+        run: node scripts/i18n-lint.mjs
+
+      # Gli altri vincoli della dashboard, quelli che non riguardano le lingue:
+      # nessuna CDN, nessun colore cablato in più, nessuna interpolazione non
+      # escapata in più, e le due invarianti dell'import circolare. Tre delle
+      # cinque regole fallirebbero sul codice di oggi, quindi sono cricchetti su
+      # una baseline: passano finché il numero non SALE.
+      - name: ui-lint
+        run: node scripts/ui-lint.mjs
+
+      # Unit tests of the dashboard's pure modules (the chat's markdown renderer
+      # and streaming/wire helpers). node:test, zero dependencies, like the two
+      # linters above.
+      - name: dashboard JS tests
+        run: node --test mem0-dashboard/tests/*.test.mjs
+
+      - name: Spiega il fallimento
+        if: failure()
+        run: |
+          {
+            echo "## Lint fallito"
+            echo
+            echo "Le annotazioni qui sopra, nella scheda **Files changed**,"
+            echo "indicano file e riga."
+            echo
+            echo "La configurazione è \`.github/ruff.toml\` e seleziona una"
+            echo "manciata di regole che segnalano bug veri (nomi non definiti,"
+            echo "confronti sbagliati, format string rotte), non questioni di"
+            echo "stile. Sul codice preesistente sono tutte verdi: se sono"
+            echo "diventate rosse, la causa è quasi certamente in questa PR."
+            echo
+            echo "In locale, stesso risultato con:"
+            echo
+            echo '```'
+            echo "pip install ruff==0.14.2"
+            echo "ruff check --config .github/ruff.toml ."
+            echo '```'
+            echo
+            echo "Questo job esegue anche **i18n-lint**, che non produce"
+            echo "annotazioni ma stampa l'elenco nel log dello step. Fallisce"
+            echo "solo per errori veri: una chiave usata nel codice e assente da"
+            echo "\`en.json\` (l'inglese è la lingua base, non un'aggiunta"
+            echo "opzionale). Le chiavi mancanti nelle altre lingue sono avvisi"
+            echo "e non bloccano: una traduzione incompleta ripiega sull'inglese."
+            echo
+            echo '```'
+            echo "node scripts/i18n-lint.mjs"
+            echo "node scripts/ui-lint.mjs"
+            echo '```'
+            echo
+            echo "**ui-lint** ha due tipi di fallimento diversi. Le due"
+            echo "invarianti (nessun \`await\` di primo livello in \`app.js\`,"
+            echo "nessun \`import\` in \`i18n.js\`) non hanno tolleranza: sono"
+            echo "l'incidente della pagina bianca, che non dà errori in console."
+            echo "Le altre tre regole sono cricchetti su"
+            echo "\`scripts/ui-lint-baseline.json\` e falliscono solo se un"
+            echo "conteggio **sale**. Se è scesa perché hai ripulito, esegui"
+            echo "\`node scripts/ui-lint.mjs --update\` e committa la baseline"
+            echo "nuova: l'abbassamento è una decisione, non un effetto."
+          } >> "$GITHUB_STEP_SUMMARY"

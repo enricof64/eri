@@ -1,0 +1,1161 @@
+"""Approvazioni dal telefono per le azioni di SCRITTURA sull'host (P9 ops, 2026-10-07).
+
+Richiesta del proprietario: ERI puo' riavviare un container (e poco altro) SOLO dopo
+che lui ha premuto «Approva» sulla notifica dell'app, come i permessi di
+Claude. Il flusso:
+
+1. il modello chiama `azione_server(verbo, argomento)` (tools/ops_azione.py);
+   lo strumento NON esegue nulla: crea qui una *richiesta di approvazione*
+   (id, nonce casuale da 128 bit, verbo, argomento, chi la chiede, canale,
+   scadenza 2 minuti, stato `pending`) e manda una notifica `approval` al
+   telefono del proprietario. Al modello torna «in attesa di approvazione».
+2. l'app mostra «Approva» / «Nega». «Approva» chiede lo sblocco del telefono
+   (biometria o PIN) e poi `POST /v1/app/approvals/{id}`
+   `{decision: approve, nonce}` col token DELL'APP.
+3. solo allora il server conia un gettone per il broker (HMAC con una chiave
+   condivisa col broker, legata a id+verbo+argomento+scadenza, 60 s di vita,
+   uso singolo anche lato broker) e chiama via SSH
+   `approvato <id> <scadenza> <firma> <verbo> <argomento>`.
+4. l'esito torna come notifica (e nella conversazione, se e' ancora aperta).
+
+Perche' un prompt ostile non puo' autoapprovarsi:
+- nessuno strumento decide: l'unico punto che passa una richiesta da
+  `pending` ad `approved` e' l'endpoint HTTP qui sotto, che il modello non
+  puo' chiamare (non ha client HTTP verso questo servizio ne' token);
+- l'endpoint accetta solo i token elencati in `OPS_APPROVER_TOKENS` o scelti
+  dalla persona nella dashboard (`ops_devices.py`: il token dell'app sul
+  telefono), dello STESSO proprietario, mai `all`;
+- il nonce viaggia solo nella notifica push (cifrata) e nelle risposte
+  dell'endpoint all'app: non entra mai nel testo per il modello, nel prompt,
+  nell'archivio delle notifiche o nei log;
+- la chiave HMAC non esce mai da questo processo e il broker rifiuta
+  `restart` & co. a `brain-assist` senza una firma valida;
+- rispondere «sì» in chat NON approva niente (non si usa il campo `confirm`).
+
+Dove arriva la richiesta (2026-10-08):
+- **in linea**, se chi l'ha originata sta guardando quella conversazione
+  (ERI Chat, chat web, pillola dell'Assist: una connessione WebSocket viva,
+  `turns.viewers`). Il client riceve `approval_request` (scheda con cosa/perche'/
+  parametri e, solo se il suo token puo' approvare, il nonce). Se almeno uno di
+  quei client puo' approvare il push NON parte; se se ne va prima di decidere
+  (socket chiuso, app in background, altra conversazione) il push parte allora;
+- altrimenti **push all'app d'origine**: ERI Chat per le richieste nate in una
+  chat (`client` `chat`) e per ERI Code, Second Brain per il resto e sempre per
+  le azioni sul server (`ops`). Un'app senza un telefono registrato col token
+  approvatore ripiega su Second Brain.
+
+Archivio: sqlite in `/data/ops_approvals.sqlite` (`OPS_APPROVALS_STORE`).
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import sqlite3
+import stat
+import time
+import uuid
+from dataclasses import dataclass, replace
+from typing import Any, Dict, List, Literal, Optional, Tuple
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from . import notify, workers
+from .auth import Principal, require_principal
+from .errors import ApiError
+
+log = logging.getLogger("brain-assist.approvals")
+
+DEFAULT_KEY_FILE = "/config/ops/approval.key"
+TTL_S = 120.0                 # vita della richiesta (il telefono)
+BROKER_TTL_S = 60             # vita della firma per il broker (max broker: 300)
+MAX_PENDING = 3               # richieste in attesa per proprietario
+# Richieste NUOVE per proprietario in una finestra (anche negate o scadute): un
+# modello che richiede in ciclo dopo ogni «Nega» non deve riempire il telefono.
+MAX_PER_WINDOW = 6
+WINDOW_S = 600.0
+MAX_BAD_NONCE = 3             # nonce sbagliati prima di annullare la richiesta
+STATUSES = ("pending", "approved", "executed", "failed", "denied", "expired", "cancelled")
+ID_RX = re.compile(r"^[0-9a-f]{32}$")
+NONCE_RX = re.compile(r"^[0-9a-f]{32}$")
+
+# Liste bianche COPIATE dal broker (RESTART_OK, MODELLO_SWAP al 2026-10-07).
+# Il broker resta l'autorita' e rivalida tutto dopo la firma; queste servono a
+# non mandare al telefono una richiesta che il broker rifiuterebbe comunque.
+# Il container del RAG ha il nome dell'impianto (OPS_RAG_CONTAINER, default
+# eri-rag-api): un impianto esistente lo fissa al nome che ha sul server.
+RAG_CONTAINER = (os.getenv("OPS_RAG_CONTAINER") or "eri-rag-api").strip()
+RESTARTABLE = ("llama-swap", "litellm", "mem0-api", "mem0-ingest", RAG_CONTAINER,
+               "paperless-ngx")
+MODELS = ("qwen38-27b", "gemma-4-31b", "qwen36-35b-a3b", "qwen3.6-27b", "gemma-26b-a4b",
+          "paddleocr-vl-1.6", "paddleocr-vl-1.5", "unlimited-ocr", "bge-m3", "bge-m3-cpu")
+PROJECT_RX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$")   # mai un'opzione
+
+
+@dataclass(frozen=True)
+class Approvable:
+    arg: str
+    choices: Tuple[str, ...]
+    phrase: str           # «ERI chiede: <phrase> <arg>?»
+    done: str             # «Fatto: <done> <arg>»
+    timeout_s: float      # attesa massima dell'esecuzione sul broker
+
+
+# SOLO livello 1 del broker, un argomento da lista bianca. Niente pi-session
+# (root per delega), llama-test, prune-images, compose-down, confirm: lo
+# stesso elenco APPROVABILI della patch del broker.
+VERBS: Dict[str, Approvable] = {
+    "restart": Approvable("container", RESTARTABLE, "riavviare", "riavviato", 90.0),
+    "model-load": Approvable("modello", MODELS, "caricare il modello", "caricato il modello", 200.0),
+    "model-unload": Approvable("modello", MODELS, "scaricare il modello", "scaricato il modello", 80.0),
+    "compose-up": Approvable("progetto", (), "avviare il progetto compose", "avviato il progetto", 320.0),
+}
+
+
+class ApprovalArgError(ValueError):
+    pass
+
+
+def validate(verb: str, arg: str) -> Tuple[str, str]:
+    verb = (verb or "").strip()
+    arg = (arg or "").strip()
+    spec = VERBS.get(verb)
+    if spec is None:
+        raise ApprovalArgError("verbo non ammesso. Verbi: " + ", ".join(VERBS))
+    if not arg:
+        hint = f" ({', '.join(spec.choices)})" if spec.choices else ""
+        raise ApprovalArgError(f"'{verb}' vuole l'argomento {spec.arg}{hint}.")
+    if spec.choices:
+        if arg not in spec.choices:
+            raise ApprovalArgError(f"{spec.arg} non ammesso. Ammessi: {', '.join(spec.choices)}.")
+    elif not PROJECT_RX.match(arg) or arg in (".", ".."):
+        raise ApprovalArgError(f"nome di {spec.arg} non valido (usa stato_server compose-list).")
+    return verb, arg
+
+
+def describe(verb: str, arg: str) -> str:
+    spec = VERBS.get(verb)
+    return f"{spec.phrase} {arg}" if spec else f"{verb} {arg}"
+
+
+# ── configurazione ──────────────────────────────────────────────────────────
+
+def _csv(name: str) -> Tuple[str, ...]:
+    return tuple(x.strip().lower() for x in os.getenv(name, "").split(",") if x.strip())
+
+
+def ttl_s() -> float:
+    try:
+        return max(30.0, min(float(os.getenv("OPS_APPROVAL_TTL_S", TTL_S)), 600.0))
+    except ValueError:
+        return TTL_S
+
+
+def key_file() -> str:
+    return os.getenv("OPS_APPROVAL_KEY_FILE", "").strip() or DEFAULT_KEY_FILE
+
+
+def load_key() -> Optional[bytes]:
+    """La chiave HMAC condivisa col broker, o None (fail-closed).
+
+    Stesse regole del broker: file vero (non un collegamento), non leggibile
+    da gruppo/altri, esadecimale, almeno 32 byte."""
+    path = key_file()
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077:
+        log.error("chiave delle approvazioni rifiutata: deve essere un file 600 (non un collegamento)")
+        return None
+    try:
+        with open(path, "rb") as f:
+            key = bytes.fromhex(f.read().decode("ascii").strip())
+    except (OSError, ValueError, UnicodeDecodeError):
+        log.error("chiave delle approvazioni illeggibile")
+        return None
+    return key if len(key) >= 32 else None
+
+
+def approver_tokens() -> Tuple[str, ...]:
+    """OPS_APPROVER_TOKENS ∪ the phones chosen from the dashboard (ops_devices.py)."""
+    from . import ops_devices
+    return ops_devices.names("approve")
+
+
+def configured() -> bool:
+    """Senza chiave o senza token approvatori la funzione non esiste: lo
+    strumento non si registra e l'endpoint risponde 503."""
+    return bool(approver_tokens()) and load_key() is not None
+
+
+def can_approve(p: Optional[Principal]) -> bool:
+    """Solo il token dell'app del proprietario (nomi in OPS_APPROVER_TOKENS).
+    Mai un token `all`, mai un nome non elencato: anche un token del proprietario
+    usato da un altro agente (Hermes, Open WebUI) NON approva."""
+    if p is None or p.unrestricted:
+        return False
+    if not is_approver_token(p):
+        return False
+    from . import authz
+    return authz.is_owner(p, "OPS_OWNERS")
+
+
+# ── firma per il broker ─────────────────────────────────────────────────────
+
+def sign(key: bytes, aid: str, verb: str, arg: str, exp: int) -> str:
+    """Stesso messaggio della patch del broker (hermes-ops-approvazione.patch)."""
+    msg = f"v1|brain-assist|{aid}|{verb}|{arg}|{exp}".encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def broker_command(key: bytes, aid: str, verb: str, arg: str, now: Optional[float] = None) -> str:
+    exp = int(now if now is not None else time.time()) + BROKER_TTL_S
+    return f"approvato {aid} {exp} {sign(key, aid, verb, arg, exp)} {verb} {arg}"
+
+
+# ── archivio ────────────────────────────────────────────────────────────────
+
+_SCHEMA = """CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, token_name TEXT, requester TEXT NOT NULL,
+  channel TEXT NOT NULL, session_id TEXT, verb TEXT NOT NULL, arg TEXT NOT NULL,
+  nonce TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL,
+  decided_at REAL, decided_by TEXT, bad_nonce INTEGER NOT NULL DEFAULT 0,
+  finished REAL, rc INTEGER, result TEXT, notification_id TEXT)"""
+
+
+def _store() -> str:
+    return os.getenv("OPS_APPROVALS_STORE", "/data/ops_approvals.sqlite")
+
+
+def _db() -> sqlite3.Connection:
+    path = _store()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    c = sqlite3.connect(path, timeout=5)
+    c.row_factory = sqlite3.Row
+    c.execute(_SCHEMA)
+    # Approvals of other kinds (MCP write tools, SPEC §19): `kind`, the
+    # human-readable `label` and the JSON `payload` the executor needs.
+    cols = {r[1] for r in c.execute("PRAGMA table_info(approvals)")}
+    # Routing and in-chat display (2026-10-08): the app it belongs to, where it
+    # was asked (conversation), who asked (agent), the parameters to show, the
+    # push texts (sent later if the in-chat viewer leaves), and whether it was
+    # shown in the chat (`inline`) / pushed (`pushed`).
+    for col, ddl in (("kind", "TEXT NOT NULL DEFAULT 'ops'"), ("label", "TEXT"), ("payload", "TEXT"),
+                     ("app", "TEXT"), ("conversation_id", "TEXT"), ("agent", "TEXT"),
+                     ("params", "TEXT"), ("title", "TEXT"), ("body", "TEXT"), ("summary", "TEXT"),
+                     ("inline", "INTEGER NOT NULL DEFAULT 0"), ("pushed", "INTEGER NOT NULL DEFAULT 0"),
+                     # 2026-10-10: the outcome was dispatched (cards, conversation,
+                     # auto-resume) — at most once. Rows older than the column
+                     # count as dispatched (DEFAULT 1); new rows are inserted with 0.
+                     ("settled", "INTEGER NOT NULL DEFAULT 1"),
+                     # SPEC §54.5: the WORK space of a request (NULL = personal)
+                     # and the member who asked (its `owner` is the work scope)
+                     ("space_id", "TEXT"), ("requested_by", "TEXT")):
+        if col not in cols:
+            c.execute(f"ALTER TABLE approvals ADD COLUMN {col} {ddl}")
+    return c
+
+
+def _rows(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
+    with _db() as c:
+        return [dict(r) for r in c.execute(sql, args).fetchall()]
+
+
+def _write(sql: str, args: tuple = ()) -> int:
+    with _db() as c:
+        return c.execute(sql, args).rowcount
+
+
+def get(aid: str) -> Optional[Dict[str, Any]]:
+    if not ID_RX.match(aid or ""):
+        return None
+    r = _rows("SELECT * FROM approvals WHERE id=?", (aid,))
+    return r[0] if r else None
+
+
+def expire_old(now: Optional[float] = None) -> int:
+    return _write("UPDATE approvals SET status='expired' WHERE status='pending' AND expires<?",
+                  (now if now is not None else time.time(),))
+
+
+def _text(r: Dict[str, Any]) -> str:
+    return r.get("label") or describe(r["verb"], r["arg"])
+
+
+# ── spaces (SPEC §54.5) ─────────────────────────────────────────────────────
+
+def _as_person(p: Optional[Principal]) -> Optional[Principal]:
+    """The person behind a work-space principal, for the per-token checks
+    (approver devices are registered by the person, not by the work scope)."""
+    if p is None or getattr(p, "space", None) is None:
+        return p
+    from . import spaces
+    who = spaces.person(p)
+    return replace(p, user_id=who, scopes=(who,), declared_scope=who, writable=None, speaker="",
+                   space=None)
+
+
+def target(row: Dict[str, Any]) -> str:
+    """Whose phone a request (and its outcome) goes to: the owner, or the
+    member who asked in a work space."""
+    return (row.get("requested_by") or row["owner"]) if row.get("space_id") else row["owner"]
+
+
+def _sp_kw(row: Dict[str, Any]) -> Dict[str, Any]:
+    """`notify(..., **_sp_kw(row))`: the space of a work request (nothing for a
+    personal one, so the call is exactly as before)."""
+    return {"space": {"id": row["space_id"]}} if row.get("space_id") else {}
+
+
+def mine(row: Optional[Dict[str, Any]], p: Optional[Principal]) -> bool:
+    """`p` asked for this request. A work request belongs to the member who
+    asked — from that space, or from their personal profile (the phone that
+    gets the push) — never to the other members of the space."""
+    if row is None or p is None:
+        return False
+    from . import spaces
+    if row.get("space_id"):
+        sid = spaces.space_id(p)
+        return sid in (None, row["space_id"]) and spaces.person(p) == row.get("requested_by")
+    return p.user_id == row.get("owner") and spaces.space_id(p) is None
+
+
+def _mine_sql(p: Principal, all_spaces: bool = False) -> Tuple[str, tuple]:
+    from . import spaces
+    sid = spaces.space_id(p)
+    if sid is not None:
+        return "owner=? AND space_id=? AND requested_by=?", (p.user_id, sid, spaces.person(p))
+    if all_spaces:
+        return ("((owner=? AND space_id IS NULL) OR (space_id IS NOT NULL AND requested_by=?))",
+                (p.user_id, p.user_id))
+    return "owner=? AND space_id IS NULL", (p.user_id,)
+
+
+def public(r: Dict[str, Any], with_nonce: bool = False) -> Dict[str, Any]:
+    now = time.time()
+    d = {"id": r["id"], "kind": r.get("kind") or "ops", "verb": r["verb"], "arg": r["arg"],
+         "text": _text(r),
+         "requester": r["requester"], "channel": r["channel"], "status": r["status"],
+         "created": r["created"], "expires": r["expires"],
+         "expires_in": max(0, int(r["expires"] - now)) if r["status"] == "pending" else 0,
+         "decided_at": r.get("decided_at"), "finished": r.get("finished"),
+         "rc": r.get("rc"), "result": r.get("result")}
+    if r.get("result"):
+        # human outcome; the raw `result` stays for «Dettagli tecnici»
+        d["summary"] = r.get("summary") or summarize(r.get("result"))
+    if with_nonce and r["status"] == "pending":
+        d["nonce"] = r["nonce"]
+    return d
+
+
+# ── human outcome (2026-10-08) ──────────────────────────────────────────────
+
+_NAME_KEYS = ("title", "titolo", "name", "nome", "label", "path", "id")
+_SUMMARY_KEYS = ("summary", "riepilogo", "message", "messaggio")
+_HEADER_RX = re.compile(r"^\[[^\]\n]{1,120}\]\s*\n")
+
+
+def _names(items: list, n: int = 4) -> List[str]:
+    out = []
+    for it in items:
+        if isinstance(it, str):
+            name = it
+        elif isinstance(it, dict):
+            name = next((str(it[k]) for k in _NAME_KEYS if isinstance(it.get(k), (str, int)) and it.get(k) != ""), "")
+        else:
+            name = str(it) if isinstance(it, (int, float)) else ""
+        name = " ".join(name.split())
+        if name:
+            out.append(name[:60])
+        if len(out) >= n:
+            break
+    return out
+
+
+def _label(key: str) -> str:
+    k = str(key).replace("_", " ").strip()
+    return k[:1].upper() + k[1:]
+
+
+def summarize(result: Any, limit: int = 300) -> str:
+    """A short human outcome of a tool result: its own `summary` if it has
+    one, else counts and a few names from JSON; plain text as is (clipped).
+    Never raw JSON."""
+    if result is None:
+        return ""
+    text = str(result).strip()
+    text = _HEADER_RX.sub("", text, count=1).strip()
+    data: Any = None
+    if text[:1] in "{[":
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+            if text[:1] in "{[":
+                return ""            # truncated JSON: nothing readable to say
+    if data is None:
+        line = " ".join(text.split())
+        return line if len(line) <= limit else line[:limit - 1] + "…"
+    parts: List[str] = []
+    if isinstance(data, dict):
+        for k in _SUMMARY_KEYS:
+            if isinstance(data.get(k), str) and data[k].strip():
+                v = " ".join(data[k].split())
+                return v if len(v) <= limit else v[:limit - 1] + "…"
+        for k, v in data.items():
+            if isinstance(v, bool):
+                if str(k).lower() in ("ok", "success") and v is False:
+                    parts.append("non riuscito")
+                continue
+            if isinstance(v, (int, float)):
+                parts.append(f"{_label(k)}: {v:g}" if isinstance(v, float) else f"{_label(k)}: {v}")
+            elif isinstance(v, list):
+                if not v:
+                    continue
+                names = _names(v)
+                more = "…" if len(v) > len(names) and names else ""
+                parts.append(f"{_label(k)}: {len(v)}" + (f" ({', '.join(names)}{more})" if names else ""))
+            elif isinstance(v, str) and k in ("status", "stato", "error", "errore") and v:
+                parts.append(f"{_label(k)}: {' '.join(v.split())[:80]}")
+    elif isinstance(data, list):
+        names = _names(data)
+        parts.append(f"{len(data)} elementi" + (f": {', '.join(names)}{'…' if len(data) > len(names) else ''}"
+                                                 if names else ""))
+    out = " · ".join(parts)
+    return out if len(out) <= limit else out[:limit - 1] + "…"
+
+
+def assistant_name() -> str:
+    from .config import assistant_name as _name
+    return _name()
+
+
+def origin(ctx: Any) -> Dict[str, Any]:
+    """Where a tool call asking for an approval comes from (merged into the
+    `channel` dict given to `create`/`create_custom`): the conversation, the
+    declared client (`chat`, `assist`...) and the agent of the turn."""
+    sess = getattr(ctx, "session", None)
+    conv = getattr(ctx, "conversation", None) or {}
+    out = {"conversation_id": conv.get("id") or getattr(sess, "conversation_id", None),
+           "client": getattr(sess, "client", "") or "",
+           "agent": getattr(ctx, "agent_name", "") or ""}
+    if (getattr(ctx, "channel", None) or {}).get("auto_resume"):
+        out["auto_resume"] = True
+    return out
+
+
+def origin_app(kind: str, channel: Dict[str, Any]) -> str:
+    """The app the request belongs to: server actions -> Second Brain; ERI
+    Code and anything asked from a chat -> ERI Chat; the rest -> Second Brain."""
+    if kind == "ops":
+        return "brain"
+    ch = str((channel or {}).get("channel") or "").lower()
+    client = str((channel or {}).get("client") or "").lower()
+    if kind == "code" or ch == "code" or client == "chat":
+        return "chat"
+    return "brain"
+
+
+def params_text(params: Any, limit: int = 6) -> str:
+    """Human lines for the parameters: `name: value`, nothing when empty
+    (never a raw `{}`)."""
+    if not isinstance(params, dict) or not params:
+        return ""
+    out = []
+    for k, v in list(params.items())[:limit]:
+        if v in (None, "", [], {}):
+            continue
+        if isinstance(v, (dict, list)):
+            v = json.dumps(v, ensure_ascii=False)
+        v = " ".join(str(v).split())
+        out.append(f"{str(k).replace('_', ' ')}: {v[:80] + '…' if len(v) > 80 else v}")
+    if len(params) > limit:
+        out.append(f"(+{len(params) - limit})")
+    return "\n".join(out)
+
+
+def _requester(p: Principal, channel: Dict[str, Any]) -> Tuple[str, str]:
+    ch = str((channel or {}).get("channel") or "app")[:20]
+    who = p.display_name or p.user_id.capitalize()
+    return f"ERI per {who} ({ch})", ch
+
+
+async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str],
+                 verb: str, arg: str) -> Dict[str, Any]:
+    """Crea la richiesta e manda la notifica. Restituisce `{status, row?, error?}`:
+    `created` | `duplicate` (identica gia' in attesa: nessuna notifica nuova) |
+    `too_many` | `undelivered` (la notifica non e' arrivata: richiesta annullata)."""
+    verb, arg = validate(verb, arg)
+    text = describe(verb, arg)
+    mins = max(1, round(ttl_s() / 60))
+    who = str((channel or {}).get("agent") or "").strip() or assistant_name()
+    return await _create(p, channel, session_id, verb, arg, "ops", None, None,
+                         f"{who} vuole {text}",
+                         (f"Sul server: «{verb} {arg}». "
+                          f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
+                          "Se non l'hai chiesto tu, nega."),
+                         "azione_server")
+
+
+# Executors of the other kinds: kind -> async fn(row) -> (ok, title, body).
+# Registered by the modules that create those approvals (mcp_client).
+EXECUTORS: Dict[str, Any] = {}
+
+
+def register_executor(kind: str, fn) -> None:
+    EXECUTORS[kind] = fn
+
+
+def cancel(aid: str, reason: str) -> bool:
+    """Withdraw a request still pending (its requester no longer waits)."""
+    return _write("UPDATE approvals SET status='cancelled', result=? WHERE id=? AND status='pending'",
+                  (reason[:200], aid)) == 1
+
+
+# Optional: kind -> async fn(row) called right after a «Deny» (the requester
+# is told at once instead of waiting for its own timeout, e.g. ERI Code).
+DENY_HANDLERS: Dict[str, Any] = {}
+
+
+def register_deny_handler(kind: str, fn) -> None:
+    DENY_HANDLERS[kind] = fn
+
+
+async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
+                        verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
+                        body: str, source: str, open_link: Optional[str] = None,
+                        params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """An approval of another kind (e.g. an MCP write tool): same store,
+    nonce, phone flow, limits and endpoint as the server actions; on
+    approval `EXECUTORS[kind](row)` runs instead of the broker. `payload` is
+    what will be executed, frozen now: approving cannot change it."""
+    if kind == "ops" or kind not in EXECUTORS:
+        raise ValueError(f"unknown approval kind {kind!r}")
+    return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
+                         json.dumps(payload, ensure_ascii=False, sort_keys=True), title, body, source,
+                         open_link=open_link, params=params)
+
+
+async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[str], verb: str,
+                  arg: str, kind: str, label: Optional[str], payload: Optional[str], title: str,
+                  body: str, source: str, open_link: Optional[str] = None,
+                  params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    now = time.time()
+    expire_old(now)
+    from . import spaces
+    sid = spaces.space_id(p)
+    who_w, who_a = _mine_sql(p)
+    same = _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? AND status='pending' "
+                 "AND kind=? AND COALESCE(payload, '')=?",
+                 (*who_a, verb, arg, kind, payload or ""))
+    if same:
+        return {"status": "duplicate", "row": same[0]}
+    n = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND status='pending'", who_a)
+    if n and n[0]["n"] >= MAX_PENDING:
+        return {"status": "too_many"}
+    recent = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND created>?",
+                   (*who_a, now - WINDOW_S))
+    if recent and recent[0]["n"] >= MAX_PER_WINDOW:
+        log.warning("APPROVAZIONI: troppe richieste per %s in %d s", p.user_id, int(WINDOW_S))
+        return {"status": "too_many"}
+    aid = uuid.uuid4().hex
+    nonce = secrets.token_hex(16)          # 128 bit
+    requester, ch = _requester(p, channel)
+    exp = now + ttl_s()
+    channel = channel or {}
+    app = origin_app(kind, channel)
+    conv = str(channel.get("conversation_id") or "")[:64] or None
+    agent = str(channel.get("agent") or "").strip()[:60] or None
+    meta: Dict[str, Any] = {"open_link": open_link} if open_link and open_link.startswith("brain://") else {}
+    if not meta and conv and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", conv):
+        # «Apri» on the phone: the conversation, where the card shows every
+        # frozen parameter (2026-10-14; ERI Code passes its session instead)
+        meta["open_link"] = f"brain://chat/{conv}"
+    if channel.get("auto_resume"):
+        # asked by a turn that continued by itself (§26.5): its expiry does not
+        # start another automatic turn (no loop without a human in it)
+        meta["auto"] = True
+    _write("INSERT INTO approvals (id, owner, token_name, requester, channel, session_id, verb, arg,"
+           " nonce, created, expires, status, kind, label, payload, app, conversation_id, agent,"
+           " params, title, body, settled)"
+           " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'pending',?,?,?,?,?,?,?,?,?, 0)",
+           (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
+            kind, label, payload, app, conv, agent,
+            json.dumps({"params": params or {}, **meta}, ensure_ascii=False), title[:200], body[:1000]))
+    if sid is not None:
+        _write("UPDATE approvals SET space_id=?, requested_by=? WHERE id=?",
+               (sid, spaces.person(p), aid))
+    row = get(aid) or {}
+    # In the chat the user is looking at: a card there, and no push if that
+    # client can approve (SPEC §26.3).
+    if await show_inline(row):
+        _write("UPDATE approvals SET inline=1 WHERE id=?", (aid,))
+        log.info("APPROVAZIONE %s creata in linea: %s %s per %s", aid, verb, arg, p.user_id)
+        return {"status": "created", "row": get(aid), "inline": True}
+    res = await _push_request(row, source)
+    if not res.delivered:
+        _write("UPDATE approvals SET status='cancelled', result=? WHERE id=?",
+               ("notifica non consegnata", aid))
+        log.error("APPROVAZIONE %s annullata: notifica non consegnata (%s)", aid, res.error)
+        return {"status": "undelivered", "error": res.error}
+    log.info("APPROVAZIONE %s creata: %s %s per %s (app %s)", aid, verb, arg, p.user_id, res.app)
+    # The tool text tells the model the truth (§26.3): pushed to which app, and
+    # whether the card will also be in the conversation when it is opened.
+    ch = (getattr(res, "channels", None) or {}).get("push") or {}
+    return {"status": "created", "row": get(aid), "inline": False, "pushed": True,
+            "app": ch.get("app") or res.app or "brain", "app_fallback": bool(ch.get("app_fallback")),
+            "in_conversation": bool(conv)}
+
+
+def _meta(r: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        d = json.loads(r.get("params") or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _approver_app(owner: str, app: str) -> str:
+    """`app` if a phone of that app is registered with an approver token
+    (else its Approva would get a 403), otherwise Second Brain."""
+    if app == "brain":
+        return app
+    from . import ops_devices, push
+    try:
+        regs = [r for r in push.store().load() if r.get("user_id") == owner
+                and push.app_of(r) == app and not r.get("stale")]
+    except Exception:  # noqa: BLE001
+        return "brain"
+    for r in regs:
+        pr = Principal(user_id=owner, scopes=(owner,), token_name=r.get("token_name") or "",
+                       declared_scope=owner)
+        if ops_devices.has(pr, "approve"):
+            return app
+    return "brain"
+
+
+async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryResult":
+    """The push with Approva/Nega, to the request's app."""
+    aid = row["id"]
+    meta = _meta(row)
+    push = {
+        "type": "approval",
+        "title": row.get("title") or f"{assistant_name()} vuole {_text(row)}",
+        "body": row.get("body") or "",
+        "deep_link": f"brain://approvals/{aid}",
+        # Dati per i tasti Approva/Nega. NON finiscono nell'archivio delle
+        # notifiche (inbox registra solo titolo/corpo/link) ne' su WhatsApp.
+        "approval": {"id": aid, "nonce": row["nonce"], "verb": row["verb"], "arg": row["arg"],
+                     "text": _text(row), "requester": row["requester"], "expires": int(row["expires"])},
+    }
+    if meta.get("open_link"):
+        # where «Apri» leads (e.g. the ERI Code session asking): the phone adds
+        # it next to Approva/Nega (SPEC §25.14)
+        push["approval"]["open_link"] = meta["open_link"]
+    app = _approver_app(target(row), row.get("app") or "brain")
+    res = await notify.notify(target(row), push, channel="push", category="approval",
+                              source=source, app=app, **_sp_kw(row))
+    if res.delivered:
+        _write("UPDATE approvals SET notification_id=?, pushed=1 WHERE id=?", (res.notification_id, aid))
+    return res
+
+
+# ── in-chat display (SPEC §26.3) ────────────────────────────────────────────
+
+def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
+    if not mine(row, p):
+        return False
+    pp = _as_person(p)
+    if (row.get("kind") or "ops") == "ops":
+        return can_approve(pp)
+    return is_approver_token(pp)
+
+
+def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
+    """What a chat client shows: the request, texts, parameters, and — only
+    for a client whose token can approve — the nonce."""
+    meta = _meta(row)
+    d = public(row)
+    d.update({"title": row.get("title") or "", "body": row.get("body") or "",
+              "agent": row.get("agent") or assistant_name(), "params": meta.get("params") or {},
+              "params_text": params_text(meta.get("params") or {}),
+              "conversation_id": row.get("conversation_id"), "can_approve": False})
+    if meta.get("open_link"):
+        d["open_link"] = meta["open_link"]
+    if row["status"] == "pending" and viewer_can_approve(row, p):
+        d["can_approve"] = True
+        d["nonce"] = row["nonce"]
+    return d
+
+
+def _viewers(row: Dict[str, Any]) -> list:
+    from . import turns
+    return turns.viewers(row["owner"], row.get("conversation_id"), row.get("session_id"))
+
+
+async def show_inline(row: Dict[str, Any]) -> bool:
+    """Send the card to the clients viewing the conversation the request
+    comes from. True if at least one of them can approve (push not needed)."""
+    if not row or row.get("status") != "pending":
+        return False
+    approver = False
+    for conn in _viewers(row):
+        c = card(row, getattr(conn, "p", None))
+        try:
+            await conn.send({"type": "approval_request", "conversation_id": row.get("conversation_id"),
+                             "approval": c})
+        except Exception:  # noqa: BLE001 — a dead socket is not a viewer
+            continue
+        if c["can_approve"]:
+            approver = True
+            shown = getattr(conn, "shown_approvals", None)
+            if isinstance(shown, set):
+                shown.add(row["id"])
+    return approver
+
+
+async def replay_pending(conn: Any, cid: Optional[str] = None) -> None:
+    """A client (re)opened a conversation: show its requests still pending."""
+    p = getattr(conn, "p", None)
+    cid = cid or getattr(conn, "conversation_id", None)
+    if p is None or not cid or not available():
+        return
+    expire_old()
+    rows = _rows("SELECT * FROM approvals WHERE owner=? AND conversation_id=? AND status='pending'",
+                 (p.user_id, cid))
+    for r in rows:
+        c = card(r, p)
+        try:
+            await conn.send({"type": "approval_request", "conversation_id": cid, "approval": c,
+                             "replay": True})
+        except Exception:  # noqa: BLE001
+            return
+        if c["can_approve"] and cid == getattr(conn, "conversation_id", None):
+            conn.shown_approvals.add(r["id"])
+
+
+async def viewer_changed(conn: Any) -> None:
+    """A client closed, went to background or left the conversation: the
+    requests it was showing (and nobody else who can approve is showing) now
+    go to the phone as a push."""
+    shown = getattr(conn, "shown_approvals", None)
+    if not shown:
+        return
+    from . import turns
+    for aid in list(shown):
+        r = get(aid)
+        if r is None or r["status"] != "pending" or r.get("pushed"):
+            shown.discard(aid)
+            continue
+        if conn in _viewers(r) and turns.is_live(conn):
+            continue                                   # still looking at it
+        shown.discard(aid)
+        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r) if v is not conn):
+            continue
+        res = await _push_request(r, "approval_deferred")
+        log.info("APPROVAZIONE %s: chi la vedeva in chat se n'e' andato, push %s", aid,
+                 "inviato" if res.delivered else "NON consegnato")
+
+
+# ── esecuzione dopo l'approvazione ──────────────────────────────────────────
+
+_TASKS: set = set()
+
+
+async def drain() -> None:
+    """Attende le esecuzioni in corso (test e arresto ordinato)."""
+    while _TASKS:
+        await asyncio.gather(*list(_TASKS), return_exceptions=True)
+
+
+def _session_note(r: Dict[str, Any], text: str) -> None:
+    """The outcome reaches the model's context of the sessions bound to the
+    request's conversation (or the session that asked): queued in their
+    `inbox`, read at their next turn (also when a turn is running now)."""
+    from . import orchestrator
+    orchestrator.note_to_sessions(r["owner"], r.get("conversation_id"), r.get("session_id"),
+                                  f"(Aggiornamento: {text})")
+
+
+# Kinds whose outcome goes into the conversation and may continue it (§26.5).
+# ERI Code follows its own session: its approvals never start a chat turn.
+NO_RESUME_KINDS = ("code",)
+SETTLE_WINDOW_S = 1800.0      # an expiry found later than this is just recorded
+
+
+def _claim(aid: str) -> bool:
+    """At most one settlement per request (and so at most one auto-resume)."""
+    return _write("UPDATE approvals SET settled=1 WHERE id=? AND settled=0", (aid,)) == 1
+
+
+async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = True) -> None:
+    """A request was decided, executed, failed or expired (§26.4, §26.5):
+    1. the cards in the chats update (clients move them out of the pinned
+       area into the timeline);
+    2. a push with the outcome, unless the chat that showed it is still open
+       (and never for an expiry: the request's notification times out by itself);
+    3. the conversation it came from gets the outcome as a compact entry and,
+       when nothing else is running there, the agent continues by itself."""
+    if not _claim(r["id"]):
+        return
+    summary = r.get("summary") or summarize(body)
+    if not summary and str(body).lstrip()[:1] in "{[":
+        summary = "Dettagli nell'app."          # never raw JSON in a notification
+    shown = False
+    for conn in _viewers(r):
+        try:
+            await conn.send({"type": "approval_update", "conversation_id": r.get("conversation_id"),
+                             "approval": {**card(r, getattr(conn, "p", None)), "outcome_title": title,
+                                          "summary": summary}})
+            shown = True
+        except Exception:  # noqa: BLE001
+            continue
+    # Asked and seen in the chat, never pushed, and the chat is still open:
+    # the outcome shows there, no push.
+    if push and not (shown and r.get("inline") and not r.get("pushed")):
+        payload = {"type": "approval_result", "title": title, "body": summary or body,
+                   "deep_link": f"brain://approvals/{r['id']}",
+                   "approval": {"id": r["id"], "status": r["status"]}}
+        try:
+            await notify.notify(target(r), payload, channel="push", category="approval",
+                                source="azione_server" if (r.get("kind") or "ops") == "ops" else str(r["kind"]),
+                                app=_approver_app(target(r), r.get("app") or "brain"), **_sp_kw(r))
+        except Exception:  # noqa: BLE001 - a lost push must not lose the outcome below
+            log.exception("APPROVAZIONE %s: outcome push failed", r["id"])
+    if (r.get("kind") or "ops") in NO_RESUME_KINDS:
+        _session_note(r, f"{title}. {summary or body}".strip())
+        return
+    from . import autoresume
+    try:
+        how = await autoresume.after_approval(r, title, summary, body)
+    except Exception:  # noqa: BLE001 - never lose the outcome for the model
+        log.exception("APPROVAZIONE %s: automatic continuation failed", r["id"])
+        how = "error"
+    if how in ("skipped", "error"):
+        _session_note(r, f"{title}. {summary or body}".strip())
+    log.info("APPROVAZIONE %s: esito %s nella conversazione: %s", r["id"], r["status"], how)
+
+
+async def sweep(now: Optional[float] = None) -> int:
+    """Expired requests get their outcome like the others: the card leaves the
+    chat and the conversation continues («è scaduta», §26.5). Run every few
+    seconds by `start_sweeper`; returns how many were settled."""
+    now = now if now is not None else time.time()
+    expire_old(now)
+    rows = _rows("SELECT * FROM approvals WHERE status IN ('expired','cancelled') AND settled=0 "
+                 "AND created>?", (now - SETTLE_WINDOW_S,))
+    n = 0
+    for r in rows:
+        if r["status"] == "cancelled":
+            # withdrawn (requester gone, push undelivered, wrong nonces): the
+            # turn that asked already said so — only the cards update
+            if _claim(r["id"]):
+                for conn in _viewers(r):
+                    try:
+                        await conn.send({"type": "approval_update", "conversation_id": r.get("conversation_id"),
+                                         "approval": card(r, getattr(conn, "p", None))})
+                    except Exception:  # noqa: BLE001
+                        continue
+            continue
+        await _outcome(r, f"Scaduta: {_text(r)}",
+                       "Nessuna risposta in tempo: non è stato eseguito nulla.", push=False)
+        n += 1
+    return n
+
+
+async def recover(now: Optional[float] = None) -> int:
+    """At startup (B6): a request still `approved` was being executed, or was
+    about to be, when the process stopped. Whether the action ran is unknown,
+    so it is NOT run again (at most once, like the scheduled runs §20): it
+    becomes `failed` and the outcome reaches the owner and the chat as for any
+    other failure. Older than SETTLE_WINDOW_S: only recorded."""
+    now = time.time() if now is None else now
+    text = ("Interrotta da un riavvio del server: esito sconosciuto, non è stata rieseguita. "
+            "Controlla lo stato e, se serve, chiedila di nuovo.")
+    n = 0
+    for r in _rows("SELECT * FROM approvals WHERE status='approved'"):
+        if _write("UPDATE approvals SET status='failed', finished=?, rc=?, result=?, summary=? "
+                  "WHERE id=? AND status='approved'", (now, -1, text, summarize(text), r["id"])) != 1:
+            continue
+        n += 1
+        log.warning("APPROVAZIONE %s interrotta da un riavvio: segnata come fallita", r["id"])
+        r = get(r["id"]) or r
+        if now - float(r.get("decided_at") or r.get("created") or 0) > SETTLE_WINDOW_S:
+            _claim(r["id"])
+            continue
+        try:
+            await _outcome(r, f"Non riuscito: {_text(r)}", text)
+        except Exception:  # noqa: BLE001 - recorded anyway
+            log.exception("APPROVAZIONE %s: esito dopo il riavvio non consegnato", r["id"])
+    return n
+
+
+_SWEEPER: Optional[asyncio.Task] = None
+SWEEP_S = 5.0
+
+
+async def _sweeper() -> None:
+    while True:
+        await asyncio.sleep(SWEEP_S)
+        workers.beat("approvals")
+        try:
+            await sweep()
+        except Exception:  # noqa: BLE001 - the loop must not die
+            log.exception("approvals: sweep failed")
+
+
+def start_sweeper() -> None:
+    """Started in the lifespan (`APPROVALS_SWEEP=0` turns it off, tests drive `sweep`)."""
+    global _SWEEPER
+    if os.getenv("APPROVALS_SWEEP", "1") in ("0", "false", "no"):
+        return
+    if _SWEEPER is not None and not _SWEEPER.done():
+        return
+    try:
+        _SWEEPER = workers.supervise("approvals", _sweeper, stale_after=120, critical=True)
+    except RuntimeError:
+        return
+
+
+async def stop_sweeper() -> None:
+    global _SWEEPER
+    if _SWEEPER is not None:
+        _SWEEPER.cancel()
+        try:
+            await _SWEEPER
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
+        _SWEEPER = None
+
+
+def _explain(rc: int, out: bytes, err: bytes) -> Tuple[bool, str]:
+    from .tools import ops
+    body = ops.shorten(ops.clean(out), tail=True, n=600)
+    first = ops._first_line(err)
+    if rc == 0:
+        return True, body or "eseguito"
+    if rc == 64:
+        return False, f"rifiutato dal broker ({first or 'nessun dettaglio'})"
+    if rc == 70:
+        return False, f"eseguito ma fallito sull'host. {body}".strip()
+    if rc == 75:
+        return False, "il broker non riesce a scrivere l'audit e rifiuta tutto (fail-closed)"
+    if rc == 255:
+        return False, f"connessione SSH non riuscita ({first or 'nessun dettaglio'})"
+    return False, f"errore inatteso (codice {rc}) {first}".strip()
+
+
+async def execute(aid: str) -> Dict[str, Any]:
+    """Esegue sul broker una richiesta GIA' approvata (stato `approved`)."""
+    from .tools import ops
+    r = get(aid)
+    if r is None or r["status"] != "approved":
+        return r or {}
+    if (r.get("kind") or "ops") != "ops":
+        return await _execute_custom(r)
+    spec = VERBS[r["verb"]]
+    key = load_key()
+    rc, ok, text = -1, False, ""
+    if key is None:
+        text = "chiave delle approvazioni non disponibile: nulla eseguito"
+    else:
+        cmd = broker_command(key, aid, r["verb"], r["arg"])
+        try:
+            rc, out, err = await ops.RUNNER(ops.ssh_argv(cmd), spec.timeout_s)
+            ok, text = _explain(rc, out, err)
+        except asyncio.TimeoutError:
+            text = f"nessuna risposta dal broker in {spec.timeout_s:.0f} s: esito sconosciuto"
+        except OSError as e:
+            text = f"client SSH non disponibile ({type(e).__name__})"
+        # Nel log: id, verbo, argomento, esito. Mai il comando (contiene la firma).
+        log.info("APPROVAZIONE %s eseguita: %s %s rc=%s", aid, r["verb"], r["arg"], rc)
+    status = "executed" if ok else "failed"
+    _write("UPDATE approvals SET status=?, finished=?, rc=?, result=?, summary=? WHERE id=?",
+           (status, time.time(), rc, text[:1000], summarize(text), aid))
+    r = get(aid) or r
+    what = describe(r["verb"], r["arg"])
+    if ok:
+        await _outcome(r, f"Fatto: {spec.done} {r['arg']}", text[:600])
+    else:
+        await _outcome(r, f"Non riuscito: {what}", text[:600])
+    return r
+
+
+async def _execute_custom(r: Dict[str, Any]) -> Dict[str, Any]:
+    fn = EXECUTORS.get(r["kind"])
+    ok, title, body = False, f"Non riuscito: {_text(r)}", "executor not available: nothing executed"
+    if fn is not None:
+        try:
+            ok, title, body = await fn(r)
+        except Exception as e:  # noqa: BLE001 - the outcome must reach the phone
+            log.exception("APPROVAZIONE %s: esecuzione %s fallita", r["id"], r["kind"])
+            body = f"error ({type(e).__name__})"
+    _write("UPDATE approvals SET status=?, finished=?, rc=?, result=?, summary=? WHERE id=?",
+           ("executed" if ok else "failed", time.time(), 0 if ok else 1, str(body)[:4000],
+            summarize(body), r["id"]))
+    log.info("APPROVAZIONE %s eseguita: %s %s ok=%s", r["id"], r["kind"], r["arg"], ok)
+    r = get(r["id"]) or r
+    await _outcome(r, title, str(body)[:600])
+    return r
+
+
+# ── decisione (SOLO dall'endpoint dell'app) ─────────────────────────────────
+
+def available() -> bool:
+    """Approvals can be decided at all: approver tokens set, and either the
+    server actions are configured or another kind registered an executor."""
+    return bool(approver_tokens()) and (load_key() is not None or bool(EXECUTORS))
+
+
+def is_approver_token(p: Optional[Principal]) -> bool:
+    """The app token of a person (names in OPS_APPROVER_TOKENS), never `all`.
+    Enough for the approvals of the OTHER kinds, which belong to whoever
+    asked; server actions also need `can_approve` (OPS_OWNERS)."""
+    from . import ops_devices
+    return p is not None and not p.unrestricted and ops_devices.has(p, "approve")
+
+
+async def decide(p: Principal, aid: str, decision: str, nonce: str) -> Dict[str, Any]:
+    _guard(p)
+    r = get(aid)
+    # Richiesta di un altro proprietario = inesistente (nessun indizio).
+    if r is None or not mine(r, p):
+        raise ApiError(404, "approvals.not_found", "approval request not found")
+    if (r.get("kind") or "ops") == "ops":
+        if not configured():
+            raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")
+        if not can_approve(_as_person(p)):
+            raise ApiError(403, "approvals.forbidden", "this token cannot approve server actions")
+    if r.get("space_id") and decision == "approve":
+        # SPEC §54.5: still a member NOW (space.member_gone otherwise)
+        from . import spaces
+        await spaces.for_person(r.get("requested_by") or "", r["space_id"], p.token_name)
+    if not hmac.compare_digest(str(r["nonce"]), str(nonce or "")):
+        bad = int(r.get("bad_nonce") or 0) + 1
+        if bad >= MAX_BAD_NONCE and r["status"] == "pending":
+            _write("UPDATE approvals SET bad_nonce=?, status='cancelled', result=? WHERE id=?",
+                   (bad, "troppi nonce errati", aid))
+            log.warning("APPROVAZIONE %s annullata: %d nonce errati", aid, bad)
+        else:
+            _write("UPDATE approvals SET bad_nonce=? WHERE id=?", (bad, aid))
+        raise ApiError(403, "approvals.nonce", "wrong nonce for this approval request")
+    now = time.time()
+    if r["status"] == "pending" and now > r["expires"]:
+        _write("UPDATE approvals SET status='expired' WHERE id=? AND status='pending'", (aid,))
+        raise ApiError(410, "approvals.expired", "approval request expired")
+    if r["status"] != "pending":
+        if r["status"] == "expired":
+            raise ApiError(410, "approvals.expired", "approval request expired")
+        raise ApiError(409, "approvals.decided", f"approval request already {r['status']}")
+    new = "approved" if decision == "approve" else "denied"
+    # Transizione ATOMICA: due «Approva» in parallelo (notifica + app aperta),
+    # uno solo passa. Uso singolo anche qui, prima della firma del broker.
+    n = _write("UPDATE approvals SET status=?, decided_at=?, decided_by=? "
+               "WHERE id=? AND status='pending' AND expires>=?",
+               (new, now, p.token_name, aid, now))
+    if n != 1:
+        cur = get(aid) or r
+        if cur["status"] == "expired" or now > cur["expires"]:
+            raise ApiError(410, "approvals.expired", "approval request expired")
+        raise ApiError(409, "approvals.decided", f"approval request already {cur['status']}")
+    log.info("APPROVAZIONE %s %s da %s", aid, new, p.token_name)
+    r = get(aid) or r
+    if new == "approved":
+        t = asyncio.create_task(execute(aid))
+        _TASKS.add(t)
+        t.add_done_callback(_TASKS.discard)
+    else:
+        handler = DENY_HANDLERS.get(r.get("kind") or "ops")
+        if handler is not None:
+            try:
+                await handler(r)
+            except Exception:  # noqa: BLE001 - the denial itself already stands
+                log.exception("APPROVAZIONE %s: deny handler %s", aid, r.get("kind"))
+        await _outcome(r, f"Negato: {_text(r)}",
+                       "Non è stato eseguito nulla.")
+    return public(r)
+
+
+# ── API dell'app ────────────────────────────────────────────────────────────
+
+router = APIRouter(prefix="/v1/app/approvals")
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["approve", "deny"]
+    nonce: str = Field(min_length=1, max_length=64)
+
+
+def _guard(p: Principal) -> None:
+    if not available():
+        raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")
+    p = _as_person(p)  # type: ignore[assignment]
+    if not (can_approve(p) or (EXECUTORS and is_approver_token(p))):
+        raise ApiError(403, "approvals.forbidden", "this token cannot see server approvals")
+
+
+@router.get("")
+async def list_approvals(status: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=100),
+                         all_spaces: bool = False, p: Principal = Depends(require_principal)):
+    _guard(p)
+    if status is not None and status not in STATUSES:
+        raise ApiError(422, "approvals.status", f"unknown status (use {', '.join(STATUSES)})")
+    expire_old()
+    w, a = _mine_sql(p, all_spaces)
+    if status:
+        rows = _rows(f"SELECT * FROM approvals WHERE {w} AND status=? ORDER BY created DESC LIMIT ?",
+                     (*a, status, limit))
+    else:
+        rows = _rows(f"SELECT * FROM approvals WHERE {w} ORDER BY created DESC LIMIT ?", (*a, limit))
+    return {"results": [_public_row(r) for r in rows]}
+
+
+def _public_row(r: Dict[str, Any]) -> Dict[str, Any]:
+    out = public(r, with_nonce=True)
+    if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
+        out["space_id"] = r["space_id"]
+    return out
+
+
+@router.get("/{aid}")
+async def get_approval(aid: str, p: Principal = Depends(require_principal)):
+    _guard(p)
+    expire_old()
+    r = get(aid)
+    if r is None or not mine(r, p):
+        raise ApiError(404, "approvals.not_found", "approval request not found")
+    return _public_row(r)
+
+
+@router.post("/{aid}")
+async def post_decision(aid: str, req: DecisionIn, p: Principal = Depends(require_principal)):
+    return await decide(p, aid, req.decision, req.nonce)
+
+
+# The pending requests of one conversation as chat cards (SPEC §47.2): what
+# `replay_pending` sends on the socket, for a client that opens a conversation
+# WITHOUT one. ERI Chat opens a chat from a notification («Apri») or after a
+# turn that finished in the background with REST only, so the card of a
+# request asked meanwhile never showed there (2026-10-14).
+conversation_router = APIRouter(prefix="/v1/history")
+
+
+@conversation_router.get("/conversations/{cid}/approvals")
+async def conversation_approvals(cid: str, p: Principal = Depends(require_principal)):
+    if not available():
+        return {"results": []}
+    if getattr(p, "space", None) is not None:
+        # SPEC §54.5: the cards of a work chat to whoever may read that chat
+        from .history import service as history
+        await history.readable(cid, p)
+    expire_old()
+    rows = _rows("SELECT * FROM approvals WHERE owner=? AND conversation_id=? AND status='pending' "
+                 "ORDER BY created", (p.user_id, cid[:64]))
+    return {"results": [card(r, p) for r in rows]}

@@ -1,0 +1,787 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.chat.data.PendingAttachment
+import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
+import io.github.enricof64.eri.ui.components.EriHero
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainSwitch
+import io.github.enricof64.eri.ui.components.Overline
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.chat.agents.AgentLook
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+
+/** Everything the conversation pane shows, and what it can ask for. */
+class ConversationPaneModel(
+    val state: ConversationState,
+    val attachments: List<PendingAttachment>,
+    val editing: UiMessage?,
+    val reasoning: Boolean,
+    val reasoningModel: String?,
+    val assistantName: String,
+    val online: Boolean,
+    val project: HistoryProject?,
+    /** Agents of the picker (SPEC §17) and the one of this conversation / new chat. */
+    val agents: List<ChatAgent> = emptyList(),
+    val agent: ChatAgent? = null,
+    /** Composer text handed over by another app (ERI Note), not sent yet. */
+    val draft: String? = null,
+    /** Folders this chat works with: its project's and its own (SPEC §21.11). */
+    val folders: List<io.github.enricof64.eri.shared.history.ChatFolder> = emptyList(),
+    /** The composer's model selector and the paid-model confirmation (P3). */
+    val modelChoice: io.github.enricof64.eri.chat.conversation.ModelChoiceState = io.github.enricof64.eri.chat.conversation.ModelChoiceState(),
+    /** Approval cards asked from this conversation (SPEC §26.3). */
+    val approvals: io.github.enricof64.eri.chat.conversation.InlineApprovalsUi = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi(),
+    /** The composer's «Deep Search» toggle (SPEC §29.1): the next message is a deep research. */
+    val deepSearch: Boolean = false,
+    /** The in-chat voice mode, while it runs (its bar replaces the composer); null = none. */
+    val voiceChat: io.github.enricof64.eri.chat.voice.VoiceChatUiState? = null,
+    /** The empty composer's button can start a voice chat now. */
+    val voiceChatOffered: Boolean = false,
+    /** «Mostra il ragionamento» (SPEC §37.3), the user's preference. */
+    val showThinking: Boolean = true,
+    /** The user's display name (profile / `/v1/me`): its first word greets in the empty chat; null = no name. */
+    val userDisplayName: String? = null,
+    /** The empty chat's time of day; null = now (the debug gallery pins it for screenshots). */
+    val timeOfDay: io.github.enricof64.eri.ui.theme.TimeOfDay? = null,
+    /** The active work space (SPEC §56): its dot and name lead the subtitle; null = personal (as before). */
+    val space: io.github.enricof64.eri.ui.components.SpaceOption? = null,
+    /** ERI Code's additions (SPEC §91): the same view, with Code's extras plugged in; null = a plain chat. */
+    val extras: ConversationExtras? = null,
+) {
+    /** Who answers: the agent's name, else the assistant's. */
+    val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
+}
+
+/**
+ * What ERI Code plugs into the chat view (SPEC §91): ONE conversation view,
+ * the chat's, with these slots filled. Every slot is optional; null = the
+ * chat's own behaviour.
+ */
+class ConversationExtras(
+    /** Under the top bar: mode, access level, project · model, the «Modifiche» toggle. */
+    val header: (@Composable () -> Unit)? = null,
+    /** Items before the messages (QuERI's banner). */
+    val listHead: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** Items after the messages (approvals, the end of a session, errors). */
+    val listTail: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** Under an answer, after its text (how a turn ended). */
+    val messageFooter: (@Composable (UiMessage) -> Unit)? = null,
+    /** Between the messages and the composer (the live status line, the terminal). */
+    val aboveComposer: (@Composable () -> Unit)? = null,
+    /** Turns can be sent (the composer is shown); false = [closedBar]. */
+    val canSend: Boolean = true,
+    /** Shown instead of the composer when [canSend] is false. */
+    val closedBar: (@Composable () -> Unit)? = null,
+    /** Chips at the start of the composer's row (the permission mode). */
+    val composerChips: (@Composable () -> Unit)? = null,
+    /** The composer's placeholder; null = «Chiedi a …». */
+    val composerHint: String? = null,
+    /** A message can be sent while an answer runs (it steers the agent); the button is «stop» only with an empty field. */
+    val sendWhileBusy: Boolean = false,
+    /** The composer's ring; null = none. */
+    val contextRing: (@Composable () -> Unit)? = null,
+    /** Replaces the messages (the «Modifiche» / «Piano» panel on a phone); null = the messages. */
+    val panel: (@Composable (Modifier) -> Unit)? = null,
+    /** Wide windows: shown next to the messages; null = none. */
+    val sidePanel: (@Composable (Modifier) -> Unit)? = null,
+    /** The top bar's name (instead of the agent's) and what tapping it does. */
+    val name: String? = null,
+    val onName: (() -> Unit)? = null,
+)
+
+class ConversationPaneActions(
+    val onMenu: (() -> Unit)?,
+    val onSend: (String) -> Boolean,
+    val onStop: () -> Unit,
+    val onLoadOlder: () -> Unit,
+    val onRetry: () -> Unit,
+    val onReasoning: (Boolean) -> Unit,
+    val onAttach: (List<PendingAttachment>) -> Unit,
+    val onRemoveAttachment: (String) -> Unit,
+    val onCancelEdit: () -> Unit,
+    val onRename: () -> Unit,
+    val onPin: (Boolean) -> Unit,
+    val onArchive: (Boolean) -> Unit,
+    val onMove: () -> Unit,
+    val onExport: () -> Unit,
+    val onDelete: () -> Unit,
+    val onPromoteAll: () -> Unit,
+    val onNotice: (String) -> Unit,
+    val message: MessageActions,
+    val onPickAgent: (String?) -> Unit = {},
+    val onManageAgents: () -> Unit = {},
+    val onStarter: (String) -> Unit = {},
+    /** The top-bar selector: who answers ([agentId] null = the assistant). Reasoning is the composer's toggle. */
+    val onPickModel: (agentId: String?) -> Unit = { a -> onPickAgent(a) },
+    /** Sends the answer to a question card (SPEC §22). */
+    val onAnswerAsk: ((io.github.enricof64.eri.shared.history.AskRequest, io.github.enricof64.eri.chat.conversation.AskDraft) -> Unit)? = null,
+    val onDraftConsumed: () -> Unit = {},
+    /** «Collega cartella…» (SPEC §21.11); null = not offered. */
+    val onLinkFolder: (() -> Unit)? = null,
+    val onUnlinkFolder: ((io.github.enricof64.eri.shared.history.KnowledgeFolder) -> Unit)? = null,
+    /** The model selector (P3): null = «Automatico». */
+    val onSelectModel: (String?) -> Unit = {},
+    /** The «Deep Search» toggle (SPEC §29.1). */
+    val onDeepSearch: (Boolean) -> Unit = {},
+    val onConfirmPaid: () -> Unit = {},
+    val onDismissPaid: () -> Unit = {},
+    /** The chat's files (its project's folders and its own); null = not offered (a new chat). */
+    val onChatFiles: (() -> Unit)? = null,
+    /** «Approva» (already unlocked) / «Nega» on an approval card; null = read-only cards. */
+    val onDecideApproval: ((id: String, approve: Boolean) -> Unit)? = null,
+    /** The in-chat voice mode: start, and the bar's buttons. */
+    val voice: VoiceChatActions = VoiceChatActions(),
+    /** «Condensa ora» in the context ring's popover (SPEC §34.2); null = not offered. */
+    val onCondense: (() -> Unit)? = null,
+    /** The «Mostra il ragionamento» switch of the chat menu (SPEC §37.3); null = not offered. */
+    val onShowThinking: ((Boolean) -> Unit)? = null,
+    /**
+     * Focus mode (wide windows only, SPEC §78.5): hide or show the list on the
+     * left; [focused] = it is hidden now. null = not offered (phone, folded).
+     */
+    val onFocus: (() -> Unit)? = null,
+    val focused: Boolean = false,
+)
+
+class VoiceChatActions(
+    val onStart: () -> Unit = {},
+    /** Back to the full-screen voice mode from the compact bar; null = no voice mode. */
+    val onExpand: (() -> Unit)? = null,
+    val onMic: () -> Unit = {},
+    val onMute: () -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onEnd: () -> Unit = {},
+    /** ERI's voice level now (0..1), for the bar's meter. */
+    val outputLevel: () -> Float = { 0f },
+)
+
+/** The orb's mode for the chat (empty-state hero, composer orb): thinking while ERI works, speaking while she writes. */
+fun chatOrbMode(s: ConversationState): io.github.enricof64.eri.ui.components.OrbMode {
+    val last = s.messages.lastOrNull()
+    return when {
+        last != null && last.role == Role.ASSISTANT && last.streaming && last.text.isNotEmpty() -> io.github.enricof64.eri.ui.components.OrbMode.SPEAKING
+        s.busy -> io.github.enricof64.eri.ui.components.OrbMode.THINKING
+        else -> io.github.enricof64.eri.ui.components.OrbMode.IDLE
+    }
+}
+
+/**
+ * Where the chat's answers come from, for the orb: the server, the phone's
+ * model picked while online, or offline (server unreachable / offline copy).
+ * Both non-server links use EriOrb v2's existing «on the phone» cue.
+ */
+enum class ChatOrbLink {
+    SERVER, PHONE, OFFLINE;
+
+    val onDevice: Boolean get() = this != SERVER
+}
+
+fun chatOrbLink(s: ConversationState, online: Boolean): ChatOrbLink = when {
+    !online || s.offlineCopy || s.offlineRoute != null -> ChatOrbLink.OFFLINE
+    s.phonePick -> ChatOrbLink.PHONE
+    else -> ChatOrbLink.SERVER
+}
+
+/** An ERI message's orb: the chat's link while it streams, else «on the phone» when it was answered there. */
+fun messageOrbLink(m: UiMessage, chat: ChatOrbLink): ChatOrbLink = when {
+    m.streaming -> chat
+    m.offline -> ChatOrbLink.PHONE
+    else -> ChatOrbLink.SERVER
+}
+
+/** The orb's spoken state: «sul telefono» / «offline»; null on the server. */
+@Composable
+fun orbLinkDescription(link: ChatOrbLink): String? = when (link) {
+    ChatOrbLink.SERVER -> null
+    ChatOrbLink.PHONE -> stringResource(R.string.orb_on_phone)
+    ChatOrbLink.OFFLINE -> stringResource(R.string.orb_offline)
+}
+
+/** [orbLinkDescription] as semantics on the orb (nothing on the server). */
+@Composable
+fun Modifier.orbLinkSemantics(link: ChatOrbLink): Modifier =
+    orbLinkDescription(link)?.let { d -> this.semantics { contentDescription = d } } ?: this
+
+/**
+ * The open conversation (redesign v1): top bar (☰, agent ▾ + title, ⋮ = the
+ * chat popup), the messages, the composer card. The popup holds the context
+ * (real window, «Condensa ora») and the chat's own actions.
+ */
+@Composable
+fun ConversationPane(
+    model: ConversationPaneModel,
+    actions: ConversationPaneActions,
+    modifier: Modifier = Modifier,
+    /** The chat popup starts open (the debug gallery's screenshots). */
+    popupOpen: Boolean = false,
+) {
+    val s = model.state
+    model.modelChoice.confirm?.let { c -> PaidConfirmDialog(c, onConfirm = actions.onConfirmPaid, onDismiss = actions.onDismissPaid) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val labels = ChatMarkdownLabels(
+        copyCode = stringResource(R.string.copy_code),
+        copied = stringResource(R.string.copied),
+        code = stringResource(R.string.code),
+    )
+    val c = BrainTheme.colors
+    var popup by remember { mutableStateOf(popupOpen) }
+    var composerHeight by remember { mutableIntStateOf(0) }
+
+    // Newest at the bottom: follow the stream while the user is at the bottom.
+    val atBottom by remember {
+        derivedStateOf {
+            val info = list.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
+            last.index >= info.totalItemsCount - 1
+        }
+    }
+    // Follow the newest message unless the user dragged up to read; sending follows again.
+    var follow by remember(s.conversation?.id) { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        list.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow = false }
+    }
+    LaunchedEffect(atBottom) { if (atBottom) follow = true }
+    LaunchedEffect(s.busy) { if (s.busy) follow = true }
+    val lastText = s.messages.lastOrNull()?.text?.length ?: 0
+    // Code's banner comes before the messages: there the end is the list's last item
+    // (an index past the end is clamped to it by the lazy list's measure)
+    val endIndex = if (model.extras != null) Int.MAX_VALUE else s.messages.lastIndex + 1
+    LaunchedEffect(s.messages.size, lastText, s.busy) {
+        if (s.messages.isNotEmpty() && follow) list.scrollToItem(endIndex)
+    }
+    LaunchedEffect(s.conversation?.id) {
+        if (s.messages.isNotEmpty()) list.scrollToItem(endIndex)
+    }
+    // Older pages when the user scrolls up to the top (not on the first layout).
+    LaunchedEffect(list, s.hasMore) {
+        if (!s.hasMore) return@LaunchedEffect
+        snapshotFlow { list.firstVisibleItemIndex <= 1 && list.isScrollInProgress }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { actions.onLoadOlder() }
+    }
+
+    val lastAssistant = s.messages.indexOfLast { it.role == Role.ASSISTANT }
+    val extras = model.extras
+    val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
+    val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null)
+    val canSend = if (extras != null) extras.canSend else s.canSend
+    val orbLink = chatOrbLink(s, model.online)
+
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar(model, actions, onPopup = if (canPopup) { { popup = true } } else null)
+        if (!s.offlineCopy && extras == null) ChatFolderBar(model.folders, actions.onUnlinkFolder.takeIf { s.canSend }, actions.onLinkFolder.takeIf { s.canSend },
+            actions.onChatFiles.takeIf { s.conversation != null })
+        // the server cannot be reached: one tap moves this chat to the phone's model (when it is there)
+        val usePhone = { actions.onSelectModel(io.github.enricof64.eri.chat.conversation.ChatModels.PHONE) }
+            .takeIf { model.modelChoice.localModel != null && !s.local }
+        if (!model.online || s.offlineCopy) {
+            OfflineBanner(if (s.phonePick) io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL else s.offlineRoute, model.assistantName,
+                onRetry = actions.onRetry, onUsePhone = usePhone)
+        }
+        extras?.header?.invoke()
+
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val side = extras?.sidePanel?.takeIf { maxWidth >= 840.dp }
+        val panel = extras?.panel?.takeIf { side == null }
+        Row(Modifier.fillMaxSize()) {
+        if (panel != null) panel(Modifier.weight(1f).fillMaxHeight()) else Box(Modifier.weight(1f).fillMaxHeight()) {
+            when {
+                s.loading && s.messages.isEmpty() && extras == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.t2)
+                s.error != null && s.messages.isEmpty() && extras == null -> ErrorBox(s.error, actions.onRetry, Modifier.align(Alignment.Center))
+                s.messages.isEmpty() && extras == null -> EmptyChat(model, actions, Modifier.align(Alignment.Center))
+            }
+            // Only with messages: an empty list on top would swallow the taps of the
+            // agent picker and the starters below it. Code always has its banner.
+            if (s.messages.isNotEmpty() || s.loadingOlder || extras != null) LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (s.loadingOlder) item(key = "older") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = c.t2) }
+                }
+                extras?.listHead?.invoke(this)
+                itemsIndexed(s.messages, key = { _, m -> m.turnId?.let { t -> "${m.role}-$t" } ?: m.id }) { i, m ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.widthIn(max = 820.dp)) {
+                            MessageItem(
+                                m = m,
+                                assistantName = model.speaker,
+                                isLastAssistant = i == lastAssistant,
+                                orbLink = orbLink,
+                                actions = actions.message,
+                                status = when {
+                                    !m.streaming -> null
+                                    s.reattaching -> stringResource(R.string.still_answering, model.speaker)
+                                    else -> s.status
+                                },
+                                markdownLabels = labels,
+                                reasoningModel = model.reasoningModel,
+                                askAnswerable = m.ask != null && io.github.enricof64.eri.chat.conversation.AskCards.answerable(s, m) && model.online,
+                                onAnswerAsk = actions.onAnswerAsk?.let { send -> { d -> m.ask?.let { send(it, d) } } },
+                                askAnswer = if (m.ask != null) s.messages.getOrNull(i + 1)?.takeIf { it.role == Role.USER }?.text else null,
+                                footer = extras?.messageFooter?.let { f -> { f(m) } },
+                            )
+                        }
+                        // SPEC §34.3: the older turns above are summarised from here on
+                        if (m.id == s.condensedAfterId) CondensedDivider()
+                    }
+                }
+                model.approvals.cards.forEach { card ->
+                    item(key = "approval-${card.id}") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = 820.dp)) {
+                                InlineApprovalCard(card, sending = card.id in model.approvals.sending,
+                                    error = model.approvals.errors[card.id],
+                                    onDecide = actions.onDecideApproval?.let { d -> { approve: Boolean -> d(card.id, approve) } })
+                            }
+                        }
+                    }
+                }
+                extras?.listTail?.invoke(this)
+                item(key = "bottom") { Spacer(Modifier.height(1.dp)) }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = !atBottom && s.messages.isNotEmpty(), enter = fadeIn(), exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Space.sm)) {
+                val label = stringResource(R.string.scroll_to_bottom)
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(c.s1).border(1.dp, c.line2, CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { scope.launch { list.animateScrollToItem(if (model.extras != null) (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0) else s.messages.lastIndex + 1) } }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), tint = c.t1) }
+            }
+        }
+        if (side != null) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+            side(Modifier.weight(1f).fillMaxHeight())
+        }
+        }
+        }
+        extras?.aboveComposer?.invoke()
+
+        Box(Modifier.fillMaxWidth().onSizeChanged { composerHeight = it.height }, contentAlignment = Alignment.Center) {
+        when {
+            model.voiceChat != null -> Box(Modifier.widthIn(max = 860.dp)) {
+                io.github.enricof64.eri.chat.voice.VoiceChatBar(
+                    ui = model.voiceChat,
+                    assistantName = model.speaker,
+                    outputLevel = actions.voice.outputLevel,
+                    onMic = actions.voice.onMic,
+                    onMute = actions.voice.onMute,
+                    onStop = actions.voice.onStop,
+                    onEnd = actions.voice.onEnd,
+                    onExpand = actions.voice.onExpand,
+                )
+            }
+            canSend -> Box(Modifier.widthIn(max = 860.dp)) {
+                Composer(
+                    assistantName = model.speaker,
+                    busy = s.busy,
+                    attachments = model.attachments,
+                    editing = model.editing,
+                    reasoning = model.reasoning,
+                    // «Reason» is a per-conversation toggle, valid for any agent
+                    reasoningAvailable = model.reasoningModel != null,
+                    onReasoning = actions.onReasoning,
+                    deepSearch = model.deepSearch,
+                    onDeepSearch = actions.onDeepSearch,
+                    onAttach = actions.onAttach,
+                    onRemoveAttachment = actions.onRemoveAttachment,
+                    onCancelEdit = actions.onCancelEdit,
+                    onSend = { t -> if (!model.online && !s.local) { false } else actions.onSend(t) },
+                    offlineLabel = when {
+                        s.phonePick -> stringResource(R.string.model_phone_composer, model.modelChoice.localModel.orEmpty())
+                        s.local -> stringResource(R.string.offline_composer)
+                        else -> null
+                    },
+                    onStop = actions.onStop,
+                    onNotice = actions.onNotice,
+                    draft = model.draft,
+                    onDraftConsumed = actions.onDraftConsumed,
+                    onLinkFolder = actions.onLinkFolder.takeIf { !s.local },
+                    models = model.modelChoice.models,
+                    selectedModel = model.modelChoice.selected,
+                    onSelectModel = actions.onSelectModel,
+                    localModel = model.modelChoice.localModel,
+                    chatTotal = model.modelChoice.total?.let { t -> stringResource(R.string.model_chat_total, moneyText(t.amount, t.currency)) },
+                    onVoiceChat = actions.voice.onStart.takeIf { model.voiceChatOffered },
+                    contextRing = extras?.contextRing ?: ringContext?.let { ctx ->
+                        @Composable { ChatContextRingButton(ctx, onClick = { popup = true }) }
+                    },
+                    orbMode = chatOrbMode(s),
+                    orbLink = orbLink,
+                    leadingChips = extras?.composerChips,
+                    hint = extras?.composerHint,
+                    sendWhileBusy = extras?.sendWhileBusy == true,
+                    showDeepSearch = extras == null,
+                )
+            }
+            extras?.closedBar != null -> extras.closedBar.invoke()
+            s.conversation != null && !s.offlineCopy -> ReadOnlyBar(canPromote = s.canPromote, onPromote = actions.onPromoteAll)
+        }
+        }
+    }
+    if (popup && canPopup) ChatPopup(model, actions, ringContext, bottomPx = composerHeight, onDismiss = { popup = false })
+    }
+}
+
+/**
+ * The top bar (56 dp): ☰ (the drawer, phones only), the agent (18 dp tile with
+ * its initial, name, ▾ → Agenti) with the chat's title under it, ⋮ = the chat
+ * popup (context + the chat's actions).
+ */
+@Composable
+private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneActions, onPopup: (() -> Unit)?) {
+    val conv = model.state.conversation
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        actions.onMenu?.let { ChatIconButton(Icons.Rounded.Menu, stringResource(R.string.open_menu), it, iconSize = 23.dp) }
+        actions.onFocus?.let { toggle ->
+            ChatIconButton(
+                if (actions.focused) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.CloseFullscreen,
+                stringResource(if (actions.focused) R.string.focus_off else R.string.focus_on), toggle, iconSize = 22.dp,
+            )
+        }
+        val agent = model.agent
+        val extras = model.extras
+        val name = extras?.name ?: agent?.name?.ifBlank { null } ?: model.assistantName
+        val hint = if (extras?.name != null) name else stringResource(R.string.gallery_switch, name)
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = stringResource(R.string.gallery_open)) { if (extras != null) extras.onName?.invoke() else actions.onManageAgents() }
+                .semantics(mergeDescendants = true) { contentDescription = hint }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+                    Text(if (extras?.name != null) name.take(1) else AgentLook.initial(agent, model.assistantName), style = BrainType.label.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = c.t2)
+                }
+                Text(name, style = BrainType.cardTitle.copy(fontSize = 16.sp, letterSpacing = (-0.2).sp), color = c.t1, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = c.t3)
+            }
+            val sub = listOfNotNull(
+                model.space?.name,
+                conv?.title?.ifBlank { null },
+                model.project?.name,
+                conv?.takeIf { it.visibility == "private" }?.let { stringResource(R.string.space_chat_private_short) },
+                conv?.takeIf { it.shared }?.let { stringResource(R.string.shared_with, it.owner ?: "") },
+                conv?.takeIf { it.readOnly }?.let { stringResource(R.string.read_only) },
+            )
+            if (sub.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    model.space?.let { io.github.enricof64.eri.ui.components.DataDot(io.github.enricof64.eri.ui.components.spaceTint(it), Modifier.padding(end = 2.dp), size = 7.dp) }
+                    if (conv?.shared == true) Icon(Icons.Rounded.Groups, null, Modifier.size(13.dp), tint = c.t3)
+                    if (conv?.readOnly == true) Icon(Icons.Rounded.Lock, null, Modifier.size(12.dp), tint = c.t3)
+                    Text(sub.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (onPopup != null) ChatIconButton(Icons.Rounded.MoreVert, stringResource(R.string.more_actions), onPopup)
+    }
+}
+
+/**
+ * The chat popup (redesign v1, from ⋮ or the composer's ring): «Contesto
+ * della conversazione» with the real window and «Condensa ora», then the
+ * chat's own actions (show reasoning, rename, pin, archive, folders, move,
+ * export, delete). Anchored above the composer, 14 dp from the sides.
+ */
+@Composable
+private fun ChatPopup(
+    model: ConversationPaneModel,
+    actions: ConversationPaneActions,
+    context: io.github.enricof64.eri.shared.history.ChatContext?,
+    bottomPx: Int,
+    onDismiss: () -> Unit,
+) {
+    val s = model.state
+    val conv = s.conversation
+    val c = BrainTheme.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
+        val shape = RoundedCornerShape(22.dp)
+        Column(
+            Modifier.align(Alignment.BottomCenter)
+                .padding(start = 14.dp, end = 14.dp, top = 72.dp, bottom = with(density) { bottomPx.toDp() } + 8.dp)
+                .widthIn(max = 560.dp).fillMaxWidth()
+                .shadow(24.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.55f))
+                .clip(shape).background(c.s1).border(1.dp, c.line2, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (context != null) {
+                ChatContextCard(context, condensing = s.condensing,
+                    onCondense = actions.onCondense?.takeIf { model.online && !s.busy })
+            }
+            val showThinking = actions.onShowThinking
+            val rows = mutableListOf<@Composable () -> Unit>()
+            if (showThinking != null) rows += {
+                PopupRow(Icons.Rounded.Psychology, stringResource(R.string.show_thinking), onClick = { showThinking(!model.showThinking) },
+                    trailing = { BrainSwitch(model.showThinking, { showThinking(it) }) })
+            }
+            if (conv != null) {
+                rows += { PopupRow(Icons.Rounded.Edit, stringResource(R.string.rename), onClick = { onDismiss(); actions.onRename() }) }
+                rows += { PopupRow(Icons.Rounded.PushPin, stringResource(if (conv.pinned) R.string.unpin else R.string.pin), onClick = { onDismiss(); actions.onPin(!conv.pinned) }) }
+                rows += {
+                    PopupRow(if (conv.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                        stringResource(if (conv.archived) R.string.unarchive else R.string.archive), onClick = { onDismiss(); actions.onArchive(!conv.archived) })
+                }
+                if (!conv.readOnly && model.extras == null) actions.onLinkFolder?.let { link ->
+                    rows += { PopupRow(Icons.Rounded.CreateNewFolder, stringResource(R.string.pf_link_chat), onClick = { onDismiss(); link() }) }
+                }
+                if (model.folders.isNotEmpty()) actions.onChatFiles?.let { open ->
+                    rows += { PopupRow(Icons.Rounded.FolderOpen, stringResource(R.string.pf_chat_files), onClick = { onDismiss(); open() }) }
+                }
+                if (!conv.readOnly && model.extras == null) rows += {
+                    PopupRow(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.move_to_project), onClick = { onDismiss(); actions.onMove() })
+                }
+                rows += { PopupRow(Icons.Rounded.IosShare, stringResource(R.string.export_markdown), onClick = { onDismiss(); actions.onExport() }) }
+                rows += { PopupRow(Icons.Rounded.Delete, stringResource(R.string.delete), onClick = { onDismiss(); actions.onDelete() }, danger = true) }
+            }
+            if (rows.isNotEmpty()) {
+                if (context != null) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                Overline(stringResource(R.string.chat_popup_actions))
+                Column { rows.forEach { it() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopupRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    danger: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = if (danger) c.rose else c.t2)
+        Text(label, style = BrainType.bodySmall.copy(fontSize = 14.5.sp), color = if (danger) c.rose else c.t1, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?, assistantName: String, onRetry: () -> Unit, onUsePhone: (() -> Unit)? = null) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(c.s2)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.CloudOff, null, Modifier.size(16.dp), tint = c.t2)
+        Spacer(Modifier.width(Space.sm))
+        val text = when (route) {
+            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL -> R.string.offline_banner_local
+            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NOT_INSTALLED, io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NO_MODEL -> R.string.offline_unavailable
+            else -> R.string.offline_banner
+        }
+        Text(stringResource(text, assistantName), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
+        if (onUsePhone != null) {
+            BrainButton(stringResource(R.string.model_phone_use), onClick = onUsePhone, height = 32.dp)
+            Spacer(Modifier.width(Space.xs))
+        }
+        BrainButton(stringResource(R.string.retry), onClick = onRetry, filled = false, height = 32.dp)
+    }
+}
+
+@Composable
+private fun ReadOnlyBar(canPromote: Boolean, onPromote: () -> Unit) {
+    NoticeBar(stringResource(R.string.read_only_here), action = if (canPromote) stringResource(R.string.promote_to_chat) else null, onAction = onPromote)
+}
+
+/** The bar in the composer's place when nothing can be sent here: a lock, why, maybe one action. */
+@Composable
+internal fun NoticeBar(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 14.dp).clip(shape).background(c.s1)
+            .border(1.dp, c.line2, shape).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp), tint = c.t3)
+        Spacer(Modifier.width(Space.sm))
+        Text(text, style = BrainType.meta, color = c.t2, modifier = Modifier.weight(1f))
+        if (action != null) BrainButton(action, onClick = onAction, height = 34.dp)
+    }
+}
+
+/**
+ * The empty chat (redesign v1, greeting like Second Brain's Oggi): the 230 dp
+ * interactive orb with its rings, «Buonasera, {nome}» (the name in the time-of-day
+ * gradient), then who answers: «Chiedi qualcosa a {agente}» (it follows the orb's
+ * state) with an agent's description under it, and the suggestion chips (its
+ * starters; the assistant's own when it has none).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneActions, modifier: Modifier) {
+    val project = model.project
+    val agent = model.agent
+    val c = BrainTheme.colors
+    val mode = chatOrbMode(model.state)
+    val tod = model.timeOfDay ?: remember { io.github.enricof64.eri.ui.theme.TimeOfDay.now() }
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val link = chatOrbLink(model.state, model.online)
+        EriHero(Modifier.orbLinkSemantics(link), size = 230.dp, mode = mode, onDevice = link.onDevice)
+        io.github.enricof64.eri.ui.components.TimeOfDayGreeting(
+            tod, model.userDisplayName,
+            greeting = stringResource(greetingRes(tod)),
+            textAlign = TextAlign.Center,
+        )
+        val title = when (mode) {
+            io.github.enricof64.eri.ui.components.OrbMode.THINKING -> stringResource(R.string.empty_title_thinking)
+            else -> stringResource(R.string.empty_title, model.speaker)
+        }
+        // who answers: plain for ERI, a touch stronger for an agent (its description follows)
+        Text(title, style = BrainType.body.copy(fontWeight = if (agent != null) FontWeight.Medium else FontWeight.Normal),
+            color = if (agent != null) c.t1 else c.t2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        val blurb = agent?.let { it.description.ifBlank { null } ?: stringResource(R.string.agent_hello) }
+        if (blurb != null) Text(blurb, style = BrainType.bodySmall.copy(lineHeight = 21.sp), color = c.t2, textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 300.dp))
+        if (project != null) {
+            Text(stringResource(R.string.empty_chat_project, project.name), style = BrainType.meta, color = c.t3, textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 300.dp))
+        }
+        val starters = agent?.starters?.takeIf { it.isNotEmpty() }
+            ?: if (agent == null) androidx.compose.ui.res.stringArrayResource(R.array.assistant_suggestions).toList() else emptyList()
+        if (starters.isNotEmpty() && model.state.canSend) {
+            FlowRow(
+                Modifier.padding(top = 16.dp).widthIn(max = 520.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                starters.take(if (agent == null) 3 else io.github.enricof64.eri.chat.agents.AgentForm.MAX_STARTERS).forEach { st ->
+                    ChatChip(st, selected = false, onClick = { actions.onStarter(st) }, modifier = Modifier.widthIn(max = 300.dp))
+                }
+            }
+        }
+    }
+}
+
+/** The greeting of [tod] in the app's language (TimeOfDay.greeting is Italian only). */
+internal fun greetingRes(tod: io.github.enricof64.eri.ui.theme.TimeOfDay): Int = when (tod) {
+    io.github.enricof64.eri.ui.theme.TimeOfDay.MATTINA -> R.string.greeting_morning
+    io.github.enricof64.eri.ui.theme.TimeOfDay.POMERIGGIO -> R.string.greeting_afternoon
+    io.github.enricof64.eri.ui.theme.TimeOfDay.SERA -> R.string.greeting_evening
+    io.github.enricof64.eri.ui.theme.TimeOfDay.NOTTE -> R.string.greeting_night
+}
+
+@Composable
+fun ErrorBox(error: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    Column(modifier.padding(Space.xl).clip(RoundedCornerShape(22.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(Space.lg),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        Text(error, style = BrainType.bodySmall, color = c.t1, textAlign = TextAlign.Center)
+        BrainButton(stringResource(R.string.retry), onClick = onRetry)
+    }
+}

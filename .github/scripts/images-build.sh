@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# ──────────────────────────────────────────────────────────────────────────────
+# images-build.sh SERVICE... — build, smoke-test, THEN push (images.yml `build`).
+#
+# One job builds every touched image, up to $PARALLEL at a time, in the same
+# BuildKit. Before 2026-10-21 each image was its own matrix job: a full run
+# was 19 jobs queued on 3 self-hosted runners (up to 16 min of queue for
+# ~1 min of build each), and an image was pushed the moment it was built.
+#
+# Order, per image:  build (--load, nothing pushed)  →  image-smoke.sh  →  push.
+# An image that fails to build or to start never gets a tag on GHCR, so it
+# can't be promoted by a merge nor deployed. The others still go through (a
+# broken Dockerfile shouldn't hold back unrelated images), but the job fails.
+#
+# Environment (set by images.yml):
+#   PREFIX     ghcr.io/<owner>/<repo>
+#   TAGS       metadata-action tags for the image `@@img@@`, one per line
+#   LABELS     metadata-action labels, one per line
+#   PUBBLICA   true = push after the smoke test
+#   CACHE      gha = GitHub cache per service (GitHub's runners); empty =
+#              the builder's own local cache (self-hosted dind)
+#   PARALLEL   concurrent builds (default 3 = what 3 runners did before)
+# ──────────────────────────────────────────────────────────────────────────────
+set -uo pipefail
+
+PREFIX="${PREFIX:?}"; PUBBLICA="${PUBBLICA:-false}"; CACHE="${CACHE:-}"; PARALLEL="${PARALLEL:-3}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOGS="$(mktemp -d)"
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+mapfile -t TAG_T < <(grep -v '^\s*$' <<< "${TAGS:?}")
+mapfile -t LABEL_L < <(grep -v '^\s*$' <<< "${LABELS:-}")
+
+tags_of() { local t; for t in "${TAG_T[@]}"; do echo "${t//@@img@@/$PREFIX/$1}"; done; }
+
+build() {
+  local s=$1 args=() t l start=$SECONDS
+  for t in $(tags_of "$s"); do args+=(-t "$t"); done
+  for l in "${LABEL_L[@]}"; do args+=(--label "$l"); done
+  if [ "$CACHE" = gha ]; then
+    args+=(--cache-from "type=gha,scope=$s" --cache-to "type=gha,mode=max,scope=$s")
+  fi
+  docker buildx build --load --provenance=false --progress=plain \
+    -f "$s/Dockerfile" "${args[@]}" . > "$LOGS/$s.build" 2>&1
+  echo $? > "$LOGS/$s.rc"
+  echo $((SECONDS - start)) > "$LOGS/$s.build_s"
+}
+
+# ── 1. build, $PARALLEL at a time ────────────────────────────────────────────
+declare -A RC=()
+running=0
+for s in "$@"; do
+  build "$s" &
+  running=$((running + 1))
+  if [ $running -ge "$PARALLEL" ]; then wait -n; running=$((running - 1)); fi
+done
+wait
+for s in "$@"; do
+  if [ "$(cat "$LOGS/$s.rc" 2>/dev/null)" = 0 ]; then RC[$s]=ok; else RC[$s]=build; fi
+  echo "::group::build $s ($(cat "$LOGS/$s.build_s" 2>/dev/null || echo ?)s) — ${RC[$s]}"
+  grep -E '^#[0-9]+ (\[|CACHED|DONE|ERROR)|^ERROR|error:' "$LOGS/$s.build" | tail -80
+  [ "${RC[$s]}" = ok ] || tail -40 "$LOGS/$s.build"
+  echo "::endgroup::"
+done
+
+# ── 2. smoke test what was built ─────────────────────────────────────────────
+for s in "$@"; do
+  [ "${RC[$s]}" = ok ] || continue
+  start=$SECONDS
+  echo "::group::smoke $s"
+  if "$HERE/image-smoke.sh" "$s" "$(tags_of "$s" | head -1)"; then :; else RC[$s]=smoke; fi
+  echo "::endgroup::"
+  echo $((SECONDS - start)) > "$LOGS/$s.smoke_s"
+  [ "${RC[$s]}" = ok ] || echo "::error title=$s::the image was built but does not start (smoke test): NOT pushed. See the 'smoke $s' group."
+done
+
+# ── 3. push only what passed ─────────────────────────────────────────────────
+push() {
+  local s=$1 t start=$SECONDS
+  for t in $(tags_of "$s"); do
+    docker push -q "$t" > /dev/null 2>> "$LOGS/$s.push" || return 1
+  done
+  echo $((SECONDS - start)) > "$LOGS/$s.push_s"
+}
+if [ "$PUBBLICA" = true ]; then
+  for s in "$@"; do
+    [ "${RC[$s]}" = ok ] || continue
+    push "$s" &
+  done
+  wait
+  for s in "$@"; do
+    [ "${RC[$s]}" = ok ] || continue
+    [ -f "$LOGS/$s.push_s" ] || { RC[$s]=push; echo "::error title=$s::push failed"; cat "$LOGS/$s.push"; }
+  done
+fi
+
+# ── summary ──────────────────────────────────────────────────────────────────
+fail=0
+for s in "$@"; do [ "${RC[$s]}" = ok ] || fail=1; done
+{
+  echo "### Immagini: build → smoke → push"
+  echo
+  echo "| Servizio | Esito | build | smoke | push |"
+  echo "| --- | --- | --- | --- | --- |"
+  for s in "$@"; do
+    case "${RC[$s]}" in
+      ok) e="✅ $([ "$PUBBLICA" = true ] && echo pubblicata || echo 'costruita (non pubblicata)')" ;;
+      build) e="❌ build fallita" ;;
+      smoke) e="❌ **non parte** (smoke test): non pubblicata" ;;
+      push) e="❌ push fallito" ;;
+    esac
+    r() { if [ -f "$LOGS/$s.$1" ]; then echo "$(cat "$LOGS/$s.$1") s"; else echo –; fi; }
+    echo "| $s | $e | $(r build_s) | $(r smoke_s) | $(r push_s) |"
+  done
+} | tee -a "$SUMMARY"
+exit $fail

@@ -1,0 +1,752 @@
+"""Memoria di fine conversazione (P9 §4.6, porta della distillazione di Hermes).
+
+Quando una conversazione finisce, ERI ne scrive nel Second Brain:
+- UNA voce di journal con un riassunto breve (tag `assist-chat`);
+- i fatti DUREVOLI emersi, con `fact_key` per quelli a valore singolo
+  (indirizzo, lavoro, stipendio...), cosi' la supersessione di mem0-api
+  sostituisce il valore vecchio invece di accumulare contraddizioni.
+
+«Un canale, una via di scrittura»: e' questo modulo che prende il posto del
+memory provider di Hermes e dei suoi cron delle 02:10 e 02:40. Vanno spenti
+nello stesso passaggio in cui qui si passa a `live` (note in fondo alla PR).
+
+Quando una conversazione e' «finita»
+- inattiva da `MEMORY_END_SESSION_IDLE_S` (default 20 min; WhatsApp ha la sua
+  soglia `MEMORY_END_SESSION_IDLE_WA_S`, default uguale);
+- oppure l'app lo dice (`POST /v1/assist/end`, o `{"type":"end_session"}` sul
+  WebSocket: «Nuova conversazione»).
+Transcript: since SPEC §16 there is ONE transcript store, the conversation
+history (`assist/history`). This module keeps only the bookkeeping of the
+"episode" still to distill (`memory_episodes`: conversation, first and last
+message `seq`, status) and reads the messages from the history when it
+processes it. A restart loses nothing: episodes and messages are on disk and
+the sweeper resumes them. A conversation continued after its episode was
+processed opens a new episode from the next message.
+
+Che cosa si scrive, e per chi
+- user_id = the OWNER of the conversation the turn was recorded in: the
+  token's primary user (owner, partner).
+- Conversations of a SHARED account (`family`: a member continuing one, the
+  couple group, a group token) produce NO end-of-conversation memory
+  (multi-user audit 2026-10-11, finding 14): the extraction would turn what
+  one person said into "family" facts every member reads. Facts the members
+  want shared they save explicitly (`remember` with the shared scope).
+- Il segretario (sconosciuti su WhatsApp) NON produce mai memorie: le sue tracce sono solo i messaggi
+  di `leave_message`, che esistono gia'. Nemmeno la trascrizione si salva.
+- Conversazioni senza sostanza saltate: servono almeno 2 turni utente non
+  banali, o un'azione che conta (remember, task, journal, calendario). Un
+  timer o una luce accesa non sono una conversazione da ricordare.
+- Niente doppioni: i fatti salvati DURANTE la conversazione con `remember`
+  sono passati al modello come gia' salvati e filtrati anche dopo; ogni fatto
+  nuovo si confronta con una ricerca su mem0 prima di scriverlo.
+- Privacy: what reaches the extraction model has no images (only their
+  label), no raw tool results (the history stores tool NAMES only) and no
+  mail bodies (a turn that used `mail_*` tools is passed without its answer).
+  Everything is truncated.
+- Health (ERI Health, 2026-10-13): a conversation with an agent that has
+  health tools (`oapi__health__*`, the therapy tools) or in which any turn
+  used one produces NO end-of-conversation memory at all: no journal entry,
+  no extracted fact (`skipped_sensitive`). Lab values, symptoms, medicines
+  are the most sensitive data in the system: they reach the Brain only when
+  the person explicitly asks (`remember`, saved during the conversation).
+  Pattern: `MEMORY_END_SENSITIVE_TOOLS` (regex, default below).
+  How long the transcript is kept is the history's
+  retention (`CHAT_HISTORY_RETENTION_DAYS`, per-user setting), not this
+  module's: deleting a conversation also drops its pending episode.
+
+Interruttori
+- `MEMORY_END_SESSION=on|off` (default on): off = no episodes (the
+  conversation history keeps recording).
+- `MEMORY_END_SESSION_MODE=dry_run|live` (default dry_run): in prova si fa
+  TUTTO tranne le scritture (la ricerca anti-doppioni si', e' una lettura),
+  e si logga cosa si sarebbe scritto. Contatori in `/v1/internal/status`.
+"""
+from __future__ import annotations
+
+import asyncio
+import difflib
+import json
+import logging
+import os
+import re
+import time
+import uuid
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
+
+from . import brain, llm, workers
+from .config import settings
+from .errors import ApiError
+from .history import service as history
+
+log = logging.getLogger("brain-assist.memory_end")
+
+VALID_CATEGORIES = {"personal", "finance", "health", "homelab", "work", "travel", "coding"}
+# Azioni che rendono una conversazione degna di memoria anche se corta.
+SUBSTANTIVE_TOOLS = {"remember", "journal_note", "task_add", "task_update", "calendar_list",
+                     "delegate_task"}
+_SUBSTANTIVE_DEVICE = re.compile(r"calendar|event|reminder|promemoria|agenda", re.I)
+# Strumenti «da telecomando»: un turno che usa solo questi e' un comando.
+TRIVIAL_TOOLS = {"home_control", "home_state", "weather", "camera_look"}
+# Strumenti il cui contenuto non deve finire nel Brain (corpi di mail).
+PRIVATE_TOOLS = re.compile(r"^mail_")
+# Health: the whole episode is skipped (see the module doc).
+SENSITIVE_TOOLS_DEFAULT = r"^(oapi__health__|terapia_|aderenza_terapia$)"
+
+
+def _sensitive_rx() -> "re.Pattern[str]":
+    raw = (os.getenv("MEMORY_END_SENSITIVE_TOOLS") or SENSITIVE_TOOLS_DEFAULT).strip()
+    try:
+        return re.compile(raw)
+    except re.error:
+        return re.compile(SENSITIVE_TOOLS_DEFAULT)
+
+
+def sensitive_episode(row: Dict[str, Any], turns: List[Dict[str, Any]]) -> bool:
+    """True when the conversation touched health data: a turn used a health
+    tool, or the conversation's agent has health tools (a turn that only
+    described symptoms, without tools, is health data too)."""
+    rx = _sensitive_rx()
+    if any(rx.search(n or "") for t in turns for n in t.get("tools", [])):
+        return True
+    try:
+        conv = history.store().get_conversation(row["conversation_id"]) or {}
+        aid = (conv.get("meta") or {}).get("agent_id")
+        if aid:
+            from .agents import service as agents
+            a = agents.store().get(aid) or {}
+            return any(rx.search(str(x)) for x in (a.get("tools") or []))
+    except Exception:  # noqa: BLE001 - when in doubt about health, write nothing
+        log.exception("memoria di fine conversazione: agente non verificabile, episodio saltato")
+        return True
+    return False
+MSG_CHARS = 1200          # per messaggio in trascrizione
+MAX_TURNS = 40            # turni conservati per conversazione (gli ultimi)
+PROMPT_CHARS = 12000      # trascrizione passata al modello (la coda)
+
+STATS: Dict[str, int] = {
+    "recorded_turns": 0, "processed": 0, "skipped_trivial": 0, "skipped_role": 0,
+    "skipped_shared": 0, "skipped_sensitive": 0,
+    "facts_written": 0, "facts_would_write": 0, "facts_duplicate": 0,
+    "journal_written": 0, "journal_would_write": 0, "errors": 0, "nothing_to_write": 0}
+LAST: List[Dict[str, Any]] = []
+
+
+def _cfg() -> Dict[str, Any]:
+    e = os.environ
+
+    def num(name: str, default: float) -> float:
+        try:
+            return float(e.get(name, default))
+        except ValueError:
+            return default
+    idle = num("MEMORY_END_SESSION_IDLE_S", 1200)
+    mode = (e.get("MEMORY_END_SESSION_MODE", "dry_run") or "dry_run").strip().lower()
+    return {
+        "enabled": (e.get("MEMORY_END_SESSION", "on") or "on").strip().lower()
+        not in ("off", "0", "false", "no"),
+        "mode": "live" if mode == "live" else "dry_run",
+        "idle": idle,
+        "idle_wa": num("MEMORY_END_SESSION_IDLE_WA_S", idle),
+        "model": e.get("MEMORY_END_SESSION_MODEL", "eri-nothink"),
+        "max_tokens": int(num("MEMORY_END_SESSION_MAX_TOKENS", 1500)),
+        "max_facts": int(num("MEMORY_END_SESSION_MAX_FACTS", 6)),
+        "dedup_score": num("MEMORY_END_SESSION_DEDUP_SCORE", 0.9),
+        "dedup_text": num("MEMORY_END_SESSION_DEDUP_TEXT", 0.85),
+        "attempts": int(num("MEMORY_END_SESSION_MAX_ATTEMPTS", 3)),
+        "interval": num("MEMORY_END_SESSION_SWEEP_S", 60),
+        # La voce di journal porta anche il tag `digest`: la consolidazione
+        # delle 03:00 la salta, altrimenti ri-estrarrebbe dal riassunto gli
+        # stessi fatti che qui si scrivono gia', ma SENZA fact_key (e' cosi'
+        # che nacquero le 34 memorie sullo stipendio).
+        "skip_consolidation": e.get("MEMORY_END_SESSION_SKIP_CONSOLIDATION", "1")
+        not in ("0", "false", "no"),
+    }
+
+
+def enabled() -> bool:
+    return _cfg()["enabled"]
+
+
+# ── episodes (bookkeeping only; the transcript is the conversation history) ──
+
+def _exec(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
+    return history.store().execute(sql, args)
+
+
+def _open_row(session_id: str) -> Optional[Dict[str, Any]]:
+    rows = _exec("SELECT * FROM memory_episodes WHERE session_id=? AND status='open' "
+                 "ORDER BY created DESC LIMIT 1", (session_id,))
+    return rows[0] if rows else None
+
+
+# ── turn bookkeeping (called by the orchestrator) ───────────────────────────
+
+def channel_of(session_id: str, channel: Optional[Dict[str, Any]]) -> str:
+    ch = ((channel or {}).get("channel") or "").strip().lower()
+    if ch:
+        return ch
+    if session_id.startswith("wa-"):
+        return "whatsapp"
+    if session_id.startswith("oa-"):
+        return "api"
+    return "app"
+
+
+def _clip(s: str, n: int = MSG_CHARS) -> str:
+    s = (s or "").strip()
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def turn_record(user_text: str, answer: str, calls: List[Tuple[str, Dict[str, Any]]],
+                device_tools: Optional[set] = None) -> Dict[str, Any]:
+    """Il turno come arriva al modello di estrazione: testo utente, risposta,
+    NOMI degli strumenti (mai i loro risultati) e i fatti passati a `remember`."""
+    names = [n for n, _ in calls if n]
+    remembered = [_clip(str(a.get("fact") or ""), 300) for n, a in calls
+                  if n == "remember" and str(a.get("fact") or "").strip()]
+    return _record_of(user_text, answer, names, sorted(set(names) & set(device_tools or ())),
+                      remembered)
+
+
+def _record_of(user_text: str, answer: str, names: List[str], device: List[str],
+               remembered: List[str]) -> Dict[str, Any]:
+    private = any(PRIVATE_TOOLS.match(n) for n in names)
+    return {"user": _clip(user_text),
+            "answer": "(ha consultato la posta: contenuto non conservato)" if private
+            else _clip(answer),
+            "tools": names, "device": device, "remembered": [_clip(r, 300) for r in remembered]}
+
+
+def _shared_owner(owner: str, p) -> bool:
+    """True when `owner` is a shared account (registry kind `shared`; with a
+    cold registry, any owner other than the person, or BRAIN_SHARED_SCOPE)."""
+    if getattr(p, "space", None) is not None and owner == p.user_id:
+        # SPEC §53: a work-space conversation feeds the SPACE's memory (its
+        # owner is the work scope), never the person's.
+        return False
+    if getattr(p, "speaker", "") or owner != p.user_id:
+        return True
+    users = brain._REG.get("users") or {}
+    if users:
+        return (users.get(owner) or {}).get("kind") == "shared"
+    return owner == (os.getenv("BRAIN_SHARED_SCOPE") or "family").strip().lower()
+
+
+def note_turn(p, sess, rec: Optional["history.Recorded"],
+              channel: Optional[Dict[str, Any]] = None) -> None:
+    """Open (or extend) the episode of the conversation the turn was recorded
+    in. Never raises: the memory must not be able to fail a turn."""
+    try:
+        if rec is None or not _cfg()["enabled"]:
+            return
+        role = ((channel or {}).get("role") or "").strip().lower()
+        if role == "secretary" or p.user_id == "secretary" or not p.user_id:
+            return          # the secretary never feeds the memory
+        if _shared_owner(rec.owner or p.user_id, p):
+            STATS["skipped_shared"] += 1
+            return          # shared conversations never feed the memory
+        sp = getattr(p, "space", None)
+        if sp is not None and (sp.selected or (history.conversation_row(rec.conversation_id)
+                                               or {}).get("visibility") == "private"):
+            # SPEC §54.4: a private work chat stays its author's (its facts do
+            # not become the space's), and a project-scoped member's writes
+            # would need a project tag that episodes do not carry yet
+            STATS["skipped_shared"] += 1
+            return
+        now = time.time()
+        rows = _exec("SELECT id FROM memory_episodes WHERE conversation_id=? AND status='open' "
+                     "ORDER BY created DESC LIMIT 1", (rec.conversation_id,))
+        if rows:
+            _exec("UPDATE memory_episodes SET last=?, session_id=? WHERE id=?",
+                  (now, sess.id, rows[0]["id"]))
+        else:
+            _exec("INSERT INTO memory_episodes (id, conversation_id, session_id, user_id, token_name, "
+                  "role, channel, from_seq, created, last, status) VALUES (?,?,?,?,?,?,?,?,?,?,'open')",
+                  (uuid.uuid4().hex, rec.conversation_id, sess.id, rec.owner or p.user_id,
+                   p.token_name,
+                   role or None, channel_of(sess.id, channel), rec.user_seq, now, now))
+        STATS["recorded_turns"] += 1
+    except Exception:  # noqa: BLE001
+        log.exception("memoria di fine conversazione: turno non registrato")
+
+
+def episode_turns(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The episode's turns, rebuilt from the history messages: one per user
+    message, with the LAST answer given to it (regenerations included)."""
+    st = history.store()
+    msgs = st.messages_in_range(row["conversation_id"], int(row["from_seq"]), row.get("to_seq"))
+    users: Dict[str, Dict[str, Any]] = {}
+    answers: Dict[str, Dict[str, Any]] = {}
+    order: List[str] = []
+    for m in msgs:
+        if m["role"] == "user":
+            users[m["id"]] = m
+            order.append(m["id"])
+        elif m["role"] == "assistant" and m.get("parent_id"):
+            if (m.get("meta") or {}).get("kind"):
+                continue                     # notes (background reports): not a turn
+            answers[m["parent_id"]] = m
+            if m["parent_id"] not in users:
+                um = st.get_message(m["parent_id"])
+                if um is not None and um["role"] == "user":
+                    users[um["id"]] = um
+                    order.append(um["id"])
+    turns = []
+    for uid in order:
+        um, am = users[uid], answers.get(uid)
+        meta = (am or {}).get("meta") or {}
+        turns.append(_record_of(um.get("content") or "", (am or {}).get("content") or "",
+                                list(meta.get("tools") or []), list(meta.get("device_tools") or []),
+                                list(meta.get("remembered") or [])))
+    return turns[-MAX_TURNS:]
+
+
+def _member_of(user_id: str, owner: str) -> bool:
+    """`user_id` is a member of the shared account `owner` (the episode of a
+    shared conversation continued by a member is the shared account's)."""
+    from types import SimpleNamespace
+    acc = history.cached_access(SimpleNamespace(user_id=user_id, unrestricted=True, scopes=()))
+    return acc.can_read(owner)
+
+
+def end_session(session_id: str, user_id: str, token_name: str, by: str = "app") -> bool:
+    """Chiusura esplicita («Nuova conversazione»): la conversazione passa
+    subito in coda. Solo il token che l'ha aperta puo' chiuderla."""
+    if not enabled():
+        return False
+    row = _open_row(session_id)
+    if (row is None or (row["token_name"] or "") != (token_name or "")
+            or (row["user_id"] != user_id and not _member_of(user_id, row["user_id"]))):
+        return False
+    _exec("UPDATE memory_episodes SET status='pending', ended_by=? WHERE id=?", (by, row["id"]))
+    wake()
+    return True
+
+
+# ── decisione: vale la pena? ─────────────────────────────────────────────────
+
+def _substantive_turn(t: Dict[str, Any]) -> bool:
+    return any(n in SUBSTANTIVE_TOOLS or (n in t.get("device", []) and _SUBSTANTIVE_DEVICE.search(n))
+               for n in t.get("tools", []))
+
+
+def _trivial_turn(t: Dict[str, Any]) -> bool:
+    tools = [n for n in t.get("tools", []) if n]
+    if not tools:
+        return False
+    return all(n in TRIVIAL_TOOLS or (n in t.get("device", []) and not _SUBSTANTIVE_DEVICE.search(n))
+               for n in tools)
+
+
+def has_substance(turns: List[Dict[str, Any]]) -> bool:
+    if any(_substantive_turn(t) for t in turns):
+        return True
+    return sum(1 for t in turns if t.get("user") and not _trivial_turn(t)) >= 2
+
+
+# ── estrazione ──────────────────────────────────────────────────────────────
+
+PROMPT = """Sei la memoria di un assistente personale. Leggi la conversazione qui sotto
+(fra {who} e l'assistente) e rispondi SOLO con un oggetto JSON:
+
+{{"summary": "<riassunto in italiano, 1-3 frasi, terza persona, senza dettagli effimeri>",
+  "facts": [{{"text": "<fatto durevole, frase autonoma in terza persona>",
+             "fact_key": "<slug snake_case del SOGGETTO se il fatto ha un valore unico, altrimenti null>",
+             "category": "<personal|finance|health|homelab|work|travel|coding>"}}],
+  "people": ["<nomi delle persone menzionate>"]}}
+
+Fatti DUREVOLI: decisioni, acquisti, cambi di vita, preferenze stabili, scadenze,
+dati personali. NON sono fatti: domande, chiacchiere, comandi alla casa, meteo,
+timer, ricerche sul web, cose che valgono solo oggi.
+fact_key identifica DI COSA parla il fatto, non il fatto stesso: due affermazioni
+sull'indirizzo di casa hanno lo stesso fact_key ("home_address"), cosi' la nuova
+sostituisce la vecchia. Usa null per i fatti che si accumulano legittimamente.
+Chiavi canoniche: home_address (dove abita adesso), employer, job_title,
+salary_net_monthly, salary_gross_annual, work_address, marital_status.
+Riusa una chiave gia' in uso SOLO se parla esattamente dello stesso soggetto:
+una chiave che nomina un luogo o un oggetto preciso (es. casa_<citta'>) vale solo
+per quello, e un nuovo indirizzo di casa resta home_address.
+{keys}{already}
+"summary" e' una stringa VUOTA se non c'e' nulla di personale da ricordare
+(domande di servizio: ora, data, meteo, calcoli, comandi alla casa). Non
+scrivere MAI un riassunto che dice che non c'e' nulla da ricordare: in quel
+caso "summary" e' "".
+Se non ci sono fatti durevoli: "facts": [].
+"people" non contiene {who} stesso ne' l'assistente.
+
+Conversazione:
+{conversation}
+"""
+
+_FENCE = re.compile(r"```(?:json)?\s*(.+?)\s*```", re.S)
+_KEY = re.compile(r"[^a-z0-9_]+")
+
+
+def render(turns: List[Dict[str, Any]], who: str = "utente") -> str:
+    righe = []
+    for t in turns:
+        if t.get("user"):
+            righe.append(f"{who}: {t['user']}")
+        if t.get("remembered"):
+            righe.append("(salvato in memoria: " + "; ".join(t["remembered"]) + ")")
+        if t.get("answer"):
+            righe.append(f"assistente: {t['answer']}")
+    return "\n".join(righe)[-PROMPT_CHARS:]
+
+
+def _pick_content(message: Dict[str, Any]) -> str:
+    for k in ("content", "reasoning_content"):
+        v = message.get(k)
+        if isinstance(v, str) and v.strip():
+            return v
+    return ""
+
+
+def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
+    """JSON del modello -> {summary, facts[], people[]}. Tollerante: un JSON
+    rotto vale «niente da scrivere», non un errore."""
+    out: Dict[str, Any] = {"summary": "", "facts": [], "people": []}
+    if not raw or not raw.strip():
+        return out
+    txt = raw.strip()
+    m = _FENCE.search(txt)
+    if m:
+        txt = m.group(1)
+    if not txt.startswith("{"):
+        a, b = txt.find("{"), txt.rfind("}")
+        txt = txt[a:b + 1] if a >= 0 and b > a else ""
+    try:
+        d = json.loads(txt)
+    except ValueError:
+        return out
+    if not isinstance(d, dict):
+        return out
+    out["summary"] = _clip(str(d.get("summary") or ""), 800)
+    for it in d.get("facts") or []:
+        if not isinstance(it, dict):
+            continue
+        text = _clip(str(it.get("text") or ""), 300)
+        if not text:
+            continue
+        key = it.get("fact_key")
+        key = _KEY.sub("_", str(key).strip().lower()).strip("_")[:64] if key else ""
+        if key in ("null", "none"):
+            key = ""
+        cat = str(it.get("category") or "personal").strip().lower()
+        out["facts"].append({"text": text, "fact_key": key or None,
+                             "category": cat if cat in VALID_CATEGORIES else "personal"})
+        if len(out["facts"]) >= max_facts:
+            break
+    out["people"] = [_clip(str(x), 60) for x in (d.get("people") or [])
+                     if isinstance(x, str) and x.strip()][:10]
+    return out
+
+
+# Riassunti che descrivono l'assenza di contenuto («non sono stati forniti
+# dettagli», «nessun fatto durevole»): visti nella prova del 2026-10-08, sono
+# rumore nel journal. Si scartano in codice, il prompt da solo non basta.
+_EMPTY_SUMMARY = re.compile(
+    r"non (?:sono|e') stat[oiae] (?:fornit|condivis|menzionat)|nessun (?:fatto|dettaglio|"
+    r"informazione|dato) (?:durevol|personal|rilevant|da ricordare)|fatti durevoli|"
+    r"nulla (?:di personale )?da ricordare|no durable facts|nothing to remember", re.I)
+
+
+def clean(data: Dict[str, Any], who: str, user_id: str = "") -> Dict[str, Any]:
+    """Pulizia dopo il modello: niente riassunti «vuoti», e nella lista delle
+    persone non compare chi parla (ne' l'assistente)."""
+    if data.get("summary") and _EMPTY_SUMMARY.search(data["summary"]):
+        data["summary"] = ""
+    me = {_norm(who), _norm(user_id), "assistente", "assistant", "eri"}
+    data["people"] = [p for p in data.get("people") or [] if _norm(p) not in me]
+    return data
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\W+", " ", (s or "").lower()).strip()
+
+
+def similar(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio()
+
+
+CANONICAL_KEYS = ("home_address", "employer", "job_title", "salary_net_monthly",
+                  "salary_gross_annual", "work_address", "marital_status")
+
+
+async def _fact_keys(user_id: str, conversation: str = "", limit: int = 60) -> List[str]:
+    """Chiavi in uso da proporre al modello, perche' converga invece di
+    inventarne di nuove. NON le prime N e basta: misurato il 2026-10-07,
+    alice ne ha 371 e le prime 60 (per frequenza, poi alfabetiche) non
+    contenevano `home_address` ma `casa_<citta'>`, e il modello ha messo il
+    NUOVO indirizzo di casa sotto `casa_<citta'>`. Percio': le canoniche se in
+    uso, poi quelle con parole presenti nella conversazione, poi le piu' usate."""
+    try:
+        d = await brain._req("GET", brain._m("/v1/memories/fact-keys"), timeout=5,
+                             params={"user_id": user_id, "limit": 1000})
+    except ApiError:
+        return []
+    keys = [k["key"] for k in d.get("fact_keys") or [] if k.get("key")]
+    words = {w for w in re.findall(r"[a-z]{4,}", conversation.lower())}
+    canon = [k for k in CANONICAL_KEYS if k in keys]
+    related = [k for k in keys if any(p in words for p in re.split(r"[_\-]", k) if len(p) >= 4)]
+    out = list(dict.fromkeys(canon + related[:30] + keys))
+    return out[:limit]
+
+
+async def is_duplicate(fact: Dict[str, Any], user_id: str, remembered: List[str],
+                       cfg: Dict[str, Any]) -> Optional[str]:
+    """Motivo per non scrivere il fatto, o None.
+
+    Il punteggio della ricerca di mem0 NON basta da solo: misurato il
+    2026-10-07, «Alice è celibe.» contro la memoria identica «Alice è
+    celibe» da' 0,51 (la ricerca e' ibrida), mentre una parafrasi da' 0,76.
+    Percio' si usa ANCHE il confronto di testo sui primi risultati."""
+    for r in remembered:
+        if similar(fact["text"], r) >= cfg["dedup_text"]:
+            return "remembered_in_session"
+    try:
+        res = await brain.search_memories(fact["text"], user_id, limit=3)
+    except ApiError:
+        return None     # ricerca giu': meglio un doppione che perdere un fatto
+    for m in res:
+        mem = m.get("memory") or ""
+        key = (m.get("metadata") or {}).get("fact_key")
+        if similar(fact["text"], mem) >= cfg["dedup_text"]:
+            return "same_text"
+        if (m.get("score") or 0) >= cfg["dedup_score"] and (
+                not fact.get("fact_key") or key == fact.get("fact_key")):
+            return "high_score"
+    return None
+
+
+def fact_payload(fact: Dict[str, Any], user_id: str, channel: str) -> Dict[str, Any]:
+    """STESSA forma del plugin di Hermes (client.add_memory), cosi' la
+    supersessione per fact_key di mem0-api funziona: `messages` (non `text`),
+    `infer: False` (il fatto e' gia' distillato), `fact_key` e `source_ui`
+    dentro `metadata`."""
+    body: Dict[str, Any] = {
+        "messages": [{"role": "user", "content": fact["text"]}],
+        "user_id": user_id, "infer": False,
+        "metadata": {"source_ui": channel},
+        "category": fact["category"],
+        "tags": ["brain-assist", "fine-conversazione"]}
+    if fact.get("fact_key"):
+        body["metadata"]["fact_key"] = fact["fact_key"]
+    return body
+
+
+def journal_payload(summary: str, people: List[str], user_id: str, channel: str,
+                    date: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    text = summary.strip()
+    if people:
+        text += "\nPersone: " + ", ".join(people)
+    tags = ["assist-chat", channel] + (["digest"] if cfg["skip_consolidation"] else [])
+    return {"text": text, "user_id": user_id, "tags": tags, "source_ui": channel, "date": date}
+
+
+# ── elaborazione ────────────────────────────────────────────────────────────
+
+async def process(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Una conversazione finita -> journal + fatti (o il loro log in prova)."""
+    cfg = _cfg()
+    live = cfg["mode"] == "live"
+    uid, ch = row["user_id"], row["channel"]
+    turns = episode_turns(row)
+    res: Dict[str, Any] = {"id": row["id"], "user_id": uid, "channel": ch, "mode": cfg["mode"],
+                           "turns": len(turns)}
+    if (row.get("role") or "") == "secretary" or uid == "secretary":
+        STATS["skipped_role"] += 1
+        return {**res, "status": "skipped", "reason": "secretary"}
+    reg = await brain.registry()
+    kind = (reg.get("users", {}).get(uid) or {}).get("kind")
+    if reg.get("users") and kind is None:
+        STATS["skipped_role"] += 1
+        return {**res, "status": "skipped", "reason": "unknown_user"}
+    if kind == "agent":
+        STATS["skipped_role"] += 1
+        return {**res, "status": "skipped", "reason": "agent_user"}
+    if kind == "shared":
+        # episodes opened before this rule (or by an older version)
+        STATS["skipped_shared"] += 1
+        return {**res, "status": "skipped", "reason": "shared_account"}
+    if not turns:
+        STATS["skipped_trivial"] += 1
+        return {**res, "status": "skipped", "reason": "empty"}
+    if not has_substance(turns):
+        STATS["skipped_trivial"] += 1
+        return {**res, "status": "skipped", "reason": "trivial"}
+    if sensitive_episode(row, turns):
+        STATS["skipped_sensitive"] += 1
+        return {**res, "status": "skipped", "reason": "sensitive_health"}
+
+    remembered = [r for t in turns for r in t.get("remembered", [])]
+    who = ((reg.get("users", {}).get(uid) or {}).get("display_name") or uid)
+    conversation = render(turns, who)
+    keys = await _fact_keys(uid, conversation)
+    prompt = PROMPT.format(
+        who=who, conversation=conversation,
+        keys=("Chiavi gia' in uso: " + ", ".join(keys[:60]) + "\n") if keys else "",
+        already=("Gia' salvati durante la conversazione (NON ripeterli): "
+                 + "; ".join(remembered) + "\n") if remembered else "")
+    out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],
+                         max_tokens=cfg["max_tokens"])
+    data = clean(parse(_pick_content(out.get("message") or {}), cfg["max_facts"]), who, uid)
+    if not data["summary"] and not data["facts"]:
+        STATS["nothing_to_write"] += 1
+    day = datetime.fromtimestamp(row["last"], ZoneInfo(settings().timezone)).date().isoformat()
+    written, would, dups = [], [], []
+    for f in data["facts"]:
+        why = await is_duplicate(f, uid, remembered, cfg)
+        if why:
+            STATS["facts_duplicate"] += 1
+            dups.append({"text": f["text"], "reason": why})
+            continue
+        body = fact_payload(f, uid, ch)
+        if live:
+            await brain._req("POST", brain._m("/v1/memories/"), timeout=60, json=body)
+            STATS["facts_written"] += 1
+            written.append(f)
+        else:
+            STATS["facts_would_write"] += 1
+            would.append(f)
+            log.info("DRY-RUN memoria uid=%s ch=%s fact_key=%s cat=%s: %s",
+                     uid, ch, f.get("fact_key"), f["category"], f["text"])
+    journal = None
+    if data["summary"]:
+        jb = journal_payload(data["summary"], data["people"], uid, ch, day, cfg)
+        if live:
+            await brain._req("POST", brain._m("/v1/journal/"), json=jb)
+            STATS["journal_written"] += 1
+        else:
+            STATS["journal_would_write"] += 1
+            log.info("DRY-RUN journal uid=%s ch=%s date=%s tags=%s: %s",
+                     uid, ch, day, jb["tags"], jb["text"])
+        journal = len(jb["text"])
+    STATS["processed"] += 1
+    return {**res, "status": "done", "facts": len(written), "facts_would": len(would),
+            "duplicates": len(dups), "journal_chars": journal,
+            "fact_keys": [f.get("fact_key") for f in written + would if f.get("fact_key")]}
+
+
+def due(now: Optional[float] = None) -> List[Dict[str, Any]]:
+    cfg = _cfg()
+    now = now or time.time()
+    return _exec(
+        "SELECT * FROM memory_episodes WHERE status='pending' OR (status='open' AND ("
+        "(channel='whatsapp' AND last < ?) OR (channel<>'whatsapp' AND last < ?))) "
+        "ORDER BY last LIMIT 20", (now - cfg["idle_wa"], now - cfg["idle"]))
+
+
+async def sweep(now: Optional[float] = None) -> int:
+    """Elabora le conversazioni finite. Una alla volta: la GPU e' una."""
+    cfg = _cfg()
+    n = 0
+    for row in due(now):
+        # The episode ends HERE: later turns open a new one.
+        to_seq = row.get("to_seq") or history.store().max_seq(row["conversation_id"])
+        _exec("UPDATE memory_episodes SET status='processing', attempts=attempts+1, to_seq=? "
+              "WHERE id=?", (to_seq, row["id"]))
+        row = {**row, "to_seq": to_seq}
+        try:
+            res = await process(row)
+        except Exception as e:  # noqa: BLE001
+            STATS["errors"] += 1
+            err = f"{type(e).__name__}: {getattr(e, 'code', '')} {str(e)[:200]}"
+            log.warning("memoria di fine conversazione %s fallita: %s", row["id"], err)
+            final = row["attempts"] + 1 >= cfg["attempts"]
+            # Retry at the next sweep (pending); give up after N attempts.
+            _exec("UPDATE memory_episodes SET status=?, error=?, "
+                  "finished=CASE WHEN ? THEN ? ELSE finished END WHERE id=?",
+                  ("error" if final else "pending", err, final, time.time(), row["id"]))
+            continue
+        _exec("UPDATE memory_episodes SET status=?, result=?, finished=?, error=NULL "
+              "WHERE id=?", (res["status"], json.dumps(res, ensure_ascii=False), time.time(),
+                             row["id"]))
+        LAST.append(res)
+        del LAST[:-10]
+        log.info("fine conversazione %s: %s", row["id"], {k: v for k, v in res.items() if k != "id"})
+        n += 1
+    return n
+
+
+def recover() -> int:
+    """All'avvio: quelle rimaste a meta' («processing») tornano in coda."""
+    if not enabled():
+        return 0
+    rows = _exec("SELECT id FROM memory_episodes WHERE status='processing'")
+    for r in rows:
+        _exec("UPDATE memory_episodes SET status='pending' WHERE id=?", (r["id"],))
+    # Closed episodes older than 30 days are of no use (the messages stay).
+    _exec("DELETE FROM memory_episodes WHERE status NOT IN ('open','pending','processing') "
+          "AND finished < ?", (time.time() - 30 * 86400,))
+    return len(rows)
+
+
+def counts() -> Dict[str, Any]:
+    cfg = _cfg()
+    out: Dict[str, Any] = {"enabled": cfg["enabled"], "mode": cfg["mode"],
+                           "idle_s": cfg["idle"], "idle_wa_s": cfg["idle_wa"],
+                           "stats": dict(STATS), "last": list(LAST[-5:])}
+    try:
+        rows = _exec("SELECT status, COUNT(*) AS n FROM memory_episodes GROUP BY status")
+        out["by_status"] = {r["status"]: r["n"] for r in rows}
+    except Exception as e:  # noqa: BLE001
+        out["by_status"] = {"error": type(e).__name__}
+    return out
+
+
+# ── worker ──────────────────────────────────────────────────────────────────
+
+_WAKE: Optional[asyncio.Event] = None
+_WORKER: Optional[asyncio.Task] = None
+
+
+def wake() -> None:
+    if _WAKE is not None:
+        _WAKE.set()
+
+
+async def _worker() -> None:
+    while True:
+        workers.beat("memory_end")
+        try:
+            await sweep()
+        except Exception:  # noqa: BLE001
+            log.exception("sweeper della memoria di fine conversazione")
+        try:
+            assert _WAKE is not None
+            await asyncio.wait_for(_WAKE.wait(), timeout=_cfg()["interval"])
+        except asyncio.TimeoutError:
+            pass
+        if _WAKE is not None:
+            _WAKE.clear()
+
+
+def start_worker() -> None:
+    """Avviato nel lifespan. `MEMORY_END_WORKER=0` lo spegne (test)."""
+    global _WORKER, _WAKE
+    if not enabled() or os.getenv("MEMORY_END_WORKER", "1") in ("0", "false", "no"):
+        return
+    if _WORKER is not None and not _WORKER.done():
+        return
+    _WAKE = asyncio.Event()
+    _WORKER = workers.supervise("memory_end", _worker, stale_after=_cfg()["interval"] * 3 + 900)
+
+
+async def stop_worker() -> None:
+    global _WORKER
+    if _WORKER is not None:
+        _WORKER.cancel()
+        try:
+            await _WORKER
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
+        _WORKER = None
+
+
+def reset_state() -> None:
+    for k in STATS:
+        STATS[k] = 0
+    LAST.clear()

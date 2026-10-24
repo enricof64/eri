@@ -1,0 +1,81 @@
+"""User-facing strings of the turn loop and of the converted files (SPEC §81).
+
+Language as for the other `texts` modules: `ASSIST_LANG`, then
+`CHAT_HISTORY_LANG`, default `it`. These strings reach a PERSON (the end of a
+turn stopped by the loop guard, the summary of a converted file shown in the
+artifact panel); what the MODEL reads stays in the tool results.
+"""
+from __future__ import annotations
+
+import os
+
+TEXTS = {
+    # SPEC §23 + §81: the loop guard stopped a tool. Before: «… riformula la
+    # richiesta», which told the person nothing about what had gone wrong.
+    "loop_head": {
+        "it": "Mi sono fermato: ho chiamato «{tool}» {n} volte di seguito senza fare progressi.",
+        "en": "I stopped: I called «{tool}» {n} times in a row without making progress.",
+        "fr": "Je me suis arrêté : j'ai appelé « {tool} » {n} fois de suite sans progresser.",
+    },
+    "loop_failed": {
+        "it": "L'ultimo tentativo è fallito così: {reason}",
+        "en": "The last attempt failed with: {reason}",
+        "fr": "La dernière tentative a échoué : {reason}",
+    },
+    "loop_done": {
+        "it": "L'ultima chiamata era già riuscita ({reason}): il risultato dovrebbe essere qui "
+              "sopra o nel pannello accanto alla chat.",
+        "en": "The last call had already worked ({reason}): the result should be above or in "
+              "the panel next to the chat.",
+        "fr": "Le dernier appel avait déjà réussi ({reason}) : le résultat devrait être "
+              "ci-dessus ou dans le panneau à côté du chat.",
+    },
+    "loop_hint_artifact": {
+        "it": "Se volevi un file che hai allegato (anteprima o PDF), posso usarlo direttamente "
+              "senza ricopiarlo: chiedimi «crea l'artifact dal file allegato» oppure «convertilo "
+              "in PDF». Se sono passati più di 10 minuti dal caricamento, allegalo di nuovo.",
+        "en": "If you wanted a file you attached (a preview or a PDF), I can use it directly "
+              "without retyping it: ask «make an artifact from the attached file» or «convert "
+              "it to PDF». If more than 10 minutes have passed since the upload, attach it again.",
+        "fr": "Si vous vouliez un fichier joint (aperçu ou PDF), je peux l'utiliser "
+              "directement sans le recopier : demandez « crée l'artefact à partir du fichier "
+              "joint » ou « convertis-le en PDF ». Si plus de 10 minutes se sont écoulées depuis "
+              "l'envoi, joignez-le à nouveau.",
+    },
+    "loop_hint_convert": {
+        "it": "La conversione non è andata a buon fine: riprova fra poco, oppure allega di "
+              "nuovo il file se sono passati più di 10 minuti.",
+        "en": "The conversion did not succeed: try again in a moment, or attach the file again "
+              "if more than 10 minutes have passed.",
+        "fr": "La conversion n'a pas abouti : réessayez dans un instant, ou joignez à nouveau "
+              "le fichier si plus de 10 minutes se sont écoulées.",
+    },
+    "loop_hint": {
+        "it": "Dimmi cosa vuoi che faccia in modo diverso, oppure dammi un dato che mi manca.",
+        "en": "Tell me what to do differently, or give me the detail I am missing.",
+        "fr": "Dites-moi quoi faire autrement, ou donnez-moi l'information qui me manque.",
+    },
+    # SPEC §81: `content` of a binary artifact (code view, `artifact read`)
+    "file_summary": {
+        "it": "{kind} «{name}» ({size}).",
+        "en": "{kind} «{name}» ({size}).",
+        "fr": "{kind} « {name} » ({size}).",
+    },
+    "converted_summary": {
+        "it": "PDF ({size}{pages}) convertito da «{source}» con {engine}.",
+        "en": "PDF ({size}{pages}) converted from «{source}» with {engine}.",
+        "fr": "PDF ({size}{pages}) converti depuis « {source} » avec {engine}.",
+    },
+    "pages": {"it": ", {n} pagine", "en": ", {n} pages", "fr": ", {n} pages"},
+    "one_page": {"it": ", 1 pagina", "en": ", 1 page", "fr": ", 1 page"},
+}
+
+
+def lang() -> str:
+    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    return v if v in ("it", "en", "fr") else "en"
+
+
+def t(key: str, **kw) -> str:
+    d = TEXTS[key]
+    return d.get(lang(), d["en"]).format(**kw)

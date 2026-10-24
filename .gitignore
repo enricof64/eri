@@ -1,0 +1,84 @@
+# Attenzione: questo file non basta da solo. `.gitignore` non ha alcun effetto
+# sui file **già tracciati**: se un processo copia questa directory dentro un
+# clone e committa (per esempio un backup con `rsync`), le stesse esclusioni
+# vanno tenute allineate anche lì.
+
+# Il plugin Hermes scrive spool (conversazioni GREZZE) e traccia nella sua
+# cartella dati, fuori dai sorgenti; versioni vecchie li scrivevano accanto al
+# codice. Si nominano qui per chi installa il plugin come link al repository.
+integrations/hermes/second-brain/spool.jsonl*
+integrations/hermes/second-brain/trace.log
+
+# ── Dati personali: mai nel repository ──────────────────────────────────────
+# Non è igiene, è la ragione principale per cui questo file esiste.
+# monica/db/ è la datadir MariaDB viva del CRM: contiene gli indirizzi email e
+# le note di persone reali che non sono utenti di questo progetto.
+# Un segreto si ruota; i dati di terzi pubblicati non si ritirano più.
+monica/
+vdirsyncer/status/
+agentmemory/state_store.db/
+agentmemory/stream_store/
+agentmemory-data/
+codegraph-data/
+backup-*.json
+
+# ── Dati runtime: ricostruibili, salvati altrove ────────────────────────────
+postgres/
+kuzu/
+backups/
+markdown/
+sessions/
+graphify-graphs/
+graphify-global/
+repos/
+# I .json non si escludono più in blocco. La regola generica `*.json` aveva
+# tolto in silenzio mem0-dashboard/locales/*.json — cioè le traduzioni, senza
+# le quali l'interfaccia mostra le chiavi grezze. Un'esclusione per estensione
+# non distingue i dati dal codice: si nominano i dati.
+/graphify-graphs/*.json
+/graphify-global/*.json
+/backup-*.json
+/sessions/**/*.json
+scripts/.*.json
+**/.claude/settings.local.json
+
+# ── Cache rigenerabile ──────────────────────────────────────────────────────
+# hf-cache/ da solo pesava 4,3 GB nella storia: pesi di modelli riscaricabili
+# da HuggingFace, ricommittati a ogni backup.
+hf-cache/
+.codegraph/
+.pytest_cache/
+
+# ── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# ── Log ─────────────────────────────────────────────────────────────────────
+*.log
+scripts/logs/
+
+# ── File di backup manuali (li sostituisce la storia git) ───────────────────
+# `*.bak` non cattura `server.py.bak-20260611-v5`: servono entrambe le forme.
+*.bak
+*.bak*
+*.pre-*
+
+# ── Segreti ─────────────────────────────────────────────────────────────────
+.env
+*.key
+
+# Rapporti generati: contengono dati di contatti reali
+scripts/avatar-proposals.md
+scripts/*-proposals.md
+scripts/.*-state.json
+
+# Segreti di brain-assist (LITELLM_KEY dedicata, HA_TOKEN)
+brain-assist.env
+
+# chiave di firma: mai nel repo (sta nei segreti della CI)
+apps/brain-android/keystore/*.keystore
+*.jks

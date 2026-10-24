@@ -1,0 +1,620 @@
+"""«Connetti GitHub» for every person of the install (SPEC §89,
+docs/design/github-app.md §7).
+
+One GitHub App per instance — the operator's (env, ``GITHUB_APP_*``) or the
+one an administrator made with the manifest flow (§72). Every person taps
+«Connetti GitHub», signs in on GitHub, picks all or some repositories, comes
+back: from then on ERI Chat, Lavoro and ERI Code reach GitHub as them. No token
+is ever pasted.
+
+Two kinds of token, chosen by who the action belongs to:
+
+* **user-to-server** (``ghu_…``, 8 h, refreshed with a 6-month refresh token):
+  what a PERSON does — their ERI Code push and draft PR, ERI Chat reading their
+  issues and PRs. GitHub shows «<person> via <App>», and it can never see more
+  than the person can.
+* **installation** (``ghs_…``, 1 h, minted on demand, never stored): what a
+  WORK SPACE does as a bot — its tracker sync, its ERI Code sessions. Only an
+  installation a space owner/admin linked to that space, and only if that
+  person can access it on GitHub.
+
+Rules:
+
+* the sign-in is GitHub's OAuth web flow with a ``state`` that is random,
+  single-use, 10 minutes, and bound to the person who started it; the
+  callback is accepted only from that person's dashboard session (an agent
+  holding one of their tokens cannot link a GitHub account of its choosing);
+* the user token and its refresh token are encrypted at rest (``MCP_SECRET_KEY``)
+  and never returned, logged or put in a URL;
+* «Disconnetti» revokes the grant on GitHub, then forgets everything here
+  (the person's links into work spaces go with it);
+* the App's webhook keeps this in step: an uninstalled installation is
+  unlinked everywhere, a revoked authorization disconnects the person.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+import time
+import uuid
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import quote, urlencode
+
+import httpx
+from fastapi import APIRouter, Body, Depends
+
+from .. import authz, http
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from ..mcp_client import crypto
+from . import forges
+from . import github_app as ga
+
+log = logging.getLogger("brain-assist.code.github_users")
+router = APIRouter(prefix="/v1/github")
+
+STATE_TTL_S = 600
+REFRESH_MARGIN_S = 600         # refresh a user token this long before it expires
+STATE_PREFIX = "gh1."          # tells the dashboard's return page which flow came back
+_LOCKS: Dict[str, asyncio.Lock] = {}
+_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS gh_users (user_id TEXT PRIMARY KEY, gh_id INTEGER, login TEXT, "
+    "access_enc TEXT, access_exp REAL, refresh_enc TEXT, refresh_exp REAL, broken TEXT, "
+    "created REAL, updated REAL)",
+    "CREATE TABLE IF NOT EXISTS gh_user_installs (user_id TEXT NOT NULL, installation_id INTEGER NOT NULL, "
+    "account TEXT, account_type TEXT, repository_selection TEXT, html_url TEXT, updated REAL, "
+    "PRIMARY KEY (user_id, installation_id))",
+    "CREATE TABLE IF NOT EXISTS gh_states (state TEXT PRIMARY KEY, who TEXT NOT NULL, created REAL NOT NULL)",
+)
+
+
+def _q(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
+    import sqlite3
+    with ga._lock:
+        c = sqlite3.connect(ga._path(), timeout=5)
+        c.row_factory = sqlite3.Row
+        try:
+            for s in _SCHEMA:
+                c.execute(s)
+            with c:
+                return [dict(r) for r in c.execute(sql, args).fetchall()]
+        finally:
+            c.close()
+
+
+# ── configuration ────────────────────────────────────────────────────────────
+
+def oauth() -> Optional[Dict[str, str]]:
+    """What the sign-in needs, or None when this install cannot offer it: the
+    App, its client id and secret, the page GitHub sends people back to, and
+    the encryption key for the tokens."""
+    if not ga.enabled():
+        return None
+    row = ga.app_row()
+    if row is None:
+        return None
+    cid, sec = str(row.get("client_id") or ""), ga.secret(row, "client_secret")
+    cb = str(row.get("callback_url") or "")
+    if not (cid and sec and cb.startswith("https://") and row.get("slug") and crypto.available()):
+        return None
+    return {"client_id": cid, "client_secret": sec, "callback_url": cb, "slug": str(row["slug"])}
+
+
+def install_url(slug: str) -> str:
+    return f"{forges.github_web()}/apps/{quote(slug)}/installations/new"
+
+
+# ── who may ──────────────────────────────────────────────────────────────────
+
+def _person(p: Principal) -> str:
+    """A person, in their personal space: never a service token, a shared
+    conversation or a work-space principal."""
+    if getattr(p, "space", None) is not None:
+        raise ApiError(409, "github.personal_only", "connect GitHub from the personal profile")
+    if authz.is_service(p) or getattr(p, "speaker", ""):
+        raise ApiError(403, "github.person_only", "a person connects their own GitHub")
+    return p.user_id
+
+
+def _is_web(p: Principal) -> bool:
+    return not p.unrestricted and p.token_name == f"web:{p.user_id}"
+
+
+# ── GitHub calls ─────────────────────────────────────────────────────────────
+
+def _headers(token: str) -> Dict[str, str]:
+    return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"}
+
+
+async def api(method: str, path: str, token: str, body: Optional[Dict[str, Any]] = None) -> Any:
+    """One GitHub API call with a user or installation token. Errors never
+    carry the token (only the status)."""
+    try:
+        r = await http.client().request(method, forges.github_api() + path, headers=_headers(token),
+                                        json=body, timeout=20.0, follow_redirects=False)
+    except httpx.HTTPError as e:
+        raise ApiError(502, "github.unreachable", type(e).__name__)
+    if r.status_code == 401:
+        raise ApiError(409, "github.reconnect", "GitHub refused the token: connect GitHub again")
+    if r.status_code in (403, 404):
+        raise ApiError(404, "github.not_found", "not found on GitHub, or not shared with the App")
+    if r.status_code == 422:
+        raise ApiError(422, "github.invalid", "GitHub refused the request (422)")
+    if r.status_code >= 300:
+        raise ApiError(502, "github.upstream", f"HTTP {r.status_code}")
+    if r.status_code == 204 or not r.content:
+        return {}
+    try:
+        return r.json()
+    except ValueError:
+        raise ApiError(502, "github.upstream", "not JSON")
+
+
+async def _oauth_token(cfg: Dict[str, str], fields: Dict[str, str]) -> Dict[str, Any]:
+    """GitHub's token endpoint (code or refresh). It answers 200 with `error`
+    on failure; neither the code nor any token is ever logged."""
+    try:
+        r = await http.client().post(f"{forges.github_web()}/login/oauth/access_token",
+                                     headers={"Accept": "application/json"}, timeout=20.0,
+                                     follow_redirects=False,
+                                     data={"client_id": cfg["client_id"], "client_secret": cfg["client_secret"],
+                                           **fields})
+    except httpx.HTTPError as e:
+        raise ApiError(502, "github.unreachable", type(e).__name__)
+    try:
+        d = r.json()
+    except ValueError:
+        d = {}
+    if r.status_code >= 300 or not isinstance(d, dict) or d.get("error") or not d.get("access_token"):
+        err = str((d or {}).get("error") or f"HTTP {r.status_code}")[:60] if isinstance(d, dict) else "bad answer"
+        raise ApiError(409, "github.oauth", f"GitHub refused the sign-in ({err})")
+    return d
+
+
+def _expiries(d: Dict[str, Any], now: float) -> Tuple[Optional[float], Optional[float]]:
+    """(access, refresh) expiry; None when the App issues non-expiring tokens."""
+    def one(k: str) -> Optional[float]:
+        try:
+            v = int(d.get(k) or 0)
+        except (TypeError, ValueError):
+            v = 0
+        return now + v if v > 0 else None
+    return one("expires_in"), one("refresh_token_expires_in")
+
+
+# ── the person's GitHub ──────────────────────────────────────────────────────
+
+def user_row(user_id: str) -> Optional[Dict[str, Any]]:
+    r = _q("SELECT * FROM gh_users WHERE user_id=?", (user_id,))
+    return r[0] if r else None
+
+
+def cached_token(user_id: str) -> str:
+    """The person's user token if it is still good, for the sync callers of
+    ``forges.token_of`` (``forges.ready`` refreshed it just before)."""
+    r = user_row(user_id)
+    if r is None or r.get("broken"):
+        raise ApiError(409, "github.reconnect", "GitHub is not connected: connect GitHub again")
+    exp = r.get("access_exp")
+    if exp is not None and float(exp) - 60 < time.time():
+        raise ApiError(409, "github.token_expired", "the GitHub token expired: try again")
+    try:
+        tok = crypto.decrypt(r.get("access_enc")) or ""
+    except crypto.SecretError as e:
+        raise ApiError(503, "github.secret", str(e))
+    if not tok:
+        raise ApiError(409, "github.reconnect", "GitHub is not connected: connect GitHub again")
+    return tok
+
+
+async def user_token(user_id: str) -> Optional[Tuple[str, float, str]]:
+    """(token, expiry, login) of the person's GitHub, refreshed when it is
+    near its expiry; None when they have not connected GitHub, or the
+    connection broke (they are then asked to connect again). Refresh tokens
+    are single use: one refresh per person at a time."""
+    if not user_id or user_row(user_id) is None:
+        return None
+    lock = _LOCKS.setdefault(user_id, asyncio.Lock())
+    async with lock:
+        r = user_row(user_id)
+        if r is None or r.get("broken"):
+            return None
+        now = time.time()
+        exp = r.get("access_exp")
+        if exp is None or float(exp) - REFRESH_MARGIN_S > now:
+            try:
+                tok = crypto.decrypt(r.get("access_enc")) or ""
+            except crypto.SecretError:
+                return None
+            return (tok, float(exp or 0), str(r.get("login") or "")) if tok else None
+        cfg = oauth()
+        rexp = r.get("refresh_exp")
+        if cfg is None or not r.get("refresh_enc") or (rexp is not None and float(rexp) < now):
+            _mark_broken(user_id, "expired")
+            return None
+        try:
+            ref = crypto.decrypt(r.get("refresh_enc")) or ""
+            d = await _oauth_token(cfg, {"grant_type": "refresh_token", "refresh_token": ref})
+        except crypto.SecretError:
+            _mark_broken(user_id, "secret")
+            return None
+        except ApiError as e:
+            if e.code == "github.oauth":        # bad_refresh_token: revoked or already used
+                _mark_broken(user_id, "refresh_refused")
+            log.warning("github: refreshing %s's token failed (%s)", user_id, e.code)
+            return None
+        _save_tokens(user_id, d, now)
+        log.info("github: %s's user token refreshed", user_id)
+        return str(d["access_token"]), float(_expiries(d, now)[0] or 0), str(r.get("login") or "")
+
+
+def _save_tokens(user_id: str, d: Dict[str, Any], now: float) -> None:
+    aexp, rexp = _expiries(d, now)
+    ref = str(d.get("refresh_token") or "")
+    _q("UPDATE gh_users SET access_enc=?, access_exp=?, refresh_enc=?, refresh_exp=?, broken=NULL, updated=? "
+       "WHERE user_id=?", (crypto.encrypt(str(d["access_token"])), aexp, crypto.encrypt(ref) if ref else None,
+                           rexp, now, user_id))
+
+
+def _mark_broken(user_id: str, why: str) -> None:
+    _q("UPDATE gh_users SET broken=?, access_enc=NULL, refresh_enc=NULL, updated=? WHERE user_id=?",
+       (why, time.time(), user_id))
+    _conn_check(user_id, False, why)
+
+
+def installations_of(user_id: str) -> List[Dict[str, Any]]:
+    return _q("SELECT * FROM gh_user_installs WHERE user_id=? ORDER BY account", (user_id,))
+
+
+async def sync_installations(user_id: str) -> List[Dict[str, Any]]:
+    """The App's installations the person can access, from GitHub (their
+    token decides), saved for the card and the space links."""
+    got = await user_token(user_id)
+    if got is None:
+        return installations_of(user_id)
+    d = await api("GET", "/user/installations?per_page=100", got[0])
+    app_id = (ga.app_row() or {}).get("app_id")
+    now = time.time()
+    seen = []
+    for i in (d or {}).get("installations") or []:
+        if app_id and i.get("app_id") and int(i["app_id"]) != int(app_id):
+            continue
+        iid = int(i.get("id") or 0)
+        if not iid:
+            continue
+        acc = i.get("account") or {}
+        seen.append(iid)
+        _q("INSERT OR REPLACE INTO gh_user_installs (user_id, installation_id, account, account_type, "
+           "repository_selection, html_url, updated) VALUES (?,?,?,?,?,?,?)",
+           (user_id, iid, str(acc.get("login") or "")[:100], str(acc.get("type") or "")[:20],
+            str(i.get("repository_selection") or "")[:20], str(i.get("html_url") or "")[:300], now))
+    if seen:          # `NOT IN (NULL)` would match nothing: no installation left = delete all
+        marks = ",".join("?" * len(seen))
+        _q(f"DELETE FROM gh_user_installs WHERE user_id=? AND installation_id NOT IN ({marks})", (user_id, *seen))
+    else:
+        _q("DELETE FROM gh_user_installs WHERE user_id=?", (user_id,))
+    return installations_of(user_id)
+
+
+# ── the personal connection row of ERI Code (forges) ─────────────────────────
+
+def _conn_row(user_id: str) -> Optional[Dict[str, Any]]:
+    r = forges._q("SELECT * FROM code_connections WHERE owner=? AND space_id IS NULL AND kind='app_user'",
+                  (user_id,))
+    return r[0] if r else None
+
+
+def _ensure_conn(user_id: str, login: str) -> None:
+    """The person's GitHub as one of their ERI Code connections: every place
+    that takes a GitHub connection (clone, PR, repositories, links to a work
+    space) takes this one too. The token is never copied there: it is read
+    from here at use time (``forges.token_of`` → :func:`cached_token`)."""
+    now = time.time()
+    check = json.dumps({"ok": True, "login": login, "kind": "app_user", "checked": now})
+    r = _conn_row(user_id)
+    if r is None:
+        forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, token_enc, "
+                  "token_hint, login, check_json, created, updated, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (uuid.uuid4().hex[:12], user_id, "github", "GitHub", "", "", "", "", login, check, now, now,
+                   "app_user"))
+    else:
+        forges._q("UPDATE code_connections SET login=?, check_json=?, updated=? WHERE id=?",
+                  (login, check, now, r["id"]))
+
+
+def _conn_check(user_id: str, ok: bool, why: str = "") -> None:
+    r = _conn_row(user_id)
+    if r is not None:
+        check = {"ok": ok, "login": r.get("login"), "kind": "app_user", "checked": time.time()}
+        if not ok:
+            check["error"] = why
+        forges._q("UPDATE code_connections SET check_json=? WHERE id=?", (json.dumps(check), r["id"]))
+
+
+async def _forget(user_id: str, reason: str) -> None:
+    """Everything of the person's GitHub here: tokens, installations, their
+    ERI Code connection and its links into work spaces."""
+    r = _conn_row(user_id)
+    if r is not None:
+        for link in forges._q("SELECT id, space_id FROM code_connections WHERE linked_from=? AND linked_by=?",
+                              (r["id"], user_id)):
+            forges._q("DELETE FROM code_connections WHERE id=?", (link["id"],))
+            await forges._audit(link["space_id"], user_id, "connection.unlink", link["id"], reason=reason)
+        forges._q("DELETE FROM code_connections WHERE id=?", (r["id"],))
+    _q("DELETE FROM gh_user_installs WHERE user_id=?", (user_id,))
+    _q("DELETE FROM gh_users WHERE user_id=?", (user_id,))
+    _LOCKS.pop(user_id, None)
+
+
+# ── work spaces: an installation linked to a space ───────────────────────────
+
+def space_rows(space_id: str) -> List[Dict[str, Any]]:
+    return forges._q("SELECT * FROM code_connections WHERE space_id=? AND kind='app_installation' "
+                     "ORDER BY created", (space_id,))
+
+
+def space_installations(space_id: str) -> Set[int]:
+    return {int(r["app_installation"]) for r in space_rows(space_id) if r.get("app_installation")}
+
+
+def _space_public(r: Dict[str, Any]) -> Dict[str, Any]:
+    return {"id": r["id"], "installation_id": r.get("app_installation"), "account": r.get("label"),
+            "login": r.get("login"), "linked_by": r.get("linked_by"), "created": r.get("created")}
+
+
+# ── API ──────────────────────────────────────────────────────────────────────
+
+def _public_installs(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{"id": i["installation_id"], "account": i.get("account"), "account_type": i.get("account_type"),
+             "repository_selection": i.get("repository_selection"), "manage_url": i.get("html_url") or None}
+            for i in rows]
+
+
+async def _status(who: str, p: Principal, live: bool = True) -> Dict[str, Any]:
+    cfg = oauth()
+    out: Dict[str, Any] = {"available": cfg is not None, "connected": False, "login": None, "broken": None,
+                           "installations": [], "install_url": install_url(cfg["slug"]) if cfg else None,
+                           "app": cfg["slug"] if cfg else None, "can_connect": _is_web(p), "error": None}
+    r = user_row(who)
+    if r is None:
+        return out
+    out.update(connected=not r.get("broken"), login=r.get("login"), broken=r.get("broken"))
+    if live and not r.get("broken"):
+        try:
+            await sync_installations(who)
+        except ApiError as e:
+            out["error"] = e.code
+    out["installations"] = _public_installs(installations_of(who))
+    return out
+
+
+@router.get("")
+async def status(p: Principal = Depends(require_principal)):
+    """«Connetti GitHub» card: whether this install offers it, the person's
+    GitHub login, the App's installations they can reach (and where to change
+    the repositories). GitHub down is `error`, never an error answer."""
+    return await _status(_person(p), p)
+
+
+@router.post("/connect")
+async def connect(p: Principal = Depends(require_principal)):
+    """Where to send the browser: GitHub's sign-in for this App, with a state
+    that only this person can bring back (10 minutes, once)."""
+    who = _person(p)
+    cfg = oauth()
+    if cfg is None:
+        raise ApiError(409, "github.unavailable", "this install does not offer «Connetti GitHub»")
+    state = STATE_PREFIX + secrets.token_urlsafe(24)
+    _q("DELETE FROM gh_states WHERE created < ?", (time.time() - STATE_TTL_S,))
+    _q("INSERT INTO gh_states (state, who, created) VALUES (?,?,?)", (state, who, time.time()))
+    url = f"{forges.github_web()}/login/oauth/authorize?" + urlencode(
+        {"client_id": cfg["client_id"], "redirect_uri": cfg["callback_url"], "state": state})
+    return {"url": url, "state": state, "install_url": install_url(cfg["slug"])}
+
+
+@router.post("/callback")
+async def callback(body: Dict[str, Any] = Body(default={}), p: Principal = Depends(require_principal)):
+    """GitHub sent the browser back with `code` and our `state`: from the
+    person's own dashboard session only. Exchanges the code, keeps the tokens
+    encrypted, reads who they are and which installations they reach. With no
+    installation yet, `next` is where to pick the repositories."""
+    who = _person(p)
+    if not _is_web(p):
+        raise ApiError(403, "github.web_only", "finish «Connetti GitHub» in the dashboard")
+    cfg = oauth()
+    if cfg is None:
+        raise ApiError(409, "github.unavailable", "this install does not offer «Connetti GitHub»")
+    state, code = str(body.get("state") or ""), str(body.get("code") or "")
+    rows = _q("SELECT * FROM gh_states WHERE state=?", (state,)) if state else []
+    if not rows or rows[0]["who"] != who or time.time() - float(rows[0]["created"]) > STATE_TTL_S:
+        raise ApiError(403, "github.bad_state", "this sign-in is not yours or has expired: start again")
+    _q("DELETE FROM gh_states WHERE state=?", (state,))
+    if not code or len(code) > 100 or not code.replace("-", "").replace("_", "").isalnum():
+        raise ApiError(422, "github.bad_code", "code from GitHub's redirect")
+    now = time.time()
+    d = await _oauth_token(cfg, {"code": code, "redirect_uri": cfg["callback_url"]})
+    me = await api("GET", "/user", str(d["access_token"]))
+    login, gh_id = str((me or {}).get("login") or "")[:100], int((me or {}).get("id") or 0)
+    if not login or not gh_id:
+        raise ApiError(502, "github.upstream", "GitHub did not say who signed in")
+    _q("INSERT INTO gh_users (user_id, gh_id, login, created, updated) VALUES (?,?,?,?,?) "
+       "ON CONFLICT(user_id) DO UPDATE SET gh_id=excluded.gh_id, login=excluded.login, updated=excluded.updated",
+       (who, gh_id, login, now, now))
+    _save_tokens(who, d, now)
+    _ensure_conn(who, login)
+    log.info("github: %s connected GitHub as %s", who, login)
+    out = await _status(who, p)
+    if not out["installations"]:
+        out["next"] = install_url(cfg["slug"])
+    return out
+
+
+@router.post("/sync")
+async def sync(p: Principal = Depends(require_principal)):
+    """After «Gestisci repo» / installing on GitHub: read the installations again."""
+    return await _status(_person(p), p)
+
+
+@router.delete("")
+async def disconnect(p: Principal = Depends(require_principal)):
+    """«Disconnetti»: revoke the grant on GitHub (every token of this person
+    for the App), then forget it here. The installations stay on GitHub: they
+    belong to the account or organisation that installed them."""
+    who = _person(p)
+    r = user_row(who)
+    if r is None:
+        return {"connected": False, "revoked": False}
+    revoked = False
+    cfg = oauth()
+    tok = ""
+    try:
+        tok = crypto.decrypt(r.get("access_enc")) or "" if r.get("access_enc") else ""
+    except crypto.SecretError:
+        tok = ""
+    if cfg is not None and tok:
+        try:
+            resp = await http.client().request(
+                "DELETE", f"{forges.github_api()}/applications/{quote(cfg['client_id'])}/grant",
+                auth=(cfg["client_id"], cfg["client_secret"]), json={"access_token": tok},
+                headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+                timeout=20.0, follow_redirects=False)
+            revoked = resp.status_code in (204, 404, 422)     # 404/422: already gone on GitHub
+        except httpx.HTTPError as e:
+            log.warning("github: revoking %s's grant failed (%s)", who, type(e).__name__)
+    await _forget(who, "github_disconnected")
+    log.info("github: %s disconnected GitHub (revoked on GitHub: %s)", who, revoked)
+    return {"connected": False, "revoked": revoked}
+
+
+async def _space_manager(p: Principal, space_id: str) -> Tuple[str, Dict[str, Any]]:
+    from .. import spaces
+    who = _person(p)
+    ctx = await spaces.context_of(space_id, who)
+    return who, ctx
+
+
+@router.get("/spaces/{space_id}")
+async def space_status(space_id: str, p: Principal = Depends(require_principal)):
+    """A work space's GitHub: the installations linked to it, and — for its
+    owners/admins — the person's own installations they could link."""
+    who, ctx = await _space_manager(p, space_id)
+    manage = ctx.get("role") in ("owner", "admin")
+    linked = space_rows(space_id)
+    have = {int(r["app_installation"]) for r in linked}
+    mine = [i for i in _public_installs(installations_of(who)) if i["id"] not in have] if manage else []
+    return {"space_id": space_id, "installations": [_space_public(r) for r in linked], "available": mine,
+            "can_manage": manage and _is_web(p)}
+
+
+@router.post("/spaces/{space_id}/installations", status_code=201)
+async def space_link(space_id: str, body: Dict[str, Any] = Body(default={}),
+                     p: Principal = Depends(require_principal)):
+    """Link one of the App's installations to a work space (its owner/admin,
+    from the dashboard). The person must reach that installation on GitHub
+    right now: nobody links an organisation they are not part of."""
+    who, ctx = await _space_manager(p, space_id)
+    if not _is_web(p):
+        raise ApiError(403, "github.web_only", "link GitHub to a space from the dashboard")
+    if ctx.get("role") not in ("owner", "admin"):
+        raise ApiError(403, "github.space_role", "only a space owner or admin links GitHub")
+    try:
+        iid = int(body.get("installation_id") or 0)
+    except (TypeError, ValueError):
+        iid = 0
+    if iid <= 0:
+        raise ApiError(422, "github.bad_installation", "installation_id")
+    live = await sync_installations(who)
+    inst = next((i for i in live if int(i["installation_id"]) == iid), None)
+    if inst is None:
+        raise ApiError(403, "github.not_your_installation", "you cannot access this installation on GitHub")
+    if iid in space_installations(space_id):
+        raise ApiError(409, "github.already_linked", "this installation is already linked to the space")
+    scope = str((ctx.get("space") or {}).get("scope_id") or "")
+    if not scope:
+        raise ApiError(503, "github.space", "the space has no scope")
+    slug = (ga.app_row() or {}).get("slug") or "app"
+    lid, now = uuid.uuid4().hex[:12], time.time()
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, token_enc, "
+              "token_hint, login, check_json, created, updated, space_id, linked_by, kind, app_installation) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (lid, scope, "github", inst.get("account") or "GitHub", "", "", "", "", f"{slug}[bot]",
+               json.dumps({"ok": True, "kind": "app_installation", "checked": now}), now, now, space_id, who,
+               "app_installation", iid))
+    log.info("github: installation %s linked to %s by %s", iid, space_id, who)
+    await forges._audit(space_id, who, "github.link", lid, installation=iid, account=inst.get("account") or "")
+    r = forges.space_get(space_id, lid) or {}
+    return _space_public(r)
+
+
+@router.delete("/spaces/{space_id}/installations/{installation_id}")
+async def space_unlink(space_id: str, installation_id: int, p: Principal = Depends(require_principal)):
+    """Unlink: who linked it, or a space owner/admin."""
+    who, ctx = await _space_manager(p, space_id)
+    rows = [r for r in space_rows(space_id) if int(r.get("app_installation") or 0) == int(installation_id)]
+    if not rows:
+        raise ApiError(404, "github.not_linked", "this installation is not linked to the space")
+    if rows[0].get("linked_by") != who and ctx.get("role") not in ("owner", "admin"):
+        raise ApiError(403, "github.space_role", "only who linked it or a space admin")
+    forges._q("DELETE FROM code_connections WHERE id=?", (rows[0]["id"],))
+    await forges._audit(space_id, who, "github.unlink", rows[0]["id"], installation=int(installation_id))
+    return {"deleted": True}
+
+
+# ── the App's webhook (SPEC §89): installations and authorizations ──────────
+
+async def on_event(event: str, payload: Dict[str, Any]) -> None:
+    """A verified delivery of the App's webhook. Installation events keep the
+    links in step; issue events are a trigger for the trackers syncing
+    through that installation. Nothing in a payload is trusted beyond ids."""
+    action = str(payload.get("action") or "")
+    inst = payload.get("installation") or {}
+    iid = int(inst.get("id") or 0) if isinstance(inst, dict) else 0
+    if event == "installation" and iid:
+        if action in ("deleted", "suspend"):
+            ga._TOKENS.pop(iid, None)
+        if action == "deleted":
+            for r in forges._q("SELECT id, space_id FROM code_connections WHERE kind='app_installation' "
+                               "AND app_installation=?", (iid,)):
+                forges._q("DELETE FROM code_connections WHERE id=?", (r["id"],))
+                await forges._audit(r["space_id"], "github", "github.unlink", r["id"], installation=iid,
+                                    reason="uninstalled")
+            _q("DELETE FROM gh_user_installs WHERE installation_id=?", (iid,))
+            log.info("github: installation %s removed on GitHub, unlinked", iid)
+        return
+    if event == "installation_repositories" and iid:
+        ga._TOKENS.pop(iid, None)            # the next token sees the new repository list
+        return
+    if event == "github_app_authorization" and action == "revoked":
+        gid = int(((payload.get("sender") or {}).get("id")) or 0)
+        for r in _q("SELECT user_id FROM gh_users WHERE gh_id=?", (gid,)) if gid else []:
+            await _forget(r["user_id"], "github_revoked")
+            log.info("github: %s revoked the App on GitHub, disconnected", r["user_id"])
+        return
+    if event in ("issues", "issue_comment", "label", "pull_request") and iid:
+        await _kick_trackers(iid, str(((payload.get("repository") or {}).get("full_name")) or "").lower())
+
+
+async def _kick_trackers(iid: int, full: str) -> None:
+    from ..tickets.sync import engine, worker
+    from ..tickets import providers
+    if not full or not engine.enabled():
+        return
+    prov = providers.get("github")
+    if prov is None:
+        return
+    rows = {r["id"] for r in forges._q("SELECT id FROM code_connections WHERE kind='app_installation' "
+                                       "AND app_installation=?", (iid,))}
+    for tr in await engine.trackers():
+        cid = str((tr.get("meta") or {}).get("connection_id") or "")
+        if cid != f"app:{iid}" and cid not in rows:
+            continue
+        try:
+            repo = prov.parse_ref(str(tr.get("ref") or ""))
+        except Exception:  # noqa: BLE001
+            continue
+        if f"{repo.owner}/{repo.name}".lower() == full:
+            engine.hint(f"{tr['project_id']}|{tr['ref']}")
+            worker.kick()

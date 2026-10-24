@@ -1,0 +1,1710 @@
+{
+ "admin-token /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "admin-token /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "",
+    "is_admin": true,
+    "user_id": "alice",
+    "via": "admin-token"
+   },
+   "tokens": []
+  }
+ ],
+ "admin-token /v1/me": [
+  200,
+  {
+   "app_scope": "alice+family",
+   "display_name": "Alice",
+   "email": "",
+   "is_admin": true,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "alice",
+   "via": "admin-token"
+  }
+ ],
+ "admin-token /v1/memory-access": [
+  200,
+  {
+   "grants": [
+    {
+     "granted_by": "test",
+     "mode": "member",
+     "object": "family",
+     "subject": "alice"
+    },
+    {
+     "granted_by": "test",
+     "mode": "member",
+     "object": "family",
+     "subject": "bob"
+    },
+    {
+     "granted_by": "test",
+     "mode": "reader",
+     "object": "helper",
+     "subject": "alice"
+    }
+   ],
+   "is_admin": true,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "alice",
+     "readers": []
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "bob",
+     "readers": []
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "readers": [
+      {
+       "user_id": "alice",
+       "via": "member"
+      },
+      {
+       "user_id": "bob",
+       "via": "member"
+      }
+     ]
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "id": "helper",
+     "kind": "agent",
+     "owner": "",
+     "readers": [
+      {
+       "user_id": "alice",
+       "via": "reader"
+      }
+     ]
+    }
+   ],
+   "user_id": "alice",
+   "users": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "is_admin": true,
+     "kind": "human",
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_admin": false,
+     "kind": "human",
+     "user_id": "bob"
+    }
+   ]
+  }
+ ],
+ "admin-token /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {
+    "helper": ""
+   },
+   "read": [
+    "helper"
+   ],
+   "user_id": "alice",
+   "via": "admin-token",
+   "wildcard": true,
+   "write": [
+    "helper"
+   ]
+  }
+ ],
+ "admin-token /v1/users/": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "helper"
+    }
+   ],
+   "scoped": false
+  }
+ ],
+ "admin-token /v1/users/?active=true": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "helper"
+    }
+   ],
+   "scoped": false
+  }
+ ],
+ "alice-token /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "alice-token /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "",
+    "is_admin": false,
+    "user_id": "alice",
+    "via": "mcp-token"
+   },
+   "tokens": []
+  }
+ ],
+ "alice-token /v1/me": [
+  200,
+  {
+   "app_scope": "alice+family",
+   "display_name": "Alice",
+   "email": "",
+   "is_admin": false,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token"
+  }
+ ],
+ "alice-token /v1/memory-access": [
+  200,
+  {
+   "admins_read_all": true,
+   "can_read": [
+    {
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "",
+     "via": "self",
+     "writable": true
+    },
+    {
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "via": "member",
+     "writable": true
+    },
+    {
+     "display_name": "Helper",
+     "id": "helper",
+     "kind": "agent",
+     "owner": "",
+     "via": "reader",
+     "writable": false
+    }
+   ],
+   "is_admin": false,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "alice",
+     "readers": []
+    }
+   ],
+   "user_id": "alice"
+  }
+ ],
+ "alice-token /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {
+    "helper": ""
+   },
+   "read": [
+    "helper"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token",
+   "wildcard": false,
+   "write": []
+  }
+ ],
+ "alice-token /v1/users/": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "alice-token /v1/users/?active=true": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "bob-token /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "bob-token /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "",
+    "is_admin": false,
+    "user_id": "bob",
+    "via": "mcp-token"
+   },
+   "tokens": []
+  }
+ ],
+ "bob-token /v1/me": [
+  200,
+  {
+   "app_scope": "bob+family",
+   "display_name": "Bob",
+   "email": "",
+   "is_admin": false,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "bob",
+   "via": "mcp-token"
+  }
+ ],
+ "bob-token /v1/memory-access": [
+  200,
+  {
+   "admins_read_all": true,
+   "can_read": [
+    {
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "",
+     "via": "self",
+     "writable": true
+    },
+    {
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "via": "member",
+     "writable": true
+    }
+   ],
+   "is_admin": false,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "bob",
+     "readers": []
+    }
+   ],
+   "user_id": "bob"
+  }
+ ],
+ "bob-token /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {},
+   "read": [],
+   "user_id": "bob",
+   "via": "mcp-token",
+   "wildcard": false,
+   "write": []
+  }
+ ],
+ "bob-token /v1/users/": [
+  200,
+  {
+   "primary": "bob",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "bob-token /v1/users/?active=true": [
+  200,
+  {
+   "primary": "bob",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "oidc-alice /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "oidc-alice /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "alice@example.test",
+    "is_admin": true,
+    "user_id": "alice",
+    "via": "oidc"
+   },
+   "tokens": []
+  }
+ ],
+ "oidc-alice /v1/me": [
+  200,
+  {
+   "app_scope": "alice+family",
+   "display_name": "Alice",
+   "email": "alice@example.test",
+   "is_admin": true,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "alice",
+   "via": "oidc"
+  }
+ ],
+ "oidc-alice /v1/memory-access": [
+  200,
+  {
+   "grants": [
+    {
+     "granted_by": "test",
+     "mode": "member",
+     "object": "family",
+     "subject": "alice"
+    },
+    {
+     "granted_by": "test",
+     "mode": "member",
+     "object": "family",
+     "subject": "bob"
+    },
+    {
+     "granted_by": "test",
+     "mode": "reader",
+     "object": "helper",
+     "subject": "alice"
+    }
+   ],
+   "is_admin": true,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "alice",
+     "readers": []
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "bob",
+     "readers": []
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "readers": [
+      {
+       "user_id": "alice",
+       "via": "member"
+      },
+      {
+       "user_id": "bob",
+       "via": "member"
+      }
+     ]
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "id": "helper",
+     "kind": "agent",
+     "owner": "",
+     "readers": [
+      {
+       "user_id": "alice",
+       "via": "reader"
+      }
+     ]
+    }
+   ],
+   "user_id": "alice",
+   "users": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "is_admin": true,
+     "kind": "human",
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_admin": false,
+     "kind": "human",
+     "user_id": "bob"
+    }
+   ]
+  }
+ ],
+ "oidc-alice /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {
+    "helper": ""
+   },
+   "read": [
+    "helper"
+   ],
+   "user_id": "alice",
+   "via": "oidc",
+   "wildcard": true,
+   "write": [
+    "helper"
+   ]
+  }
+ ],
+ "oidc-alice /v1/users/": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "helper"
+    }
+   ],
+   "scoped": false
+  }
+ ],
+ "oidc-alice /v1/users/?active=true": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "memberships": [],
+     "persona_prompt": null,
+     "services": [],
+     "user_id": "helper"
+    }
+   ],
+   "scoped": false
+  }
+ ],
+ "oidc-bob /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "oidc-bob /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "bob@example.test",
+    "is_admin": false,
+    "user_id": "bob",
+    "via": "oidc"
+   },
+   "tokens": []
+  }
+ ],
+ "oidc-bob /v1/me": [
+  200,
+  {
+   "app_scope": "bob+family",
+   "display_name": "Bob",
+   "email": "bob@example.test",
+   "is_admin": false,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "bob",
+   "via": "oidc"
+  }
+ ],
+ "oidc-bob /v1/memory-access": [
+  200,
+  {
+   "admins_read_all": true,
+   "can_read": [
+    {
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "",
+     "via": "self",
+     "writable": true
+    },
+    {
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "via": "member",
+     "writable": true
+    }
+   ],
+   "is_admin": false,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "id": "bob",
+     "kind": "human",
+     "owner": "bob",
+     "readers": []
+    }
+   ],
+   "user_id": "bob"
+  }
+ ],
+ "oidc-bob /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {},
+   "read": [],
+   "user_id": "bob",
+   "via": "oidc",
+   "wildcard": false,
+   "write": []
+  }
+ ],
+ "oidc-bob /v1/users/": [
+  200,
+  {
+   "primary": "bob",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "oidc-bob /v1/users/?active=true": [
+  200,
+  {
+   "primary": "bob",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Bob",
+     "emails": [
+      "bob@example.test"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "personal-all /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "personal-all /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "",
+    "is_admin": false,
+    "user_id": "alice",
+    "via": "mcp-token"
+   },
+   "tokens": []
+  }
+ ],
+ "personal-all /v1/me": [
+  200,
+  {
+   "app_scope": "alice+family",
+   "display_name": "Alice",
+   "email": "",
+   "is_admin": false,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token"
+  }
+ ],
+ "personal-all /v1/memory-access": [
+  200,
+  {
+   "admins_read_all": true,
+   "can_read": [
+    {
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "",
+     "via": "self",
+     "writable": true
+    },
+    {
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "via": "member",
+     "writable": true
+    },
+    {
+     "display_name": "Helper",
+     "id": "helper",
+     "kind": "agent",
+     "owner": "",
+     "via": "reader",
+     "writable": false
+    }
+   ],
+   "is_admin": false,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "alice",
+     "readers": []
+    }
+   ],
+   "user_id": "alice"
+  }
+ ],
+ "personal-all /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {
+    "helper": ""
+   },
+   "read": [
+    "helper"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token",
+   "wildcard": true,
+   "write": [
+    "helper"
+   ]
+  }
+ ],
+ "personal-all /v1/users/": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "personal-all /v1/users/?active=true": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "service-all /v1/about": [
+  200,
+  {
+   "conventions": {
+    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
+    "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
+    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.type": "'coding_session' for session logs; absent for normal memories",
+    "user_id": "lowercase id from the registry; the shared scope holds household facts"
+   },
+   "description": "Personal long-term memory (mem0 + pgvector) and document RAG, one archive per registered user plus the shared scope. Memories are short personal facts (preferences, decisions, relationships, finances). Documents (Paperless, Nextcloud, AFFiNE) are chunked and embedded in the eri-rag-api. Coding sessions are stored verbatim as memories with metadata.type='coding_session'.",
+   "endpoints": {
+    "DELETE /v1/projects/{slug}": "remove a project",
+    "GET /v1/finance/overview": "net worth and per-account balances, live from Wealthfolio (not the weekly RAG snapshot)",
+    "GET /v1/graph/": "legacy regex co-occurrence graph (debug only)",
+    "GET /v1/graph/snapshot": "precomputed typed knowledge graph (LLM entities+relations, Kuzu-backed); refresh=true to rebuild",
+    "GET /v1/health/wearables": "recovery and sleep scores with their components, live from Open-Wearables",
+    "GET /v1/journal/": "list journal entries (user_id, date_from, date_to)",
+    "GET /v1/location/current": "last known GPS position, with how old it is (live passthrough to Dawarich)",
+    "GET /v1/location/points": "GPS track between two dates; user_id=family = only places both profiles were together",
+    "GET /v1/memories/": "list all (user_id, optional category/project/type)",
+    "GET /v1/projects/": "list project registry (slug, name, forgejo/github url)",
+    "GET /v1/projects/{slug}": "get one project",
+    "GET /v1/sessions/": "list coding sessions (user_id, optional project)",
+    "PATCH /v1/projects/{slug}": "update a project",
+    "PATCH|DELETE /v1/memories/{id}": "update/delete one memory",
+    "POST /v1/ask": "UNIFIED retrieval \u2014 one query fanned across memories, journal, coding sessions, documents (RAG incl. SiYuan), knowledge, tasks and the live CalDAV calendar (questions naming a date range \u2014 'this week', 'tomorrow' \u2014 get the actual events, not documents that merely look calendar-ish). Prefer this for questions.",
+    "POST /v1/journal/": "add an episodic journal entry (text, date, tags) \u2014 'what happened'",
+    "POST /v1/memories/": "add memory (messages, user_id, tags, category, project, infer)",
+    "POST /v1/memories/fact-key": "reassign memories to different fact_keys \u2014 the other half of disambiguation: 'these are NOT the same fact, split them'",
+    "POST /v1/memories/search/": "semantic search (query, user_id, limit, tags/category/project/type filters)",
+    "POST /v1/memories/supersede-sweep": "collapse single-valued facts that have more than one live value (dry_run=true by default: shows what it would keep and retire, with ids)",
+    "POST /v1/projects/": "register a new project",
+    "POST /v1/sessions/": "log a coding session (project, summary, decisions, files_changed, next_steps)"
+   },
+   "name": "ERI Brain",
+   "owner_users": [
+    "alice",
+    "bob",
+    "family",
+    "helper"
+   ]
+  }
+ ],
+ "service-all /v1/mcp-tokens/": [
+  200,
+  {
+   "actor": {
+    "email": "",
+    "is_admin": false,
+    "user_id": "alice",
+    "via": "mcp-token"
+   },
+   "tokens": []
+  }
+ ],
+ "service-all /v1/me": [
+  200,
+  {
+   "app_scope": "alice+family",
+   "display_name": "Alice",
+   "email": "",
+   "is_admin": false,
+   "kind": "human",
+   "memberships": [
+    "family"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token"
+  }
+ ],
+ "service-all /v1/memory-access": [
+  200,
+  {
+   "admins_read_all": true,
+   "can_read": [
+    {
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "",
+     "via": "self",
+     "writable": true
+    },
+    {
+     "display_name": "Family",
+     "id": "family",
+     "kind": "shared",
+     "owner": "",
+     "via": "member",
+     "writable": true
+    },
+    {
+     "display_name": "Helper",
+     "id": "helper",
+     "kind": "agent",
+     "owner": "",
+     "via": "reader",
+     "writable": false
+    }
+   ],
+   "is_admin": false,
+   "scopes": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "id": "alice",
+     "kind": "human",
+     "owner": "alice",
+     "readers": []
+    }
+   ],
+   "user_id": "alice"
+  }
+ ],
+ "service-all /v1/memory-access/agent-namespaces": [
+  200,
+  {
+   "default": null,
+   "owners": {
+    "helper": ""
+   },
+   "read": [
+    "helper"
+   ],
+   "user_id": "alice",
+   "via": "mcp-token",
+   "wildcard": true,
+   "write": [
+    "helper"
+   ]
+  }
+ ],
+ "service-all /v1/users/": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ],
+ "service-all /v1/users/?active=true": [
+  200,
+  {
+   "primary": "alice",
+   "results": [
+    {
+     "active": true,
+     "display_name": "Alice",
+     "emails": [
+      "alice@example.test"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "is_self": true,
+     "kind": "human",
+     "memberships": [
+      "family"
+     ],
+     "persona_prompt": null,
+     "relation": "self",
+     "services": [],
+     "user_id": "alice"
+    },
+    {
+     "active": true,
+     "display_name": "Bob",
+     "is_self": false,
+     "kind": "human",
+     "relation": "admin",
+     "user_id": "bob"
+    },
+    {
+     "active": true,
+     "display_name": "Family",
+     "is_self": false,
+     "kind": "shared",
+     "relation": "member",
+     "user_id": "family"
+    },
+    {
+     "active": true,
+     "display_name": "Helper",
+     "is_self": false,
+     "kind": "agent",
+     "relation": "reader",
+     "user_id": "helper"
+    }
+   ],
+   "scoped": true
+  }
+ ]
+}

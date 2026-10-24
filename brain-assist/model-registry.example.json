@@ -1,0 +1,22 @@
+{
+  "_comment": "Model registry example (SPEC §25.4). Copy, edit, point MODEL_REGISTRY_FILE at it, validate with `python -m assist.model_registry check <file>`. Keys are never written in clear: api_key_enc comes from `echo -n KEY | python -m assist.model_registry encrypt` (needs MCP_SECRET_KEY_FILE), or api_key_env names an env var.",
+  "providers": [
+    {"id": "litellm", "kind": "litellm"},
+    {"id": "anthropic", "kind": "anthropic", "enabled": false, "paid": true,
+     "api_key_enc": "", "note": "Direct Anthropic API: schema only in P1, not wired yet."}
+  ],
+  "models": [
+    {"id": "eri-nothink", "provider": "litellm", "label": "ERI", "uses": ["chat", "code"],
+     "code_roles": ["executor", "planner"], "context_window": 122880, "max_tokens": 16384},
+    {"id": "eri-high", "provider": "litellm", "label": "ERI (ragiona)", "uses": ["chat", "code"],
+     "code_roles": ["planner", "executor"], "max_tokens": 32768},
+    {"id": "cloud-sonnet", "provider": "litellm", "upstream": "cloud-sonnet", "label": "Sonnet (API)",
+     "uses": ["chat", "code"], "code_roles": ["planner", "executor"], "paid": true, "enabled": false,
+     "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"},
+     "note": "Added to LiteLLM as an API model; billed per token. Owner only."},
+    {"id": "anthropic/claude-sonnet", "provider": "anthropic", "upstream": "claude-sonnet-4-5",
+     "label": "Sonnet (direct)", "uses": ["chat"], "paid": true,
+     "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"}}
+  ],
+  "defaults": {"code_executor": "eri-nothink", "code_planner": "eri-high"}
+}

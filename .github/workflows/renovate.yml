@@ -1,0 +1,114 @@
+name: Renovate
+
+# Weekly dependency updates as normal PRs (never merged automatically).
+#   - job «renovate»: Renovate (self-hosted Renovate, in a container on the
+#     runner's Docker) opens grouped PRs: base images, GitHub Actions,
+#     Android (Gradle), npm tools, wa-bridge (Go). Config: renovate.json. Majors wait for a tick
+#     in the Dependency Dashboard issue.
+#   - job «python-locks»: Renovate does not know scripts/lock-requirements.sh,
+#     so this job runs it with UPGRADE=all and opens/updates one PR
+#     «chore(deps): refresh Python locks» when a lock changed.
+# Token: repo secret RENOVATE_TOKEN = fine-grained PAT limited to this repo
+# (Contents, Pull requests, Issues, Workflows: read/write). GITHUB_TOKEN would
+# work for opening PRs, but PRs it opens do not trigger CI. Setup and why:
+# docs/dev/pinning.md#keeping-pins-fresh.
+# Only scheduled/manual runs on main: no PR code ever runs here with the token.
+# Runner: the repository variable CI_RUNNER like the other workflows, default
+# the GitHub-hosted ubuntu-24.04.
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Monday 03:00 UTC (05:00 Rome in summer, 04:00 in winter)
+  workflow_dispatch:
+    inputs:
+      log_level:
+        description: Renovate LOG_LEVEL
+        type: choice
+        options: [info, debug]
+        default: info
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: Renovate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    steps:
+      - name: Token present
+        env:
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+        run: |
+          if [ -z "$RENOVATE_TOKEN" ]; then
+            echo "::error::Repository secret RENOVATE_TOKEN is missing. See docs/dev/pinning.md#keeping-pins-fresh."
+            exit 1
+          fi
+      # No configuration-file and no socket mount: the action only runs
+      # `docker run --env ... <image>`, which works both on a GitHub-hosted
+      # runner and with a self-hosted runner's remote dind (DOCKER_HOST).
+      # The repository config is read from renovate.json.
+      - uses: renovatebot/github-action@a63d9a7bc606f7336fd20b47f2f32259a35e6213 # v46.3.9
+        with:
+          token: ${{ secrets.RENOVATE_TOKEN }}
+          renovate-image: ghcr.io/renovatebot/renovate:44.167.6@sha256:7a99aeb8faaf30c8f7ae9d2d723b1dac131067bd2adf1579826c44ba2fad67d5
+        env:
+          RENOVATE_PLATFORM: github
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_GIT_AUTHOR: "Renovate <29139614+renovate[bot]@users.noreply.github.com>"
+          LOG_LEVEL: ${{ inputs.log_level || 'info' }}
+
+  python-locks:
+    name: Python locks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BRANCH: renovate/python-locks
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          token: ${{ secrets.RENOVATE_TOKEN }}
+      # Same uv version as the pinned image in the script (single source of
+      # truth, bumped by Renovate). Native uv because the script's
+      # `docker run -v $PWD:/src` cannot bind-mount the runner's workspace
+      # into the remote dind.
+      - name: uv version from scripts/lock-requirements.sh
+        id: uv
+        run: |
+          v=$(sed -n 's|.*ghcr.io/astral-sh/uv:\([0-9][0-9.]*\)-.*|\1|p' scripts/lock-requirements.sh | head -1)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: ${{ steps.uv.outputs.version }}
+          enable-cache: false
+      - name: Refresh locks
+        run: UV_NATIVE=1 UPGRADE=all ./scripts/lock-requirements.sh
+      - name: Open or update the PR
+        env:
+          GH_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+        run: |
+          if git diff --quiet; then
+            echo "Locks already current."
+            exit 0
+          fi
+          git config user.name "Renovate"
+          git config user.email "29139614+renovate[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -qam "chore(deps): refresh Python locks"
+          git push -f origin "$BRANCH"
+          body="Weekly \`UPGRADE=all scripts/lock-requirements.sh\` (workflow Renovate, job python-locks). Review the diff of each requirements.lock; CI rebuilds the images. Not merged automatically."
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --base main --title "chore(deps): refresh Python locks" --body "$body" --label dependencies \
+              || gh pr create --head "$BRANCH" --base main --title "chore(deps): refresh Python locks" --body "$body"
+          fi

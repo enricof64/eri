@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App cache only:
+     camera/    photos taken with the camera for a chat turn, granted only to the camera app for the capture;
+     artifacts/ an artifact version being shared (SPEC §18), granted only to the app chosen in the share sheet. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="artifacts" path="artifacts/" />
+    <!-- shared/    files shared from another app, copied for the chat turn (never granted to anyone) -->
+    <cache-path name="shared" path="shared/" />
+</paths>

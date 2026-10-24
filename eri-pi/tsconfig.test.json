@@ -1,0 +1,10 @@
+{
+  "//": "Tests compiled to .test-dist and run with node --test: no reliance on Node's type stripping, which distro builds of Node 22 lack.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".test-dist",
+    "sourceMap": true
+  },
+  "include": ["core/test", "cli/test"]
+}

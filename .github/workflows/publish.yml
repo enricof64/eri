@@ -1,0 +1,116 @@
+# Pubblicazione delle immagini su GHCR.
+#
+# Parte su push a main (dopo il merge di una PR), sui tag di versione v* e a
+# mano (workflow_dispatch: ricostruisce e ripubblica TUTTO, test compresi).
+#
+# Dal 2026-10-06 «si costruisce una volta sola, sulla PR»: al merge i test non
+# si ripetono se la PR era verde sullo stesso albero (checks.yml) e le immagini
+# della PR si RITAGGANO invece di ricostruirle (images.yml).
+# Non serve configurare nessun segreto: GITHUB_TOKEN è generato da GitHub a
+# ogni esecuzione e il permesso `packages: write` qui sotto è quanto basta per
+# scrivere su ghcr.io sotto lo stesso proprietario del repository.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # cancel-in-progress deliberatamente **false**, al contrario delle PR:
+  # annullare una pubblicazione a metà lascerebbe pubblicate tre immagini su
+  # nove, cioè un deployment incoerente sul server. Meglio accodare.
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Gli stessi controlli della PR, rifatti qui. Non è ridondanza inutile: un
+  # push diretto su main (o un tag messo su un commit vecchio) non passa da
+  # nessuna pull request, e senza questo job pubblicherebbe immagini mai
+  # verificate.
+  checks:
+    name: Code
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+      # `piano` cerca la PR mergiata e la sua run verde di pr.yml.
+      pull-requests: read
+      actions: read
+
+  # I test (lenti) partono solo dopo i cancelli rapidi, come sulla PR.
+  tests:
+    name: Tests
+    needs: checks
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+    with:
+      esegui: ${{ needs.checks.outputs.esegui == 'true' }}
+      eri_pi: ${{ needs.checks.outputs.eri_pi == 'true' }}
+
+  images:
+    name: Publish images
+    needs: [checks, tests]
+    # Un workflow riusabile con tutti i job saltati (niente da testare, es. una
+    # modifica al solo Dockerfile) risulta `skipped`, e un `needs` saltato
+    # salterebbe anche le immagini: il 2026-10-21 mem0-api non e' stato
+    # ripubblicato cosi'. Si pubblica se i cancelli sono verdi e i test non
+    # sono falliti.
+    if: >-
+      !cancelled() && needs.checks.result == 'success' &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      # Pubblicare/ritaggare `sha-<main>` e `latest`. L'altro punto con
+      # questo permesso è pr.yml, limitato ai tag `pr-<N>`/`sha-<testa>`.
+      packages: write
+
+  summary:
+    name: How to pull them
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    needs: images
+    if: success()
+    timeout-minutes: 5
+    steps:
+      - name: Scrivi il riepilogo
+        env:
+          TOCCATI: ${{ needs.images.outputs.toccati }}
+        run: |
+          prefisso="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sha="sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          if [ -z "$TOCCATI" ]; then
+            echo "## Nessuna immagine toccata da questo push" >> "$GITHUB_STEP_SUMMARY"
+            echo "Ogni servizio resta al suo ultimo \`sha-\` e a \`latest\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          {
+            echo "## Immagini pubblicate"
+            echo
+            echo "Prefisso: \`$prefisso/<servizio>\`"
+            echo
+            echo "Tag immutabile di questa esecuzione: \`$sha\` — SOLO sui servizi"
+            echo "toccati (costruiti o promossi dalla PR). Gli altri restano al loro"
+            echo "ultimo \`sha-\`."
+            echo
+            echo "Sul server:"
+            echo
+            echo '```'
+            for s in $TOCCATI; do
+              echo "docker pull $prefisso/$s:$sha"
+            done
+            echo '```'
+            echo
+            echo "Il primo \`docker pull\` da una macchina che non è questo"
+            echo "runner richiede il login, finché i pacchetti restano privati:"
+            echo
+            echo '```'
+            echo "echo \$GITHUB_PAT | docker login ghcr.io -u ${GITHUB_REPOSITORY_OWNER} --password-stdin"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,180 @@
+package io.github.enricof64.eri.ui.work
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.R
+import io.github.enricof64.eri.shared.spaces.Space
+import io.github.enricof64.eri.shared.spaces.SpaceProject
+import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.work.WorkRules
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainChip
+import io.github.enricof64.eri.ui.components.SkeletonLine
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import io.github.enricof64.eri.ui.theme.Space as Gap
+
+/** Progetti (mockup): the space's projects with open tickets, a PR/CI chip and the last activity. */
+@Composable
+fun WorkProjects(vm: WorkViewModel, ui: WorkUi, space: Space, onOpen: (String) -> Unit) {
+    val c = BrainTheme.colors
+    val tint = workTint(space)
+    var creating by remember { mutableStateOf(false) }
+    val openByProject = ui.allOpen.data.orEmpty().groupBy { it.project?.id }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 8.dp, bottom = Gap.xxl),
+        verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
+    ) {
+        val ps = ui.projects.data
+        when {
+            ps == null && ui.projects.error != null -> item {
+                Text(describeWorkError(LocalContext.current, ui.projects.error), style = BrainType.bodySmall, color = c.t2)
+            }
+            ps == null -> item { BrainCard { SkeletonLine(0.6f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.4f) } }
+            ps.isEmpty() -> item { Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2) }
+            else -> items(ps, key = { it.id }) { p ->
+                val open = openByProject[p.id].orEmpty()
+                val code = ui.code[p.id]
+                val prs = code?.forge?.pulls?.size
+                val ci = WorkRules.ciState(code?.forge)
+                val links = projectLinks(p)
+                val (primary, mirrors) = WorkRules.repos(links)
+                BrainCard(onClick = { onOpen(p.id) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ProjectBadge(p.name, tint)
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val repo = primary?.ref?.let(::repoShort)?.let { r -> if (mirrors.isNotEmpty()) stringResource(R.string.work_repo_with_mirror, r) else r }
+                            Text(repo ?: stringResource(R.string.work_no_repo), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MiniChip(pluralStringResource(R.plurals.work_open_tickets, open.size, open.size))
+                        when {
+                            ci == "failed" -> MiniChip(stringResource(R.string.work_ci_red), c.rose)
+                            prs != null && prs > 0 -> MiniChip(pluralStringResource(R.plurals.work_prs, prs, prs), c.lilac)
+                            prs == 0 -> MiniChip(stringResource(R.string.work_no_prs))
+                        }
+                        open.maxOfOrNull { it.updatedAt.orEmpty() }?.takeIf { it.isNotBlank() }?.let { MiniChip(relative(it)) }
+                    }
+                }
+            }
+        }
+        item {
+            BrainButton(stringResource(R.string.work_new_project), { creating = true }, filled = false, height = 44.dp, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text(stringResource(R.string.work_new_project)) },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.work_project_name)) }) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    creating = false
+                    vm.createProject(name.trim()) { onOpen(it) }
+                }) { Text(stringResource(R.string.work_create)) }
+            },
+            dismissButton = { TextButton({ creating = false }) { Text(stringResource(R.string.work_cancel)) } },
+        )
+    }
+}
+
+/** The project's links from the projects list (they are JSON there). */
+fun projectLinks(p: SpaceProject): List<ProjectLink> = p.links.mapNotNull { el ->
+    val o = el as? JsonObject ?: return@mapNotNull null
+    ProjectLink(
+        kind = (o["kind"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        ref = (o["ref"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        role = (o["role"] as? JsonPrimitive)?.contentOrNull,
+    )
+}
+
+/** `https://github.com/acme/app(.git)` → `github · acme/app`. */
+fun repoShort(url: String): String {
+    val u = url.removeSuffix(".git").removePrefix("https://").removePrefix("http://").substringAfter('@')
+    val host = u.substringBefore('/').substringBefore(':').removePrefix("www.").substringBefore('.')
+    val path = u.substringAfter('/', "").trim('/')
+    return if (path.isBlank()) host else "$host · $path"
+}
+
+@Composable
+fun relative(iso: String): String = runCatching {
+    val t = java.time.OffsetDateTime.parse(iso).toInstant()
+    android.text.format.DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
+}.getOrDefault(iso.take(10))
+
+/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · Note · Documenti · Chat · Membri. */
+@Composable
+fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
+    LaunchedEffect(pid) { vm.openProject(pid) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Gap.margin, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ProjectTab.entries.forEach { t ->
+                BrainChip(projectTabLabel(t), selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
+                ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
+                ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
+                ProjectTab.NOTE -> ProjectFolderTab(vm, ui, space, pid, "note_folder")
+                ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
+                ProjectTab.CHAT -> ProjectChats(ui, space, pid)
+                ProjectTab.MEMBRI -> ProjectMembers(ui, pid)
+            }
+        }
+    }
+}
+
+@Composable
+private fun projectTabLabel(t: ProjectTab): String = stringResource(
+    when (t) {
+        ProjectTab.PANORAMICA -> R.string.work_ptab_overview
+        ProjectTab.TICKET -> R.string.work_ptab_tickets
+        ProjectTab.CODICE -> R.string.work_ptab_code
+        ProjectTab.NOTE -> R.string.work_ptab_notes
+        ProjectTab.DOCUMENTI -> R.string.work_ptab_docs
+        ProjectTab.CHAT -> R.string.work_ptab_chat
+        ProjectTab.MEMBRI -> R.string.work_ptab_members
+    },
+)

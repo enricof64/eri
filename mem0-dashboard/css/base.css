@@ -1,0 +1,94 @@
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+/* `--font-ui` e non `--font`: fino al 30/07 tutta l'interfaccia era in
+ * JetBrains Mono, perché `--font` significava «il font della dashboard» ed era
+ * mono. Il design vuole IBM Plex Sans per l'interfaccia e il mono soltanto dove
+ * porta informazione — numeri, ID, label maiuscole, orari, percorsi. Questa
+ * riga è il cambiamento più visibile della fase: tutte e sedici le sezioni
+ * passano al sans insieme, e il mono torna sezione per sezione con il restyling.
+ *
+ * `--font-ui` è sovrascrivibile a runtime: la sezione Aspetto avrà una
+ * preferenza "tutto mono" (fontMode del prototipo), che si ottiene ripuntando
+ * questa singola variabile su <html>. Da qui l'importanza di non cablare qui il
+ * nome della famiglia.
+ *
+ * line-height 1.5 e non 1.55: è il valore della specifica, e con un sans a 13.3px
+ * la differenza si vede sulle liste dense. */
+body { background: var(--bg); color: var(--text); font-family: var(--font-ui);
+       font-size: var(--fs); line-height: 1.5;
+       -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+/* Solo sui paragrafi lunghi, come chiede la specifica. `text-wrap: pretty`
+ * evita le righe orfane a costo di un po' di lavoro in più al layout; su una
+ * riga di lista non cambierebbe nulla e su una tabella può sorprendere. */
+p { text-wrap: pretty; }
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px; }
+input, select, textarea { font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border-2); border-radius: var(--radius-s); padding: 10px 12px; }
+a { color: var(--cyan); text-decoration: none; }
+
+.card { background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius-m); padding: var(--s-3) var(--s-4); }
+.card--mem { border-left: 3px solid var(--cyan); }
+.card--l2 { border-left: 3px solid var(--amber); }
+.card--l3 { border-left: 3px solid var(--violet); }
+.badge { display: inline-block; font-size: var(--f-xs); padding: 2px 8px;
+         border-radius: 10px; background: var(--surface-2); color: var(--text-muted); }
+.btn { padding: 10px 16px; min-height: 44px; border-radius: var(--radius-s);
+       border: 1px solid var(--border-2); color: var(--text); }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn--danger { color: var(--red); border-color: var(--red); }
+.toast { position: fixed; bottom: calc(var(--nav-h) + 16px); left: 50%;
+  transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border-2);
+  border-radius: var(--radius-m); padding: 10px 18px; z-index: 300; opacity: 0;
+  transition: opacity .25s; pointer-events: none; }
+.toast.show { opacity: 1; }
+.spinner { width: 22px; height: 22px; border: 2px solid var(--border-2);
+  border-top-color: var(--cyan); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.empty { text-align: center; color: var(--text-dim); padding: var(--s-6); }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 200;
+  display: flex; align-items: center; justify-content: center; }
+.modal { background: var(--bg-2); border: 1px solid var(--border-2);
+  border-radius: var(--radius-l); max-width: min(680px, 92vw); max-height: 84vh;
+  overflow-y: auto; padding: var(--s-5); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
+  background: var(--bg-2); border-top: 1px solid var(--border-2);
+  border-radius: var(--radius-l) var(--radius-l) 0 0; padding: var(--s-4) var(--s-4)
+  calc(var(--s-4) + env(safe-area-inset-bottom)); transform: translateY(100%);
+  transition: transform .25s ease-out; }
+.sheet.open { transform: none; }
+/* Material Symbols Rounded (js/ui.js icon()). Variable font: FILL 0/1 for
+ * the inactive/active nav icon, opsz follows the size. */
+.ms { font-family: var(--font-icons); font-weight: 400; font-style: normal;
+  font-size: 20px; line-height: 1; letter-spacing: normal; text-transform: none;
+  display: inline-block; white-space: nowrap; word-wrap: normal; direction: ltr;
+  flex: none; overflow: hidden; width: 1em; user-select: none;
+  -webkit-font-smoothing: antialiased; font-feature-settings: 'liga';
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+.ms--fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); }
+
+/* Badge proattivi in nav (task scaduti, compleanni/reminder) — app.js:updateBadges */
+.nav-badge { display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--red, #f87171); color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 1; }
+/* The `hidden` HTML attribute must win over the display rule above, otherwise
+   every nav item shows an empty red dot when its counter is 0. */
+.nav-badge[hidden] { display: none; }
+.nav-list button .nav-badge { margin-left: auto; }
+#bottom-nav button { position: relative; }
+#bottom-nav button .nav-badge { position: absolute; top: 2px; right: 50%;
+  transform: translateX(140%); min-width: 16px; height: 16px; font-size: 10px; }
+#sheet-more button .nav-badge { margin-left: 6px; }
+
+/* Selettore di lingua (js/i18n.js → mountLanguagePicker). Volutamente discreto:
+   si cambia lingua una volta, non è un comando di uso quotidiano. */
+.lang-switch { margin-bottom: var(--s-4); }
+.lang-select { width: 100%; padding: 4px 6px; border: 1px solid var(--border, #333);
+  border-radius: 6px; font-size: var(--f-xs); opacity: .75; }
+.lang-select:hover, .lang-select:focus { opacity: 1; }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Il sistema scarta il servizio se manca sessionService o recognitionService.
+     supportsLaunchVoiceAssistFromKeyguard: col telefono bloccato il sistema chiama
+     BrainVoiceInteractionService.onLaunchVoiceAssistFromKeyguard(), che apre il
+     pannello sopra il blocco (AssistLockActivity). Con "false" (fino a 0.1.250) il
+     telefono di prova nascondeva la sessione dopo ~800 ms senza mai disegnarla. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="io.github.enricof64.eri.assist.BrainVoiceInteractionSessionService"
+    android:recognitionService="io.github.enricof64.eri.assist.BrainRecognitionService"
+    android:settingsActivity="io.github.enricof64.eri.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
+    android:supportsLocalInteraction="false" />

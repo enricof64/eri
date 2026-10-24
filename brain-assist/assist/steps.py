@@ -1,0 +1,280 @@
+"""Step timeline of a turn and the loop guard (SPEC §23).
+
+A turn is a sequence of steps the chat clients show as a condensed timeline:
+
+- `reasoning` — the model thought (`ms`, `text` when the backend streams it);
+- `tool`      — one tool call (`name`, `args` summary as in the tool log,
+  `status` running|ok|error, `ms`, `results` count, `error`). Tool RESULTS are
+  never sent nor stored (same rule as the history: only names and counts);
+- `text`      — interim assistant text written before a tool call (the text
+  streamed so far moves from the bubble into the timeline);
+- `loop_detected` — the loop guard stopped a repeated tool (`tool`, `count`).
+- `task` / `auto_approved` — ERI Code session modes (SPEC §25.16): one OpenSpec task
+  (`name` = task id, `text`, `status`) and an action Auto mode approved by itself
+  (`readonly: true` = a provably read-only command, «auto (sola lettura)», §27.8).
+- `permission_mode` — the owner switched the ERI Code permission mode (`mode`, §25.17).
+
+Live, every step goes to the client as `{"type": "step", "turn_id", "step"}`;
+a step with an `id` already seen replaces it (a tool goes running → ok). The
+final list is stored, compact and capped, on the assistant message (`steps`).
+
+The loop guard: the same tool with the same (normalized) arguments 3 times in
+one turn (2 for the tools that CREATE something, `PER_TOOL_SAME_ARGS`), or the
+same tool 5 times with a result already seen, is a loop. The model gets a note
+in the tool result; if it calls that tool again the call is not executed and
+the turn ends with an honest message that says what went wrong (SPEC §81:
+the last result, failed or not, and a hint for the tool), in the person's
+language (`user_texts`).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+
+from . import toollog, user_texts
+
+# Caps of what is emitted and stored (per step / per turn).
+MAX_STEPS = 40
+ARGS_CHARS = 160
+TEXT_CHARS = 600
+REASONING_CHARS = 8000          # SPEC §37.2: the «Ragionamento» block
+
+REASONING_EVERY_S = 0.15        # coalescing of `reasoning_delta`
+
+SAME_ARGS_LIMIT = 3
+SAME_TOOL_LIMIT = 5
+# Tools whose identical repeat is never useful: a second identical `artifact`
+# create is a duplicate, a second identical conversion the same failure.
+PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2}
+REASON_CHARS = 240
+
+LOOP_NOTE = ("[Nota di sistema: stai ripetendo {tool} senza ottenere nulla di nuovo. "
+             "Fermati: rispondi con quello che hai già, oppure chiedi all'utente.]")
+# Phrases of a tool result that speak to the MODEL: cut from the reason the person reads.
+_MODEL_TAILS = re.compile(r"\s*(Fix it and call the tool again\.?|Do not call \w+ again.*|"
+                          r"The user sees it.*|Do NOT .*|Ask the user .*)$", re.S)
+
+
+def _reason(result: str) -> str:
+    """The first line of a tool result, without our data-block tags and the
+    instructions meant for the model, for the person to read."""
+    line = next((x.strip() for x in str(result or "").splitlines()
+                 if x.strip() and not x.strip().startswith(("<", "[Nota di sistema"))), "")
+    line = _MODEL_TAILS.sub("", line).strip()
+    return _one_line(line, REASON_CHARS)
+
+
+def loop_end(tool: str, count: int, last_result: str = "", failed: bool = False) -> str:
+    """The answer of a turn stopped by the loop guard: what happened, the
+    last result and what the person can do (SPEC §81)."""
+    short = tool.rsplit("__", 1)[-1]
+    parts = [user_texts.t("loop_head", tool=short, n=max(count, 2))]
+    reason = _reason(last_result)
+    if reason:
+        parts.append(user_texts.t("loop_failed" if failed else "loop_done", reason=reason))
+    hint = {"artifact": "loop_hint_artifact", "convert_file": "loop_hint_convert"}.get(short,
+                                                                                      "loop_hint")
+    parts.append(user_texts.t(hint))
+    return " ".join(parts)
+
+
+def _one_line(s: Any, n: int) -> str:
+    t = " ".join(str(s if s is not None else "").split())
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def args_summary(name: str, args: Optional[Dict[str, Any]]) -> str:
+    """The call's arguments as the tool log summarizes them: never a secret,
+    a blob or a message body, URLs without their query string."""
+    return toollog.summarize_args(name, args)
+
+
+def _norm(v: Any) -> Any:
+    if isinstance(v, str):
+        return " ".join(v.split()).lower()
+    if isinstance(v, dict):
+        return {str(k): _norm(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_norm(x) for x in v]
+    return v
+
+
+def args_key(args: Optional[Dict[str, Any]]) -> str:
+    """Normalized arguments: key order, case and whitespace do not count."""
+    return json.dumps(_norm(args or {}), sort_keys=True, ensure_ascii=False)
+
+
+def _digest(s: str) -> str:
+    return hashlib.sha1(" ".join(str(s).split()).encode()).hexdigest()[:12]
+
+
+@dataclass
+class LoopGuard:
+    same_args: int = SAME_ARGS_LIMIT
+    same_tool: int = SAME_TOOL_LIMIT
+    calls: Dict[str, int] = field(default_factory=dict)
+    by_args: Dict[str, int] = field(default_factory=dict)
+    seen: Dict[str, set] = field(default_factory=dict)
+    flagged: Dict[str, int] = field(default_factory=dict)   # tool -> count when flagged
+    last: Dict[str, Any] = field(default_factory=dict)      # tool -> (result, failed)
+
+    def blocked(self, name: str) -> bool:
+        """The tool was flagged as looping in this turn: do not run it again."""
+        return name in self.flagged
+
+    def end_text(self, name: str) -> str:
+        """The person-facing answer when `name` is stopped (SPEC §81)."""
+        result, failed = self.last.get(name, ("", False))
+        return loop_end(name, max(self.flagged.get(name, 0), self.calls.get(name, 0)) + 1,
+                        result, failed)
+
+    def observe(self, name: str, args: Optional[Dict[str, Any]], result: str,
+                failed: bool = False) -> Optional[int]:
+        """Record an executed call; the repeat count when it makes a loop (once per tool)."""
+        n = self.calls[name] = self.calls.get(name, 0) + 1
+        k = name + "\x00" + args_key(args)
+        same = self.by_args[k] = self.by_args.get(k, 0) + 1
+        d = _digest(result)
+        known = self.seen.setdefault(name, set())
+        stale = d in known
+        known.add(d)
+        self.last[name] = (result, failed)
+        if name in self.flagged:
+            return None
+        limit = min(self.same_args, PER_TOOL_SAME_ARGS.get(name.rsplit("__", 1)[-1],
+                                                           self.same_args))
+        if same >= limit:
+            self.flagged[name] = same
+            return same
+        if n >= self.same_tool and stale:
+            self.flagged[name] = n
+            return n
+        return None
+
+
+Emit = Optional[Callable[[Dict[str, Any]], Awaitable[None]]]
+
+
+@dataclass
+class StepLog:
+    """The steps of one turn, emitted live and kept for the history."""
+    turn_id: str = ""
+    emit: Emit = None
+    steps: List[Dict[str, Any]] = field(default_factory=list)
+    # SPEC §37.2: reasoning text not yet sent (`reasoning_delta`, coalesced)
+    _pending: Dict[str, str] = field(default_factory=dict)
+    _sent_at: float = 0.0
+
+    async def put(self, step: Dict[str, Any]) -> None:
+        sid = step.get("id")
+        i = next((j for j, s in enumerate(self.steps) if sid and s.get("id") == sid), -1)
+        if i >= 0:
+            self.steps[i] = step
+        elif len(self.steps) < MAX_STEPS:
+            self.steps.append(step)
+        else:
+            return
+        if self.emit is not None:
+            try:
+                await self.emit({"type": "step", "turn_id": self.turn_id, "step": step})
+            except Exception:  # noqa: BLE001 — the timeline never fails a turn
+                pass
+
+    async def reasoning(self, sid: str, ms: Optional[float], text: str = "",
+                        running: bool = False) -> None:
+        st: Dict[str, Any] = {"id": sid, "kind": "reasoning",
+                              "status": "running" if running else "ok"}
+        if ms is not None:
+            st["ms"] = round(ms)
+        if text.strip():
+            st["text"] = text.strip()[:REASONING_CHARS]
+        await self.put(st)
+
+    async def reasoning_delta(self, sid: str, delta: str) -> None:
+        """A piece of the thought while the model thinks (SPEC §37.2): added to
+        the running step (so a later `attach` replays it) and sent as
+        `reasoning_delta`, at most every REASONING_EVERY_S."""
+        if not delta:
+            return
+        st = next((s for s in self.steps if s.get("id") == sid), None)
+        if st is not None:
+            cur = st.get("text") or ""
+            if len(cur) < REASONING_CHARS:
+                st["text"] = (cur + delta)[:REASONING_CHARS]
+        self._pending[sid] = self._pending.get(sid, "") + delta
+        if time.monotonic() - self._sent_at >= REASONING_EVERY_S:
+            await self.reasoning_flush(sid)
+
+    async def reasoning_flush(self, sid: str) -> None:
+        d = self._pending.pop(sid, "")
+        self._sent_at = time.monotonic()
+        if not d or self.emit is None:
+            return
+        try:
+            await self.emit({"type": "reasoning_delta", "turn_id": self.turn_id, "id": sid,
+                             "delta": d})
+        except Exception:  # noqa: BLE001 — the timeline never fails a turn
+            pass
+
+    async def text(self, sid: str, text: str) -> None:
+        if text.strip():
+            await self.put({"id": sid, "kind": "text", "text": _one_line(text, TEXT_CHARS)})
+
+    async def tool_start(self, cid: str, name: str, args: Optional[Dict[str, Any]]) -> None:
+        await self.put({"id": cid, "kind": "tool", "name": name,
+                        "args": args_summary(name, args), "status": "running"})
+
+    async def tool_end(self, cid: str, name: str, args: Optional[Dict[str, Any]], ok: bool,
+                       ms: Optional[float], results: Optional[int] = None,
+                       error: Optional[str] = None) -> None:
+        st: Dict[str, Any] = {"id": cid, "kind": "tool", "name": name,
+                              "args": args_summary(name, args), "status": "ok" if ok else "error"}
+        if ms is not None:
+            st["ms"] = round(ms)
+        if isinstance(results, int):
+            st["results"] = results
+        if not ok and error:
+            st["error"] = _one_line(error, 120)
+        await self.put(st)
+
+    async def loop(self, name: str, count: int) -> None:
+        await self.put({"id": f"loop-{name}", "kind": "loop_detected", "tool": name,
+                        "count": count})
+
+    def stored(self) -> List[Dict[str, Any]]:
+        """What goes on the assistant message: finished steps only (a tool
+        still `running` when the turn ended is stored as an error)."""
+        out = []
+        for s in self.steps[:MAX_STEPS]:
+            s = dict(s)
+            if s.get("status") == "running":
+                s["status"] = "ok" if s.get("kind") == "reasoning" else "error"
+            out.append(s)
+        return out
+
+
+def sanitize(steps: Any) -> List[Dict[str, Any]]:
+    """Steps from a client or an old row, re-capped (defensive, never raises)."""
+    if not isinstance(steps, list):
+        return []
+    keep = ("id", "kind", "name", "args", "results", "status", "ms", "error", "text", "tool", "count",
+            "reason", "before", "after", "error_code", "readonly", "note", "mode")
+    caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS}
+    out = []
+    for s in steps[:MAX_STEPS * 4]:
+        if len(out) >= MAX_STEPS:
+            break
+        if not isinstance(s, dict) or s.get("kind") not in (
+                "reasoning", "tool", "text", "loop_detected", "task", "auto_approved", "compaction",
+                "permission_mode"):
+            continue
+        d = {k: s[k] for k in keep if s.get(k) is not None}
+        for k, n in caps.items():
+            if isinstance(d.get(k), str):
+                d[k] = d[k][:n]
+        out.append(d)
+    return out

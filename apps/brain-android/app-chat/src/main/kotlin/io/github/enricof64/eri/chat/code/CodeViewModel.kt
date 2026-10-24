@@ -1,0 +1,1256 @@
+package io.github.enricof64.eri.chat.code
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CodeCapabilities
+import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
+import io.github.enricof64.eri.shared.history.CodePushTarget
+import io.github.enricof64.eri.shared.history.CodeCheckResult
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeDiff
+import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeFinishResult
+import io.github.enricof64.eri.shared.history.CodeForkCleanup
+import io.github.enricof64.eri.shared.history.CodeForkList
+import io.github.enricof64.eri.shared.history.CodeModeResult
+import io.github.enricof64.eri.shared.history.CodePermissionResult
+import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodePlan
+import io.github.enricof64.eri.shared.history.CodePlanDocs
+import io.github.enricof64.eri.shared.history.CodePlanResponse
+import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.CodeProject
+import io.github.enricof64.eri.shared.history.CodeProjectList
+import io.github.enricof64.eri.shared.history.CodeSession
+import io.github.enricof64.eri.shared.history.CodeSpaceProject
+import io.github.enricof64.eri.shared.history.CodeStatus
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import io.github.enricof64.eri.shared.model.ApprovalRequest
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** What the Code screens need from the server (SPEC §25); a fake in tests. */
+interface CodeSource {
+    suspend fun sessions(): List<CodeSession>
+    suspend fun session(id: String): CodeSession
+    suspend fun projects(): CodeProjectList
+    /** The picker (SPEC §28.1): projects with forge badges + connections; default = the plain folders. */
+    suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
+    suspend fun models(): CodeModelList
+    suspend fun capabilities(): CodeCapabilities
+    suspend fun create(body: CodeCreateRequest): CodeSession
+    suspend fun snapshot(id: String, after: Int): CodeEventsSnapshot
+    fun events(id: String, after: Int): Flow<JsonObject?>
+    suspend fun message(id: String, text: String, delivery: String, attachments: List<String> = emptyList())
+    /** SPEC §25.18: store a phone file in the session's workspace (`.uploads/`). */
+    suspend fun uploadFile(id: String, name: String, bytes: ByteArray): JsonObject
+    /** SPEC §25.18: the bytes of an uploaded file (the images in the chat). */
+    suspend fun fileBytes(id: String, name: String): ByteArray
+    suspend fun resume(id: String)
+    suspend fun abort(id: String)
+    /** «Compatta ora»: the agent condenses its context (the result arrives on the event stream). */
+    suspend fun compact(id: String)
+    suspend fun diff(id: String): CodeDiff
+    suspend fun check(id: String): CodeCheckResult
+    suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult
+    suspend fun delete(id: String)
+    suspend fun approval(approvalId: String): ApprovalRequest
+    suspend fun decide(id: String, key: String, decision: String, nonce: String)
+    /** The plan and its documents (SPEC §25.16). */
+    suspend fun plan(id: String): CodePlanResponse
+    /** `approve` | `revise` | `reject`; the server's answer (`plan`, `started`). */
+    suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject
+    suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?): CodeModeResult
+    /** SPEC §25.17: the permission mode, at any time. */
+    suspend fun setPermission(id: String, mode: String, confirmed: Boolean): CodePermissionResult =
+        throw UnsupportedOperationException()
+    /** Work sessions (SPEC §55.3): `project` | `private`; its author or a space owner/admin. */
+    suspend fun setVisibility(id: String, visibility: String): CodeSession = throw UnsupportedOperationException()
+    /** SPEC §86: the local forks of a main project folder. */
+    suspend fun forks(project: String, fresh: Boolean = false): CodeForkList = CodeForkList()
+    /** SPEC §86: remove the merged, clean forks ([paths] empty = all of them). */
+    suspend fun cleanForks(project: String, paths: List<String>): CodeForkCleanup = CodeForkCleanup()
+}
+
+/** The real one: the API of the ACTIVE profile. */
+class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
+    private suspend fun api() = repository.code()
+    override suspend fun sessions() = api().sessions().results
+    override suspend fun session(id: String) = api().session(id)
+    override suspend fun projects() = api().projects()
+    override suspend fun catalog() = api().catalog()
+    override suspend fun models() = api().models()
+    override suspend fun capabilities() = api().capabilities()
+    override suspend fun create(body: CodeCreateRequest) = api().create(body)
+    override suspend fun snapshot(id: String, after: Int) = api().eventsSnapshot(id, after)
+    override fun events(id: String, after: Int): Flow<JsonObject?> = flow { emitAll(api().events(id, after)) }
+    override suspend fun message(id: String, text: String, delivery: String, attachments: List<String>) {
+        api().message(id, text, delivery, attachments)
+    }
+
+    override suspend fun uploadFile(id: String, name: String, bytes: ByteArray): JsonObject =
+        api().uploadFile(id, name, bytes)
+
+    override suspend fun fileBytes(id: String, name: String): ByteArray = api().fileBytes(id, name)
+    override suspend fun resume(id: String) { api().resume(id) }
+    override suspend fun abort(id: String) { api().abort(id) }
+    override suspend fun compact(id: String) { api().compact(id) }
+    override suspend fun diff(id: String) = api().diff(id)
+    override suspend fun check(id: String) = api().check(id)
+    override suspend fun finish(id: String, body: CodeFinishRequest) = api().finish(id, body)
+    override suspend fun delete(id: String) = api().delete(id)
+    override suspend fun approval(approvalId: String) = api().approval(approvalId)
+    override suspend fun decide(id: String, key: String, decision: String, nonce: String) { api().decide(id, key, decision, nonce) }
+    override suspend fun plan(id: String) = api().plan(id)
+    override suspend fun reviewPlan(id: String, action: String, feedback: String) = api().reviewPlan(id, action, feedback)
+    override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?) = api().setMode(id, sessionMode, openspecInit)
+    override suspend fun setPermission(id: String, mode: String, confirmed: Boolean) = api().setPermission(id, mode, confirmed)
+    override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
+    override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
+    override suspend fun cleanForks(project: String, paths: List<String>) = api().cleanForks(project, paths)
+}
+
+enum class CodePage { HOME, NEW, SESSION }
+
+/** Whether this profile may use Code: the server says (403 `code.forbidden`, 503 `code.not_configured`). */
+enum class CodeAccess { UNKNOWN, OK, FORBIDDEN, NOT_CONFIGURED }
+
+enum class CodeTab { ACTIVITY, PLAN, CHANGES }
+
+object CodeMode {
+    const val WORKTREE = "worktree"
+    const val NEW = "new"
+    const val DIRECT = "direct"
+    /** A fresh clone from GitHub/Forgejo, then a worktree on it (SPEC §28). */
+    const val CLONE = "clone"
+}
+
+/**
+ * Where the session's code comes from (SPEC §28.5, «Claude Code style»): the
+ * project is picked first, then its source, then the session opens EMPTY and
+ * ready — the first message is written inside it.
+ */
+object CodeSourceKind {
+    /** The local repository as it is (a branch off its HEAD), or the plain folder. */
+    const val LOCAL = "local"
+    /** The local repository, directly in its folder (no branch; phone approval). */
+    const val DIRECT = "direct"
+    /** The local repository refreshed from GitHub/Forgejo (`fetch`), branching off origin's default branch. */
+    const val REMOTE = "remote"
+    /** A repository cloned from a forge connection. */
+    const val CLONE = "clone"
+    /** An empty new project. */
+    const val NEW = "new"
+}
+
+/** The two steps of «Nuova sessione»: pick a project, then its source (and, folded, the settings). */
+enum class NewSessionStep { PROJECT, SOURCE }
+
+private val OWNER_RE = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+/** SPEC §86: the forks of one main project in the picker, opened with its «N fork attivi» chip. */
+data class ForkPanel(
+    val open: Boolean = false,
+    val loading: Boolean = false,
+    val data: CodeForkList? = null,
+    val error: String? = null,
+    val busy: Boolean = false,
+)
+
+data class NewSessionForm(
+    val projects: List<CodeProject> = emptyList(),
+    val models: List<CodeModelInfo> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
+    val mode: String = CodeMode.WORKTREE,
+    val project: String? = null,
+    val slug: String = "",
+    val executor: String? = null,
+    /** null = no separate planning phase. */
+    val planner: String? = null,
+    val task: String = "",
+    val check: String = "",
+    val creating: Boolean = false,
+    /** `classic` | `plan` | `task` | `auto` (SPEC §25.16). */
+    val sessionMode: String = CodeSessionMode.CLASSIC,
+    /** «Inizializza OpenSpec nel progetto» is ticked. */
+    val openspecConsent: Boolean = false,
+    /** Auto: the confirm dialog is open (create was asked once). */
+    val confirmAuto: Boolean = false,
+    /** Forge connections to clone from (catalog, SPEC §28.1). */
+    val connections: List<CodeForgeConnection> = emptyList(),
+    val step: NewSessionStep = NewSessionStep.PROJECT,
+    /** [CodeSourceKind] of the session. */
+    val source: String = CodeSourceKind.LOCAL,
+    /** [CodeSourceKind.REMOTE]: the forge connection of the remote to refresh from. */
+    val remoteConnection: String? = null,
+    /** [CodeSourceKind.CLONE]: connection and repository. */
+    val cloneConnection: String? = null,
+    val cloneOwner: String = "",
+    val cloneRepo: String = "",
+    /** The folded «Impostazioni» (mode, models, check) is open. */
+    val showSettings: Boolean = false,
+    // SPEC §55.2: a work space's catalog — its code projects, the one picked for a clone, private or shared
+    val spaceProjects: List<CodeSpaceProject> = emptyList(),
+    val workProject: String? = null,
+    val private: Boolean = false,
+    /** SPEC §86: main project folder -> its fork list. */
+    val forks: Map<String, ForkPanel> = emptyMap(),
+) {
+    /** The catalog is a work space's: sessions belong to a project, `direct`/`new` are refused. */
+    val work: Boolean get() = spaceProjects.isNotEmpty() || projects.any { it.projectId != null }
+    /** Work projects that have no local folder and can be cloned through a connection of the space. */
+    val clonable: List<CodeSpaceProject> get() = spaceProjects.filter { it.clone && !it.local }
+    /** The forge remotes of the selected local repository (GitHub / Forgejo). */
+    val remoteTargets: List<CodePushTarget> get() = selectedProject?.takeIf { it.git }?.pushTargets
+        ?.distinctBy { it.connectionId }.orEmpty()
+    val remoteTarget: CodePushTarget? get() = remoteTargets.firstOrNull { it.connectionId == remoteConnection }
+    private val cloneValid: Boolean get() = cloneConnection != null && connections.any { it.id == cloneConnection } &&
+        OWNER_RE.matches(cloneOwner.trim()) && OWNER_RE.matches(cloneRepo.trim().removeSuffix(".git"))
+    val selectedProject: CodeProject? get() = projects.firstOrNull { it.path == project }
+    /** Local models first, paid API models after them (badged in the picker). */
+    val executors: List<CodeModelInfo> get() = PaidModels.forRole(models, "executor")
+    val planners: List<CodeModelInfo> get() = PaidModels.forRole(models, "planner")
+    /** A worktree needs a git repository. */
+    val modeAllowed: Boolean get() = mode != CodeMode.WORKTREE || selectedProject?.git != false
+    /** Plan and Task need a git workspace: not available «directly in the folder». */
+    fun sessionModeAllowed(m: String): Boolean = !(CodeSessionMode.planned(m) && mode == CodeMode.DIRECT)
+    /** Plan/Task on a project without OpenSpec (or a new one): the consent checkbox must be ticked. */
+    val needsOpenspecConsent: Boolean get() = CodeSessionMode.planned(sessionMode) &&
+        (mode == CodeMode.NEW || mode == CodeMode.CLONE || selectedProject?.openspec != true)
+    /** The project already uses OpenSpec: «Il progetto usa OpenSpec: N specifiche». */
+    val projectOpenspecSpecs: Int? get() = selectedProject?.takeIf { it.openspec && mode != CodeMode.NEW && mode != CodeMode.CLONE }?.openspecSpecs
+    /** No task needed: the session opens empty and the first message is written in it (SPEC §28.5). */
+    val canCreate: Boolean get() = !creating && sessionModeAllowed(sessionMode) &&
+        (!needsOpenspecConsent || openspecConsent) && when (mode) {
+            CodeMode.NEW -> CodeText.validSlug(slug)
+            CodeMode.CLONE -> cloneValid
+            else -> project != null && modeAllowed && (source != CodeSourceKind.REMOTE || remoteTarget != null)
+        }
+
+    /** A Plan/Task choice that the workspace mode no longer allows falls back to Classic. */
+    fun normalized(): NewSessionForm = if (sessionModeAllowed(sessionMode)) this else copy(sessionMode = CodeSessionMode.CLASSIC)
+
+    /** The body of `POST /v1/code/sessions`; [autoConfirmed] only after the Auto confirm step. */
+    fun request(autoConfirmed: Boolean = false): CodeCreateRequest = CodeCreateRequest(
+        mode = mode, task = task.trim(),
+        path = if (mode == CodeMode.NEW || mode == CodeMode.CLONE) null else project,
+        slug = if (mode == CodeMode.NEW) slug else null,
+        connectionId = when {
+            mode == CodeMode.CLONE -> cloneConnection
+            source == CodeSourceKind.REMOTE && mode == CodeMode.WORKTREE -> remoteTarget?.connectionId
+            else -> null
+        },
+        repoOwner = if (mode == CodeMode.CLONE) cloneOwner.trim() else null,
+        repoName = if (mode == CodeMode.CLONE) cloneRepo.trim().removeSuffix(".git") else null,
+        fetch = if (source == CodeSourceKind.REMOTE && mode == CodeMode.WORKTREE) true else null,
+        model = executor, plannerModel = planner,
+        check = check.trim().ifBlank { null },
+        sessionMode = sessionMode,
+        openspecInit = if (needsOpenspecConsent && openspecConsent) true else null,
+        autoConfirmed = if (sessionMode == CodeSessionMode.AUTO && autoConfirmed) true else null,
+        projectId = if (!work) null else if (mode == CodeMode.CLONE) workProject else selectedProject?.projectId,
+        visibility = if (!work) null else if (private) "private" else "project",
+    )
+    /** Paid models chosen: the note to show (cost is billed by the provider). */
+    val costNotes: List<String> get() = listOfNotNull(executor, planner).mapNotNull { id ->
+        models.firstOrNull { it.id == id && it.paid }?.let { m -> m.costNote ?: "" }
+    }
+}
+
+data class DiffState(
+    val loading: Boolean = true,
+    val files: List<DiffFile> = emptyList(),
+    val truncated: Boolean = false,
+    val error: String? = null,
+)
+
+/** The «Piano» tab: the change's documents from `GET …/plan`. */
+data class PlanDocsState(
+    val loading: Boolean = true,
+    val docs: CodePlanDocs? = null,
+    val error: String? = null,
+)
+
+/** A file chosen in the composer, not sent yet (SPEC §25.18). */
+data class PendingFile(
+    val name: String,
+    val bytes: ByteArray,
+    val image: Boolean,
+    /** Where it was picked (`content://…`), for the composer's thumbnail; null = unknown. */
+    val uri: String? = null,
+)
+
+data class OpenSession(
+    val session: CodeSession,
+    val live: CodeLive = CodeLive(),
+    val loading: Boolean = true,
+    /** The session or its history did not load (error or [CodeViewModel.OPEN_TIMEOUT_MS]): «Riprova», never a spinner forever. */
+    val loadFailed: Boolean = false,
+    val connected: Boolean = false,
+    val tab: CodeTab = CodeTab.ACTIVITY,
+    val diff: DiffState? = null,
+    /** key (runner request id, `start`, `pr`) → what to show. */
+    val approvals: Map<String, CodeApprovalUi> = emptyMap(),
+    val capabilities: CodeCapabilities? = null,
+    /** The action in flight (`message`, `abort`, `keep`, …), to disable the buttons. */
+    val busy: String? = null,
+    val checking: Boolean = false,
+    /** A draft PR / new repository is waiting for the phone. */
+    val prPending: Boolean = false,
+    /** Which one: `pr` or `publish` (the key in the session's `approvals`). */
+    val pendingFinishKey: String = CodeApprovals.PR,
+    val planDocs: PlanDocsState? = null,
+    /** «Cambia modalità» to this mode needs the OpenSpec consent (422 `code.openspec_consent`). */
+    val modeConsent: String? = null,
+    /** A switch to this looser permission mode waits for the confirmation dialog. */
+    val permConfirm: String? = null,
+) {
+    /** The permission mode now (SPEC §25.17). */
+    val permissionMode: String get() = CodePermission.of(session, live, sessionMode)
+    val permissionOptions: List<String> get() = CodePermission.options(session)
+    /** The live mode (a `mode` event) wins over the session's. */
+    val sessionMode: String get() = live.sessionMode ?: session.sessionMode
+    /** The live plan (a `plan` event) wins over the session's. */
+    val plan: CodePlan? get() = live.plan?.let { CodePlans.merge(session.plan, it) } ?: session.plan
+    /** The «Piano» tab is shown: Plan/Task mode, or a plan exists. */
+    val hasPlan: Boolean get() = CodeSessionMode.planned(sessionMode) || plan?.state != null
+    /** «Cambia modalità»: only stricter modes, and not on a closed session. */
+    val modeTargets: List<String> get() = if (closed) emptyList() else CodeSessionMode.targets(sessionMode)
+    val canReview: Boolean get() = busy == null && CodePlans.canReview(sessionMode, plan)
+    val autoView: CodeAutoView? get() =
+        CodeAutoView.of(if (CodePermission.capped(permissionMode)) CodeSessionMode.AUTO else sessionMode, session, live)
+    /** The tabs of a phone-sized screen, in order. */
+    val tabs: List<CodeTab> get() = if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES) else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES)
+
+    /** brain-assist's status wins where the runner knows nothing (start approval, denied, closed). */
+    val status: String get() = when {
+        session.status in SERVER_ONLY -> session.status
+        live.finished != null -> live.status
+        live.status.isNotBlank() -> live.status
+        else -> session.status
+    }
+    val active: Boolean get() = CodeStatus.isActive(status) || (live.running && !CodeStatus.isClosed(status))
+    val closed: Boolean get() = CodeStatus.isClosed(status)
+    /** The keys that wait for a phone answer, in the order they appeared. */
+    val pendingKeys: List<String> get() = buildList {
+        if (status == CodeStatus.PENDING_APPROVAL) add(CodeApprovals.START)
+        live.pending.forEach { add(it.requestId) }
+        if (prPending) add(pendingFinishKey)
+    }
+    /** The ring: the live value wins over the session's (persisted) one; null = not shown. */
+    val contextUsage: io.github.enricof64.eri.shared.history.CodeContextUsage? get() = live.contextUsage ?: session.contextUsage
+    val compacting: Boolean get() = live.compacting || busy == "compact"
+    /** «Compatta ora»: an idle, open session whose agent already has a context. */
+    val canCompact: Boolean get() = contextUsage != null && busy == null && !active && !closed && !compacting &&
+        status != CodeStatus.PENDING_APPROVAL && session.status != CodeStatus.ERROR
+    val canFinish: Boolean get() = !active && !closed && status != CodeStatus.PENDING_APPROVAL && session.status != CodeStatus.ERROR
+    /** Where a draft PR (`pr`) or a new repository (`publish`) can go. */
+    fun targets(action: String) = capabilities?.targets(action).orEmpty()
+    /** The forge action of this session's mode: `pr` (branch) or `publish` (new project); null = none. */
+    val forgeAction: String? get() = when (session.mode) {
+        CodeMode.WORKTREE -> CodeApprovals.PR
+        CodeMode.NEW -> CodeApprovals.PUBLISH
+        else -> null
+    }
+
+    companion object {
+        private val SERVER_ONLY = setOf(CodeStatus.PENDING_APPROVAL, CodeStatus.DENIED, CodeStatus.FINISHED, CodeStatus.DISCARDED)
+    }
+}
+
+data class CodeUiState(
+    val page: CodePage = CodePage.HOME,
+    val access: CodeAccess = CodeAccess.UNKNOWN,
+    val sessions: List<CodeSession> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val form: NewSessionForm? = null,
+    val open: OpenSession? = null,
+)
+
+sealed interface CodeNotice {
+    data class Error(val text: String) : CodeNotice
+    data object Kept : CodeNotice
+    data object Discarded : CodeNotice
+    data object PrRequested : CodeNotice
+    data object Approved : CodeNotice
+    data object Denied : CodeNotice
+    data object NotFound : CodeNotice
+    /** The session did not load in [CodeViewModel.OPEN_TIMEOUT_MS] (the runner is not answering). */
+    data object LoadTimeout : CodeNotice
+    data class ModeChanged(val mode: String) : CodeNotice
+    data class PermissionChanged(val mode: String) : CodeNotice
+    data object PlanApproved : CodeNotice
+    data object PlanRevising : CodeNotice
+    data object PlanRejected : CodeNotice
+    /** «Compatta ora» refused (409): `session.busy` | `compact.empty` | another code. */
+    data class CompactRefused(val code: String) : CodeNotice
+    /** SPEC §86: what «Pulisci» did. */
+    data class ForksCleaned(val removed: Int, val skipped: Int, val errors: Int) : CodeNotice
+}
+
+/**
+ * The «Code» section of the chat app (SPEC §25): sessions, a new session, one
+ * session live (events over SSE from the last seq, reconnecting), diff, check,
+ * finish, and the phone approvals. Leaving the screen only stops LISTENING:
+ * the session goes on on the server, and its end is notified.
+ */
+class CodeViewModel(
+    private val source: CodeSource,
+    private val describe: (Throwable) -> String,
+    private val now: () -> Long = { System.currentTimeMillis() },
+) : ViewModel() {
+    private val _state = MutableStateFlow(CodeUiState())
+    val state: StateFlow<CodeUiState> = _state.asStateFlow()
+    private val _notices = MutableSharedFlow<CodeNotice>(extraBufferCapacity = 8)
+    val notices: SharedFlow<CodeNotice> = _notices
+    private var streamJob: Job? = null
+    private var pollJob: Job? = null
+    private var approvalsJob: Job? = null
+
+    // ── attachments (SPEC §25.18) ───────────────────────────────────────
+
+    /** The files chosen in the composer, not sent yet: they go to the session's workspace. */
+    private val _pendingFiles = MutableStateFlow<List<PendingFile>>(emptyList())
+    val pendingFiles: StateFlow<List<PendingFile>> = _pendingFiles.asStateFlow()
+
+    /** Add a file from the pickers. Ten at most (the server's per-message cap). */
+    fun addPendingFile(name: String, bytes: ByteArray, image: Boolean, uri: String? = null) {
+        if (bytes.isEmpty()) return
+        _pendingFiles.update { list -> if (list.size >= 10) list else list + PendingFile(name, bytes, image, uri) }
+    }
+
+    fun removePendingFile(name: String) { _pendingFiles.update { list -> list.filterNot { it.name == name } } }
+
+    fun clearPendingFiles() { _pendingFiles.value = emptyList() }
+
+    /** Read a picked file (SPEC §25.18) and add it to the pending list. */
+    fun pickAttachment(context: Context, uri: Uri, limitMessage: String, onToast: (String) -> Unit) {
+        // the cap first: an eleventh file is never read
+        if (_pendingFiles.value.size >= 10) {
+            onToast(limitMessage)
+            return
+        }
+        viewModelScope.launch {
+            val res = context.contentResolver
+            // the provider query and the read off the main thread, the read capped (report-2 #6)
+            val name = withContext(Dispatchers.IO) {
+                try {
+                    res.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            } ?: "allegato"
+            val bytes = try {
+                withContext(Dispatchers.IO) { res.openInputStream(uri)?.use { readCapped(it, MAX_ATTACHMENT_BYTES) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onToast(describe(e))
+                return@launch
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                onToast(describe(Exception("empty file")))
+                return@launch
+            }
+            if (_pendingFiles.value.size >= 10) {
+                onToast(limitMessage)
+                return@launch
+            }
+            addPendingFile(name, bytes, isImageName(name), uri.toString())
+        }
+    }
+
+    private fun isImageName(n: String): Boolean =
+        n.substringAfterLast('.', "").lowercase() in listOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
+
+    /** Load one uploaded image for the bubble (SPEC §25.18), downsampled. */
+    fun loadAttachmentImage(sid: String, name: String, onResult: (Bitmap?) -> Unit) {
+        viewModelScope.launch {
+            val b = try {
+                source.fileBytes(sid, name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            onResult(b?.let { decodeSampled(it, 1024) })
+        }
+    }
+
+    // ── access + home ───────────────────────────────────────────────────────
+
+    /** Asks the server once whether this profile may use Code (hides the section otherwise). */
+    fun probe() {
+        if (_state.value.access != CodeAccess.UNKNOWN) return
+        refresh()
+    }
+
+    fun refresh() {
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val list = source.sessions()
+                _state.update { it.copy(sessions = list, loading = false, access = CodeAccess.OK) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val access = accessOf(e)
+                _state.update {
+                    it.copy(loading = false, access = access ?: it.access, error = if (access == null) describe(e) else null)
+                }
+            }
+        }
+    }
+
+    private fun accessOf(e: Exception): CodeAccess? = when {
+        e is BrainApiException && e.status == 403 && e.code.startsWith("code.") -> CodeAccess.FORBIDDEN
+        e is BrainApiException && e.code == "code.not_configured" -> CodeAccess.NOT_CONFIGURED
+        else -> null
+    }
+
+    fun home() {
+        stopListening()
+        _state.update { it.copy(page = CodePage.HOME, open = null, form = null) }
+        refresh()
+    }
+
+    /**
+     * The chat view moved to another conversation (SPEC §91): stop following
+     * this session (it goes on on the server) without reloading the list.
+     */
+    fun closeSession() {
+        if (_state.value.open == null && _state.value.page != CodePage.SESSION) return
+        stopListening()
+        clearPendingFiles()
+        _state.update { it.copy(page = CodePage.HOME, open = null) }
+    }
+
+    // ── new session ─────────────────────────────────────────────────────────
+
+    /**
+     * SPEC §78: «Apri sessione sul repo principale» from Second Brain's Lavoro:
+     * the new-session form with the work project [projectId] already picked —
+     * its local folder when the server holds the primary, else a clone of it.
+     */
+    fun newSessionFor(projectId: String) = newSession(preselect = projectId)
+
+    fun newSession(preselect: String? = null) {
+        _state.update { it.copy(page = CodePage.NEW, form = NewSessionForm()) }
+        viewModelScope.launch {
+            try {
+                val catalog = source.catalog()
+                val projects = catalog.projects
+                val models = source.models()
+                _state.update { s ->
+                    val f = s.form ?: return@update s
+                    val first = projects.firstOrNull()
+                    s.copy(form = f.copy(
+                        projects = projects, models = models.results, loading = false,
+                        connections = catalog.connections,
+                        spaceProjects = catalog.spaceProjects,
+                        project = f.project ?: first?.path,
+                        mode = if (first != null && !first.git) CodeMode.DIRECT else f.mode,
+                        executor = f.executor ?: models.defaults["code_executor"]
+                            ?: models.results.firstOrNull { "executor" in it.codeRoles && it.available }?.id,
+                    ))
+                }
+                if (preselect != null) {
+                    val local = projects.firstOrNull { it.projectId == preselect || it.project?.id == preselect }
+                    when {
+                        local != null -> pickProject(local.path)
+                        catalog.spaceProjects.any { it.id == preselect && it.clone } -> pickWorkClone(preselect)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val access = accessOf(e)
+                _state.update { s -> s.copy(access = access ?: s.access, form = s.form?.copy(loading = false, error = describe(e))) }
+            }
+        }
+    }
+
+    fun editForm(f: (NewSessionForm) -> NewSessionForm) = _state.update { s -> s.copy(form = s.form?.let { f(it).normalized() }) }
+
+    // ── local forks of a project (SPEC §86) ─────────────────────────────
+
+    private fun setForks(path: String, f: (ForkPanel) -> ForkPanel) = _state.update { s ->
+        s.copy(form = s.form?.let { fm -> fm.copy(forks = fm.forks + (path to f(fm.forks[path] ?: ForkPanel()))) })
+    }
+
+    /** The «N fork attivi» chip: open (loading the list once) or close. */
+    fun toggleForks(path: String) {
+        val cur = _state.value.form?.forks?.get(path) ?: ForkPanel()
+        setForks(path) { it.copy(open = !cur.open) }
+        if (!cur.open && cur.data == null) loadForks(path)
+    }
+
+    private fun loadForks(path: String, fresh: Boolean = false) = viewModelScope.launch {
+        setForks(path) { it.copy(loading = it.data == null, error = null) }
+        try {
+            val d = source.forks(path, fresh)
+            setForks(path) { it.copy(loading = false, data = d) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            setForks(path) { it.copy(loading = false, error = describe(e)) }
+        }
+    }
+
+    /** «Pulisci» one fork ([fork]) or «Pulisci i fork uniti» (null): the server applies the safe rules. */
+    fun cleanForks(path: String, fork: String?) {
+        val cur = _state.value.form?.forks?.get(path) ?: return
+        if (cur.busy) return
+        setForks(path) { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                val r = source.cleanForks(path, listOfNotNull(fork))
+                _notices.tryEmit(CodeNotice.ForksCleaned(r.removed.size, r.skipped.size, r.errors.size))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            }
+            setForks(path) { it.copy(busy = false) }
+            loadForks(path, fresh = true)
+        }
+    }
+
+    /**
+     * Step 1 → 2: picking a project picks its natural source — a branch off the
+     * local repository, or the folder itself when it is not a git repository.
+     */
+    fun pickProject(path: String) = editForm { f ->
+        val p = f.projects.firstOrNull { it.path == path }
+        val direct = p != null && !p.git
+        f.copy(project = path, step = NewSessionStep.SOURCE,
+            mode = if (direct) CodeMode.DIRECT else CodeMode.WORKTREE,
+            source = if (direct) CodeSourceKind.DIRECT else CodeSourceKind.LOCAL, remoteConnection = null)
+    }
+
+    /** Step 1 → 2 for a repository that is not on the server yet: clone it from a forge. */
+    fun pickClone() = editForm { f ->
+        f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.CLONE, source = CodeSourceKind.CLONE,
+            cloneConnection = f.cloneConnection ?: f.connections.firstOrNull()?.id)
+    }
+
+    /**
+     * Step 1 → 2 in a work space: clone [projectId]'s primary through a connection
+     * of the space (SPEC §55.2); owner and name are read from the primary's URL.
+     */
+    fun pickWorkClone(projectId: String) = editForm { f ->
+        val sp = f.spaceProjects.firstOrNull { it.id == projectId }
+        val (owner, repo) = CodeText.ownerRepo(sp?.primary)
+        f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.CLONE, source = CodeSourceKind.CLONE, workProject = projectId,
+            cloneConnection = f.cloneConnection ?: f.connections.firstOrNull()?.id, cloneOwner = owner, cloneRepo = repo)
+    }
+
+    /** Step 1 → 2 for an empty new project. */
+    fun pickNewProject() = editForm { f -> f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.NEW, source = CodeSourceKind.NEW) }
+
+    /** Step 2: where the code comes from ([CodeSourceKind]); [connectionId] for a forge remote. */
+    fun pickSource(kind: String, connectionId: String? = null) = editForm { f ->
+        when (kind) {
+            CodeSourceKind.REMOTE -> f.copy(source = kind, mode = CodeMode.WORKTREE, remoteConnection = connectionId)
+            CodeSourceKind.DIRECT -> f.copy(source = kind, mode = CodeMode.DIRECT, remoteConnection = null)
+            else -> f.copy(source = CodeSourceKind.LOCAL, mode = if (f.selectedProject?.git == false) CodeMode.DIRECT else CodeMode.WORKTREE,
+                remoteConnection = null)
+        }
+    }
+
+    /** Back from step 2 to the project list (the «New session» page's back arrow). */
+    fun backToProjects() = editForm { it.copy(step = NewSessionStep.PROJECT, error = null) }
+
+    fun toggleSettings() = editForm { it.copy(showSettings = !it.showSettings) }
+
+    /** Auto mode asks a confirm step first ([confirmAuto]); the others create right away. */
+    fun create() {
+        val f = _state.value.form ?: return
+        if (!f.canCreate) return
+        if (f.sessionMode == CodeSessionMode.AUTO) {
+            editForm { it.copy(confirmAuto = true) }
+            return
+        }
+        doCreate(f, autoConfirmed = false)
+    }
+
+    /** The owner confirmed Auto mode's warning: create with `auto_confirmed: true`. */
+    fun confirmAuto() {
+        val f = _state.value.form ?: return
+        editForm { it.copy(confirmAuto = false) }
+        if (!f.canCreate || f.sessionMode != CodeSessionMode.AUTO) return
+        doCreate(f, autoConfirmed = true)
+    }
+
+    fun cancelAuto() = editForm { it.copy(confirmAuto = false) }
+
+    private fun doCreate(f: NewSessionForm, autoConfirmed: Boolean) {
+        editForm { it.copy(creating = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val s = source.create(f.request(autoConfirmed))
+                _state.update { it.copy(form = null, sessions = listOf(s) + it.sessions.filterNot { x -> x.id == s.id }) }
+                open(s.id, s)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                editForm { it.copy(creating = false, error = describe(e)) }
+            }
+        }
+    }
+
+    // ── one session ─────────────────────────────────────────────────────────
+
+    /** Opens a session (from the list, a notification `brain://code/<id>`, or right after creating it). */
+    fun open(id: String, known: CodeSession? = null) {
+        stopListening()
+        val placeholder = known ?: _state.value.sessions.firstOrNull { it.id == id } ?: CodeSession(id = id)
+        _state.update { it.copy(page = CodePage.SESSION, open = OpenSession(placeholder), form = null) }
+        viewModelScope.launch {
+            try {
+                // a runner that does not answer must not leave the screen on its spinner
+                val started = withTimeout(OPEN_TIMEOUT_MS) {
+                    val s = source.session(id)
+                    updateOpen(id) { it.copy(session = s) }
+                    if (s.status != CodeStatus.PENDING_APPROVAL && s.status != CodeStatus.DENIED) {
+                        val snap = source.snapshot(id, 0)
+                        updateOpen(id) { it.copy(live = CodeReducer.applyAll(it.live, snap.events), loading = false, loadFailed = false) }
+                        true
+                    } else {
+                        updateOpen(id) { it.copy(loading = false, loadFailed = false) }
+                        if (s.status == CodeStatus.PENDING_APPROVAL) pollUntilStarted(id)
+                        false
+                    }
+                }
+                if (started) listen(id)
+                refreshApprovals(id)
+                loadCapabilities(id)
+                if (openOf(id)?.hasPlan == true) loadPlan()
+            } catch (e: TimeoutCancellationException) {
+                updateOpen(id) { it.copy(loading = false, loadFailed = true) }
+                _notices.tryEmit(CodeNotice.LoadTimeout)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val access = accessOf(e)
+                if (access != null) {
+                    _state.update { it.copy(access = access, page = CodePage.HOME, open = null) }
+                } else if (e is BrainApiException && e.status == 404) {
+                    _notices.tryEmit(CodeNotice.NotFound)
+                    _state.update { it.copy(page = CodePage.HOME, open = null) }
+                    refresh()
+                } else {
+                    updateOpen(id) { it.copy(loading = false, loadFailed = true) }
+                    _notices.tryEmit(CodeNotice.Error(describe(e)))
+                }
+            }
+        }
+    }
+
+    private fun loadCapabilities(id: String) = viewModelScope.launch {
+        val caps = runCatching { source.capabilities() }.getOrNull() ?: CodeCapabilities()
+        updateOpen(id) { it.copy(capabilities = caps) }
+    }
+
+    /** Follows the event stream from the last seq seen; reconnects with a back-off. */
+    private fun listen(id: String) {
+        streamJob?.cancel()
+        streamJob = viewModelScope.launch {
+            var backoff = 1_000L
+            while (isActive) {
+                try {
+                    val from = openOf(id)?.live?.seq ?: return@launch
+                    source.events(id, from).collect { ev ->
+                        backoff = 1_000L
+                        updateOpen(id) { it.copy(connected = true) }
+                        if (ev != null) onEvent(id, ev)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e is BrainApiException && e.status == 404) return@launch
+                }
+                updateOpen(id) { it.copy(connected = false) }
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(15_000L)
+            }
+        }
+    }
+
+    private fun onEvent(id: String, ev: JsonObject) {
+        updateOpen(id) { it.copy(live = CodeReducer.apply(it.live, ev)) }
+        when ((ev["type"] as? JsonPrimitive)?.contentOrNull) {
+            "approval_pending", "approval_resolved" -> refreshApprovals(id)
+            "done" -> { refreshSession(id); if (openOf(id)?.diff != null) loadDiff() }
+            "finished" -> { refreshSession(id); updateOpen(id) { it.copy(prPending = false) } }
+            // the documents change with the plan: re-read them (the tab shows the live plan meanwhile)
+            "plan" -> if (openOf(id)?.planDocs != null || openOf(id)?.tab == CodeTab.PLAN) loadPlan()
+            "mode" -> refreshSession(id)
+        }
+    }
+
+    private fun refreshSession(id: String) = viewModelScope.launch {
+        runCatching { source.session(id) }.getOrNull()?.let { s ->
+            updateOpen(id) { it.copy(session = s) }
+            _state.update { st -> st.copy(sessions = st.sessions.map { x -> if (x.id == id) s else x }) }
+        }
+    }
+
+    /** A direct session waits for the phone: nothing runs (and streams) until it is approved. */
+    private fun pollUntilStarted(id: String) {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                delay(3_000)
+                val s = runCatching { source.session(id) }.getOrNull() ?: continue
+                updateOpen(id) { it.copy(session = s) }
+                refreshApprovals(id)
+                if (s.status != CodeStatus.PENDING_APPROVAL) {
+                    if (s.status != CodeStatus.DENIED && s.status != CodeStatus.ERROR) listen(id)
+                    return@launch
+                }
+            }
+        }
+    }
+
+    /** Links each pending key to its phone request and asks whether THIS device may answer it. */
+    private fun refreshApprovals(id: String) {
+        approvalsJob?.cancel()
+        approvalsJob = viewModelScope.launch {
+            repeat(12) { attempt ->
+                val o = openOf(id) ?: return@launch
+                val keys = o.pendingKeys
+                if (keys.isEmpty()) {
+                    updateOpen(id) { it.copy(approvals = emptyMap()) }
+                    return@launch
+                }
+                var map = o.session.approvals
+                if (keys.any { it !in map }) {
+                    // the server links the phone request a moment after the event
+                    runCatching { source.session(id) }.getOrNull()?.let { s ->
+                        updateOpen(id) { it.copy(session = s) }
+                        map = s.approvals
+                    }
+                }
+                val out = keys.associateWith { k ->
+                    val aid = map[k]
+                    if (aid == null) CodeApprovalUi.Preparing
+                    else try {
+                        CodeApprovals.state(aid, source.approval(aid), forbidden = false, nowMillis = now())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        CodeApprovals.state(aid, null, forbidden = true, nowMillis = now())
+                    }
+                }
+                updateOpen(id) { it.copy(approvals = out) }
+                if (out.values.none { it is CodeApprovalUi.Preparing }) return@launch
+                delay(if (attempt < 4) 500L else 1_500L)
+            }
+        }
+    }
+
+    fun selectTab(tab: CodeTab) {
+        updateOpenCurrent { it.copy(tab = tab) }
+        if (tab == CodeTab.CHANGES) loadDiff()
+        if (tab == CodeTab.PLAN && _state.value.open?.planDocs == null) loadPlan()
+    }
+
+    // ── session modes: plan, review, mode switch (SPEC §25.16) ──────────────
+
+    /** The plan and its Markdown documents; 404 `code.plan_none` = no plan yet (not an error). */
+    fun loadPlan() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(planDocs = (it.planDocs ?: PlanDocsState()).copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val r = source.plan(id)
+                updateOpen(id) { cur ->
+                    cur.copy(
+                        planDocs = PlanDocsState(false, r.docs),
+                        // the stream is newer than this answer once it has told a plan
+                        live = if (cur.live.plan == null && r.plan != null) cur.live.copy(plan = r.plan) else cur.live,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val none = e is BrainApiException && (e.code == "code.plan_none" || e.status == 404)
+                updateOpen(id) { it.copy(planDocs = PlanDocsState(false, null, if (none) null else describe(e))) }
+            }
+        }
+    }
+
+    /** Approve (starts the execution), ask for changes ([feedback] required), or reject the proposed plan. */
+    fun reviewPlan(action: String, feedback: String = "") {
+        val o = _state.value.open ?: return
+        val body = CodePlans.review(action, feedback) ?: return
+        if (!o.canReview) return
+        val id = o.session.id
+        act(id, "review") {
+            val r = source.reviewPlan(id, body.action, body.feedback)
+            (r["plan"] as? JsonObject)?.let { p ->
+                runCatching { io.github.enricof64.eri.shared.model.BrainJson.decodeFromJsonElement(CodePlan.serializer(), p) }.getOrNull()
+            }?.let { p -> updateOpen(id) { it.copy(live = it.live.copy(plan = CodePlans.merge(it.live.plan ?: it.session.plan, p))) } }
+            _notices.tryEmit(when (body.action) {
+                "approve" -> CodeNotice.PlanApproved
+                "revise" -> CodeNotice.PlanRevising
+                else -> CodeNotice.PlanRejected
+            })
+            if (body.action != "reject") ensureListening(id)
+            refreshSession(id)
+        }
+    }
+
+    /**
+     * «Cambia modalità» to a stricter [target]. A project without OpenSpec answers
+     * 422 `code.openspec_consent`: the screen asks, then [confirmModeConsent] retries.
+     */
+    fun changeMode(target: String, openspecInit: Boolean = false) {
+        val o = _state.value.open ?: return
+        if (target !in o.modeTargets) return
+        val id = o.session.id
+        if (openOf(id)?.busy != null) return
+        updateOpen(id) { it.copy(busy = "mode", modeConsent = null) }
+        viewModelScope.launch {
+            try {
+                val r = source.setMode(id, target, if (openspecInit) true else null)
+                val now = r.sessionMode ?: target
+                updateOpen(id) { it.copy(session = it.session.copy(sessionMode = now), live = it.live.copy(sessionMode = now)) }
+                _notices.tryEmit(CodeNotice.ModeChanged(now))
+                refreshSession(id)
+                if (CodeSessionMode.planned(now)) loadPlan()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is BrainApiException && e.code == "code.openspec_consent" && !openspecInit) {
+                    updateOpen(id) { it.copy(modeConsent = target) }
+                } else {
+                    _notices.tryEmit(CodeNotice.Error(describe(e)))
+                }
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun confirmModeConsent() {
+        val target = _state.value.open?.modeConsent ?: return
+        updateOpenCurrent { it.copy(modeConsent = null) }
+        changeMode(target, openspecInit = true)
+    }
+
+    fun cancelModeConsent() = updateOpenCurrent { it.copy(modeConsent = null) }
+
+    /**
+     * The composer chip (SPEC §25.17): switch the permission mode, also while the
+     * agent works; it applies from its next action. A looser Auto / Bypass asks
+     * for a confirmation first ([permConfirm]).
+     */
+    fun changePermission(target: String, confirmed: Boolean = false) {
+        val o = _state.value.open ?: return
+        if (o.closed || target !in o.permissionOptions) return
+        val from = o.permissionMode
+        if (target == from) return
+        if (CodePermission.needsConfirm(from, target) && !confirmed) {
+            updateOpen(o.session.id) { it.copy(permConfirm = target) }
+            return
+        }
+        val id = o.session.id
+        if (openOf(id)?.busy != null) return
+        updateOpen(id) { it.copy(busy = "perm", permConfirm = null) }
+        viewModelScope.launch {
+            try {
+                val r = source.setPermission(id, target, confirmed)
+                val now = r.permissionMode ?: target
+                updateOpen(id) {
+                    it.copy(session = it.session.copy(permissionMode = now,
+                        permissionModes = r.permissionModes.ifEmpty { it.session.permissionModes }),
+                        live = it.live.copy(permissionMode = now))
+                }
+                _notices.tryEmit(CodeNotice.PermissionChanged(now))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun confirmPermission() {
+        val target = _state.value.open?.permConfirm ?: return
+        updateOpenCurrent { it.copy(permConfirm = null) }
+        changePermission(target, confirmed = true)
+    }
+
+    fun cancelPermission() = updateOpenCurrent { it.copy(permConfirm = null) }
+
+    fun loadDiff() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(diff = (it.diff ?: DiffState()).copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val d = source.diff(id)
+                updateOpen(id) { it.copy(diff = DiffState(false, DiffParser.parse(d.diff), d.truncated)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateOpen(id) { it.copy(diff = DiffState(false, emptyList(), false, describe(e))) }
+            }
+        }
+    }
+
+    fun send(text: String, delivery: String = "prompt") {
+        val o = _state.value.open ?: return
+        val files = _pendingFiles.value
+        val t = text.trim()
+        if (t.isEmpty() && files.isEmpty()) return
+        // a files-only message (SPEC §25.18): the server needs a text
+        val body = t.ifEmpty { "(allegati)" }
+        if (o.session.awaitingFirstMessage) {
+            // the first message is the task (SPEC §28.5): it also titles the session
+            val title = body.lineSequence().first().take(80)
+            _state.update { s -> s.copy(open = s.open?.takeIf { it.session.id == o.session.id }?.let {
+                it.copy(session = it.session.copy(awaitingFirstMessage = false, title = title)) } ?: s.open) }
+        }
+        val d = if (o.active && delivery == "prompt") "follow_up" else delivery
+        val id = o.session.id
+        val names = files.map { it.name }
+        act(id, "message") {
+            files.forEach { f -> source.uploadFile(id, f.name, f.bytes) }
+            source.message(id, body, d, names)
+            if (names.isNotEmpty()) _pendingFiles.value = emptyList()
+            ensureListening(id)
+        }
+    }
+
+    fun abort() {
+        val o = _state.value.open ?: return
+        act(o.session.id, "abort") { source.abort(o.session.id) }
+    }
+
+    /** «Compatta ora» (the ring's popover): the divider and the new value come on the stream. */
+    fun compact() {
+        val o = _state.value.open ?: return
+        if (!o.canCompact) return
+        val id = o.session.id
+        updateOpen(id) { it.copy(busy = "compact") }
+        viewModelScope.launch {
+            try {
+                source.compact(id)
+                ensureListening(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(if (e is BrainApiException && e.status == 409) CodeNotice.CompactRefused(e.code)
+                    else CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun resume() {
+        val o = _state.value.open ?: return
+        act(o.session.id, "resume") { source.resume(o.session.id); ensureListening(o.session.id) }
+    }
+
+    fun runCheck() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(checking = true) }
+        viewModelScope.launch {
+            try {
+                val r = source.check(id)
+                updateOpen(id) { it.copy(checking = false, live = it.live.copy(check = r)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateOpen(id) { it.copy(checking = false) }
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            }
+        }
+    }
+
+    /** `keep` (commit on the branch), `discard`, or `pr` (push + draft PR after the phone approval). */
+    fun finish(action: String, connectionId: String? = null) {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        act(id, action) {
+            val publish = action == CodeApprovals.PUBLISH
+            val r = source.finish(id, CodeFinishRequest(action, connectionId = connectionId,
+                repoName = if (publish) o.session.path else null, private = if (publish) true else null))
+            if (r.status == "approval_pending") {
+                updateOpen(id) { it.copy(prPending = true, pendingFinishKey = action) }
+                _notices.tryEmit(CodeNotice.PrRequested)
+                refreshSession(id).join()
+                refreshApprovals(id)
+                pollPr(id)
+            } else {
+                _notices.tryEmit(if (action == "discard") CodeNotice.Discarded else CodeNotice.Kept)
+                refreshSession(id)
+            }
+        }
+    }
+
+    private fun pollPr(id: String) {
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            while (isActive && openOf(id)?.prPending == true) {
+                delay(3_000)
+                val s = runCatching { source.session(id) }.getOrNull() ?: continue
+                updateOpen(id) { it.copy(session = s, prPending = s.status != CodeStatus.FINISHED && s.prUrl == null && it.prPending) }
+                refreshApprovals(id)
+                val ui = openOf(id)?.let { o -> o.approvals[o.pendingFinishKey] }
+                if (ui is CodeApprovalUi.Decided && ui.status != "approved") updateOpen(id) { it.copy(prPending = false) }
+            }
+        }
+    }
+
+    /** Called after the unlock (biometric / PIN) for an approve; a deny needs none. */
+    fun decide(key: String, approve: Boolean) {
+        val o = _state.value.open ?: return
+        val ui = o.approvals[key] as? CodeApprovalUi.CanDecide ?: return
+        act(o.session.id, "decide") {
+            source.decide(o.session.id, key, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, ui.nonce)
+            _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
+            updateOpen(o.session.id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied"))) }
+            if (key == CodeApprovals.START) pollUntilStarted(o.session.id)
+        }
+    }
+
+    /** Shared with the project ↔ private (SPEC §55.3); the server says who may (`code.manage_forbidden`). */
+    fun setVisibility(visibility: String) {
+        val o = _state.value.open ?: return
+        act(o.session.id, "visibility") {
+            val s = source.setVisibility(o.session.id, visibility)
+            updateOpen(o.session.id) { it.copy(session = it.session.copy(visibility = s.visibility ?: visibility)) }
+        }
+    }
+
+    fun delete() {
+        val o = _state.value.open ?: return
+        act(o.session.id, "delete") {
+            source.delete(o.session.id)
+            _state.update { it.copy(sessions = it.sessions.filterNot { s -> s.id == o.session.id }) }
+            home()
+        }
+    }
+
+    private fun ensureListening(id: String) {
+        if (streamJob?.isActive != true) listen(id)
+    }
+
+    private fun act(id: String, name: String, block: suspend () -> Unit) {
+        if (openOf(id)?.busy != null) return
+        updateOpen(id) { it.copy(busy = name) }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    private fun stopListening() {
+        streamJob?.cancel(); streamJob = null
+        pollJob?.cancel(); pollJob = null
+        approvalsJob?.cancel(); approvalsJob = null
+    }
+
+    private fun openOf(id: String): OpenSession? = _state.value.open?.takeIf { it.session.id == id }
+
+    private fun updateOpen(id: String, f: (OpenSession) -> OpenSession) =
+        _state.update { s -> if (s.open?.session?.id == id) s.copy(open = f(s.open)) else s }
+
+    private fun updateOpenCurrent(f: (OpenSession) -> OpenSession) = _state.update { s -> s.copy(open = s.open?.let(f)) }
+
+    override fun onCleared() {
+        stopListening()
+    }
+
+    companion object {
+        /** How long opening a session may take before the screen says so (and offers «Riprova»). */
+        const val OPEN_TIMEOUT_MS = 30_000L
+    }
+}
+
+/** The runner's cap per uploaded file (SPEC §25.18: 25 MB). */
+internal const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
+/** A picked file over [MAX_ATTACHMENT_BYTES]: refused before it is all in memory. */
+class AttachmentTooLargeException(max: Int) : java.io.IOException("file too large (max ${max / (1024 * 1024)} MB)")
+
+/**
+ * Reads at most [max] bytes; one more means the file is too big
+ * ([AttachmentTooLargeException]), so a huge file is never read whole.
+ */
+internal fun readCapped(input: java.io.InputStream, max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf, 0, minOf(buf.size.toLong(), max + 1L - total).toInt())
+        if (n < 0) break
+        total += n
+        if (total > max) throw AttachmentTooLargeException(max)
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/**
+ * Downsample an image to display it (SPEC §25.18): Android's own decoder, no
+ * extra dependency. `null` when the bytes are not a decodable image.
+ */
+/** Internal: the composer's chips also downsample pending thumbnails (SPEC §25.18). */
+internal fun decodeSampled(bytes: ByteArray, maxDimPx: Int): Bitmap? = try {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > maxDimPx || bounds.outHeight / sample > maxDimPx) sample *= 2
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+} catch (e: Exception) {
+    null
+}

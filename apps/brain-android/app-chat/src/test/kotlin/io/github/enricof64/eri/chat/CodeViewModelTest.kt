@@ -1,0 +1,338 @@
+package io.github.enricof64.eri.chat
+
+import io.github.enricof64.eri.chat.code.CodeAccess
+import io.github.enricof64.eri.chat.code.CodeApprovalUi
+import io.github.enricof64.eri.chat.code.CodeApprovals
+import io.github.enricof64.eri.chat.code.CodeMode
+import io.github.enricof64.eri.chat.code.CodeNotice
+import io.github.enricof64.eri.chat.code.CodePage
+import io.github.enricof64.eri.chat.code.CodeSource
+import io.github.enricof64.eri.chat.code.CodeTab
+import io.github.enricof64.eri.chat.code.CodeViewModel
+import io.github.enricof64.eri.shared.history.CodeCapabilities
+import io.github.enricof64.eri.shared.history.CodeCheckResult
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeDiff
+import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeFinishResult
+import io.github.enricof64.eri.shared.history.CodeConnection
+import io.github.enricof64.eri.shared.history.CodeForgeCaps
+import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.CodeProject
+import io.github.enricof64.eri.shared.history.CodeProjectList
+import io.github.enricof64.eri.shared.history.CodeSession
+import io.github.enricof64.eri.shared.model.ApprovalRequest
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// Fictional data only.
+class FakeCode : CodeSource {
+    var forbidden = false
+    var approver = true
+    val created = mutableListOf<CodeCreateRequest>()
+    val messages = mutableListOf<Pair<String, String>>()
+    val finishes = mutableListOf<CodeFinishRequest>()
+    val decisions = mutableListOf<Triple<String, String, String>>()
+    val streamFrom = mutableListOf<Int>()
+    var session = CodeSession(id = "s1", path = "demo-app", title = "Add a slugify helper", status = "running",
+        branch = "eri/code/demo", mode = "worktree", check = "pytest -q")
+    var snapshot = listOf<JsonObject>()
+    var live = Channel<JsonObject?>(Channel.UNLIMITED)
+    var forges = mapOf<String, CodeForgeCaps>()
+    /** null = the default (the plain folders of [projects]). */
+    var catalog: io.github.enricof64.eri.shared.history.CodeCatalog? = null
+
+    private fun guard() { if (forbidden) throw BrainApiException(403, "code.forbidden", "owner only") }
+
+    override suspend fun sessions(): List<CodeSession> { guard(); return listOf(session) }
+    /** > 0: the session call hangs this long (a runner that does not answer). */
+    var sessionDelayMs = 0L
+    override suspend fun session(id: String): CodeSession {
+        guard()
+        if (sessionDelayMs > 0) kotlinx.coroutines.delay(sessionDelayMs)
+        return session
+    }
+    override suspend fun projects() = CodeProjectList(results = listOf(
+        CodeProject("demo-app", git = true, kind = "repo", branch = "main", dirty = false),
+        CodeProject("notes", git = false)))
+    override suspend fun models() = CodeModelList(listOf(
+        CodeModelInfo("local-coder", codeRoles = listOf("executor", "planner")),
+        CodeModelInfo("cloud-model", paid = true, codeRoles = listOf("executor"), costNote = "Billed per token.")),
+        mapOf("code_executor" to "local-coder"))
+    override suspend fun capabilities() = CodeCapabilities(forges)
+    override suspend fun catalog() = catalog ?: io.github.enricof64.eri.shared.history.CodeCatalog(projects = projects().results)
+    override suspend fun create(body: CodeCreateRequest): CodeSession { created += body; return session }
+    override suspend fun snapshot(id: String, after: Int) = CodeEventsSnapshot(snapshot.size, snapshot)
+    override fun events(id: String, after: Int): Flow<JsonObject?> { streamFrom += after; val ch = live; return ch.consumeAsFlow() }
+    override suspend fun message(id: String, text: String, delivery: String, attachments: List<String>) {
+        messages += text to delivery; sentAttachments = attachments
+    }
+    /** SPEC §25.18: the phone files and what a message carried. */
+    val uploads = mutableListOf<Pair<String, ByteArray>>()
+    var fileData = ByteArray(0)
+    var sentAttachments = emptyList<String>()
+    override suspend fun uploadFile(id: String, name: String, bytes: ByteArray): JsonObject {
+        uploads += name to bytes; return JsonObject(emptyMap())
+    }
+    override suspend fun fileBytes(id: String, name: String): ByteArray = fileData
+    override suspend fun resume(id: String) {}
+    override suspend fun abort(id: String) {}
+    val compacts = mutableListOf<String>()
+    /** Non-null: «compact» answers 409 with this code. */
+    var compactRefusal: String? = null
+    override suspend fun compact(id: String) {
+        compactRefusal?.let { throw BrainApiException(409, it, "refused") }
+        compacts += id
+    }
+    override suspend fun diff(id: String) = CodeDiff(diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n")
+    override suspend fun check(id: String) = CodeCheckResult(true, 0, "2 passed")
+    override suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult {
+        finishes += body
+        return if (body.action == "pr") CodeFinishResult(status = "approval_pending", approvalId = "ap-pr")
+        else CodeFinishResult(action = body.action, commit = "abc")
+    }
+    override suspend fun delete(id: String) {}
+    override suspend fun approval(approvalId: String): ApprovalRequest {
+        if (!approver) throw BrainApiException(403, "approvals.forbidden", "not an approver")
+        return ApprovalRequest(id = approvalId, status = "pending", expires = 4_000_000_000.0, nonce = "n".repeat(32))
+    }
+    override suspend fun decide(id: String, key: String, decision: String, nonce: String) { decisions += Triple(key, decision, nonce) }
+
+    // session modes (SPEC §25.16)
+    var planResponse: io.github.enricof64.eri.shared.history.CodePlanResponse? = null
+    val reviews = mutableListOf<Pair<String, String>>()
+    var reviewAnswer: JsonObject = BrainJson.parseToJsonElement("{}").jsonObject
+    val modeCalls = mutableListOf<Pair<String, Boolean?>>()
+    /** The project has no OpenSpec: a switch to plan/task without consent gets 422. */
+    var modeNeedsConsent = false
+    override suspend fun plan(id: String) =
+        planResponse ?: throw BrainApiException(404, "code.plan_none", "no plan")
+    override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject { reviews += action to feedback; return reviewAnswer }
+    override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?): io.github.enricof64.eri.shared.history.CodeModeResult {
+        modeCalls += sessionMode to openspecInit
+        if (modeNeedsConsent && openspecInit != true && (sessionMode == "plan" || sessionMode == "task"))
+            throw BrainApiException(422, "code.openspec_consent", "consent needed")
+        val from = session.sessionMode
+        session = session.copy(sessionMode = sessionMode)
+        return io.github.enricof64.eri.shared.history.CodeModeResult(sessionMode, from)
+    }
+
+    // permission modes (SPEC §25.17)
+    val permCalls = mutableListOf<Pair<String, Boolean>>()
+    override suspend fun setPermission(id: String, mode: String, confirmed: Boolean): io.github.enricof64.eri.shared.history.CodePermissionResult {
+        permCalls += mode to confirmed
+        if ((mode == "auto" || mode == "bypass") && !confirmed) throw BrainApiException(422, "code.permission_confirm", "confirm")
+        val from = session.permissionMode ?: "ask"
+        session = session.copy(permissionMode = mode)
+        return io.github.enricof64.eri.shared.history.CodePermissionResult(mode, from, true, listOf("ask", "auto", "plan"))
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CodeViewModelTest {
+    private fun ev(json: String): JsonObject = BrainJson.parseToJsonElement(json).jsonObject
+
+    @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @AfterTest fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun forbiddenProfileHidesCode() = runTest {
+        val f = FakeCode().apply { forbidden = true }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.probe()
+        assertEquals(CodeAccess.FORBIDDEN, vm.state.value.access)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test fun newSessionDefaultsAndCreate() = runTest {
+        val f = FakeCode()
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.newSession()
+        var form = vm.state.value.form!!
+        assertEquals("demo-app", form.project)
+        assertEquals(CodeMode.WORKTREE, form.mode)
+        assertEquals("local-coder", form.executor)
+        // a plain folder: no branch possible, so "directly in the folder"
+        vm.pickProject("notes")
+        assertEquals(CodeMode.DIRECT, vm.state.value.form!!.mode)
+        vm.pickProject("demo-app")
+        vm.editForm { it.copy(executor = "cloud-model", task = "  Add a slugify helper  ", check = "pytest -q") }
+        form = vm.state.value.form!!
+        assertEquals(listOf("Billed per token."), form.costNotes)
+        assertTrue(form.canCreate)
+        vm.create()
+        val sent = f.created.single()
+        assertEquals("Add a slugify helper", sent.task)
+        assertEquals("demo-app", sent.path)
+        assertEquals("cloud-model", sent.model)
+        assertEquals(CodePage.SESSION, vm.state.value.page)
+        vm.home()
+    }
+
+    @Test fun aSessionOpensEmptyAndTheFirstMessageIsWrittenInside() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(status = "idle", title = "demo-app", awaitingFirstMessage = true)
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.newSession()
+        assertEquals(io.github.enricof64.eri.chat.code.NewSessionStep.PROJECT, vm.state.value.form!!.step)
+        vm.pickProject("demo-app")
+        val form = vm.state.value.form!!
+        assertEquals(io.github.enricof64.eri.chat.code.NewSessionStep.SOURCE, form.step)
+        assertTrue(form.canCreate, "no task needed to open the session")
+        vm.create()
+        val sent = f.created.single()
+        assertEquals("", sent.task)
+        assertEquals(CodeMode.WORKTREE, sent.mode)
+        assertNull(sent.fetch)
+        assertEquals(CodePage.SESSION, vm.state.value.page)
+        assertTrue(vm.state.value.open!!.session.awaitingFirstMessage)
+        vm.send("Aggiungi slugify con i test")
+        assertEquals(listOf("Aggiungi slugify con i test" to "prompt"), f.messages)
+        val s = vm.state.value.open!!.session
+        assertEquals(false, s.awaitingFirstMessage)
+        assertEquals("Aggiungi slugify con i test", s.title)
+        vm.home()
+    }
+
+    @Test fun sourceCanBeTheForgeRemoteOrAFreshClone() = runTest {
+        val f = FakeCode()
+        f.catalog = io.github.enricof64.eri.shared.history.CodeCatalog(
+            projects = listOf(CodeProject("demo-app", git = true, kind = "repo", branch = "main",
+                badges = io.github.enricof64.eri.shared.history.CodeBadges(github = true),
+                pushTargets = listOf(io.github.enricof64.eri.shared.history.CodePushTarget("c1", "github", owner = "alice", repo = "demo-app")))),
+            connections = listOf(io.github.enricof64.eri.shared.history.CodeForgeConnection("c1", "github", "GitHub")),
+        )
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.newSession()
+        vm.pickProject("demo-app")
+        vm.pickSource(io.github.enricof64.eri.chat.code.CodeSourceKind.REMOTE, "c1")
+        vm.create()
+        val remote = f.created.last()
+        assertEquals(true, remote.fetch)
+        assertEquals("c1", remote.connectionId)
+        assertEquals("demo-app", remote.path)
+        vm.home()
+
+        vm.newSession()
+        vm.pickClone()
+        var form = vm.state.value.form!!
+        assertEquals(CodeMode.CLONE, form.mode)
+        assertEquals("c1", form.cloneConnection)
+        assertTrue(!form.canCreate, "owner and repository are needed")
+        vm.editForm { it.copy(cloneOwner = "alice", cloneRepo = "tool.git") }
+        form = vm.state.value.form!!
+        assertTrue(form.canCreate)
+        vm.create()
+        val clone = f.created.last()
+        assertEquals(CodeMode.CLONE, clone.mode)
+        assertEquals("alice", clone.repoOwner)
+        assertEquals("tool", clone.repoName)
+        assertNull(clone.path)
+        assertEquals("", clone.task)
+        vm.backToProjects()
+        vm.home()
+    }
+
+    @Test fun longMultilineUnicodeTaskIsSentWhole() = runTest {
+        val f = FakeCode()
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val task = "Aggiungi slugify(s): minuscole, trattini, accenti tolti («Perché sì» → «perche-si»).\n" +
+            (0 until 30).joinToString("\n") { "- passo $it: casi limite ✓ ü ß 漢字 (solo per confronto)" }
+        assertTrue(task.length > 500)
+        vm.newSession()
+        vm.editForm { it.copy(task = task) }
+        vm.create()
+        assertEquals(task, f.created.single().task)
+        vm.home()
+    }
+
+    @Test fun liveSessionResumesFromLastSeqAndApproves() = runTest {
+        val f = FakeCode()
+        f.snapshot = listOf(
+            ev("""{"seq":1,"type":"user_message","text":"Add a slugify helper"}"""),
+            ev("""{"seq":2,"type":"status","status":"running"}"""),
+        )
+        val vm = CodeViewModel(f, { it.message ?: "?" }, now = { 1_000L })
+        vm.open("s1")
+        assertEquals(listOf(2), f.streamFrom)
+        val o = vm.state.value.open!!
+        assertEquals("Add a slugify helper", o.live.turns.single().user)
+
+        f.session = f.session.copy(status = "waiting_approval", approvals = mapOf("r1" to "ap1"))
+        f.live.send(ev("""{"seq":3,"type":"approval_pending","request_id":"r1","reason":"network","tool":"bash","args":"curl example.org"}"""))
+        runCurrent()
+        val ap = vm.state.value.open!!.approvals["r1"]
+        assertIs<CodeApprovalUi.CanDecide>(ap)
+        vm.decide("r1", approve = true)
+        assertEquals(Triple("r1", "approve", "n".repeat(32)), f.decisions.single())
+
+        // the stream drops: it reconnects from the last seq it saw
+        f.live.close()
+        f.live = Channel(Channel.UNLIMITED)
+        advanceTimeBy(1_500)
+        assertEquals(listOf(2, 3), f.streamFrom)
+        vm.home()
+    }
+
+    @Test fun notAnApproverWaitsForThePhone() = runTest {
+        val f = FakeCode().apply { approver = false }
+        f.session = f.session.copy(status = "pending_approval", mode = "direct", approvals = mapOf(CodeApprovals.START to "ap0"))
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        val o = vm.state.value.open!!
+        assertEquals(listOf(CodeApprovals.START), o.pendingKeys)
+        assertIs<CodeApprovalUi.WaitingPhone>(o.approvals[CodeApprovals.START])
+        // nothing runs before the approval: no stream
+        assertTrue(f.streamFrom.isEmpty())
+        vm.home()
+    }
+
+    @Test fun diffCheckAndFinish() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(status = "idle")
+        val ok = CodeForgeCaps(connected = true, usable = true, push = true, pr = true, createRepo = true)
+        f.forges = mapOf("github" to ok.copy(connections = listOf(CodeConnection("c1", "Work"))),
+            "forgejo" to ok.copy(connections = listOf(CodeConnection("c2", "Home"))))
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        vm.selectTab(CodeTab.CHANGES)
+        val d = vm.state.value.open!!.diff!!
+        assertEquals("a.py", d.files.single().path)
+        assertEquals(1 to 1, d.files.single().added to d.files.single().removed)
+        vm.runCheck()
+        assertEquals(true, vm.state.value.open!!.live.check?.ok)
+        assertEquals(listOf("c1", "c2"), vm.state.value.open!!.targets("pr").map { it.connection.id })
+        assertEquals("pr", vm.state.value.open!!.forgeAction)
+        vm.finish("pr", "c2")
+        assertEquals("c2", f.finishes.single().connectionId)
+        assertTrue(vm.state.value.open!!.prPending)
+        assertTrue(CodeNotice.PrRequested in notices)
+        assertEquals(listOf("pr"), vm.state.value.open!!.pendingKeys)
+        job.cancel()
+        vm.home()
+    }
+}

@@ -1,0 +1,219 @@
+"""Code graph and coding journal for the sandbox (SPEC §28.4).
+
+The sandbox has no network except the LLM egress, so its `graph_*` and
+`coding_sessions` tools (registered by `eri-pi/core/src/runner/gate.ts`) travel back to
+the runner over the RPC extension-UI sub-protocol (`ctx.ui.input("eri.graph",
+<json>)`, like the `eri.host` tools of §27) and the RUNNER calls the
+eri-coding MCP (`CODE_GRAPH_MCP_URL`, bearer from `CODE_GRAPH_MCP_TOKEN_FILE`:
+a Second Brain MCP token, never an environment variable, never inside the
+sandbox). Everything here is READ-ONLY: the graph and the journal are the
+owner's own data, the only tools reachable are the ones in `OPS`, and the
+answer is clipped. No phone approval: nothing changes anywhere.
+
+A minimal MCP streamable-HTTP client (initialize → notifications/initialized →
+tools/call, JSON or SSE answers); the session id is cached for a few minutes.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from typing import Any, Dict, Optional, Tuple
+
+import httpx
+
+from .config import Settings, settings
+
+log = logging.getLogger("code-runner.graph")
+
+PROTOCOL_VERSION = "2025-03-26"
+REPO_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+# op -> (MCP tool, required args)
+OPS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+    "query": ("query_graph", ("question",)),
+    "explain": ("explain_node", ("node",)),
+    "affected": ("affected_by", ("node",)),
+    "path": ("path_between", ("node_a", "node_b")),
+    "report": ("get_graph_report", ()),
+    "sessions": ("recall_coding_sessions", ()),
+    "search_sessions": ("search_coding_sessions", ("query",)),
+    "repos": ("list_repos", ()),
+}
+_SESSION: Dict[str, Any] = {"id": None, "at": 0.0, "url": ""}
+SESSION_TTL_S = 300.0
+
+
+class GraphError(RuntimeError):
+    pass
+
+
+def configured(s: Optional[Settings] = None) -> bool:
+    s = s or settings()
+    return bool(s.graph_mcp_url)
+
+
+def _clip(text: str, n: int) -> str:
+    text = str(text or "")
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
+
+
+def repo_slug(name: str) -> str:
+    """Folder / repo name -> the graph id (graphify ids are lowercase names)."""
+    return re.sub(r"[^a-z0-9._-]+", "-", (name or "").lower()).strip("-")[:100]
+
+
+def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str, Dict[str, Any]]:
+    """(MCP tool, arguments) for a sandbox request; GraphError when invalid."""
+    op = str(req.get("op") or "")
+    if op == "sessions" and str(req.get("query") or "").strip():
+        op = "search_sessions"
+    if op not in OPS:
+        raise GraphError(f"unknown graph operation {op!r}")
+    tool, needed = OPS[op]
+    repo = str(req.get("repo") or default_repo or "").strip()
+    if op not in ("repos", "search_sessions") and not repo:
+        raise GraphError("no repository: pass `repo` (see graph_repos)")
+    if repo and not REPO_RX.match(repo):
+        raise GraphError("invalid repository name")
+    for k in needed:
+        v = req.get(k)
+        if not isinstance(v, str) or not v.strip():
+            raise GraphError(f"missing `{k}`")
+    def s(k: str, n: int = 400) -> str:
+        return _clip(str(req.get(k) or "").strip(), n)
+    if op == "query":
+        try:
+            budget = int(req.get("budget") or 1500)
+        except (TypeError, ValueError):
+            budget = 1500
+        return tool, {"repo": repo, "question": s("question"), "budget": max(200, min(budget, 4000))}
+    if op == "explain":
+        return tool, {"repo": repo, "node": s("node", 200)}
+    if op == "affected":
+        try:
+            depth = int(req.get("depth") or 2)
+        except (TypeError, ValueError):
+            depth = 2
+        return tool, {"repo": repo, "node": s("node", 200), "depth": max(1, min(depth, 4))}
+    if op == "path":
+        return tool, {"repo": repo, "node_a": s("node_a", 200), "node_b": s("node_b", 200)}
+    if op == "report":
+        return tool, {"repo": repo}
+    if op == "sessions":
+        return tool, {"project": repo, "user_id": owner, "limit": 5}
+    if op == "search_sessions":
+        args: Dict[str, Any] = {"query": s("query", 300), "user_id": owner, "limit": 5}
+        if repo:
+            args["project"] = repo
+        return tool, args
+    return tool, {}
+
+
+def _headers(s: Settings, sid: Optional[str] = None) -> Dict[str, str]:
+    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if s.graph_mcp_token:
+        h["Authorization"] = f"Bearer {s.graph_mcp_token}"
+    if sid:
+        h["Mcp-Session-Id"] = sid
+    return h
+
+
+def _parse(resp: httpx.Response, rid: int) -> Dict[str, Any]:
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "text/event-stream" in ctype:
+        for line in resp.text.splitlines():
+            if not line.startswith("data:"):
+                continue
+            try:
+                msg = json.loads(line[5:].strip())
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") == rid:
+                return msg
+        raise GraphError("no answer in the MCP event stream")
+    try:
+        msg = resp.json()
+    except ValueError:
+        raise GraphError("unreadable MCP answer")
+    if isinstance(msg, list):
+        msg = next((m for m in msg if isinstance(m, dict) and m.get("id") == rid), {})
+    return msg if isinstance(msg, dict) else {}
+
+
+async def _rpc(c: httpx.AsyncClient, s: Settings, method: str, params: Dict[str, Any], rid: Optional[int],
+               sid: Optional[str]) -> Tuple[Dict[str, Any], Optional[str]]:
+    body: Dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
+    if rid is not None:
+        body["id"] = rid
+    r = await c.post(s.graph_mcp_url, json=body, headers=_headers(s, sid))
+    if r.status_code in (401, 403):
+        raise GraphError("the code graph refused the runner's token (CODE_GRAPH_MCP_TOKEN_FILE)")
+    if r.status_code == 404 and sid:
+        raise GraphError("session expired")
+    if r.status_code >= 400:
+        raise GraphError(f"code graph HTTP {r.status_code}")
+    new_sid = r.headers.get("mcp-session-id") or sid
+    if rid is None:
+        return {}, new_sid
+    msg = _parse(r, rid)
+    if msg.get("error"):
+        raise GraphError(_clip((msg["error"] or {}).get("message") or "MCP error", 200))
+    return msg.get("result") or {}, new_sid
+
+
+async def _session(c: httpx.AsyncClient, s: Settings) -> Optional[str]:
+    if _SESSION["id"] and _SESSION["url"] == s.graph_mcp_url and time.time() - _SESSION["at"] < SESSION_TTL_S:
+        return _SESSION["id"]
+    _, sid = await _rpc(c, s, "initialize", {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
+                                             "clientInfo": {"name": "eri-code-runner", "version": "1"}}, 1, None)
+    await _rpc(c, s, "notifications/initialized", {}, None, sid)
+    _SESSION.update(id=sid, at=time.time(), url=s.graph_mcp_url)
+    return sid
+
+
+def _text(result: Dict[str, Any]) -> Tuple[str, bool]:
+    parts = [str(x.get("text") or "") for x in result.get("content") or [] if isinstance(x, dict)]
+    return "\n".join(p for p in parts if p).strip(), bool(result.get("isError"))
+
+
+async def call_tool(tool: str, args: Dict[str, Any], s: Optional[Settings] = None,
+                    transport: Optional[httpx.AsyncBaseTransport] = None) -> str:
+    s = s or settings()
+    if not s.graph_mcp_url:
+        raise GraphError("the code graph is not configured on this server (CODE_GRAPH_MCP_URL)")
+    kw: Dict[str, Any] = {"timeout": s.graph_timeout_s, "follow_redirects": False}
+    if transport is not None:
+        kw["transport"] = transport
+    async with httpx.AsyncClient(**kw) as c:
+        for attempt in (1, 2):
+            try:
+                sid = await _session(c, s)
+                res, _ = await _rpc(c, s, "tools/call", {"name": tool, "arguments": args}, 2, sid)
+                break
+            except GraphError as e:
+                _SESSION.update(id=None, at=0.0)
+                if attempt == 2 or str(e) != "session expired":
+                    raise
+            except httpx.HTTPError as e:
+                _SESSION.update(id=None, at=0.0)
+                raise GraphError(f"code graph unreachable ({type(e).__name__})")
+    text, is_err = _text(res)
+    if is_err:
+        raise GraphError(_clip(text or "tool error", 300))
+    return text
+
+
+async def execute(req: Dict[str, Any], default_repo: str, owner: str, s: Optional[Settings] = None,
+                  transport: Optional[httpx.AsyncBaseTransport] = None) -> Dict[str, Any]:
+    """The sandbox's answer: {ok, output} or {ok: false, error}. Never raises."""
+    s = s or settings()
+    try:
+        tool, args = build_call(req, default_repo, owner)
+        out = await call_tool(tool, args, s, transport)
+    except GraphError as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:  # noqa: BLE001 - the agent gets a message, the run goes on
+        log.warning("graph tool failed: %s", type(e).__name__)
+        return {"ok": False, "error": f"code graph error ({type(e).__name__})"}
+    return {"ok": True, "output": _clip(out or "(no result)", s.graph_chars)}

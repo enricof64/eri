@@ -1,0 +1,45 @@
+{
+  "_comment": "Host platform profiles for ERI Code (code-runner/code-hostd host tools, the read-only classifier, code-docker-proxy bind checks, the runner gate's tool descriptions). The ONE place where host-specific paths live. Selected with ERI_HOST_PLATFORM (default 'generic'). Effective rules = core + the selected profile. An unknown value selects 'strict' = core + EVERY profile (never fewer rules). Read at runtime by code-runner (code_runner/hostplatform.py), code-docker-proxy (docker_proxy/hostplatform.py) and eri-pi (src/runner/gate.ts); docs: docs/install/README.md.",
+  "variable": "ERI_HOST_PLATFORM",
+  "default": "generic",
+  "core": {
+    "_comment": "Valid on any Linux or macOS host.",
+    "read_deny_trees": ["/proc", "/sys", "/dev"],
+    "walk_deny_roots": ["^//?$"],
+    "workspace_forbidden_roots": [],
+    "bind_forbidden": ["/boot", "/etc", "/proc", "/sys", "/dev", "/run", "/var/run",
+                       "/var/lib/docker", "/root", "/usr", "/bin", "/sbin", "/lib", "/lib64"]
+  },
+  "profiles": {
+    "generic": {
+      "description": "Any Linux distribution or macOS (Docker Engine, Docker Desktop, OrbStack).",
+      "read_deny_trees": ["/etc/ssh", "/etc/ssl/private", "/var/lib/docker"],
+      "walk_deny_roots": [],
+      "workspace_forbidden_roots": [],
+      "bind_forbidden": [],
+      "share_views_root": "",
+      "hints": {
+        "server": "the server",
+        "ls_example": "/etc",
+        "read_example": "/srv/eri/docker-compose.yml",
+        "exec_paths": "/etc/hosts or /srv/...",
+        "exec_note": ""
+      }
+    },
+    "unraid": {
+      "description": "Unraid: the user share (/mnt/user) is a FUSE view of the pools and array disks; /boot is the USB flash with the host's SSH and TLS keys.",
+      "read_deny_trees": ["/boot/config/ssh", "/boot/config/ssl", "/etc/ssh"],
+      "walk_deny_roots": ["^/mnt(/(user0?|disk\\d+|cache|[a-z0-9_-]+pool))?/?$"],
+      "workspace_forbidden_roots": ["/mnt/user"],
+      "bind_forbidden": ["/mnt/user"],
+      "share_views_root": "/mnt",
+      "hints": {
+        "server": "the ERI server (Unraid host)",
+        "ls_example": "/boot/config",
+        "read_example": "/boot/config/plugins/compose.manager/projects/second_brain/docker-compose.yml",
+        "exec_paths": "/etc/hosts or /mnt/cache/appdata/...",
+        "exec_note": " Avoid heavy or parallel I/O on /mnt/user (FUSE): use /mnt/cache/... paths."
+      }
+    }
+  }
+}

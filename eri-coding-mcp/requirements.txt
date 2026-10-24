@@ -1,0 +1,3 @@
+fastmcp>=2.0
+httpx>=0.27
+graphifyy[ollama]>=0.8.39  # [ollama] porta openai: senza, la parte semantica del grafo fallisce

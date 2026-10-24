@@ -1,0 +1,757 @@
+"""Conversation history store: interface + SQLite implementation.
+
+`HistoryStore` is the contract the rest of the code uses (service, routes,
+end-of-conversation memory); `SqliteStore` is the only implementation for now.
+A Postgres backend is a second class with the same public methods and the
+same migration versions; `open_store()` picks it from the URL scheme.
+
+Ownership filtering is NOT done here: the service (`service.py`) applies it,
+since it knows the Principal. This module only reads and writes.
+
+One connection per operation, like the other brain-assist stores: the service
+runs with ONE uvicorn worker and operations are short. WAL is enabled so reads
+do not wait for writes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+import uuid
+from typing import Any, Dict, Iterable, List, Optional, Sequence
+
+from . import migrations
+
+JSON_FIELDS = ("meta", "sender", "knowledge_folders")
+
+# Origin of a conversation (SPEC §16.5). `chat` = threads started in the chat
+# app / web (the chat app's default view); `assistant` = side-key Assist,
+# voice, car and in-app quick requests; then WhatsApp, the secretary and the
+# OpenAI-compatible API.
+CATEGORIES = ("chat", "assistant", "whatsapp", "secretary", "api",
+              # conversations imported from another tool (SPEC §17.5)
+              "imported",
+              # ERI Code sessions (SPEC §25), created by brain-assist only
+              "code")
+CHAT_CHANNELS = ("app", "chat", "web", "import")
+#: A list filter, not a category (SPEC §78.4): quick requests plus spoken chats.
+VOICE = "voice"
+
+
+def category_for(channel: str, meta: Optional[Dict[str, Any]] = None) -> str:
+    if (meta or {}).get("secretary"):
+        return "secretary"
+    if channel in ("whatsapp", "api", "code"):
+        return channel
+    return "chat" if channel in CHAT_CHANNELS else "assistant"
+
+
+def _owners(owner: Any) -> List[str]:
+    return [owner] if isinstance(owner, str) else list(owner)
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def vis_sql(vis: Optional[Dict[str, Any]], a: str = "c") -> tuple:
+    """The space clause of a conversation listing (SPEC §54.2): `vis` None =
+    no clause (internal callers); `{"space_id": None}` = the personal space
+    (rows without a space); a work space adds the visibility rule — `private`
+    rows only for their author, `project` rows (and those written before the
+    column, NULL) for everyone, or, for a project-scoped member (`folders`),
+    only those filed in the chat folders of their projects."""
+    if vis is None:
+        return "", []
+    sid = vis.get("space_id")
+    if not sid:
+        return f"{a}.space_id IS NULL", []
+    shared = f"COALESCE({a}.visibility, 'project') <> 'private'"
+    args: List[Any] = [sid, vis.get("viewer") or ""]
+    folders = vis.get("folders")
+    if folders is not None:
+        folders = list(folders)
+        shared += (f" AND {a}.project_id IN ({','.join('?' * len(folders))})" if folders
+                   else " AND 0")
+        args.extend(folders)
+    return (f"({a}.space_id IS NULL OR {a}.space_id=?) AND "
+            f"(({a}.visibility='private' AND {a}.author=?) OR ({shared}))", args)
+
+
+def folder_sql(vis: Optional[Dict[str, Any]], a: str = "p") -> tuple:
+    """Same as `vis_sql` for chat folders: a project-scoped member sees only
+    the folders of their projects."""
+    if vis is None:
+        return "", []
+    sid = vis.get("space_id")
+    if not sid:
+        return f"{a}.space_id IS NULL", []
+    out, args = f"({a}.space_id IS NULL OR {a}.space_id=?)", [sid]
+    pids = vis.get("brain_projects")
+    if pids is not None:
+        pids = list(pids)
+        out += (f" AND {a}.brain_project_id IN ({','.join('?' * len(pids))})" if pids else " AND 0")
+        args.extend(pids)
+    return out, args
+
+
+def _decode(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
+    if row is None:
+        return None
+    d = dict(row)
+    for k in JSON_FIELDS:
+        if k in d and isinstance(d[k], str):
+            try:
+                d[k] = json.loads(d[k]) if d[k] else None
+            except ValueError:
+                d[k] = None
+    return d
+
+
+def _enc(v: Any) -> Optional[str]:
+    return None if v is None else json.dumps(v, ensure_ascii=False)
+
+
+class HistoryStore:
+    """Common base. The public methods of `SqliteStore` ARE the contract: a
+    Postgres implementation must provide all of them with the same semantics.
+    `execute`/`changed` take standard SQL with `?` placeholders (used by the
+    end-of-conversation memory for its own table); a Postgres implementation
+    translates them to `%s`."""
+
+    def execute(self, sql: str, args: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+        raise NotImplementedError
+
+    def changed(self, sql: str, args: Sequence[Any] = ()) -> int:
+        raise NotImplementedError
+
+
+class SqliteStore(HistoryStore):
+    _migrated: Dict[str, bool] = {}
+    _lock = threading.Lock()
+
+    def __init__(self, path: str):
+        self.path = path
+
+    # ── connection ──────────────────────────────────────────────────────────
+    def _connect(self) -> sqlite3.Connection:
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        c = sqlite3.connect(self.path, timeout=10)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys=ON")
+        if not self._migrated.get(self.path):
+            with self._lock:
+                if not self._migrated.get(self.path):
+                    c.execute("PRAGMA journal_mode=WAL")
+                    migrations.migrate(c)
+                    self._migrated[self.path] = True
+        return c
+
+    def migrate(self) -> List[int]:
+        """Apply missing migrations (even if already done in this process)."""
+        c = sqlite3.connect(self.path, timeout=10)
+        try:
+            applied = migrations.migrate(c)
+            self._migrated[self.path] = True
+            return applied
+        finally:
+            c.close()
+
+    def version(self) -> int:
+        c = self._connect()
+        try:
+            return migrations.current_version(c)
+        finally:
+            c.close()
+
+    def execute(self, sql: str, args: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+        c = self._connect()
+        try:
+            with c:
+                return [_decode(r) for r in c.execute(sql, tuple(args)).fetchall()]
+        finally:
+            c.close()
+
+    def changed(self, sql: str, args: Sequence[Any] = ()) -> int:
+        c = self._connect()
+        try:
+            with c:
+                return int(c.execute(sql, tuple(args)).rowcount or 0)
+        finally:
+            c.close()
+
+    def one(self, sql: str, args: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
+        rows = self.execute(sql, args)
+        return rows[0] if rows else None
+
+    # ── projects ─────────────────────────────────────────────────────────────
+    def create_project(self, owner: str, name: str, description: str = "", instructions: str = "",
+                       icon: Optional[str] = None, color: Optional[str] = None,
+                       kind: str = "user", space_id: Optional[str] = None,
+                       brain_project_id: Optional[str] = None) -> Dict[str, Any]:
+        pid, now = new_id(), time.time()
+        if space_id or brain_project_id:      # SPEC §54: the space columns only when used
+            self.execute("INSERT INTO projects (id, owner, name, description, instructions, icon, "
+                         "color, kind, created_at, updated_at, space_id, brain_project_id) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (pid, owner, name, description, instructions, icon, color, kind, now, now,
+                          space_id, brain_project_id))
+        else:
+            self.execute("INSERT INTO projects (id, owner, name, description, instructions, icon, "
+                         "color, kind, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (pid, owner, name, description, instructions, icon, color, kind, now, now))
+        return self.get_project(pid)  # type: ignore[return-value]
+
+    def project_for_brain(self, owner: str, brain_project_id: str) -> Optional[Dict[str, Any]]:
+        """The chat folder of a first-class project, if it has one (SPEC §54.3)."""
+        return self.one("SELECT * FROM projects WHERE owner=? AND brain_project_id=?",
+                        (owner, brain_project_id))
+
+    def get_project(self, pid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM projects WHERE id=?", (pid,))
+
+    def system_project(self, owner: str, kind: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM projects WHERE owner=? AND kind=?", (owner, kind))
+
+    def list_projects(self, owner: Any, archived: Optional[bool] = None,
+                      viewer: Optional[str] = None,
+                      vis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """Projects of `owner` (one user or several). System projects (the
+        secretary's) are listed only for the `viewer` itself. `vis`: the
+        space clause (`folder_sql`)."""
+        owners = _owners(owner)
+        if not owners:
+            return []
+        viewer = viewer or owners[0]
+        where = [f"p.owner IN ({','.join('?' * len(owners))})", "(p.owner=? OR p.kind='user')"]
+        args: List[Any] = [*owners, viewer]
+        fw, fa = folder_sql(vis)
+        if fw:
+            where.append(fw)
+            args.extend(fa)
+        if archived is not None:
+            where.append("p.archived=?")
+            args.append(1 if archived else 0)
+        return self.execute(
+            "SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id=p.id "
+            "AND c.deleted_at IS NULL) AS "
+            f"conversation_count FROM projects p WHERE {' AND '.join(where)} "
+            "ORDER BY p.kind <> 'user', p.updated_at DESC", args)
+
+    def update_project(self, pid: str, fields: Dict[str, Any]) -> None:
+        allowed = ("name", "description", "instructions", "icon", "color", "archived",
+                   "knowledge_folders", "default_agent_id", "brain_project_id")
+        sets = {k: (_enc(v) if k == "knowledge_folders" else v)
+                for k, v in fields.items() if k in allowed}
+        if not sets:
+            return
+        sets["updated_at"] = time.time()
+        self.execute(f"UPDATE projects SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?",
+                     (*sets.values(), pid))
+
+    def delete_project(self, pid: str, delete_conversations: bool,
+                       by: Optional[str] = None) -> int:
+        """`delete_conversations`: they go to the trash (SPEC §74), out of the
+        folder that is deleted; a restore brings them back unfiled."""
+        n = 0
+        if delete_conversations:
+            ids = [r["id"] for r in self.execute(
+                "SELECT id FROM conversations WHERE project_id=? AND deleted_at IS NULL", (pid,))]
+            n = sum(1 for cid in ids if self.trash_conversation(cid, by or ""))
+        self.execute("DELETE FROM projects WHERE id=?", (pid,))
+        return n
+
+    # ── conversations ───────────────────────────────────────────────────────
+    def create_conversation(self, owner: str, channel: str, cid: Optional[str] = None,
+                            title: str = "", title_source: str = "none",
+                            project_id: Optional[str] = None, channel_key: Optional[str] = None,
+                            read_only: bool = False, model: Optional[str] = None,
+                            meta: Optional[Dict[str, Any]] = None,
+                            created_at: Optional[float] = None,
+                            category: Optional[str] = None, space_id: Optional[str] = None,
+                            author: Optional[str] = None,
+                            visibility: Optional[str] = None) -> Dict[str, Any]:
+        cid = cid or new_id()
+        now = created_at or time.time()
+        category = category if category in CATEGORIES else category_for(channel, meta)
+        if space_id:
+            # SPEC §54: a work-space conversation; personal rows keep the
+            # statement (and the columns) they always had
+            self.execute("INSERT INTO conversations (id, owner, project_id, title, title_source, "
+                         "channel, channel_key, read_only, model, meta, created_at, updated_at, "
+                         "category, space_id, author, visibility) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (cid, owner, project_id, title, title_source, channel, channel_key,
+                          1 if read_only else 0, model, _enc(meta or {}), now, now, category,
+                          space_id, author, visibility))
+            return self.get_conversation(cid)  # type: ignore[return-value]
+        self.execute("INSERT INTO conversations (id, owner, project_id, title, title_source, channel, "
+                     "channel_key, read_only, model, meta, created_at, updated_at, category) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (cid, owner, project_id, title, title_source, channel, channel_key,
+                      1 if read_only else 0, model, _enc(meta or {}), now, now, category))
+        return self.get_conversation(cid)  # type: ignore[return-value]
+
+    def get_conversation(self, cid: str) -> Optional[Dict[str, Any]]:
+        """A conversation NOT in the trash (SPEC §74): everything that reads,
+        continues or files a chat goes through here, so a trashed one is
+        simply not there. `conversation_any` sees the trash too."""
+        return self.one("SELECT * FROM conversations WHERE id=? AND deleted_at IS NULL", (cid,))
+
+    def conversation_any(self, cid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM conversations WHERE id=?", (cid,))
+
+    def latest_by_key(self, owner: str, channel_key: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM conversations WHERE owner=? AND channel_key=? "
+                        "AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1", (owner, channel_key))
+
+    def update_conversation(self, cid: str, fields: Dict[str, Any], touch: bool = False) -> None:
+        allowed = ("title", "title_source", "project_id", "pinned", "archived", "model", "summary",
+                   "summary_seq", "current_leaf_id", "meta", "read_only", "knowledge_folders",
+                   "visibility")
+        sets = {k: (_enc(v) if k in ("meta", "knowledge_folders") else v)
+                for k, v in fields.items() if k in allowed}
+        if touch:
+            sets["updated_at"] = time.time()
+        if not sets:
+            return
+        self.execute(f"UPDATE conversations SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?",
+                     (*sets.values(), cid))
+
+    def delete_conversation(self, cid: str) -> None:
+        """Permanent (internal callers: imports, retention, the purge)."""
+        self.execute("DELETE FROM conversations WHERE id=?", (cid,))
+        self.execute("DELETE FROM turn_runs WHERE conversation_id=?", (cid,))
+
+    # ── the trash (SPEC §74) ─────────────────────────────────────────────────
+    def trash_conversation(self, cid: str, by: str, now: Optional[float] = None) -> Optional[float]:
+        """Into the trash; its deletion time, or None when it was not live. The
+        end-of-conversation memory still pending for it is dropped (a trashed
+        chat never feeds the memory), and so is its turn status."""
+        now = now or time.time()
+        if not self.changed("UPDATE conversations SET deleted_at=?, deleted_by=? "
+                            "WHERE id=? AND deleted_at IS NULL", (now, by or None, cid)):
+            return None
+        self.execute("DELETE FROM memory_episodes WHERE conversation_id=? "
+                     "AND status IN ('open', 'pending')", (cid,))
+        self.execute("DELETE FROM turn_runs WHERE conversation_id=?", (cid,))
+        return now
+
+    def restore_conversation(self, cid: str) -> bool:
+        return bool(self.changed("UPDATE conversations SET deleted_at=NULL, deleted_by=NULL "
+                                 "WHERE id=? AND deleted_at IS NOT NULL", (cid,)))
+
+    def purge_conversation(self, cid: str) -> bool:
+        """Delete forever one that is in the trash (never a live one)."""
+        n = self.changed("DELETE FROM conversations WHERE id=? AND deleted_at IS NOT NULL", (cid,))
+        if n:
+            self.execute("DELETE FROM turn_runs WHERE conversation_id=?", (cid,))
+        return bool(n)
+
+    def trashed_conversation(self, cid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM conversations WHERE id=? AND deleted_at IS NOT NULL", (cid,))
+
+    def list_trash(self, owner: Any, viewer: Optional[str] = None,
+                   vis: Optional[Dict[str, Any]] = None, limit: int = 500) -> List[Dict[str, Any]]:
+        """Trashed conversations of `owner` (one user or several), newest
+        deletion first, with the space clause of the listings (`vis_sql`). The
+        service filters who may restore each one."""
+        owners = _owners(owner)
+        if not owners:
+            return []
+        viewer = viewer or owners[0]
+        where = [f"c.owner IN ({','.join('?' * len(owners))})", "(c.owner=? OR c.category <> 'secretary')",
+                 "c.deleted_at IS NOT NULL"]
+        args: List[Any] = [*owners, viewer]
+        vw, va = vis_sql(vis)
+        if vw:
+            where.append(vw)
+            args.extend(va)
+        return self.execute(f"SELECT c.* FROM conversations c WHERE {' AND '.join(where)} "
+                            "ORDER BY c.deleted_at DESC, c.id DESC LIMIT ?", (*args, int(limit)))
+
+    def purge_trash(self, cutoff: float) -> List[str]:
+        """The daily purge: conversations trashed before `cutoff`; their ids."""
+        ids = [r["id"] for r in self.execute(
+            "SELECT id FROM conversations WHERE deleted_at IS NOT NULL AND deleted_at < ?", (cutoff,))]
+        return [cid for cid in ids if self.purge_conversation(cid)]
+
+    # Pinned/archived as seen by the viewer: the row's own flags for the
+    # owner, the per-member state for a member of a shared owner.
+    _EFF = ("CASE WHEN c.owner=? THEN c.{f} ELSE COALESCE(s.{f}, 0) END")
+
+    def list_conversations(self, owner: Any, project_id: Optional[str] = None,
+                           no_project: bool = False, pinned: Optional[bool] = None,
+                           archived: Optional[bool] = False, channel: Optional[str] = None,
+                           before: Optional[float] = None, limit: int = 50,
+                           ids: Optional[Iterable[str]] = None, viewer: Optional[str] = None,
+                           categories: Optional[Sequence[str]] = None,
+                           vis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """Conversations of `owner` (one user or several: the viewer and the
+        shared accounts it belongs to). `pinned`/`archived` are the VIEWER's:
+        per-member state for conversations it does not own. Secretary
+        conversations are only ever listed for their owner. `vis`: the space
+        clause (`vis_sql`)."""
+        owners = _owners(owner)
+        if not owners:
+            return []
+        viewer = viewer or owners[0]
+        eff_p, eff_a = self._EFF.format(f="pinned"), self._EFF.format(f="archived")
+        where = [f"c.owner IN ({','.join('?' * len(owners))})",
+                 "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
+        args: List[Any] = [*owners, viewer]
+        vw, va = vis_sql(vis)
+        if vw:
+            where.append(vw)
+            args.extend(va)
+        if project_id:
+            where.append("c.project_id=?")
+            args.append(project_id)
+        elif no_project:
+            where.append("c.project_id IS NULL")
+        if pinned is not None:
+            where.append(f"{eff_p}=?")
+            args += [viewer, 1 if pinned else 0]
+        if archived is not None:
+            where.append(f"{eff_a}=?")
+            args += [viewer, 1 if archived else 0]
+        if channel:
+            where.append("c.channel=?")
+            args.append(channel)
+        if categories:
+            cats = [c for c in categories if c != VOICE]
+            clause = f"c.category IN ({','.join('?' * len(cats))})" if cats else ""
+            if VOICE in categories:
+                # SPEC §78.4: «Voce» = the assistant's quick requests and every chat
+                # with a spoken turn (whatever channel it started on)
+                voice = "c.category='assistant' OR (CASE WHEN json_valid(c.meta) THEN json_extract(c.meta, '$.voice') END) = 1"
+                clause = f"({clause} OR {voice})" if clause else f"({voice})"
+            where.append(clause)
+            args.extend(cats)
+        if before is not None:
+            where.append("c.updated_at < ?")
+            args.append(before)
+        if ids is not None:
+            ids = list(ids)
+            if not ids:
+                return []
+            where.append(f"c.id IN ({','.join('?' * len(ids))})")
+            args.extend(ids)
+        rows = self.execute(
+            f"SELECT c.*, {eff_p} AS eff_pinned, {eff_a} AS eff_archived FROM conversations c "
+            "LEFT JOIN conversation_user_state s ON s.conversation_id=c.id AND s.user_id=? "
+            f"WHERE {' AND '.join(where)} ORDER BY c.updated_at DESC, c.id DESC LIMIT ?",
+            (viewer, viewer, viewer, *args, limit))
+        for r in rows:
+            r["pinned"], r["archived"] = r.pop("eff_pinned"), r.pop("eff_archived")
+        return rows
+
+    def category_counts(self, owner: Any, viewer: Optional[str] = None,
+                        archived: Optional[bool] = False,
+                        vis: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
+        """{category: {count, last_updated_at}} for the UI tabs (same
+        visibility rules as `list_conversations`)."""
+        owners = _owners(owner)
+        out: Dict[str, Dict[str, Any]] = {c: {"count": 0, "last_updated_at": None} for c in CATEGORIES}
+        if not owners:
+            return out
+        viewer = viewer or owners[0]
+        where = [f"c.owner IN ({','.join('?' * len(owners))})",
+                 "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
+        args: List[Any] = [*owners, viewer]
+        vw, va = vis_sql(vis)
+        if vw:
+            where.append(vw)
+            args.extend(va)
+        if archived is not None:
+            where.append(f"{self._EFF.format(f='archived')}=?")
+            args += [viewer, 1 if archived else 0]
+        for r in self.execute(
+                "SELECT c.category AS category, COUNT(*) AS n, MAX(c.updated_at) AS last "
+                "FROM conversations c LEFT JOIN conversation_user_state s "
+                "ON s.conversation_id=c.id AND s.user_id=? "
+                f"WHERE {' AND '.join(where)} GROUP BY c.category", (viewer, *args)):
+            out[r["category"]] = {"count": int(r["n"]), "last_updated_at": r["last"]}
+        return out
+
+    # ── per-member state of shared conversations ─────────────────────────────
+    def get_user_state(self, cid: str, user_id: str) -> Dict[str, int]:
+        r = self.one("SELECT pinned, archived FROM conversation_user_state "
+                     "WHERE conversation_id=? AND user_id=?", (cid, user_id))
+        return {"pinned": int((r or {}).get("pinned") or 0),
+                "archived": int((r or {}).get("archived") or 0)}
+
+    def set_user_state(self, cid: str, user_id: str, fields: Dict[str, Any]) -> None:
+        cur = self.get_user_state(cid, user_id)
+        cur.update({k: 1 if v else 0 for k, v in fields.items() if k in ("pinned", "archived")})
+        self.execute("INSERT INTO conversation_user_state (conversation_id, user_id, pinned, archived, "
+                     "updated_at) VALUES (?,?,?,?,?) ON CONFLICT(conversation_id, user_id) DO UPDATE "
+                     "SET pinned=excluded.pinned, archived=excluded.archived, "
+                     "updated_at=excluded.updated_at",
+                     (cid, user_id, cur["pinned"], cur["archived"], time.time()))
+
+    # ── promote (move a slice of messages into a new conversation) ───────────
+    def move_messages(self, src: str, dst: str, mids: Sequence[str], new_root: str,
+                      reattach_to: Optional[str], dst_leaf: str) -> None:
+        """Move `mids` from `src` to `dst` in one transaction. `new_root`
+        becomes a root in `dst`; children left in `src` whose parent moved
+        are re-attached to `reattach_to`. Counters, previews and the current
+        leaves of both conversations are recomputed."""
+        mids = list(mids)
+        moved = set(mids)
+        c = self._connect()
+        try:
+            with c:
+                ph = ",".join("?" * len(mids))
+                c.execute(f"UPDATE messages SET conversation_id=? WHERE conversation_id=? AND id IN ({ph})",
+                          (dst, src, *mids))
+                c.execute(f"UPDATE attachments SET conversation_id=? WHERE message_id IN ({ph})",
+                          (dst, *mids))
+                c.execute("UPDATE messages SET parent_id=NULL WHERE id=?", (new_root,))
+                c.execute(f"UPDATE messages SET parent_id=? WHERE conversation_id=? AND parent_id IN ({ph})",
+                          (reattach_to, src, *mids))
+                for cid in (src, dst):
+                    row = c.execute("SELECT COUNT(*), MAX(seq) FROM messages WHERE conversation_id=?",
+                                    (cid,)).fetchone()
+                    last = c.execute("SELECT content FROM messages WHERE conversation_id=? AND "
+                                     "content <> '' ORDER BY seq DESC LIMIT 1", (cid,)).fetchone()
+                    c.execute("UPDATE conversations SET message_count=?, next_seq=MAX(next_seq, ?), "
+                              "preview=?, updated_at=? WHERE id=?",
+                              (int(row[0]), int(row[1] or 0) + 1, (last[0] if last else "")[:200],
+                               time.time(), cid))
+                c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (dst_leaf, dst))
+                cur = c.execute("SELECT current_leaf_id FROM conversations WHERE id=?", (src,)).fetchone()
+                if cur and cur[0] in moved:
+                    leaf = reattach_to
+                    if leaf is None:
+                        r = c.execute("SELECT id FROM messages WHERE conversation_id=? ORDER BY seq DESC "
+                                      "LIMIT 1", (src,)).fetchone()
+                        leaf = r[0] if r else None
+                    c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (leaf, src))
+        finally:
+            c.close()
+
+    def search(self, owner: Any, fts_query: str, like: str, limit: int = 200) -> List[Dict[str, Any]]:
+        """Conversations of `owner` (one user or several) matching the query
+        in message text (FTS5) or title (LIKE). Per conversation: the
+        best-scoring message and its snippet, with matches wrapped in
+        \\x01…\\x02. Visibility rules are applied by the caller."""
+        hits: Dict[str, Dict[str, Any]] = {}
+        owners = _owners(owner)
+        if not owners:
+            return []
+        ph = ",".join("?" * len(owners))
+        if fts_query:
+            rows = self.execute(
+                "SELECT m.conversation_id AS cid, m.id AS mid, "
+                "snippet(messages_fts, 0, char(1), char(2), '…', 16) AS snip, "
+                "bm25(messages_fts) AS score "
+                "FROM messages_fts JOIN messages m ON m.pk = messages_fts.rowid "
+                "JOIN conversations c ON c.id = m.conversation_id "
+                f"WHERE messages_fts MATCH ? AND c.owner IN ({ph}) AND c.deleted_at IS NULL "
+                "ORDER BY score LIMIT ?",
+                (fts_query, *owners, limit * 5))
+            for r in rows:
+                if r["cid"] not in hits:
+                    hits[r["cid"]] = {"conversation_id": r["cid"], "message_id": r["mid"],
+                                      "snippet": r["snip"], "score": r["score"]}
+        if like:
+            for r in self.execute(f"SELECT id FROM conversations WHERE owner IN ({ph}) AND title LIKE ? "
+                                  "ESCAPE '\\' AND deleted_at IS NULL LIMIT ?", (*owners, like, limit)):
+                h = hits.setdefault(r["id"], {"conversation_id": r["id"], "message_id": None,
+                                              "snippet": None, "score": 0.0})
+                h["title_match"] = True
+                h["score"] = min(h["score"], -1000.0)        # title match ranks first
+        return sorted(hits.values(), key=lambda h: h["score"])[:limit]
+
+    # ── messages ─────────────────────────────────────────────────────────────
+    def add_message(self, cid: str, role: str, content: str, parent_id: Optional[str],
+                    channel: Optional[str] = None, model: Optional[str] = None,
+                    sender: Optional[Dict[str, Any]] = None, meta: Optional[Dict[str, Any]] = None,
+                    created_at: Optional[float] = None, mid: Optional[str] = None,
+                    make_leaf: bool = True, preview: bool = True) -> Dict[str, Any]:
+        """Append a message with the conversation's next `seq`, all in one
+        transaction (seq, counters, current leaf)."""
+        mid = mid or new_id()
+        now = created_at or time.time()
+        c = self._connect()
+        try:
+            with c:
+                row = c.execute("SELECT next_seq FROM conversations WHERE id=?", (cid,)).fetchone()
+                if row is None:
+                    raise KeyError(cid)
+                seq = int(row[0])
+                c.execute("INSERT INTO messages (id, conversation_id, seq, parent_id, role, content, "
+                          "channel, model, sender, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                          (mid, cid, seq, parent_id, role, content, channel, model, _enc(sender),
+                           _enc(meta or {}), now))
+                sets = ["next_seq=?", "message_count=message_count+1", "updated_at=?"]
+                args: List[Any] = [seq + 1, now]
+                if make_leaf:
+                    sets.append("current_leaf_id=?")
+                    args.append(mid)
+                if preview and content:
+                    sets.append("preview=?")
+                    args.append(content[:200])
+                c.execute(f"UPDATE conversations SET {', '.join(sets)} WHERE id=?", (*args, cid))
+        finally:
+            c.close()
+        return self.get_message(mid)  # type: ignore[return-value]
+
+    def get_message(self, mid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM messages WHERE id=?", (mid,))
+
+    def branch(self, cid: str, leaf_id: Optional[str]) -> List[Dict[str, Any]]:
+        """The branch from the root to `leaf_id` (inclusive), in order."""
+        if not leaf_id:
+            return []
+        return self.execute(
+            "WITH RECURSIVE up(id, parent_id, depth) AS ("
+            " SELECT id, parent_id, 0 FROM messages WHERE id=? AND conversation_id=?"
+            " UNION ALL SELECT m.id, m.parent_id, up.depth+1 FROM messages m JOIN up"
+            " ON m.id = up.parent_id WHERE m.conversation_id=? AND up.depth < 100000)"
+            " SELECT m.* FROM messages m JOIN up ON m.id = up.id ORDER BY m.seq",
+            (leaf_id, cid, cid))
+
+    def children(self, cid: str) -> Dict[Optional[str], List[str]]:
+        """parent_id -> children in seq order (siblings = regenerations/edits)."""
+        out: Dict[Optional[str], List[str]] = {}
+        for r in self.execute("SELECT id, parent_id FROM messages WHERE conversation_id=? "
+                              "ORDER BY seq", (cid,)):
+            out.setdefault(r["parent_id"], []).append(r["id"])
+        return out
+
+    def messages_in_range(self, cid: str, from_seq: int, to_seq: Optional[int]) -> List[Dict[str, Any]]:
+        if to_seq is None:
+            return self.execute("SELECT * FROM messages WHERE conversation_id=? AND seq>=? "
+                                "ORDER BY seq", (cid, from_seq))
+        return self.execute("SELECT * FROM messages WHERE conversation_id=? AND seq BETWEEN ? AND ? "
+                            "ORDER BY seq", (cid, from_seq, to_seq))
+
+    def all_messages(self, cid: str) -> List[Dict[str, Any]]:
+        return self.execute("SELECT * FROM messages WHERE conversation_id=? ORDER BY seq", (cid,))
+
+    def max_seq(self, cid: str) -> int:
+        r = self.one("SELECT MAX(seq) AS s FROM messages WHERE conversation_id=?", (cid,))
+        return int((r or {}).get("s") or 0)
+
+    # ── attachments (metadata only) ────────────────────────────────────────────
+    def add_attachments(self, mid: str, cid: str, items: List[Dict[str, Any]]) -> None:
+        now = time.time()
+        for a in items:
+            self.execute("INSERT INTO attachments (id, message_id, conversation_id, name, mime, size, "
+                         "kind, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                         (new_id(), mid, cid, str(a.get("name") or "")[:255],
+                          str(a.get("mime") or "")[:128], a.get("size"),
+                          str(a.get("kind") or "file")[:32], now))
+
+    def attachments_for(self, mids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        if not mids:
+            return out
+        for i in range(0, len(mids), 500):
+            part = mids[i:i + 500]
+            for r in self.execute("SELECT * FROM attachments WHERE message_id IN "
+                                  f"({','.join('?' * len(part))}) ORDER BY created_at", part):
+                out.setdefault(r["message_id"], []).append(
+                    {"id": r["id"], "name": r["name"], "mime": r["mime"], "size": r["size"],
+                     "kind": r["kind"]})
+        return out
+
+    # ── per-user settings ──────────────────────────────────────────────
+    def get_settings(self, owner: str) -> Dict[str, Any]:
+        out = {}
+        for r in self.execute("SELECT key, value FROM settings WHERE owner=?", (owner,)):
+            try:
+                out[r["key"]] = json.loads(r["value"])
+            except ValueError:
+                pass
+        return out
+
+    def set_setting(self, owner: str, key: str, value: Any) -> None:
+        if value is None:
+            self.execute("DELETE FROM settings WHERE owner=? AND key=?", (owner, key))
+            return
+        self.execute("INSERT INTO settings (owner, key, value) VALUES (?,?,?) "
+                     "ON CONFLICT(owner, key) DO UPDATE SET value=excluded.value",
+                     (owner, key, json.dumps(value)))
+
+    # ── condensed context (SPEC §34) ─────────────────────────────────────────
+
+    def get_context(self, cid: str) -> Optional[Dict[str, Any]]:
+        r = self.one("SELECT * FROM conversation_context WHERE conversation_id=?", (cid,))
+        if r is not None:
+            try:
+                r["usage"] = json.loads(r["usage"]) if r.get("usage") else None
+            except ValueError:
+                r["usage"] = None
+        return r
+
+    def set_context_summary(self, cid: str, summary: str, upto_id: Optional[str]) -> None:
+        now = time.time()
+        self.execute("INSERT INTO conversation_context (conversation_id, summary, upto_id, "
+                     "condensations, condensed_at, updated_at) VALUES (?,?,?,1,?,?) "
+                     "ON CONFLICT(conversation_id) DO UPDATE SET summary=excluded.summary, "
+                     "upto_id=excluded.upto_id, condensations=conversation_context.condensations+1, "
+                     "condensed_at=excluded.condensed_at, updated_at=excluded.updated_at",
+                     (cid, summary, upto_id, now, now))
+
+    def set_context_backoff(self, cid: str, failures: int, retry_at: Optional[float]) -> None:
+        self.execute("INSERT INTO conversation_context (conversation_id, condense_failures, "
+                     "condense_retry_at, updated_at) VALUES (?,?,?,?) "
+                     "ON CONFLICT(conversation_id) DO UPDATE SET "
+                     "condense_failures=excluded.condense_failures, "
+                     "condense_retry_at=excluded.condense_retry_at, updated_at=excluded.updated_at",
+                     (cid, int(failures), retry_at, time.time()))
+
+    def set_context_usage(self, cid: str, usage: Dict[str, Any]) -> None:
+        self.execute("INSERT INTO conversation_context (conversation_id, usage, updated_at) "
+                     "VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET "
+                     "usage=excluded.usage, updated_at=excluded.updated_at",
+                     (cid, _enc(usage), time.time()))
+
+    # ── turn lifecycle (SPEC §16.8) ──────────────────────────────────────────
+
+    def set_turn_status(self, cid: str, user_id: str, turn_id: str, status: str,
+                        error: Optional[str] = None) -> None:
+        now = time.time()
+        self.execute("INSERT INTO turn_runs (conversation_id, user_id, turn_id, status, error, "
+                     "started_at, updated_at) VALUES (?,?,?,?,?,?,?) "
+                     "ON CONFLICT(conversation_id) DO UPDATE SET user_id=excluded.user_id, "
+                     "status=excluded.status, error=excluded.error, updated_at=excluded.updated_at, "
+                     "started_at=CASE WHEN turn_runs.turn_id=excluded.turn_id "
+                     "THEN turn_runs.started_at ELSE excluded.started_at END, "
+                     "turn_id=excluded.turn_id",
+                     (cid, user_id, turn_id, status, error, now, now))
+
+    def get_turn_status(self, cid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM turn_runs WHERE conversation_id=?", (cid,))
+
+    def owners_with_conversations(self) -> List[str]:
+        return [r["owner"] for r in self.execute("SELECT DISTINCT owner FROM conversations")]
+
+    def purge_owner(self, owner: str, cutoff: float) -> int:
+        """Delete NON-pinned conversations not updated since `cutoff` (a pin
+        by any member of a shared owner also keeps it)."""
+        return self.changed("DELETE FROM conversations WHERE owner=? AND pinned=0 AND updated_at < ? "
+                            "AND NOT EXISTS (SELECT 1 FROM conversation_user_state s WHERE "
+                            "s.conversation_id=conversations.id AND s.pinned=1)", (owner, cutoff))
+
+
+_STORES: Dict[str, HistoryStore] = {}
+
+
+def open_store(url: str) -> HistoryStore:
+    """`/path/file.sqlite` or `sqlite:///path` -> SqliteStore.
+    `postgres://…` is planned but not implemented yet."""
+    if url.startswith(("postgres://", "postgresql://")):
+        raise NotImplementedError("CHAT_HISTORY_STORE: Postgres is not implemented yet")
+    path = url[len("sqlite://"):] if url.startswith("sqlite://") else url
+    if path.startswith("//"):
+        path = path[1:]
+    st = _STORES.get(path)
+    if st is None:
+        st = _STORES[path] = SqliteStore(path)
+    return st

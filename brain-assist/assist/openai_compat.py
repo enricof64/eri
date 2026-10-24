@@ -1,0 +1,258 @@
+"""Canale OpenAI-compatibile (P9 §4.1): `POST /v1/chat/completions`, `GET /v1/models`.
+
+Per LiteLLM (alias `eri`), Open WebUI e la dashboard :8769. Dietro c'e'
+l'orchestratore con TUTTI gli strumenti server, come l'app.
+
+Regole che non si vedono dal codice:
+- Auth: Bearer `sbmcp_*` come il resto (un token per consumatore,
+  `litellm-eri`, `dashboard-eri`...). Lo scope e' quello del token.
+- I client OpenAI sono stateless: la cronologia e' quella che manda il
+  client (ultimi HISTORY_TURNS turni, solo testo). La sessione serve solo a
+  serializzare i turni e, in futuro, al riassunto di fine sessione.
+- Un messaggio `system` del client NON entra nel prompt di sistema (romperebbe
+  la cache del prefisso): diventa una riga `[Istruzioni del client: ...]` nel
+  messaggio utente, troncata a 1.000 caratteri.
+- `tools` del client: ignorati. `max_tokens`: tetto lato server.
+- Streaming: SSE `chat.completion.chunk`; durante gli strumenti si mandano
+  COMMENTI SSE (`: Cerco sul web…`) come keep-alive, che i client ignorano.
+- Conversation history (SPEC §16): every turn is stored (unless
+  `CHAT_HISTORY_API_MODE=header`). `X-Conversation-Id: <id>` appends to an
+  existing conversation of the caller (404 otherwise); the id is returned in
+  the `X-Conversation-Id` response header when known before the answer, and
+  always as `conversation_id` in the JSON body / the final stream chunk.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import time
+import uuid
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from . import orchestrator, vision
+from .auth import Principal, require_principal
+from .config import settings
+from .errors import ApiError
+
+router = APIRouter(prefix="/v1")
+
+MODELS = ("eri", "eri-high")
+CHANNEL_NOTE = ("chat testuale (API OpenAI), non letta ad alta voce: puoi usare elenchi brevi, "
+                "markdown leggero e link")
+KEEPALIVE_S = 15.0
+_SID_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+
+
+@router.get("/models")
+async def models(p: Principal = Depends(require_principal)):
+    now = int(time.time())
+    return {"object": "list", "data": [
+        {"id": m, "object": "model", "created": now, "owned_by": "brain-assist"} for m in MODELS]}
+
+
+def _text_of(content: Any) -> Tuple[str, List[str]]:
+    """(testo, [url delle immagini]) da un `content` OpenAI (stringa o parti)."""
+    if isinstance(content, str):
+        return content, []
+    texts, imgs = [], []
+    for part in content or []:
+        if not isinstance(part, dict):
+            continue
+        if part.get("type") == "text":
+            texts.append(str(part.get("text") or ""))
+        elif part.get("type") == "image_url":
+            iu = part.get("image_url")
+            url = iu.get("url") if isinstance(iu, dict) else iu
+            if isinstance(url, str):
+                imgs.append(url)
+    return "\n".join(t for t in texts if t), imgs
+
+
+def _image(urls: List[str]) -> Optional["vision.TurnImage"]:
+    """Solo data URL: un URL http farebbe scaricare al server un indirizzo
+    scelto dal client (SSRF)."""
+    for u in urls:
+        m = re.match(r"data:(image/[a-z+.-]+);base64,(.*)$", u, re.S)
+        if m:
+            try:
+                raw = base64.b64decode(m.group(2), validate=False)
+            except ValueError:
+                raise ApiError(422, "image.invalid", "image_url is not valid base64")
+            return vision.from_bytes(raw, m.group(1), "gallery")
+    return None
+
+
+def parse_messages(messages: List[dict]) -> Dict[str, Any]:
+    if not isinstance(messages, list) or not messages:
+        raise ApiError(422, "request.invalid", "messages must be a non-empty list")
+    system_parts: List[str] = []
+    convo: List[Tuple[str, str, List[str]]] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        text, imgs = _text_of(m.get("content"))
+        if role in ("system", "developer"):
+            if text.strip():
+                system_parts.append(text.strip())
+        elif role in ("user", "assistant") and (text.strip() or imgs):
+            convo.append((role, text.strip(), imgs))
+        # tool / function: ignorati (gli strumenti li esegue il server)
+    if not convo or convo[-1][0] != "user":
+        raise ApiError(422, "request.invalid", "the last message must be from the user")
+    last = convo.pop()
+    hist: List[dict] = []
+    for role, text, imgs in convo:
+        if imgs and role == "user":
+            text = (vision.placeholder("gallery") + " " + text).strip()
+        if hist and hist[-1]["role"] == role:       # due di fila: si uniscono
+            hist[-1]["content"] += "\n" + text
+        else:
+            hist.append({"role": role, "content": text})
+    while hist and hist[0]["role"] != "user":
+        hist.pop(0)
+    first_user = next((t for r, t, _ in convo if r == "user"), last[1])
+    return {"text": last[1], "images": last[2], "history": hist,
+            "client_instructions": "\n".join(system_parts), "first_user": first_user}
+
+
+def _session_id(request: Request, body: Dict[str, Any], p: Principal, first_user: str) -> str:
+    raw = (request.headers.get("x-session-id") or body.get("session_id") or body.get("user") or "")
+    raw = _SID_RE.sub("", str(raw))[:56]
+    if raw:
+        return "oa-" + raw
+    h = hashlib.sha256(f"{p.token_name}\x00{first_user}".encode()).hexdigest()[:32]
+    return "oa-" + h
+
+
+def _usage(timings: Dict[str, Any]) -> Dict[str, int]:
+    pt = sum(int(x.get("prompt_tokens") or 0) for x in timings.get("llm", []))
+    ct = sum(int(x.get("completion_tokens") or 0) for x in timings.get("llm", []))
+    return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
+
+
+@router.post("/chat/completions")
+async def chat_completions(request: Request, p: Principal = Depends(require_principal)):
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(422, "request.invalid", "body must be JSON")
+    if not isinstance(body, dict):
+        raise ApiError(422, "request.invalid", "body must be a JSON object")
+    req_model = body.get("model") or "eri"
+    if req_model not in MODELS:
+        raise ApiError(404, "model.not_found", f"model '{req_model}' not available: use eri or eri-high")
+    parsed = parse_messages(body.get("messages"))
+    image = await asyncio.to_thread(_image, parsed["images"]) if parsed["images"] else None
+    model = settings().model_deep if req_model == "eri-high" else None
+    ctx = {"channel_note": CHANNEL_NOTE}
+    if parsed["client_instructions"]:
+        ctx["client_instructions"] = parsed["client_instructions"]
+    sid = _session_id(request, body, p, parsed["first_user"])
+    sess = orchestrator.get_session(p, sid)
+    conv_id = (request.headers.get("x-conversation-id") or "").strip()[:64] or None
+    if conv_id:
+        # Checked before streaming starts: a wrong id is a clean 404/409.
+        from .history import service as history
+        if (await history.readable(conv_id, p))[0]["read_only"]:
+            raise ApiError(409, "history.read_only", "this conversation is read-only")
+    hist = orchestrator._trim_history(parsed["history"], settings().history_turns)
+    cid = "chatcmpl-" + uuid.uuid4().hex[:24]
+    created = int(time.time())
+
+    async def run(on_delta=None, on_status=None):
+        async with sess.lock:
+            sess.history = list(hist)
+            return await orchestrator.start_turn(p, sess, parsed["text"], ctx, model,
+                                                 on_delta=on_delta, on_status=on_status,
+                                                 image=image, conversation_id=conv_id, client="api")
+
+    if not body.get("stream"):
+        res = await run()
+        headers = {"X-Session-Id": sid}
+        if res.conversation_id:
+            headers["X-Conversation-Id"] = res.conversation_id
+        return JSONResponse({
+            "id": cid, "object": "chat.completion", "created": created, "model": req_model,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": res.text},
+                         "finish_reason": "stop"}],
+            "usage": _usage(res.timings), "conversation_id": res.conversation_id},
+            headers=headers)
+
+    include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Session-Id": sid}
+    known = conv_id or (sess.conversation_id if not sess.conversation_new else None)
+    if known:
+        headers["X-Conversation-Id"] = known
+    return StreamingResponse(_stream(run, cid, created, req_model, include_usage),
+                             media_type="text/event-stream", headers=headers)
+
+
+def _chunk(cid: str, created: int, model: str, delta: dict, finish: Optional[str] = None,
+           conversation_id: Optional[str] = None) -> str:
+    d = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": model,
+         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    if conversation_id:
+        d["conversation_id"] = conversation_id
+    return "data: " + json.dumps(d, ensure_ascii=False) + "\n\n"
+
+
+async def _stream(run, cid: str, created: int, model: str, include_usage: bool) -> AsyncIterator[str]:
+    q: asyncio.Queue = asyncio.Queue()
+
+    async def on_delta(t: str) -> None:
+        await q.put(("delta", t))
+
+    async def on_status(t: str) -> None:
+        await q.put(("status", t))
+
+    async def worker():
+        try:
+            await q.put(("done", await run(on_delta, on_status)))
+        except ApiError as e:
+            await q.put(("error", e))
+        except Exception as e:  # noqa: BLE001
+            await q.put(("error", ApiError(500, "internal", type(e).__name__)))
+
+    task = asyncio.create_task(worker())
+    sent_any = False
+    try:
+        yield _chunk(cid, created, model, {"role": "assistant", "content": ""})
+        while True:
+            try:
+                kind, val = await asyncio.wait_for(q.get(), timeout=KEEPALIVE_S)
+            except asyncio.TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if kind == "delta":
+                if val:
+                    sent_any = True
+                    yield _chunk(cid, created, model, {"content": val})
+            elif kind == "status":
+                yield f": {str(val)[:80]}\n\n"
+            elif kind == "error":
+                msg = "Scusa, ho avuto un problema. Riprova tra poco."
+                yield _chunk(cid, created, model, {"content": ("\n\n" if sent_any else "") + msg})
+                yield _chunk(cid, created, model, {}, "stop")
+                yield "data: " + json.dumps({"error": {"code": val.code, "message": val.message}}) + "\n\n"
+                break
+            else:
+                res = val
+                if not sent_any and res.text:
+                    yield _chunk(cid, created, model, {"content": res.text})
+                yield _chunk(cid, created, model, {}, "stop", res.conversation_id)
+                if include_usage:
+                    yield "data: " + json.dumps({"id": cid, "object": "chat.completion.chunk",
+                                                 "created": created, "model": model, "choices": [],
+                                                 "usage": _usage(res.timings)}) + "\n\n"
+                break
+        yield "data: [DONE]\n\n"
+    finally:
+        if not task.done():
+            task.cancel()

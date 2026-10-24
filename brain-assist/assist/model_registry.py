@@ -1,0 +1,407 @@
+"""Model registry: which models exist, through which provider, for whom.
+
+One registry for ERI Chat and ERI Code (SPEC §25.4). Today every model is a
+LiteLLM alias (local `eri-nothink`, `eri-high`, ...). Tomorrow the owner adds
+paid API models, in one of two ways:
+
+1. **as a LiteLLM model** (preferred): the provider key lives in LiteLLM, the
+   registry entry is `{"provider": "litellm", "paid": true, "cost": {...}}`.
+   This is wired end to end today, Code included (the Code egress proxy only
+   talks to LiteLLM).
+2. **as a direct provider** (`anthropic`, `openai`, `openrouter`,
+   `openai_compatible`): the key is stored ENCRYPTED in the registry file
+   (`api_key_enc`, Fernet with the same key as the MCP secrets:
+   MCP_SECRET_KEY_FILE / MCP_SECRET_KEY) or named by an env var
+   (`api_key_env`). Schema + validation only in P1: such models are listed with
+   `available: false` until a client path (chat orchestrator / Code egress)
+   learns to call them. Disabled by default.
+3. **from the dashboard** (P3, `paid_models.py`): the owner pastes a provider
+   key (Anthropic / OpenAI / OpenRouter) and adds models with their price;
+   brain-assist registers each one in LiteLLM (`/model/new`, with a budget)
+   and `load()` merges them here as `paid` LiteLLM models. This is option 1
+   without editing files.
+
+Paid models of a registry FILE are visible only to the users in
+`MODEL_PAID_USERS` (default: `CODE_OWNERS`, then `OPS_OWNERS`). Models added
+from the dashboard (bring your own key, SPEC §73) belong to the scope that
+added them — a person, or a work space — and only that scope sees them
+(`MODEL_BYOK`: `all` = every person may add keys, the default; `owners` =
+only `MODEL_PAID_USERS`; `off` = nobody). Every listing carries the cost note.
+
+Source: `MODEL_REGISTRY_FILE` (JSON, see `model-registry.example.json`). Without
+a file the registry holds the local defaults (from ASSIST_MODEL_DEEP and
+CODE_MODEL). CLI:
+
+    python -m assist.model_registry check <file>      # validate, print problems
+    python -m assist.model_registry encrypt           # stdin key -> api_key_enc
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+from .config import settings
+
+KINDS = ("litellm", "openai", "anthropic", "openrouter", "openai_compatible")
+DEFAULT_BASE = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com",
+                "openrouter": "https://openrouter.ai/api/v1"}
+USES = ("chat", "code")
+CODE_ROLES = ("executor", "planner")
+ID_RX = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,79}$")
+# Model kinds a client can actually call today (see the module docstring).
+WIRED = {"chat": ("litellm",), "code": ("litellm",)}
+
+
+class RegistryError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Provider:
+    id: str
+    kind: str
+    base_url: str = ""
+    enabled: bool = True
+    api_key_enc: str = ""
+    api_key_env: str = ""
+    paid: bool = False
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Model:
+    id: str
+    provider: str
+    upstream: str
+    label: str
+    uses: Tuple[str, ...] = ("chat",)
+    code_roles: Tuple[str, ...] = ()
+    context_window: int = 122880
+    max_tokens: int = 16384
+    paid: bool = False
+    cost: Dict[str, Any] = field(default_factory=dict)
+    enabled: bool = True
+    note: str = ""
+    blocked: str = ""                 # why a configured model cannot be used now
+    # SPEC §73: the scope that owns a bring-your-own-key model (a person, or a
+    # work space's scope); "" = a model of the registry file / built-in
+    owner: str = ""
+    vendor: str = ""                  # anthropic | openai | gemini | openrouter (BYOK only)
+
+
+@dataclass(frozen=True)
+class Registry:
+    providers: Dict[str, Provider]
+    models: Dict[str, Model]
+    defaults: Dict[str, str]
+
+
+def _csv(name: str) -> Tuple[str, ...]:
+    return tuple(x.strip().lower() for x in os.getenv(name, "").split(",") if x.strip())
+
+
+def paid_users() -> Tuple[str, ...]:
+    from . import authz
+    return authz.owners("MODEL_PAID_USERS", "CODE_OWNERS", "OPS_OWNERS", default_primary=False)
+
+
+BYOK_MODES = ("all", "owners", "off")
+
+
+def byok_mode() -> str:
+    m = os.getenv("MODEL_BYOK", "").strip().lower() or "all"
+    return m if m in BYOK_MODES else "off"           # a typo never opens it wider
+
+
+def byok_allowed(person: str) -> bool:
+    """May this PERSON add and use their own (or their space's) API keys?"""
+    mode = byok_mode()
+    if not person or mode == "off":
+        return False
+    return True if mode == "all" else can_use_paid(person)
+
+
+def caller(p: Any) -> Tuple[str, str]:
+    """(person, scope) of a principal: the scope owns BYOK models — the
+    person in Personal, the work scope in a work space."""
+    if getattr(p, "space", None) is not None:
+        return (getattr(p, "speaker", "") or p.user_id), p.user_id
+    return p.user_id, p.user_id
+
+
+def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
+    """Local models: everybody. A registry-file paid model: the paid users.
+    A BYOK model: only its owner scope, and only while BYOK is allowed."""
+    if not m.paid:
+        return True
+    if m.owner:
+        return m.owner == (scope or person) and byok_allowed(person)
+    return can_use_paid(person)
+
+
+def default_document() -> Dict[str, Any]:
+    """Local models only: what this server has without a registry file."""
+    executor = os.getenv("CODE_MODEL", "").strip() or "eri-nothink"
+    planner = settings().model_deep
+    models = [{"id": executor, "provider": "litellm", "label": "ERI", "uses": ["chat", "code"],
+               "code_roles": ["executor", "planner"]}]
+    if planner != executor:
+        models.append({"id": planner, "provider": "litellm", "label": "ERI (ragiona)",
+                       "uses": ["chat", "code"], "code_roles": ["planner", "executor"],
+                       "max_tokens": 32768})
+    return {"providers": [{"id": "litellm", "kind": "litellm"}], "models": models,
+            "defaults": {"code_executor": executor, "code_planner": planner}}
+
+
+def _key_available(p: Provider) -> bool:
+    if p.kind == "litellm":
+        return True
+    if p.api_key_env:
+        return bool(os.getenv(p.api_key_env, "").strip())
+    if p.api_key_enc:
+        from .mcp_client import crypto
+        try:
+            return bool(crypto.decrypt(p.api_key_enc))
+        except crypto.SecretError:
+            return False
+    return False
+
+
+def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
+    """Validate a registry document. Hard errors raise RegistryError; soft
+    problems (e.g. an enabled direct provider without a usable key, which is
+    then treated as disabled) are returned as warnings."""
+    if not isinstance(doc, dict):
+        raise RegistryError("registry must be a JSON object")
+    warnings: List[str] = []
+    providers: Dict[str, Provider] = {}
+    for raw in doc.get("providers") or []:
+        pid = str(raw.get("id") or "")
+        kind = str(raw.get("kind") or "")
+        if not ID_RX.match(pid) or pid in providers:
+            raise RegistryError(f"provider id invalid or duplicated: {pid!r}")
+        if kind not in KINDS:
+            raise RegistryError(f"provider {pid}: kind must be one of {', '.join(KINDS)}")
+        base = str(raw.get("base_url") or DEFAULT_BASE.get(kind, "")).rstrip("/")
+        if kind == "openai_compatible" and not base:
+            raise RegistryError(f"provider {pid}: base_url is required for openai_compatible")
+        if base and not (base.startswith("https://") or kind in ("litellm", "openai_compatible")):
+            raise RegistryError(f"provider {pid}: base_url must be https")
+        if raw.get("api_key") is not None:
+            raise RegistryError(f"provider {pid}: plaintext api_key is not allowed "
+                                "(use api_key_enc or api_key_env)")
+        if raw.get("api_key_env") and not re.match(r"^[A-Z][A-Z0-9_]{1,63}$", str(raw["api_key_env"])):
+            raise RegistryError(f"provider {pid}: api_key_env must be an env var name")
+        # direct providers are opt-in: disabled unless explicitly enabled
+        enabled = bool(raw.get("enabled", kind == "litellm"))
+        p = Provider(pid, kind, base, enabled, str(raw.get("api_key_enc") or ""),
+                     str(raw.get("api_key_env") or ""), bool(raw.get("paid", kind != "litellm")),
+                     str(raw.get("note") or "")[:300])
+        if p.enabled and not _key_available(p):
+            warnings.append(f"provider {pid}: enabled but no usable key; treated as disabled")
+            p = Provider(**{**p.__dict__, "enabled": False})
+        providers[pid] = p
+    models: Dict[str, Model] = {}
+    for raw in doc.get("models") or []:
+        mid = str(raw.get("id") or "")
+        if not ID_RX.match(mid) or mid in models:
+            raise RegistryError(f"model id invalid or duplicated: {mid!r}")
+        prov = providers.get(str(raw.get("provider") or ""))
+        if prov is None:
+            raise RegistryError(f"model {mid}: unknown provider {raw.get('provider')!r}")
+        uses = tuple(raw.get("uses") or ["chat"])
+        roles = tuple(raw.get("code_roles") or (CODE_ROLES[:1] if "code" in uses else ()))
+        if any(u not in USES for u in uses) or any(r not in CODE_ROLES for r in roles):
+            raise RegistryError(f"model {mid}: uses ⊆ {USES}, code_roles ⊆ {CODE_ROLES}")
+        paid = bool(raw.get("paid", prov.paid))
+        cost = raw.get("cost") or {}
+        if not isinstance(cost, dict):
+            raise RegistryError(f"model {mid}: cost must be an object")
+        if paid and not (cost or raw.get("note")):
+            raise RegistryError(f"model {mid}: a paid model needs a cost or a note")
+        models[mid] = Model(mid, prov.id, str(raw.get("upstream") or mid),
+                            str(raw.get("label") or mid)[:60], uses, roles,
+                            int(raw.get("context_window") or 122880), int(raw.get("max_tokens") or 16384),
+                            paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300])
+    defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
+    for k, v in defaults.items():
+        if v not in models:
+            raise RegistryError(f"default {k}: unknown model {v!r}")
+        if models[v].paid:
+            # nothing paid is ever used without an explicit choice
+            raise RegistryError(f"default {k}: {v!r} is a paid model; defaults must be local")
+    return Registry(providers, models, defaults), warnings
+
+
+_CACHE: Dict[str, Any] = {}
+
+
+def load() -> Registry:
+    path = os.getenv("MODEL_REGISTRY_FILE", "").strip()
+    try:
+        mtime = os.stat(path).st_mtime if path else None
+    except OSError:
+        mtime = None
+    from . import paid_models
+    key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version())
+    if _CACHE.get("key") == key:
+        return _CACHE["reg"]
+    if path and mtime is not None:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        base = default_document()
+        doc.setdefault("defaults", base["defaults"])
+    else:
+        doc = default_document()
+    reg, _ = parse(doc)
+    _merge_paid(reg)
+    _CACHE.update(key=key, reg=reg)
+    return reg
+
+
+def _merge_paid(reg: Registry) -> None:
+    """Paid models added from the dashboard (paid_models.py): LiteLLM models
+    (`<kind>/<upstream>`), paid, with their price. A model not (yet)
+    registered in LiteLLM is listed as unavailable."""
+    from . import paid_models
+    for row in paid_models.registry_rows():
+        if row["id"] in reg.models or not ID_RX.match(row["id"]):
+            continue
+        pid = f"paid-{row['provider_id']}"[:80]
+        if pid not in reg.providers:
+            reg.providers[pid] = Provider(pid, "litellm", "", True, paid=True,
+                                          note=paid_models.KINDS.get(row["kind"], {}).get("label", ""))
+        uses = tuple(u for u in json.loads(row["uses"]) if u in USES)
+        roles = tuple(r for r in json.loads(row["code_roles"]) if r in CODE_ROLES)
+        reg.models[row["id"]] = Model(
+            row["id"], pid, row["id"], str(row.get("label") or row["id"])[:60], uses, roles,
+            int(row["context_window"]), int(row["max_tokens"]), True, json.loads(row["cost"]),
+            bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
+            "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
+            str(row.get("kind") or ""))
+
+
+def reset() -> None:
+    _CACHE.clear()
+
+
+def available(m: Model, reg: Registry, use: str) -> Tuple[bool, str]:
+    p = reg.providers[m.provider]
+    if not (m.enabled and p.enabled):
+        return False, "disabled"
+    if m.blocked:
+        return False, m.blocked
+    if use not in m.uses:
+        return False, f"not for {use}"
+    if p.kind not in WIRED.get(use, ()):
+        return False, "provider not wired yet"
+    return True, ""
+
+
+def can_use_paid(user_id: str) -> bool:
+    return (user_id or "").lower() in paid_users()
+
+
+def visible(user_id: str, use: str, reg: Optional[Registry] = None,
+            scope: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The models a user sees for `use` (chat|code), with availability and
+    cost. `scope`: whose BYOK models (default: the person's own)."""
+    reg = reg or load()
+    out = []
+    for m in reg.models.values():
+        if use not in m.uses or not m.enabled:
+            continue
+        if not may_use(m, user_id, scope):
+            continue
+        ok, why = available(m, reg, use)
+        row = {"id": m.id, "label": m.label, "provider": m.provider, "kind": reg.providers[m.provider].kind,
+               "paid": m.paid, "available": ok, "context_window": m.context_window}
+        if use == "code":
+            row["code_roles"] = list(m.code_roles)
+        if m.paid:
+            row["cost"] = m.cost
+            row["cost_note"] = m.note or "Paid API model: usage is billed by the provider."
+            # SPEC §73: the conversation leaves this server for the provider
+            row["cloud"] = True
+            if m.vendor:
+                row["vendor"] = m.vendor
+            if m.owner:
+                row["key"] = "own" if m.owner == user_id else "space"
+        if not ok:
+            row["reason"] = why
+        out.append(row)
+    return out
+
+
+def chat_model_ok(user_id: str, model_id: Optional[str], scope: Optional[str] = None) -> bool:
+    """May `user_id` ask for `model_id` in a chat turn? (a registry chat
+    model, available; paid ones per `may_use`, BYOK ones of `scope` only)."""
+    if not model_id:
+        return False
+    try:
+        reg = load()
+    except RegistryError:
+        return False
+    m = reg.models.get(model_id)
+    if m is None or not m.enabled or "chat" not in m.uses:
+        return False
+    if not may_use(m, user_id, scope):
+        return False
+    return available(m, reg, "chat")[0]
+
+
+def is_paid(model_id: Optional[str]) -> bool:
+    try:
+        m = load().models.get(model_id or "")
+    except RegistryError:
+        return False
+    return bool(m and m.paid)
+
+
+def resolve_code(user_id: str, executor: Optional[str], planner: Optional[str],
+                 scope: Optional[str] = None) -> Tuple[Model, Optional[Model]]:
+    """Validate a Code session's model choice; RegistryError when not allowed."""
+    reg = load()
+
+    def pick(mid: str, role: str) -> Model:
+        m = reg.models.get(mid)
+        if m is None or not m.enabled or "code" not in m.uses or role not in m.code_roles:
+            raise RegistryError(f"model {mid!r} is not available as Code {role}")
+        if not may_use(m, user_id, scope):
+            raise RegistryError(f"model {mid!r} is not available to you here")
+        ok, why = available(m, reg, "code")
+        if not ok:
+            raise RegistryError(f"model {mid!r}: {why}")
+        return m
+
+    ex = pick(executor or reg.defaults.get("code_executor") or next(iter(reg.models)), "executor")
+    pl = pick(planner, "planner") if planner else None
+    return ex, pl
+
+
+def main(argv: List[str]) -> int:
+    if len(argv) >= 2 and argv[0] == "check":
+        with open(argv[1], encoding="utf-8") as f:
+            try:
+                reg, warns = parse(json.load(f))
+            except RegistryError as e:
+                print(f"ERROR: {e}")
+                return 1
+        print(f"ok: {len(reg.providers)} providers, {len(reg.models)} models")
+        for w in warns:
+            print(f"warning: {w}")
+        return 0
+    if argv[:1] == ["encrypt"]:
+        from .mcp_client import crypto
+        print(crypto.encrypt(sys.stdin.read().strip()))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

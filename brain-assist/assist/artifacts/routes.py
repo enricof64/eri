@@ -1,0 +1,215 @@
+"""Artifacts REST API (SPEC §18.2). Bearer `sbmcp_*` or the dashboard's
+trusted-proxy identity, like the history API.
+
+Visibility follows the conversation: whoever can read the conversation
+(its owner, or a member of the shared account that owns it — SPEC §16.6)
+can read its artifacts; anything else is 404. An artifact whose conversation
+row does not exist YET (created during the first turn of a new conversation,
+before the turn is recorded) is visible to its owner for a short while.
+"""
+from __future__ import annotations
+
+import gzip
+import time
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from ..history import service as history
+from . import render, spec
+from .store import store
+
+router = APIRouter()
+
+PENDING_S = 3600.0
+
+
+def public(art: Dict[str, Any], versions: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    out = {"id": art["id"], "conversation_id": art["conversation_id"], "owner": art["owner"],
+           "type": art["type"], "language": art.get("language"), "title": art["title"],
+           "latest_version": int(art["latest_version"]), "created_at": art["created_at"],
+           "updated_at": art["updated_at"]}
+    if art.get("space_id"):            # SPEC §54.5 (personal rows: shape unchanged)
+        out["space_id"] = art["space_id"]
+    if versions is not None:
+        out["versions"] = [{"version": v["version"], "type": v["type"], "title": v["title"],
+                            "language": v.get("language"), "size": v["size"],
+                            "message_id": v.get("message_id"), "created_at": v["created_at"]}
+                           for v in versions]
+    return out
+
+
+async def visible(aid: str, p: Principal) -> Dict[str, Any]:
+    art = store().get(aid)
+    if art is None:
+        raise ApiError(404, "artifact.not_found", "artifact not found")
+    conv = history.store().get_conversation(art["conversation_id"])
+    if conv is None and history.store().conversation_any(art["conversation_id"]) is not None:
+        raise ApiError(404, "artifact.not_found", "artifact not found")     # in the trash (SPEC §74)
+    if conv is not None:
+        try:
+            await history.readable(conv["id"], p)
+        except ApiError:
+            raise ApiError(404, "artifact.not_found", "artifact not found")
+        return art
+    acc = await history.access(p)
+    if (not acc.can_read(art["owner"]) or time.time() - float(art["created_at"]) > PENDING_S
+            or (art.get("space_id") or None) != acc.space_id):
+        raise ApiError(404, "artifact.not_found", "artifact not found")
+    return art
+
+
+def _version(art: Dict[str, Any], version: Optional[int]) -> Dict[str, Any]:
+    v = store().version(art["id"], version)
+    if v is None:
+        raise ApiError(404, "artifact.version_not_found", "version not found")
+    return v
+
+
+def _cache(version: Optional[int]) -> str:
+    # a numbered version never changes; "latest" does
+    return "private, max-age=86400, immutable" if version is not None else "no-store"
+
+
+@router.get("/v1/history/conversations/{cid}/artifacts")
+async def list_for_conversation(cid: str, p: Principal = Depends(require_principal)):
+    await history.readable(cid, p)
+    st = store()
+    return {"conversation_id": cid,
+            "artifacts": [public(a, st.versions(a["id"])) for a in st.by_conversation(cid)]}
+
+
+@router.get("/v1/artifacts")
+async def list_all(before: Optional[float] = None, limit: int = Query(50, ge=1, le=200),
+                   p: Principal = Depends(require_principal)):
+    """Every artifact the caller can read, across conversations, newest first
+    (the chat apps' "Artifacts" page). Visibility = the conversation's, so
+    artifacts of deleted or hidden conversations are left out."""
+    acc = await history.access(p)
+    st, hs = store(), history.store()
+    out: List[Dict[str, Any]] = []
+    cursor = before
+    titles: Dict[str, Optional[str]] = {}
+    while len(out) < limit:
+        rows = st.by_owners(acc.scoped("all"), cursor, limit * 2, space_id=acc.space_id)
+        if not rows:
+            cursor = None
+            break
+        for a in rows:
+            cid = a["conversation_id"]
+            if cid not in titles:
+                conv = hs.get_conversation(cid)
+                titles[cid] = (conv.get("title") or "") if history.sees(conv, acc) else None
+            if titles[cid] is None:
+                continue
+            out.append({**public(a), "conversation_title": titles[cid]})
+            if len(out) >= limit:
+                break
+        cursor = rows[-1]["updated_at"]
+        if len(rows) < limit * 2:
+            if len(out) < limit:
+                cursor = None
+            break
+    more = cursor is not None and len(out) >= limit
+    return {"results": out, "next_before": out[-1]["updated_at"] if more and out else None}
+
+
+@router.get("/v1/artifacts/{aid}")
+async def get_artifact(aid: str, version: Optional[int] = Query(None, ge=1),
+                       p: Principal = Depends(require_principal)):
+    art = await visible(aid, p)
+    v = _version(art, version)
+    out = public(art, store().versions(aid))
+    out.update({"version": v["version"], "content": v["content"], "size": v["size"],
+                "version_title": v["title"], "version_type": v["type"],
+                "filename": spec.filename(v["title"], v["type"], v.get("language")),
+                "mime": spec.MIME[v["type"]]})
+    if spec.is_binary(v["type"]):
+        # SPEC §81: `content` is the summary; the bytes come from /download
+        out["binary"] = True
+    return out
+
+
+@router.get("/v1/artifacts/{aid}/download")
+async def download(aid: str, version: Optional[int] = Query(None, ge=1),
+                   p: Principal = Depends(require_principal)):
+    art = await visible(aid, p)
+    v = _version(art, version)
+    name = spec.filename(v["title"], v["type"], v.get("language"))
+    if spec.is_binary(v["type"]):
+        body, media = bytes(v.get("data") or b""), spec.MIME[v["type"]]      # SPEC §81
+    else:
+        body, media = v["content"].encode(), spec.MIME[v["type"]] + "; charset=utf-8"
+    # Always an attachment, never rendered here: the CSP sandbox is a second
+    # lock in case a browser decides to display it anyway.
+    return Response(body, media_type=media,
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                             "Content-Security-Policy": "sandbox; default-src 'none'",
+                             "X-Content-Type-Options": "nosniff",
+                             "Cache-Control": _cache(version)})
+
+
+class CardActionIn(BaseModel):
+    version: int = Field(ge=1)
+    action: str = Field(min_length=2, max_length=4)
+    form: Dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("/v1/artifacts/{aid}/action")
+async def card_action(aid: str, req: CardActionIn, p: Principal = Depends(require_principal)):
+    """#354: an action tapped in an OpenUI card. Never executes: it becomes an
+    approval request (card_actions.request), with the caller as the person."""
+    from .. import card_actions
+    art = await visible(aid, p)
+    v = _version(art, req.version)
+    try:
+        return await card_actions.request(p, art, v, req.action, req.form,
+                                          {"channel": "app", "client": "chat"})
+    except card_actions.Refused as e:
+        raise ApiError(e.status, e.code, e.message)
+
+
+@router.get("/v1/artifacts/{aid}/render")
+async def render_artifact(request: Request, aid: str,
+                          version: Optional[int] = Query(None, ge=1),
+                          theme: str = Query("light", pattern="^(light|dark)$"),
+                          lang: str = Query("en", pattern="^[a-z]{2}$"),
+                          p: Principal = Depends(require_principal)):
+    art = await visible(aid, p)
+    v = _version(art, version)
+    doc, nonce = render.document(art, v, theme=theme, lang=lang)
+    body = doc.encode()
+    hdrs = dict(render.headers(v["type"], nonce))
+    hdrs["Cache-Control"] = _cache(version)
+    hdrs["Vary"] = "Accept-Encoding"
+    # mermaid is ~2.8 MB of inline script: gzip makes it ~0.8 MB
+    if len(body) > 4096 and "gzip" in request.headers.get("accept-encoding", ""):
+        body = gzip.compress(body, compresslevel=5)
+        hdrs["Content-Encoding"] = "gzip"
+    return Response(body, media_type="text/html; charset=utf-8", headers=hdrs)
+
+
+def delete_for_conversation(cid: str) -> None:
+    try:
+        store().delete_conversation(cid)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def sweep() -> int:
+    """Delete artifacts whose conversation no longer exists (retention,
+    project deletion, the trash purge) and is not just in flight. A
+    conversation in the trash keeps them (SPEC §74: a restore brings them back)."""
+    st, hs, n = store(), history.store(), 0
+    now = time.time()
+    for cid in st.conversation_ids():
+        if hs.conversation_any(cid) is None:
+            arts = st.by_conversation(cid)
+            if all(now - float(a["created_at"]) > PENDING_S for a in arts):
+                n += st.delete_conversation(cid)
+    return n

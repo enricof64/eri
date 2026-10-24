@@ -1,0 +1,220 @@
+package io.github.enricof64.eri.chat
+
+import io.github.enricof64.eri.chat.conversation.ChatModelSource
+import io.github.enricof64.eri.chat.conversation.ChatModels
+import io.github.enricof64.eri.chat.conversation.ConversationReducer
+import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.chat.conversation.ConversationViewModel
+import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.data.AttachmentBytes
+import io.github.enricof64.eri.chat.data.ConversationBus
+import io.github.enricof64.eri.chat.data.InMemoryChatCache
+import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.ConversationPage
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.HistoryMessage
+import io.github.enricof64.eri.shared.history.ModelCost
+import io.github.enricof64.eri.shared.history.PaidAmount
+import io.github.enricof64.eri.shared.history.PaidUsage
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.PaidTurn
+import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.model.Timings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// Fictional data only.
+private val LOCAL = CodeModelInfo(id = "local-chat", label = "Local chat", paid = false)
+private val PAID = CodeModelInfo(id = "openrouter/vendor/model-x", label = "Model X", paid = true,
+    cost = ModelCost(3.0, 15.0, "USD"), costNote = "Billed by the provider")
+private val OFF = CodeModelInfo(id = "local-off", available = false, reason = "not loaded")
+
+class ChatModelsRulesTest {
+    @Test fun anExplicitModelWinsOverTheReasonToggleAndAutomaticKeepsIt() {
+        assertEquals("local-chat", ChatModels.effective("local-chat", reasoning = true, reasoningModel = "model-deep"))
+        assertEquals("model-deep", ChatModels.effective(null, reasoning = true, reasoningModel = "model-deep"))
+        assertNull(ChatModels.effective(null, reasoning = false, reasoningModel = "model-deep"))
+        assertNull(ChatModels.effective(null, reasoning = true, reasoningModel = null))
+    }
+
+    @Test fun onlyAPaidModelNotYetConfirmedInThisConversationAsks() {
+        val all = listOf(LOCAL, PAID)
+        assertNull(ChatModels.needsConfirmation(all, null, emptySet(), "c1"))
+        assertNull(ChatModels.needsConfirmation(all, LOCAL.id, emptySet(), "c1"))
+        assertEquals(PAID, ChatModels.needsConfirmation(all, PAID.id, emptySet(), "c1"))
+        assertNull(ChatModels.needsConfirmation(all, PAID.id, setOf("c1"), "c1"))
+        assertEquals(PAID, ChatModels.needsConfirmation(all, PAID.id, setOf("c1"), "c2"))
+        assertEquals(ChatModels.NEW_CHAT, ChatModels.key(null))
+    }
+
+    @Test fun aConfirmationInANewChatMovesToTheCreatedConversation() {
+        assertEquals(setOf("c9"), ChatModels.adopt(setOf(ChatModels.NEW_CHAT), "c9"))
+        assertEquals(setOf("c1"), ChatModels.adopt(setOf("c1"), "c9"))
+    }
+
+    @Test fun unavailableOrUnknownPicksFallBackToAutomatic() {
+        val all = listOf(LOCAL, PAID, OFF)
+        assertEquals(PAID.id, ChatModels.validSelection(all, PAID.id))
+        assertNull(ChatModels.validSelection(all, OFF.id))
+        assertNull(ChatModels.validSelection(all, "gone"))
+        assertNull(ChatModels.validSelection(all, null))
+    }
+
+    @Test fun thePaidCostOfATurnIsKeptAcrossTheReloadOfThePage() {
+        var s = ConversationReducer.userTurn(ConversationState(), "t1", "hello")
+        val paid = PaidTurn(model = PAID.id, input = 1200, output = 300, cost = 0.012, currency = "USD")
+        s = ConversationReducer.onServer(s, ServerMessage.Done("t1", messageId = "a1", timings = Timings(paid = paid)))
+        assertEquals(paid, s.messages.last().paid)
+        val page = ConversationPage(HistoryConversation("c1"), listOf(
+            HistoryMessage(id = "u1", seq = 1, role = "user", content = "hello"),
+            HistoryMessage(id = "a1", parentId = "u1", seq = 2, role = "assistant", content = "hi"),
+        ))
+        val reloaded = ConversationReducer.loaded(s, page)
+        assertEquals(paid, reloaded.messages.single { it.id == "a1" }.paid)
+        assertNull(reloaded.messages.single { it.id == "u1" }.paid)
+    }
+
+    @Test fun paidTimingsAreParsedFromTheDoneMessage() {
+        val m = io.github.enricof64.eri.shared.model.WsCodec.decodeServer(
+            """{"type":"done","turn_id":"t1","timings":{"model":"x","paid":{"model":"openrouter/vendor/model-x","input":10,"output":5,"cost":0.0004,"currency":"USD"}}}""",
+        ) as ServerMessage.Done
+        assertEquals(0.0004, m.timings?.paid?.cost)
+        assertEquals("openrouter/vendor/model-x", m.timings?.paid?.model)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatModelSelectionTest {
+    private val history = FakeHistory()
+    private val sockets = mutableListOf<FakeSocket>()
+    private var nextSocket: () -> FakeSocket = { FakeSocket() }
+    private val usageAsked = mutableListOf<String>()
+
+    @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+    @AfterTest fun tearDown() { Dispatchers.resetMain() }
+
+    private val source = object : ChatModelSource {
+        override suspend fun chatModels() = listOf(LOCAL, PAID, OFF)
+        override suspend fun paidUsage(conversationId: String): PaidUsage {
+            usageAsked += conversationId
+            return PaidUsage(total = PaidAmount(0.05, "USD"))
+        }
+    }
+
+    private fun vm(models: ChatModelSource? = source) = ConversationViewModel(
+        source = history,
+        cache = InMemoryChatCache(),
+        bus = ConversationBus(),
+        connect = { h -> nextSocket().also { sockets += it; it.send(h) } },
+        hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", tts = false, sessionId = sid) },
+        readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray(0)) },
+        reasoningModel = "model-deep",
+        texts = ConversationViewModel.Texts("closed", "no actions", "offline",
+            errorText = { code -> if (code == "models.budget_exceeded") "Provider budget used up" else null }),
+        describe = { it.message ?: "error" },
+        models = models,
+    )
+
+    private fun texts() = sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>()
+
+    @Test fun theSelectorListsTheRegistryAndStartsOnAutomatic() = runTest {
+        val v = vm()
+        assertEquals(listOf(LOCAL.id, PAID.id, OFF.id), v.modelChoice.value.models.map { it.id })
+        assertNull(v.modelChoice.value.selected)
+        v.selectModel(OFF.id) // unavailable: stays automatic
+        assertNull(v.modelChoice.value.selected)
+        assertTrue(vm(models = null).modelChoice.value.models.isEmpty(), "no source: no selector")
+    }
+
+    @Test fun automaticKeepsTheReasonToggleAndAnExplicitModelOverridesIt() = runTest {
+        val v = vm()
+        v.setReasoning(true)
+        assertTrue(v.send("first"))
+        assertEquals("model-deep", texts().last().model)
+        v.selectModel(LOCAL.id)
+        assertTrue(v.send("second"))
+        assertEquals(LOCAL.id, texts().last().model)
+        v.selectModel(null)
+        v.setReasoning(false)
+        assertTrue(v.send("third"))
+        assertNull(texts().last().model)
+    }
+
+    @Test fun theFirstPaidTurnOfAConversationAsksOnceThenGoes() = runTest {
+        val v = vm()
+        v.selectModel(PAID.id)
+        assertFalse(v.send("hello there"), "nothing is sent before the confirmation")
+        assertTrue(texts().isEmpty())
+        val c = assertNotNull(v.modelChoice.value.confirm)
+        assertEquals(PAID.id, c.model.id)
+        assertEquals("hello there", c.text)
+
+        v.confirmPaid()
+        assertNull(v.modelChoice.value.confirm)
+        assertEquals("hello there", texts().single().text)
+        assertEquals(PAID.id, texts().single().model)
+        assertEquals("", v.draft.value, "the composer is emptied once the confirmed turn is sent")
+
+        // the same conversation is not asked again
+        assertTrue(v.send("and again"))
+        assertEquals(2, texts().size)
+
+        // a new chat resets to automatic, and a paid pick asks again there
+        v.newChat()
+        assertNull(v.modelChoice.value.selected)
+        v.selectModel(PAID.id)
+        assertFalse(v.send("new chat"))
+        assertNotNull(v.modelChoice.value.confirm)
+        v.dismissPaid()
+        assertNull(v.modelChoice.value.confirm)
+        assertEquals(2, texts().size, "dismissed: nothing sent")
+    }
+
+    @Test fun aPaidAnswerRefreshesTheConversationTotal() = runTest {
+        nextSocket = { FakeSocket().apply { autoAnswer = false } }
+        val v = vm()
+        v.selectModel(PAID.id)
+        v.send("q")
+        v.confirmPaid()
+        val turn = texts().single()
+        sockets.last().emit(ServerMessage.Done(turn.turnId, conversationId = turn.conversationId, messageId = "a1",
+            timings = Timings(paid = PaidTurn(PAID.id, 10, 5, 0.001, "USD"))))
+        assertEquals(listOf(turn.conversationId), usageAsked)
+        assertEquals(0.05, v.modelChoice.value.total?.amount)
+    }
+
+    @Test fun aBudgetErrorIsSaidInTheUsersLanguage() = runTest {
+        nextSocket = { FakeSocket().apply { autoAnswer = false } }
+        val v = vm()
+        v.send("q")
+        val turn = texts().single()
+        sockets.last().emit(ServerMessage.Error(turn.turnId, code = "models.budget_exceeded", message = "budget exceeded for provider"))
+        val bubble = v.state.value.messages.last { it.role == Role.ASSISTANT }
+        assertTrue(bubble.isError)
+        assertEquals("Provider budget used up", bubble.text)
+    }
+
+    @Test fun cloudRowsFromYourOwnKey() {
+        val own = CodeModelInfo(id = "p1/claude-x", paid = true, cloud = true, vendor = "gemini", key = "own")
+        val space = own.copy(id = "p2/claude-x", vendor = "anthropic", key = "space")
+        val local = CodeModelInfo(id = "eri-high")
+        assertEquals(true, ChatModels.isCloud(own))
+        assertEquals(false, ChatModels.isCloud(local))
+        assertEquals("Google Gemini", ChatModels.vendorName(own.vendor))
+        assertEquals(null, ChatModels.vendorName("claude-max"))
+        assertEquals(false, ChatModels.isSpaceKey(own))
+        assertEquals(true, ChatModels.isSpaceKey(space))
+    }
+}

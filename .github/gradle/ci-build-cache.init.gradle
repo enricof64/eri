@@ -1,0 +1,15 @@
+// CI only (passed with -I by _android-app.yml). Points Gradle's LOCAL build
+// cache at a directory shared by every self-hosted runner on the host, so the
+// shared core modules compiled by one runner are reused by the others (and by
+// main after the PR) instead of being recompiled per runner. Same machine,
+// same filesystem: no remote cache server. Unset variable = Gradle default.
+def dir = System.getenv("ERI_GRADLE_BUILD_CACHE_DIR")
+if (dir) {
+    beforeSettings { settings ->
+        settings.buildCache {
+            local {
+                directory = new File(dir)
+            }
+        }
+    }
+}

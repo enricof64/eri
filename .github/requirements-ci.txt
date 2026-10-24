@@ -1,0 +1,39 @@
+# Dipendenze necessarie SOLO per far girare i test in CI.
+#
+# Non è il runtime dei servizi: quelli hanno i loro requirements.txt e vengono
+# installati dentro le immagini. Qui c'è il minimo per importare i moduli sotto
+# test senza rete e senza database.
+#
+#   pytest   il runner
+#   fastapi  packages/brain_core/auth/test_auth.py salta 2 test se manca
+#            (`could not import 'fastapi'`); con fastapi installato passano.
+#            Da 159 a 161 test in packages/.
+#   httpx    richiesto da fastapi.testclient e importato da shared/brain_auth.py
+#   fastmcp  shared/brain_auth.py fa `from fastmcp.server.auth import
+#            AccessToken, TokenVerifier`, quindi tests/test_brain_auth.py non
+#            importa senza. Il vincolo <4 è deliberato: i requirements dei
+#            servizi dicono `fastmcp>=2.0` e prenderebbero qualsiasi major
+#            futuro, ma il percorso di import qui sopra è verificato su 3.4.
+#            Se esce fastmcp 4 e sposta AccessToken, meglio un fallimento
+#            esplicito in un file di CI che un mistero dentro un'immagine.
+#   cryptography  firme Ed25519 del broker delle credenziali (SPEC §32):
+#            packages/brain_core/test_broker.py e brain-assist/tests/test_broker.py
+#            si salterebbero senza (importorskip). È già nel runtime di
+#            brain-assist (requirements.txt).
+#   pypdfium2, pdfminer.six, pillow, olefile, beautifulsoup4, compressed-rtf,
+#   striprtf  mem0-ingest/test_extractors.py: the PDF/EPUB/.msg extractors run
+#            on real fixture files, not on doubles (the point is to measure
+#            the text they produce). Same libraries as mem0-ingest's runtime.
+
+pytest>=8,<10
+fastapi>=0.111
+httpx>=0.27
+fastmcp>=3.4,<4
+cryptography>=42
+pypdfium2>=4.30
+pdfminer.six>=20231228
+pillow>=10.0
+olefile>=0.46
+beautifulsoup4>=4.12
+compressed-rtf>=1.0.6
+striprtf>=0.0.26

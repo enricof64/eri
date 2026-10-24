@@ -1,0 +1,106 @@
+"""ERI Tarot (SPEC §43): the packaged preset and the «Tool sources» template
+for an existing Tarot install's MCP server (tarot-mcp, a separate project).
+
+Fictional users only (`alice`, `bob`, `carol`, see test_agent_studio.py).
+"""
+import fnmatch
+import json
+from pathlib import Path
+
+import pytest
+
+import fake_mcp
+from test_agent_studio import A, B, PACKAGED_KEYS, fam, mcp_url  # noqa: F401 - fixtures
+
+from assist.mcp_client import registry, templates
+
+PRESET = json.loads((Path(__file__).resolve().parents[1] / "presets" / "eri-tarot.json")
+                    .read_text(encoding="utf-8"))
+
+# What the agent needs from tarot-mcp, and what it must never reach.
+NEEDED = ["how_tarot_works", "reading_guide", "list_spreads", "get_spread", "list_cards", "get_card",
+          "create_reading", "analyze_reading", "analysis_state", "wait_for_analysis", "get_analysis",
+          "get_reading", "list_readings", "list_topics", "get_topic", "create_topic",
+          "add_reading_to_topic", "add_note", "patch_reading"]
+FORBIDDEN = ["delete_reading", "delete_expert_session", "create_expert_session", "unlink_topics",
+             "create_daily_draw", "send_reading_chat_message", "send_topic_chat_message",
+             "update_topic", "create_project", "holistic_expert_session"]
+
+
+def _allowed(tool: str) -> bool:
+    exposed = registry.exposed_name("tarot", tool)
+    return registry.matches(PRESET["tools"], "tarot", tool, exposed)
+
+
+def test_preset_has_the_packaged_format_and_italian_instructions():
+    assert list(PRESET) == PACKAGED_KEYS
+    assert PRESET["name"] == "ERI Tarot" and PRESET["emoji"] == "🔮"
+    assert PRESET["visibility"] == "private" and PRESET["model"] is None
+    assert 1 <= len(PRESET["starters"]) <= 8
+    text = PRESET["instructions"]
+    assert text.startswith("Sei ERI Tarot")
+    # the flow the owner asked for, step by step
+    for must in ("list_spreads", "get_spread", "bottom_card", "create_reading", "analyze=true",
+                 "wait_for_analysis", "link", "list_topics", "add_reading_to_topic", "ask_user",
+                 "foto", "user_ids"):
+        assert must in text, must
+
+
+def test_preset_tools_reach_what_is_needed_and_nothing_destructive():
+    for t in NEEDED:
+        assert _allowed(t), t
+    for t in FORBIDDEN:
+        assert not _allowed(t), t
+    # every server tool is a pattern: a literal would be dropped by an install
+    # made before the server exists (agents.service._tools)
+    assert all("*" in t for t in PRESET["tools"] if t.startswith("mcp__"))
+    assert {t for t in PRESET["tools"] if not t.startswith("mcp__")} == {"ask_user"}
+    assert all(fnmatch.fnmatchcase(t, "mcp__tarot__*") for t in PRESET["tools"] if t.startswith("mcp__"))
+
+
+def test_template_builds_the_tarot_mcp_server():
+    tp = templates.get("eri-tarot")
+    assert tp["group"] == "eri" and tp["agent"]["preset"] == "eri-tarot"
+    body = templates.build(tp, {"token": "sbmcp_fake"})
+    assert body["url"] == "http://tarot-mcp:8766/mcp" and body["type"] == "mcp"
+    assert body["slug"] == "tarot" and body["offer_to_eri"] is False
+    assert body["auth"] == {"header": "Authorization", "value": "Bearer sbmcp_fake"}
+    # wait_for_analysis waits up to ~100 s server side: the server timeout
+    # must cover it and stay within ServerIn's limit (120)
+    assert 100 < body["timeout_s"] <= 120
+    custom = templates.build(tp, {"base": "http://tarot.example.test:8766/", "token": "t"})
+    assert custom["url"] == "http://tarot.example.test:8766/mcp"
+    with pytest.raises(Exception):
+        templates.build(tp, {})                     # the server always wants a token
+    pub = templates.public(tp, "it")
+    assert "sbmcp" not in json.dumps(pub["fields"][0]) and pub["agent_preset"] == "eri-tarot"
+
+
+def test_preset_is_on_the_shelf_and_installs_once_per_person(client, fam):  # noqa: F811
+    d = client.get("/v1/agents/templates?lang=it", headers=A).json()
+    tarot = next(p for p in d["presets"] if p["id"] == "eri-tarot")
+    assert tarot["servers"] == ["tarot"] and tarot["missing_servers"] == ["tarot"]
+    r = client.post("/v1/agents/presets/eri-tarot/install", json={}, headers=A)
+    assert r.status_code == 201, r.text
+    a = r.json()
+    assert a["name"] == "ERI Tarot" and a["visibility"] == "private"
+    assert a["tools"] == PRESET["tools"]               # patterns survive without the server
+    assert client.post("/v1/agents/presets/eri-tarot/install", json={}, headers=A).status_code == 409
+    # bob gets his own copy, alice's stays hers
+    rb = client.post("/v1/agents/presets/eri-tarot/install", json={}, headers=B)
+    assert rb.status_code == 201 and rb.json()["id"] != a["id"]
+
+
+def test_template_server_drafts_the_tarot_preset(client, fam, mcp_url):  # noqa: F811
+    r = client.post("/v1/mcp/templates/eri-tarot",
+                    json={"values": {"base": mcp_url, "token": "sbmcp_fake"}, "enabled": False}, headers=A)
+    assert r.status_code == 201, r.text
+    s = r.json()
+    assert s["slug"] == "tarot" and s["url"] == mcp_url + "/mcp" and s["auth"]["configured"] is True
+    assert "sbmcp_fake" not in r.text
+    d = client.get(f"/v1/mcp/servers/{s['id']}/agent-draft", headers=A).json()
+    assert d["preset"] == "eri-tarot" and d["agent"]["name"] == "ERI Tarot"
+    # only managers add servers
+    assert client.post("/v1/mcp/templates/eri-tarot", json={"values": {"token": "x"}},
+                       headers=B).status_code == 403
+    fake_mcp.STATE.reset()

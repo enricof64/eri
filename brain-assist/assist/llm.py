@@ -1,0 +1,349 @@
+"""Client LiteLLM (API OpenAI-compatibile): chat, chat in streaming, STT, TTS."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from typing import Any, AsyncIterator, Dict, List, Optional
+
+import httpx
+
+import logging
+
+from . import http, stt_filter, thinking, toolcall_text
+from .config import settings
+from .errors import ApiError
+
+
+_DATA_URL = re.compile(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]*")
+
+
+def _scrub(text: str) -> str:
+    """Un errore di LiteLLM puo' riportare pezzi della richiesta: le immagini
+    (P3) non devono finire nei log ne' nei messaggi d'errore."""
+    return _DATA_URL.sub("data:image/…", text)
+
+
+def _h() -> dict:
+    k = settings().litellm_key
+    return {"Authorization": f"Bearer {k}"} if k else {}
+
+
+def _payload(messages, tools, model, max_tokens, stream=False) -> Dict[str, Any]:
+    p: Dict[str, Any] = {"model": model, "messages": messages,
+                         "max_tokens": max_tokens, "temperature": 0.4}
+    if tools:
+        p["tools"] = tools
+        p["tool_choice"] = "auto"
+    if stream:
+        p["stream"] = True
+        p["stream_options"] = {"include_usage": True}
+    return p
+
+
+async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
+               max_tokens: Optional[int] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
+    """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
+    `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34)."""
+    s = settings()
+    t0 = time.perf_counter()
+    try:
+        r = await http.client().post(
+            f"{s.litellm_base}/chat/completions", headers=_h(),
+            json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens),
+            timeout=timeout or (s.llm_timeout_s if model == s.model_default
+                                else max(s.llm_timeout_s, 120)))
+    except httpx.TimeoutException:
+        raise ApiError(504, "llm.timeout", "the model did not answer in time")
+    except httpx.HTTPError as e:
+        raise ApiError(502, "llm.unreachable", type(e).__name__)
+    ms = round((time.perf_counter() - t0) * 1000)
+    if r.status_code >= 400:
+        raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {_scrub(r.text)[:200]}")
+    d = r.json()
+    choice = (d.get("choices") or [{}])[0] or {}
+    msg = choice.get("message") or {}
+    if isinstance(msg.get("content"), str) and "think>" in msg["content"]:
+        # SPEC §37.2: an inline <think> block is the thought, never the answer
+        answer, thought = thinking.split_think(msg["content"])
+        msg = dict(msg, content=answer)
+        if thought and not (msg.get("reasoning_content") or msg.get("reasoning")):
+            msg["reasoning_content"] = thought
+    return {"message": msg, "usage": d.get("usage") or {}, "ms": ms,
+            # "length" = cut by max_tokens: tool-call arguments may be truncated
+            "finish_reason": choice.get("finish_reason"),
+            # llama.cpp aggiunge `timings` (prompt_n, cache_n...): LiteLLM a
+            # volte lo lascia passare. Se c'e' lo teniamo per il debug.
+            "timings": d.get("timings")}
+
+
+async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
+                      max_tokens: Optional[int] = None) -> AsyncIterator[Dict[str, Any]]:
+    """Streaming SSE. Emette {"delta": str} per il testo, {"reasoning": str}
+    per il ragionamento (se il modello lo manda) e, alla fine, un
+    {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} con le
+    tool_calls riassemblate."""
+    s = settings()
+    t0 = time.perf_counter()
+    first = None
+    content: List[str] = []
+    calls: Dict[int, Dict[str, Any]] = {}
+    usage: Dict[str, Any] = {}
+    finish: Optional[str] = None
+    think = thinking.ThinkSplitter()      # SPEC §37.2: inline <think> in `content`
+    # a tool call written as text never streams to the person (toolcall_text)
+    markup = toolcall_text.MarkupFilter()
+    raw: List[str] = []
+    try:
+        async with http.client().stream(
+                "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
+                json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True),
+                timeout=max(s.llm_timeout_s, 120)) as r:
+            if r.status_code >= 400:
+                body = _scrub((await r.aread()).decode(errors="replace"))[:200]
+                raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {body}")
+            async for line in r.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    ev = json.loads(data)
+                except ValueError:
+                    continue
+                if ev.get("usage"):
+                    usage = ev["usage"]
+                for ch in ev.get("choices") or []:
+                    if ch.get("finish_reason"):
+                        finish = ch["finish_reason"]
+                    d = ch.get("delta") or {}
+                    # Reasoning models (eri-high): the thought arrives before
+                    # the answer; it feeds the step timeline only (SPEC §23).
+                    rc = d.get("reasoning_content") or d.get("reasoning")
+                    if rc and isinstance(rc, str):
+                        yield {"reasoning": rc}
+                    if d.get("content"):
+                        raw.append(d["content"])
+                        answer, thought = think.feed(d["content"])
+                        if thought:
+                            yield {"reasoning": thought}
+                        if answer:
+                            if first is None:
+                                first = round((time.perf_counter() - t0) * 1000)
+                            content.append(answer)
+                            shown = markup.feed(answer)
+                            if shown:
+                                yield {"delta": shown}
+                    for tc in d.get("tool_calls") or []:
+                        if first is None:
+                            first = round((time.perf_counter() - t0) * 1000)
+                        i = tc.get("index", 0)
+                        slot = calls.setdefault(i, {"id": "", "type": "function",
+                                                    "function": {"name": "", "arguments": ""}})
+                        if tc.get("id"):
+                            slot["id"] = tc["id"]
+                        fn = tc.get("function") or {}
+                        if fn.get("name"):
+                            slot["function"]["name"] += fn["name"]
+                        if fn.get("arguments"):
+                            slot["function"]["arguments"] += fn["arguments"]
+    except httpx.TimeoutException:
+        raise ApiError(504, "llm.timeout", "the model did not answer in time")
+    except httpx.HTTPError as e:
+        raise ApiError(502, "llm.unreachable", type(e).__name__)
+    answer, thought = think.flush()
+    if thought:
+        yield {"reasoning": thought}
+    if answer:
+        content.append(answer)
+    shown = markup.feed(answer) + markup.flush()
+    if shown:
+        yield {"delta": shown}
+    text = "".join(content)
+    if "</think>" in "".join(raw) and not think.seen_tag:
+        # the template opened <think>: what streamed as answer was the thought.
+        # The final text (text_done) is authoritative and replaces it.
+        text, late = thinking.split_think("".join(raw))
+        if late:
+            yield {"reasoning": late}
+    msg: Dict[str, Any] = {"role": "assistant", "content": text or None}
+    if calls:
+        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+    yield {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
+           "ms": round((time.perf_counter() - t0) * 1000)}
+
+
+async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = "it",
+                     mime: str = "audio/wav", timeout: float = 60, prompt: Optional[str] = None) -> str:
+    """`lang=None` lascia a Whisper il riconoscimento della lingua (P7: le
+    chiamate sono in italiano O in francese)."""
+    s = settings()
+    data = {"model": s.stt_model}
+    if lang:
+        data["language"] = lang
+    if prompt:
+        data["prompt"] = prompt
+    try:
+        r = await http.client().post(
+            f"{s.litellm_base}/audio/transcriptions", headers=_h(),
+            data=data, files={"file": (filename, audio, mime)}, timeout=timeout)
+    except httpx.HTTPError as e:
+        raise ApiError(502, "stt.unreachable", type(e).__name__)
+    if r.status_code >= 400:
+        raise ApiError(502, "stt.error", f"STT HTTP {r.status_code}: {r.text[:200]}")
+    return (r.json().get("text") or "").strip()
+
+
+_log = logging.getLogger("assist.stt")
+
+
+async def _transcribe_direct(audio: bytes, filename: str, lang: Optional[str], mime: str,
+                             prompt: Optional[str], timeout: float) -> Dict[str, Any]:
+    """STT diretto su speaches: `verbose_json` (segmenti con le probabilita')."""
+    s = settings()
+    data = {"model": s.stt_direct_model, "response_format": "verbose_json", "temperature": "0"}
+    if lang:
+        data["language"] = lang
+    if prompt:
+        data["prompt"] = prompt
+    if s.stt_vad_filter:
+        data["vad_filter"] = "true"
+    try:
+        r = await http.client().post(f"{s.stt_base}/audio/transcriptions", data=data,
+                                     files={"file": (filename, audio, mime)}, timeout=timeout)
+    except httpx.HTTPError as e:
+        raise ApiError(502, "stt.unreachable", type(e).__name__)
+    if r.status_code >= 400:
+        raise ApiError(502, "stt.error", f"STT HTTP {r.status_code}: {r.text[:200]}")
+    return r.json()
+
+
+# Silero di speaches per la prova di voce: soglia standard, niente margini
+# (si misura la voce, non si ritaglia l'audio), pause brevi gia' "silenzio".
+_VAD_PARAMS = {"threshold": "0.5", "min_silence_duration_ms": "100", "speech_pad_ms": "0"}
+
+
+async def speech_ms(audio: bytes, filename: str = "turn.wav", mime: str = "audio/wav",
+                    timeout: float = 10) -> Optional[int]:
+    """Millisecondi di voce nell'audio secondo Silero (speaches,
+    `/audio/speech/timestamps`). None = non si sa (STT diretto spento,
+    servizio giu'): allora decide solo il filtro sul testo."""
+    s = settings()
+    if not s.stt_base or s.stt_min_speech_ms <= 0:
+        return None
+    try:
+        r = await http.client().post(f"{s.stt_base}/audio/speech/timestamps", data=dict(_VAD_PARAMS),
+                                     files={"file": (filename, audio, mime)}, timeout=timeout)
+        if r.status_code >= 400:
+            return None
+        return int(sum(max(0.0, float(t["end"]) - float(t["start"])) for t in r.json()))
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        return None
+
+
+async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[str], mime: str,
+                                    prompt: Optional[str], timeout: float) -> Optional[str]:
+    """STT diretto; per le trascrizioni brevi anche la prova di voce. None =
+    STT diretto non riuscito (si ripiega su LiteLLM).
+
+    La prova di voce si chiede solo se il testo e' breve (<= 3 parole): e' li'
+    che Whisper inventa ("Grazie.", "Ah.") e il costo (~100 ms: speaches
+    serializza VAD e trascrizione) non tocca le richieste normali."""
+    s = settings()
+    try:
+        j = await _transcribe_direct(audio, filename, lang, mime, prompt, timeout)
+    except ApiError as e:
+        _log.warning("STT diretto non riuscito (%s): ripiego su LiteLLM", e.code)
+        return None
+    raw = str(j.get("text") or "").strip()
+    segs = j.get("segments") if isinstance(j.get("segments"), list) else None
+    sp: Optional[int] = None
+    if raw and stt_filter.is_short(raw):
+        sp = await speech_ms(audio, filename, mime)
+        if stt_filter.no_speech(sp, s.stt_min_speech_ms):
+            _log.info("STT: scartato, turno senza voce (%s ms): %r", sp, raw[:60])
+            return ""
+    if segs is not None:
+        out = stt_filter.clean_segments(segs, prompt=prompt or "", speech_ms=sp)
+    else:
+        out = stt_filter.clean_text(raw, prompt=prompt or "")
+    if raw and not out:
+        # solo il testo SCARTATO per intero (non l'ha detto nessuno): serve a
+        # tenere aggiornato il corpus delle allucinazioni (scripts/stt-eval)
+        _log.info("STT: scartato (voce %s ms): %r", sp, raw[:60])
+    elif out != raw:
+        _log.info("STT: tolta una coda inventata (voce %s ms, %d -> %d caratteri)", sp, len(raw), len(out))
+    return out
+
+
+async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = "it",
+                            mime: str = "audio/wav", timeout: float = 60) -> str:
+    """Trascrizione di una frase detta a ERI (turno a voce, dettatura).
+
+    Rispetto a [transcribe]: contesto italiano per Whisper (`STT_PROMPT`, solo
+    con `lang=it`: con la lingua automatica spingerebbe verso l'italiano), STT
+    diretto con VAD e probabilita' se `STT_BASE` e' impostato, prova di voce
+    (Silero, solo per i testi brevi) e niente frasi inventate sul
+    rumore ("Grazie.", "Grazie a tutti.", vedi stt_filter)."""
+    s = settings()
+    prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
+    if s.stt_base:
+        out = await _transcribe_speech_direct(audio, filename, lang, mime, prompt, timeout)
+        if out is not None:
+            return out
+    text = await transcribe(audio, filename, lang, mime, timeout, prompt=prompt)
+    cleaned = stt_filter.clean_text(text, prompt=prompt or "")
+    if cleaned != text:
+        _log.info("STT: tolta allucinazione %r -> %r", text[:80], cleaned[:80])
+    return cleaned
+
+
+async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: Optional[str] = "it",
+                             timeout: float = 8) -> str:
+    """A TENTATIVE transcription while the person is still speaking (SPEC
+    §91): the same model and Italian context as [transcribe_speech], but one
+    request only (no speech evidence, no LiteLLM retry) and the text filter
+    only. The final text always comes from [transcribe_speech]."""
+    s = settings()
+    prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
+    if s.stt_base:
+        data = {"model": s.stt_direct_model, "response_format": "json", "temperature": "0"}
+        if lang:
+            data["language"] = lang
+        if prompt:
+            data["prompt"] = prompt
+        if s.stt_vad_filter:
+            data["vad_filter"] = "true"
+        try:
+            r = await http.client().post(f"{s.stt_base}/audio/transcriptions", data=data,
+                                         files={"file": (filename, audio, "audio/wav")}, timeout=timeout)
+        except httpx.HTTPError as e:
+            raise ApiError(502, "stt.unreachable", type(e).__name__)
+        if r.status_code >= 400:
+            raise ApiError(502, "stt.error", f"STT HTTP {r.status_code}")
+        text = str(r.json().get("text") or "")
+    else:
+        text = await transcribe(audio, filename, lang, "audio/wav", timeout, prompt=prompt)
+    return stt_filter.clean_text(text.strip(), prompt=prompt or "")
+
+
+async def speech_stream(text: str, fmt: str = "pcm") -> AsyncIterator[bytes]:
+    """TTS in streaming: restituisce i byte man mano che arrivano.
+    `pcm` = PCM16 mono (24 kHz per pocket-tts)."""
+    s = settings()
+    base = s.tts_base or s.litellm_base
+    hdr = _h() if base == s.litellm_base else {}
+    try:
+        async with http.client().stream(
+                "POST", f"{base}/audio/speech", headers=hdr,
+                json={"model": s.tts_model, "voice": s.tts_voice, "input": text,
+                      "response_format": fmt, "stream": True}, timeout=60) as r:
+            if r.status_code >= 400:
+                body = (await r.aread()).decode(errors="replace")[:200]
+                raise ApiError(502, "tts.error", f"TTS HTTP {r.status_code}: {body}")
+            async for chunk in r.aiter_bytes():
+                if chunk:
+                    yield chunk
+    except httpx.HTTPError as e:
+        raise ApiError(502, "tts.unreachable", type(e).__name__)

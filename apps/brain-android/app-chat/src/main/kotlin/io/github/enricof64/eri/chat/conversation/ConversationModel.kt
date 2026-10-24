@@ -1,0 +1,485 @@
+package io.github.enricof64.eri.chat.conversation
+
+import io.github.enricof64.eri.shared.history.ChatContext
+import io.github.enricof64.eri.shared.history.ChatTimer
+import io.github.enricof64.eri.shared.history.CondenseResult
+import io.github.enricof64.eri.shared.history.ChatTimers
+import io.github.enricof64.eri.chat.offline.ChatRoute
+import io.github.enricof64.eri.shared.history.ArtifactRef
+import io.github.enricof64.eri.shared.history.Citation
+import io.github.enricof64.eri.shared.history.AskRequest
+import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ChatSource
+import io.github.enricof64.eri.shared.history.ChatStep
+import io.github.enricof64.eri.shared.history.ConversationPage
+import io.github.enricof64.eri.shared.history.HistoryAttachment
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.HistoryMessage
+import io.github.enricof64.eri.shared.history.MessagePage
+import io.github.enricof64.eri.shared.history.MessageSiblings
+import io.github.enricof64.eri.shared.history.TurnStatus
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.PaidTurn
+import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.model.ToolTiming
+
+enum class Role { USER, ASSISTANT }
+
+/** A message as the screen shows it: from the archive, or still being written. */
+data class UiMessage(
+    /** Server id; `local-…` until the turn is stored and the page reloaded. */
+    val id: String,
+    val role: Role,
+    val text: String,
+    val parentId: String? = null,
+    val siblings: MessageSiblings? = null,
+    /** Tool names (archive) … */
+    val tools: List<String> = emptyList(),
+    /** … and, for a turn of this session, their timings (source, results, ms). */
+    val toolTimings: List<ToolTiming> = emptyList(),
+    val attachments: List<HistoryAttachment> = emptyList(),
+    val model: String? = null,
+    val createdAt: Double = 0.0,
+    /** `background_task` reports and other non-chat kinds. */
+    val kind: String = "message",
+    /** Assistant text still arriving (`text_delta`). */
+    val streaming: Boolean = false,
+    val isError: Boolean = false,
+    /** WS turn id of a message of this session. */
+    val turnId: String? = null,
+    /** Artifacts of this answer (SPEC §18): from the archive, or live from the `artifact` event. */
+    val artifacts: List<ArtifactRef> = emptyList(),
+    /** Project files this answer used (SPEC §21.4). */
+    val citations: List<Citation> = emptyList(),
+    /** Question card that ended this answer (SPEC §22): answered with the next turn. */
+    val ask: AskRequest? = null,
+    /** Step timeline (SPEC §23): from the archive, or live from the `step` events. */
+    val steps: List<ChatStep> = emptyList(),
+    /** Answered on the phone without the server (SPEC §16.9). */
+    val offline: Boolean = false,
+    /** Answered by a paid API model in this session (`timings.paid`, P3): its estimated cost. */
+    val paid: PaidTurn? = null,
+    /**
+     * The app could not reconnect to this answer (SPEC §16.8): it may well be
+     * finished on the server, so the bubble offers «Retry» (reconnect / reload),
+     * never «send again», which would ask the question twice.
+     */
+    val connectionLost: Boolean = false,
+    /** A user message sent with the «Deep Search» toggle on (SPEC §29.1). */
+    val deepResearch: Boolean = false,
+    /** In-chat timers of this answer (SPEC §33): from the archive, `done`, or live `timer` events. */
+    val timers: List<ChatTimer> = emptyList(),
+    /** Numbered sources of the answer (SPEC §37.1): `[n]` chips and the «Fonti» row. From the archive or `done`. */
+    val sources: List<ChatSource> = emptyList(),
+) {
+    val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
+
+    companion object {
+        const val LOCAL_PREFIX = "local-"
+    }
+}
+
+data class ConversationState(
+    /** null = a new chat not yet sent. */
+    val conversation: HistoryConversation? = null,
+    /** New chat started inside a project. */
+    val newChatProjectId: String? = null,
+    /**
+     * Custom agent picked for the new chat (SPEC §17); null = the plain
+     * assistant; [AGENT_NONE] = the plain assistant picked explicitly in a
+     * project that has a default agent.
+     */
+    val newChatAgentId: String? = null,
+    /** Default agent of the new chat's project: picking the plain assistant then sends [AGENT_NONE]. */
+    val newChatProjectAgentId: String? = null,
+    /** Folders linked to the new chat before its first message (SPEC §21.11); sent when it is created. */
+    val newChatFolders: List<io.github.enricof64.eri.shared.history.KnowledgeFolder> = emptyList(),
+    val messages: List<UiMessage> = emptyList(),
+    /** Older messages exist on the server (`before_seq` paging). */
+    val hasMore: Boolean = false,
+    val nextBeforeSeq: Int? = null,
+    val loading: Boolean = false,
+    val loadingOlder: Boolean = false,
+    /** A turn (or a regeneration) is running. */
+    val busy: Boolean = false,
+    /** Turn id of the turn in flight, to cancel it. */
+    val turnId: String? = null,
+    /** Last `status` line of the server ("searching memories…"). */
+    val status: String? = null,
+    /**
+     * The socket closed while the answer was being written (app in background,
+     * network): the server keeps answering (SPEC §16.8) and the app is
+     * reconnecting to it — shown as "ERI is still answering…", not as an error.
+     */
+    val reattaching: Boolean = false,
+    /**
+     * Turn whose connection could not be restored after a few tries: its bubble
+     * shows the error with «Retry» ([ConversationReducer.retrying]). Cleared by
+     * any reload of the conversation.
+     */
+    val lostTurnId: String? = null,
+    /** Shown from the offline copy: nothing can be sent (unless the phone's model answers, [offlineRoute]). */
+    val offlineCopy: Boolean = false,
+    /**
+     * The server is not reachable (SPEC §16.9): where turns go instead —
+     * [ChatRoute.LOCAL] (the phone's model) or why they cannot. null = online.
+     */
+    val offlineRoute: ChatRoute? = null,
+    /** «Sul telefono» is picked in the model selector: turns go to the phone's model, online or not. */
+    val phonePick: Boolean = false,
+    val error: String? = null,
+    /** How full this chat's context is (SPEC §34.4): the composer's ring; null = unknown (hidden). */
+    val context: ChatContext? = null,
+    /** The divider «Conversazione condensata» goes right after this message (SPEC §34.3); null = none. */
+    val condensedAfterId: String? = null,
+    /** «Condensa ora» is running. */
+    val condensing: Boolean = false,
+) {
+    /** Turns go to the phone's model: offline, or picked in the selector. */
+    val local: Boolean get() = offlineRoute == ChatRoute.LOCAL || phonePick
+
+    /** Turns can be sent here: a chat, not read-only, not the offline copy (unless answered locally). */
+    val canSend: Boolean
+        get() = (!offlineCopy || local) && conversation?.readOnly != true &&
+            (conversation == null || conversation.effectiveCategory in CONTINUABLE)
+
+    /** The agent of this conversation, or the one picked for the new chat. */
+    val agentId: String?
+        get() = if (conversation != null) conversation.agentId else newChatAgentId?.takeIf { it != AGENT_NONE }
+
+    /** An assistant/API conversation whose turns can be moved into a real chat (SPEC §16.5). */
+    val canPromote: Boolean
+        get() = !offlineCopy && conversation != null && !conversation.readOnly &&
+            conversation.effectiveCategory.let { it == ChatCategory.ASSISTANT || it == ChatCategory.API }
+
+    companion object {
+        /** Categories whose conversations continue here: chats, and chats imported from another tool. */
+        val CONTINUABLE = setOf(ChatCategory.CHAT, ChatCategory.IMPORTED)
+
+        /** `agent_id` meaning "the plain assistant, not the project's default agent". */
+        const val AGENT_NONE = "none"
+    }
+}
+
+/**
+ * The conversation as a pure reducer over pages of the archive and the Assist
+ * WebSocket messages (SPEC §1.3, §16): unit-tested without network or Android.
+ */
+object ConversationReducer {
+
+    fun fromArchive(m: HistoryMessage): UiMessage = UiMessage(
+        id = m.id,
+        role = if (m.isUser) Role.USER else Role.ASSISTANT,
+        text = m.content,
+        parentId = m.parentId,
+        siblings = m.siblings?.takeIf { it.size > 1 },
+        tools = m.tools,
+        attachments = m.attachments,
+        model = m.model,
+        createdAt = m.createdAt,
+        kind = m.kind,
+        artifacts = ConversationArtifacts.latestOnly(m.artifacts),
+        citations = m.citations,
+        ask = m.ask?.takeIf { it.questions.isNotEmpty() },
+        steps = m.steps,
+        offline = m.offline,
+        deepResearch = m.isUser && m.mode == ClientMessage.Text.MODE_DEEP_RESEARCH,
+        timers = m.timers,
+        sources = m.sources,
+    )
+
+    /** A freshly loaded conversation: its active branch replaces whatever was shown. */
+    fun loaded(state: ConversationState, page: ConversationPage, offline: Boolean = false): ConversationState {
+        // The server's context (SPEC §34) wins; an older server sends none: keep what this chat knew.
+        val sameChat = state.conversation?.id == page.conversation.id
+        val pageContext = page.context
+        val context = pageContext ?: state.context.takeIf { sameChat }
+        val condensedAfter = if (pageContext != null) pageContext.uptoId else state.condensedAfterId.takeIf { sameChat }
+        // Tool timings and paid costs of this session survive the reload (the archive keeps neither).
+        val timings = state.messages.filter { it.toolTimings.isNotEmpty() }.associate { it.id to it.toolTimings }
+        val paid = state.messages.mapNotNull { m -> m.paid?.let { m.id to it } }.toMap()
+        return state.copy(
+            conversation = page.conversation,
+            newChatProjectId = null,
+            messages = page.messages.map {
+                fromArchive(it).let { u -> timings[u.id]?.let { t -> u.copy(toolTimings = t) } ?: u }
+                    .let { u -> paid[u.id]?.let { p -> u.copy(paid = p) } ?: u }
+            },
+            hasMore = page.hasMore,
+            nextBeforeSeq = page.nextBeforeSeq,
+            loading = false,
+            loadingOlder = false,
+            offlineCopy = offline,
+            lostTurnId = null,
+            error = null,
+            context = context,
+            condensedAfterId = condensedAfter,
+        )
+    }
+
+    /** An older page, put in front (duplicates dropped). */
+    fun older(state: ConversationState, page: MessagePage): ConversationState {
+        val known = state.messages.mapTo(HashSet()) { it.id }
+        val add = page.messages.filter { it.id !in known }.map(::fromArchive)
+        return state.copy(
+            messages = add + state.messages,
+            hasMore = page.hasMore,
+            nextBeforeSeq = page.nextBeforeSeq,
+            loadingOlder = false,
+        )
+    }
+
+    /**
+     * The user sends [text]. With [editOf] (a user message being edited) the
+     * branch is cut before it: the new question replaces it and what followed.
+     */
+    fun userTurn(
+        state: ConversationState,
+        turnId: String,
+        text: String,
+        attachments: List<HistoryAttachment> = emptyList(),
+        editOf: String? = null,
+        deepResearch: Boolean = false,
+    ): ConversationState {
+        val base = if (editOf != null) {
+            val i = state.messages.indexOfFirst { it.id == editOf }
+            if (i >= 0) state.messages.take(i) else state.messages
+        } else state.messages
+        val parent = if (editOf != null) state.messages.firstOrNull { it.id == editOf }?.parentId else base.lastOrNull()?.id
+        return state.copy(
+            messages = base +
+                UiMessage("${UiMessage.LOCAL_PREFIX}u-$turnId", Role.USER, text, parentId = parent, attachments = attachments, turnId = turnId,
+                    deepResearch = deepResearch) +
+                UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId),
+            busy = true,
+            turnId = turnId,
+            status = null,
+            lostTurnId = null,
+            error = null,
+        )
+    }
+
+    fun onServer(state: ConversationState, message: ServerMessage): ConversationState = when (message) {
+        is ServerMessage.Status -> if (message.turnId == null || message.turnId == state.turnId) state.copy(status = message.text) else state
+        is ServerMessage.TextDelta -> state.updateTurn(message.turnId) { it.copy(text = it.text + message.delta) }
+        is ServerMessage.TextDone -> state.updateTurn(message.turnId) { it.copy(text = message.text.ifEmpty { it.text }) }
+        is ServerMessage.Step -> {
+            val turn = message.turnId ?: state.turnId
+            if (turn == null) state else state.updateTurn(turn) { m ->
+                // An interim text leaves the bubble for the timeline (not when replayed on attach).
+                val text = if (message.step.kind == ChatStep.TEXT && !message.replay) "" else m.text
+                m.copy(steps = StepTimeline.apply(m.steps, message.step), text = text)
+            }
+        }
+        is ServerMessage.ReasoningDelta -> {
+            val turn = message.turnId ?: state.turnId
+            if (turn == null) state else state.updateTurn(turn) { m ->
+                m.copy(steps = StepTimeline.appendReasoning(m.steps, message.id, message.delta))
+            }
+        }
+        is ServerMessage.TimerUpdated -> {
+            val turn = message.turnId ?: state.turnId
+            if (turn == null) state else state.updateTurn(turn) { it.copy(timers = ChatTimers.merge(it.timers, listOf(message.timer))) }
+        }
+        is ServerMessage.ArtifactStored -> {
+            val turn = message.turnId ?: state.turnId
+            if (turn == null) state else state.updateTurn(turn) { it.copy(artifacts = ConversationArtifacts.merge(it.artifacts, listOf(message.artifact))) }
+        }
+        is ServerMessage.Done -> state.updateTurn(message.turnId) { m ->
+            m.copy(
+                streaming = false,
+                id = message.messageId ?: m.id,
+                toolTimings = message.timings?.tools.orEmpty(),
+                model = message.timings?.model ?: m.model,
+                artifacts = ConversationArtifacts.merge(m.artifacts, message.artifacts),
+                citations = message.citations.ifEmpty { m.citations },
+                ask = message.ask?.takeIf { it.questions.isNotEmpty() } ?: m.ask,
+                paid = message.timings?.paid ?: m.paid,
+                timers = ChatTimers.merge(m.timers, message.timers),
+                sources = message.sources.ifEmpty { m.sources },
+            )
+        }.let { if (message.turnId == state.turnId) it.copy(busy = false, turnId = null, status = null, reattaching = false) else it }
+            .let { s -> message.context?.takeIf { s.isThisChat(message.conversationId) }?.let { c -> s.copy(context = c) } ?: s }
+        is ServerMessage.ContextCondensed -> condensedLive(state, message)
+        // SPEC §76.5: a live Deep Research of the chat on screen streams like our own
+        // turn (steps, status, report; «Stop» cancels it) when no turn of ours runs.
+        is ServerMessage.TurnStarted -> if (message.turnId.startsWith(RESEARCH_TURN_PREFIX) && !state.busy &&
+            state.conversation?.id == message.conversationId
+        ) {
+            attached(state, TurnStatus(message.conversationId, TurnStatus.STREAMING, message.turnId))
+        } else state
+        is ServerMessage.Error -> if (message.turnId == null || message.turnId == state.turnId) {
+            fail(state, message.turnId, message.message.ifBlank { message.code })
+        } else state
+        else -> state
+    }
+
+    /** A turn failed (server error, network): its bubble shows why, sending is possible again. */
+    fun fail(state: ConversationState, turnId: String?, reason: String): ConversationState {
+        val target = turnId ?: state.turnId
+        val updated = if (target != null) {
+            state.updateTurn(target) { m -> m.copy(text = m.text.ifBlank { reason }, streaming = false, isError = m.text.isBlank()) }
+        } else state
+        return updated.copy(busy = false, turnId = null, status = null, reattaching = false)
+    }
+
+    /** The socket closed mid-turn: the turn goes on on the server, the app re-attaches (SPEC §16.8). */
+    fun detached(state: ConversationState): ConversationState =
+        if (state.busy && state.turnId != null) state.copy(reattaching = true, status = null) else state
+
+    /**
+     * A turn still running on the server (`turn_state` / `GET …/turn` with
+     * `streaming`): its bubbles show what was written so far and the stream of
+     * [TurnStatus.turnId] continues. Bubbles are added when the conversation
+     * was opened from scratch (deep link, app restarted).
+     */
+    fun attached(state: ConversationState, st: TurnStatus, stillReconnecting: Boolean = false): ConversationState {
+        val turn = st.turnId ?: return state
+        var messages = state.messages
+        // our own turn under another id (should not happen): adopt the server's
+        val ours = state.turnId
+        if (ours != null && ours != turn) {
+            messages = messages.map { if (it.turnId == ours) it.copy(turnId = turn) else it }
+        }
+        if (messages.none { it.turnId == turn && it.role == Role.USER } && st.userText.isNotBlank()) {
+            messages = messages + UiMessage("${UiMessage.LOCAL_PREFIX}u-$turn", Role.USER, st.userText, turnId = turn)
+        }
+        messages = if (messages.none { it.turnId == turn && it.role == Role.ASSISTANT }) {
+            messages + UiMessage("${UiMessage.LOCAL_PREFIX}a-$turn", Role.ASSISTANT, st.text, streaming = true, turnId = turn)
+        } else {
+            messages.map {
+                if (it.turnId == turn && it.role == Role.ASSISTANT) {
+                    it.copy(text = if (st.text.length >= it.text.length) st.text else it.text, streaming = true, isError = false)
+                } else it
+            }
+        }
+        return state.copy(
+            messages = messages,
+            busy = true,
+            turnId = turn,
+            status = st.statusText.ifBlank { null },
+            reattaching = stillReconnecting,
+            lostTurnId = null,
+            error = null,
+        )
+    }
+
+    /**
+     * Reconnecting to the turn in flight failed several times while the app was
+     * in the foreground and online: the bubble says so and offers «Retry»
+     * ([retrying]). The turn id is kept so that retry can re-attach to it.
+     */
+    fun connectionLost(state: ConversationState, reason: String): ConversationState {
+        val turn = state.turnId ?: return state.copy(reattaching = false)
+        return fail(state, turn, reason)
+            .updateTurn(turn) { it.copy(connectionLost = true) }
+            .copy(lostTurnId = turn)
+    }
+
+    /** «Retry» on a lost connection: the turn is shown as running again while the app re-attaches. */
+    fun retrying(state: ConversationState): ConversationState {
+        val turn = state.lostTurnId ?: return state
+        return state.updateTurn(turn) { m ->
+            m.copy(text = if (m.isError) "" else m.text, isError = false, streaming = true, connectionLost = false)
+        }.copy(busy = true, turnId = turn, status = null, reattaching = true, lostTurnId = null)
+    }
+
+    /**
+     * A message the server never stored is sent again (SPEC §16.8.1): its
+     * bubbles come back at the end of the reloaded branch (or stay, if still
+     * shown) and the answer is written again from scratch.
+     */
+    fun resending(state: ConversationState, turnId: String, text: String): ConversationState {
+        val base = if (state.messages.any { it.turnId == turnId && it.role == Role.USER }) state else userTurn(state, turnId, text)
+        val messages = if (base.messages.any { it.turnId == turnId && it.role == Role.ASSISTANT }) {
+            base.messages.map {
+                if (it.turnId == turnId && it.role == Role.ASSISTANT) {
+                    it.copy(text = "", streaming = true, isError = false, connectionLost = false)
+                } else it
+            }
+        } else {
+            base.messages + UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId)
+        }
+        return base.copy(messages = messages, busy = true, turnId = turnId, status = null, reattaching = false,
+            lostTurnId = null, error = null)
+    }
+
+    /** The socket closed: a turn in flight failed with [reason]; otherwise nothing changes. */
+    fun disconnected(state: ConversationState, reason: String): ConversationState =
+        if (state.busy && state.turnId != null) fail(state, state.turnId, reason) else state
+
+    /** "Regenerate": the answer being replaced shows a placeholder until the page reloads. */
+    fun regenerating(state: ConversationState, assistantId: String): ConversationState = state.copy(
+        messages = state.messages.map { if (it.id == assistantId) it.copy(text = "", streaming = true, isError = false, toolTimings = emptyList(), steps = emptyList(), sources = emptyList()) else it },
+        busy = true,
+        error = null,
+    )
+
+    /** Parent to send with an edited user message: its own parent, or `root` for the first question. */
+    fun editParent(message: UiMessage): String = message.parentId ?: ROOT
+
+    /** The in-chat voice mode: the whole answer so far of a spoken turn (the session gives text, not deltas). */
+    fun voiceAnswer(state: ConversationState, turnId: String, text: String): ConversationState =
+        state.updateTurn(turnId) { it.copy(text = text) }
+
+    /** A timer changed (e.g. «Annulla»): every message showing it gets the new state. */
+    fun timerChanged(state: ConversationState, timer: ChatTimer): ConversationState =
+        state.copy(messages = state.messages.map { m ->
+            if (m.timers.any { it.id == timer.id }) m.copy(timers = ChatTimers.merge(m.timers, listOf(timer))) else m
+        })
+
+    /**
+     * `context_condensed` (SPEC §34.2): the divider goes before the question of
+     * the turn that condensed, i.e. after the message just above it. The reload
+     * after the turn replaces it with the server's `upto_id` (one divider only).
+     */
+    fun condensedLive(state: ConversationState, event: ServerMessage.ContextCondensed): ConversationState {
+        if (!state.isThisChat(event.conversationId)) return state
+        val turn = event.turnId ?: state.turnId ?: return state
+        val i = state.messages.indexOfFirst { it.turnId == turn }
+        val anchor = when {
+            i > 0 -> state.messages[i - 1].id
+            i < 0 -> state.messages.lastOrNull()?.id
+            else -> null
+        } ?: return state
+        return state.copy(condensedAfterId = anchor)
+    }
+
+    /** «Condensa ora» answered: the ring and the divider follow the server. */
+    fun condensedNow(state: ConversationState, result: CondenseResult): ConversationState = state.copy(
+        context = result.context ?: state.context,
+        condensedAfterId = result.context?.uptoId ?: state.messages.lastOrNull { !it.local }?.id ?: state.condensedAfterId,
+        condensing = false,
+    )
+
+    const val ROOT = "root"
+
+    /** Turn ids of the server-run Deep Research (SPEC §76.5). */
+    const val RESEARCH_TURN_PREFIX = "research-"
+
+    /** An event of [conversationId] (null = unsaid) belongs to the chat on screen. */
+    private fun ConversationState.isThisChat(conversationId: String?): Boolean =
+        conversationId == null || conversation == null || conversation.id == conversationId
+
+    private fun ConversationState.updateTurn(turnId: String, change: (UiMessage) -> UiMessage): ConversationState =
+        copy(messages = messages.map { if (it.turnId == turnId && it.role == Role.ASSISTANT) change(it) else it })
+}
+
+/** Artifact refs on a message: one card per artifact, showing its newest version. */
+object ConversationArtifacts {
+    /** Adds [incoming] to [current]: a newer version of a known artifact replaces it in place, new ones are appended. */
+    fun merge(current: List<ArtifactRef>, incoming: List<ArtifactRef>): List<ArtifactRef> {
+        val out = current.toMutableList()
+        for (r in incoming) {
+            val i = out.indexOfFirst { it.id == r.id }
+            when {
+                i < 0 -> out += r
+                r.version >= out[i].version -> out[i] = r.copy(conversationId = r.conversationId ?: out[i].conversationId)
+            }
+        }
+        return out
+    }
+
+    /** An answer that updated the same artifact twice lists both versions: keep the newest, in first-seen order. */
+    fun latestOnly(refs: List<ArtifactRef>): List<ArtifactRef> = merge(emptyList(), refs)
+}

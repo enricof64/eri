@@ -1,0 +1,423 @@
+"""Infrastruttura dei test: un backend finto (mem0-api, LiteLLM, HA, SearXNG)
+servito da httpx.MockTransport, cosi' i test non toccano la rete."""
+import json
+import os
+import sys
+from typing import Any, Callable, Dict, List
+
+import httpx
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# brain_core/instance.py (impostazioni d'istanza): nell'immagine sta in
+# /app/brain_core, qui si prende dal repository.
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "packages"))
+
+os.environ.update({
+    "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
+    "LITELLM_BASE": "http://llm/v1", "LITELLM_KEY": "k", "HA_URL": "http://ha",
+    "HA_TOKEN": "hatok", "SEARXNG_URL": "http://searx",
+    # vuote apposta: il container di sviluppo le imposta, e i test non devono
+    # ereditarle (altrimenti la TTS andrebbe verso pocket-tts vero)
+    "TTS_BASE": "", "TTS_MODEL": "eri-voce", "STT_BASE": "", "ASK_BUDGET_S": "2.5",
+    # P9: nessun canale WhatsApp nei test, salvo quelli che lo configurano
+    # esplicitamente (tests/test_channels.py)
+    "CHANNELS_CONFIG": "/nonexistent/channels.json",
+    # impostazioni d'istanza: niente giro verso mem0-api all'avvio dell'app
+    "INSTANCE_SETTINGS_SYNC": "0",
+    # i test sono scritti con orari di Parigi (il default neutro e UTC)
+    "ASSIST_TZ": "Europe/Paris",
+    # «ERI ha risposto» subito, senza l'attesa del client che si riconnette
+    # (tests/test_turns_background.py la prova esplicitamente)
+    "TURN_NOTIFY_GRACE_S": "0",
+})
+# Il proprietario dell'installazione non ha piu' un default cablato
+# (assist/owner.py): i test fissano quello che i casi si aspettano. Lo stesso
+# per l'host delle ops e la casa del meteo (nessun default nel codice).
+os.environ.update({
+    "BRAIN_DEFAULT_USER": "erin", "BRAIN_OWNER_NAME": "Erin",
+    "OPS_SSH_TARGET": "root@192.0.2.10",
+    "WEATHER_HOME_NAME": "Springfield", "WEATHER_HOME_LAT": "48.90", "WEATHER_HOME_LON": "2.31",
+})
+# P9: archivi su disco in una cartella temporanea (mai /data), worker dei
+# lavori in background spento (i test lo pilotano con process_next), posta e
+# segreti delle rotte assenti salvo nei test che li impostano.
+import tempfile as _tempfile  # noqa: E402
+_P9_DIR = _tempfile.mkdtemp(prefix="brain-assist-test-")
+os.environ.update({
+    "BG_WORKER": "0", "BG_STORE": os.path.join(_P9_DIR, "bg.sqlite"),
+    "NOTIFY_PREFS_STORE": os.path.join(_P9_DIR, "prefs.json"),
+    "CHAT_PREFS_STORE": os.path.join(_P9_DIR, "chat_prefs.json"),
+    "SKILLS_STORE": os.path.join(_P9_DIR, "skills.sqlite"),
+    "JOBS_STATE": os.path.join(_P9_DIR, "jobs.json"),
+    "PUSH_STORE": os.path.join(_P9_DIR, "push.json"),
+    # Il server ntfy dell'impianto: nessun default nel codice (push.py).
+    "NTFY_PUBLIC_BASE": "https://ntfy.example.com",
+    # La casella dell'assistente nella config himalaya dei test (test_mail.py).
+    "MAIL_AUTOREPLY_ACCOUNT": "eri",
+    "NOTIFY_INBOX_STORE": os.path.join(_P9_DIR, "notifications.sqlite"),
+    "MAIL_HIMALAYA_CONFIG": "/nonexistent/himalaya.toml", "HIMALAYA_BIN": "/nonexistent/himalaya",
+    "MAIL_AUTOREPLY_STATE": os.path.join(_P9_DIR, "mail_autoreply.json"),
+    "INTERNAL_TOKEN": "", "PUSH_ROUTE_SECRETS_FILE": "",
+    # The approval sentence (mcp_client/action_text) would take a reply from the
+    # fake LLM queue: off, except in the tests that turn it on.
+    "APPROVAL_TEXT_TIMEOUT_S": "0",
+    # P7: chiamate in un archivio temporaneo, worker spento (process_next a mano)
+    "CALLS_STORE": os.path.join(_P9_DIR, "calls.sqlite"),
+    "CALLS_AUDIO_DIR": os.path.join(_P9_DIR, "calls-audio"), "CALLS_WORKER": "0",
+    # P9 ops: nessuna chiave SSH -> stato_server non registrato (i test che lo
+    # provano lo registrano con un SSH finto, tests/test_ops.py)
+    "OPS_SSH_KEY": "/nonexistent/eri-ops", "OPS_TOKENS": "",
+    "OPS_DEVICES_STORE": os.path.join(_P9_DIR, "ops_devices.sqlite"),
+    # P9: memoria di fine conversazione, sweeper spento (i test chiamano
+    # sweep() a mano). Its transcript is the conversation history below.
+    "MEMORY_END_WORKER": "0",
+    "MEMORY_END_SESSION": "on", "MEMORY_END_SESSION_MODE": "dry_run",
+    # Conversation history (SPEC §16) in a temporary store. Auto titles
+    # OFF: their LLM calls would consume the fake LLM queue of unrelated
+    # tests (tests/test_history.py turns them on explicitly).
+    "CHAT_HISTORY_STORE": os.path.join(_P9_DIR, "history.sqlite"),
+    "CHAT_HISTORY_AUTO_TITLE": "0",
+    # Custom agents (SPEC §17) in a temporary store
+    "AGENTS_STORE": os.path.join(_P9_DIR, "agents.sqlite"),
+    # MCP servers and scheduled tasks (SPEC §19-20): temporary stores, the
+    # scheduler loop off (tests drive tick() with a mocked clock).
+    "MCP_STORE": os.path.join(_P9_DIR, "mcp.sqlite"),
+    "SCHEDULES_STORE": os.path.join(_P9_DIR, "schedules.sqlite"), "SCHEDULES_WORKER": "0",
+    # In-chat timers (SPEC §33): temporary store, end loop off (tests call sweep())
+    "TIMERS_STORE": os.path.join(_P9_DIR, "timers.sqlite"), "TIMERS_WORKER": "0",
+    # Follow-ups (SPEC §48): temporary store, loop off (tests call tick())
+    "FOLLOWUPS_STORE": os.path.join(_P9_DIR, "followups.sqlite"), "FOLLOWUPS_WORKER": "0",
+    # Check-ins (ERI Health therapies): temporary store, loop off (tests call sweep())
+    "CHECKINS_STORE": os.path.join(_P9_DIR, "checkins.sqlite"), "CHECKINS_WORKER": "0",
+    # Shared task lists (§36.9): temporary store, worker off (tests call sweep())
+    "TASKS_SHARED_STORE": os.path.join(_P9_DIR, "tasks_shared.sqlite"), "TASKS_SHARED_WORKER": "0",
+    # ERI Code (SPEC §25): temporary store, no watcher tasks (tests call handle())
+    "CODE_STORE": os.path.join(_P9_DIR, "code.sqlite"), "CODE_WATCH": "0", "CODE_RUNNER_URL": "",
+    "MODEL_REGISTRY_FILE": "",
+    # Context budget (SPEC §34): no LiteLLM /model/info lookup in tests
+    "CONTEXT_WINDOW_LOOKUP": "0",
+    # ... and condensation in the turn (deterministic); the background pass
+    # (harness review #7) is enabled by the tests that exercise it
+    "CONTEXT_BG_CONDENSE": "0",
+    # ERI Code P3: paid API models store (temporary), no memory sources
+    # unless a test configures them
+    "PAID_MODELS_STORE": os.path.join(_P9_DIR, "paid_models.sqlite"),
+    "CODE_MEMORY_MCP_URL": "", "CODE_AGENTMEMORY_URL": "", "LITELLM_ADMIN_KEY": "",
+})
+
+from assist import auth, brain, config, http, orchestrator  # noqa: E402
+
+TOKENS = {
+    # sha256 non serve: il finto mem0 accetta qualunque hash e decide dal
+    # token registrato in `fake.token_scopes` tramite la mappa hash->scope.
+}
+
+
+class Fake:
+    def __init__(self):
+        self.calls: List[httpx.Request] = []
+        self.llm_queue: List[Dict[str, Any]] = []
+        self.llm_requests: List[dict] = []
+        self.tokens: Dict[str, Dict[str, Any]] = {}   # hash -> verify response
+        self.routes: Dict[str, Callable[[httpx.Request], httpx.Response]] = {}
+        self.verify_down = False
+        self.stt_text = "Che tempo fa domani?"
+        self.tts_requests: List[dict] = []
+        # registry of /v1/users/ (None = the default one below)
+        self.users: Any = None
+
+    def add_token(self, token: str, scope: str, allowed: List[str], name="t"):
+        import hashlib
+        h = hashlib.sha256(token.encode()).hexdigest()
+        self.tokens[h] = {"valid": True, "name": name, "user_scope": scope,
+                          "allowed_scopes": allowed, "primary": "erin"}
+
+    def llm_reply(self, content: str = "", tool_calls=None):
+        msg: Dict[str, Any] = {"role": "assistant", "content": content}
+        if tool_calls:
+            msg["tool_calls"] = [{"id": f"call_{i}", "type": "function",
+                                  "function": {"name": n, "arguments": json.dumps(a)}}
+                                 for i, (n, a) in enumerate(tool_calls)]
+        self.llm_queue.append({"choices": [{"message": msg}],
+                               "usage": {"prompt_tokens": 100, "completion_tokens": 10}})
+
+    def paths(self) -> List[str]:
+        return [f"{r.method} {r.url.host}{r.url.path}" for r in self.calls]
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append(req)
+        host, path = req.url.host, req.url.path
+        if _is_ip(host) and not _is_ip(_host_header(req)):
+            # A request pinned to a vetted IP (netguard: read_url, MCP) keeps
+            # the name in `Host`: route it by the name, like the real server.
+            host = _host_header(req)
+        if host == "mem0" and path == "/v1/mcp-tokens/verify":
+            if self.verify_down:
+                return httpx.Response(500)
+            h = json.loads(req.content)["token_hash"]
+            return httpx.Response(200, json=self.tokens.get(
+                h, {"valid": False, "name": None, "user_scope": None}))
+        if host == "mem0" and path == "/v1/users/" and self.users is not None:
+            return httpx.Response(200, json={"primary": self.users[0]["user_id"],
+                                             "results": self.users})
+        if host == "mem0" and path == "/v1/users/":
+            return httpx.Response(200, json={"primary": "erin", "results": [
+                {"user_id": "erin", "display_name": "Erin", "kind": "human",
+                 "memberships": ["family"]},
+                {"user_id": "cleo", "display_name": "Cleo", "kind": "human",
+                 "memberships": ["family"]},
+                {"user_id": "family", "display_name": "Famiglia", "kind": "shared"},
+                {"user_id": "assistant", "display_name": "Assistant", "kind": "agent"}]})
+        if host == "llm" and path == "/v1/audio/transcriptions":
+            return httpx.Response(200, json={"text": self.stt_text})
+        if host == "llm" and path == "/v1/audio/speech":
+            self.tts_requests.append(json.loads(req.content))
+            return httpx.Response(200, content=wav_bytes(0.05), headers={"content-type": "audio/wav"})
+        if host == "llm" and path == "/v1/chat/completions":
+            body = json.loads(req.content)
+            self.llm_requests.append(body)
+            if body.get("stream"):
+                return httpx.Response(200, content=sse(self.llm_queue.pop(0) if self.llm_queue else None),
+                                      headers={"content-type": "text/event-stream"})
+            if not self.llm_queue:
+                return httpx.Response(200, json={"choices": [{"message": {
+                    "role": "assistant", "content": "ok"}}], "usage": {}})
+            return httpx.Response(200, json=self.llm_queue.pop(0))
+        key = f"{req.method} {host}{path}"
+        if key in self.routes:
+            return self.routes[key](req)
+        if host == "mem0" and path == "/v1/memories/search/":
+            return httpx.Response(200, json={"results": []})
+        return httpx.Response(404, json={"detail": "not mocked: " + key})
+
+
+def _is_ip(host: str) -> bool:
+    import ipaddress
+    try:
+        ipaddress.ip_address((host or "").strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def _host_header(req: httpx.Request) -> str:
+    h = req.headers.get("host", "")
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+def wav_bytes(seconds: float, rate: int = 24000) -> bytes:
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x01\x00" * int(rate * seconds))
+    return buf.getvalue()
+
+
+def sse(item) -> bytes:
+    """Risposta in streaming OpenAI a partire da una voce di llm_queue."""
+    msg = (item or {"choices": [{"message": {"content": "ok"}}]})["choices"][0]["message"]
+    events = []
+    thought = msg.get("reasoning_content") or ""
+    for i in range(0, len(thought), 9):
+        events.append({"choices": [{"delta": {"reasoning_content": thought[i:i + 9]}}]})
+    content = msg.get("content") or ""
+    for i in range(0, len(content), 7):
+        events.append({"choices": [{"delta": {"content": content[i:i + 7]}}]})
+    for i, tc in enumerate(msg.get("tool_calls") or []):
+        events.append({"choices": [{"delta": {"tool_calls": [dict(tc, index=i)]}}]})
+    finish = ((item or {}).get("choices") or [{}])[0].get("finish_reason")
+    if finish:
+        events.append({"choices": [{"delta": {}, "finish_reason": finish}]})
+    events.append({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+    return ("".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n").encode()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_registry_cache():
+    """The registry decides the primary user (authz, SPEC §39.5): a cache
+    left by a previous test must never decide who the owner is in the next."""
+    brain.reset_cache()
+    yield
+
+
+@pytest.fixture
+def fake():
+    f = Fake()
+    config.reset()
+    http.reset(httpx.MockTransport(f.handler))
+    auth.reset_cache()
+    brain.reset_cache()
+    from assist import push as _push
+    _push.reset_token_cache()
+    orchestrator.SESSIONS.clear()
+    from assist.tools import home
+    home.reset_cache()      # cache di 2 s degli stati HA (e delle stanze): mai fra un test e l'altro
+    from assist.channels import identity
+    identity.set_config(None)
+    from assist.history import service as history
+    history.store().execute("DELETE FROM conversations")   # cascades to messages and episodes
+    history.store().execute("DELETE FROM projects")
+    history.store().execute("DELETE FROM settings")
+    history.store().execute("DELETE FROM turn_runs")
+    from assist import turns
+    turns.reset()
+    from assist import context as _context
+    _context.reset()
+    from assist import docstores as _docstores
+    from assist.tasks import resolve as _task_resolve
+    _docstores.reset_cache()
+    _task_resolve.reset_cache()
+    from assist.tasks import shared as _task_shared
+    _task_shared.reset_cache()
+    for _t in ("task_pending_shares", "task_notify_prefs", "task_notify_events", "task_notify_sent",
+               *_task_shared.EXT_TABLES):
+        _task_shared._rows(f"DELETE FROM {_t}")
+    from assist.tasks import external as _task_external
+    _task_external.reset()
+    yield f
+    http.reset(None)
+
+
+@pytest.fixture
+def client(fake):
+    from fastapi.testclient import TestClient
+    from assist.main import app
+    with TestClient(app) as c:
+        yield c
+
+
+def bearer(tok: str) -> dict:
+    return {"Authorization": f"Bearer {tok}"}
+
+
+# ── an in-memory task store (SPEC §36) ──────────────────────────────────────
+# For tests that need SOME task store behind task_list/task_add/task_update
+# and /v1/app/tasks, without a fake Nextcloud: every user resolves to it.
+
+class MemTasks:
+    name = "memory"
+
+    def __init__(self, rows):
+        from assist.tasks.backend import Capabilities
+        from assist.tasks.model import Task, TaskList
+        self.capabilities = Capabilities(sharing=False)
+        self.inbox = TaskList(id="inbox", name="Inbox")
+        self.rows = {str(r["id"]): Task(id=str(r["id"]), list_id="inbox", title=r["title"],
+                                        priority=r.get("priority", 0), due=r.get("due"),
+                                        done=r.get("done", False), notes=r.get("notes", ""))
+                     for r in rows}
+        self.list_calls = []
+        self.fail = False
+        self._next = 100
+
+    def task(self, title):
+        return next(t for t in self.rows.values() if t.title == title)
+
+    async def lists(self):
+        from assist.errors import ApiError
+        self.list_calls.append(1)
+        if self.fail:
+            raise ApiError(502, "tasks.provider_error", "task store down")
+        return [self.inbox]
+
+    async def tasks(self, list_id):
+        return list(self.rows.values())
+
+    async def get(self, list_id, task_id):
+        return self.rows[task_id]
+
+    async def create(self, list_id, task):
+        self._next += 1
+        task.id, task.list_id = str(self._next), list_id
+        self.rows[task.id] = task
+        return task
+
+    async def update(self, list_id, task_id, changes, if_match=None):
+        from assist.tasks.model import apply_changes
+        self.rows[task_id] = apply_changes(self.rows[task_id], changes)
+        return self.rows[task_id]
+
+    async def delete(self, list_id, task_id, if_match=None):
+        self.rows.pop(task_id)
+
+
+@pytest.fixture
+def mem_tasks(monkeypatch):
+    """`store = mem_tasks([{"id": 7, "title": "…"}])`: every user's task store."""
+    from assist.tasks import resolve
+
+    def install(rows=()):
+        store = MemTasks(rows)
+
+        async def _resolve(user_id):
+            return resolve.Resolved(store, "memory")
+        monkeypatch.setattr(resolve, "resolve", _resolve)
+        return store
+    return install
+
+
+# ── shared task lists (§36.9): a fictional household on a fake Nextcloud ────
+# Used by tests/test_tasks_shared.py and tests/test_tasks_external.py:
+# `owner` (primary, nothing linked), `alice` and `bob` (linked), `carol`
+# (links later), `dave` (linked, never a member), `team` (shared account),
+# `bot` (agent). No network.
+
+@pytest.fixture
+def home(fake, tmp_path, monkeypatch):
+    from fake_caldav import FakeCalDav
+    fake.users = [
+        {"user_id": "owner", "display_name": "Owner", "kind": "human"},
+        {"user_id": "alice", "display_name": "Alice Rossi", "kind": "human", "is_admin": True},
+        {"user_id": "bob", "display_name": "Bob", "kind": "human"},
+        {"user_id": "carol", "display_name": "Carol", "kind": "human"},
+        {"user_id": "dave", "display_name": "Dave", "kind": "human"},
+        {"user_id": "team", "display_name": "Team", "kind": "shared"},
+        {"user_id": "bot", "display_name": "Bot", "kind": "agent"},
+    ]
+    for u in ("alice", "bob", "carol", "dave", "team", "owner"):
+        fake.add_token(f"sbmcp_{u}", u, [u], name=f"app-{u}")
+    linked = {"alice": {"url": "http://dav", "user": "alice", "password": "pa"},
+              "bob": {"url": "http://dav", "user": "bob", "password": "pb"},
+              "dave": {"url": "http://dav", "user": "dave", "password": "pd"}}
+    fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
+        200, json={"service": "nextcloud", "scope": "per_user", "users": dict(linked)})
+    server = FakeCalDav({"alice": "pa", "bob": "pb", "carol": "pc", "dave": "pd"})
+    server.display.update({"alice": "Alice Rossi"})
+    server.add_calendar("alice", "inbox", "Inbox")
+    server.add_calendar("bob", "tasks", "Tasks")
+    server.add_calendar("carol", "mine", "Mine")
+    server.add_calendar("dave", "tasks", "Tasks")
+    orig = fake.handler
+    pushes = {"alice": [], "bob": [], "carol": [], "dave": []}
+
+    def handler(req):
+        if req.url.host == "dav":
+            return server.httpx_handler(req)
+        return orig(req)
+    from assist import http, push
+    http.reset(httpx.MockTransport(handler))
+    monkeypatch.setenv("PUSH_STORE", str(tmp_path / "push.json"))
+    monkeypatch.setenv("NTFY_PUSH_TOKEN", "tk_test")
+    push.reset()
+    (tmp_path / "push.json").write_text(json.dumps({"version": 1, "registrations": [
+        {"user_id": u, "device_id": f"d-{u}", "instance": "", "endpoint": f"https://ntfy.example.com/up{u}?up=1",
+         "updated": 1, "created": 1} for u in ("alice", "bob", "carol", "dave")]}))
+    for u in pushes:
+        fake.routes[f"POST ntfy.example.com/up{u}"] = (
+            lambda u: lambda r: (pushes[u].append(json.loads(r.content)), httpx.Response(200))[1])(u)
+
+    def link(user, pwd):
+        linked[user] = {"url": "http://dav", "user": user, "password": pwd}
+        from assist import docstores
+        from assist.tasks import resolve
+        docstores.reset_cache()
+        resolve.reset_cache()
+
+    yield type("Home", (), {"server": server, "pushes": pushes, "link": staticmethod(link)})
+    push.reset()

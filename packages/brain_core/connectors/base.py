@@ -1,0 +1,284 @@
+"""Base class and data types every connector is built on.
+
+A connector is one external service the Second Brain can read from. Everything
+about it lives in a single file: the declarative metadata that drives the
+settings UI and the validation, plus the three functions that make it run.
+
+    list()   what exists at the source, cheaply, as references
+    fetch()  the actual content of one reference
+    owner()  which user a reference belongs to
+
+The split matters. `list()` returns a `DocRef` carrying a *version* (an ETag, a
+modification date, a hash of the summary) so the pipeline can decide to skip a
+document without ever downloading it — that is the difference between a 3-minute
+and a 40-minute cycle. `fetch()` is therefore called only for what actually
+changed, and it is the only step allowed to be expensive.
+
+The pipeline around those three functions (incremental window, staleness
+detection, markdown mirror, RAG queueing, deletion of what disappeared) is
+written once and lives outside the connector. Nothing here talks to the database
+or to the services: this is a library, importable from a test with no network.
+
+Two scopes, and the distinction is the whole design:
+
+  per_user  Each person holds their own account on that service (Monica,
+            Dawarich, Immich…). Credentials live in one row per user, and the
+            owner of an imported document is simply the user whose credentials
+            fetched it.
+
+  shared    One server instance holds everybody's material and documents are
+            attributed by a routing rule — Nextcloud folder, Paperless tag,
+            AFFiNE workspace, SiYuan notebook. One credential set for the whole
+            deployment, so only an administrator may touch it.
+
+Field types: text · url · secret · int · bool. `secret` is never returned in
+clear by the API: reads are masked, and writes go through PATCH so an unchanged
+field can be omitted rather than round-tripping the mask back into the database.
+"""
+
+from dataclasses import dataclass, field as _dc_field
+from typing import Any
+
+SCOPE_PER_USER = "per_user"
+SCOPE_SHARED = "shared"
+
+# Tipi di campo ammessi in un descrittore. `validate()` nel registry conosce
+# solo questi: aggiungerne uno significa insegnarglielo lì, in un punto solo.
+FIELD_TYPES = ("text", "url", "secret", "int", "bool")
+
+
+def field(key: str, label: str, type_: str = "text", **kw) -> dict:
+    """Field descriptor. `help` shows under the input; `placeholder` inside it.
+
+    Deliberately returns a plain dict and not a dataclass: this structure is
+    serialised to the dashboard as JSON exactly as it is, and it must stay
+    byte-compatible with the historical catalog.
+    """
+    return {"key": key, "label": label, "type": type_,
+            "required": kw.get("required", False),
+            "secret": type_ == "secret",
+            "default": kw.get("default", ""),
+            "placeholder": kw.get("placeholder", ""),
+            "help": kw.get("help", "")}
+
+
+@dataclass
+class Connection:
+    """One configured account for one connector.
+
+    `owner` is who configured it and who owns the documents it brings in by
+    default. `shared_with` lists other users who may read those documents: a
+    family Nextcloud or a shared Monica is configured once and then shared,
+    instead of forcing everybody to paste the same password. It is part of the
+    contract from day one because retrofitting sharing later would mean
+    rewriting every ownership decision in the pipeline.
+
+    `config` holds the validated field values (secrets in clear — this object
+    never leaves the server; the API hands out `mask()`ed copies).
+    """
+    service: str
+    owner: str
+    config: dict = _dc_field(default_factory=dict)
+    shared_with: list = _dc_field(default_factory=list)
+    enabled: bool = True
+
+    @property
+    def readers(self) -> list:
+        """Every user allowed to see what this connection imports, owner first."""
+        seen, out = set(), []
+        for user in [self.owner, *self.shared_with]:
+            user = (user or "").strip().lower()
+            if user and user not in seen:
+                seen.add(user)
+                out.append(user)
+        return out
+
+    def get(self, key: str, default: Any = "") -> Any:
+        return self.config.get(key, default)
+
+    def int_(self, key: str, default: int) -> int:
+        """Config value as int, falling back on anything unparseable."""
+        try:
+            return int(str(self.config.get(key, "")).strip() or default)
+        except (TypeError, ValueError):
+            return default
+
+
+@dataclass
+class DocRef:
+    """A pointer to one item at the source, cheap to obtain.
+
+    `ref_id` must be stable across cycles — it becomes the RAG `doc_id`, so a
+    changing id means duplicates instead of updates. `version` is whatever the
+    source offers to detect a change without downloading (ETag, mtime, hash);
+    when the source offers nothing, leave it empty and let `fetch()` hash the
+    content instead.
+    """
+    ref_id: str
+    title: str = ""
+    version: str = ""
+    owner_hint: str = ""
+    source_date: str = ""
+    url: str = ""
+    extra: dict = _dc_field(default_factory=dict)
+
+
+@dataclass
+class Document:
+    """The content of one `DocRef`, ready to be indexed.
+
+    `text` empty means 'nothing worth indexing here' and is a legitimate result
+    (an empty note, an image with no readable text): the pipeline records the
+    version as handled so the same file is not downloaded again next cycle.
+    """
+    ref_id: str
+    title: str
+    text: str
+    file_type: str = "text"
+    content_hash: str = ""
+    source_date: str = ""
+    metadata: dict = _dc_field(default_factory=dict)
+
+
+class Connector:
+    """One external service. Subclass, fill the metadata, implement three methods.
+
+    Metadata are class attributes rather than an `__init__` so that the registry
+    can read them without instantiating anything, and so a connector file stays
+    readable as a declaration.
+    """
+
+    # ── identità e presentazione ────────────────────────────────────────────
+    key: str = ""                    # chiave di catalogo, stabile: è nel database
+    label: str = ""
+    icon: str = ""
+    category: str = ""
+    summary: str = ""
+    docs: str = ""                   # URL alla documentazione del servizio
+    unlocks: str = ""                # one line, English: what linking it enables in ERI
+    scope: str = SCOPE_PER_USER
+
+    # ── configurazione ──────────────────────────────────────────────────────
+    fields: list = []                # [field(...), ...]
+    env: dict = {}                   # campo → variabile d'ambiente storica
+    routing: dict = {}               # regola di attribuzione (solo scope shared)
+    consumers: list = []             # servizi che leggono questo connettore
+
+    # ── più account per persona (es. più caselle di posta) ──────────────────
+    # `multi`: ogni persona può collegare N istanze dello stesso connettore,
+    # ciascuna con un id scelto da lei (`personale`, `lavoro`). Il registro le
+    # salva come righe `<key>:<id>` di brain_user_services; le rotte
+    # `/v1/users/<u>/services/<key>/instances/<id>` le gestiscono, quelle
+    # storiche a una riga restano per i connettori singoli.
+    # `exclusive`: campi booleani veri in al più UNA istanza (es. `default`,
+    # il mittente predefinito): salvarne uno vero spegne gli altri.
+    multi: bool = False
+    max_instances: int = 10
+    exclusive: tuple = ()
+
+    # Nome con cui l'ingest registra la sorgente: di norma la chiave, ma
+    # `caldav` scrive `calendar` e `wealthfolio` scrive `wealth`.
+    source: str = ""
+
+    # Il connettore sa provare le proprie credenziali (`probe`): la UI mostra
+    # il pulsante «Prova». Solo True è serializzato, per la parità storica.
+    testable: bool = False
+
+    # Posizione nel catalogo. Serve solo alla UI; chi ne aggiunge uno può
+    # ignorarla e finisce in fondo, in ordine alfabetico.
+    order: int = 1000
+
+    # ── metadati derivati ───────────────────────────────────────────────────
+    @classmethod
+    def source_name(cls) -> str:
+        return cls.source or cls.key
+
+    @classmethod
+    def is_shared(cls) -> bool:
+        return cls.scope == SCOPE_SHARED
+
+    @classmethod
+    def meta(cls) -> dict:
+        """Catalog entry, in the exact shape the dashboard and the API expect.
+
+        Optional keys are omitted when unset rather than emitted empty: a
+        `"docs": ""` would make the UI render a dead link, and it would break
+        equality with the historical catalog.
+        """
+        out = {"label": cls.label, "icon": cls.icon, "category": cls.category,
+               "scope": cls.scope, "summary": cls.summary,
+               "fields": [dict(f) for f in cls.fields],
+               "env": dict(cls.env), "consumers": list(cls.consumers)}
+        if cls.multi:
+            out["multi"] = True
+            out["max_instances"] = int(cls.max_instances)
+            if cls.exclusive:
+                out["exclusive"] = list(cls.exclusive)
+        if cls.docs:
+            out["docs"] = cls.docs
+        if cls.unlocks:
+            out["unlocks"] = cls.unlocks
+        if cls.source:
+            out["source"] = cls.source
+        if cls.routing:
+            out["routing"] = dict(cls.routing)
+        if cls.testable:
+            out["testable"] = True
+        return out
+
+    # ── prova di collegamento (pulsante «Prova» nei moduli collegati) ───────
+    def probe(self, cfg: dict):
+        """The ONE cheap request that proves `cfg` works, or None (no test).
+
+        Return `{"method", "url", "headers"?, "params"?, "json"?}`. Pure: it
+        builds the request, mem0-api sends it (`POST /v1/users/<u>/services/
+        <key>/test`) and reports only success and the HTTP status, never the
+        body. Override in credential connectors; `cfg` holds secrets in clear.
+        """
+        return None
+
+    def probe_ok(self, status: int, body) -> bool:
+        """Did the probe succeed? `body` is the decoded JSON or the text."""
+        return 200 <= status < 300
+
+    # ── configurazione efficace e verifica (facoltativi) ────────────────────
+    def resolve(self, cfg: dict) -> dict:
+        """The configuration a CONSUMER needs, derived from what the person
+        typed (e.g. provider presets: an address @gmail.com implies Gmail's
+        IMAP/SMTP hosts). Applied by mem0-api's internal connections route,
+        never shown in the UI. Default: unchanged."""
+        return dict(cfg or {})
+
+    def problems(self, cfg: dict) -> list:
+        """Connector-specific validation beyond field types (allowed ports,
+        enumerations). Human-readable problems; empty = acceptable."""
+        return []
+
+    async def check(self, cfg: dict):
+        """Protocol-native connection test for services that do not speak HTTP
+        (IMAP/SMTP...). Return `{"ok": bool, "reason": str, ...}` with NO
+        server text and NO secret in it, or None when there is no test.
+        `cfg` is the resolved configuration, secrets in clear."""
+        return None
+
+    # ── interfaccia di esecuzione ───────────────────────────────────────────
+    async def list(self, conn: Connection) -> list:
+        """Enumerate what exists at the source, as cheaply as the API allows.
+
+        Return `list[DocRef]`. Prefer one paginated call over one call per item,
+        and always fill `version` when the source exposes one.
+        """
+        raise NotImplementedError
+
+    async def fetch(self, conn: Connection, ref: DocRef) -> Document:
+        """Download and normalise one reference into a `Document`."""
+        raise NotImplementedError
+
+    def owner(self, conn: Connection, ref: DocRef) -> str:
+        """Which user this reference belongs to.
+
+        The default is right for every per-user connector: whoever owns the
+        credentials owns the document. Shared connectors override it to apply
+        their routing rule (folder, tag, workspace, notebook).
+        """
+        return ref.owner_hint or conn.owner

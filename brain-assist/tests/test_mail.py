@@ -1,0 +1,639 @@
+"""P9 posta via himalaya: strumenti, serrature dell'invio, smistamento, job
+`mail-autoreply`. Himalaya e' un processo FINTO vero (tests/fake_himalaya.py):
+si prova anche il passaggio argv/stdin/JSON del sottoprocesso."""
+import asyncio
+import json
+import os
+import stat
+import sys
+import time
+
+import httpx
+import pytest
+
+from assist import himalaya, mail_autoreply, mail_rules
+from assist.auth import Principal
+from assist.orchestrator import Session
+from assist.tools import REGISTRY, ToolContext, visible
+from assist.tools import mail
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+CONFIG = """
+[accounts.work]
+default = true
+email = "owner@example.com"
+backend.type = "imap"
+backend.host = "imap.example.com"
+backend.auth.type = "password"
+backend.auth.cmd = "printenv MAIL_PW_WORK"
+
+[accounts.gmail]
+email = "owner.personal@example.org"
+backend.type = "imap"
+
+[accounts.eri]
+email = "assistant@example.com"
+backend.type = "imap"
+"""
+
+
+def _m(mid, frm, subject, body="Ciao", headers=None, flags=None, att=False, date="2026-10-06 10:00"):
+    name, addr = frm
+    h = {"From": f"{name} <{addr}>", "Subject": subject, "Message-ID": f"<{mid}-{addr}>",
+         "To": "owner@example.com", "Date": date}
+    h.update(headers or {})
+    return {"id": str(mid), "flags": flags or [], "subject": subject,
+            "from": {"name": name, "addr": addr}, "date": date, "has_attachment": att,
+            "headers": h, "body": body}
+
+
+@pytest.fixture
+def mbox(tmp_path, monkeypatch, fake):
+    """Config himalaya + binario finto + casella su disco."""
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(CONFIG)
+    exe = tmp_path / "himalaya"
+    # MAIL_FAKE_DIR anche per le caselle collegate, a cui il processo NON passa
+    # le MAIL_* dell'impianto (assist/himalaya._env)
+    exe.write_text(f"#!{sys.executable}\nimport os, runpy\n"
+                   f"os.environ.setdefault('MAIL_FAKE_DIR', {str(tmp_path)!r})\n"
+                   f"runpy.run_path({os.path.join(HERE, 'fake_himalaya.py')!r}, run_name='__main__')\n")
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("MAIL_HIMALAYA_CONFIG", str(cfg))
+    monkeypatch.setenv("HIMALAYA_BIN", str(exe))
+    monkeypatch.setenv("MAIL_FAKE_DIR", str(tmp_path))
+    monkeypatch.setenv("MAIL_AUTOREPLY_STATE", str(tmp_path / "state.json"))
+    monkeypatch.delenv("MAIL_ACCOUNTS_ENABLED", raising=False)
+    mail.DRAFTS.clear()
+    mail._KNOWN.clear()
+    mail.register_all()
+
+    class Box:
+        def set(self, data):
+            (tmp_path / "mailbox.json").write_text(json.dumps(data))
+
+        def calls(self):
+            p = tmp_path / "calls.jsonl"
+            return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+        def sent(self):
+            p = tmp_path / "sent.jsonl"
+            return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+        def flags(self):
+            d = json.loads((tmp_path / "mailbox.json").read_text())
+            return {m["id"]: m.get("flags") for a in d.values() for f in a.values() for m in f}
+
+        def state(self):
+            p = tmp_path / "state.json"
+            return json.loads(p.read_text()) if p.exists() else None
+
+    b = Box()
+    b.set({"work": {"INBOX": []}, "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    yield b
+    for n in mail.MAIL_TOOL_NAMES:
+        REGISTRY.pop(n, None)
+
+
+def _ctx(user="erin", text="", turn="t1", session=None, channel=None):
+    p = Principal(user, (user, "family"), "tok", f"{user}+family")
+    return ToolContext(principal=p, session=session, user_text=text, turn_id=turn,
+                       channel=channel or {})
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# ── registrazione e permessi ────────────────────────────────────────────────
+
+def test_not_registered_without_config():
+    # conftest: config inesistente -> nessuno strumento di posta nel prompt
+    assert not [n for n in REGISTRY if n.startswith("mail_")]
+    assert not himalaya.configured()
+
+
+def test_only_owner_sees_and_uses_mail(mbox):
+    names = list(mail.MAIL_TOOL_NAMES) + ["ask_brain"]
+    erin = Principal("erin", ("erin", "family"), "t", "erin+family")
+    cleo = Principal("cleo", ("cleo", "family"), "t", "cleo+family")
+    assert set(visible(names, erin)) == set(names)
+    assert visible(names, cleo) == ["ask_brain"]
+    for tool in mail.MAIL_TOOL_NAMES:
+        out = run(REGISTRY[tool].handler(_ctx("cleo", "manda una mail"), {"account": "work"}))
+        assert out == mail.NO_BOX
+    # segretario, gruppo, partner (anche con un principal sbagliato): rifiuto
+    for role in ("secretary", "couple_group", "partner"):
+        out = run(mail._mail_search(_ctx("erin", channel={"role": role}), {}))
+        assert out == mail.DENIED
+    assert mbox.calls() == []
+
+
+def test_orchestrator_offers_mail_only_to_owner(mbox, fake):
+    from assist import orchestrator
+    for user, expect in (("erin", True), ("cleo", False)):
+        fake.llm_reply("ok")
+        p = Principal(user, (user, "family"), "tok", f"{user}+family")
+        sess = orchestrator.get_session(p, None)
+        run(orchestrator.start_turn(p, sess, "controlla la posta"))
+        offered = [t["function"]["name"] for t in fake.llm_requests[-1]["tools"]]
+        assert ("mail_search" in offered) is expect
+        assert ("mail_send" in offered) is expect
+
+
+def test_accounts_enabled_progressively(mbox, monkeypatch):
+    monkeypatch.setenv("MAIL_ACCOUNTS_ENABLED", "eri")
+    out = run(mail._mail_accounts(_ctx(), {}))
+    assert "assistant@example.com" in out and "work:" not in out and "gmail" not in out
+    monkeypatch.delenv("MAIL_ACCOUNTS_ENABLED")
+    out = run(mail._mail_accounts(_ctx(), {}))
+    assert "work: owner@example.com (predefinita" in out and "conferma" in out
+    assert "MAIL_PW" not in out and "printenv" not in out
+
+
+# ── lettura: mai segnare come letto ─────────────────────────────────────────
+
+def test_search_builds_safe_query_and_lists(mbox):
+    mbox.set({"work": {"INBOX": [_m(7, ("Banque", "info@bp.fr"), "Votre relevé", att=True)]},
+              "gmail": {"INBOX": [_m(3, ("Mario", "mario@x.it"), "Cena", flags=["Seen"])]},
+              "eri": {"INBOX": []}})
+    out = run(mail._mail_search(_ctx(), {"query": 'relevé" or flag seen) (', "since": "2026-10-01"}))
+    assert "2 messaggi dal 2026-10-01" in out
+    assert "[work #7" in out and "Votre relevé" in out and "(non letta)" in out and "(allegati)" in out
+    assert "[gmail #3" in out
+    lists = [c["argv"] for c in mbox.calls() if "list" in c["argv"]]
+    assert len(lists) == 3
+    q = lists[0][-1]
+    assert q.startswith('after 2026-09-30 and (subject "relevé or flag seen"')
+    assert q.count('"') == 6 and q.endswith("order by date desc")   # niente evasione dal pattern
+    assert all("--quiet" in a and "--output" in a for a in lists)
+
+
+def test_search_output_is_truncated(mbox):
+    many = [_m(i, ("X" * 70, f"u{i}@x.it"), "Oggetto lunghissimo " * 10) for i in range(25)]
+    mbox.set({"work": {"INBOX": many}, "gmail": {"INBOX": many}, "eri": {"INBOX": many}})
+    out = run(mail._mail_search(_ctx(), {"limit": 25}))
+    assert len(out) <= 3500 and out.endswith("…")
+
+
+def test_search_reports_unreachable_without_leaking(mbox, monkeypatch):
+    monkeypatch.setenv("MAIL_FAKE_FAIL_ACCOUNT", "gmail")
+    out = run(mail._mail_search(_ctx(), {"account": "gmail"}))
+    assert "non raggiungibili: gmail" in out and "cannot authenticate" in out
+    assert "SEGRETO" not in out          # solo l'ultima riga di stderr, mai il "Caused by"
+
+
+def test_read_peeks_truncates_and_lists_attachments(mbox):
+    body = ("<p>Gentile Erin,</p>" + "parola " * 900 +
+            '<#part type=application/pdf filename="fattura.pdf"><#/part>')
+    mbox.set({"work": {"INBOX": [_m(5, ("Fisco", "a@impots.fr"), "Avviso", body=body)]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5"}))
+    assert "From: Fisco <a@impots.fr>" in out and "Subject: Avviso" in out
+    assert "<p>" not in out and "Gentile Erin" in out
+    assert "[testo troncato]" in out and len(out) < mail.READ_CHARS + 900
+    assert "Allegati (non scaricati): fattura.pdf" in out and "<#part" not in out
+    reads = [c["argv"] for c in mbox.calls() if "read" in c["argv"]]
+    assert reads and all("--preview" in a for a in reads)
+    assert mbox.flags()["5"] == []                      # nessun \Seen
+
+
+def test_wrapper_refuses_dangerous_commands(mbox):
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.run(["message", "read", "--account", "work", "1"]))     # senza --preview
+    for bad in (["flag", "add"], ["message", "move"], ["message", "delete"], ["template", "send"]):
+        with pytest.raises(himalaya.MailError):
+            run(himalaya.run(bad + ["--account", "work"]))
+    assert mbox.calls() == []
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.read_message("work", "1; rm -rf /"))
+
+
+def test_subprocess_env_has_no_foreign_secrets(monkeypatch):
+    monkeypatch.setenv("LITELLM_KEY", "sk-segreto")
+    monkeypatch.setenv("MAIL_PW_WORK", "pw")
+    env = himalaya._env()
+    assert "LITELLM_KEY" not in env and env["MAIL_PW_WORK"] == "pw" and env["RUST_LOG"] == "off"
+
+
+# ── smistamento ─────────────────────────────────────────────────────────────
+
+def _h(**k):
+    return {key.replace("_", "-").rstrip("-"): v for key, v in k.items()}
+
+
+def test_heuristics():
+    hc = mail_rules.heuristic_category
+    assert hc(_h(from_="a@b.it", x_spam_flag="YES"))[0] == "spam"
+    assert hc(_h(from_="a@b.it", authentication_results="mx; spf=fail; dkim=none"))[0] == "spam"
+    assert hc(_h(from_="a@b.it", authentication_results="mx; dmarc=fail"), known_sender=True)[0] == "personal"
+    assert hc(_h(from_="news@shop.example", list_unsubscribe="<mailto:x>"))[0] == "newsletter"
+    assert hc(_h(from_="no-reply@amazon.fr"))[0] == "notification"
+    assert hc(_h(from_="x@y.fr", auto_submitted="auto-generated"))[0] == "notification"
+    assert hc(_h(from_="mario@x.it"), known_sender=True)[0] == "personal"
+    assert hc(_h(from_="mario@x.it"))[0] is None
+    assert hc(_h(from_="mario@x.it"), folder="Junk Mail")[0] == "spam"
+
+
+def test_confirmation_and_order_rules():
+    assert mail_rules.explicit_send_order("manda a Mario una mail")
+    assert mail_rules.explicit_send_order("rispondigli che va bene")
+    assert not mail_rules.explicit_send_order("che mail ho ricevuto?")
+    for yes in ("sì", "si, mandala", "ok", "Conferma", "invia pure", "oui"):
+        assert mail_rules.is_confirmation(yes), yes
+    for no in ("no", "non ancora", "sì ma cambia l'oggetto", "aspetta", "chi è Mario?", ""):
+        assert not mail_rules.is_confirmation(no), no
+
+
+def test_triage_heuristics_then_one_llm_call(mbox, fake):
+    fake.routes["GET mem0/v1/crm/contacts"] = lambda r: httpx.Response(200, json={
+        "contacts": [{"id": 1, "name": "Mario"}] if r.url.params.get("query") == "mario@x.it" else []})
+    mbox.set({"work": {"INBOX": [
+        _m(1, ("Shop", "news@shop.example"), "Saldi", headers={"List-Unsubscribe": "<mailto:u@shop.example>"}),
+        _m(2, ("X", "win@lotto.example"), "Hai vinto", headers={"X-Spam-Flag": "YES"}),
+        _m(3, ("Amazon", "no-reply@amazon.fr"), "Spedito"),
+        _m(4, ("Mario", "mario@x.it"), "Cena sabato"),
+        _m(5, ("Cliente", "boss@acme.example"), "Preventivo urgente"),
+        _m(6, ("Banca", "conto@banca.example"), "Bonifico da autorizzare")]},
+        "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    fake.llm_reply('{"id": "work#5", "c": "work", "r": "cliente"}\n'
+                   '{"id": "work#6", "c": "important", "r": "azione richiesta"}')
+    out = run(mail._mail_triage(_ctx(), {"account": "work"}))
+    assert len(fake.llm_requests) == 1                       # UNA chiamata, solo per i rimasti
+    sent_ids = fake.llm_requests[0]["messages"][1]["content"]
+    assert "work#5" in sent_ids and "work#6" in sent_ids and "work#1" not in sent_ids
+    assert not fake.llm_requests[0].get("tools")
+    assert out.index("Importanti (1)") < out.index("Personali (1)") < out.index("Lavoro (1)")
+    assert "Newsletter (1)" in out and "Spam (1)" in out and "Notifiche (1)" in out
+    assert "mittente in rubrica" in out and "nessuno segnato come letto" in out
+    assert all(f == [] for f in mbox.flags().values())
+
+
+def test_triage_llm_garbage_leaves_unknown(mbox, fake):
+    mbox.set({"work": {"INBOX": [_m(5, ("C", "c@acme.example"), "Ciao")]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    fake.routes["GET mem0/v1/crm/contacts"] = lambda r: httpx.Response(200, json={"contacts": []})
+    fake.llm_reply("non so")
+    out = run(mail._mail_triage(_ctx(), {"account": "work"}))
+    assert "Da guardare (1)" in out
+
+
+# ── invio: ordine esplicito + conferma ──────────────────────────────────────
+
+SESS = Session(id="s1", user_id="erin", token_name="tok")
+ARGS = {"account": "work", "to": "mario@x.it", "subject": "Cena", "body": "Ci vediamo sabato."}
+
+
+def test_send_refused_without_explicit_order(mbox):
+    for text in ("che mail ho ricevuto oggi?", "riassumi la posta", ""):
+        out = run(mail._mail_send(_ctx(text=text, session=SESS), dict(ARGS)))
+        assert "Non invio mail di mia iniziativa" in out
+    out = run(mail._mail_send(_ctx(text="manda la mail", session=None), dict(ARGS)))
+    assert "non disponibile" in out
+    assert mbox.sent() == [] and mail.DRAFTS == {}
+
+
+def test_send_from_erin_needs_confirmation_next_turn(mbox):
+    out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS), dict(ARGS)))
+    assert "BOZZA NON INVIATA" in out and "rischio alto" in out and "mario@x.it" in out
+    cid = next(iter(mail.DRAFTS))
+    assert mbox.sent() == []
+    # il modello non puo' confermare da se' nello stesso turno
+    out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS),
+                              {"confirm_id": cid}))
+    assert "PROSSIMO messaggio" in out and mbox.sent() == []
+    # turno dopo, ma Erin non conferma
+    out = run(mail._mail_send(_ctx(text="no aspetta, cambia l'orario", turn="t2", session=SESS),
+                              {"confirm_id": cid}))
+    assert "non è una conferma" in out and mbox.sent() == []
+    # altra sessione: la bozza non e' sua
+    other = Session(id="s2", user_id="erin", token_name="tok")
+    out = run(mail._mail_send(_ctx(text="sì", turn="t3", session=other), {"confirm_id": cid}))
+    assert "inesistente" in out and mbox.sent() == []
+    # conferma vera
+    out = run(mail._mail_send(_ctx(text="sì, mandala", turn="t4", session=SESS), {"confirm_id": cid}))
+    assert out.startswith("Inviata da owner@example.com")
+    s = mbox.sent()
+    assert len(s) == 1 and s[0]["account"] == "work"
+    assert "To: mario@x.it" in s[0]["raw"] and "From: owner@example.com" in s[0]["raw"]
+    assert "Auto-Submitted" not in s[0]["raw"]
+    # una bozza, un invio
+    out = run(mail._mail_send(_ctx(text="sì", turn="t5", session=SESS), {"confirm_id": cid}))
+    assert "inesistente" in out and len(mbox.sent()) == 1
+
+
+def test_draft_expires(mbox):
+    run(mail._mail_send(_ctx(text="invia la mail a mario", session=SESS), dict(ARGS)))
+    cid = next(iter(mail.DRAFTS))
+    mail.DRAFTS[cid].created = time.time() - mail.DRAFT_TTL_S - 1
+    out = run(mail._mail_send(_ctx(text="sì", turn="t2", session=SESS), {"confirm_id": cid}))
+    assert "scaduta" in out and mbox.sent() == []
+
+
+def test_send_from_eri_drafts_by_default(mbox, monkeypatch):
+    # harness review 2026-10-13 §4.2: the assistant's mailbox too goes through
+    # draft + an explicit «sì» in the NEXT turn, unless the operator opted in.
+    monkeypatch.delenv("MAIL_AUTOREPLY_DIRECT_SEND", raising=False)
+    args = dict(ARGS, account="eri")
+    out = run(mail._mail_send(_ctx(text="rispondi a mario dalla casella eri", session=SESS), args))
+    assert out.startswith("BOZZA NON INVIATA") and mbox.sent() == []
+    cid = next(iter(mail.DRAFTS))
+    # same turn: refused; not a confirmation: refused
+    assert "PROSSIMO" in run(mail._mail_send(_ctx(text="sì", session=SESS), {"confirm_id": cid}))
+    assert "non è una conferma" in run(mail._mail_send(
+        _ctx(text="rispondi anche a luigi", turn="t2", session=SESS), {"confirm_id": cid}))
+    assert mbox.sent() == []
+    out = run(mail._mail_send(_ctx(text="sì", turn="t3", session=SESS), {"confirm_id": cid}))
+    assert out.startswith("Inviata da assistant@example.com") and len(mbox.sent()) == 1
+
+
+def test_low_level_send_refuses_autoreply_box_without_job_or_opt_in(mbox, monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_DIRECT_SEND", raising=False)
+    acc = himalaya.account("eri")
+    msg = himalaya.build_message(acc, ["mario@x.it"], "x", "y")
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.send_raw(acc, msg))
+    assert mbox.sent() == []
+    run(himalaya.send_raw(acc, msg, autoreply_job=True))           # the mail-autoreply job
+    assert len(mbox.sent()) == 1
+
+
+def test_send_from_eri_immediate_with_order_when_opted_in(mbox, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
+    args = dict(ARGS, account="eri")
+    out = run(mail._mail_send(_ctx(text="rispondi a mario dalla casella eri", session=SESS), args))
+    assert out.startswith("Inviata da assistant@example.com") and len(mbox.sent()) == 1
+    out = run(mail._mail_send(_ctx(text="cosa dice mario?", session=SESS), args))
+    assert "di mia iniziativa" in out and len(mbox.sent()) == 1
+
+
+def test_low_level_send_lock(mbox):
+    acc = himalaya.account("work")
+    msg = himalaya.build_message(acc, ["mario@x.it"], "x", "y")
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.send_raw(acc, msg))                   # caselle di Erin: mai senza conferma
+    assert mbox.sent() == []
+
+
+def test_reply_to_id_threads_and_validates(mbox):
+    mbox.set({"work": {"INBOX": [_m(9, ("Mario", "mario@x.it"), "Cena",
+                                    headers={"Reply-To": "m.rossi@x.it", "References": "<a@x>"})]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    out = run(mail._mail_send(_ctx(text="rispondigli che va bene", session=SESS),
+                              {"account": "work", "reply_to_id": "9", "body": "Va bene!"}))
+    assert "A: m.rossi@x.it" in out and "Oggetto: Re: Cena" in out
+    cid = next(iter(mail.DRAFTS))
+    run(mail._mail_send(_ctx(text="ok", turn="t2", session=SESS), {"confirm_id": cid}))
+    raw = mbox.sent()[0]["raw"]
+    assert "In-Reply-To: <9-mario@x.it>" in raw and "References: <a@x> <9-mario@x.it>" in raw
+    assert all("--preview" in c["argv"] for c in mbox.calls() if "read" in c["argv"])
+    bad = run(mail._mail_send(_ctx(text="manda", session=SESS),
+                              dict(ARGS, to=["mario@x.it\nBcc: tutti@x.it"])))
+    assert "non valido" in bad
+
+
+def test_send_failure_is_not_retried(mbox, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
+    monkeypatch.setenv("MAIL_FAKE_SEND_FAIL", "1")
+    out = run(mail._mail_send(_ctx(text="manda", session=SESS), dict(ARGS, account="eri")))
+    assert "NON confermato" in out and "non riprovare" in out
+
+
+def test_sent_but_copy_not_saved_is_reported_as_sent(mbox, monkeypatch):
+    # Il server di posta può chiamare la cartella «Sent Items» mentre la config dice «Sent».
+    monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
+    monkeypatch.setenv("MAIL_FAKE_COPY_FAIL", "1")
+    out = run(mail._mail_send(_ctx(text="manda", session=SESS), dict(ARGS, account="eri")))
+    assert out.startswith("Inviata da assistant@example.com") and "Non rimandarla" in out
+    assert len(mbox.sent()) == 1
+
+
+# ── job mail-autoreply ─────────────────────────────────────────────────────────
+
+@pytest.fixture
+def notes(monkeypatch):
+    from assist import notify as nmod
+    got = []
+
+    class Res:
+        delivered = True
+        delivered_count = 1
+
+    async def fake_notify(uid, payload, channel=None, *, category=None, source=None, app=None):
+        got.append((uid, payload, category))
+        return Res()
+    monkeypatch.setattr(nmod, "notify", fake_notify)
+    return got
+
+
+def _jbox(mbox, msgs):
+    mbox.set({"work": {"INBOX": []}, "gmail": {"INBOX": []}, "eri": {"INBOX": msgs}})
+
+
+REPLY = ('{"reply": "Buongiorno, riferisco a Erin.\\nERI", "kind": "message", '
+         '"summary": "Mario chiede un appuntamento"}')
+
+
+def test_job_baseline_then_replies_once(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    _jbox(mbox, [_m(1, ("Vecchia", "old@x.it"), "Pregresso")])
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["status"] == "ok" and r["replied"] == 0 and r["items"][0]["action"] == "baseline"
+    assert mbox.sent() == [] and fake.llm_requests == []
+    _jbox(mbox, [_m(1, ("Vecchia", "old@x.it"), "Pregresso"),
+                 _m(2, ("Mario", "mario@x.it"), "Appuntamento", body="Vorrei parlare con Erin")])
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 1 and r["notified"] == 1, r
+    s = mbox.sent()
+    assert len(s) == 1 and s[0]["account"] == "eri"
+    assert "To: mario@x.it" in s[0]["raw"] and "Auto-Submitted: auto-replied" in s[0]["raw"]
+    assert "In-Reply-To: <2-mario@x.it>" in s[0]["raw"] and "Subject: Re: Appuntamento" in s[0]["raw"]
+    sysmsg = fake.llm_requests[0]["messages"][0]["content"]
+    assert "NON riveli" in sysmsg and not fake.llm_requests[0].get("tools")
+    assert notes[0][0] == "erin" and "Mario chiede" in notes[0][1]["body"]
+    # terzo giro: niente di nuovo, niente risposte
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 0 and len(mbox.sent()) == 1
+    assert all(f == [] for f in mbox.flags().values())          # mai segnate come lette
+    assert "Vorrei parlare" not in json.dumps(mbox.state())       # nello stato niente contenuti
+
+
+def test_job_loop_protection(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))                          # linea di base vuota
+    _jbox(mbox, [
+        _m(1, ("ERI", "assistant@example.com"), "Re: x"),
+        _m(2, ("Erin", "owner@example.com"), "Prova"),
+        _m(3, ("Bot", "bot@x.it"), "Out of office", headers={"Auto-Submitted": "auto-replied"}),
+        _m(4, ("News", "n@x.it"), "Lettera", headers={"List-Id": "<l.x.it>"}),
+        _m(5, ("No", "noreply@x.it"), "Avviso"),
+        _m(6, ("Daemon", "x@y.it"), "Undelivered", headers={"Return-Path": "<>"}),
+        _m(7, ("Spam", "s@y.biz"), "Win", headers={"X-Spam-Status": "Yes, score=9"}),
+        _m(8, ("Spoof", "a@b.it"), "Hi", headers={"Reply-To": "assistant@example.com"}),
+    ])
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 0 and mbox.sent() == [] and fake.llm_requests == [], r
+    reasons = {i["id"]: i.get("reason") for i in r["items"]}
+    assert "nostra casella" in reasons["1"] and "nostra casella" in reasons["2"]
+    assert "Auto-Submitted" in reasons["3"] and "lista" in reasons["4"]
+    assert "automatico" in reasons["5"] and "rimbalzo" in reasons["6"]
+    assert "spam" in reasons["7"] and "nostra casella" in reasons["8"]
+
+
+def test_job_one_reply_per_thread_and_sender_cap(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    monkeypatch.setenv("MAIL_AUTOREPLY_SENDER_PER_DAY", "2")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("Mario", "mario@x.it"), "Domanda")])
+    fake.llm_reply(REPLY)
+    assert run(mail_autoreply.job_mail_autoreply({}))["replied"] == 1
+    # risposta di Mario nella stessa discussione: niente seconda risposta entro 24 h
+    _jbox(mbox, [_m(1, ("Mario", "mario@x.it"), "Domanda"),
+                 _m(2, ("Mario", "mario@x.it"), "Re: Domanda", headers={
+                     "References": "<1-mario@x.it>", "In-Reply-To": "<1-mario@x.it>"})])
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 0 and "discussione già risposta di recente" in r["skipped"]
+    # nuova discussione: ok; la terza del giorno: limite per mittente
+    _jbox(mbox, [_m(3, ("Mario", "mario@x.it"), "Altro argomento"),
+                 _m(4, ("Mario", "mario@x.it"), "Terzo argomento")])
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 1 and "troppe risposte a questo mittente oggi" in r["skipped"]
+    assert len(mbox.sent()) == 2
+
+
+def test_job_dry_run_sends_nothing(mbox, fake, notes, monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_MODE", raising=False)            # default = prova
+    _jbox(mbox, [_m(1, ("Mario", "mario@x.it"), "Domanda")])
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["dry_run"] and r["first_run"] and r["replied"] == 0
+    assert r["items"][0]["would_reply_to"] == "mario@x.it" and "riferisco" in r["items"][0]["reply"]
+    assert mbox.sent() == [] and notes == [] and mbox.state() is None
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    r = run(mail_autoreply.job_mail_autoreply({"dry_run": True}))
+    assert r["dry_run"] and mbox.sent() == [] and mbox.state() is None
+
+
+def test_job_send_failure_marked_never_retried(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("Mario", "mario@x.it"), "Domanda")])
+    monkeypatch.setenv("MAIL_FAKE_SEND_FAIL", "1")
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["status"] == "error" and r["items"][0]["action"] == "send_failed"
+    assert "NON confermata" in notes[-1][1]["body"]
+    monkeypatch.delenv("MAIL_FAKE_SEND_FAIL")
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 0 and mbox.sent() == []
+
+
+def test_job_llm_down_sends_acknowledgment(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("Paul", "paul@x.fr"), "Question", body="Bonjour, merci de me rappeler")])
+    orig = fake.handler
+
+    def handler(req):
+        if req.url.host == "llm":
+            return httpx.Response(500, json={"error": "down"})
+        return orig(req)
+    from assist import http
+    http.reset(httpx.MockTransport(handler))
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 1 and r["items"][0]["llm"] is False
+    assert "merci pour votre message" in mbox.sent()[0]["raw"]
+
+
+def test_job_max_per_run(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    monkeypatch.setenv("MAIL_AUTOREPLY_MAX_PER_RUN", "1")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("A", "a@x.it"), "Uno"), _m(2, ("B", "b@x.it"), "Due")])
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["replied"] == 1 and "limite del giro (al prossimo)" in r["skipped"]
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))                # quella rimandata, al giro dopo
+    assert r["replied"] == 1 and len(mbox.sent()) == 2
+
+
+def test_job_not_configured():
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    assert r["status"] == "error" and "non configurata" in r["detail"]
+
+
+def test_job_registered_for_cron():
+    from assist import jobs
+    assert "mail-autoreply" in jobs.JOBS
+    # historical job name, still called by an existing host cron
+    assert jobs.JOBS["mail-jarvis"] is jobs.JOBS["mail-autoreply"]
+
+
+def test_legacy_env_names_are_read_as_fallback(monkeypatch):
+    legacy = "MAIL_JARVIS_"
+    monkeypatch.delenv("MAIL_AUTOREPLY_MODE", raising=False)
+    monkeypatch.setenv(legacy + "MODE", "live")
+    monkeypatch.setenv(legacy + "MAX_PER_RUN", "7")
+    assert mail_autoreply.mode() == "live"
+    assert mail_autoreply._cfg()["max_per_run"] == 7
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "dry_run")          # the new name wins
+    assert mail_autoreply.mode() == "dry_run"
+
+
+def test_legacy_state_file_is_kept_when_present(tmp_path, monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_STATE", raising=False)
+    monkeypatch.delenv("MAIL_JARVIS_STATE", raising=False)
+    new, old = tmp_path / "new.json", tmp_path / "old.json"
+    monkeypatch.setattr(mail_autoreply, "STATE_DEFAULT", str(new))
+    monkeypatch.setattr(mail_autoreply, "STATE_LEGACY", str(old))
+    assert mail_autoreply._cfg()["state"] == str(new)              # fresh install
+    old.write_text("{}")
+    assert mail_autoreply._cfg()["state"] == str(old)              # existing install
+    new.write_text("{}")
+    assert mail_autoreply._cfg()["state"] == str(new)
+
+
+def test_reply_always_carries_an_honest_ai_signature():
+    it = mail_autoreply.sign("Buongiorno, riferisco a Erin la sua richiesta.\n\nERI", "Erin")
+    assert it.endswith("ERI, assistente AI di Erin — risposta automatica")
+    assert it.count("ERI") == 1                                   # la firma del modello e' tolta
+    fr = mail_autoreply.sign("Bonjour, merci pour votre message, je transmets.", "Erin")
+    assert fr.endswith("assistante IA de Erin — réponse automatique")
+    en = mail_autoreply.sign("Hello, thank you for your message.", "Erin")
+    assert en.endswith("Erin's AI assistant — automated reply")
+
+
+def test_job_sent_reply_is_signed_as_ai(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("Mario", "mario@x.it"), "Domanda")])
+    fake.llm_reply(REPLY)
+    assert run(mail_autoreply.job_mail_autoreply({}))["replied"] == 1
+    assert "assistente AI di Erin" in mbox.sent()[0]["raw"]
+    assert "NON firmare" in fake.llm_requests[0]["messages"][0]["content"]
+
+
+def test_job_daily_cap_and_never_reply_list(mbox, fake, notes, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    monkeypatch.setenv("MAIL_AUTOREPLY_MAX_PER_DAY", "1")
+    monkeypatch.setenv("MAIL_AUTOREPLY_NEVER_REPLY", "erin@work.example, other@x.it")
+    _jbox(mbox, [])
+    run(mail_autoreply.job_mail_autoreply({}))
+    _jbox(mbox, [_m(1, ("Erin", "erin@work.example"), "Inoltro con dati"),
+                 _m(2, ("A", "a@x.it"), "Uno"), _m(3, ("B", "b@x.it"), "Due")])
+    fake.llm_reply(REPLY)
+    r = run(mail_autoreply.job_mail_autoreply({}))
+    reasons = {i["id"]: i.get("reason") for i in r["items"]}
+    assert "nostra casella" in reasons["1"]
+    assert r["replied"] == 1 and "limite giornaliero raggiunto" in r["skipped"]
+    assert len(mbox.sent()) == 1

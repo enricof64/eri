@@ -1,0 +1,131 @@
+"""Sezioni «servizi» dell'app (2026-10-07): Finanza, Salute, Wiki, Meteo.
+
+Tutte in SOLA LETTURA e nello scope del token: ogni `user_id` passa da
+`principal.ensure()`; i taccuini della wiki si filtrano per proprietario.
+Le chiavi (Wealthfolio, SiYuan) restano sul server (`services_app`).
+Il calendario non sta qui: `/v1/app/calendar` esiste gia' in `gateway.py`.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, Query
+
+from . import brain, services_app
+from .app_routes_brain import _personal_scope
+from .auth import Principal, require_principal, tasks_allowed
+from .errors import ApiError
+
+router = APIRouter(prefix="/v1/app")
+
+
+# ── Finanza (Wealthfolio) ───────────────────────────────────────────────────
+@router.get("/finance")
+async def app_finance(user_id: Optional[str] = None,
+                      history_days: int = Query(180, ge=0, le=1825),
+                      p: Principal = Depends(require_principal)):
+    """Patrimonio, conti e gruppi dal vivo; con `history_days` > 0 anche
+    l'andamento del patrimonio (somma delle valutazioni dei conti). La storia
+    fallisce da sola: `history_error` al posto dei punti, il resto resta."""
+    uid = p.ensure(user_id)
+    ov = await services_app.finance_overview(uid)
+    out: Dict[str, Any] = {
+        "user_id": uid, "total": ov.get("totale"), "as_of": ov.get("as_of"),
+        "as_of_oldest": ov.get("as_of_piu_vecchia"),
+        "accounts": [{"id": c.get("id"), "name": c.get("nome"), "group": c.get("gruppo"),
+                      "currency": c.get("valuta"), "value": c.get("valore"), "as_of": c.get("as_of")}
+                     for c in ov.get("conti") or []],
+        "groups": [{"name": g.get("gruppo"), "value": g.get("valore")} for g in ov.get("per_gruppo") or []],
+    }
+    if history_days:
+        try:
+            h = await services_app.finance_history(uid, history_days, [a["id"] for a in out["accounts"] if a["id"]])
+            out["history"] = h["points"]
+            out["change_30d"] = services_app.change_over(h["points"], 30)
+            out["change_period"] = services_app.change_over(h["points"], history_days)
+        except ApiError as e:
+            out["history"], out["history_error"] = [], e.message
+    return out
+
+
+# ── Salute (Open-Wearables) ─────────────────────────────────────────────────
+@router.get("/health")
+async def app_health(user_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200),
+                     p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    d = await services_app.health_scores(uid, limit)
+    return {"user_id": uid, "categories": d.get("categorie") or [],
+            "latest": {k: _score(v) for k, v in (d.get("ultimi") or {}).items() if v},
+            "series": {k: [_score(x) for x in v] for k, v in (d.get("serie") or {}).items()}}
+
+
+def _score(x: dict) -> dict:
+    return {"value": x.get("valore"), "at": x.get("quando"), "provider": x.get("provider"),
+            "components": x.get("componenti") or {}}
+
+
+# ── Wiki (SiYuan) ───────────────────────────────────────────────────────────
+async def _wiki_scope(p: Principal):
+    reg = await brain.registry()
+    return _personal_scope(p), bool(tasks_allowed(p, reg.get("primary", "")))
+
+
+@router.get("/wiki/notebooks")
+async def app_wiki_notebooks(p: Principal = Depends(require_principal)):
+    scope, household = await _wiki_scope(p)
+    return {"notebooks": await services_app.wiki_notebooks(scope, household)}
+
+
+@router.get("/wiki/docs")
+async def app_wiki_docs(notebook: str = Query(..., min_length=1, max_length=64),
+                        path: str = Query("/", max_length=400),
+                        p: Principal = Depends(require_principal)):
+    scope, household = await _wiki_scope(p)
+    return await services_app.wiki_docs(notebook, path, scope, household)
+
+
+@router.get("/wiki/search")
+async def app_wiki_search(q: str = Query(..., min_length=1, max_length=500),
+                          limit: int = Query(20, ge=1, le=50),
+                          p: Principal = Depends(require_principal)):
+    scope, household = await _wiki_scope(p)
+    return {"query": q, "results": await services_app.wiki_search(q.strip(), scope, household, limit)}
+
+
+@router.get("/wiki/doc/{doc_id}")
+async def app_wiki_doc(doc_id: str, p: Principal = Depends(require_principal)):
+    scope, household = await _wiki_scope(p)
+    return await services_app.wiki_doc(doc_id, scope, household)
+
+
+# ── Meteo ───────────────────────────────────────────────────────────────────
+@router.get("/weather")
+async def app_weather(lat: Optional[float] = Query(None, ge=-90, le=90),
+                      lon: Optional[float] = Query(None, ge=-180, le=180),
+                      user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    """Meteo per le coordinate date; senza, per l'ultima posizione nota del
+    profilo (se ha meno di 12 ore), altrimenti per casa."""
+    uid = p.ensure(user_id)
+    place, source = None, "coords"
+    if lat is None or lon is None:
+        h = services_app.home()
+        if h is not None:
+            lat, lon, place, source = h["lat"], h["lon"], h["name"], "home"
+        else:
+            lat = lon = None
+        # Only the caller's own position: another profile's would leak where
+        # they are without their consent (finding 12) -> home.
+        try:
+            loc = (await asyncio.wait_for(brain.location_current(uid), 4)
+                   if uid == p.user_id else {})
+            if loc.get("found") and loc.get("lat") is not None and (loc.get("age_seconds") or 1e9) < 12 * 3600:
+                lat, lon, source = float(loc["lat"]), float(loc["lon"]), "location"
+                place = (loc.get("place") or "").split(",")[0].strip() or None
+        except (ApiError, asyncio.TimeoutError):
+            pass
+    if lat is None or lon is None:
+        raise ApiError(404, "weather.no_location",
+                       "no recent position and no home set (WEATHER_HOME_LAT/WEATHER_HOME_LON)")
+    d = await services_app.weather(lat, lon, place)
+    return dict(d, source=source)

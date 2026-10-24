@@ -1,0 +1,26 @@
+{
+  "name": "eri-pi-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ERI on Pi: the shared layer (core) that the eri CLI and the ERI Code runner both load, and the eri CLI (cli). See docs/adr/0006-eri-pi-shared-layer.md.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "core",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "lint": "tsc -p tsconfig.json",
+    "build": "tsc -b core/tsconfig.build.json cli/tsconfig.build.json",
+    "test": "npm run build && rm -rf .test-dist && tsc -p tsconfig.test.json && mkdir -p .test-dist/core .test-dist/cli && cp core/package.json .test-dist/core/ && cp -r core/policy core/themes .test-dist/core/ && cp cli/package.json .test-dist/cli/ && node --enable-source-maps --test \".test-dist/**/*.test.js\"",
+    "clean": "rm -rf core/dist cli/dist .test-dist core/tsconfig.build.tsbuildinfo cli/tsconfig.build.tsbuildinfo",
+    "pack": "npm run build && node scripts/pack.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

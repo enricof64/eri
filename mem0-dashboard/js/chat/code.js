@@ -1,0 +1,983 @@
+/**
+ * ERI Code (SPEC §25) in the web chat: pure helpers, no DOM — unit-tested in
+ * node (mem0-dashboard/tests/code.test.mjs). Same semantics as the Android
+ * app's CodeModel.kt, so the two clients tell a session the same way.
+ *
+ * The event stream of a session (`GET /v1/code/sessions/{id}/events`, SSE with
+ * `id: <seq>`) is replayed from seq 0 when the session opens, then followed
+ * live; after a reconnect it resumes from the last seq seen, and `reduce`
+ * ignores anything it already applied.
+ */
+import { applyStep } from './steps.js';
+import { fmtMoney } from './models.js';
+
+export const CONTINUED = 'continued';
+export const MAX_TERMINALS = 30;
+export const MAX_LINES_PER_FILE = 3000;
+/** Approvals of the session itself (not a runner request id). */
+export const START = 'start';
+export const PR = 'pr';
+export const PUBLISH = 'publish';
+
+export const ACTIVE = new Set(['running', 'queued', 'starting', 'waiting_approval']);
+export const CLOSED = new Set(['finished', 'discarded', 'denied']);
+
+/** Empty live state of a session. */
+export function newLive() {
+  return {
+    seq: 0, status: '', position: null, queueLength: null, turns: [], terminals: [], files: {},
+    pending: [], resolved: {}, usage: null, check: null, finished: null, engineStatus: null,
+    context: null, workspace: null,
+    // the engine's context window in use (`context_usage`, the ring in the headline)
+    contextUsage: null,
+    // session modes (§25.16): the live plan, the mode after a switch, Auto's caps, Task-mode commits
+    plan: null, sessionMode: null, auto: null, checkpoints: [], review: null,
+    // permission mode (§25.17) after a switch (`permission_mode` event)
+    permissionMode: null,
+    // what the agent does right now (`activity`, SPEC §90); `receivedAt` = this browser's clock
+    activity: null,
+  };
+}
+
+const str = v => (v === undefined || v === null ? null : String(v));
+
+function withLast(s, f) {
+  const turns = s.turns.length ? s.turns.slice() : [newTurn(null)];
+  turns[turns.length - 1] = f({ ...turns[turns.length - 1] });
+  return { ...s, turns };
+}
+
+function newTurn(user, delivery = 'prompt') {
+  return { user, delivery, steps: [], text: '', outcome: null, error: null, errorCode: null, checkpoints: [] };
+}
+
+const num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : 0);
+
+function fileStat(o) {
+  if (!o || !o.path) return null;
+  return {
+    path: String(o.path),
+    added: Number.isFinite(o.added) ? o.added : null,
+    removed: Number.isFinite(o.removed) ? o.removed : null,
+    status: o.status || 'modified',
+  };
+}
+
+/** `s` with the event `ev` applied (a new object; `s` is not modified). */
+export function reduce(s, ev) {
+  if (!ev || typeof ev !== 'object') return s;
+  const seq = Number(ev.seq) || 0;
+  if (seq && seq <= s.seq) return s;            // replayed after a reconnect
+  const next = apply(s, ev);
+  return seq > next.seq ? { ...next, seq } : next;
+}
+
+export function reduceAll(s, events) {
+  return (events || []).reduce(reduce, s);
+}
+
+function apply(s, ev) {
+  switch (ev.type) {
+    case 'status': {
+      const queued = (ev.status || s.status) === 'queued';
+      return { ...s, status: ev.status || s.status,
+        position: queued && Number.isFinite(ev.position) ? ev.position : null,
+        queueLength: queued && Number.isFinite(ev.length) ? ev.length : null };
+    }
+    case 'user_message': {
+      // a steer / follow-up while a run goes on: the run continues in the new turn
+      const turns = s.turns.map(t => (t.outcome === null ? { ...t, outcome: CONTINUED } : t));
+      turns.push(newTurn(String(ev.text || ''), ev.delivery || 'prompt'));
+      return { ...s, turns };
+    }
+    case 'text_delta':
+      return withLast(s, t => ({ ...t, text: t.text + String(ev.delta || '') }));
+    case 'step': {
+      const step = ev.step;
+      if (!step || typeof step !== 'object') return s;
+      return withLast(s, t => ({ ...t, steps: applyStep(t.steps, step), text: step.kind === 'text' ? '' : t.text }));
+    }
+    case 'terminal': {
+      const id = String(ev.tool_call_id || '');
+      let command = null;
+      for (let i = s.turns.length - 1; i >= 0 && command === null; i--) {
+        const st = s.turns[i].steps.find(x => x.id === id);
+        if (st) command = st.args || null;
+      }
+      const out = { id, command, text: String(ev.text || ''), final: ev.final === true };
+      const list = s.terminals.slice();
+      const i = list.findIndex(x => x.id === id);
+      if (i < 0) list.push(out); else list[i] = { ...out, command: out.command || list[i].command };
+      return { ...s, terminals: list.slice(-MAX_TERMINALS) };
+    }
+    case 'file_changed': {
+      const f = fileStat(ev);
+      return f ? { ...s, files: { ...s.files, [f.path]: f } } : s;
+    }
+    case 'approval_pending': {
+      const p = { request_id: String(ev.request_id || ''), reason: str(ev.reason) || '', tool: str(ev.tool) || '', args: str(ev.args) || '' };
+      return { ...s, status: 'waiting_approval', pending: s.pending.filter(x => x.request_id !== p.request_id).concat([p]) };
+    }
+    case 'approval_resolved': {
+      const rid = String(ev.request_id || '');
+      return { ...s, pending: s.pending.filter(x => x.request_id !== rid), resolved: { ...s.resolved, [rid]: ev.approved === true } };
+    }
+    case 'usage': {
+      const b = ev.budget && typeof ev.budget === 'object' ? ev.budget : null;
+      return { ...s, usage: {
+        llm_calls: num(ev.llm_calls), input: num(ev.input), output: num(ev.output), cache_read: num(ev.cache_read),
+        prompt_llm_calls: num(ev.prompt_llm_calls), prompt_elapsed_s: num(ev.prompt_elapsed_s),
+        budget: b ? { wall_s: num(b.wall_s), max_llm_calls: num(b.max_llm_calls) } : (s.usage && s.usage.budget) || null,
+      } };
+    }
+    case 'context':
+      return { ...s, context: { sessions: num(ev.sessions), graph: ev.graph === true, lessons: num(ev.lessons),
+        doc: ev.doc === true, chars: num(ev.chars) } };
+    case 'context_usage':
+      return { ...s, contextUsage: contextUsageOf(ev) };
+    case 'workspace':
+      return ev.state === 'parked' || ev.state === 'restored' ? { ...s, workspace: ev.state } : s;
+    case 'check':
+      return { ...s, check: { ok: typeof ev.ok === 'boolean' ? ev.ok : null, rc: ev.rc ?? null, output: String(ev.output || '') } };
+    case 'done': {
+      const final = typeof ev.text === 'string' && ev.text.trim() ? ev.text : null;
+      const out = withLast(s, t => ({
+        ...t,
+        outcome: ev.status || 'error',
+        text: final ?? t.text,
+        // the final answer replaces the streamed one: a text step equal to it is not shown twice
+        steps: final ? t.steps.filter(x => !(x.kind === 'text' && String(x.text || '').trim() === final.trim())) : t.steps,
+        error: str(ev.error),
+        errorCode: str(ev.error_code),
+      }));
+      const files = Array.isArray(ev.files) ? Object.fromEntries(ev.files.map(fileStat).filter(Boolean).map(f => [f.path, f])) : s.files;
+      const status = ['waiting_approval', 'running', 'queued'].includes(s.status) ? 'idle' : s.status;
+      const plan = ev.plan && typeof ev.plan === 'object'
+        ? (Array.isArray(ev.plan.tasks) ? ev.plan : { ...ev.plan, tasks: (s.plan && s.plan.tasks) || undefined })
+        : s.plan;
+      const auto = ev.auto && typeof ev.auto === 'object' ? ev.auto : s.auto;
+      return { ...out, pending: [], files, status, position: null, queueLength: null, plan, auto, activity: null };
+    }
+    case 'activity':
+      // ephemeral on the server: only the latest is kept; `idle` = nothing to show
+      return { ...s, activity: ev.phase && ev.phase !== 'idle' ? { ...ev, receivedAt: activityClock() } : null };
+    case 'finished':
+      return {
+        ...s,
+        finished: { action: str(ev.action), branch: str(ev.branch), commit: str(ev.commit), pr_url: str(ev.pr_url) },
+        status: ev.action === 'discard' ? 'discarded' : 'finished',
+      };
+    case 'plan':
+      return ev.plan && typeof ev.plan === 'object' ? { ...s, plan: ev.plan } : s;
+    case 'mode':
+      return SESSION_MODES.includes(ev.to) ? { ...s, sessionMode: ev.to } : s;
+    case 'permission_mode':
+      return PERMISSION_MODES.includes(ev.to) ? { ...s, permissionMode: ev.to } : s;
+    case 'plan_review':
+      return { ...s, review: { action: str(ev.action), feedback: str(ev.feedback) } };
+    case 'auto':
+      return ev.auto && typeof ev.auto === 'object' ? { ...s, auto: ev.auto } : s;
+    case 'checkpoint': {
+      const c = { task: str(ev.task), commit: str(ev.commit), error: str(ev.error) };
+      return { ...withLast(s, t => ({ ...t, checkpoints: (t.checkpoints || []).concat([c]) })),
+        checkpoints: s.checkpoints.concat([c]) };
+    }
+    case 'engine_status':
+      return { ...s, engineStatus: str(ev.text) };
+    default:
+      return s;
+  }
+}
+
+/** `{used, window, percent, threshold, estimated, compactions}` of an event or session field, or null. */
+export function contextUsageOf(o) {
+  if (!o || typeof o !== 'object' || !Number.isFinite(Number(o.window)) || !(Number(o.window) > 0)) return null;
+  const n = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  return { used: n(o.used), window: Number(o.window), percent: n(o.percent), threshold: n(o.threshold),
+    estimated: o.estimated === true, compactions: n(o.compactions) || 0 };
+}
+
+/** The ring's data: the live stream wins, the session (persisted last value) is the fallback. */
+export function contextUsage(session, live) {
+  return (live && live.contextUsage) || contextUsageOf(session && session.context_usage);
+}
+
+/** A compaction (manual or automatic) is running now: the last compaction step is `running`. */
+export function compacting(live) {
+  const turns = (live && live.turns) || [];
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const c = turns[i].steps.filter(x => x.kind === 'compaction');
+    if (c.length) return c[c.length - 1].status === 'running';
+  }
+  return false;
+}
+
+/** The last turn is still running. */
+export function running(s) {
+  const t = s.turns[s.turns.length - 1];
+  return !!t && t.user !== null && t.outcome === null;
+}
+
+/** brain-assist's status wins where the runner knows nothing (start approval, denied, closed). */
+export function effectiveStatus(session, live) {
+  const st = session?.status || '';
+  if (['pending_approval', 'denied', 'finished', 'discarded'].includes(st)) return st;
+  if (live?.finished) return live.status;
+  return live?.status || st;
+}
+
+/**
+ * SPEC §28.5: the session was opened without a task and nothing was sent yet —
+ * the environment is ready and the first message starts the work.
+ */
+export function awaitingFirstMessage(session, live) {
+  if (!session || session.awaiting_first_message !== true) return false;
+  return !(live && Array.isArray(live.turns) && live.turns.some(x => x && x.user));
+}
+
+export function isActive(session, live) {
+  const st = effectiveStatus(session, live);
+  return ACTIVE.has(st) || (running(live) && !CLOSED.has(st));
+}
+
+/** The keys waiting for a phone answer: `start`, runner request ids, then `pr` / `publish`. */
+export function pendingKeys(session, live, finishKey) {
+  const out = [];
+  if (effectiveStatus(session, live) === 'pending_approval') out.push(START);
+  for (const p of live?.pending || []) out.push(p.request_id);
+  if (finishKey) out.push(finishKey === true ? PR : finishKey);
+  return out;
+}
+
+/**
+ * What to show for one approval: 'preparing' (not linked yet), 'waiting' (on
+ * the approver phone), 'decided'. The web never approves: the decision needs
+ * the phone's unlock (SPEC §15).
+ */
+export function approvalView(approvalId, request, nowMs) {
+  if (!approvalId) return { state: 'preparing' };
+  if (!request) return { state: 'waiting', id: approvalId };
+  if (request.status && request.status !== 'pending') return { state: 'decided', status: request.status, id: approvalId };
+  if (request.expires && request.expires * 1000 <= nowMs) return { state: 'decided', status: 'expired', id: approvalId };
+  return { state: 'waiting', id: approvalId, expires: request.expires || 0 };
+}
+
+/**
+ * Connections a draft PR (`pr`) or a new repository (`publish`) can go to,
+ * from `GET /v1/code/capabilities` (`{providers: {github: {usable, push, pr,
+ * create_repo, connections: [{id, label, login, web_url}]}, …}}`; 404 = none):
+ * `[{provider, id, label, login, web_url}]`.
+ */
+export function forgeTargets(caps, action) {
+  const out = [];
+  for (const [provider, c] of Object.entries((caps && caps.providers) || {})) {
+    if (!c || !c.usable || !c.push || !(action === 'publish' ? c.create_repo : c.pr)) continue;
+    // the install's GitHub App (`id: "app"`) pushes and opens PRs, it does not create repositories (SPEC §88)
+    // nor does «Connetti GitHub» (`app: true`, SPEC §89)
+    for (const k of c.connections || []) if (!(action === 'publish' && (k.id === 'app' || k.app))) out.push({ provider, ...k });
+  }
+  return out;
+}
+
+/** The forge action of a session's mode: `pr` (branch), `publish` (new project), null. */
+export function forgeAction(mode) {
+  return mode === 'worktree' ? PR : mode === 'new' ? PUBLISH : null;
+}
+
+/** The server offers `action` in `mode` (true when it does not say). */
+export function offers(caps, mode, action) {
+  const list = caps && caps.finish_actions && caps.finish_actions[mode];
+  return Array.isArray(list) ? list.includes(action) : true;
+}
+
+/** A slug the server accepts for a new project. */
+export function slugify(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+}
+
+export function validSlug(s) {
+  return /^[a-z0-9][a-z0-9-]{0,62}$/.test(String(s || ''));
+}
+
+/** Seconds since `epochSeconds`. */
+export function ago(epochSeconds, nowMs) {
+  return Math.max(0, Math.floor(nowMs / 1000 - (Number(epochSeconds) || 0)));
+}
+
+// ── P3: queue, budget, cost, context, errors, maintenance ──────────────────
+
+/** `{position, length}` while the session waits for its turn, else null. */
+export function queueView(session, live) {
+  const st = effectiveStatus(session, live);
+  if (st !== 'queued') return null;
+  const q = (session && session.queue) || {};
+  const position = live && Number.isFinite(live.position) ? live.position : Number.isFinite(q.position) ? q.position : null;
+  const length = live && Number.isFinite(live.queueLength) ? live.queueLength : Number.isFinite(q.length) ? q.length : null;
+  if (position === null) return null;
+  return { position, length: length !== null && length >= position ? length : null };
+}
+
+/** `190` → `3:10`; `3700` → `1:01:40`. */
+export function fmtDuration(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** `45210` → `45k`, `1250000` → `1.3M`, `900` → `900`. */
+export function fmtTokens(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
+  if (v >= 1000) return `${Math.round(v / 1000)}k`;
+  return String(Math.round(v));
+}
+
+/**
+ * The budget bar of the prompt running now: live `usage` events win, the
+ * session object (`budget`, `usage`) is the fallback. Null when no limit is known.
+ * `pct` is the fullest of the two limits (calls, wall clock), 0..100.
+ */
+export function budgetView(session, live) {
+  const u = (live && live.usage) || null;
+  const sb = (session && session.budget) || null;
+  const su = (session && session.usage) || null;
+  const b = (u && u.budget) || sb;
+  const maxCalls = num(b && b.max_llm_calls);
+  const wall = num(b && b.wall_s);
+  if (!maxCalls && !wall) return null;
+  const calls = u ? num(u.prompt_llm_calls) : num(sb && sb.prompt_llm_calls);
+  const elapsed = u ? num(u.prompt_elapsed_s) : num(sb && sb.prompt_elapsed_s);
+  const tok = u || su || {};
+  const tokens = num(tok.input) + num(tok.output);
+  const callsPct = maxCalls ? Math.min(100, (calls / maxCalls) * 100) : 0;
+  const wallPct = wall ? Math.min(100, (elapsed / wall) * 100) : 0;
+  return { calls, maxCalls, elapsed, wall, tokens, pct: Math.round(Math.max(callsPct, wallPct)),
+    text: [maxCalls ? `LLM ${calls}/${maxCalls}` : '', wall ? `${fmtDuration(elapsed)} / ${fmtDuration(wall)}` : '',
+      tokens ? `${fmtTokens(tokens)} token` : ''].filter(Boolean).join(' · ') };
+}
+
+/** The estimated cost of a session (`{amount, currency}`) as text, or ''. */
+export function costText(session, lang) {
+  const c = session && session.cost;
+  if (!c || !Number.isFinite(Number(c.amount))) return '';
+  return (c.estimated === false ? '' : '≈ ') + fmtMoney(c.amount, c.currency, lang);
+}
+
+/**
+ * What project context the agent got at start (session.memory or the
+ * `context` event): translation keys + params, e.g. «2 sessioni · grafo · 1 lezione».
+ */
+export function contextParts(memory) {
+  const m = memory || null;
+  if (!m) return [];
+  const out = [];
+  if (num(m.sessions)) out.push({ key: 'tab.chat.code.context.sessions', params: { count: num(m.sessions) } });
+  if (m.graph) out.push({ key: 'tab.chat.code.context.graph', params: {} });
+  if (num(m.lessons)) out.push({ key: 'tab.chat.code.context.lessons', params: { count: num(m.lessons) } });
+  if (m.doc) out.push({ key: 'tab.chat.code.context.doc', params: {} });
+  return out;
+}
+
+/** Error codes of ERI Code (HTTP `error.code` and `done.error_code`) → translation key. */
+export const ERROR_KEYS = {
+  'code.disk_low': 'tab.chat.code.err.disk_low',
+  'code.runner_down': 'tab.chat.code.err.runner_down',
+  'code.not_configured': 'tab.chat.code.err.not_configured',
+  'code.state': 'tab.chat.code.err.state',
+  'code.model': 'tab.chat.code.err.model',
+  'code.budget_exceeded': 'tab.chat.code.err.budget_exceeded',
+  'models.budget_exceeded': 'tab.chat.code.err.budget_exceeded',
+  'code.forbidden': 'tab.chat.code.err.forbidden',
+  'engine.exit': 'tab.chat.code.err.engine_exit',
+  'sandbox.network': 'tab.chat.code.err.sandbox_network',
+  'sandbox.start': 'tab.chat.code.err.sandbox_start',
+  'disk.low': 'tab.chat.code.err.disk_low',
+  'workspace.missing': 'tab.chat.code.err.workspace_missing',
+  'runner.restart': 'tab.chat.code.err.runner_restart',
+  'budget.calls': 'tab.chat.code.err.budget_calls',
+  'budget.wall': 'tab.chat.code.err.budget_wall',
+  'stall': 'tab.chat.code.err.stall',
+  'loop': 'tab.chat.code.err.loop',
+  'model.error': 'tab.chat.code.err.model_error',
+  'session.busy': 'tab.chat.code.err.session_busy',
+  'compact.empty': 'tab.chat.code.err.compact_empty',
+  'compact.already': 'tab.chat.code.err.compact_already',
+  'compact.failed': 'tab.chat.code.err.compact_failed',
+  'compact.timeout': 'tab.chat.code.err.compact_failed',
+  'compact.aborted': 'tab.chat.code.err.compact_failed',
+  // ERI Code in a work space (SPEC §55, §56)
+  'code.space_forbidden': 'tab.chat.code.err.space_forbidden',
+  'code.project_required': 'tab.chat.code.err.project_required',
+  'code.not_primary': 'tab.chat.code.err.not_primary',
+  'code.mode_work': 'tab.chat.code.err.mode_work',
+  'code.personal_only': 'tab.chat.code.err.personal_only',
+  'code.manage_forbidden': 'tab.chat.code.err.manage_forbidden',
+  'code.work_only': 'tab.chat.code.err.work_only',
+  'code.project_not_found': 'tab.chat.code.err.project_not_found',
+  'code.permission_gone': 'tab.chat.code.err.permission_gone',
+  'space.member_gone': 'tab.chat.code.err.member_gone',
+};
+
+/** The translation key of a code, or null (unknown codes: show the server's message). */
+export function errorKey(code) {
+  return Object.prototype.hasOwnProperty.call(ERROR_KEYS, code) ? ERROR_KEYS[code] : null;
+}
+
+/** «Riprendi» makes sense: the server says so, or the last turn did not end well. */
+export function canResume(session, live) {
+  if (isActive(session, live)) return false;
+  if (CLOSED.has(effectiveStatus(session, live))) return false;
+  if (session && session.resumable === true) return true;
+  const last = live && live.turns[live.turns.length - 1];
+  return !!last && !!last.outcome && last.outcome !== 'ok' && last.outcome !== CONTINUED;
+}
+
+/** The worktree was archived by the cleanup and comes back with the next message. */
+export function isParked(session, live) {
+  if (live && live.workspace) return live.workspace === 'parked';
+  return !!(session && session.parked);
+}
+
+export const MAINTENANCE_ACTIONS = ['park', 'delete', 'needs_approval', 'skip_dirty'];
+
+/**
+ * `GET /v1/code/maintenance` → what the panel draws: disk line, and the stale
+ * worktrees with the translation key of what the cleanup will do to each.
+ */
+export function maintenanceView(m) {
+  const d = (m && m.disk) || {};
+  const disk = Number.isFinite(Number(d.free_gb)) ? {
+    free: num(d.free_gb), total: num(d.total_gb), min: num(d.min_free_gb),
+    ok: d.ok !== false, pct: num(d.total_gb) ? Math.round((1 - num(d.free_gb) / num(d.total_gb)) * 100) : null,
+  } : null;
+  const stale = ((m && m.stale) || []).filter(x => x && x.id).map(x => {
+    const action = MAINTENANCE_ACTIONS.includes(x.action) ? x.action : 'skip_dirty';
+    return { id: String(x.id), title: x.title || x.path || String(x.id).slice(0, 8), branch: x.branch || '',
+      age: num(x.age_days), dirty: !!x.dirty, unpushed: num(x.unpushed), action,
+      key: `tab.chat.code.maint.action.${action}`, selectable: action === 'needs_approval' };
+  });
+  const gc = (m && m.gc) || {};
+  return { disk, stale, gc: { days: num(gc.days), enabled: gc.enabled !== false, lastRun: gc.last_run || null,
+    lastResult: gc.last_result || null } };
+}
+
+/** The body of POST /v1/code/maintenance/gc: only the rows that need approval may be listed. */
+export function gcBody(view, selectedIds) {
+  const ok = new Set((view && view.stale || []).filter(x => x.selectable).map(x => x.id));
+  const ids = [...new Set(selectedIds || [])].filter(id => ok.has(id));
+  return ids.length ? { delete_branches: ids } : {};
+}
+
+/** The result of a gc: `{pending}` (phone approval) or the counts. */
+export function gcResult(r) {
+  if (r && r.status === 'approval_pending') return { pending: true, approvalId: r.approval_id || '' };
+  return { pending: false, parked: ((r && r.parked) || []).length, deleted: ((r && r.deleted) || []).length,
+    skipped: ((r && r.skipped) || []).length };
+}
+
+// ── SSE ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Incremental Server-Sent Events parser: feed text chunks, get back
+ * `{type:'event', id, data}` and `{type:'ping'}` items.
+ */
+export class SseParser {
+  constructor() { this.buf = ''; this.data = []; this.id = null; }
+
+  push(chunk) {
+    this.buf += chunk;
+    const out = [];
+    let i;
+    while ((i = this.buf.indexOf('\n')) >= 0) {
+      const line = this.buf.slice(0, i).replace(/\r$/, '');
+      this.buf = this.buf.slice(i + 1);
+      const r = this.line(line);
+      if (r) out.push(r);
+    }
+    return out;
+  }
+
+  line(line) {
+    if (line === '') {
+      if (!this.data.length) { this.id = null; return null; }
+      const ev = { type: 'event', id: this.id, data: this.data.join('\n') };
+      this.data = []; this.id = null;
+      return ev;
+    }
+    if (line.startsWith(':')) return line.startsWith(': ping') ? { type: 'ping' } : null;
+    const k = line.indexOf(':');
+    const field = k < 0 ? line : line.slice(0, k);
+    const value = k < 0 ? '' : line.slice(k + 1).replace(/^ /, '');
+    if (field === 'data') this.data.push(value);
+    else if (field === 'id') this.id = value;
+    return null;
+  }
+}
+
+// ── diff ────────────────────────────────────────────────────────────────────
+
+const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/**
+ * A git unified diff → files: `{path, oldPath, status, added, removed, binary,
+ * lines: [{kind: add|del|ctx|hunk|meta, text, oldNo, newNo}], hidden}`.
+ */
+export function parseDiff(text) {
+  const out = [];
+  let cur = null;
+  let inHunk = false;
+  let oldNo = 0;
+  let newNo = 0;
+  const add = l => { if (cur.lines.length < MAX_LINES_PER_FILE) cur.lines.push(l); else cur.hidden++; };
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (line.startsWith('diff --git ')) {
+      const m = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+      cur = { path: m ? m[2] : line.slice(11), oldPath: m ? m[1] : null, status: 'modified', added: 0, removed: 0,
+        binary: false, lines: [], hidden: 0 };
+      out.push(cur);
+      inHunk = false;
+      continue;
+    }
+    if (!cur) continue;
+    if (!inHunk || line.startsWith('@@')) {
+      if (line.startsWith('new file mode')) { cur.status = 'added'; continue; }
+      if (line.startsWith('deleted file mode')) { cur.status = 'deleted'; continue; }
+      if (line.startsWith('rename from ')) { cur.status = 'renamed'; cur.oldPath = line.slice(12); continue; }
+      if (line.startsWith('rename to ')) { cur.path = line.slice(10); continue; }
+      if (line.startsWith('Binary files ')) { cur.binary = true; continue; }
+      if (line.startsWith('--- ')) { if (line.slice(4) === '/dev/null') cur.status = 'added'; continue; }
+      if (line.startsWith('+++ ')) {
+        const p = line.slice(4);
+        if (p === '/dev/null') { cur.status = 'deleted'; cur.path = cur.oldPath || cur.path; } else cur.path = p.replace(/^b\//, '');
+        continue;
+      }
+      if (line.startsWith('@@')) {
+        const m = HUNK.exec(line);
+        oldNo = m ? Number(m[1]) : 0;
+        newNo = m ? Number(m[2]) : 0;
+        inHunk = true;
+        add({ kind: 'hunk', text: line });
+        continue;
+      }
+      if (!inHunk) continue;
+    }
+    if (line.startsWith('+')) { add({ kind: 'add', text: line.slice(1), newNo: newNo++ }); cur.added++; }
+    else if (line.startsWith('-')) { add({ kind: 'del', text: line.slice(1), oldNo: oldNo++ }); cur.removed++; }
+    else if (line.startsWith(' ')) add({ kind: 'ctx', text: line.slice(1), oldNo: oldNo++, newNo: newNo++ });
+    else if (line !== '') add({ kind: 'meta', text: line });
+  }
+  return out;
+}
+
+// ── session modes (SPEC §25.16): classic · plan · task · auto ───────────────
+
+export const SESSION_MODES = ['classic', 'plan', 'task', 'auto'];
+/** Modes driven by an OpenSpec change (they need a git workspace). */
+export const PLANNED = new Set(['plan', 'task']);
+/** auto(0) < classic(1) = task(1) < plan(2): a running session may only get stricter. */
+export const STRICTNESS = { auto: 0, classic: 1, task: 1, plan: 2 };
+
+export const PLAN_STATES = ['exploring', 'proposed', 'revising', 'approved', 'applying', 'blocked', 'verifying',
+  'archived', 'failed', 'rejected'];
+const PLAN_TONE = { exploring: 'run', proposed: 'wait', revising: 'run', approved: 'run', applying: 'run',
+  blocked: 'wait', verifying: 'run', archived: 'done', failed: 'bad', rejected: 'bad' };
+
+export function normMode(m) {
+  return SESSION_MODES.includes(m) ? m : 'classic';
+}
+
+/** The session mode now: the live `mode` event wins over the session object. */
+export function sessionModeOf(session, live) {
+  return normMode((live && live.sessionMode) || (session && session.session_mode));
+}
+
+/** The modes a session in `from` may switch to (strictly stricter), in display order. */
+export function allowedModeTargets(from) {
+  const f = STRICTNESS[normMode(from)];
+  return SESSION_MODES.filter(m => STRICTNESS[m] > f);
+}
+
+/** Plan / Task need a git workspace: not with workspace mode `direct`. */
+export function modeAvailable(sessionMode, workspaceMode) {
+  return !(PLANNED.has(sessionMode) && workspaceMode === 'direct');
+}
+
+/**
+ * Consent to create `openspec/` is needed for plan/task when the project does
+ * not use OpenSpec yet (or is unknown), and always for a new project.
+ */
+export function openspecConsentNeeded(sessionMode, workspaceMode, project) {
+  if (!PLANNED.has(sessionMode)) return false;
+  if (workspaceMode === 'new') return true;
+  return !(project && project.openspec === true);
+}
+
+/** `{specs}` when the chosen project already uses OpenSpec, else null. */
+export function openspecNote(sessionMode, workspaceMode, project) {
+  if (!PLANNED.has(sessionMode) || workspaceMode === 'new' || !project || project.openspec !== true) return null;
+  return { specs: num(project.openspec_specs) };
+}
+
+/** The mode part of a new session is complete (Auto's confirm is a separate step). */
+export function modeReady(form, project) {
+  const sm = normMode(form && form.sessionMode);
+  if (!modeAvailable(sm, form && form.mode)) return false;
+  if (openspecConsentNeeded(sm, form && form.mode, project) && !(form && form.openspecInit)) return false;
+  return true;
+}
+
+/** The session-mode fields of POST /v1/code/sessions. `confirmed`: the Auto dialog was accepted. */
+export function modeFields(form, project, confirmed) {
+  const sm = normMode(form && form.sessionMode);
+  const out = { session_mode: sm };
+  if (openspecConsentNeeded(sm, form && form.mode, project) && form && form.openspecInit) out.openspec_init = true;
+  if (sm === 'auto') out.auto_confirmed = confirmed === true;
+  return out;
+}
+
+/** The body of POST …/mode (null when `target` is not allowed from `from`). */
+export function modeBody(from, target, consent) {
+  if (!allowedModeTargets(from).includes(target)) return null;
+  const out = { session_mode: target };
+  if (consent) out.openspec_init = true;
+  return out;
+}
+
+// ── permission modes (SPEC §25.17): Chiedi · Auto · Plan · Bypass ───────────
+
+export const PERMISSION_MODES = ['ask', 'auto', 'plan', 'bypass'];
+/** The Auto caps apply to these. */
+export const AUTO_PERMS = new Set(['auto', 'bypass']);
+/** bypass(0) < auto(1) < ask(2) < plan(3): a looser Auto/Bypass needs a confirmation. */
+export const PERM_STRICTNESS = { bypass: 0, auto: 1, ask: 2, plan: 3 };
+
+/**
+ * The permission mode now: the live `permission_mode` event wins; an older
+ * session in `session_mode: auto` is Auto; otherwise Ask.
+ */
+export function permOf(session, live) {
+  const l = live && live.permissionMode;
+  if (PERMISSION_MODES.includes(l)) return l;
+  const p = session && session.permission_mode;
+  if (PERMISSION_MODES.includes(p)) return p;
+  return sessionModeOf(session, live) === 'auto' ? 'auto' : 'ask';
+}
+
+/** The modes the runner offers this session (Bypass only where it is allowed). */
+export function permOptions(session) {
+  const o = session && Array.isArray(session.permission_modes) ? session.permission_modes : null;
+  const list = (o || ['ask', 'auto', 'plan']).filter(m => PERMISSION_MODES.includes(m));
+  return list.length ? list : ['ask', 'auto', 'plan'];
+}
+
+/** The next mode of the chip (Claude Code's Shift+Tab): ask → auto → plan → ask; never into Bypass. */
+export function nextPerm(current, options) {
+  const cycle = ['ask', 'auto', 'plan'].filter(m => (options || ['ask', 'auto', 'plan']).includes(m));
+  const i = cycle.indexOf(current);
+  return cycle[(i + 1) % cycle.length] || 'ask';
+}
+
+/** A switch to a looser Auto / Bypass needs the person's confirmation. */
+export function permNeedsConfirm(from, to) {
+  return AUTO_PERMS.has(to) && (PERM_STRICTNESS[to] ?? 9) < (PERM_STRICTNESS[from] ?? 2);
+}
+
+/** The body of POST …/mode for a permission switch (null when not offered). */
+export function permBody(from, to, options, confirmed) {
+  if (!PERMISSION_MODES.includes(to) || to === from || !permOptions({ permission_modes: options }).includes(to)) return null;
+  const out = { permission_mode: to };
+  if (permNeedsConfirm(from, to)) {
+    if (confirmed !== true) return null;
+    out.confirmed = true;
+  }
+  return out;
+}
+
+/** The body of POST …/plan/review, or null (revise needs feedback). */
+export function reviewBody(action, feedback) {
+  const fb = String(feedback || '').trim();
+  if (action === 'revise') return fb ? { action, feedback: fb } : null;
+  if (action === 'approve' || action === 'reject') return { action, feedback: fb };
+  return null;
+}
+
+export function planStateKey(state) {
+  return PLAN_STATES.includes(state) ? `tab.chat.code.plan.state.${state}` : 'tab.chat.code.plan.state.none';
+}
+
+export function planStateTone(state) {
+  return PLAN_TONE[state] || 'idle';
+}
+
+/** The plan now: the live `plan` event wins; a summary without tasks keeps the tasks known. */
+export function planOf(session, live) {
+  const lp = live && live.plan;
+  const sp = session && session.plan;
+  if (!lp) return sp || null;
+  if (Array.isArray(lp.tasks)) return lp;
+  const tasks = (sp && Array.isArray(sp.tasks) && sp.tasks) || [];
+  return { ...lp, tasks };
+}
+
+/** `{done, total, pct}` of a plan (counts from the server, else from the tasks). */
+export function planProgress(plan) {
+  if (!plan) return { done: 0, total: 0, pct: 0 };
+  const tasks = Array.isArray(plan.tasks) ? plan.tasks : [];
+  const total = Number.isFinite(Number(plan.total)) && plan.total !== null ? num(plan.total) : tasks.length;
+  const done = Number.isFinite(Number(plan.done)) && plan.done !== null ? num(plan.done) : tasks.filter(x => x && x.done).length;
+  const d = Math.min(done, total);
+  return { done: d, total, pct: total ? Math.round((d / total) * 100) : 0 };
+}
+
+/** Tasks grouped by `section`, in order: `[{section, tasks: [{id, text, done, current}]}]`. */
+export function planSections(plan) {
+  const out = [];
+  const cur = plan && plan.current !== undefined && plan.current !== null ? String(plan.current) : null;
+  for (const x of (plan && Array.isArray(plan.tasks) ? plan.tasks : [])) {
+    if (!x) continue;
+    const section = String(x.section || '');
+    let g = out[out.length - 1];
+    if (!g || g.section !== section) { g = { section, tasks: [] }; out.push(g); }
+    g.tasks.push({ id: String(x.id ?? ''), text: String(x.text || ''), done: x.done === true,
+      current: cur !== null && String(x.id) === cur });
+  }
+  return out;
+}
+
+/** Approve / revise / reject are offered: a proposed plan in Plan mode. */
+export function canReview(sessionMode, plan) {
+  return normMode(sessionMode) === 'plan' && !!plan && plan.state === 'proposed';
+}
+
+/** The verify results as rows: `[{kind: check|validate|review, ok, text}]`. */
+export function verifyRows(plan) {
+  const v = plan && plan.verify;
+  if (!v || typeof v !== 'object') return [];
+  const out = [];
+  if (v.check) out.push({ kind: 'check', ok: v.check.ok === true ? true : v.check.ok === false ? false : null,
+    text: String(v.check.output || ''), rc: v.check.rc ?? null });
+  if (v.validate) out.push({ kind: 'validate', ok: v.validate.ok === true ? true : v.validate.ok === false ? false : null,
+    text: String(v.validate.output || '') });
+  if (v.review) out.push({ kind: 'review', ok: v.review.ok === true ? true : v.review.ok === false ? false : null,
+    text: String(v.review.text || '') });
+  return out;
+}
+
+/** Plan documents (GET …/plan `docs`) as sections to show: `[{key, title?, text}]`. */
+export function planDocs(docs) {
+  if (!docs || typeof docs !== 'object') return [];
+  const out = [];
+  for (const k of ['proposal', 'design', 'tasks']) {
+    if (typeof docs[k] === 'string' && docs[k].trim()) out.push({ key: k, text: docs[k] });
+  }
+  const specs = Array.isArray(docs.specs) ? docs.specs.filter(s => s && String(s.text || '').trim()) : [];
+  if (specs.length) out.push({ key: 'specs', specs: specs.map(s => ({ path: String(s.path || ''), text: String(s.text) })) });
+  return out;
+}
+
+/**
+ * Auto caps usage from the session's `auto` (or `done.auto`):
+ * `{calls, maxCalls, min, maxMin, failures, maxFailures, approved, pct}` or null.
+ */
+export function autoView(session, live) {
+  const a = (live && live.auto) || (session && session.auto);
+  if (!a || typeof a !== 'object') return null;
+  const caps = a.caps || {};
+  const used = a.used || {};
+  const maxCalls = num(caps.llm_calls);
+  const maxWall = num(caps.wall_s);
+  const maxFailures = num(caps.failures);
+  const calls = num(used.llm_calls);
+  const wall = num(used.wall_s);
+  const failures = num(used.failures);
+  const pcts = [maxCalls ? calls / maxCalls : 0, maxWall ? wall / maxWall : 0, maxFailures ? failures / maxFailures : 0];
+  return { calls, maxCalls, min: Math.floor(wall / 60), maxMin: Math.round(maxWall / 60), failures, maxFailures,
+    approved: num(used.auto_approved), pct: Math.min(100, Math.round(Math.max(...pcts) * 100)) };
+}
+
+/** `checkpoint {task, commit, error?}` → chip text parts. */
+export function checkpointText(c) {
+  if (!c) return '';
+  return [c.task ? String(c.task) : '', c.commit ? String(c.commit).slice(0, 7) : ''].filter(Boolean).join(' · ');
+}
+
+Object.assign(ERROR_KEYS, {
+  'auto.cap_wall': 'tab.chat.code.err.cap_wall',
+  'auto.cap_calls': 'tab.chat.code.err.cap_calls',
+  'auto.cap_failures': 'tab.chat.code.err.cap_failures',
+  'code.auto_confirm': 'tab.chat.code.err.auto_confirm',
+  'code.mode_workspace': 'tab.chat.code.err.mode_workspace',
+  'code.openspec_consent': 'tab.chat.code.err.openspec_consent',
+  'code.mode_not_stricter': 'tab.chat.code.err.mode_not_stricter',
+  'code.mode_busy': 'tab.chat.code.err.mode_busy',
+  'code.plan_feedback': 'tab.chat.code.err.plan_feedback',
+  'code.plan_state': 'tab.chat.code.err.plan_state',
+  'code.plan_busy': 'tab.chat.code.err.plan_busy',
+  'code.plan_none': 'tab.chat.code.err.plan_none',
+});
+
+// ── live activity (SPEC §90) ────────────────────────────────────────────────
+
+let activityClock = () => Date.now();
+/** Tests pin the clock the `activity` event is stamped with. */
+export function setActivityClock(f) { activityClock = typeof f === 'function' ? f : () => Date.now(); }
+
+/** Milliseconds spent in the phase at `nowMs` (server's `elapsed_ms` + this browser's time since). */
+export function activityElapsed(a, nowMs) {
+  if (!a) return 0;
+  return Math.max(0, (Number(a.elapsed_ms) || 0) + Math.max(0, nowMs - (Number(a.receivedAt) || nowMs)));
+}
+
+/** `400` → `0.4 s`, `12300` → `12 s`, `75000` → `1:15`. */
+export function fmtElapsed(ms) {
+  const v = Math.max(0, Number(ms) || 0);
+  if (v < 10000) return `${(Math.round(v / 100) / 10).toString()} s`;
+  if (v < 60000) return `${Math.floor(v / 1000)} s`;
+  return fmtDuration(v / 1000);
+}
+
+/** `950` → `950`, `1234` → `1.2k`, `15098` → `15k` (one decimal under 10k). */
+export function fmtTok(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1000 && v < 10000) return `${(Math.round(v / 100) / 10).toString()}k`;
+  return fmtTokens(v);
+}
+
+export function fmtRate(tps) {
+  const v = Number(tps) || 0;
+  return `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} tok/s`;
+}
+
+const ORB = { generating: 'speaking', model_error: 'error', retrying: 'error', tool: 'listening',
+  queued: 'idle', waiting_turn: 'idle', model_busy: 'idle', waiting_approval: 'idle' };
+
+/** The orb's mode for a phase: thinking while the model works, speaking while it writes. */
+export function activityOrb(a) { return (a && ORB[a.phase]) || 'thinking'; }
+
+/** The previous model call in one line: `↑15k (15k cache) · ↓193 · ttft 1.9 s · 59 tok/s`. */
+export function lastCallText(l) {
+  if (!l) return '';
+  const out = [];
+  if (Number.isFinite(l.prompt)) out.push(`↑${fmtTok(l.prompt)}${l.cached > 0 ? ` (${fmtTok(l.cached)} cache)` : ''}`);
+  if (Number.isFinite(l.completion)) out.push(`↓${fmtTok(l.completion)}`);
+  if (Number.isFinite(l.ttft_ms)) out.push(`ttft ${fmtElapsed(l.ttft_ms)}`);
+  if (Number.isFinite(l.tps)) out.push(fmtRate(l.tps));
+  return out.join(' · ');
+}
+
+/**
+ * The live line as data: `{orb, title: {key, params}, elapsed, numbers: [string|{key, params}]}`.
+ * Pure: the page translates the keys (`tab.chat.code.activity.<key>`).
+ */
+export function activityView(a, nowMs) {
+  if (!a || !a.phase) return null;
+  const l = a.llm || {};
+  const elapsed = activityElapsed(a, nowMs);
+  const nums = [];
+  let title = { key: a.phase, params: {} };
+  switch (a.phase) {
+    case 'queued': {
+      if (Number.isFinite(a.position) && a.position > 0) {
+        title = { key: 'queued_pos', params: { n: a.position, total: Math.max(a.length || a.position, a.position) } };
+      }
+      const first = Array.isArray(a.ahead) && a.ahead[0];
+      if (first) nums.push({ key: 'ahead_first', params: { who: first.own && first.title ? `«${first.title}»` : null, running: first.state === 'running' } });
+      break;
+    }
+    case 'loading_model': title = { key: 'loading_model', params: { model: l.loading || l.upstream || l.model || '' } }; break;
+    case 'waiting_turn': if (Number.isFinite(l.interactive)) nums.push({ key: 'turns', params: { n: l.interactive } }); break;
+    case 'model_busy':
+      if (l.slots) nums.push({ key: 'slots', params: { busy: l.slots.busy, total: l.slots.total } });
+      break;
+    case 'prefill': {
+      const p = l.prefill || {};
+      if (Number.isFinite(p.done)) nums.push(`${fmtTok(p.done)}${Number.isFinite(p.total) ? `/${p.estimated ? '~' : ''}${fmtTok(p.total)}` : ''} tok`);
+      if (p.rate > 0) nums.push(fmtRate(p.rate));
+      if (l.slots && l.slots.total > 1) nums.push({ key: 'slots', params: { busy: l.slots.busy, total: l.slots.total } });
+      break;
+    }
+    case 'thinking':
+    case 'generating': {
+      if (Number.isFinite(l.tps)) nums.push(fmtRate(l.tps));
+      const n = (Number(l.tokens) || 0) + (Number(l.think_tokens) || 0);
+      if (n > 0) nums.push(`${fmtTok(n)} tok`);
+      if (Number.isFinite(l.ttft_ms)) nums.push(`ttft ${fmtElapsed(l.ttft_ms)}`);
+      break;
+    }
+    case 'tool':
+      title = { key: 'tool', params: { tool: a.tool || '' } };
+      if (a.args) nums.push(`$ ${a.args}`);
+      break;
+    case 'waiting_approval': if (a.args) nums.push(`$ ${a.args}`); break;
+    case 'retrying': {
+      title = { key: 'retrying', params: { n: a.attempt || 1, max: a.max || 1 } };
+      const left = (Number(a.delay_ms) || 0) - elapsed;
+      if (left > 0) nums.push({ key: 'retry_in', params: { t: fmtElapsed(left) } });
+      if (a.error) nums.push(String(a.error));
+      break;
+    }
+    case 'model_error': if (l.error && l.error.status) nums.push(`HTTP ${l.error.status}`); break;
+    case 'processing': case 'requesting': case 'starting': case 'compacting':
+      if (l.last) nums.push(lastCallText(l.last));
+      break;
+    default: title = { key: 'requesting', params: {} };
+  }
+  return { orb: activityOrb(a), title, elapsed: fmtElapsed(elapsed), numbers: nums.filter(Boolean) };
+}
+
+/** The welcome banner's facts (SPEC §90.3): what QuERI says at the top of a session. */
+export function bannerFacts(session) {
+  const s = session || {};
+  return {
+    project: [s.repo || s.path, s.branch].filter(Boolean).join(' · ') || '—',
+    model: s.model || '—',
+    planner: s.planner_model || null,
+    fullAccess: !!s.full_access,
+    hostTools: !!s.host_tools,
+  };
+}
+
+// ── ERI Code in the chat's view (SPEC §91) ──────────────────────────────────
+// ONE conversation view: a Code session opens in the chat (head, messages,
+// composer) with Code's extras plugged in. Same rules as Android's CodeChat.kt.
+
+const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The ERI Code session behind a conversation of the chat's lists; null = not a Code conversation. */
+export function sessionOfConversation(conv) {
+  if (!conv || conv.category !== 'code' || !conv.code) return null;
+  const sid = String(conv.code.session_id || '').trim();
+  return SID_RE.test(sid) ? sid : null;
+}
+
+/** A turn's outcome worth a line under the answer (not `ok`, not a turn continued by the next one). */
+export function outcomeShown(outcome) {
+  return !!outcome && outcome !== 'ok' && outcome !== CONTINUED;
+}
+
+/**
+ * The turns as the chat's messages (`{id, role, content, steps, streaming}`):
+ * the person's message, then the answer — shown while it runs, or when it
+ * has text, steps or an outcome to tell.
+ */
+export function chatMessages(sid, turns, active) {
+  const out = [];
+  const list = Array.isArray(turns) ? turns : [];
+  list.forEach((tn, i) => {
+    if (tn.user !== null && tn.user !== undefined) out.push({ id: `code-${sid}-${i}-u`, role: 'user', content: String(tn.user) });
+    const running = tn.outcome === null && active && i === list.length - 1;
+    if (running || String(tn.text || '').trim() || (tn.steps && tn.steps.length) || outcomeShown(tn.outcome)) {
+      out.push({ id: `code-${sid}-${i}-a`, role: 'assistant', content: String(tn.text || ''), steps: tn.steps || [], streaming: running });
+    }
+  });
+  return out;
+}
+
+/** The turn of a message built by `chatMessages`; null = not one of them. */
+export function turnOf(id) {
+  const m = /^code-.+-(\d+)-a$/.exec(String(id || ''));
+  return m ? Number(m[1]) : null;
+}

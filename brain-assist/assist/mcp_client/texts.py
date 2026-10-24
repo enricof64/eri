@@ -1,0 +1,47 @@
+"""User-facing strings of the MCP client (notifications, approval texts).
+
+Language: `ASSIST_LANG`, falling back to `CHAT_HISTORY_LANG`, default `it`.
+Strings for the MODEL are English (the model answers in the user's language
+anyway); strings a PERSON reads are translated here.
+"""
+from __future__ import annotations
+
+import os
+
+TEXTS = {
+    "approval_label": {"it": "usare «{tool}» su {server}", "en": "use «{tool}» on {server}",
+                       "fr": "utiliser «{tool}» sur {server}"},
+    "approval_title": {"it": "{assistant} vuole {label}", "en": "{assistant} wants to {label}",
+                       "fr": "{assistant} veut {label}"},
+    # body without parameters (never a raw «{}»), and with one line per parameter
+    "approval_body": {"it": "Strumento esterno che può modificare dati. Scade fra {mins} min. "
+                            "Se non l'hai chiesto tu, nega.",
+                      "en": "An external tool that can change data. Expires in {mins} min. "
+                            "If you did not ask for it, deny.",
+                      "fr": "Outil externe qui peut modifier des données. Expire dans {mins} min. "
+                            "Si ce n'est pas vous, refusez."},
+    "approval_body_params": {"it": "{params}\nScade fra {mins} min. Se non l'hai chiesto tu, nega.",
+                             "en": "{params}\nExpires in {mins} min. If you did not ask for it, deny.",
+                             "fr": "{params}\nExpire dans {mins} min. Si ce n'est pas vous, refusez."},
+    # the notification of a request (action_text): who asks, what happens, where
+    "approval_title_short": {"it": "{assistant} chiede conferma", "en": "{assistant} asks to confirm",
+                             "fr": "{assistant} demande confirmation"},
+    "approval_body_summary": {"it": "{summary}\n{server} · scade fra {mins} min. Se non l'hai chiesto tu, nega.",
+                              "en": "{summary}\n{server} · expires in {mins} min. If you did not ask for it, deny.",
+                              "fr": "{summary}\n{server} · expire dans {mins} min. Si ce n'est pas vous, refusez."},
+    "done": {"it": "Fatto: {label}", "en": "Done: {label}", "fr": "Fait : {label}"},
+    "failed": {"it": "Non riuscito: {label}", "en": "Failed: {label}", "fr": "Échec : {label}"},
+    "unavailable": {"it": "lo strumento non è più disponibile: nulla eseguito",
+                    "en": "the tool is no longer available: nothing was executed",
+                    "fr": "l'outil n'est plus disponible : rien n'a été exécuté"},
+}
+
+
+def lang() -> str:
+    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    return v if v in ("it", "en", "fr") else "en"
+
+
+def t(key: str, **kw) -> str:
+    d = TEXTS[key]
+    return d.get(lang(), d["en"]).format(**kw)

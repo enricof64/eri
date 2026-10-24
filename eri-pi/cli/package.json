@@ -1,0 +1,26 @@
+{
+  "name": "@enricof64/eri",
+  "version": "0.2.0",
+  "description": "eri: ERI Code in your terminal. Pi (earendil-works/pi, MIT) with the ERI layer on top.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enricof64/eri.git",
+    "directory": "eri-pi/cli"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "bin": {
+    "eri": "dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.3.0",
+    "@earendil-works/pi-tui": "1.3.0",
+    "@enricof64/eri-pi": "0.2.0"
+  }
+}

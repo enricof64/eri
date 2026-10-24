@@ -1,0 +1,420 @@
+package io.github.enricof64.eri.shared.net
+
+import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import io.github.enricof64.eri.shared.model.ApprovalList
+import io.github.enricof64.eri.shared.model.ApprovalRequest
+import io.github.enricof64.eri.shared.model.CallList
+import io.github.enricof64.eri.shared.model.CallRecord
+import io.github.enricof64.eri.shared.model.CallerContactCreate
+import io.github.enricof64.eri.shared.model.CallerContactCreated
+import io.github.enricof64.eri.shared.model.CallerIndexResponse
+import io.github.enricof64.eri.shared.model.CallerInfo
+import io.github.enricof64.eri.shared.model.Birthdays
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.model.BrainTask
+import io.github.enricof64.eri.shared.model.ContactDetail
+import io.github.enricof64.eri.shared.model.ContactNoteCreate
+import io.github.enricof64.eri.shared.model.ContactSummary
+import io.github.enricof64.eri.shared.model.CurrentLocation
+import io.github.enricof64.eri.shared.model.FileDoc
+import io.github.enricof64.eri.shared.model.FileSearch
+import io.github.enricof64.eri.shared.model.InboxCountResult
+import io.github.enricof64.eri.shared.model.InboxPage
+import io.github.enricof64.eri.shared.model.InboxReadResult
+import io.github.enricof64.eri.shared.model.InboxUnread
+import io.github.enricof64.eri.shared.model.GraphEntity
+import io.github.enricof64.eri.shared.model.GraphSearch
+import io.github.enricof64.eri.shared.model.JournalAudioResult
+import io.github.enricof64.eri.shared.model.JournalCreate
+import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.LocationSharing
+import io.github.enricof64.eri.shared.model.LocationSharingUpdate
+import io.github.enricof64.eri.shared.model.LocationTrack
+import io.github.enricof64.eri.shared.model.MemoryAdd
+import io.github.enricof64.eri.shared.model.MemoryFacets
+import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.model.MemoryPatch
+import io.github.enricof64.eri.shared.model.MemoryQuery
+import io.github.enricof64.eri.shared.model.PhotoDays
+import io.github.enricof64.eri.shared.model.PhotosOfDay
+import io.github.enricof64.eri.shared.model.SystemParser
+import io.github.enricof64.eri.shared.model.SystemStatus
+import io.github.enricof64.eri.shared.model.TaskCreate
+import io.github.enricof64.eri.shared.model.TaskProject
+import io.github.enricof64.eri.shared.model.TaskUpdate
+import io.github.enricof64.eri.shared.model.extractList
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * Client delle sezioni dell'app (Memorie, Diario, Documenti, Task, Contatti,
+ * Mappa + Foto, Grafo, Sistema) — SPEC §1.2, aggiunte del 2026-10-06 sera.
+ *
+ * Classe a parte rispetto a [BrainApi] (stesso host, stesso token, stessa
+ * gestione degli errori in [BrainApiException]): le sezioni crescono per
+ * conto loro senza toccare il client dell'Assist.
+ */
+class SectionsApi(
+    serverUrl: String,
+    private val token: String,
+    private val http: HttpClient,
+) {
+    val baseUrl: String = normalizeServerUrl(serverUrl)
+
+    // ── Memorie ─────────────────────────────────────────────────────────────
+    suspend fun memories(q: MemoryQuery): List<MemoryItem> =
+        getList("/v1/app/memory-list", MemoryItem.serializer(), "results") {
+            if (q.text.isNotBlank()) parameter("q", q.text.trim())
+            q.userId?.let { parameter("user_id", it) }
+            q.category?.let { parameter("category", it) }
+            q.tag?.let { parameter("tag", it) }
+            parameter("limit", q.limit)
+        }
+
+    suspend fun memoryFacets(userId: String? = null): MemoryFacets =
+        getJson("/v1/app/memory-facets", MemoryFacets.serializer()) { userId?.let { parameter("user_id", it) } }
+
+    suspend fun memory(id: String): MemoryItem = getJson("/v1/app/memories/${seg(id)}", MemoryItem.serializer())
+
+    suspend fun addMemory(body: MemoryAdd): JsonElement =
+        send("/v1/app/memories", Verb.POST, body, MemoryAdd.serializer(), JsonElement.serializer())
+
+    suspend fun updateMemory(id: String, text: String): JsonElement =
+        send("/v1/app/memories/${seg(id)}", Verb.PATCH, MemoryPatch(text), MemoryPatch.serializer(), JsonElement.serializer())
+
+    suspend fun deleteMemory(id: String): JsonElement =
+        decode(call { http.delete("$baseUrl/v1/app/memories/${seg(id)}") { auth() } }, JsonElement.serializer())
+
+    // ── Diario ──────────────────────────────────────────────────────────────
+    suspend fun journal(limit: Int = 60, userId: String? = null): List<JournalEntry> =
+        getList("/v1/app/journal", JournalEntry.serializer(), "results") {
+            parameter("limit", limit)
+            userId?.let { parameter("user_id", it) }
+        }
+
+    suspend fun addJournal(body: JournalCreate): JsonElement =
+        send("/v1/app/journal", Verb.POST, body, JournalCreate.serializer(), JsonElement.serializer())
+
+    /** Diario vocale: l'audio (m4a/ogg/wav) va al server, che trascrive e analizza. */
+    suspend fun addJournalAudio(
+        audio: ByteArray,
+        filename: String,
+        mime: String,
+        date: String? = null,
+        analyze: Boolean = true,
+    ): JournalAudioResult = decode(call {
+        http.submitFormWithBinaryData(
+            url = "$baseUrl/v1/app/journal/audio",
+            formData = formData {
+                append("audio", audio, Headers.build {
+                    append(HttpHeaders.ContentType, mime)
+                    append(HttpHeaders.ContentDisposition, "filename=\"${filename.replace("\"", "")}\"")
+                })
+                date?.let { append("date", it) }
+                append("analyze", analyze.toString())
+            },
+        ) { auth() }
+    }, JournalAudioResult.serializer())
+
+    // ── Documenti ───────────────────────────────────────────────────────────
+    suspend fun searchFiles(query: String, source: String? = null, limit: Int = 20): FileSearch =
+        getJson("/v1/app/files/search", FileSearch.serializer()) {
+            parameter("q", query.trim())
+            source?.let { parameter("source", it) }
+            parameter("limit", limit)
+        }
+
+    suspend fun file(docId: String, userId: String? = null, source: String? = null): FileDoc =
+        getJson("/v1/app/files/doc", FileDoc.serializer()) {
+            parameter("doc_id", docId)
+            userId?.let { parameter("user_id", it) }
+            source?.let { parameter("source", it) }
+        }
+
+    // ── Task ────────────────────────────────────────────────────────────────
+    suspend fun tasks(done: Boolean = false): List<BrainTask> =
+        getList("/v1/app/tasks", BrainTask.serializer(), "tasks") { parameter("done", done) }
+
+    suspend fun taskProjects(): List<TaskProject> =
+        getList("/v1/app/tasks/projects", TaskProject.serializer(), "projects")
+
+    suspend fun addTask(body: TaskCreate): JsonElement =
+        send("/v1/app/tasks", Verb.POST, body, TaskCreate.serializer(), JsonElement.serializer())
+
+    suspend fun updateTask(id: String, body: TaskUpdate): JsonElement =
+        send("/v1/app/tasks/${seg(id)}", Verb.POST, body, TaskUpdate.serializer(), JsonElement.serializer())
+
+    // ── Contatti ────────────────────────────────────────────────────────────
+    suspend fun contacts(query: String? = null, limit: Int = 100): List<ContactSummary> =
+        getList("/v1/app/contacts", ContactSummary.serializer(), "contacts") {
+            if (!query.isNullOrBlank()) parameter("q", query.trim())
+            parameter("limit", limit)
+        }
+
+    suspend fun contact(id: String): ContactDetail = getJson("/v1/app/contacts/${seg(id)}", ContactDetail.serializer())
+
+    suspend fun addContactNote(id: String, body: String): JsonElement =
+        send("/v1/app/contacts/${seg(id)}/notes", Verb.POST, ContactNoteCreate(body), ContactNoteCreate.serializer(), JsonElement.serializer())
+
+    suspend fun birthdays(days: Int = 30): Birthdays =
+        getJson("/v1/app/birthdays", Birthdays.serializer()) { parameter("days", days) }
+
+    // ── Mappa + foto ────────────────────────────────────────────────────────
+    suspend fun currentLocation(): CurrentLocation = getJson("/v1/app/location/current", CurrentLocation.serializer())
+
+    suspend fun track(from: String, to: String, maxPoints: Int = 4000): LocationTrack =
+        getJson("/v1/app/location/points", LocationTrack.serializer()) {
+            parameter("from", from); parameter("to", to); parameter("max_points", maxPoints)
+        }
+
+    /** Consenso alla condivisione della MIA posizione con la famiglia. */
+    suspend fun locationSharing(): LocationSharing =
+        getJson("/v1/app/location/sharing", LocationSharing.serializer())
+
+    suspend fun setLocationSharing(body: LocationSharingUpdate): LocationSharing =
+        send("/v1/app/location/sharing", Verb.PUT, body, LocationSharingUpdate.serializer(), LocationSharing.serializer())
+
+    suspend fun photoDays(limit: Int = 120): PhotoDays =
+        getJson("/v1/app/photos/days", PhotoDays.serializer()) { parameter("limit", limit) }
+
+    suspend fun photosOfDay(date: String): PhotosOfDay = getJson("/v1/app/photos/day/${seg(date)}", PhotosOfDay.serializer())
+
+    /** Miniatura (byte JPEG/WebP) via proxy: la chiave Immich non arriva mai al telefono. */
+    suspend fun photoThumb(id: String, preview: Boolean = false): ByteArray = call {
+        http.get("$baseUrl/v1/app/photos/thumb/${seg(id)}") {
+            auth()
+            parameter("size", if (preview) "preview" else "thumbnail")
+        }
+    }.readRawBytes()
+
+    // ── Grafo ───────────────────────────────────────────────────────────────
+    suspend fun graphSearch(q: String, limit: Int = 40): GraphSearch =
+        getJson("/v1/app/graph/search", GraphSearch.serializer()) { parameter("q", q.trim()); parameter("limit", limit) }
+
+    suspend fun graphEntity(name: String, limit: Int = 30): GraphEntity =
+        getJson("/v1/app/graph/entity", GraphEntity.serializer()) { parameter("name", name); parameter("limit", limit) }
+
+    // ── Sistema ─────────────────────────────────────────────────────────────
+    suspend fun system(): SystemStatus = SystemParser.parse(getJson("/v1/app/system", JsonObject.serializer()))
+
+    // ── Servizi (2026-10-07): Finanza, Salute, Wiki, Meteo, Calendario ──────
+    /** Patrimonio e conti; con `historyDays` > 0 anche l'andamento (più lento: ~14 chiamate a Wealthfolio, in cache 15 min). */
+    suspend fun finance(historyDays: Int = 180): io.github.enricof64.eri.shared.model.Finance =
+        getJson("/v1/app/finance", io.github.enricof64.eri.shared.model.Finance.serializer()) { parameter("history_days", historyDays) }
+
+    suspend fun health(limit: Int = 30): io.github.enricof64.eri.shared.model.Health =
+        getJson("/v1/app/health", io.github.enricof64.eri.shared.model.Health.serializer()) { parameter("limit", limit) }
+
+    suspend fun wikiNotebooks(): List<io.github.enricof64.eri.shared.model.WikiNotebook> =
+        getJson("/v1/app/wiki/notebooks", io.github.enricof64.eri.shared.model.WikiNotebooks.serializer()).notebooks
+
+    suspend fun wikiDocs(notebook: String, path: String = "/"): io.github.enricof64.eri.shared.model.WikiDocs =
+        getJson("/v1/app/wiki/docs", io.github.enricof64.eri.shared.model.WikiDocs.serializer()) {
+            parameter("notebook", notebook); parameter("path", path)
+        }
+
+    suspend fun wikiSearch(q: String, limit: Int = 25): io.github.enricof64.eri.shared.model.WikiSearch =
+        getJson("/v1/app/wiki/search", io.github.enricof64.eri.shared.model.WikiSearch.serializer()) {
+            parameter("q", q.trim()); parameter("limit", limit)
+        }
+
+    suspend fun wikiDoc(id: String): io.github.enricof64.eri.shared.model.WikiDoc =
+        getJson("/v1/app/wiki/doc/${seg(id)}", io.github.enricof64.eri.shared.model.WikiDoc.serializer())
+
+    /** Meteo: senza coordinate il server usa l'ultima posizione nota (o casa). */
+    suspend fun weather(lat: Double? = null, lon: Double? = null): io.github.enricof64.eri.shared.model.Weather =
+        getJson("/v1/app/weather", io.github.enricof64.eri.shared.model.Weather.serializer()) {
+            if (lat != null && lon != null) { parameter("lat", lat); parameter("lon", lon) }
+        }
+
+    /** Eventi fra `from` e `to` (ISO), ricorrenze già espanse dal server. */
+    suspend fun calendar(from: String, to: String): io.github.enricof64.eri.shared.model.CalendarRange =
+        getJson("/v1/app/calendar", io.github.enricof64.eri.shared.model.CalendarRange.serializer()) {
+            parameter("from", from); parameter("to", to)
+        }
+
+    // ── Chiamate (P7) ───────────────────────────────────────────────────────
+    /** Indice numero → contatto per la scheda chiamante (offline). 503 `caller.index_unavailable` se il server non è pronto. */
+    suspend fun callerIndex(userId: String? = null): CallerIndexResponse =
+        getJson("/v1/app/caller/index", CallerIndexResponse.serializer()) { userId?.let { parameter("user_id", it) } }
+
+    /** Scheda completa del chiamante (note, attività, task aperti, «l'ultima volta»). */
+    suspend fun caller(number: String, userId: String? = null, timeoutMs: Long? = null): CallerInfo =
+        getJson("/v1/app/caller", CallerInfo.serializer()) {
+            parameter("number", number)
+            userId?.let { parameter("user_id", it) }
+            timeoutMs?.let { t -> timeout { requestTimeoutMillis = t; connectTimeoutMillis = t } }
+        }
+
+    suspend fun createCallerContact(body: CallerContactCreate): CallerContactCreated =
+        send("/v1/app/caller/contact", Verb.POST, body, CallerContactCreate.serializer(), CallerContactCreated.serializer())
+
+    /**
+     * Manda una registrazione (multipart). 202 = in coda, 200 con `duplicate` =
+     * il server l'aveva già: per l'app sono entrambi «fatto».
+     */
+    suspend fun uploadCall(
+        audio: ByteArray,
+        filename: String,
+        mime: String,
+        direction: String,
+        number: String?,
+        timestamp: String,
+        durationS: Double? = null,
+    ): CallRecord = decode(call {
+        http.submitFormWithBinaryData(
+            url = "$baseUrl/v1/calls",
+            formData = formData {
+                append("file", audio, Headers.build {
+                    append(HttpHeaders.ContentType, mime)
+                    append(HttpHeaders.ContentDisposition, "filename=\"${filename.replace("\"", "")}\"")
+                })
+                append("filename", filename)
+                append("direction", direction)
+                number?.let { append("number", it) }
+                append("timestamp", timestamp)
+                durationS?.let { append("duration_s", it.toString()) }
+            },
+        ) {
+            auth()
+            // un'ora di audio su una rete lenta: il limite generale (90 s) non basta
+            timeout { requestTimeoutMillis = 15 * 60_000L; socketTimeoutMillis = 120_000L }
+        }
+    }, CallRecord.serializer())
+
+    suspend fun calls(limit: Int = 50): List<CallRecord> =
+        getJson("/v1/calls", CallList.serializer()) { parameter("limit", limit) }.calls
+
+    suspend fun callDetail(id: String): CallRecord = getJson("/v1/calls/${seg(id)}", CallRecord.serializer())
+
+    /** Annulla il salvataggio (nota/attività Monica e voce del diario tolte). */
+    suspend fun undoCall(id: String): CallRecord =
+        send("/v1/calls/${seg(id)}/undo", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), CallRecord.serializer())
+
+    suspend fun deleteCall(id: String): JsonElement =
+        decode(call { http.delete("$baseUrl/v1/calls/${seg(id)}") { auth() } }, JsonElement.serializer())
+
+    // ── Notifiche (archivio) ────────────────────────────────────────────────
+
+    /** Una pagina dell'archivio, più recenti prima; `before` = `nextBefore` della pagina precedente. */
+    suspend fun notifications(unread: Boolean = false, category: String? = null, before: Double? = null, limit: Int = 50): InboxPage =
+        getJson("/v1/app/notifications", InboxPage.serializer()) {
+            if (unread) parameter("unread", true)
+            category?.let { parameter("category", it) }
+            before?.let { parameter("before", it) }
+            parameter("limit", limit)
+        }
+
+    suspend fun notificationsUnread(): Int =
+        getJson("/v1/app/notifications/unread-count", InboxUnread.serializer()).unread
+
+    suspend fun markNotificationRead(id: String): InboxReadResult =
+        send("/v1/app/notifications/${seg(id)}/read", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), InboxReadResult.serializer())
+
+    suspend fun markAllNotificationsRead(): InboxCountResult =
+        send("/v1/app/notifications/read-all", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), InboxCountResult.serializer())
+
+    suspend fun deleteNotification(id: String): InboxCountResult =
+        decode(call { http.delete("$baseUrl/v1/app/notifications/${seg(id)}") { auth() } }, InboxCountResult.serializer())
+
+    // ── Approvazioni delle azioni sul server (P9 ops) ───────────────────────
+
+    /** Richieste del proprietario; `status = "pending"` per quelle da decidere. 403/503 se il profilo non approva. */
+    suspend fun approvals(status: String? = null): ApprovalList =
+        getJson("/v1/app/approvals", ApprovalList.serializer()) { status?.let { parameter("status", it) } }
+
+    suspend fun approval(id: String): ApprovalRequest = getJson("/v1/app/approvals/${seg(id)}", ApprovalRequest.serializer())
+
+    /** «Approva» / «Nega». Errori: 410 scaduta, 409 già decisa, 403 nonce/token, 404. */
+    suspend fun decideApproval(id: String, decision: String, nonce: String): ApprovalRequest =
+        send("/v1/app/approvals/${seg(id)}", Verb.POST, ApprovalDecision(decision, nonce),
+            ApprovalDecision.serializer(), ApprovalRequest.serializer())
+
+    // ── meccanica (stessa di BrainApi) ──────────────────────────────────────
+    private enum class Verb { POST, PATCH, PUT }
+
+    private fun seg(s: String) = s.encodeURLPathPart()
+
+    private suspend fun <T> getJson(path: String, ser: KSerializer<T>, block: HttpRequestBuilder.() -> Unit = {}): T =
+        decode(call { http.get("$baseUrl$path") { auth(); block() } }, ser)
+
+    private suspend fun <B, T> send(path: String, verb: Verb, body: B, bodySer: KSerializer<B>, ser: KSerializer<T>): T =
+        decode(call {
+            val build: HttpRequestBuilder.() -> Unit = {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(bodySer, body))
+            }
+            when (verb) {
+                Verb.POST -> http.post("$baseUrl$path", build)
+                Verb.PATCH -> http.patch("$baseUrl$path", build)
+                Verb.PUT -> http.put("$baseUrl$path", build)
+            }
+        }, ser)
+
+    private suspend fun <T> getList(path: String, ser: KSerializer<T>, vararg keys: String, block: HttpRequestBuilder.() -> Unit = {}): List<T> {
+        val arr = extractList(getJson(path, JsonElement.serializer(), block), *keys)
+        return try {
+            BrainJson.decodeFromJsonElement(ListSerializer(ser), arr)
+        } catch (e: Exception) {
+            throw BrainApiException(200, "decode", "Risposta di $path in un formato inatteso: ${e.message}", e)
+        }
+    }
+
+    private fun HttpRequestBuilder.auth() = bearerAuth(token)
+
+    private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
+        val resp = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "errore di rete", e)
+        }
+        if (!resp.status.isSuccess()) {
+            val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+            val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+            throw BrainApiException(
+                status = resp.status.value,
+                code = detail?.code ?: "http_${resp.status.value}",
+                message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
+            )
+        }
+        return resp
+    }
+
+    private suspend fun <T> decode(resp: HttpResponse, ser: KSerializer<T>): T {
+        val text = resp.bodyAsText()
+        return try {
+            BrainJson.decodeFromString(ser, text)
+        } catch (e: Exception) {
+            throw BrainApiException(resp.status.value, "decode", "Risposta in un formato inatteso: ${e.message}", e)
+        }
+    }
+}

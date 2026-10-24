@@ -1,0 +1,263 @@
+# Test riutilizzabili: Python, eri-pi, Go (wa-bridge).
+#
+# Separati da checks.yml il 2026-10-20 perché sono i job LENTI (la suite
+# Python sta sui sette-otto minuti) e i cancelli rapidi di checks.yml (segreti,
+# licenze, versioni fissate, lint, «What to check») devono poter fermare
+# tutto il resto senza aspettarli. Lo chiamano pr.yml e publish.yml, sempre
+# DOPO checks.yml (`needs: checks`): se un cancello è rosso, qui non parte
+# niente. Il piano lo fa checks.yml (job `piano`) e arriva come input.
+name: tests
+
+on:
+  workflow_call:
+    inputs:
+      esegui:
+        description: "Lint/test servono (output `esegui` di checks.yml)."
+        required: true
+        type: boolean
+      eri_pi:
+        description: "eri-pi va verificato (output `eri_pi` di checks.yml)."
+        required: true
+        type: boolean
+
+# Permessi: quelli del job chiamante (`contents: read` basta).
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    if: inputs.esegui
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    strategy:
+      # Senza fail-fast, se la matrice torna ad avere due versioni, un errore
+      # sull'una non nasconde quello sull'altra.
+      fail-fast: false
+      matrix:
+        # 3.14 è il runtime di produzione: tutti i Dockerfile Python partono da
+        # python:3.14.x (slim o alpine). Niente canarino 3.15 per ora: kuzu
+        # (mem0-api) e pyyaml non pubblicano ruote cp315 e le immagini slim non
+        # hanno un compilatore (renovate.json tiene ferma la serie 3.14).
+        python: ["3.14"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python }}
+          # Persistent self-hosted runners keep pip's cache on disk already.
+          cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
+          cache-dependency-path: .github/requirements-ci.lock
+
+      - name: Installa le dipendenze di test
+        run: pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+
+      # Due suite separate perché hanno due radici diverse e vanno lanciate da
+      # due directory diverse. Passi distinti anche per questo: se si rompe, il
+      # nome dello step dice già quale delle due.
+      - name: Test di packages/brain_core
+        working-directory: packages
+        run: python -m pytest brain_core -q -ra --tb=short
+
+      # PYTHONPATH è indispensabile e il motivo non è ovvio.
+      # tests/test_brain_auth.py comincia con:
+      #     sys.path.insert(0, "<cartella di installazione sul server>/shared")
+      # cioè il percorso assoluto del server di produzione. Sul server quella
+      # riga funziona; su un runner GitHub la directory non esiste, l'insert è
+      # innocuo ma inutile, e `import brain_auth` fallirebbe. Indicando qui
+      # shared/ del repository l'import si risolve sul sorgente versionato,
+      # senza toccare il file di test.
+      #
+      # La correzione pulita sarebbe un tests/conftest.py che calcola il
+      # percorso in modo relativo, ma sta nel codice dell'applicazione e non
+      # nel perimetro di questa CI.
+      - name: Test di tests/ (shared/)
+        working-directory: tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}/shared
+        run: python -m pytest . -q -ra --tb=short
+
+      # Il plugin Hermes (add-on facoltativo, integrations/hermes): gira dentro
+      # Hermes, non qui, ma il suo codice e' versionato e quindi lo sono anche i
+      # test. Solo libreria standard + pytest (client HTTP e LLM sono doppi):
+      # meno di un secondo. Se un giorno la directory sparisse, lo step si salta
+      # invece di fallire.
+      - name: Test del plugin Hermes (integrations/hermes, facoltativo)
+        run: |
+          if [ ! -d integrations/hermes/tests ]; then
+            echo "integrations/hermes assente: salto"; exit 0
+          fi
+          cd integrations/hermes && python -m pytest tests -q -ra --tb=short
+
+      # Le due suite dei servizi. Stanno accanto al codice che provano, come
+      # quelle di packages/, e si caricano il modulo per percorso: nessun
+      # PYTHONPATH da impostare qui, perché ciascuna aggiunge da sé la radice
+      # che le serve (packages/ per l'ingest, shared/ per il RAG).
+      #
+      # ingest.py ha bisogno di httpx, che c'è già, e server.py di
+      # fastapi/pydantic, che ci sono già. Tutto il resto — apscheduler,
+      # psycopg2, pgvector, requests — è sostituito da doppi dentro i file di
+      # test, quindi qui non si installa e in esecuzione non si può uscire in
+      # rete nemmeno per sbaglio. Le sole eccezioni sono le librerie degli
+      # estrattori (pypdfium2, pdfminer.six, olefile…) in requirements-ci.txt:
+      # test_extractors.py misura il testo vero che producono sui fixture.
+      - name: Test della pipeline di ingest (mem0-ingest/)
+        working-directory: mem0-ingest
+        run: python -m pytest . -q -ra --tb=short
+
+      - name: Test del percorso di ricerca RAG (eri-rag-api/)
+        working-directory: eri-rag-api
+        run: python -m pytest . -q -ra --tb=short
+
+      # mem0-api: the multi-user isolation matrix (who may read/write whose
+      # data). server.py is imported for real; mem0, psycopg2 and the user
+      # registry are doubles (tests/conftest.py), so no database and no LLM.
+      - name: Test di mem0-api (isolamento multi-utente)
+        working-directory: mem0-api
+        run: python -m pytest tests -q -ra --tb=short
+
+      # brain-assist: tutto l'HTTP verso mem0-api, LiteLLM, Home Assistant e
+      # SearXNG passa da un httpx.MockTransport (tests/conftest.py): niente
+      # rete. Dipendenze: fastapi + httpx, gia' sopra.
+      - name: Test di brain-assist
+        working-directory: brain-assist
+        run: python -m pytest tests -q -ra --tb=short
+
+      # code-runner (ERI Code, SPEC §25): real `git` on temporary repos, no
+      # Docker and no network (the engine pipe and the egress upstream are
+      # fakes). Same dependencies as brain-assist (fastapi, httpx).
+      - name: Test di code-runner
+        working-directory: code-runner
+        run: python -m pytest tests -q -ra --tb=short
+
+      # code-docker-proxy (SPEC §25.1): the Docker API allowlist in front of the
+      # host socket. Standard library only; the wire tests use a fake daemon on
+      # a unix socket. tests/test_integration.py needs a real dockerd and is
+      # skipped unless DOCKER_PROXY_IT=1 (dev only).
+      - name: Test di code-docker-proxy
+        working-directory: code-docker-proxy
+        run: python -m pytest tests -q -ra --tb=short
+
+      # chef-agent (ERI Chef, SPEC §30): the OpenAPI tool server over Mealie.
+      # Mealie is a fake behind httpx.MockTransport (tests/conftest.py): no
+      # network. Dependencies: fastapi + httpx, already above.
+      - name: Test di chef-agent
+        working-directory: chef-agent
+        run: python -m pytest tests -q -ra --tb=short
+
+      # finance-agent (ERI Finance): Wealthfolio + bank feed + scenarios.
+      # Wealthfolio is a fake behind httpx.MockTransport, the bank feed an
+      # in-memory source, psycopg a fake module: no network, no database.
+      - name: Test di finance-agent
+        working-directory: finance-agent
+        run: python -m pytest tests -q -ra --tb=short
+
+      # health-agent (ERI Health): wearables, labs, medicines, knowledge, triage.
+      # Open Wearables and openFDA are fakes behind httpx.MockTransport, NOOP a
+      # temporary SQLite, the master key a temporary file: no network, no real data.
+      - name: Test di health-agent
+        working-directory: health-agent
+        run: python -m pytest tests -q -ra --tb=short
+
+      # agentmemory-gateway (audit 2026-10-11 #10): auth per user and per-owner
+      # namespacing in front of agentmemory. mem0-api and agentmemory are fakes
+      # behind httpx.MockTransport: no network. Dependencies: fastapi + httpx.
+      - name: Test di agentmemory-gateway
+        working-directory: agentmemory-gateway
+        run: python -m pytest tests -q -ra --tb=short
+
+      # noop-bridge: NOOP (via noop_sync) → Open Wearables. noop_sync is a
+      # SQLite file built in the test with its real schema; Open Wearables is a
+      # fake. Standard library only: no extra dependencies.
+      - name: Test di noop-bridge
+        working-directory: noop-bridge
+        run: python -m pytest tests -q -ra --tb=short
+
+      - name: Spiega il fallimento
+        if: failure()
+        run: |
+          {
+            echo "## Test falliti su Python ${{ matrix.python }}"
+            echo
+            echo "Il nome dello step rosso dice quale suite:"
+            echo
+            echo "| Step | Comando equivalente in locale |"
+            echo "| --- | --- |"
+            echo "| Test di packages/brain_core | \`cd packages && python -m pytest brain_core -q\` |"
+            echo "| Test di tests/ (shared/) | \`cd tests && PYTHONPATH=\$PWD/../shared python -m pytest . -q\` |"
+            echo "| Test del plugin Hermes | \`cd integrations/hermes && python -m pytest tests -q\` |"
+            echo "| Test della pipeline di ingest | \`cd mem0-ingest && python -m pytest . -q\` |"
+            echo "| Test del percorso di ricerca RAG | \`cd eri-rag-api && python -m pytest . -q\` |"
+            echo "| Test di mem0-api | \`cd mem0-api && python -m pytest tests -q\` |"
+            echo "| Test di brain-assist | \`cd brain-assist && python -m pytest tests -q\` |"
+            echo "| Test di code-runner | \`cd code-runner && python -m pytest tests -q\` |"
+            echo "| Test di code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
+            echo "| Test di chef-agent | \`cd chef-agent && python -m pytest tests -q\` |"
+            echo "| Test di finance-agent | \`cd finance-agent && python -m pytest tests -q\` |"
+            echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"
+            echo "| Test di agentmemory-gateway | \`cd agentmemory-gateway && python -m pytest tests -q\` |"
+            echo "| Test di noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
+            echo
+            echo "Nessuna delle suite usa la rete o il database: se passano"
+            echo "in locale e falliscono qui, sospetta una dipendenza non"
+            echo "dichiarata in \`.github/requirements-ci.txt\` oppure un percorso"
+            echo "assoluto che esiste solo sul server."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # eri-pi (ADR 0006): the shared ERI layer on Pi and the eri CLI, an npm
+  # workspace with its own lock. Type check, build, then node:test on the
+  # compiled tests (unit, TUI text snapshots, and the built CLI end to end
+  # against a fake OpenAI endpoint on loopback: no network).
+  test-eri-pi:
+    name: eri-pi (CLI and shared layer)
+    if: inputs.eri_pi
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: eri-pi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Lint (tsc --noEmit)
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Test
+        env:
+          CI: "1"
+        run: npm test
+      - name: Spiega il fallimento
+        if: failure()
+        run: |
+          {
+            echo "## eri-pi rosso"
+            echo
+            echo "In locale, da \`eri-pi/\`: \`npm ci && npm run lint && npm test\`."
+            echo "Uno snapshot cambiato di proposito: \`UPDATE_SNAPSHOTS=1 npm test\`"
+            echo "e committa \`*/test/__snapshots__\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # wa-bridge (P9): il sidecar WhatsApp è in Go (whatsmeow). Test senza rete:
+  # conversione degli eventi, coda a long-poll, API HTTP con un WhatsApp
+  # finto, allarme su ntfy verso un server di prova locale.
+  test-go:
+    name: wa-bridge tests (Go)
+    if: inputs.esegui
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: wa-bridge/go.mod
+          cache-dependency-path: wa-bridge/go.sum
+      - name: go vet + go test
+        working-directory: wa-bridge
+        run: |
+          test -z "$(gofmt -l .)" || { echo "gofmt da applicare:"; gofmt -l .; exit 1; }
+          go vet ./...
+          go test ./... -count=1

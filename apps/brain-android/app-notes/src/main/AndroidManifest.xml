@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- offline / online: when to sync (normal permission, no prompt) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- dictation into a note (asked the first time the mic is tapped) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Second Brain: «use the Second Brain profile»; ERI Chat: «ask about this note»
+         (package visibility, API 30+). The signature permission that guards the
+         profile exchange comes from core:onboarding. -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+        <package android:name="${chatPackage}" />
+    </queries>
+
+    <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
+         migrate with a backup (same choice as Second Brain and ERI Chat). -->
+    <application
+        android:name=".NotesApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Notes">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Share text from other apps → a new note. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the identity provider sends the browser back
+                 here; one path per app, so two ERI apps never take each other's sign-in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/notes" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

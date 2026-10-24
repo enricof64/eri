@@ -1,0 +1,21 @@
+[
+  {"name": "mem0-api",          "percorsi": ["mem0-api", ":(exclude)mem0-api/tests", "packages", "shared/rest_auth.py"]},
+  {"name": "mem0-ingest",       "percorsi": ["mem0-ingest", ":(exclude)mem0-ingest/fixtures", ":(exclude)mem0-ingest/test_*.py", "packages", "scripts"]},
+  {"name": "mem0-mcp",          "percorsi": ["mem0-mcp", "shared/brain_auth.py", "shared/brain_oauth.py"]},
+  {"name": "eri-rag-api",    "percorsi": ["eri-rag-api", ":(exclude)eri-rag-api/test_*.py", "packages", "shared/rest_auth.py"]},
+  {"name": "eri-coding-mcp", "percorsi": ["eri-coding-mcp", "shared/brain_auth.py", "shared/brain_oauth.py"]},
+  {"name": "mem0-dashboard",    "percorsi": ["mem0-dashboard"]},
+  {"name": "vdirsyncer",        "percorsi": ["vdirsyncer"]},
+  {"name": "codegraph",         "percorsi": ["codegraph"]},
+  {"name": "agentmemory",       "percorsi": ["agentmemory"], "privata": true},
+  {"name": "agentmemory-gateway", "percorsi": ["agentmemory-gateway", ":(exclude)agentmemory-gateway/tests"]},
+  {"name": "brain-assist",      "percorsi": ["brain-assist/Dockerfile", "brain-assist/requirements.lock", "brain-assist/assist", "brain-assist/presets", "chef-agent/agent", "finance-agent/agent", "health-agent/agent", "packages/brain_core/instance.py"]},
+  {"name": "wa-bridge",         "percorsi": ["wa-bridge/Dockerfile", "wa-bridge/go.mod", "wa-bridge/go.sum", "wa-bridge/*.go"]},
+  {"name": "code-runner",       "percorsi": ["code-runner/Dockerfile", "code-runner/requirements.lock", "code-runner/code_runner", "scripts/privacy-guard/privacy_guard.py", "eri-pi/core/prompts", "eri-pi/core/policy/platforms.json"]},
+  {"name": "code-sandbox",      "percorsi": ["code-sandbox", "eri-pi/core/package.json", "eri-pi/core/src", "eri-pi/core/policy/platforms.json"]},
+  {"name": "code-docker-proxy", "percorsi": ["code-docker-proxy/Dockerfile", "code-docker-proxy/docker_proxy", "eri-pi/core/policy/platforms.json"]},
+  {"name": "chef-agent",        "percorsi": ["chef-agent/Dockerfile", "chef-agent/requirements.lock", "chef-agent/chef_agent"]},
+  {"name": "noop-bridge",       "percorsi": ["noop-bridge/Dockerfile", "noop-bridge/requirements.lock", "noop-bridge/noop_bridge"]},
+  {"name": "finance-agent",     "percorsi": ["finance-agent/Dockerfile", "finance-agent/requirements.lock", "finance-agent/finance_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]},
+  {"name": "health-agent",      "percorsi": ["health-agent/Dockerfile", "health-agent/requirements.lock", "health-agent/health_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]}
+]

@@ -1,0 +1,86 @@
+from datetime import date
+
+from assist.router import route
+
+
+def test_tasks_group_and_prefetch():
+    r = route("Quali task ho aperti?")
+    assert "tasks" in r.groups
+    assert ("task_list", {}) in r.prefetch
+
+
+def test_offers_all_server_and_device_tools():
+    from assist.tools import CANONICAL, REGISTRY
+    r = route("Mettimi un timer di 3 minuti", ["set_timer", "call"])
+    # tutti gli strumenti server registrati, nell'ordine canonico (P9: + delegate_task;
+    # mail_search solo con la posta configurata; camera_look e location in coda dal 2026-10-07,
+    # poi stato_server (P9 ops, se configurato), paperless_upload e nextcloud_upload — Condividi con ERI)
+    assert r.server_tools == [n for n in CANONICAL if n in REGISTRY]
+    assert len(r.server_tools) >= 14 and "delegate_task" in r.server_tools
+    # then ERI Agenda (SPEC §35), always registered, and nearby_places (SPEC §40)
+    tail = [n for n in ["camera_look", "location", "stato_server", "paperless_upload", "nextcloud_upload",
+                        "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
+                        "nearby_places", "load_skill", "whatsapp_trust"]  # SPEC §40, §42; 2026-10-22
+            if n in REGISTRY]
+    assert r.server_tools[-len(tail):] == tail
+    assert r.device_tools == ["set_timer", "call"]
+
+
+def test_lights_on_prefetch():
+    r = route("Quali luci sono accese?")
+    assert ("home_state", {"only_on": True, "domain": "light"}) in r.prefetch
+
+
+def test_light_command_is_not_prefetched_as_read():
+    r = route("Accendi la luce in cucina")
+    assert not [p for p in r.prefetch if p[0] == "home_state"]
+    assert "home" in route("Accendi la luce in cucina").groups
+
+
+def test_calendar_tomorrow_dates():
+    r = route("Cosa ho in agenda domani?", today=date(2026, 10, 6))
+    assert ("calendar_list", {"start": "2026-10-07", "end": "2026-10-08"}) in r.prefetch
+
+
+def test_weather_city_extracted():
+    r = route("Che tempo fa domani a Parigi?")
+    assert ("weather", {"location": "Parigi"}) in r.prefetch
+
+
+def test_deep_escalation():
+    assert route("pensaci bene: conviene rinegoziare il mutuo?").deep
+    assert not route("che ore sono").deep
+
+
+def test_brain_intent():
+    assert route("Chi è Cleo?").brain_intent
+    assert not route("Che tempo fa a Roma?").brain_intent
+
+
+def test_weather_city_without_trailing_punctuation():
+    # trascrizione STT reale: il punto finale finiva nel nome della citta'
+    r = route("E tempo fa domani a Parigi.")
+    assert ("weather", {"location": "Parigi"}) in r.prefetch
+
+
+def test_home_sensor_words_route_to_home():
+    for q in ("Quanta umidità c'è in camera?", "Com'è la CO2 in cucina?", "Dati Netatmo",
+              "Ci sono finestre aperte?"):
+        assert "home" in route(q).groups, q
+    assert ("home_state", {"only_on": False}) in route("Che temperatura c'è in casa?").prefetch
+
+
+def test_think_words_and_commands():
+    from assist.router import think_command
+    assert route("pensaci: conviene?").deep and route("pensa bene a cosa dire").deep
+    # plain «pensa» is not a trigger
+    assert not route("pensa che domani piove").deep and not route("cosa ne pensa Bob?").deep
+    for cmd in ("/pensa", "/rifletti", "/ragiona", "/think", "/PENSA"):
+        assert think_command(f"{cmd} che tempo fa") == ("che tempo fa", True), cmd
+        assert route(f"{cmd} che tempo fa").deep
+    assert think_command("@eri /pensa che tempo fa") == ("@eri che tempo fa", True)
+    assert think_command("/pensa") == ("/pensa", True)
+    # only at the start, only the whole word
+    assert think_command("che tempo fa /pensa") == ("che tempo fa /pensa", False)
+    assert think_command("/pensare a tutto") == ("/pensare a tutto", False)
+    assert think_command("/compatta") == ("/compatta", False)

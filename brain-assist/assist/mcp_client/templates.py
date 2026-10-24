@@ -1,0 +1,222 @@
+"""Templates of tool servers for the Agent Studio's «Tool sources» (SPEC §19.8).
+
+A template is a ready-made `POST /v1/mcp/servers` body with a few fields to
+fill (a base URL, a token…). It never contains a secret, an address of this
+installation or anything a person did not type: the built-in agents' servers
+(ERI Chef, Finance, Health, Tarot) default to the Docker service names the compose
+file uses, which `MCP_ALLOWED_HOSTS` must list anyway.
+
+`build()` turns a template + the person's values into the same body the
+normal form sends, so the usual checks still apply afterwards: the SSRF guard
+(`netguard`) on every URL, encryption of the secret (`MCP_SECRET_KEY`), owner
+scope, write tools behind the phone approval (nothing is marked trusted here).
+
+`agent` is what «Create agent from this server» starts from: a packaged
+preset (`preset`, see agents/studio.py) or the generic «tool specialist»
+template filled with the server's tools.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Optional
+
+from ..errors import ApiError
+
+_L = Dict[str, str]
+
+
+def _f(key: str, kind: str, label: _L, placeholder: str = "", required: bool = True,
+       help: Optional[_L] = None, default: str = "") -> Dict[str, Any]:
+    return {"key": key, "kind": kind, "label": label, "placeholder": placeholder,
+            "required": required, "help": help or {}, "default": default}
+
+
+BASE = {"it": "Indirizzo del server", "en": "Server address"}
+TOKEN = {"it": "Token", "en": "Token"}
+API_KEY = {"it": "Chiave API (facoltativa)", "en": "API key (optional)"}
+
+TEMPLATES: List[Dict[str, Any]] = [
+    # ── ERI's own agents (packaged with Second Brain) ──────────────────────
+    {"id": "eri-chef", "group": "eri", "emoji": "🧑‍🍳", "name": "ERI Chef", "slug": "chef",
+     "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 120,
+     "description": {"it": "Ricettario Mealie, cotture, menu e spesa (servizio chef-agent).",
+                     "en": "Mealie recipes, cooking times, menus and shopping (chef-agent service)."},
+     "fields": [_f("base", "url", BASE, "http://chef-agent:8000", default="http://chef-agent:8000"),
+                _f("token", "secret", API_KEY, "", required=False)],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+     "agent": {"preset": "eri-chef"}, "docs": "chef-agent/docs"},
+    {"id": "eri-finance", "group": "eri", "emoji": "📈", "name": "ERI Finance", "slug": "finance",
+     "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
+     "description": {"it": "Patrimonio Wealthfolio e movimenti bancari (servizio finance-agent).",
+                     "en": "Wealthfolio portfolio and bank transactions (finance-agent service)."},
+     "fields": [_f("base", "url", BASE, "http://finance-agent:8000", default="http://finance-agent:8000"),
+                _f("token", "secret", API_KEY, "", required=False)],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+     "agent": {"preset": "eri-finance"}},
+    {"id": "eri-health", "group": "eri", "emoji": "🩺", "name": "ERI Health", "slug": "health",
+     "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
+     "description": {"it": "Esami, farmaci, dispositivi indossabili (servizio health-agent).",
+                     "en": "Labs, medicines, wearables (health-agent service)."},
+     "fields": [_f("base", "url", BASE, "http://health-agent:8000", default="http://health-agent:8000"),
+                _f("token", "secret", API_KEY, "", required=False)],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+     "agent": {"preset": "eri-health"}},
+    # ERI Tarot (SPEC §43): the MCP server of an existing Tarot install
+    # (tarot-mcp, its own project). Every person who calls it is identified
+    # by the signed broker identity (§32) and the server maps them to their
+    # own Tarot profile; the token only lets brain-assist in.
+    {"id": "eri-tarot", "group": "eri", "emoji": "🔮", "name": "ERI Tarot", "slug": "tarot",
+     "type": "mcp", "transport": "auto", "url": "{base}/mcp", "offer_to_eri": False, "timeout_s": 120,
+     "description": {"it": "Letture di tarocchi: spread, carte, analisi e percorsi del server Tarot "
+                           "(tarot-mcp).",
+                     "en": "Tarot readings: spreads, cards, analysis and paths of the Tarot server "
+                           "(tarot-mcp)."},
+     "fields": [_f("base", "url", BASE, "http://tarot-mcp:8766", default="http://tarot-mcp:8766"),
+                _f("token", "secret", {"it": "Token del server MCP di Tarot",
+                                       "en": "Tarot MCP server token"}, "",
+                   help={"it": "Un token sbmcp_ creato per ERI (Impostazioni → Sistema → Token MCP).",
+                         "en": "An sbmcp_ token created for ERI (Settings → System → MCP tokens)."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+     "agent": {"preset": "eri-tarot"}},
+    # ── home and self-hosted ───────────────────────────────────────────────
+    {"id": "home-assistant", "group": "home", "emoji": "🏠", "name": "Home Assistant",
+     "slug": "homeassistant", "type": "mcp", "transport": "auto", "url": "{base}/api/mcp",
+     "offer_to_eri": False,
+     "description": {"it": "L'integrazione «Model Context Protocol Server» di Home Assistant.",
+                     "en": "Home Assistant's «Model Context Protocol Server» integration."},
+     "fields": [_f("base", "url", BASE, "http://homeassistant.local:8123"),
+                _f("token", "secret", {"it": "Token di accesso a lunga durata",
+                                       "en": "Long-lived access token"}, "",
+                   help={"it": "Profilo → Sicurezza → Token di accesso a lunga durata.",
+                         "en": "Profile → Security → Long-lived access tokens."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    {"id": "n8n", "group": "home", "emoji": "🔁", "name": "n8n", "slug": "n8n", "type": "mcp",
+     "transport": "auto", "url": "{url}", "offer_to_eri": False,
+     "description": {"it": "I flussi di n8n esposti come strumenti (nodo «MCP Server Trigger» o accesso MCP "
+                           "dell'istanza).",
+                     "en": "n8n workflows as tools («MCP Server Trigger» node or the instance's MCP access)."},
+     "fields": [_f("url", "url", {"it": "URL MCP (dal nodo o dalle impostazioni)",
+                                  "en": "MCP URL (from the node or the settings)"},
+                   "https://n8n.example.org/mcp/…"),
+                _f("token", "secret", {"it": "Bearer token (se richiesto)", "en": "Bearer token (if required)"},
+                   "", required=False)],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    {"id": "paperless", "group": "home", "emoji": "🗄️", "name": "Paperless-ngx", "slug": "paperless",
+     "type": "openapi", "url": "{base}", "spec_url": "{base}/api/schema/?format=json", "offer_to_eri": False,
+     "description": {"it": "Archivio documenti: le API REST di Paperless-ngx (le scritture chiedono "
+                           "conferma).",
+                     "en": "Document archive: Paperless-ngx's REST API (writes ask for approval)."},
+     "fields": [_f("base", "url", BASE, "http://paperless:8000"),
+                _f("token", "secret", {"it": "Token API", "en": "API token"}, "",
+                   help={"it": "Profilo → «Auth Token».", "en": "Profile → «Auth Token»."})],
+     "auth": {"header": "Authorization", "value": "Token {token}"}},
+    # ── remote, hosted MCP servers ─────────────────────────────────────────
+    {"id": "github", "group": "remote", "emoji": "🐙", "name": "GitHub", "slug": "github", "type": "mcp",
+     "transport": "streamable_http", "url": "https://api.githubcopilot.com/mcp/", "offer_to_eri": False,
+     "description": {"it": "Il server MCP remoto ufficiale di GitHub: issue, PR, repository.",
+                     "en": "GitHub's official remote MCP server: issues, PRs, repositories."},
+     "fields": [_f("token", "secret", {"it": "Personal access token", "en": "Personal access token"}, "",
+                   help={"it": "Un token fine-grained con i soli permessi che servono.",
+                         "en": "A fine-grained token with only the permissions you need."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    {"id": "huggingface", "group": "remote", "emoji": "🤗", "name": "Hugging Face", "slug": "huggingface",
+     "type": "mcp", "transport": "streamable_http", "url": "https://huggingface.co/mcp",
+     "offer_to_eri": False,
+     "description": {"it": "Modelli, dataset, Spaces e articoli dell'Hub.",
+                     "en": "Models, datasets, Spaces and papers on the Hub."},
+     "fields": [_f("token", "secret", {"it": "Token HF (facoltativo)", "en": "HF token (optional)"}, "",
+                   required=False)],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    {"id": "deepwiki", "group": "remote", "emoji": "📖", "name": "DeepWiki", "slug": "deepwiki",
+     "type": "mcp", "transport": "streamable_http", "url": "https://mcp.deepwiki.com/mcp",
+     "offer_to_eri": False,
+     "description": {"it": "Documentazione generata dei repository pubblici di GitHub. Senza account.",
+                     "en": "Generated documentation of public GitHub repositories. No account."},
+     "fields": []},
+    {"id": "context7", "group": "remote", "emoji": "🧩", "name": "Context7", "slug": "context7",
+     "type": "mcp", "transport": "streamable_http", "url": "https://mcp.context7.com/mcp",
+     "offer_to_eri": False,
+     "description": {"it": "Documentazione aggiornata di librerie e framework.",
+                     "en": "Up-to-date documentation of libraries and frameworks."},
+     "fields": [_f("token", "secret", API_KEY, "", required=False)],
+     "auth": {"header": "CONTEXT7_API_KEY", "value": "{token}"}},
+    {"id": "cloudflare-docs", "group": "remote", "emoji": "☁️", "name": "Cloudflare Docs",
+     "slug": "cf-docs", "type": "mcp", "transport": "streamable_http",
+     "url": "https://docs.mcp.cloudflare.com/mcp", "offer_to_eri": False,
+     "description": {"it": "Documentazione di Cloudflare. Senza account.",
+                     "en": "Cloudflare documentation. No account."},
+     "fields": []},
+    # ── anything else ──────────────────────────────────────────────────────
+    {"id": "custom-mcp", "group": "custom", "emoji": "🔌", "name": "MCP", "slug": "",
+     "type": "mcp", "transport": "auto", "url": "{url}", "offer_to_eri": False, "custom": True,
+     "description": {"it": "Un qualunque server MCP (Streamable HTTP o SSE).",
+                     "en": "Any MCP server (Streamable HTTP or SSE)."},
+     "fields": [_f("url", "url", {"it": "URL del server MCP", "en": "MCP server URL"},
+                   "https://example.org/mcp")]},
+    {"id": "custom-openapi", "group": "custom", "emoji": "🧾", "name": "OpenAPI", "slug": "",
+     "type": "openapi", "url": "{url}", "offer_to_eri": False, "custom": True,
+     "description": {"it": "Un servizio con documento OpenAPI 3: ogni operazione diventa uno strumento.",
+                     "en": "A service with an OpenAPI 3 document: each operation becomes a tool."},
+     "fields": [_f("url", "url", {"it": "URL base delle API", "en": "API base URL"}, "https://example.org")]},
+]
+
+GROUPS = ("eri", "home", "remote", "custom")
+_PH = re.compile(r"\{([a-z_]+)\}")
+
+
+def _l(d: Any, lang: str) -> Any:
+    return d.get(lang) or d.get("en") if isinstance(d, dict) else d
+
+
+def get(tid: str) -> Optional[Dict[str, Any]]:
+    return next((t for t in TEMPLATES if t["id"] == tid), None)
+
+
+def public(tp: Dict[str, Any], lang: str) -> Dict[str, Any]:
+    """What a client shows: no auth header format with a secret in it (there
+    never is one), labels in the person's language."""
+    return {"id": tp["id"], "group": tp["group"], "emoji": tp["emoji"], "name": tp["name"],
+            "slug": tp.get("slug") or "", "type": tp["type"], "transport": tp.get("transport"),
+            "url": tp["url"] if not _PH.search(tp["url"]) else None,
+            "description": _l(tp["description"], lang), "custom": bool(tp.get("custom")),
+            "auth_header": (tp.get("auth") or {}).get("header"),
+            "offer_to_eri": bool(tp.get("offer_to_eri")),
+            "agent_preset": (tp.get("agent") or {}).get("preset"),
+            "fields": [{"key": f["key"], "kind": f["kind"], "label": _l(f["label"], lang),
+                        "placeholder": f["placeholder"], "required": f["required"],
+                        "help": _l(f["help"], lang) or "", "default": f["default"]} for f in tp["fields"]]}
+
+
+def _sub(text: str, values: Dict[str, str]) -> str:
+    return _PH.sub(lambda m: values.get(m.group(1), ""), text)
+
+
+def build(tp: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
+    """A `ServerIn`-shaped body from the template and the person's values.
+    Required fields must be present; a secret field left empty means no auth
+    header at all."""
+    vals: Dict[str, str] = {}
+    for f in tp["fields"]:
+        v = str((values or {}).get(f["key"]) or "").strip() or f["default"]
+        if f["kind"] == "url":
+            v = v.rstrip("/")
+        if len(v) > (4096 if f["kind"] == "secret" else 2048):
+            raise ApiError(422, "mcp.template_field", f"{f['key']}: too long")
+        if f["required"] and not v:
+            raise ApiError(422, "mcp.template_field", f"{f['key']}: required")
+        vals[f["key"]] = v
+    body: Dict[str, Any] = {"name": tp["name"], "type": tp["type"], "url": _sub(tp["url"], vals),
+                            "offer_to_eri": bool(tp.get("offer_to_eri")),
+                            "timeout_s": float(tp.get("timeout_s") or 15)}
+    if tp["type"] == "mcp":
+        body["transport"] = tp.get("transport") or "auto"
+    if tp.get("spec_url"):
+        body["spec_url"] = _sub(tp["spec_url"], vals)
+    auth = tp.get("auth")
+    if auth:
+        keys = _PH.findall(auth["value"])
+        if all(vals.get(k) for k in keys):
+            body["auth"] = {"header": auth["header"], "value": _sub(auth["value"], vals)}
+    if tp.get("slug"):
+        body["slug"] = tp["slug"]
+    return body

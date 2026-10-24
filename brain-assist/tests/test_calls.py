@@ -1,0 +1,422 @@
+"""P7 Chiamate: numeri, nomi dei file, schema del riassunto, scheda del
+chiamante (scope compreso), importazione idempotente, elaborazione e annullamento."""
+import asyncio
+import json
+import os
+
+import httpx
+import pytest
+
+from conftest import bearer
+from assist import calls
+
+
+@pytest.fixture(autouse=True)
+def _clean(fake):
+    calls.reset_cache()
+    try:
+        os.remove(os.environ["CALLS_STORE"])
+    except FileNotFoundError:
+        pass
+    yield
+    calls.reset_cache()
+
+
+def _tok(fake, scope="erin+family", allowed=("erin", "family"), tok="sbmcp_e"):
+    fake.add_token(tok, scope, list(allowed))
+    return bearer(tok)
+
+
+# ── numeri ──────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("raw,e164", [
+    ("+33 6 39 98 00 01", "+33639980001"),
+    ("06 39 98 00 01", "+33639980001"),
+    ("0033639980001", "+33639980001"),
+    ("33639980001", "+33639980001"),
+    ("+39 333 123 4567", "+393331234567"),
+    ("3331234567", None),          # cellulare italiano senza prefisso: non si indovina
+    ("3949", None), ("", None), ("privato", None),
+])
+def test_normalize_number(raw, e164):
+    assert calls.normalize_number(raw, "33") == e164
+
+
+def test_match_key_last_nine_digits_matches_all_formats():
+    keys = {calls.match_key(x) for x in ("+33 6 39 98 00 01", "06.39.98.00.01", "0033639980001")}
+    assert keys == {"639980001"}
+    assert calls.match_key("3949") is None
+
+
+# ── nomi dei file di ShizuCallRecorder ──────────────────────────────────────
+def test_parse_recording_name_full():
+    d = calls.parse_recording_name("20260912_195316.892+0200_out_+33639980001.ogg")
+    assert d == {"started_at": "2026-09-12T19:53:16.892+02:00", "direction": "out",
+                 "number": "+33639980001", "ext": "ogg"}
+
+
+def test_parse_recording_name_variants():
+    d = calls.parse_recording_name("/sdcard/CallRecording/20261001_080102-0500_in_0639980001.m4a")
+    assert d["started_at"] == "2026-10-01T08:01:02-05:00" and d["direction"] == "in"
+    assert d["number"] == "0639980001" and d["ext"] == "m4a"
+    hidden = calls.parse_recording_name("20261001_080102.1+0200_in_.ogg")
+    assert hidden["number"] is None and hidden["started_at"].endswith(".100+02:00")
+
+
+@pytest.mark.parametrize("name", ["note.ogg", "20261301_080102+0200_in_06.ogg",
+                                  "20261001_080102+0200_sideways_06.ogg", "20261001_080102+0200_in_06"])
+def test_parse_recording_name_rejects(name):
+    assert calls.parse_recording_name(name) is None
+
+
+# ── schema del riassunto ────────────────────────────────────────────────────
+def test_validate_summary_normalizes():
+    s = calls.validate_summary({
+        "summary": "  Parlato del preventivo.  ", "topics": ["preventivo", ""],
+        "commitments": [{"who": "IO", "what": "mandare il PDF", "due": "2026-10-09"},
+                        {"who": "boh", "what": "richiamare", "due": "venerdì"}, {"what": ""}],
+        "dates": [{"date": "2026-10-10", "what": "sopralluogo"}],
+        "amounts": [{"amount": "1.200 €", "what": "acconto"}], "follow_ups": ["sentire Cleo"],
+        "tasks": [{"title": "Mandare il PDF", "due": "2026-02-30"}, "Prenotare"] + [{"title": f"t{i}"} for i in range(20)],
+        "extra": "ignorato"})
+    assert s["summary"] == "Parlato del preventivo."
+    assert s["topics"] == ["preventivo"]
+    assert s["commitments"] == [{"who": "io", "what": "mandare il PDF", "due": "2026-10-09"},
+                                {"who": "", "what": "richiamare", "due": None}]
+    assert s["tasks"][0] == {"title": "Mandare il PDF", "due": None}     # 30 febbraio
+    assert s["tasks"][1] == {"title": "Prenotare", "due": None}
+    assert len(s["tasks"]) == 10 and "extra" not in s
+    assert set(s) == {"summary", "topics", "commitments", "dates", "amounts", "follow_ups", "tasks"}
+
+
+@pytest.mark.parametrize("bad", [None, [], {"summary": ""}, {"topics": ["x"]}])
+def test_validate_summary_rejects(bad):
+    with pytest.raises(ValueError):
+        calls.validate_summary(bad)
+
+
+def test_parse_llm_json_with_fences():
+    assert calls.parse_llm_json('```json\n{"summary": "x"}\n```') == {"summary": "x"}
+    with pytest.raises(ValueError):
+        calls.parse_llm_json("niente json")
+
+
+# ── indice e scheda del chiamante ───────────────────────────────────────────
+INDEX = {"entries": [
+    {"contact_id": 123, "name": "Mario Rossi", "phone": "06 39 98 00 01", "description": "Idraulico",
+     "job": None, "company": "Rossi SRL", "birthdate": "1980-05-12", "tags": ["notifica-compleanno", "casa"]},  # privacy-guard: allow (invented)
+    {"contact_id": 123, "name": "Mario Rossi", "phone": "+33 6 39 98 00 01", "tags": []},   # doppione
+    {"contact_id": 7, "name": "Segreto", "phone": "+33 7 00 00 00 01", "tags": ["privato"]},
+    {"contact_id": 9, "name": "Senza numero", "phone": "12", "tags": []}]}
+
+DETAIL = {"contact": {"id": 123, "complete_name": "Mario Rossi", "first_name": "Mario", "last_name": "Rossi",
+                      "description": "Idraulico", "information": {
+                          "career": {"company": "Rossi SRL"},
+                          "dates": {"birthdate": {"date": "1980-05-12T00:00:00Z", "age": 46, "is_year_unknown": False}}}},
+          "notes": [{"id": i, "body": f"<p>nota {i}</p>", "created_at": f"2026-0{1 + i % 8}-01"} for i in range(30)],
+          "activities": [{"id": 1, "summary": "Caffè", "description": "parlato della caldaia",
+                          "happened_at": "2026-09-30"}],
+          "reminders": [{"title": "Richiamare", "next_expected_date": "2026-10-20"}], "tags": ["casa"]}
+
+
+def _monica(fake, seen=None):
+    def idx(r):
+        if seen is not None:
+            seen.append(("index", dict(r.url.params)))
+        return httpx.Response(200, json=INDEX)
+    fake.routes["GET mem0/v1/crm/phone-index"] = idx
+    fake.routes["GET mem0/v1/crm/contacts/123"] = lambda r: httpx.Response(200, json=DETAIL)
+
+
+def test_index_normalizes_dedupes_and_flags_exclusions(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    d = client.get("/v1/app/caller/index", headers=h).json()
+    assert d["user_id"] == "erin" and d["default_cc"] == "33" and isinstance(d["version"], int) and d["version"] > 0
+    by = {(e["key"], e["contact_id"]): e for e in d["entries"]}
+    assert set(by) == {("639980001", "123"), ("700000001", "7")}
+    mario = by[("639980001", "123")]
+    assert mario["e164"] == "+33639980001" and mario["birthday"] == "1980-05-12"
+    assert mario["relation"] == "Idraulico · Rossi SRL · casa"      # niente tag interni
+    assert by[("700000001", "7")]["excluded"] is True and mario["excluded"] is False
+
+
+def test_index_without_mem0_endpoint_is_503(client, fake):
+    h = _tok(fake)
+    r = client.get("/v1/app/caller/index", headers=h)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "caller.index_unavailable"
+
+
+def test_caller_scope_enforced(client, fake):
+    h = _tok(fake)
+    seen = []
+    _monica(fake, seen)
+    for url in ("/v1/app/caller?number=0639980001&user_id=cleo", "/v1/app/caller/index?user_id=cleo"):
+        r = client.get(url, headers=h)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "scope.denied"
+    assert seen == []                    # mai chiesto a mem0-api per conto di un altro
+    assert client.get("/v1/app/caller?number=0639980001").status_code == 401
+    r = client.get("/v1/app/caller/index?user_id=family", headers=h)
+    assert r.status_code == 200 and seen[-1][1]["user_id"] == "family"
+
+
+def test_caller_card_known_contact(client, fake, mem_tasks):
+    h = _tok(fake)
+    _monica(fake)
+    store = mem_tasks([{"id": 5, "title": "Pagare Mario Rossi", "due": "2026-10-10"},
+                       {"id": 6, "title": "Spesa"}])
+    d = client.get("/v1/app/caller?number=%2B33639980001", headers=h).json()
+    assert d["known"] is True and d["key"] == "639980001" and d["hits"] == []
+    c = d["contact"]
+    assert c["name"] == "Mario Rossi" and c["relation"].startswith("Idraulico")
+    assert len(c["notes"]) == 30 and c["notes"][0]["body"] == "nota 0"     # TUTTE, senza HTML
+    assert c["birthday"] == "1980-05-12" and c["age"] == 46 and isinstance(c["birthday_in_days"], int)
+    assert [t["id"] for t in c["open_tasks"]] == [store.task("Pagare Mario Rossi").ref]
+    assert c["last_talk"]["source"] == "activity" and "caldaia" in c["last_talk"]["text"]
+    assert c["reminders"] == [{"title": "Richiamare", "next_expected_date": "2026-10-20"}]
+
+
+def test_caller_unknown_number_searches_documents(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    bodies = []
+
+    def rag(r):
+        bodies.append(json.loads(r.content))
+        return httpx.Response(200, json={"results": [
+            {"doc_id": "d1", "title": "Fattura idraulico", "source": "paperless", "user_id": "erin",
+             "text": "Tel. 06 39 98 00 02 - grazie"},
+            {"doc_id": "d2", "title": "Rumore", "source": "nextcloud", "user_id": "erin",
+             "text": "nessun numero qui"}]})
+    fake.routes["POST rag/v1/search"] = rag
+    d = client.get("/v1/app/caller?number=0639980002", headers=h).json()
+    assert d["known"] is False and d["contact"] is None
+    assert [x["doc_id"] for x in d["hits"]] == ["d1"]
+    assert [b["query"] for b in bodies] == ["+33639980002"]
+    assert all(b["user_ids"] == ["erin", "family"] for b in bodies)
+
+
+def test_caller_create_contact_invalidates_index(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    client.get("/v1/app/caller/index", headers=h)
+    sent = []
+    fake.routes["POST mem0/v1/crm/contacts"] = lambda r: (sent.append(json.loads(r.content)),
+                                                          httpx.Response(200, json={"id": 99, "complete_name": "Anna B"}))[1]
+    d = client.post("/v1/app/caller/contact", headers=h,
+                    json={"number": "06 39 98 00 02", "first_name": "Anna", "last_name": "B"}).json()
+    assert d == {"contact_id": "99", "name": "Anna B"}
+    assert sent[0]["phone"] == "+33639980002" and sent[0]["user_id"] == "erin"
+    assert "erin" not in calls._INDEX
+
+
+# ── importazione ed elaborazione ────────────────────────────────────────────
+NAME = "20260912_195316.892+0200_out_+33639980001.ogg"
+SUMMARY = {"summary": "Mario manda il preventivo della caldaia.", "topics": ["caldaia"],
+           "commitments": [{"who": "altro", "what": "mandare il preventivo", "due": "2026-09-15"}],
+           "dates": [], "amounts": [{"amount": "1.200 €", "what": "caldaia"}],
+           "follow_ups": [], "tasks": [{"title": "Rispondere a Mario", "due": None}]}
+
+
+def _upload(client, h, name=NAME, data=b"OggS-finto", **fields):
+    return client.post("/v1/calls", headers=h, files={"file": (name, data, "audio/ogg")},
+                       data={"filename": name, **fields})
+
+
+def _writes(fake):
+    w = {"act": [], "journal": [], "del_act": [], "del_mem": []}
+
+    def act(r):
+        w["act"].append(json.loads(r.content))
+        return httpx.Response(200, json={"id": 555})
+
+    def jr(r):
+        w["journal"].append(json.loads(r.content))
+        return httpx.Response(200, json={"results": [{"id": "mem-9", "event": "ADD"}]})
+    fake.routes["POST mem0/v1/crm/activities"] = act
+    fake.routes["POST mem0/v1/journal/"] = jr
+    fake.routes["DELETE mem0/v1/crm/activities/555"] = lambda r: (w["del_act"].append(dict(r.url.params)),
+                                                                    httpx.Response(200, json={"deleted": 555}))[1]
+    fake.routes["DELETE mem0/v1/memories/mem-9"] = lambda r: (w["del_mem"].append(1),
+                                                               httpx.Response(200, json={"ok": True}))[1]
+    return w
+
+
+def _run():
+    return asyncio.run(calls.process_next())
+
+
+def test_upload_is_idempotent_by_filename(client, fake):
+    h = _tok(fake)
+    r = _upload(client, h)
+    assert r.status_code == 202
+    d = r.json()
+    assert d["status"] == "queued" and d["direction"] == "out" and d["e164"] == "+33639980001"
+    assert d["started_at"] == "2026-09-12T19:53:16.892+02:00"     # dal nome del file
+    r2 = _upload(client, h)
+    assert r2.status_code == 200 and r2.json()["duplicate"] is True and r2.json()["id"] == d["id"]
+    assert len(client.get("/v1/calls", headers=h).json()["calls"]) == 1
+
+
+def test_upload_validation(client, fake):
+    h = _tok(fake)
+    assert _upload(client, h, name="registrazione.ogg").status_code == 422      # direzione ignota
+    r = _upload(client, h, name="registrazione.ogg", direction="in", number="06", timestamp="ieri")
+    assert r.json()["error"]["code"] == "calls.timestamp"
+    assert _upload(client, h, data=b"").status_code == 422
+
+
+def test_process_call_end_to_end_and_undo(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    w = _writes(fake)
+    fake.stt_text = "Allora le mando il preventivo entro lunedì, sono milleduecento euro."
+    fake.llm_reply("```json\n" + json.dumps(SUMMARY) + "\n```")
+    cid = _upload(client, h).json()["id"]
+    audio = calls.get(cid)["audio_path"]
+    assert os.path.exists(audio)
+    assert _run() == cid
+    d = client.get(f"/v1/calls/{cid}", headers=h).json()
+    assert d["status"] == "done" and d["contact_name"] == "Mario Rossi" and d["contact_id"] == "123"
+    assert d["summary"] == calls.validate_summary(SUMMARY)
+    assert d["transcript"].startswith("Allora") and d["audio_deleted"] is True
+    assert not os.path.exists(audio)                             # audio cancellato dopo la trascrizione
+    assert d["saved"] == {"monica_activity": True, "journal": True}
+    assert w["act"][0]["contact_id"] == 123 and w["act"][0]["happened_at"] == "2026-09-12"
+    assert "mandare il preventivo" in w["act"][0]["description"]
+    assert w["journal"][0]["user_id"] == "erin" and "chiamata" in w["journal"][0]["tags"]
+    # STT senza lingua forzata (chiamate in italiano o francese) e modello del riassunto
+    stt = [r for r in fake.calls if r.url.path == "/v1/audio/transcriptions"][0]
+    assert b'name="language"' not in stt.content
+    assert fake.llm_requests[-1]["model"] == "eri-nothink"
+    # la scheda del chiamante ora ricorda la chiamata
+    card = client.get("/v1/app/caller?number=0639980001", headers=h).json()
+    assert card["contact"]["last_talk"] == {"source": "call", "date": "2026-09-12",
+                                           "text": SUMMARY["summary"], "call_id": cid}
+    # annulla
+    u = client.post(f"/v1/calls/{cid}/undo", headers=h)
+    assert u.status_code == 200 and u.json()["status"] == "undone"
+    assert u.json()["undo"] == {"monica_activity": "deleted", "journal": "deleted"}
+    assert w["del_act"] == [{"user_id": "erin"}] and w["del_mem"] == [1]
+    assert client.post(f"/v1/calls/{cid}/undo", headers=h).json()["status"] == "undone"   # idempotente
+    assert len(w["del_act"]) == 1
+    # la trascrizione resta finché non si cancella
+    assert client.get(f"/v1/calls/{cid}", headers=h).json()["transcript"]
+    assert client.delete(f"/v1/calls/{cid}", headers=h).json() == {"deleted": cid}
+    assert client.get(f"/v1/calls/{cid}", headers=h).status_code == 404
+
+
+def test_undo_partial_failure_is_reported(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    fake.routes["DELETE mem0/v1/crm/activities/555"] = lambda r: httpx.Response(500)
+    fake.llm_reply(json.dumps(SUMMARY))
+    cid = _upload(client, h).json()["id"]
+    _run()
+    r = client.post(f"/v1/calls/{cid}/undo", headers=h)
+    assert r.status_code == 502 and r.json()["error"]["code"] == "calls.undo_partial"
+    assert calls.get(cid)["status"] == "done"          # si puo' riprovare
+
+
+def test_undo_before_done_is_409(client, fake):
+    h = _tok(fake)
+    cid = _upload(client, h).json()["id"]
+    r = client.post(f"/v1/calls/{cid}/undo", headers=h)
+    assert r.status_code == 409
+
+
+def test_calls_are_private_to_the_uploader(client, fake):
+    h = _tok(fake)
+    cid = _upload(client, h).json()["id"]
+    hc = _tok(fake, "cleo+family", ("cleo", "family"), tok="sbmcp_c")
+    assert client.get(f"/v1/calls/{cid}", headers=hc).status_code == 404
+    assert client.post(f"/v1/calls/{cid}/undo", headers=hc).status_code == 404
+    assert client.delete(f"/v1/calls/{cid}", headers=hc).status_code == 404
+    assert client.get("/v1/calls", headers=hc).json()["calls"] == []
+    # stesso nome file per un altro utente: chiamata distinta, non un doppione
+    assert _upload(client, hc).status_code == 202
+
+
+def test_excluded_contact_is_not_transcribed(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    cid = _upload(client, h, name="20261001_080102+0200_in_+33700000001.ogg").json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "excluded" and r["audio_deleted"] == 1 and not r["transcript"]
+    assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
+def test_summary_fallback_when_model_breaks_schema(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    fake.llm_reply("non è json")
+    fake.llm_reply('{"topics": []}')
+    cid = _upload(client, h).json()["id"]
+    _run()
+    d = client.get(f"/v1/calls/{cid}", headers=h).json()
+    assert d["status"] == "done" and d["error"] == "summary_fallback"
+    assert d["summary"]["summary"].startswith("(riassunto non disponibile)")
+
+
+def test_unknown_number_saves_only_journal(client, fake):
+    h = _tok(fake)
+    _monica(fake)
+    w = _writes(fake)
+    fake.llm_reply(json.dumps(SUMMARY))
+    cid = _upload(client, h, name="20261001_080102+0200_in_+33611111111.ogg").json()["id"]
+    _run()
+    d = client.get(f"/v1/calls/{cid}", headers=h).json()
+    assert d["status"] == "done" and d["contact_id"] is None
+    assert d["saved"] == {"monica_activity": False, "journal": True} and w["act"] == []
+
+
+def test_stt_failure_requeues_then_fails(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    monkeypatch.setenv("CALLS_MAX_ATTEMPTS", "2")
+
+    async def boom(*a, **k):
+        from assist.errors import ApiError
+        raise ApiError(502, "stt.error", "STT HTTP 500")
+    monkeypatch.setattr(calls.llm, "transcribe", boom)
+    cid = _upload(client, h).json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "queued" and r["not_before"] > 0 and r["audio_path"]
+    calls._exec("UPDATE calls SET not_before=0 WHERE id=?", (cid,))
+    _run()
+    r = calls.get(cid)
+    assert r["status"] == "failed" and "stt.error" in r["error"] and r["audio_deleted"] == 1
+    # un file fallito si puo' ricaricare: torna in coda
+    r2 = _upload(client, h)
+    assert r2.status_code == 202 and r2.json()["status"] == "queued" and r2.json()["id"] == cid
+
+
+def test_long_audio_is_chunked(client, fake, monkeypatch):
+    h = _tok(fake)
+    _monica(fake)
+    _writes(fake)
+    monkeypatch.setattr(calls, "_split_audio", lambda path, s: (900.0, [b"a", b"b", b"c"]))
+    texts = iter(["uno", "", "tre"])
+    got = []
+
+    async def stt(raw, filename, lang="it", mime="", timeout=60):
+        got.append((filename, lang, mime))
+        return next(texts)
+    monkeypatch.setattr(calls.llm, "transcribe", stt)
+    fake.llm_reply(json.dumps(SUMMARY))
+    cid = _upload(client, h).json()["id"]
+    _run()
+    r = calls.get(cid)
+    assert r["transcript"] == "uno\ntre" and r["duration_s"] == 900.0
+    assert got == [(f"parte0{i}.wav", None, "audio/wav") for i in (1, 2, 3)]
+
+
+def test_internal_status_counts_calls(client, fake, monkeypatch):
+    monkeypatch.setenv("INTERNAL_TOKEN", "itok")
+    h = _tok(fake)
+    _upload(client, h)
+    d = client.get("/v1/internal/status", headers={"Authorization": "Bearer itok"}).json()
+    assert d["calls"]["by_status"] == {"queued": 1} and d["calls"]["last_created"]

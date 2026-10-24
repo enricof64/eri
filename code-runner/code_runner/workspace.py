@@ -1,0 +1,675 @@
+"""Workspaces of a Code session, under the configured projects root.
+
+Three modes (owner requirement):
+
+- `worktree` — an existing git repo in the share: the runner adds a git
+  worktree + branch next to it (`<root>/<prefix><slug>-<id>`). The sandbox
+  mounts only that worktree rw, plus the repo's `.git` read-only and the
+  worktree's own admin dir (`.git/worktrees/<name>`, index/HEAD) rw.
+- `new` — the runner (never the sandbox) creates `<root>/<slug>` (validated,
+  must not exist), `git init`, an initial empty commit. The sandbox mounts only
+  that folder.
+- `direct` — an existing NON-git folder, edited in place. Allowed only after a
+  phone approval at session start (brain-assist). Before the sandbox starts the
+  runner snapshots the folder into a SHADOW git dir kept in the runner's state
+  (outside the folder, invisible to the sandbox), so every change is
+  reviewable and revertable.
+
+Ownership: files the runner creates are chowned to CODE_FILE_UID/GID (on
+Unraid 99:100, nobody:users) so they stay usable from SMB; git operations on an
+existing repo run as the owner of its `.git` (whatever scheme it already has).
+Read-only git commands run with GIT_OPTIONAL_LOCKS=0 so they never rewrite the
+index behind the sandbox's back.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+from . import gitsafe, paths
+from .config import Settings, settings
+from .paths import PathError
+
+MODES = ("worktree", "new", "direct", "clone")   # clone = clone into the root, then a worktree (§28.2)
+CLONE_NAME_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+BRANCH_PREFIX = "eri/code/"
+
+
+class GitError(RuntimeError):
+    pass
+
+
+@dataclass
+class Workspace:
+    mode: str
+    path: str                         # runner path mounted rw at /work
+    sid: str
+    repo: Optional[str] = None        # worktree mode: the main repo
+    branch: Optional[str] = None
+    base: Optional[str] = None        # commit the diff is computed against
+    admin_dir: Optional[str] = None   # worktree mode: <repo>/.git/worktrees/<name>
+    shadow: Optional[str] = None      # direct mode: shadow git dir (runner state)
+    created: bool = False             # the runner created `path` (new / worktree)
+    extra: Dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @staticmethod
+    def from_dict(d: Dict[str, Any]) -> "Workspace":
+        return Workspace(**{k: d.get(k) for k in Workspace.__dataclass_fields__ if k in d})
+
+
+# ── running git as the right user ───────────────────────────────────────────
+
+def _owner(path: str) -> Tuple[int, int]:
+    st = os.stat(path)
+    return st.st_uid, st.st_gid
+
+
+def _env(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": "/tmp",
+           "LANG": "C.UTF-8", "GIT_TERMINAL_PROMPT": "0",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+           # repos owned by another uid: git refuses them without this
+           "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+    env.update(extra or {})
+    return gitsafe.harden(env)
+
+
+def run(argv: List[str], cwd: Optional[str] = None, uid: Optional[int] = None,
+        gid: Optional[int] = None, env: Optional[Dict[str, str]] = None, timeout: float = 120.0,
+        check: bool = True, input_text: Optional[str] = None) -> subprocess.CompletedProcess:
+    """Run a command, as `uid:gid` when the runner is root and they differ."""
+    kw: Dict[str, Any] = {}
+    if os.geteuid() == 0 and uid is not None and gid is not None and (uid, gid) != (0, 0):
+        kw.update(user=uid, group=gid, extra_groups=[], umask=0o002)
+    full = _env(env)
+    if argv and argv[0] == "git":
+        full = gitsafe.for_call(full, argv, cwd)   # disarm the repo's own drivers (#380)
+    r = subprocess.run(argv, cwd=cwd, env=full, capture_output=True, text=True,
+                       timeout=timeout, input=input_text, **kw)
+    if check and r.returncode != 0:
+        raise GitError(f"{' '.join(argv[:4])}…: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r
+
+
+def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly: bool = False,
+        check: bool = True, env: Optional[Dict[str, str]] = None,
+        timeout: float = 120.0) -> subprocess.CompletedProcess:
+    """git in a workspace (direct mode = shadow git dir + work tree)."""
+    e = dict(env or {})
+    if readonly:
+        e["GIT_OPTIONAL_LOCKS"] = "0"
+    if isinstance(ws_or_path, Workspace) and ws_or_path.shadow:
+        argv = ["git", f"--git-dir={ws_or_path.shadow}", f"--work-tree={ws_or_path.path}"]
+        cwd = ws_or_path.path
+        uid = gid = None                      # shadow is runner-private
+    else:
+        cwd = ws_or_path.path if isinstance(ws_or_path, Workspace) else ws_or_path
+        argv = ["git", "-C", cwd]
+        uid, gid = _owner(as_owner_of) if as_owner_of else (None, None)
+    return run(argv + list(args), cwd=cwd, uid=uid, gid=gid, env=e, timeout=timeout, check=check)
+
+
+def chown_tree(path: str, s: Optional[Settings] = None) -> None:
+    """Hand a tree the runner created to the share's uid/gid (no-op unless root)."""
+    s = s or settings()
+    if os.geteuid() != 0:
+        return
+    for dirpath, dirnames, filenames in os.walk(path):
+        for n in [dirpath] + [os.path.join(dirpath, x) for x in dirnames + filenames]:
+            try:
+                os.lchown(n, s.file_uid, s.file_gid)
+            except OSError:
+                pass
+
+
+def slugify(text: str, n: int = 32) -> str:
+    t = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return (t[:n].strip("-") or "task")
+
+
+# ── creation ────────────────────────────────────────────────────────────────
+
+def _git_identity(s: Settings) -> Dict[str, str]:
+    return {"GIT_AUTHOR_NAME": s.git_name, "GIT_AUTHOR_EMAIL": s.git_email,
+            "GIT_COMMITTER_NAME": s.git_name, "GIT_COMMITTER_EMAIL": s.git_email}
+
+
+def create_worktree(sid: str, repo_rel: str, task: str, base: Optional[str] = None,
+                    s: Optional[Settings] = None) -> Workspace:
+    s = s or settings()
+    repo = paths.resolve(repo_rel, s)
+    if paths.git_kind(repo) != "repo":
+        raise PathError("workspace.not_git", "worktree mode needs a git repository (with a .git folder)")
+    gitdir = os.path.join(repo, ".git")
+    slug = slugify(task, 24)
+    name = f"{s.worktree_prefix}{os.path.basename(repo)}-{sid[:8]}"
+    wt = os.path.join(paths._real_root(s), name)
+    if os.path.lexists(wt):
+        raise PathError("workspace.exists", "worktree folder already exists")
+    branch = f"{BRANCH_PREFIX}{slug}-{sid[:8]}"
+    ref = (base or "HEAD").strip()
+    if not re.match(r"^[A-Za-z0-9._/@^~-]{1,100}$", ref) or ref.startswith("-"):
+        raise PathError("workspace.base", "invalid base ref")
+    head = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}", as_owner_of=gitdir, readonly=True,
+               check=False)
+    if head.returncode != 0:
+        raise PathError("workspace.base", f"base ref not found: {ref}")
+    sha = head.stdout.strip()
+    git(repo, "worktree", "add", "-b", branch, wt, sha, as_owner_of=gitdir)
+    admin = git(wt, "rev-parse", "--absolute-git-dir", as_owner_of=gitdir, readonly=True).stdout.strip()
+    chown_tree(wt, s)
+    chown_tree(admin, s)
+    return Workspace(mode="worktree", path=wt, sid=sid, repo=repo, branch=branch, base=sha,
+                     admin_dir=admin, created=True)
+
+
+def create_new(sid: str, slug: str, s: Optional[Settings] = None) -> Workspace:
+    s = s or settings()
+    slug = paths.validate_slug(slug, s)
+    root = paths._real_root(s)
+    target = os.path.join(root, slug)
+    if os.path.lexists(target):
+        raise PathError("workspace.exists", "a folder with this name already exists")
+    os.mkdir(target, 0o775)
+    if os.geteuid() == 0:
+        os.chown(target, s.file_uid, s.file_gid)
+    uidgid = (s.file_uid, s.file_gid)
+    env = _git_identity(s)
+    try:
+        run(["git", "-C", target, "init", "-q", "-b", "main"], uid=uidgid[0], gid=uidgid[1])
+        run(["git", "-C", target, "commit", "-q", "--allow-empty", "-m", "Initial commit"],
+            uid=uidgid[0], gid=uidgid[1], env=env)
+        sha = run(["git", "-C", target, "rev-parse", "HEAD"], uid=uidgid[0], gid=uidgid[1]).stdout.strip()
+    except Exception:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    chown_tree(target, s)
+    return Workspace(mode="new", path=target, sid=sid, branch="main", base=sha, created=True)
+
+
+def _size_mb(path: str, cap_mb: int) -> float:
+    total = 0
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if d != ".git"]
+        for f in filenames:
+            try:
+                total += os.lstat(os.path.join(dirpath, f)).st_size
+            except OSError:
+                pass
+        if total > cap_mb * 1024 * 1024:
+            break
+    return total / (1024 * 1024)
+
+
+def create_direct(sid: str, rel: str, s: Optional[Settings] = None) -> Workspace:
+    s = s or settings()
+    folder = paths.resolve(rel, s)
+    if paths.git_kind(folder) != "folder":
+        raise PathError("workspace.is_git", "this folder is a git repository: use worktree mode")
+    if os.path.basename(folder).startswith(s.worktree_prefix):
+        raise PathError("workspace.reserved", "runner worktrees cannot be edited directly")
+    if _size_mb(folder, s.direct_max_mb) > s.direct_max_mb:
+        raise PathError("workspace.too_big", f"folder larger than {s.direct_max_mb} MB")
+    shadow = os.path.join(s.state_dir, "sessions", sid, "shadow.git")
+    os.makedirs(os.path.dirname(shadow), exist_ok=True)
+    ws = Workspace(mode="direct", path=folder, sid=sid, shadow=shadow)
+    run(["git", "init", "-q", "--bare", shadow])
+    git(ws, "config", "core.bare", "false")
+    git(ws, "add", "-A")
+    git(ws, "commit", "-q", "--allow-empty", "-m", "snapshot before ERI Code", env=_git_identity(s))
+    ws.base = git(ws, "rev-parse", "HEAD").stdout.strip()
+    return ws
+
+
+# ── inspection ──────────────────────────────────────────────────────────────
+
+def _owner_dir(ws: Workspace) -> Optional[str]:
+    if ws.mode == "worktree" and ws.repo:
+        return os.path.join(ws.repo, ".git")
+    if ws.mode == "new":
+        return ws.path
+    return None
+
+
+def _untracked(ws: Workspace) -> List[str]:
+    r = git(ws, "ls-files", "--others", "--exclude-standard", "-z", as_owner_of=_owner_dir(ws),
+            readonly=True, check=False)
+    return [x for x in r.stdout.split("\0") if x]
+
+
+def fingerprint(ws: Workspace) -> str:
+    """State of the workspace for the loop guard: tracked changes vs HEAD,
+    status, and size/mtime of untracked files. Read-only."""
+    h = hashlib.sha1()
+    own = _owner_dir(ws)
+    for args in (("status", "--porcelain=v1", "-uall"), ("diff", "--no-ext-diff", "--no-textconv", "HEAD")):
+        r = git(ws, *args, as_owner_of=own, readonly=True, check=False, timeout=30)
+        h.update(r.stdout.encode("utf-8", "replace"))
+    for f in _untracked(ws):
+        try:
+            st = os.lstat(os.path.join(ws.path, f))
+            h.update(f"{f}\0{st.st_size}\0{st.st_mtime_ns}\0".encode())
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
+
+
+def diff(ws: Workspace, max_bytes: int = 2_000_000) -> Dict[str, Any]:
+    """Unified diff against the session base + per-file numstat.
+    Untracked (new, not ignored) files are included. Read-only."""
+    own = _owner_dir(ws)
+    base = ws.base or "HEAD"
+    parts: List[str] = []
+    files: List[Dict[str, Any]] = []
+    r = git(ws, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base, as_owner_of=own, readonly=True,
+            check=False, timeout=60)
+    parts.append(r.stdout)
+    kinds = {}
+    nst = git(ws, "diff", "--name-status", "--no-renames", base, as_owner_of=own, readonly=True, check=False)
+    for line in nst.stdout.splitlines():
+        k, _, p = line.partition("\t")
+        kinds[p] = {"A": "added", "D": "deleted"}.get(k[:1], "modified")
+    ns = git(ws, "diff", "--numstat", "--no-renames", base, as_owner_of=own, readonly=True, check=False)
+    for line in ns.stdout.splitlines():
+        a, d, p = (line.split("\t", 2) + ["", "", ""])[:3]
+        files.append({"path": p, "added": int(a) if a.isdigit() else None,
+                      "removed": int(d) if d.isdigit() else None, "status": kinds.get(p, "modified")})
+    for f in _untracked(ws):
+        r = git(ws, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null", f, as_owner_of=own,
+                readonly=True, check=False)
+        parts.append(r.stdout)
+        n = r.stdout.count("\n+") - (1 if "\n+++ " in r.stdout else 0)
+        files.append({"path": f, "added": max(n, 0), "removed": 0, "status": "added"})
+    text = "".join(parts)
+    truncated = len(text.encode()) > max_bytes
+    if truncated:
+        text = text.encode()[:max_bytes].decode("utf-8", "ignore")
+    return {"base": base, "files": files, "diff": text, "truncated": truncated}
+
+
+def numstat_path(ws: Workspace, rel: str) -> Dict[str, Any]:
+    for f in diff(ws, max_bytes=1)["files"]:
+        if f["path"] == rel:
+            return f
+    return {"path": rel, "added": 0, "removed": 0, "status": "unchanged"}
+
+
+# ── end of session ──────────────────────────────────────────────────────────
+
+def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None) -> Optional[str]:
+    """Commit everything on the session branch; the new sha, None if clean."""
+    s = s or settings()
+    if ws.mode == "direct":
+        return None
+    own = _owner_dir(ws)
+    git(ws, "add", "-A", as_owner_of=own)
+    st = git(ws, "status", "--porcelain", as_owner_of=own, readonly=True)
+    if not st.stdout.strip():
+        return None
+    git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s))
+    sha = git(ws, "rev-parse", "HEAD", as_owner_of=own, readonly=True).stdout.strip()
+    if ws.admin_dir:
+        chown_tree(ws.admin_dir, s)
+    return sha
+
+
+def remove_worktree(ws: Workspace, delete_branch: bool) -> None:
+    if ws.mode != "worktree" or not ws.repo:
+        return
+    own = os.path.join(ws.repo, ".git")
+    git(ws.repo, "worktree", "remove", "--force", ws.path, as_owner_of=own, check=False)
+    if os.path.isdir(ws.path) and paths.within_root(ws.path):
+        shutil.rmtree(ws.path, ignore_errors=True)
+    git(ws.repo, "worktree", "prune", as_owner_of=own, check=False)
+    if delete_branch and ws.branch:
+        git(ws.repo, "branch", "-D", ws.branch, as_owner_of=own, check=False)
+
+
+def discard(ws: Workspace) -> None:
+    """Throw the session's work away."""
+    if ws.mode == "worktree":
+        remove_worktree(ws, delete_branch=True)
+    elif ws.mode == "new":
+        if ws.created and paths.within_root(ws.path):
+            shutil.rmtree(ws.path, ignore_errors=True)
+    elif ws.mode == "direct" and ws.shadow and ws.base:
+        git(ws, "checkout", "-f", ws.base, "--", ".")
+        git(ws, "clean", "-fdq")
+
+
+# ── remotes, push (runner only, after approval) ─────────────────────────────
+
+GH_RX = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                   r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+
+
+def _git_dir_of(path: str) -> Optional[str]:
+    g = os.path.join(path, ".git")
+    return g if os.path.exists(g) else None
+
+
+def remotes(path: str) -> List[Dict[str, str]]:
+    """Remotes of the repo at `path` as [{name, url}], credentials stripped,
+    `origin` first. Read-only; [] when not a repo."""
+    from .forges import parse_remotes
+    if not path or not os.path.isdir(path):
+        return []
+    r = git(path, "config", "--get-regexp", r"^remote\..*\.url$", as_owner_of=_git_dir_of(path),
+            readonly=True, check=False, timeout=10)
+    return parse_remotes(r.stdout) if r.returncode == 0 else []
+
+
+def github_repo(ws: Workspace) -> Optional[Tuple[str, str]]:
+    if ws.mode != "worktree" or not ws.repo:
+        return None
+    r = git(ws.repo, "remote", "get-url", "origin", as_owner_of=os.path.join(ws.repo, ".git"),
+            readonly=True, check=False)
+    m = GH_RX.match(r.stdout.strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def _repo_dir(ws: Workspace) -> str:
+    return ws.repo if ws.mode == "worktree" and ws.repo else ws.path
+
+
+def push(ws: Workspace, forge: Any, refspec: str) -> None:
+    """`git push <forge repo url> <refspec>` with the forge token as an
+    ephemeral auth header (GIT_CONFIG_* env of this one process: never argv,
+    never a remote URL, never `.git/config`). Errors are redacted."""
+    from .forges import git_auth_env
+    if ws.mode == "direct":
+        raise GitError("direct sessions cannot be pushed")
+    # The sandbox can write this workspace's git config (new mode) or the
+    # worktree's admin dir: nothing there may redirect the push or its auth
+    # header (#380).
+    if ws.mode == "worktree" and not (ws.admin_dir and ws.repo
+                                      and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+        raise GitError("push refused: the worktree's git admin dir no longer points at its repository")
+    scopes = ("worktree",) if ws.mode == "worktree" else ("local", "worktree")
+    bad = gitsafe.push_config_problems(ws.path, _env(), scopes)
+    if bad:
+        raise GitError("push refused: the workspace git config sets " + ", ".join(sorted(set(bad))[:5]))
+    privacy_check(ws)
+    try:
+        git(ws, "push", "--no-verify", forge.repo_git_url(), refspec,
+            as_owner_of=os.path.join(_repo_dir(ws), ".git"), env=git_auth_env(forge), timeout=180)
+    except GitError as e:
+        raise GitError(forge.redact(str(e))) from None
+    except subprocess.TimeoutExpired:
+        raise GitError("git push timed out") from None
+
+
+def _read_blob(ws: Workspace, spec: str) -> Optional[str]:
+    own = os.path.join(_repo_dir(ws), ".git")
+    r = run(["git", "-C", ws.path, "show", spec], cwd=ws.path, uid=_owner(own)[0], gid=_owner(own)[1],
+            env={"GIT_OPTIONAL_LOCKS": "0"}, check=False, timeout=30)
+    return r.stdout if r.returncode == 0 else None
+
+
+def privacy_config(ws: Workspace) -> Any:
+    """The scanned repository's .privacy-guard.json as committed at the
+    session's base (the sandbox cannot widen it)."""
+    from . import privacy
+    return privacy.config_at(lambda spec: _read_blob(ws, spec), ws.base)
+
+
+def privacy_check(ws: Workspace) -> None:
+    """privacy-guard on every commit the push would send (contents, file names,
+    messages): GitError when it finds personal data. Runs git through `run`,
+    hardened like every other runner git call (#380)."""
+    from . import privacy
+    own = os.path.join(_repo_dir(ws), ".git")
+    uid, gid = _owner(own)
+    try:
+        r = run(["git", "-C", ws.path, *privacy.push_log_args()], cwd=ws.path, uid=uid, gid=gid,
+                env={"GIT_OPTIONAL_LOCKS": "0"}, timeout=180)
+        privacy.check_patch(r.stdout, privacy_config(ws))
+    except privacy.PrivacyBlocked as e:
+        raise GitError(str(e)) from None
+    except subprocess.TimeoutExpired:
+        raise GitError("push refused: privacy-guard could not read the commits in time") from None
+
+
+def privacy_check_text(ws: Workspace, title: str, body: str) -> None:
+    """privacy-guard on a draft PR's title and body (GitError if blocked)."""
+    from . import privacy
+    cfg = privacy_config(ws)
+    try:
+        privacy.check_text("(pull request title)", title or "", cfg)
+        privacy.check_text("(pull request body)", body or "", cfg)
+    except privacy.PrivacyBlocked as e:
+        raise GitError(str(e)) from None
+
+
+def push_branch(ws: Workspace, forge: Any) -> None:
+    """Push the session branch (worktree mode)."""
+    if not ws.branch:
+        raise GitError("no session branch")
+    push(ws, forge, f"HEAD:refs/heads/{ws.branch}")
+
+
+def set_origin(ws: Workspace, url: str) -> None:
+    """Point `origin` of a `new` project at its (credential-free) remote."""
+    from .forges import clean_url
+    url = clean_url(url)
+    own = _owner_dir(ws)
+    has = git(ws, "remote", "get-url", "origin", as_owner_of=own, readonly=True, check=False)
+    if has.returncode == 0:
+        git(ws, "remote", "set-url", "origin", url, as_owner_of=own)
+    else:
+        git(ws, "remote", "add", "origin", url, as_owner_of=own)
+
+
+# ── clone / fetch (SPEC §28.2: sessions on repos without a local copy) ──────
+
+def validate_clone_name(name: str, s: Optional[Settings] = None) -> str:
+    """The folder a repository is cloned into: the repo name (case kept),
+    no hidden names, no `.git` suffix, never the runner's worktree prefix."""
+    s = s or settings()
+    name = (name or "").strip()
+    if not CLONE_NAME_RX.match(name) or ".." in name or name.endswith((".git", ".")):
+        raise PathError("clone.name", "invalid folder name for the clone")
+    if name.startswith(s.worktree_prefix):
+        raise PathError("slug.reserved", "this name is reserved")
+    return name
+
+
+def clone_repo(name: str, forge: Any, s: Optional[Settings] = None) -> str:
+    """`git clone <forge>/<owner>/<repo>.git <root>/<name>` as the share's
+    uid:gid. The forge token (if any) travels only in the GIT_CONFIG_* env of
+    that one git process (same pattern as push); `origin` is then set to the
+    credential-free public URL. A failed clone leaves nothing behind."""
+    from .forges import clean_url, git_auth_env
+    s = s or settings()
+    name = validate_clone_name(name, s)
+    root = paths._real_root(s)
+    target = os.path.join(root, name)
+    if os.path.lexists(target):
+        raise PathError("workspace.exists", "a folder with this name already exists in the projects root")
+    os.mkdir(target, 0o775)
+    if os.geteuid() == 0:
+        os.chown(target, s.file_uid, s.file_gid)
+    env = git_auth_env(forge) if forge.token else {}
+    uid, gid = s.file_uid, s.file_gid
+    try:
+        run(["git", "clone", "--quiet", "--no-hardlinks", forge.repo_git_url(), target],
+            uid=uid, gid=gid, env=env, timeout=s.clone_timeout_s)
+        run(["git", "-C", target, "remote", "set-url", "origin", clean_url(forge.repo_public_url())],
+            uid=uid, gid=gid)
+    except GitError as e:
+        shutil.rmtree(target, ignore_errors=True)
+        raise GitError(forge.redact(str(e))) from None
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(target, ignore_errors=True)
+        raise GitError("git clone timed out") from None
+    except Exception:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+    chown_tree(target, s)
+    return target
+
+
+def fetch_remote(repo: str, forge: Any = None, s: Optional[Settings] = None) -> Dict[str, Any]:
+    """Refresh `refs/remotes/origin/*` of a local repo before a worktree is
+    cut from it. With a forge (a connection matching origin) the fetch goes to
+    the forge's git URL with its token in the env of that one process; without
+    one, a plain `git fetch origin` (public https; ssh fails fast: BatchMode).
+    Best effort: {ok, error?}, never raises."""
+    from .forges import git_auth_env, redact
+    s = s or settings()
+    gitdir = os.path.join(repo, ".git")
+    if forge is not None:
+        argv = ["fetch", "--prune", "--no-tags", forge.repo_git_url(), "+refs/heads/*:refs/remotes/origin/*"]
+        env = git_auth_env(forge) if forge.token else {}
+        secret = forge.token
+    else:
+        has = git(repo, "remote", "get-url", "origin", as_owner_of=gitdir, readonly=True, check=False)
+        if has.returncode != 0:
+            return {"ok": False, "error": "no origin remote"}
+        argv = ["fetch", "--prune", "--no-tags", "origin"]
+        env = {"GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=10"}
+        secret = ""
+    try:
+        git(repo, *argv, as_owner_of=gitdir, env=env, timeout=min(s.clone_timeout_s, 300))
+    except GitError as e:
+        return {"ok": False, "error": redact(str(e), secret)[:300]}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "git fetch timed out"}
+    return {"ok": True}
+
+
+def remote_branch(repo: str, branch: str) -> Optional[str]:
+    """`origin/<branch>` when that remote-tracking ref exists (after a fetch)."""
+    if not branch or not re.match(r"^[A-Za-z0-9._/-]{1,100}$", branch):
+        return None
+    r = git(repo, "rev-parse", "--verify", "-q", f"refs/remotes/origin/{branch}^{{commit}}",
+            as_owner_of=os.path.join(repo, ".git"), readonly=True, check=False)
+    return f"origin/{branch}" if r.returncode == 0 else None
+
+
+# ── maintenance: stale worktrees, parking, disk space (P3) ──────────────────
+
+def is_dirty(ws: Workspace) -> bool:
+    """Uncommitted changes (tracked or untracked, not ignored). Read-only."""
+    if not os.path.isdir(ws.path):
+        return False
+    r = git(ws, "status", "--porcelain=v1", "-uall", as_owner_of=_owner_dir(ws), readonly=True,
+            check=False, timeout=30)
+    return bool(r.stdout.strip())
+
+
+def unpushed_count(ws: Workspace) -> int:
+    """Commits on the session branch past its base that no remote-tracking ref
+    contains: what deleting the branch would lose. Read-only."""
+    if ws.mode != "worktree" or not ws.repo or not ws.branch:
+        return 0
+    own = os.path.join(ws.repo, ".git")
+    ok = git(ws.repo, "rev-parse", "--verify", "-q", f"refs/heads/{ws.branch}", as_owner_of=own,
+             readonly=True, check=False)
+    if ok.returncode != 0:
+        return 0
+    rng = f"{ws.base}..refs/heads/{ws.branch}" if ws.base else f"refs/heads/{ws.branch}"
+    r = git(ws.repo, "rev-list", "--count", rng, "--not", "--remotes", as_owner_of=own,
+            readonly=True, check=False)
+    try:
+        return int(r.stdout.strip() or 0)
+    except ValueError:
+        return 0
+
+
+def park_worktree(ws: Workspace) -> None:
+    """Remove the worktree folder of an idle session, KEEP the branch (all
+    committed work stays reachable). Callers make sure it is clean first."""
+    if ws.mode != "worktree":
+        raise ValueError("only worktree sessions can be parked")
+    remove_worktree(ws, delete_branch=False)
+    ws.extra["parked"] = True
+
+
+def restore_worktree(ws: Workspace, s: Optional[Settings] = None) -> None:
+    """Bring back a parked worktree from its branch (same path)."""
+    s = s or settings()
+    if ws.mode != "worktree" or not ws.repo or not ws.branch:
+        raise ValueError("not a worktree session")
+    if os.path.isdir(ws.path):
+        ws.extra.pop("parked", None)
+        return
+    gitdir = os.path.join(ws.repo, ".git")
+    git(ws.repo, "worktree", "prune", as_owner_of=gitdir, check=False)
+    git(ws.repo, "worktree", "add", ws.path, ws.branch, as_owner_of=gitdir)
+    ws.admin_dir = git(ws.path, "rev-parse", "--absolute-git-dir", as_owner_of=gitdir,
+                       readonly=True).stdout.strip()
+    chown_tree(ws.path, s)
+    chown_tree(ws.admin_dir, s)
+    ws.extra.pop("parked", None)
+
+
+def disk(s: Optional[Settings] = None) -> Dict[str, Any]:
+    """Free space on the projects share vs the configured minimum."""
+    s = s or settings()
+    try:
+        u = shutil.disk_usage(s.root)
+    except OSError as e:
+        return {"path": s.root, "ok": False, "error": type(e).__name__, "min_free_gb": s.min_free_gb}
+    free_gb = round(u.free / 1024 ** 3, 1)
+    total_gb = round(u.total / 1024 ** 3, 1)
+    ok = free_gb >= s.min_free_gb and (u.total == 0 or u.free / u.total * 100 >= s.min_free_pct)
+    return {"path": s.root, "free_gb": free_gb, "total_gb": total_gb, "min_free_gb": s.min_free_gb,
+            "min_free_pct": s.min_free_pct, "ok": ok}
+
+
+class DiskLow(RuntimeError):
+    """Free space on the projects share below CODE_MIN_FREE_GB / _PCT."""
+
+
+def ensure_disk(s: Optional[Settings] = None) -> None:
+    d = disk(s)
+    if not d.get("ok"):
+        raise DiskLow(f"free space on the projects share too low ({d.get('free_gb', '?')} GB free, "
+                      f"minimum {d.get('min_free_gb')} GB)")
+
+
+# ── uploaded files (SPEC §25.18) ───────────────────────────────────────────
+
+UPLOAD_DIR = ".uploads"
+
+
+def uploads_dir(ws: Workspace) -> str:
+    """Where the phone's uploaded files live: inside the workspace root."""
+    return os.path.join(ws.path, UPLOAD_DIR)
+
+
+def exclude_uploads(ws: Workspace) -> None:
+    """Keep `.uploads/` out of the session's git, per workspace (SPEC §25.18):
+    the exclusion goes in the gitdir's `info/exclude` — invisible to the agent,
+    no tracked file changes, it survives across turns. Idempotent. The file is
+    the one of the COMMON git dir: a linked worktree's own `info/exclude` is
+    not honoured by git."""
+    line = UPLOAD_DIR + "/"
+    try:
+        out = subprocess.run(["git", "-C", ws.path, "rev-parse", "--git-common-dir"],
+                             check=True, capture_output=True, text=True, timeout=10).stdout.strip()
+        if not out:
+            return
+        gitdir = out if os.path.isabs(out) else os.path.join(ws.path, out)
+        excl = os.path.join(gitdir, "info", "exclude")
+        os.makedirs(os.path.dirname(excl), exist_ok=True)
+        try:
+            with open(excl, encoding="utf-8") as f:
+                if line in (x.strip() for x in f):
+                    return
+        except FileNotFoundError:
+            pass                                # no info/exclude yet: created below
+        with open(excl, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except (OSError, subprocess.CalledProcessError):
+        # a workspace without a git repo (a plain folder) has nothing to exclude
+        pass

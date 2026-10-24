@@ -1,0 +1,169 @@
+/**
+ * What the shell shows: the sidebar groups, the mobile bottom bar and the
+ * «Altro» sheet, for the active space. A pure module with no imports, so the
+ * node tests can pin the personal shell down.
+ *
+ * `id` is an identifier, not text: it keys localStorage (`sb-tab`), the lazy
+ * import (`./tabs/<id>.js`) and the label `nav.tab.<id>`. It stays Italian on
+ * purpose — renaming it would break stored state and every translation.
+ * `icon` is a Material Symbols name (fonts/material-symbols.txt).
+ *
+ * The order of the groups and items is the design's (DESIGN.md §4), and
+ * follows the day of whoever uses it, not the alphabet.
+ */
+export const NAV = [
+  { group: 'giornata', items: [
+    { id: 'oggi',       icon: 'wb_sunny' },
+    // The assistant's chat (brain-assist, SPEC §16).
+    { id: 'chat',       icon: 'forum', space: true },
+    { id: 'calendario', icon: 'calendar_month' },
+    { id: 'task',       icon: 'task_alt' },
+    { id: 'journal',    icon: 'menu_book', space: true },
+    { id: 'timeline',   icon: 'timeline' },
+  ]},
+  { group: 'conoscenza', items: [
+    { id: 'cerca',      icon: 'search', space: true },
+    { id: 'memorie',    icon: 'neurology', space: true },
+    { id: 'rag',        icon: 'description', space: true },
+    { id: 'wiki',       icon: 'article' },
+    { id: 'grafo',      icon: 'hub' },
+    { id: 'sessioni',   icon: 'terminal', space: true },
+  ]},
+  { group: 'persone', items: [
+    { id: 'crm',        icon: 'group' },
+    { id: 'mappa',      icon: 'map' },
+  ]},
+  // Finanza and Salute say what they miss (a connector) instead of appearing
+  // months later: an item that explains itself is an invitation.
+  { group: 'vita', items: [
+    { id: 'finanza',    icon: 'account_balance_wallet', beta: true },
+    { id: 'salute',     icon: 'favorite', beta: true },
+  ]},
+  // «Accessi alle memorie» and «Gestisci utenti» are sub-sections of
+  // Impostazioni since the redesign (DESIGN.md §4: «move them out of the main
+  // nav»); their old ids are aliases below.
+  { group: 'sistema', items: [
+    { id: 'agentmem',   icon: 'memory' },
+    { id: 'sistema',    icon: 'settings' },
+  ]},
+];
+
+/**
+ * The «Lavoro» shell (work spaces, Phase 2 web): Oggi Lavoro, Progetti (with
+ * the project page), Ticket, Chat, Altro — the approved information
+ * architecture — then the sections that already work inside a space.
+ * `work: true` marks the sections that exist only in a work space.
+ */
+export const WORK_NAV = [
+  { group: 'lavoro', items: [
+    { id: 'lavoro',   icon: 'wb_sunny', space: true, work: true },
+    { id: 'progetti', icon: 'folder', space: true, work: true },
+    { id: 'ticket',   icon: 'task_alt', space: true, work: true },
+    { id: 'chat',     icon: 'forum', space: true },
+    { id: 'altro',    icon: 'grid_view', space: true, work: true },
+  ]},
+  { group: 'conoscenza', items: [
+    { id: 'cerca',    icon: 'search', space: true },
+    { id: 'memorie',  icon: 'neurology', space: true },
+    { id: 'rag',      icon: 'description', space: true },
+    { id: 'journal',  icon: 'menu_book', space: true },
+    { id: 'sessioni', icon: 'terminal', space: true },
+  ]},
+];
+
+/** Flat list, for everything that reasons on «the sections» (personal). */
+export const TABS = NAV.flatMap(g => g.items);
+const WORK_TABS = WORK_NAV.flatMap(g => g.items);
+
+/**
+ * Sections that are not in the menus: «eri» is the mobile conversation (the
+ * raised orb of the bottom bar opens it), the dock's job on desktop.
+ */
+export const HIDDEN_TABS = [
+  { id: 'eri', icon: 'auto_awesome', space: true, mobileOnly: true },
+];
+export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x.id === id)
+  || HIDDEN_TABS.find(x => x.id === id) || null;
+
+/**
+ * Sections merged into others by the redesign: an old link or a stored
+ * `sb-tab` still lands on the right page. «Voce» is the recorder at the top
+ * of Journal now; «Accessi» and «Gestisci utenti» are sub-sections of
+ * Impostazioni (DESIGN.md §4).
+ */
+export const ALIASES = { voce: 'journal', accessi: 'sistema', gestisci: 'sistema' };
+
+/** The Impostazioni sub-section an old section id opens (js/tabs/sistema.js). */
+export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
+
+/** The sidebar groups for the active space (`work` = a work space is active). */
+export function navGroups(work) {
+  return work ? WORK_NAV : NAV;
+}
+
+/** Is a section reachable in the active space? */
+export function tabAllowed(id, work) {
+  if (HIDDEN_TABS.some(x => x.id === id)) return true;
+  return (work ? WORK_TABS : TABS).some(x => x.id === id);
+}
+
+/**
+ * Where a section that does not exist in this space lands (handoff §5: «a page
+ * not available there redirects»): Oggi Lavoro in a work space, Oggi in
+ * Personal.
+ */
+export function landing(work) {
+  return work ? 'lavoro' : 'oggi';
+}
+
+/**
+ * The mobile bottom bar (PWA): two sections, the raised ERI orb, two more.
+ * `eri` and `more` are actions, not sections.
+ */
+export const BOTTOM_PERSONAL = [
+  { id: 'oggi', icon: 'wb_sunny' },
+  { id: 'cerca', icon: 'search' },
+  { action: 'eri' },
+  { id: 'memorie', icon: 'neurology' },
+  { action: 'more', icon: 'grid_view' },
+];
+export const BOTTOM_WORK = [
+  { id: 'lavoro', icon: 'wb_sunny' },
+  { id: 'progetti', icon: 'folder' },
+  { action: 'eri' },
+  { id: 'ticket', icon: 'task_alt' },
+  { action: 'more', icon: 'grid_view' },
+];
+
+export function bottomItems(work) {
+  return work ? BOTTOM_WORK : BOTTOM_PERSONAL;
+}
+
+/**
+ * Lavoro's «Altro» (desktop page sections, mobile sheet tiles): members and
+ * invitations, GitHub/Forgejo, linked accounts, linked folders, agents and
+ * approvals, Lavoro settings. `section` keys js/tabs/altro.js.
+ */
+export const WORK_MORE = [
+  { section: 'members',  icon: 'group' },
+  { section: 'forges',   icon: 'code' },
+  { section: 'accounts', icon: 'link' },
+  { section: 'folders',  icon: 'folder_shared' },
+  { section: 'agents',   icon: 'smart_toy' },
+  { section: 'settings', icon: 'settings' },
+];
+
+/**
+ * The «Altro» sheet. Personal: every section that is not in the bar. Work:
+ * Lavoro's Altro sections, the other sections of the space, and «Torna a
+ * Personale».
+ */
+export function sheetItems(work) {
+  const inBar = new Set(bottomItems(work).map(x => x.id).filter(Boolean));
+  if (!work) return TABS.filter(x => !inBar.has(x.id));
+  return [
+    ...WORK_MORE.map(x => ({ id: 'altro', ...x })),
+    ...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'),
+    { action: 'personal', icon: 'logout' },
+  ];
+}

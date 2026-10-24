@@ -1,0 +1,44 @@
+# ERI CLI (`eri`)
+
+English: [eri-cli.md](eri-cli.md)
+
+`eri` porta ERI Code nel terminale. È [Pi](https://github.com/earendil-works/pi) (MIT) con sopra
+il livello di ERI: QuERI, i modelli di ERI, la politica di approvazione di ERI Code e la riga di attività.
+Stesso motore e stesse regole di ERI Code nell'app. README completo: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md) (in inglese).
+
+## Cosa ti serve
+
+- Node.js 22.19 o più recente (`engines` in `eri-pi/cli/package.json`). Funziona anche su Termux.
+- Un server ERI, e un modo per entrare: un pulsante del provider (vedi [OIDC](oidc.md)), un codice di
+  associazione o un token dalla pagina «Collega l'app» della dashboard.
+
+## Installazione
+
+Il pacchetto è `@enricof64/eri`, versione 0.2.0 (`eri-pi/cli/package.json`). Il README lo installa da un
+tarball servito dal tuo server ERI, oppure da un file che hai scaricato:
+
+    npm install -g https://<tuo-server>/app/eri/enricof64-eri-0.2.0.tgz
+    npm install -g ./enricof64-eri-0.2.0.tgz
+
+Il pacchetto non è ancora pubblicato sul registro npm pubblico: installa il tarball.
+
+## Accesso e uso di base
+
+1. Accedi: `eri login https://<tuo-server>`. Se il server ha un provider, `eri` propone prima «Accedi con <provider>».
+   `--provider <id>` ne sceglie uno; `--no-provider` va dritto a incollare il testo del QR o il codice «Collega l'app».
+2. Avvia: `eri` (interattivo), oppure `eri -p "…"` per una sola risposta stampata.
+3. Aggiorna: `eri update` installa l'ultima release del tuo server ERI.
+4. Esci: `eri logout` revoca il token sul server, poi lo dimentica in locale.
+
+Per avere un codice di associazione apri la pagina «Collega l'app» della dashboard.
+
+## Come provarlo
+
+Esegui `eri --help` per le opzioni. Poi esegui `eri -p "ciao"`: dovresti ricevere una risposta dal tuo server.
+
+## Limiti
+
+- Su macOS, la privacy «Rete locale» può bloccare `node` (`EHOSTUNREACH` verso un server in LAN). In Impostazioni
+  di sistema → Privacy e sicurezza → Rete locale, disattiva e riattiva l'app del terminale, poi chiudila con Cmd+Q e riaprila.
+- Le opzioni di accesso dipendono da cosa offre il server (`GET /v1/auth/providers`).
+- Le impostazioni lato server sono nella pagina [OIDC](oidc.md). Questa pagina non tratta le variabili lato client.

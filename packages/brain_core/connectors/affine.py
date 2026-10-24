@@ -1,0 +1,42 @@
+"""AFFiNE — notes and whiteboards, routed per workspace (shared instance)."""
+
+from .base import Connection, Connector, DocRef, Document, SCOPE_SHARED, field
+
+
+class AFFiNE(Connector):
+    key = "affine"
+    label = "AFFiNE"
+    icon = "▦"
+    category = "note"
+    scope = SCOPE_SHARED
+    summary = "Note e lavagne, instradate per workspace."
+    docs = "https://affine.pro/"
+    unlocks = "AFFiNE notes and whiteboards in search."
+    order = 120
+
+    fields = [
+        field("url", "URL istanza", "url", required=True),
+        field("token", "Token", "secret", required=True),
+        field("workspace_id", "Workspace predefinito", "text"),
+    ]
+    env = {"url": "AFFINE_URL", "token": "AFFINE_TOKEN",
+           "workspace_id": "AFFINE_WORKSPACE_ID"}
+    routing = {"kind": "workspace", "env": "AFFINE_WS_OWNERS",
+               "label": "ID workspace"}
+    consumers = ["mem0-ingest"]
+
+    # TODO(migrazione): portare qui `ingest_affine`. API GraphQL: `list()` =
+    # workspace + documenti, `fetch()` = export markdown del singolo doc.
+    async def list(self, conn: Connection) -> list:
+        raise NotImplementedError("affine.list: vedi ingest_affine in mem0-ingest/ingest.py")
+
+    async def fetch(self, conn: Connection, ref: DocRef) -> Document:
+        raise NotImplementedError("affine.fetch: vedi ingest_affine in mem0-ingest/ingest.py")
+
+    def owner(self, conn: Connection, ref: DocRef) -> str:
+        """Owner from the workspace id.
+
+        TODO(migrazione): applicare la mappa di `user_for_affine`
+        (`AFFINE_WS_OWNERS`) su `ref.extra["workspace_id"]`.
+        """
+        return ref.owner_hint or conn.owner

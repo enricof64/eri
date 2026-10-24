@@ -1,0 +1,153 @@
+/**
+ * eri-pi core: the ERI layer on top of Pi, the one implementation that the
+ * `eri` CLI loads in-process and that the ERI Code runner will load with
+ * `pi -e` (ADR 0006):
+ *   - the `eri` model provider, registered when the caller passes an endpoint;
+ *   - the terminal face (ui.ts): QuERI's header and sweep, the mini-QuERI
+ *     working indicator, the activity line — TUI only, a no-op in print,
+ *     JSON and RPC modes, so the runner never draws it;
+ *   - approvals (approvals.ts) with the runner's policy (policy.ts) and the
+ *     permission modes Ask / Auto / Plan / Bypass;
+ *   - ERI's slash commands (commands.ts);
+ *   - sign-in with the server's identity provider (signin.ts, SPEC §94).
+ *
+ * Loaded as a Pi package (`pi -e …/eri-pi` or `pi install`), the default
+ * export adds the header only: credentials come from the caller, never from
+ * this package's own lookup.
+ */
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { installApprovals } from "./approvals.ts";
+import { installCommands } from "./commands.ts";
+import type { PermissionMode } from "./policy.ts";
+import { detectLang, type Lang } from "./i18n.ts";
+import { PROVIDER_ID, providerConfig, type EriEndpoint, type ModelInfo } from "./provider.ts";
+import { installUi } from "./ui.ts";
+
+export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
+export { detectLang, t, type Lang } from "./i18n.ts";
+export { gitInfo, projectLabel, tildify } from "./project.ts";
+export {
+  PROVIDER_ID,
+  chatModel,
+  checkBaseUrl,
+  fetchModels,
+  isValidToken,
+  normalizeBaseUrl,
+  parseModelList,
+  pickModel,
+  providerConfig,
+  type EriEndpoint,
+  type ModelInfo,
+} from "./provider.ts";
+export {
+  animationFps,
+  detectColorLevel,
+  miniQueriFrames,
+  nearest256,
+  renderQueri,
+  renderQueriSweep,
+  type Appearance,
+  type ColorLevel,
+} from "./queri.ts";
+export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, IDLE as ACTIVITY_IDLE, type Activity } from "./activity.ts";
+export { doctor, whoami } from "./commands.ts";
+export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
+export { callSummary } from "./approvals.ts";
+export {
+  deviceProviders,
+  exchangeIdToken,
+  fetchProviders,
+  parseProvider,
+  pollDeviceToken,
+  probeProviders,
+  resolveDeviceEndpoints,
+  revokeDeviceToken,
+  startDeviceFlow,
+  type AuthProvider,
+  type DeviceInfo,
+  type DevicePoll,
+  type DeviceStart,
+  type Exchange,
+  type PollOptions,
+  type ProvidersUnreachable,
+  type SignInOptions,
+} from "./signin.ts";
+export { QUERI_ROWS } from "./queri-pixels.ts";
+
+/** This package's version (`eri_pi_version`, plan §2). */
+export const ERI_PI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+export { PI_VERSION };
+
+/** The `eri-dark` / `eri-light` themes (Pi's own, with the orb v2 palette as accent). */
+export const THEMES_DIR = fileURLToPath(new URL("../themes", import.meta.url));
+export const ERI_THEME_SETTING = "eri-light/eri-dark";
+
+export interface EriExtensionOptions {
+  /** The model endpoint and token: registers the `eri` provider when given. */
+  endpoint?: EriEndpoint | null;
+  /** The ERI server (brain-assist) the person logged in to: `/whoami`, `/doctor`. */
+  server?: string | null;
+  /** The models that endpoint offers (already fetched by the caller). */
+  models?: readonly (ModelInfo | string)[];
+  /** The version shown in the header: the CLI's own, or this package's. */
+  eriVersion?: string;
+  /** `--color truecolor|256|none` of the CLI. */
+  color?: string;
+  /** `--lang it|en` of the CLI. */
+  lang?: string;
+  /** `--no-anim`: QuERI stays still. */
+  noAnim?: boolean;
+  /** Extra `/doctor` lines from the caller. */
+  doctor?: () => string[];
+  /** Starting permission mode (`--access`); default ask. */
+  access?: PermissionMode;
+  /** The agent dir to protect (where the token is); default Pi's, from the environment. */
+  agentDir?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export function createEriExtension(o: EriExtensionOptions = {}) {
+  const env = o.env ?? process.env;
+  const lang: Lang = detectLang(env, o.lang);
+  const eriVersion = o.eriVersion ?? ERI_PI_VERSION;
+  return function eri(pi: ExtensionAPI): void {
+    pi.on("resources_discover", () => ({ themePaths: [THEMES_DIR] }));
+    if (o.endpoint && o.models && o.models.length > 0) {
+      pi.registerProvider(PROVIDER_ID, providerConfig(o.endpoint, o.models));
+    }
+    const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
+    const home = env.HOME || homedir();
+    const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");
+    const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
+    const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    installApprovals(pi, {
+      lang,
+      mode: o.access,
+      bus,
+      policy: {
+        workspace: "",
+        agentDir,
+        // every way a command can name it: absolute, $HOME/…, ~/…
+        agentDirRefs: [rx(agentDir), ...(tilde ? [`\\$HOME/${rx(tilde)}`, `~/${rx(tilde)}`] : [])],
+        fullAccess: true,
+        writeOutside: "ask",
+        denyAsAsk: true,
+      },
+    });
+    installCommands(pi, {
+      lang,
+      eriVersion,
+      eriPiVersion: ERI_PI_VERSION,
+      server: o.server,
+      endpoint: o.endpoint,
+      doctor: o.doctor,
+    });
+  };
+}
+
+export default createEriExtension();

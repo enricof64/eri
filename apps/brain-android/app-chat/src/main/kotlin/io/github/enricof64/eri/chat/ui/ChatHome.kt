@@ -1,0 +1,1118 @@
+package io.github.enricof64.eri.chat.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import io.github.enricof64.eri.chat.chatContainer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.artifacts.ArtifactLibraryViewModel
+import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
+import io.github.enricof64.eri.shared.history.ArtifactRef
+import io.github.enricof64.eri.chat.artifacts.ArtifactViewer
+import io.github.enricof64.eri.chat.artifacts.ArtifactViewerActions
+import io.github.enricof64.eri.chat.agents.AgentsViewModel
+import io.github.enricof64.eri.chat.automation.McpViewModel
+import io.github.enricof64.eri.chat.automation.SchedulesViewModel
+import io.github.enricof64.eri.chat.conversation.ConversationEvent
+import io.github.enricof64.eri.chat.conversation.ConversationViewModel
+import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.chat.history.HistoryViewModel
+import io.github.enricof64.eri.chat.projects.ProjectFoldersEvent
+import io.github.enricof64.eri.chat.projects.ProjectFoldersState
+import io.github.enricof64.eri.chat.projects.ProjectFoldersViewModel
+import io.github.enricof64.eri.shared.history.KnowledgeFolder
+import io.github.enricof64.eri.shared.history.hasNextcloud
+import io.github.enricof64.eri.shared.history.FolderScope
+import io.github.enricof64.eri.shared.history.chatFolders
+import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.HistoryProject
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+private enum class SettingsPage { MCP, SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH }
+
+/** Whose folders the open picker edits (SPEC §21.7, §21.11). */
+private sealed interface FolderPick {
+    data class Project(val project: HistoryProject) : FolderPick
+    data object Chat : FolderPick
+}
+
+private sealed interface Dialog {
+    data class Rename(val conversation: HistoryConversation, val fromPane: Boolean) : Dialog
+    data class Move(val conversation: HistoryConversation, val fromPane: Boolean) : Dialog
+    data class Delete(val conversation: HistoryConversation, val fromPane: Boolean) : Dialog
+    data class Project(val existing: HistoryProject?) : Dialog
+    data class DeleteProject(val project: HistoryProject) : Dialog
+    /** The Studio's builder: an agent, or a new one ([draft] = pre-filled from a template or a tool source). */
+    data class EditAgent(val existing: ChatAgent?, val draft: io.github.enricof64.eri.chat.agents.AgentForm? = null) : Dialog
+    data class DeleteAgent(val agent: ChatAgent) : Dialog
+}
+
+/** The Agent Studio's own dialogs, over the builder too (export, import). */
+private sealed interface StudioDialog {
+    data class Export(val agent: ChatAgent, val fileName: String, val text: String) : StudioDialog
+    data object Import : StudioDialog
+}
+
+/**
+ * The chat app: side panel (projects, categories, search…) and the open
+ * conversation. Under 600 dp the panel is a drawer; from 600 dp (foldable inner
+ * screen, tablets) the two panes sit side by side.
+ *
+ * An open artifact (SPEC §18.4) covers the screen on phones; on wide windows it
+ * is a pane to the right of the conversation (the history panel then becomes a
+ * drawer unless the window is very wide), and it opens by itself when a turn
+ * stores one.
+ */
+@Composable
+fun ChatHome(
+    history: HistoryViewModel,
+    conversation: ConversationViewModel,
+    artifacts: ArtifactViewModel,
+    agents: AgentsViewModel,
+    appName: String,
+    assistantName: String,
+    sharedAccounts: List<String>,
+    openRequests: StateFlow<String?>,
+    onOpenRequestHandled: () -> Unit,
+    mcp: McpViewModel? = null,
+    schedules: SchedulesViewModel? = null,
+    /** Project folders (SPEC §21); null = the feature is not offered. */
+    projectFolders: ProjectFoldersViewModel? = null,
+    library: ArtifactLibraryViewModel? = null,
+    /** The user, for the avatar of the side panel. */
+    userName: String = "",
+    /** The user's display name only (no id / profile label fallback): it greets in the empty chat; null = no name. */
+    userDisplayName: String? = null,
+    /** The family's shared server-reachability rule (SPEC §16.9); null = the platform's network state only. */
+    reachability: io.github.enricof64.eri.shared.net.ServerReachability? = null,
+    /** Text for a new chat's composer, from another app (`brain://chat` + EXTRA_TEXT, e.g. ERI Note). */
+    draftRequests: StateFlow<String?>? = null,
+    onDraftRequestHandled: () -> Unit = {},
+    /** A new chat from the share sheet, a widget or a shortcut (agent, attachments, voice). */
+    chatRequests: StateFlow<io.github.enricof64.eri.chat.share.ChatRequest?>? = null,
+    onChatRequestHandled: () -> Unit = {},
+    /** ERI Code (SPEC §25); null = not offered. */
+    code: io.github.enricof64.eri.chat.code.CodeViewModel? = null,
+    /** A Code session to open (`brain://code/<id>`, the end-of-run notification). */
+    codeRequests: StateFlow<String?>? = null,
+    onCodeRequestHandled: () -> Unit = {},
+    /** Content of the «Account / Profilo» page (core:onboarding's AccountSection); null = no entry. */
+    accountSection: (@Composable () -> Unit)? = null,
+    /** The Agent Studio (SPEC §17.7); null = not offered. */
+    studio: io.github.enricof64.eri.chat.studio.StudioViewModel? = null,
+    /** The person's spaces and the active one (SPEC §56); null or not [ChatSpaces.visible] = as before. */
+    spaces: ChatSpaces? = null,
+) {
+    val context = LocalContext.current
+    val localRes = LocalResources.current
+    val hs by history.state.collectAsStateWithLifecycle()
+    val cs by conversation.state.collectAsStateWithLifecycle()
+    val attachments by conversation.attachments.collectAsStateWithLifecycle()
+    val editing by conversation.editing.collectAsStateWithLifecycle()
+    val draft by conversation.draft.collectAsStateWithLifecycle()
+    val draftRequest = draftRequests?.collectAsStateWithLifecycle()?.value
+    val reasoning by conversation.reasoning.collectAsStateWithLifecycle()
+    val deepSearch by conversation.deepSearch.collectAsStateWithLifecycle()
+    val modelChoice by conversation.modelChoice.collectAsStateWithLifecycle()
+    val inlineApprovals by conversation.approvals.collectAsStateWithLifecycle()
+    val showThinking by conversation.showThinking.collectAsStateWithLifecycle()
+    val sourcePreview by conversation.sourcePreview.collectAsStateWithLifecycle()
+    val ags by agents.state.collectAsStateWithLifecycle()
+    val openRequest by openRequests.collectAsStateWithLifecycle()
+    val viewer by artifacts.state.collectAsStateWithLifecycle()
+    // updated by the layout below: whether an artifact can open next to the chat
+    var wide by remember { mutableStateOf(false) }
+    val wideNow by rememberUpdatedState(wide)
+    val online = reachability?.onlineFlow?.collectAsStateWithLifecycle()?.value ?: rememberOnline().value
+    val readAloud = rememberReadAloud()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    // SPEC §78.5: focus mode, remembered per orientation (portrait and landscape of an open foldable)
+    val focus = rememberChatFocus()
+    var focusOffered by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var dialog by remember { mutableStateOf<Dialog?>(null) }
+    var settings by remember { mutableStateOf<SettingsPage?>(null) }
+    var studioTab by remember { mutableStateOf(io.github.enricof64.eri.chat.studio.StudioTab.AGENTS) }
+    var studioDialog by remember { mutableStateOf<StudioDialog?>(null) }
+    val sts = studio?.state?.collectAsStateWithLifecycle()?.value
+    val studioLang = remember { studioLang() }
+    // An artifact picked on the Artifacts page: opened once its conversation is on screen.
+    var pendingArtifact by remember { mutableStateOf<ArtifactRef?>(null) }
+    // The project chosen in the project dialog's "Default agent" field (SPEC §17).
+    var dialogAgent by remember { mutableStateOf<String?>(null) }
+    val copiedText = stringResource(R.string.copied)
+    val pfs = projectFolders?.state?.collectAsStateWithLifecycle()?.value
+    val uriHandler = LocalUriHandler.current
+    val savedFileText = stringResource(R.string.pf_saved)
+    var folderPick by remember { mutableStateOf<FolderPick?>(null) }
+    val reindexStartedText = stringResource(R.string.pf_reindex_started)
+
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    // The in-chat voice mode (hands-free, like the Assist pill): one per conversation view model.
+    val voiceChat = remember(conversation) { io.github.enricof64.eri.chat.voice.ChatVoiceChat(context, context.chatContainer, conversation) }
+    val voiceUi by voiceChat.state.collectAsStateWithLifecycle()
+    // the full-screen voice mode (redesign v1) opens with the voice chat; ▾ / «chat» go back to the chat (compact bar)
+    var voiceExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(voiceUi == null) { voiceExpanded = voiceUi != null }
+    val voiceFailed = stringResource(R.string.voice_chat_failed)
+    DisposableEffect(voiceChat) { onDispose { voiceChat.end() } }
+    // it ends when the screen is left (background, screen off) …
+    LifecycleStartEffect(voiceChat) { onStopOrDispose { voiceChat.end() } }
+    // … or when another chat is opened (not when the voice chat itself creates this one)
+    var voiceChatId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(cs.conversation?.id) {
+        val id = cs.conversation?.id
+        if (voiceChatId != null && id != voiceChatId) voiceChat.end()
+        voiceChatId = id
+    }
+    // … or when there is no network for it
+    LaunchedEffect(online) { if (!online) voiceChat.end() }
+
+    // Another app hands over a text (ERI Note: «ask about this note»): a new chat with it in the composer.
+    LaunchedEffect(draftRequest) {
+        val text = draftRequest ?: return@LaunchedEffect
+        conversation.newChatWithDraft(text)
+        drawer.close()
+        onDraftRequestHandled()
+    }
+    // Share sheet, widget, shortcut: a new chat with an agent, attachments, maybe the voice mode.
+    val chatRequest = chatRequests?.collectAsStateWithLifecycle()?.value
+    val withMic = io.github.enricof64.eri.chat.voice.rememberWithMic(onDenied = { toast(localRes.getString(R.string.mic_denied)) })
+    LaunchedEffect(chatRequest) {
+        val r = chatRequest ?: return@LaunchedEffect
+        onChatRequestHandled()
+        settings = null
+        conversation.newChatWith(r.agentId, r.text, r.attachments, sendNow = r.send)
+        drawer.close()
+        if (r.voice && online) withMic { voiceChat.start(scope) { e -> toast(voiceFailed.format(e)) } }
+    }
+    // Code is owner only: the server says whether to show it (403 → hidden).
+    val codeState = code?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(code) { code?.probe() }
+    val codeOffered = code != null && codeState?.access != io.github.enricof64.eri.chat.code.CodeAccess.FORBIDDEN
+    val codeRequest = codeRequests?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(codeRequest) {
+        val id = codeRequest ?: return@LaunchedEffect
+        if (code != null) {
+            if (id.startsWith(io.github.enricof64.eri.chat.NEW_SESSION_PREFIX)) {
+                settings = SettingsPage.CODE
+                code.newSessionFor(id.removePrefix(io.github.enricof64.eri.chat.NEW_SESSION_PREFIX))
+            } else code.open(id)        // it opens in the chat's pane (below)
+        }
+        drawer.close()
+        onCodeRequestHandled()
+    }
+    // SPEC §91: ONE conversation view. A Code conversation opens in the chat's own
+    // pane whatever the entry point (Recenti, the Code section, a notification, a
+    // deep link): the chat's messages and composer with Code's extras plugged in.
+    val codeSid = io.github.enricof64.eri.chat.code.CodeChat.sessionOf(cs.conversation)
+    // another chat, or a new one (not the moment a conversation is loading)
+    val leftCode = cs.conversation?.let { codeSid == null } ?: !cs.loading
+    var codeTried by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(codeSid, leftCode, code) {
+        val vm = code ?: return@LaunchedEffect
+        when {
+            codeSid != null -> if (vm.state.value.open?.session?.id != codeSid && codeTried != codeSid) {
+                codeTried = codeSid
+                vm.open(codeSid)
+            }
+            leftCode -> { codeTried = null; vm.closeSession() }
+        }
+    }
+    val openCode = codeState?.open
+    val codeOpenPage = codeState?.page == io.github.enricof64.eri.chat.code.CodePage.SESSION
+    // a session opened from the Code section or a notification: its conversation comes into the pane
+    LaunchedEffect(codeOpenPage, openCode?.session?.id, openCode?.session?.conversationId) {
+        val o = openCode ?: return@LaunchedEffect
+        if (!codeOpenPage) return@LaunchedEffect
+        if (settings == SettingsPage.CODE) settings = null
+        codeTried = o.session.id
+        val cid = o.session.conversationId
+        if (cid != null && cs.conversation?.id != cid) conversation.open(cid)
+        drawer.close()
+    }
+    val showCode = code != null && codeOffered && (codeSid != null ||
+        (openCode != null && codeOpenPage && (cs.conversation == null || openCode.session.conversationId == null)))
+    val codeTexts = codeNoticeTexts()
+    LaunchedEffect(code) { code?.notices?.collect { n -> toast(codeTexts(n)) } }
+    var codeDelete by remember { mutableStateOf<HistoryConversation?>(null) }
+    // Deep link (brain://chat/<id>) or notification tap.
+    LaunchedEffect(openRequest) {
+        val id = openRequest ?: return@LaunchedEffect
+        conversation.open(id, refresh = true)
+        drawer.close()
+        onOpenRequestHandled()
+    }
+    LaunchedEffect(Unit) {
+        conversation.events.collect { e ->
+            when (e) {
+                is ConversationEvent.Share -> shareText(context, e.title, e.text)
+                is ConversationEvent.Notice -> toast(e.text)
+                // an OpenUI card is drawn inside its message: it does not open the viewer by itself
+                is ConversationEvent.ArtifactStored ->
+                    artifacts.onStored(e.artifact, autoOpen = wideNow && !io.github.enricof64.eri.chat.artifacts.InlineCards.isInline(e.artifact))
+                is ConversationEvent.OpenUrl -> runCatching { uriHandler.openUri(e.url) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { history.notices.collect { toast(it) } }
+    LaunchedEffect(projectFolders) {
+        projectFolders?.events?.collect { e ->
+            when (e) {
+                is ProjectFoldersEvent.Saved -> toast(savedFileText.format(e.folder.trimEnd('/'), e.filename))
+                ProjectFoldersEvent.ReindexStarted -> toast(reindexStartedText)
+                is ProjectFoldersEvent.Failed -> toast(e.message)
+            }
+        }
+    }
+    // Opening the panel shows what changed meanwhile (new answers, unread dots).
+    LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) history.refresh() }
+    // Another conversation: the artifact of the previous one is closed.
+    LaunchedEffect(cs.conversation?.id) {
+        artifacts.conversationChanged(cs.conversation?.id)
+        val p = pendingArtifact
+        if (p != null && p.conversationId == cs.conversation?.id) {
+            pendingArtifact = null
+            artifacts.open(p)
+        }
+    }
+    // What is on screen is seen: no "unread" dot for it (also when it changes while open).
+    LaunchedEffect(cs.conversation?.id, cs.conversation?.updatedAt) {
+        cs.conversation?.let { history.markSeen(it.id, it.updatedAt) }
+    }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    LaunchedEffect(dark) { artifacts.setTheme(dark) }
+    BackHandler(enabled = viewer.open) { artifacts.close() }
+    val crashedText = stringResource(R.string.artifact_preview_crashed)
+    val actionAsked = stringResource(R.string.artifact_action_asked)
+    val actionWaiting = stringResource(R.string.artifact_action_waiting)
+    val actionFailed = stringResource(R.string.artifact_action_failed)
+    val actionText = { status: String ->
+        when (status) {
+            "created" -> actionAsked
+            "duplicate" -> actionWaiting
+            else -> actionFailed
+        }
+    }
+    val viewerActions = ArtifactViewerActions(
+        onClose = artifacts::close,
+        onVersion = artifacts::selectVersion,
+        onMode = artifacts::setMode,
+        onOpenOther = artifacts::openOther,
+        onRetry = artifacts::retry,
+        onPreviewCrashed = { artifacts.previewCrashed(crashedText) },
+        fileBytes = artifacts::fileBytes,
+        // #354: a follow-up tapped in an OpenUI card is sent as if typed
+        onCardMessage = { m ->
+            when (m) {
+                is io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message.FollowUp ->
+                    if (conversation.send(m.text) && !wide) artifacts.close()
+                // never run here: the server makes it an approval (Approva/Nega)
+                is io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message.Action -> scope.launch {
+                    toast(actionText(artifacts.cardAction(m)))
+                }
+            }
+        },
+    )
+    // #354: the same messages from a card drawn inside an answer, bound to THAT card
+    val onInlineCard by rememberUpdatedState { ref: io.github.enricof64.eri.shared.history.ArtifactRef, m: io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message ->
+        when (m) {
+            is io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message.FollowUp -> { conversation.send(m.text); Unit }
+            is io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message.Action -> {
+                scope.launch { toast(actionText(artifacts.cardAction(ref, m))) }
+                Unit
+            }
+        }
+    }
+    val inlineCards = remember(artifacts) {
+        io.github.enricof64.eri.chat.artifacts.InlineCardHost(
+            states = artifacts.inline,
+            keyOf = artifacts::inlineKey,
+            load = artifacts::loadInline,
+            onCardMessage = { ref, m -> onInlineCard(ref, m) },
+        )
+    }
+    LaunchedEffect(Unit) { agents.notices.collect { toast(it) } }
+    LaunchedEffect(studio) { studio?.notices?.collect { toast(it) } }
+    // Back online: reload what was shown from the offline copy.
+    LaunchedEffect(online) {
+        if (online) {
+            if (hs.offline || hs.error != null) history.refresh()
+            if (ags.error != null) agents.refresh()
+        }
+        // offline: the phone's model answers (or we say how to get it); online: queued turns go up
+        conversation.onConnectivity(online)
+        // a server that failed is retried after its back-off even if the network never changes
+        if (!online && reachability != null) {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                reachability.publish()
+            }
+        }
+    }
+
+    val project = hs.projects.firstOrNull { it.id == (cs.conversation?.projectId ?: cs.newChatProjectId) }
+    // the chat's own folders, and with its project's (SPEC §21.11)
+    val ownFolders = cs.conversation?.knowledgeFolders ?: cs.newChatFolders
+    val folders = chatFolders(project, ownFolders)
+    val chatTitle = cs.conversation?.title?.ifBlank { null } ?: appName
+    val agent = cs.agentId?.let { id -> ags.agents.firstOrNull { it.id == id } }
+    val agentNameOf: (String?) -> String? = { id -> id?.let { i -> ags.agents.firstOrNull { it.id == i }?.name?.ifBlank { null } } }
+    val savedText = stringResource(R.string.agents_saved)
+    val hiddenText = stringResource(R.string.gallery_hidden_done)
+    val shownText = stringResource(R.string.gallery_shown_done)
+    val copyOfText = stringResource(R.string.gallery_copy_of)
+    // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): this phone's choice
+    val galleryPrefs = remember { context.getSharedPreferences("chat_agent_gallery", android.content.Context.MODE_PRIVATE) }
+    var galleryResume by remember { mutableStateOf(galleryPrefs.getBoolean("resume_last_chat", false)) }
+
+    val messageActions = MessageActions(
+        onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
+        onShare = { m -> shareText(context, cs.conversation?.title ?: appName, m.text) },
+        onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,
+        onRegenerate = if (cs.canSend) { m: UiMessage -> conversation.regenerate(m) } else null,
+        onReadAloud = { m -> readAloud.speak(m.text) },
+        onSwitchBranch = if (!cs.offlineCopy) { id: String -> conversation.switchBranch(id) } else null,
+        onPromote = if (cs.canPromote) { m: UiMessage ->
+            // the turn = the question that produced this answer
+            conversation.promote(if (m.role == Role.ASSISTANT) m.parentId else m.id)
+        } else null,
+        onOpenArtifact = { ref -> artifacts.open(ref.copy(conversationId = ref.conversationId ?: cs.conversation?.id)) },
+        openArtifactId = viewer.ref?.id,
+        inlineCards = inlineCards,
+        onReconnect = if (cs.lostTurnId != null) { _: UiMessage -> conversation.retryConnection() } else null,
+        onCancelTimer = if (cs.conversation?.readOnly != true && !cs.offlineCopy) { t -> conversation.cancelTimer(t) } else null,
+        // SPEC §37: a source opens in the browser or, a Brain document, in the app; reasoning shown per the user's choice
+        onSource = conversation::openSource,
+        showThinking = showThinking,
+        onCitation = { c ->
+            val link = c.link
+            when {
+                link != null -> runCatching { uriHandler.openUri(link) }
+                projectFolders != null && cs.conversation != null ->
+                    projectFolders.preview(FolderScope.conversation(cs.conversation!!.id), c.path, c.provider)
+                project != null && projectFolders != null -> projectFolders.preview(project.id, c.path, c.provider)
+                else -> toast(c.path)
+            }
+        },
+        onSaveToProject = if (projectFolders != null && folders.map { it.folder }.hasNextcloud() && !cs.offlineCopy) { m: UiMessage ->
+            cs.conversation?.id?.let { cid -> projectFolders.prepareSave(cid, m.id) }
+        } else null,
+    )
+
+    // SPEC §78: no switcher. A new chat is personal; inside a work project it is that
+    // project's (shared or private); a chat of another space opens in its space.
+    var workStart by remember { mutableStateOf<HistoryProject?>(null) }
+    var workProjectIn by remember { mutableStateOf<String?>(null) }
+    val acrossSpaces = spaces?.hasWork == true
+    fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
+    fun newChatIn(pid: String?) {
+        val folder = pid?.let { id -> hs.projects.firstOrNull { it.id == id } }
+        val sp = spaces
+        if (sp != null && acrossSpaces) {
+            val fSpace = spaceOf(folder)
+            when {
+                // a work project: shared or private, then the chat in its space
+                folder != null && fSpace != null && folder.brainProjectId != null -> { workStart = folder; return }
+                // anywhere else: Personale
+                folder == null && sp.active != null -> { sp.openIn(null, null); settings = null; scope.launch { drawer.close() }; return }
+                folder != null && fSpace == null && sp.active != null -> { sp.openProjectIn(null, folder.id); return }
+            }
+        }
+        conversation.newChat(pid, folder?.defaultAgentId)
+        settings = null
+        scope.launch { drawer.close() }
+    }
+    workStart?.let { folder ->
+        val sp = spaces
+        val sid = spaceOf(folder)
+        val bp = folder.brainProjectId
+        if (sp != null && sid != null && bp != null) WorkChatVisibilityDialog(
+            projectName = folder.name, spaceName = sp.nameOf(sid),
+            onStart = { private ->
+                workStart = null
+                sp.startIn(sid, bp, private)
+                settings = null
+                scope.launch { drawer.close() }
+            },
+            onDismiss = { workStart = null },
+        ) else workStart = null
+    }
+    workProjectIn?.let { sid ->
+        val sp = spaces
+        if (sp != null) NewWorkProjectDialog(sp.nameOf(sid), onCreate = { name ->
+            workProjectIn = null
+            scope.launch {
+                runCatching { sp.createWorkProject(sid, name) }
+                    .onSuccess { history.refresh() }
+                    .onFailure { e -> toast(io.github.enricof64.eri.chat.describeError(context, e)) }
+            }
+        }, onDismiss = { workProjectIn = null })
+    }
+    // a folder of another space asked from «Progetti»: after the move, show it here
+    LaunchedEffect(spaces?.pendingFolder, hs.projects) {
+        val id = spaces?.pendingFolder ?: return@LaunchedEffect
+        if (hs.projects.none { it.id == id }) return@LaunchedEffect
+        history.setProject(id)
+        settings = SettingsPage.PROJECTS
+        spaces?.onPendingFolderHandled()
+    }
+    // a draft handed over with a new work chat: in the composer once that chat is open
+    LaunchedEffect(spaces?.pendingDraft, cs.conversation?.id) {
+        val (cid, text) = spaces?.pendingDraft ?: return@LaunchedEffect
+        if (cs.conversation?.id != cid) return@LaunchedEffect
+        conversation.setDraft(text)
+        spaces?.onPendingDraftHandled()
+    }
+    /** A row's action on a chat of another space: open it there first (its requests go to its space). */
+    fun inItsSpace(c: HistoryConversation, act: () -> Unit) {
+        val sp = spaces
+        if (sp != null && acrossSpaces && sp.differs(c.spaceId)) {
+            sp.openIn(c.spaceId, c.id); settings = null; scope.launch { drawer.close() }
+            toast(localRes.getString(R.string.space_opened_first))
+        } else act()
+    }
+    // the work projects of each space (to start a project's first chat from «Progetti»)
+    var bareWork by remember { mutableStateOf<Map<String, List<Pair<String, String>>>>(emptyMap()) }
+    LaunchedEffect(acrossSpaces, settings == SettingsPage.PROJECTS) {
+        val sp = spaces ?: return@LaunchedEffect
+        if (!acrossSpaces || settings != SettingsPage.PROJECTS) return@LaunchedEffect
+        bareWork = sp.workSpaces.associate { w ->
+            w.id to runCatching { sp.projects(w.id) }.getOrDefault(emptyList()).filter { it.status != "archived" }.map { it.id to it.name.ifBlank { it.id } }
+        }
+    }
+    val spaceBar: (@Composable () -> Unit)? = spaces?.takeIf { acrossSpaces }?.let { sp -> { SpaceFilterBar(sp, hs.filter.space, history::setSpace) } }
+
+    val historyActions = HistoryPaneActions(
+        onNewChat = { pid -> newChatIn(pid) },
+        onOpen = { c ->
+            val sp = spaces
+            if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else conversation.open(c.id)
+            settings = null; scope.launch { drawer.close() }
+        },
+        onCategory = history::setCategory,
+        onScope = history::setScope,
+        onArchived = history::setArchived,
+        onProject = history::setProject,
+        onQuery = history::setQuery,
+        onLoadMore = history::loadMore,
+        onRetry = history::refresh,
+        onEditProject = { p -> dialog = Dialog.Project(p) },
+        onDeleteProject = { p -> dialog = Dialog.DeleteProject(p) },
+        onRename = { c -> inItsSpace(c) { dialog = Dialog.Rename(c, fromPane = false) } },
+        onPin = { c, on -> inItsSpace(c) { history.setPinned(c, on) } },
+        onArchive = { c, on -> inItsSpace(c) { history.setArchived(c, on) } },
+        onMove = { c -> inItsSpace(c) { dialog = Dialog.Move(c, fromPane = false) } },
+        onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
+        onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
+        onOpenMcp = {
+            // the tool sources live in the Agent Studio (SPEC §19.8)
+            if (studio != null) { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.SOURCES; settings = SettingsPage.STUDIO }
+            else settings = SettingsPage.MCP
+            scope.launch { drawer.close() }
+        },
+        onOpenStudio = studio?.let { { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
+        onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
+        onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
+        onProjectFiles = projectFolders?.let { vm -> { p: HistoryProject -> vm.openFiles(p); scope.launch { drawer.close() } } },
+        onOpenProjects = { settings = SettingsPage.PROJECTS; scope.launch { drawer.close() } },
+        onOpenArtifacts = { settings = SettingsPage.ARTIFACTS; scope.launch { drawer.close() } },
+        onOpenCode = if (codeOffered) { { settings = SettingsPage.CODE; scope.launch { drawer.close() } } } else null,
+        onOpenAccount = accountSection?.let { { settings = SettingsPage.ACCOUNT; scope.launch { drawer.close() } } },
+    )
+
+    /** A Code conversation (SPEC §91): the same [ConversationPane], fed by the Code session. */
+    @Composable
+    fun CodePane(vm: io.github.enricof64.eri.chat.code.CodeViewModel, compact: Boolean, modifier: Modifier) {
+        val o = codeState?.open?.takeIf { codeSid == null || it.session.id == codeSid }
+        val pending by vm.pendingFiles.collectAsStateWithLifecycle()
+        val attachLimit = stringResource(R.string.code_attach_limit)
+        val codeName = stringResource(R.string.code_chat_name)
+        val reopen: () -> Unit = { (o?.session?.id ?: codeSid)?.let { id -> codeTried = id; vm.open(id) } }
+        ConversationPane(
+            model = ConversationPaneModel(
+                io.github.enricof64.eri.chat.code.CodeChat.chatState(cs, o),
+                attachments = pending.map { f ->
+                    io.github.enricof64.eri.chat.data.PendingAttachment(f.name, f.uri ?: "", f.name,
+                        if (f.image) "image/*" else "application/octet-stream", f.bytes.size.toLong())
+                },
+                editing = null, reasoning = false, reasoningModel = null, assistantName = codeName, online = online, project = project,
+                userDisplayName = userDisplayName,
+                space = spaces?.activeOption,
+                extras = codeExtras(o, vm, onOpenCode = { settings = SettingsPage.CODE }, onRetry = reopen),
+            ),
+            actions = ConversationPaneActions(
+                onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
+                onFocus = if (!compact && focusOffered) { { focus.toggle() } } else null,
+                focused = focus.on,
+                onSend = { t -> if (o?.busy == null) { vm.send(t); true } else false },
+                onStop = vm::abort,
+                onLoadOlder = {},
+                onRetry = { conversation.reload(); reopen() },
+                onReasoning = {},
+                onAttach = { list -> list.forEach { a -> vm.pickAttachment(context, android.net.Uri.parse(a.uri), attachLimit) { toast(it) } } },
+                onRemoveAttachment = vm::removePendingFile,
+                onCancelEdit = {},
+                onRename = { cs.conversation?.let { dialog = Dialog.Rename(it, fromPane = true) } },
+                onPin = conversation::setPinned,
+                onArchive = conversation::setArchived,
+                onMove = {},
+                onExport = conversation::export,
+                onDelete = { cs.conversation?.let { codeDelete = it } },
+                onPromoteAll = {},
+                onNotice = ::toast,
+                message = MessageActions(
+                    onCopy = messageActions.onCopy,
+                    onShare = messageActions.onShare,
+                    onEdit = null,
+                    onRegenerate = null,
+                    onReadAloud = messageActions.onReadAloud,
+                    onSwitchBranch = null,
+                    onPromote = null,
+                    showThinking = showThinking,
+                ),
+                onManageAgents = { settings = SettingsPage.CODE },
+            ),
+            modifier = modifier,
+        )
+    }
+
+    @Composable
+    fun Pane(compact: Boolean, modifier: Modifier = Modifier) {
+        val vm = code
+        if (showCode && vm != null) { CodePane(vm, compact, modifier); return }
+        ConversationPane(
+            model = ConversationPaneModel(cs, attachments, editing, reasoning, conversation.reasoningModel, assistantName, online, project,
+                agents = ags.agents, agent = agent, folders = folders, draft = draft, modelChoice = modelChoice,
+                approvals = inlineApprovals,
+                deepSearch = deepSearch,
+                showThinking = showThinking,
+                userDisplayName = userDisplayName,
+                space = spaces?.activeOption,
+                voiceChat = voiceUi,
+                voiceChatOffered = io.github.enricof64.eri.chat.voice.ComposerVoice.voiceChatOffered(
+                    online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
+                    paidPending = modelChoice.let { conversation.needsPaidConfirmation() }),
+            ),
+            actions = ConversationPaneActions(
+                onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
+                // SPEC §78.5: focus mode on wide windows (open foldable, either orientation)
+                onFocus = if (!compact && focusOffered) { { focus.toggle() } } else null,
+                focused = focus.on,
+                onSend = conversation::send,
+                onStop = conversation::stop,
+                onLoadOlder = conversation::loadOlder,
+                onRetry = { conversation.reload(); history.refresh() },
+                onReasoning = conversation::setReasoning,
+                onDeepSearch = conversation::setDeepSearch,
+                onCondense = conversation::condenseNow,
+                onShowThinking = conversation::setShowThinking,
+                onSelectModel = conversation::selectModel,
+                onConfirmPaid = conversation::confirmPaid,
+                onDismissPaid = conversation::dismissPaid,
+                onAttach = conversation::addAttachments,
+                onRemoveAttachment = conversation::removeAttachment,
+                onCancelEdit = conversation::cancelEdit,
+                onRename = { cs.conversation?.let { dialog = Dialog.Rename(it, fromPane = true) } },
+                onPin = conversation::setPinned,
+                onArchive = conversation::setArchived,
+                onMove = { cs.conversation?.let { dialog = Dialog.Move(it, fromPane = true) } },
+                onExport = conversation::export,
+                onDelete = { cs.conversation?.let { dialog = Dialog.Delete(it, fromPane = true) } },
+                onPromoteAll = {
+                    val firstUser = cs.messages.firstOrNull { it.role == Role.USER && !it.local }
+                    val last = cs.messages.lastOrNull { !it.local }
+                    conversation.promote(firstUser?.id, last?.id)
+                },
+                onNotice = ::toast,
+                message = messageActions,
+                onPickAgent = conversation::selectAgent,
+                onManageAgents = { settings = SettingsPage.AGENTS },
+                onStarter = { t -> if (online) conversation.send(t) },
+                onPickModel = { id -> conversation.selectAgent(id) },
+                onAnswerAsk = { ask, draft -> if (online) conversation.answerAsk(ask, draft) },
+                onDraftConsumed = conversation::draftConsumed,
+                onLinkFolder = projectFolders?.let { vm -> {
+                    if (online) {
+                        folderPick = FolderPick.Chat
+                        vm.openPicker(cs.conversation?.owner ?: project?.owner, ownFolders)
+                    }
+                } },
+                onUnlinkFolder = { f -> conversation.setFolders(ownFolders.filterNot { it.provider == f.provider && it.path == f.path }) },
+                onChatFiles = projectFolders?.let { vm -> {
+                    cs.conversation?.let { c -> vm.openFiles(FolderScope.conversation(c.id), chatTitle) }
+                } },
+                onDecideApproval = { id, approve -> conversation.decideApproval(id, approve) },
+                voice = VoiceChatActions(
+                    onStart = { voiceChat.start(scope) { e -> toast(voiceFailed.format(e)) } },
+                    onExpand = { voiceExpanded = true },
+                    onMic = voiceChat::tapMic,
+                    onMute = voiceChat::toggleMute,
+                    onStop = voiceChat::stopAnswer,
+                    onEnd = voiceChat::end,
+                    outputLevel = voiceChat::outputLevel,
+                ),
+            ),
+            modifier = modifier,
+        )
+    }
+
+    // Settings pages take the whole screen; back returns to the chat.
+    val chromeAll = Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+    sourcePreview?.let { p ->
+        SourcePreviewDialog(p, onOpenLink = { link -> runCatching { uriHandler.openUri(link) } }, onDismiss = conversation::closeSourcePreview)
+    }
+    if (projectFolders != null) {
+        pfs?.preview?.let { p -> FilePreviewDialog(p, onDismiss = projectFolders::closePreview) }
+        pfs?.save?.let { sv ->
+            SaveToProjectDialog(sv, onFilename = projectFolders::setSaveFilename, onConfirm = projectFolders::confirmSave,
+                onDismiss = projectFolders::cancelSave)
+        }
+    }
+    val files = pfs?.files
+    if (files != null && projectFolders != null) {
+        ProjectFilesScreen(files, ProjectFilesActions(
+            onBack = projectFolders::closeFiles,
+            onFolder = projectFolders::openFolder,
+            onOpen = { e -> if (e.isDir) projectFolders.openPath(e.path) else projectFolders.preview(files.scope, e.path) },
+            onUp = projectFolders::up,
+            onRetry = { projectFolders.retryFiles(); projectFolders.refreshReindex() },
+            onReindex = projectFolders::startReindex,
+        ), modifier = chromeAll)
+        return
+    }
+    // Leaving the Projects page (also by opening a chat from it) drops its project filter.
+    LaunchedEffect(settings) {
+        if (settings != SettingsPage.PROJECTS && history.state.value.filter.projectId != null) history.setProject(null)
+    }
+    val closePage: () -> Unit = {
+        if (settings == SettingsPage.PROJECTS) history.setProject(null)
+        settings = null
+    }
+    BackHandler(enabled = settings != null && !viewer.open) {
+        if (settings == SettingsPage.PROJECTS && hs.filter.projectId != null) history.setProject(null) else closePage()
+    }
+
+    val installedText = stringResource(R.string.studio_installed)
+    val importedText = stringResource(R.string.studio_imp_done)
+    val restoredText = stringResource(R.string.studio_v_restored)
+    val notFoundText = stringResource(R.string.error_not_found)
+
+    /** The builder of an agent known by id (an installed preset): from the list, else after a reload. */
+    fun openAgent(id: String) {
+        val a = agents.find(id)
+        if (a != null) dialog = Dialog.EditAgent(a) else { agents.refresh(); toast(notFoundText) }
+    }
+
+    fun exportAgent(a: ChatAgent) {
+        studio?.export(a) { name, text -> studioDialog = StudioDialog.Export(a, name, text) }
+    }
+
+    /** A page of the side panel (projects, artifacts, code, scheduled tasks, MCP); false = none open. */
+    @Composable
+    fun Page(modifier: Modifier): Boolean {
+        when (settings) {
+            SettingsPage.MCP -> if (mcp != null) McpScreen(mcp, onClose = closePage, onNotice = ::toast, modifier = modifier) else return false
+            SettingsPage.SCHEDULES -> if (schedules != null) SchedulesScreen(schedules, onClose = closePage,
+                onOpenChat = { id -> settings = null; conversation.open(id) }, onNotice = ::toast, modifier = modifier) else return false
+            SettingsPage.PROJECTS -> ProjectsPage(
+                hs, ags.agents, assistantName, cs.conversation?.id,
+                ProjectsPageActions(
+                    onClose = closePage,
+                    onSelect = { id ->
+                        val p = id?.let { pid -> hs.projects.firstOrNull { it.id == pid } }
+                        val sp = spaces
+                        if (p != null && sp != null && acrossSpaces && sp.differs(spaceOf(p))) sp.openProjectIn(spaceOf(p), p.id)
+                        else history.setProject(id)
+                    },
+                    onNewChat = { p -> newChatIn(p.id) },
+                    // SPEC §78: inside a work space a project is the space's (no «Appartiene a»)
+                    onEdit = { p -> if (p == null && spaces?.active != null) workProjectIn = spaces.active.id else dialog = Dialog.Project(p) },
+                    spaceName = if (acrossSpaces) { p -> spaceOf(p)?.let { spaces?.nameOf(it) } } else null,
+                    personalName = spaces?.personalName,
+                    onNewWorkProject = if (acrossSpaces) { sid -> workProjectIn = sid } else null,
+                    workSpaces = spaces?.workSpaces.orEmpty().map { it.id to it.name },
+                    workProjectsWithoutChats = bareWork,
+                    onStartWorkProject = { sid, pid, name ->
+                        workStart = HistoryProject(id = "new-$pid", name = name, spaceId = sid, brainProjectId = pid)
+                    },
+                    conversation = historyActions,
+                    onFiles = projectFolders?.let { vm -> { p: HistoryProject -> vm.openFiles(p) } },
+                    folders = projectFolders?.let { vm ->
+                        ProjectFolderPanelActions(
+                            panel = pfs?.panel,
+                            onShow = { p, i -> vm.loadPanel(FolderScope.project(p.id), i) },
+                            onLink = { p -> folderPick = FolderPick.Project(p); vm.openPicker(p.owner, p.knowledgeFolders) },
+                            onRemove = { p, f -> history.setProjectFolders(p, p.knowledgeFolders.filterNot { it == f }) },
+                            onEntry = { p, i, e ->
+                                if (e.isDir) vm.openFiles(p, i, e.path)
+                                else vm.preview(FolderScope.project(p.id), e.path, p.knowledgeFolders.getOrNull(i)?.provider)
+                            },
+                            onAll = { p, i -> vm.openFiles(p, i) },
+                        )
+                    },
+                ),
+                modifier = modifier,
+            )
+            SettingsPage.ARTIFACTS -> if (library != null) {
+                val ls by library.state.collectAsStateWithLifecycle()
+                ArtifactsPage(ls, onClose = closePage, onRefresh = library::refresh, onMore = library::loadMore, onOpen = { a ->
+                    val ref = ArtifactLibraryViewModel.refOf(a)
+                    settings = null
+                    if (cs.conversation?.id == a.conversationId) artifacts.open(ref)
+                    else { pendingArtifact = ref; a.conversationId?.let { conversation.open(it) } }
+                }, modifier = modifier)
+            } else return false
+            SettingsPage.CODE -> if (code != null) CodePage(code, onClose = closePage, modifier = modifier,
+                onOpenSession = { s -> settings = null; code.open(s.id, s) }) else return false
+            SettingsPage.TRASH -> {
+                val ts by history.trash.collectAsStateWithLifecycle()
+                TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,
+                    onPurge = history::purge, onEmpty = history::emptyTrash), modifier = modifier)
+            }
+            SettingsPage.AGENTS -> AgentGalleryPage(
+                ags, assistantName, currentId = cs.agentId, resume = galleryResume,
+                actions = AgentGalleryActions(
+                    onClose = closePage,
+                    onPick = { a ->
+                        when (val pick = io.github.enricof64.eri.chat.agents.AgentGallery.pick(a, galleryResume)) {
+                            is io.github.enricof64.eri.chat.agents.GalleryPick.Resume -> { settings = null; conversation.open(pick.conversationId) }
+                            is io.github.enricof64.eri.chat.agents.GalleryPick.NewChat -> {
+                                newChatIn(null)
+                                conversation.selectAgent(pick.agentId)
+                                a?.let { agents.markUsed(it) }
+                            }
+                        }
+                    },
+                    onNew = { dialog = Dialog.EditAgent(null) },
+                    onAction = { a, act ->
+                        when (act) {
+                            io.github.enricof64.eri.chat.agents.GalleryAction.EDIT -> dialog = Dialog.EditAgent(a)
+                            io.github.enricof64.eri.chat.agents.GalleryAction.DUPLICATE ->
+                                agents.duplicate(a, copyOfText.format(a.name)) { copy -> dialog = Dialog.EditAgent(copy) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.HIDE -> agents.setHidden(a, true) { toast(hiddenText.format(a.name)) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.SHOW -> agents.setHidden(a, false) { toast(shownText.format(a.name)) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.DELETE -> dialog = Dialog.DeleteAgent(a)
+                        }
+                    },
+                    onRetry = agents::refresh,
+                    onResume = { on -> galleryResume = on; galleryPrefs.edit().putBoolean("resume_last_chat", on).apply() },
+                ),
+                modifier = modifier,
+            )
+            SettingsPage.STUDIO -> if (studio != null && sts != null) StudioPage(
+                tab = studioTab, agents = ags, studio = sts, mcp = mcp,
+                actions = StudioActions(
+                    onClose = closePage,
+                    onTab = { studioTab = it },
+                    onChat = { a ->
+                        newChatIn(null)
+                        conversation.selectAgent(a.id)
+                        agents.markUsed(a)
+                    },
+                    onEdit = { a, form -> dialog = Dialog.EditAgent(a, form) },
+                    onOpen = { id -> openAgent(id) },
+                    onDuplicate = { a -> agents.duplicate(a, copyOfText.format(a.name)) { copy -> dialog = Dialog.EditAgent(copy) } },
+                    onExport = { a -> exportAgent(a) },
+                    onImport = { studioDialog = StudioDialog.Import },
+                    onInstall = { p ->
+                        studio.install(p.id, studioLang) { a ->
+                            agents.upsert(a)
+                            toast(installedText.format(a.name))
+                            dialog = Dialog.EditAgent(a)
+                        }
+                    },
+                    onMakeAgent = { s ->
+                        studio.agentFromServer(s.id, studioLang, find = agents::find) { target ->
+                            when (target) {
+                                is io.github.enricof64.eri.chat.studio.DraftTarget.Form -> dialog = Dialog.EditAgent(null, target.form)
+                                is io.github.enricof64.eri.chat.studio.DraftTarget.Agent -> {
+                                    target.agent?.let { agents.upsert(it) }
+                                    if (target.installed) toast(installedText.format(target.agent?.name.orEmpty()))
+                                    if (target.agent != null) dialog = Dialog.EditAgent(target.agent) else openAgent(target.id)
+                                }
+                            }
+                        }
+                    },
+                    onLoad = { studio.loadTemplates(studioLang); agents.refresh() },
+                    onNotice = ::toast,
+                ),
+                modifier = modifier,
+            ) else return false
+            SettingsPage.ACCOUNT -> if (accountSection != null) AccountPage(onClose = closePage, modifier = modifier, content = accountSection) else return false
+            null -> return false
+        }
+        return true
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 600.dp
+        SideEffect { wide = expanded }
+        val sideViewer = expanded && viewer.open
+        // With an artifact open, the history panel stays only if all three fit.
+        val historyPanel = expanded && (!viewer.open || maxWidth >= 1200.dp)
+        val panelWidth = if (maxWidth >= 900.dp) 340.dp else 300.dp
+        SideEffect { focusOffered = historyPanel }
+        val chrome = Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+
+        @Composable
+        fun ChatAndViewer(compact: Boolean, modifier: Modifier) {
+            if (sideViewer) {
+                Row(modifier.fillMaxSize()) {
+                    Pane(compact = compact, modifier = Modifier.weight(1f).fillMaxHeight())
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ArtifactViewer(viewer, viewerActions, Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Pane(compact = compact, modifier = modifier)
+            }
+        }
+
+        if (historyPanel && focus.on && settings == null) {
+            // focus mode: only the conversation (the list comes back from the top bar)
+            Box(Modifier.fillMaxSize().then(chrome)) { ChatAndViewer(compact = false, modifier = Modifier.fillMaxSize()) }
+        } else if (historyPanel) {
+            Row(Modifier.fillMaxSize().then(chrome)) {
+                HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
+                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar)
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // a page of the panel takes the conversation's place
+                if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
+            }
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawer,
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+                        modifier = Modifier.width(300.dp)) {
+                        HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
+                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar)
+                    }
+                },
+            ) {
+                ChatAndViewer(compact = true, modifier = chrome)
+            }
+            // Phone: a page of the panel covers the chat; back returns to it.
+            if (settings != null) Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) { Page(chrome) }
+            // Phone: the viewer covers the whole screen.
+            if (viewer.open && !expanded) {
+                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                    ArtifactViewer(viewer, viewerActions, chrome)
+                }
+            }
+        }
+        // The full-screen voice mode covers everything (phones and wide windows).
+        val v = voiceUi
+        if (v != null && voiceExpanded) {
+            io.github.enricof64.eri.chat.voice.VoiceModeScreen(
+                ui = v,
+                agentName = agent?.name?.ifBlank { null } ?: assistantName,
+                outputLevel = voiceChat::outputLevel,
+                onMinimize = { voiceExpanded = false },
+                onMic = voiceChat::tapMic,
+                onMute = voiceChat::toggleMute,
+                onEnd = voiceChat::end,
+            )
+        }
+    }
+
+    // The picker of the project page's «Collega cartella» or of a chat's «Collega cartella…».
+    val pick = folderPick
+    val pickerState = pfs?.picker
+    if (pick != null && projectFolders != null && pickerState != null) {
+        FolderPickerDialog(
+            pickerState,
+            onBrowse = projectFolders::pickerBrowse,
+            onUp = projectFolders::pickerUp,
+            onSearch = projectFolders::pickerSearch,
+            onChoose = { path -> projectFolders.pickerChoose(path) },
+            onRemove = projectFolders::pickerRemove,
+            onDone = {
+                val chosen = projectFolders.closePicker()
+                when (pick) {
+                    is FolderPick.Project -> history.setProjectFolders(pick.project, chosen)
+                    FolderPick.Chat -> conversation.setFolders(chosen)
+                }
+                folderPick = null
+            },
+            onCancel = { projectFolders.closePicker(); folderPick = null },
+            onProvider = projectFolders::pickerProvider,
+            title = if (pick == FolderPick.Chat) stringResource(R.string.pf_chat_picker_title) else null,
+        )
+    }
+
+    when (val d = dialog) {
+        is Dialog.Rename -> RenameDialog(d.conversation.title, onDismiss = { dialog = null }) { t ->
+            if (d.fromPane) conversation.rename(t) else history.rename(d.conversation, t)
+        }
+        is Dialog.Move -> MoveDialog(hs.projects, d.conversation.projectId, onDismiss = { dialog = null }) { pid ->
+            if (d.fromPane) conversation.moveToProject(pid) else history.moveToProject(d.conversation, pid)
+        }
+        is Dialog.Delete -> ConfirmDialog(
+            title = stringResource(R.string.delete_conversation_title),
+            text = stringResource(if (d.conversation.shared) R.string.delete_shared_conversation_text else R.string.delete_conversation_text, d.conversation.title),
+            confirm = stringResource(R.string.delete),
+            onDismiss = { dialog = null },
+        ) { if (d.fromPane) conversation.delete() else history.delete(d.conversation) }
+        is Dialog.Project -> ProjectDialog(
+            d.existing, sharedAccounts, onDismiss = { dialog = null },
+            folderField = projectFolders?.let { vm -> { owner, folders, setFolders -> ProjectFoldersEditor(vm, pfs, owner, folders, setFolders) } },
+            onSave = { n, desc, instr, icon, color, owner, folders ->
+                history.saveProject(d.existing, n, desc, instr, icon, color, owner, folders, dialogAgent)
+            },
+            agents = ags.agents, assistantName = assistantName, onDefaultAgent = { dialogAgent = it },
+        )
+        is Dialog.DeleteProject -> ConfirmDialog(
+            title = stringResource(R.string.delete_project),
+            text = stringResource(R.string.delete_project_text, d.project.name),
+            confirm = stringResource(R.string.delete),
+            onDismiss = { dialog = null },
+        ) { history.deleteProject(d.project) }
+        is Dialog.EditAgent -> AgentEditor(
+            existing = d.existing,
+            catalogue = ags.catalogue,
+            sharedAccounts = sharedAccounts,
+            saving = ags.saving,
+            // a source may have been added since the last time: the tools are fetched again
+            onLoadCatalogue = { agents.loadCatalogue(force = studio != null) },
+            initial = d.draft,
+            studio = if (studio != null && sts != null) AgentEditorStudio(
+                templates = sts.templates?.templates.orEmpty(),
+                writing = sts.writing,
+                busy = sts.busy,
+                onLoad = { studio.loadTemplates(studioLang) },
+                onWrite = { form, done -> studio.write(form, studioLang, done) },
+                versions = sts.versions,
+                versionsLoading = sts.versionsLoading,
+                onVersions = { a -> studio.loadVersions(a.id) },
+                onCloseVersions = studio::closeVersions,
+                onRestore = { a, n ->
+                    studio.restore(a.id, n) { restored ->
+                        agents.upsert(restored)
+                        toast(restoredText.format(n))
+                        dialog = Dialog.EditAgent(restored)
+                    }
+                },
+                onExport = { a -> exportAgent(a) },
+            ) else null,
+            onDismiss = { dialog = null; studio?.closeVersions() },
+            onSave = { form ->
+                agents.save(d.existing, form) { saved ->
+                    toast(savedText)
+                    // a new agent made from an empty chat (not from the gallery) is picked for it
+                    if (d.existing == null && cs.conversation == null && settings != SettingsPage.AGENTS) conversation.selectAgent(saved.id)
+                    dialog = null
+                }
+            },
+            onDelete = d.existing?.let { a -> { dialog = Dialog.DeleteAgent(a) } },
+        )
+        is Dialog.DeleteAgent -> ConfirmDialog(
+            title = stringResource(R.string.agents_delete),
+            text = stringResource(R.string.agents_delete_text, d.agent.name),
+            confirm = stringResource(R.string.delete),
+            onDismiss = { dialog = null },
+        ) {
+            agents.delete(d.agent)
+            if (cs.conversation == null && cs.newChatAgentId == d.agent.id) conversation.selectAgent(null)
+        }
+        null -> Unit
+    }
+
+    codeDelete?.let { conv ->
+        // a Code conversation: the session (and its workspace) goes, and the chat to the bin
+        ConfirmDialog(
+            title = stringResource(R.string.code_delete),
+            text = stringResource(R.string.code_delete_text),
+            confirm = stringResource(R.string.delete),
+            onDismiss = { codeDelete = null },
+        ) {
+            if (codeState?.open != null) code?.delete()
+            if (cs.conversation?.id == conv.id) conversation.delete() else history.delete(conv)
+        }
+    }
+
+    when (val sd = studioDialog) {
+        is StudioDialog.Export -> StudioExportDialog(sd.agent.name, sd.fileName, sd.text, onDismiss = { studioDialog = null })
+        StudioDialog.Import -> if (studio != null) {
+            val invalid = mapOf(
+                "size" to stringResource(R.string.studio_imp_size),
+                "json" to stringResource(R.string.studio_imp_json),
+                "shape" to stringResource(R.string.studio_imp_shape),
+                "name" to stringResource(R.string.studio_imp_name),
+            )
+            StudioImportDialog(busy = sts?.busy == true, onDismiss = { studioDialog = null }) { text ->
+                studio.import(text, onInvalid = { r -> toast(invalid[r] ?: invalid.getValue("shape")) }, lang = studioLang) { a ->
+                    agents.upsert(a)
+                    studioDialog = null
+                    toast(importedText.format(a.name))
+                    dialog = Dialog.EditAgent(a)
+                }
+            }
+        }
+        null -> Unit
+    }
+}
+
+/** «Cartella Nextcloud» in the project dialog: shown only when the owner's account has the provider. */
+@Composable
+private fun ProjectFoldersEditor(
+    vm: ProjectFoldersViewModel,
+    st: ProjectFoldersState?,
+    owner: String?,
+    folders: List<KnowledgeFolder>,
+    setFolders: (List<KnowledgeFolder>) -> Unit,
+) {
+    // always shown (also for a new project): the picker says how to connect a missing source
+    ProjectFolderField(folders, onAdd = { vm.openPicker(owner, folders) }, onRemove = { f -> setFolders(folders - f) })
+    st?.picker?.let { p ->
+        FolderPickerDialog(
+            p,
+            onBrowse = vm::pickerBrowse,
+            onUp = vm::pickerUp,
+            onSearch = vm::pickerSearch,
+            onChoose = { path -> vm.pickerChoose(path) },
+            onRemove = vm::pickerRemove,
+            onDone = { setFolders(vm.closePicker()) },
+            onCancel = { vm.closePicker() },
+            onProvider = vm::pickerProvider,
+        )
+    }
+}

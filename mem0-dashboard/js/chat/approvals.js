@@ -1,0 +1,75 @@
+/**
+ * Approvals shown in the conversation (SPEC §26.3). When ERI asks to run an
+ * action that needs the owner's approval, and the request comes from the
+ * conversation on screen, the server sends `approval_request` on the
+ * WebSocket (and `approval_update` when it is decided or done).
+ *
+ * The web chat shows the card; it can approve only if the server says so
+ * (`can_approve` + `nonce`, i.e. an approver token). Today the web token is
+ * not one, so the card says «Approve on the phone» and the phone gets the push.
+ *
+ * Pure helpers, no DOM: tested in node (mem0-dashboard/tests/approvals.test.mjs).
+ */
+
+const HEX32 = /^[0-9a-f]{32}$/;
+
+/** Keep only what the card needs, with safe types. */
+export function cleanCard(a) {
+  if (!a || typeof a !== 'object' || !HEX32.test(String(a.id || ''))) return null;
+  return {
+    id: String(a.id),
+    kind: String(a.kind || 'ops'),
+    title: String(a.title || a.text || ''),
+    body: String(a.body || ''),
+    agent: String(a.agent || ''),
+    paramsText: String(a.params_text || ''),
+    status: String(a.status || 'pending'),
+    expires: Number(a.expires) || 0,
+    canApprove: a.can_approve === true && HEX32.test(String(a.nonce || '')),
+    nonce: HEX32.test(String(a.nonce || '')) ? String(a.nonce) : null,
+    summary: a.summary ? String(a.summary) : '',
+    result: a.result ? String(a.result) : '',
+    outcomeTitle: a.outcome_title ? String(a.outcome_title) : '',
+  };
+}
+
+/** Merge an incoming card into the list (an update never brings the nonce back). */
+export function applyCard(cards, incoming) {
+  const c = cleanCard(incoming);
+  if (!c) return cards;
+  const i = cards.findIndex(x => x.id === c.id);
+  if (i < 0) return cards.concat([c]);
+  const old = cards[i];
+  const merged = {
+    ...old, ...c,
+    title: c.title || old.title, body: c.body || old.body, paramsText: c.paramsText || old.paramsText,
+    nonce: c.nonce || (c.status === 'pending' ? old.nonce : null),
+  };
+  merged.canApprove = merged.status === 'pending' && !!merged.nonce && (c.canApprove || old.canApprove);
+  return cards.map((x, j) => (j === i ? merged : x));
+}
+
+/** Can this client answer the card now? */
+export function actionable(card, nowSec = Date.now() / 1000) {
+  return !!card && card.canApprove && card.status === 'pending' && card.expires > nowSec;
+}
+
+/** «1:45» */
+export function countdown(card, nowSec = Date.now() / 1000) {
+  const s = Math.max(0, Math.floor(card.expires - nowSec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** i18n suffix of the card's state (`tab.chat.approval.state.<key>`). */
+export function stateKey(card, nowSec = Date.now() / 1000) {
+  if (card.status === 'pending') return card.expires > nowSec ? (card.canApprove ? 'pending' : 'phone') : 'expired';
+  return ['approved', 'executed', 'failed', 'denied', 'expired', 'cancelled'].includes(card.status)
+    ? card.status : 'pending';
+}
+
+/** Pretty JSON for «Technical details» (the raw text when it is not JSON). */
+export function details(result) {
+  const t = String(result || '').trim().replace(/^\[[^\]\n]{1,120}\]\s*\n/, '');
+  if (!t) return '';
+  try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t; }
+}

@@ -1,0 +1,225 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.KnowledgeFolder
+import io.github.enricof64.eri.ui.theme.Space
+
+@Composable
+fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var title by rememberSaveable { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename)) },
+        text = { OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(R.string.title)) }) },
+        confirmButton = { TextButton(onClick = { onSave(title); onDismiss() }, enabled = title.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Moves a conversation into a project (or out of any). Shared/system projects are marked. */
+@Composable
+fun MoveDialog(projects: List<HistoryProject>, currentProjectId: String?, onDismiss: () -> Unit, onMove: (String?) -> Unit) {
+    var choice by rememberSaveable { mutableStateOf(currentProjectId) }
+    val targets = projects.filter { !it.system }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.move_to_project)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                item("none") { RadioRow(stringResource(R.string.no_project), choice == null) { choice = null } }
+                items(targets, key = { it.id }) { p ->
+                    RadioRow((p.icon?.let { "$it " } ?: "") + p.name + if (p.shared) " · " + stringResource(R.string.shared) else "", choice == p.id) { choice = p.id }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onMove(choice); onDismiss() }) { Text(stringResource(R.string.move)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private val PROJECT_ICONS = listOf("📁", "💼", "🏠", "✈️", "💡", "📚", "🛠️", "🎯", "🧪", "💰", "❤️", "🎨")
+private val PROJECT_COLORS = listOf("#f4b860", "#7fd6c8", "#b3a6ff", "#ff8a80", "#8ab4f8", "#a5d6a7", "#f48fb1", "#cfd8dc")
+
+/**
+ * New or edited project: name, description, instructions for the assistant,
+ * icon and colour, and — for a new one — whether it belongs to a shared account.
+ */
+@Composable
+fun ProjectDialog(
+    existing: HistoryProject?,
+    sharedAccounts: List<String>,
+    onDismiss: () -> Unit,
+    /**
+     * «Cartella Nextcloud» (SPEC §21.7): drawn by the caller for the project's
+     * owner (null = the user) with the folders being edited; null = no field.
+     */
+    folderField: (@Composable (owner: String?, folders: List<KnowledgeFolder>, setFolders: (List<KnowledgeFolder>) -> Unit) -> Unit)? = null,
+    onSave: (name: String, description: String, instructions: String, icon: String?, color: String?, owner: String?,
+             folders: List<KnowledgeFolder>?) -> Unit,
+    /** Agents for the "Default agent" field (SPEC §17); called with the pick right before [onSave]. */
+    agents: List<ChatAgent> = emptyList(),
+    assistantName: String = "",
+    onDefaultAgent: (String?) -> Unit = {},
+) {
+    var defaultAgent by rememberSaveable { mutableStateOf(existing?.defaultAgentId) }
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
+    var description by rememberSaveable { mutableStateOf(existing?.description ?: "") }
+    var instructions by rememberSaveable { mutableStateOf(existing?.instructions ?: "") }
+    var icon by rememberSaveable { mutableStateOf(existing?.icon) }
+    var color by rememberSaveable { mutableStateOf(existing?.color) }
+    var owner by rememberSaveable { mutableStateOf<String?>(null) }
+    val initialFolders = existing?.knowledgeFolders.orEmpty()
+    var folders by remember { mutableStateOf(initialFolders) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (existing == null) R.string.new_project else R.string.edit_project)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.project_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, maxLines = 3, label = { Text(stringResource(R.string.project_description)) }, modifier = Modifier.fillMaxWidth())
+                if (existing?.system != true) {
+                    OutlinedTextField(instructions, { instructions = it }, minLines = 3, maxLines = 8,
+                        label = { Text(stringResource(R.string.project_instructions)) },
+                        supportingText = { Text(stringResource(R.string.project_instructions_help)) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+                Text(stringResource(R.string.project_icon), style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PROJECT_ICONS.forEach { i ->
+                        Box(
+                            Modifier.size(38.dp).clip(MaterialTheme.shapes.extraSmall)
+                                .background(if (icon == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { icon = if (icon == i) null else i },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(i) }
+                    }
+                }
+                Text(stringResource(R.string.project_color), style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    PROJECT_COLORS.forEach { c ->
+                        val col = parseColor(c) ?: return@forEach
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(col)
+                                .then(if (color == c) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                .clickable { color = if (color == c) null else c },
+                        )
+                    }
+                }
+                if (existing?.system != true) DefaultAgentField(agents, assistantName, defaultAgent) { defaultAgent = it }
+                if (existing == null && sharedAccounts.isNotEmpty()) {
+                    Text(stringResource(R.string.project_owner), style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = owner == null, onClick = { if (owner != null) folders = emptyList(); owner = null }, label = { Text(stringResource(R.string.project_owner_me)) })
+                        sharedAccounts.forEach { a -> FilterChip(selected = owner == a, onClick = { if (owner != a) folders = emptyList(); owner = a }, label = { Text(a) }) }
+                    }
+                }
+                if (existing?.system != true) {
+                    // the folders live in the owner's account: another owner, other folders
+                    folderField?.invoke(existing?.owner ?: owner, folders) { folders = it }
+                }
+                Spacer(Modifier.width(1.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDefaultAgent(defaultAgent)
+                onSave(name, description, instructions, icon, color, owner, folders.takeIf { folderField != null && it != initialFolders })
+                onDismiss()
+            }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** "Default agent" of a project: new chats in it start with this agent (null = the plain assistant). */
+@Composable
+private fun DefaultAgentField(agents: List<ChatAgent>, assistantName: String, selected: String?, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = agents.firstOrNull { it.id == selected }
+    val none = stringResource(R.string.project_default_agent_none, assistantName)
+    Text(stringResource(R.string.project_default_agent), style = MaterialTheme.typography.labelMedium)
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
+            AgentAvatar(current, 24.dp)
+            Spacer(Modifier.width(Space.sm))
+            Text(current?.name ?: none, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Rounded.KeyboardArrowDown, null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(none) }, leadingIcon = { AgentAvatar(null, 24.dp) }, onClick = { open = false; onPick(null) })
+            agents.forEach { a ->
+                DropdownMenuItem(text = { Text(a.name) }, leadingIcon = { AgentAvatar(a, 24.dp) }, onClick = { open = false; onPick(a.id) })
+            }
+        }
+    }
+    Text(stringResource(R.string.project_default_agent_help), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

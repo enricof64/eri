@@ -1,0 +1,309 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.conversation.StepTimeline
+import io.github.enricof64.eri.chat.conversation.TimelineRow
+import io.github.enricof64.eri.shared.history.ChatStep
+import io.github.enricof64.eri.ui.components.BrainStepsPill
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Build
+
+/**
+ * Condensed step timeline (SPEC §23): collapsed rows, one tap expands. Used as
+ * is by ERI Code; the chat wraps it in [StepsPill]. Reasoning steps are the
+ * «Ragionamento» block (SPEC §37.2); [reasoning] false = the user hid it (SPEC §37.3).
+ */
+@Composable
+fun StepTimelineView(steps: List<ChatStep>, reasoning: Boolean = true) {
+    val rows = StepTimeline.rows(steps, reasoning)
+    if (rows.isEmpty()) return
+    val label = stringResource(R.string.steps_label)
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        rows.forEach { r -> key(r.key) { StepRow(r) } }
+    }
+}
+
+/**
+ * The «N passaggi · 24 s» pill above an ERI answer (redesign v1): closed by
+ * default, it opens into the timeline with a 1 px left border (each step: icon,
+ * label, duration; the ask-user step amber). While a step runs the pill says
+ * so and spins.
+ */
+@Composable
+fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true, modifier: Modifier = Modifier) {
+    val rows = StepTimeline.rows(steps, reasoning)
+    if (rows.isEmpty()) return
+    val sum = StepTimeline.summary(steps, reasoning)
+    var open by rememberSaveable(stateKey) { mutableStateOf(false) }
+    val count = pluralStringResource(R.plurals.steps_pill_count, sum.count.coerceAtLeast(1), sum.count.coerceAtLeast(1))
+    val label = when {
+        sum.running -> count + " · " + stringResource(R.string.steps_running)
+        sum.duration.isNotEmpty() -> count + " · " + sum.duration
+        else -> count
+    }
+    val c = BrainTheme.colors
+    BrainStepsPill(
+        label = label, expanded = open, onToggle = { open = !open },
+        modifier = modifier.semantics { contentDescription = label },
+        leading = if (sum.running) { { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = c.t2) } } else null,
+    ) {
+        rows.forEach { r -> key(r.key) { StepRow(r) } }
+    }
+}
+
+/** One row of the timeline: icon (16, t2), label (13), duration (Mono, t3). */
+@Composable
+private fun StepLine(
+    icon: ImageVector,
+    text: String,
+    duration: String = "",
+    tint: Color = BrainTheme.colors.t2,
+    italic: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = BrainTheme.colors
+    Row(Modifier.heightIn(min = 30.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = tint)
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = BrainType.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp), color = tint,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, modifier = Modifier.weight(1f, fill = false))
+        trailing?.invoke()
+        if (duration.isNotEmpty()) {
+            Spacer(Modifier.width(10.dp))
+            Text(duration, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+        }
+    }
+}
+
+@Composable
+private fun StepRow(r: TimelineRow) {
+    val c = BrainTheme.colors
+    when (r) {
+        is TimelineRow.Text -> Text(r.text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+        is TimelineRow.Loop -> StepLine(Icons.Rounded.WarningAmber, stringResource(R.string.steps_loop, toolLabel(r.tool), r.count), tint = c.amber)
+        is TimelineRow.Reasoning -> ReasoningBlock(r)
+        is TimelineRow.Task -> {
+            val tint = when (r.status) { "error" -> c.rose; else -> c.t2 }
+            val icon = when (r.status) { "ok" -> Icons.Rounded.Check; "error" -> Icons.Rounded.Close; else -> Icons.Rounded.Schedule }
+            val detail = r.error?.takeIf { r.status == "error" }
+            StepLine(icon, listOf(r.id, r.text).filter { it.isNotBlank() }.joinToString(" · ") + (detail?.let { " — $it" } ?: ""),
+                StepTimeline.duration(r.ms), tint, italic = r.status == "running")
+        }
+        is TimelineRow.AutoApproved -> if (r.readonly) {
+            StepLine(Icons.Rounded.Check, stringResource(R.string.steps_auto_readonly, r.args.ifEmpty { toolLabel(r.tool) }), tint = c.t2)
+        } else {
+            val detail = listOf(r.reason, r.args).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { toolLabel(r.tool) }
+            StepLine(Icons.Rounded.Bolt, stringResource(R.string.steps_auto_approved, detail), tint = c.amber)
+        }
+        is TimelineRow.Compaction -> CompactionDivider(r)
+        is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
+            stringResource(R.string.steps_permission_mode, permissionModeLabel(r.mode)), tint = c.t2)
+        is TimelineRow.Tool -> {
+            val asks = r.name == StepTimeline.ASK_USER
+            val name = toolLabel(r.name)
+            val title = when {
+                asks -> stringResource(R.string.steps_asked_you)
+                r.count > 1 -> stringResource(R.string.steps_used_n, name, r.count)
+                else -> stringResource(R.string.steps_used, name)
+            }
+            val ms = r.calls.sumOf { it.ms ?: 0.0 }
+            val tint = when { r.error -> c.rose; asks -> c.amber; else -> c.t2 }
+            Expandable(r.key, title, tint, icon = if (asks) Icons.AutoMirrored.Rounded.HelpOutline else Icons.Rounded.Build,
+                duration = StepTimeline.duration(ms), expandable = !asks, italic = r.running) {
+                r.calls.forEach { call -> CallLine(call) }
+            }
+        }
+    }
+}
+
+/**
+ * «Ragionamento» (SPEC §37.2): collapsed by default. While running «Sta
+ * ragionando…» with the latest line of the thought; when done «Ha ragionato
+ * per N s ›». Expanded, the whole text in a light monospace, streaming live.
+ */
+@Composable
+private fun ReasoningBlock(r: TimelineRow.Reasoning) {
+    var open by rememberSaveable(r.key) { mutableStateOf(false) }
+    val c = BrainTheme.colors
+    val hasText = r.text.isNotBlank()
+    val title = if (r.running) stringResource(R.string.steps_thinking)
+        else stringResource(R.string.steps_thought, StepTimeline.seconds(r.ms))
+    val state = stringResource(if (open) R.string.steps_collapse else R.string.steps_expand)
+    val thought = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.clip(MaterialTheme.shapes.small)
+                .then(if (hasText) Modifier.clickable(role = Role.Button) { open = !open } else Modifier)
+                .semantics { if (hasText) stateDescription = state },
+        ) {
+            StepLine(Icons.Rounded.Psychology, title, if (r.running) "" else StepTimeline.duration(r.ms), c.t2, italic = r.running,
+                trailing = if (hasText) { { Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = c.t3) } } else null)
+        }
+        if (open && hasText) {
+            Row(Modifier.height(IntrinsicSize.Min).padding(start = 26.dp, top = 2.dp, bottom = 6.dp)) {
+                SelectionContainer {
+                    Text(r.text.trim(), style = thought, color = c.t2)
+                }
+            }
+        } else if (r.running) {
+            val line = StepTimeline.lastLine(r.text)
+            if (line.isNotEmpty()) {
+                Text(line, style = thought, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 26.dp, bottom = 4.dp))
+            }
+        }
+    }
+}
+
+/** The agent condensed its context: a thin divider with what happened. */
+@Composable
+private fun CompactionDivider(r: TimelineRow.Compaction) {
+    val muted = BrainTheme.colors.t3
+    val text = when (r.status) {
+        "running" -> stringResource(R.string.steps_compaction_running)
+        "error" -> stringResource(R.string.steps_compaction_failed, when (r.errorCode) {
+            "compact.already" -> stringResource(R.string.compact_err_already)
+            "compact.empty" -> stringResource(R.string.compact_err_empty)
+            "compact.aborted" -> stringResource(R.string.compact_err_aborted)
+            else -> r.error?.takeIf { it.isNotBlank() } ?: r.errorCode.orEmpty()
+        })
+        else -> if (r.before != null && r.after != null) stringResource(R.string.steps_compaction_ok,
+            io.github.enricof64.eri.ui.components.ContextRingMath.tokens(r.before), io.github.enricof64.eri.ui.components.ContextRingMath.tokens(r.after))
+            else stringResource(R.string.steps_compaction_ok_plain)
+    }
+    val color = if (r.status == "error") BrainTheme.colors.rose else muted
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 6.dp)) {
+        androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = BrainTheme.colors.line2)
+        if (r.status == "running") {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = muted)
+        }
+        Text(text, style = BrainType.overline, color = color,
+            fontStyle = if (r.status == "running") FontStyle.Italic else FontStyle.Normal,
+            modifier = Modifier.padding(horizontal = 8.dp))
+        androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = BrainTheme.colors.line2)
+    }
+}
+
+@Composable
+private fun CallLine(c: ChatStep) {
+    val parts = listOfNotNull(
+        c.args?.takeIf { it.isNotBlank() },
+        when (c.status) {
+            "running" -> stringResource(R.string.steps_running)
+            "error" -> stringResource(R.string.steps_failed)
+            else -> stringResource(R.string.steps_ok)
+        },
+        c.results?.let { pluralStringResource(R.plurals.tool_results, it, it) },
+        StepTimeline.duration(c.ms).ifEmpty { null },
+        c.error,
+    )
+    Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp),
+        color = if (c.status == "error") BrainTheme.colors.rose else BrainTheme.colors.t3,
+        modifier = Modifier.padding(vertical = 1.dp))
+}
+
+@Composable
+private fun Expandable(
+    stateKey: String,
+    title: String,
+    color: Color,
+    icon: ImageVector,
+    duration: String = "",
+    expandable: Boolean = true,
+    italic: Boolean = false,
+    body: @Composable () -> Unit,
+) {
+    var open by rememberSaveable(stateKey) { mutableStateOf(false) }
+    val state = stringResource(if (open) R.string.steps_collapse else R.string.steps_expand)
+    Column {
+        Box(
+            Modifier.clip(MaterialTheme.shapes.small)
+                .then(if (expandable) Modifier.clickable(role = Role.Button) { open = !open } else Modifier)
+                .semantics { if (expandable) stateDescription = state },
+        ) {
+            StepLine(icon, title, duration, color, italic,
+                trailing = if (expandable) { { Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = BrainTheme.colors.t3) } } else null)
+        }
+        if (open && expandable) {
+            Column(Modifier.padding(start = 26.dp, bottom = 4.dp)) { body() }
+        }
+    }
+}
+
+/** Friendly tool name: a translation when there is one, else `update_task` → "update task". */
+@Composable
+private fun toolLabel(name: String): String = when (name) {
+    "ask_brain" -> stringResource(R.string.step_tool_ask_brain)
+    "web_search" -> stringResource(R.string.step_tool_web_search)
+    "read_url" -> stringResource(R.string.step_tool_read_url)
+    "weather" -> stringResource(R.string.step_tool_weather)
+    "home_state" -> stringResource(R.string.step_tool_home_state)
+    "home_control" -> stringResource(R.string.step_tool_home_control)
+    "calendar_list" -> stringResource(R.string.step_tool_calendar_list)
+    "task_list" -> stringResource(R.string.step_tool_task_list)
+    "task_add" -> stringResource(R.string.step_tool_task_add)
+    "update_task" -> stringResource(R.string.step_tool_update_task)
+    "contact_info" -> stringResource(R.string.step_tool_contact_info)
+    "remember" -> stringResource(R.string.step_tool_remember)
+    "camera_look" -> stringResource(R.string.step_tool_camera_look)
+    "project_files" -> stringResource(R.string.step_tool_project_files)
+    else -> StepTimeline.pretty(name)
+}

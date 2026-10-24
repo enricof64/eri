@@ -1,0 +1,868 @@
+"""WebSocket /v1/assist/ws (SPEC 1.3) — percorso principale dell'Assist (P1).
+
+Una connessione = una sessione. Il ciclo di ricezione non si blocca mai su un
+turno: il turno gira in un task a parte, cosi' `cancel` (barge-in) e
+`action_result` arrivano anche mentre il modello sta parlando.
+
+Voce: il testo del modello arriva in streaming, viene tagliato a frasi e ogni
+frase va in sintesi appena e' completa (una coda, un lavoratore: l'audio esce
+nell'ordine giusto). Audio in uscita: PCM16 mono 24 kHz in frame binari, fra
+`audio_start` e `audio_end`. Audio in entrata: PCM16 mono 16 kHz.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import logging
+import re
+import time
+import wave
+from typing import Any, Awaitable, Callable, Dict, Optional
+
+from fastapi import WebSocket, WebSocketDisconnect
+
+from . import __version__, attachments, config, earcons, live_stt, llm, memory_end, orchestrator, spaces, turns, vision
+from .history import service as history
+from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
+                   verify_token)
+from .errors import ApiError
+
+log = logging.getLogger("brain-assist.ws")
+
+IN_RATE = 16000
+OUT_RATE = 24000
+MAX_AUDIO_BYTES = IN_RATE * 2 * 60          # 60 s di parlato
+_BOUNDARY = re.compile(r"[.!?…]+[\"'»)]*(?=\s|$)|\n+")
+# Confini "deboli" (due punti, punto e virgola): si usano solo se il pezzo e'
+# gia' abbastanza lungo da suonare naturale da solo.
+_SOFT = re.compile(r"[:;](?=\s)")
+MIN_SOFT = 25
+_STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
+
+
+def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def split_sentences(buf: str, force_len: int = 90) -> tuple:
+    """Restituisce (frasi complete, resto). Se manca un confine ma il testo e'
+    gia' lungo, taglia all'ultima virgola: la prima frase lunga non deve
+    ritardare il primo audio (misurato: col taglio a 160 caratteri il primo
+    audio del meteo arrivava 1 s dopo il primo token)."""
+    out = []
+    while True:
+        m = _BOUNDARY.search(buf)
+        soft = _SOFT.search(buf)
+        if soft and soft.start() >= MIN_SOFT and (not m or soft.start() < m.start()):
+            m = soft
+        if not m:
+            break
+        cut = m.end()
+        piece = buf[:cut].strip()
+        buf = buf[cut:]
+        if piece:
+            out.append(piece)
+    if len(buf) > force_len and "," in buf[40:]:
+        cut = buf.rindex(",") + 1
+        out.append(buf[:cut].strip())
+        buf = buf[cut:]
+    return out, buf
+
+
+class WavStripper:
+    """pocket-tts manda un WAV anche in streaming: si salta l'intestazione
+    (fino al blocco `data`) e si tengono i campioni allineati a 2 byte."""
+
+    def __init__(self):
+        self.head = b""
+        self.done = False
+        self.carry = b""
+
+    def feed(self, chunk: bytes) -> bytes:
+        if not self.done:
+            self.head += chunk
+            i = self.head.find(b"data")
+            if i < 0 or len(self.head) < i + 8:
+                if len(self.head) <= 4096:
+                    return b""
+                self.done, chunk = True, self.head      # non e' un WAV: gia' PCM
+            else:
+                self.done, chunk = True, self.head[i + 8:]
+            self.head = b""
+        data = self.carry + chunk
+        if len(data) % 2:
+            self.carry, data = data[-1:], data[:-1]
+        else:
+            self.carry = b""
+        return data
+
+
+class Speaker:
+    """Coda di frasi -> TTS in streaming -> frame binari al client.
+
+    Writes through the turn (`turns.TurnRun`), not the socket: a chat turn
+    can outlive its connection (SPEC §16.8), and then the audio is dropped."""
+
+    def __init__(self, out: "turns.TurnRun", turn_id: str, t0: float, enabled: bool):
+        self.out, self.turn_id, self.t0, self.enabled = out, turn_id, t0, enabled
+        self.q: asyncio.Queue = asyncio.Queue()
+        self.buf = ""
+        self.started = False
+        self.first_audio_ms: Optional[int] = None
+        self.sentences = 0
+        self.task = asyncio.create_task(self._worker()) if enabled else None
+
+    def feed(self, delta: str) -> None:
+        if not self.enabled:
+            return
+        self.buf += delta
+        parts, self.buf = split_sentences(self.buf)
+        for p in parts:
+            self.q.put_nowait(p)
+
+    async def finish(self) -> None:
+        if not self.enabled:
+            return
+        if self.buf.strip():
+            self.q.put_nowait(self.buf.strip())
+        self.buf = ""
+        self.q.put_nowait(None)
+        # asyncio.wait, not `await self.task`: a voice cancelled because the
+        # client went away must not cancel the turn that is waiting for it.
+        await asyncio.wait([self.task])
+        if not self.task.cancelled() and self.task.exception() is not None:
+            raise self.task.exception()
+
+    def cancel(self) -> None:
+        if self.task and not self.task.done():
+            self.task.cancel()
+
+    async def _synth(self, text: str, out: asyncio.Queue, sem: asyncio.Semaphore) -> None:
+        """Sintetizza una frase e mette i pezzi PCM in `out` (None = fine,
+        un'eccezione = errore da propagare)."""
+        strip = WavStripper()
+        try:
+            async for chunk in llm.speech_stream(text, fmt="wav"):
+                pcm = strip.feed(chunk)
+                if pcm:
+                    out.put_nowait(pcm)
+            out.put_nowait(None)
+        except Exception as e:  # noqa: BLE001 — la consegna al lettore decide
+            out.put_nowait(e)
+        finally:
+            sem.release()
+
+    async def _worker(self) -> None:
+        """Al massimo due frasi in sintesi insieme (quella che suona e la
+        successiva): pocket-tts su CPU carica va a 0,6-0,7x il tempo reale, e
+        tre frasi in parallelo passano da 18,8 s a 12,8 s (misurato il
+        2026-10-06). L'audio esce comunque nell'ordine delle frasi."""
+        sem = asyncio.Semaphore(2)
+        order: asyncio.Queue = asyncio.Queue()
+        jobs: list = []
+
+        async def feeder() -> None:
+            while True:
+                sent = await self.q.get()
+                if sent is None:
+                    break
+                text = _STRIP.sub(" ", sent).strip()
+                if not re.search(r"\w", text):
+                    continue
+                self.sentences += 1
+                oq: asyncio.Queue = asyncio.Queue()
+                await sem.acquire()
+                jobs.append(asyncio.create_task(self._synth(text, oq, sem)))
+                order.put_nowait(oq)
+            order.put_nowait(None)
+
+        feed = asyncio.create_task(feeder())
+        try:
+            while True:
+                oq = await order.get()
+                if oq is None:
+                    break
+                while True:
+                    item = await oq.get()
+                    if item is None:
+                        break
+                    if isinstance(item, Exception):
+                        raise item
+                    if not self.started:
+                        self.started = True
+                        self.first_audio_ms = round((time.perf_counter() - self.t0) * 1000)
+                        await self.out.emit({"type": "audio_start", "turn_id": self.turn_id,
+                                             "sample_rate": OUT_RATE})
+                    await self.out.send_bytes(item)
+        except ApiError as e:
+            await self.out.emit({"type": "error", "turn_id": self.turn_id,
+                                 "code": e.code, "message": e.message})
+        finally:
+            feed.cancel()
+            for t in jobs:
+                t.cancel()
+            if self.started:
+                try:
+                    await self.out.emit({"type": "audio_end", "turn_id": self.turn_id})
+                except Exception:  # noqa: BLE001 — connessione gia' chiusa
+                    pass
+
+
+class Conn:
+    def __init__(self, ws: WebSocket):
+        self.ws = ws
+        self.lock = asyncio.Lock()
+        self.p: Optional[Principal] = None
+        self.sess: Optional[orchestrator.Session] = None
+        self.tts = True
+        self.context: Dict[str, Any] = {}
+        self.audio: Optional[bytearray] = None
+        self.audio_turn = ""
+        # SPEC §91: `hello.partials` — tentative `transcript` (final:false) while speaking
+        self.partials = False
+        self.live: Optional[live_stt.LivePartials] = None
+        self.turn_task: Optional[asyncio.Task] = None
+        self.turn_id = ""
+        self.speaker: Optional[Speaker] = None
+        # The turn this connection drives or is attached to (SPEC §16.8).
+        self.run: Optional[turns.TurnRun] = None
+        self.client = "assist"
+        # immagine (P3) in attesa del suo turno: (turn_id, TurnImage)
+        self.image: Optional[tuple] = None
+        # Condividi con ERI: file completi in attesa del turno, e quello che
+        # sta arrivando a pezzi (file_start/file_chunk/file_end). Solo memoria.
+        self.files: list = []                       # [(turn_id, Attachment)]
+        self.upload: Optional[attachments.Upload] = None
+        self.prewarm: Optional[asyncio.Task] = None
+        # Conversation history (SPEC §16): conversation explicitly continued
+        # (hello or a `text`/`audio_end` with `conversation_id`).
+        self.conversation_id: Optional[str] = None
+        # SPEC §26.3: the client is on screen (`view {visible}`), and the
+        # approval requests shown here that this client can approve.
+        self.viewing = True
+        self.shown_approvals: set = set()
+
+    async def send(self, obj: dict) -> None:
+        async with self.lock:
+            await self.ws.send_text(json.dumps(obj, ensure_ascii=False))
+
+    async def send_bytes(self, data: bytes) -> None:
+        async with self.lock:
+            await self.ws.send_bytes(data)
+
+    # ── turni ───────────────────────────────────────────────────────────────
+    def start(self, turn_id: str, factory: Callable[["turns.TurnRun"], Awaitable[None]],
+              user_text: str = "") -> None:
+        from . import research_live
+        if research_live.is_research(self.run) and not self.run.finished:
+            # SPEC §76.5: a new message does not stop a live Deep Research;
+            # it goes on detached and lands in the chat when it ends.
+            if self.run.conn is self:
+                self.run.detach()
+            self.turn_task = None
+        self._interrupt_note()
+        self.cancel_turn()
+        if self.run is not None:
+            self.run.pending = None
+        self.turn_id = turn_id
+        run = turns.TurnRun(turn_id, self.p.user_id if self.p else "", self.client, user_text,
+                            person=spaces.person(self.p) if self.p else "",
+                            space=spaces.notify_space(self.p) if self.p else None)
+        run.conn, run.sess = self, self.sess
+        self.run = run
+        self.turn_task = run.task = asyncio.create_task(self.guard(run, factory))
+
+    def attach(self, run: "turns.TurnRun") -> dict:
+        """Take over a turn still running for this user (SPEC §16.8). Returns
+        the snapshot to send FIRST: from here on the turn writes here."""
+        snap = run.snapshot()
+        run.conn = self
+        self.run, self.turn_id, self.turn_task, self.speaker = run, run.turn_id, run.task, None
+        self.conversation_id = run.conversation_id
+        return snap
+
+    def leave(self) -> None:
+        """The socket closed. A chat turn carries on detached; any other turn
+        (Assist: a disconnect is a barge-in) is cancelled."""
+        run = self.run
+        if run is not None and run.background and not run.finished:
+            if run.conn is self:
+                run.detach()
+            return
+        self._interrupt_note()
+        self.cancel_turn()
+        self.stop_partials()
+
+    def start_partials(self, turn_id: str) -> None:
+        """SPEC §91: tentative transcripts of the voice turn being spoken."""
+        self.stop_partials()
+        ms = config.settings().stt_partials_ms
+        if not self.partials or ms <= 0 or self.audio is None:
+            return
+
+        async def emit(text: str) -> None:
+            if self.audio_turn == turn_id and self.audio is not None:
+                await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
+
+        async def stt(pcm: bytes) -> str:
+            return await llm.transcribe_partial(pcm_to_wav(pcm), "partial.wav", "it")
+
+        self.live = live_stt.LivePartials(self.audio, emit, stt, interval_s=ms / 1000).start()
+
+    def stop_partials(self) -> Optional[asyncio.Task]:
+        """Stops the partials; the returned task (if any) ends when the last
+        one in flight is gone, so the final can be sent after it."""
+        live, self.live = self.live, None
+        return asyncio.create_task(live.stop()) if live is not None else None
+
+    def cancel_turn(self) -> bool:
+        busy = self.turn_task is not None and not self.turn_task.done()
+        if busy:
+            self.turn_task.cancel()
+        if self.speaker:
+            busy = busy or bool(self.speaker.task and not self.speaker.task.done())
+            self.speaker.cancel()
+        return busy
+
+    def _interrupt_note(self) -> None:
+        """SPEC §16.8: a turn PAUSED on a phone action whose connection is
+        gone (socket closed, barge-in, explicit cancel) still records its
+        request. A running turn takes the same note from its cancel
+        (``orchestrator._run_guarded``); never twice."""
+        run, sess = self.run, self.sess
+        if run is None or run.pending is None or sess is None or sess.pending is None:
+            return
+        orchestrator.note_interrupted(sess.pending)
+
+    async def wait_stopped(self, timeout: float = 2.0) -> None:
+        """Dopo un cancel: aspetta che turno e voce siano davvero fermi, cosi'
+        `audio_end` arriva al client PRIMA di `done`, non dopo."""
+        tasks = [t for t in (self.turn_task, self.speaker.task if self.speaker else None)
+                 if t is not None and not t.done()]
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout)
+
+    async def guard(self, run: "turns.TurnRun", factory) -> None:
+        status, err = "done", None
+        try:
+            await factory(run)
+        except asyncio.CancelledError:
+            status, err = "error", "cancelled"
+        except ApiError as e:
+            status, err = "error", e.code
+            await run.emit({"type": "error", "turn_id": run.turn_id, "code": e.code,
+                            "message": e.message})
+        except Exception as e:  # noqa: BLE001
+            log.exception("turno %s fallito", run.turn_id)
+            status, err = "error", "internal"
+            await run.emit({"type": "error", "turn_id": run.turn_id, "code": "internal",
+                            "message": type(e).__name__})
+        if run.pending is None or err is not None:
+            run.pending = None
+            await turns.finish(run, status, err)
+
+    def take_image(self, turn_id: str) -> Optional["vision.TurnImage"]:
+        """L'immagine arriva PRIMA di `text`/`audio_end` dello stesso turno.
+        Una di un altro turno e' rimasta orfana: si butta."""
+        pend, self.image = self.image, None
+        if pend is None:
+            return None
+        tid, img = pend
+        if tid and turn_id and tid != turn_id:
+            log.info("immagine del turno %s scartata (arrivato il turno %s)", tid, turn_id)
+            return None
+        return img
+
+    def take_files(self, turn_id: str) -> list:
+        """File arrivati PRIMA di `text`/`audio_end` dello stesso turno; quelli
+        di un altro turno sono orfani e si buttano (come le immagini)."""
+        pend, self.files = self.files, []
+        keep = [a for tid, a in pend if not (tid and turn_id and tid != turn_id)]
+        if len(keep) != len(pend):
+            log.info("%d file di un altro turno scartati", len(pend) - len(keep))
+        return keep
+
+    async def run_text_turn(self, run: "turns.TurnRun", turn_id: str, text: str, t0: float,
+                            stt_ms: Optional[int] = None,
+                            image: Optional["vision.TurnImage"] = None,
+                            files: Optional[list] = None,
+                            parent_id: Optional[str] = None,
+                            model: Optional[str] = None,
+                            agent_id: Optional[str] = None,
+                            ask_answer: Optional[dict] = None,
+                            mode: Optional[str] = None,
+                            agent_draft: Optional[dict] = None) -> None:
+        assert self.p and self.sess
+        sp = Speaker(run, turn_id, t0, self.tts and run.conn is not None)
+        self.speaker = run.speaker = sp
+
+        async def on_delta(d: str) -> None:
+            await run.emit({"type": "text_delta", "turn_id": turn_id, "delta": d})
+            sp.feed(d)
+
+        async def on_status(s: str) -> None:
+            await run.emit({"type": "status", "turn_id": turn_id, "text": s})
+
+        async with self.sess.lock:
+            res = await orchestrator.start_turn(
+                self.p, self.sess, text, self.context or None, model=model, on_delta=on_delta,
+                on_status=on_status, turn_id=turn_id, t0=t0,
+                extra_timings={"stt": stt_ms} if stt_ms is not None else None, image=image,
+                files=files, conversation_id=self.conversation_id, parent_id=parent_id,
+                input_kind="voice" if stt_ms is not None else "text", agent_id=agent_id,
+                client=run.client,
+                on_event=run.emit, ask_answer=ask_answer, mode=mode, agent_draft=agent_draft)
+        await self._after(run, res, sp, on_delta, on_status)
+
+    async def _after(self, run: "turns.TurnRun", res, sp: Speaker, on_delta, on_status) -> None:
+        turn_id = run.turn_id
+        if res.device_actions:
+            # il turno resta sospeso: riprende in resume_with() (set BEFORE
+            # sending: a reply may arrive while the next one is being sent)
+            run.pending = (sp, on_delta, on_status)
+            for a in res.device_actions:
+                await run.emit({"type": "device_action", **a, "turn_id": turn_id})
+            return
+        await run.emit({"type": "text_done", "turn_id": turn_id, "text": res.text})
+        await sp.finish()
+        t = dict(res.timings)
+        t["tts_first_audio"] = sp.first_audio_ms
+        t["tts_sentences"] = sp.sentences
+        t["total"] = round((time.perf_counter() - sp.t0) * 1000)
+        if self.sess:
+            self.sess.last_timings = t
+        done = {"type": "done", "turn_id": turn_id,
+                "expect_followup": res.text.rstrip().endswith("?") or bool(res.confirm),
+                "timings": t}
+        if res.conversation_id:
+            done["conversation_id"] = res.conversation_id
+            if res.message_id:
+                done["message_id"] = res.message_id
+        if res.confirm:
+            done["confirm"] = res.confirm
+        if res.artifacts:
+            done["artifacts"] = res.artifacts
+        if res.citations:
+            done["citations"] = res.citations
+        if res.sources:             # SPEC §37.1
+            done["sources"] = res.sources
+        if res.ask:
+            done["ask"] = res.ask
+            done["expect_followup"] = True
+        if res.timers:
+            done["timers"] = res.timers
+        if res.context:             # SPEC §34: context usage for the ring
+            done["context"] = res.context
+        await run.emit(done)
+
+    async def resume_with(self, run: "turns.TurnRun", msg: dict) -> None:
+        sess = run.sess or self.sess
+        assert sess
+        if not run.pending:
+            raise ApiError(409, "action.unexpected", "no pending device action")
+        sp, on_delta, on_status = run.pending
+        aid = str(msg.get("id", ""))
+        try:
+            async with sess.lock:
+                res = await orchestrator.resume_turn(
+                    sess, aid, bool(msg.get("ok")), msg.get("result"),
+                    msg.get("error"), on_delta=on_delta, on_status=on_status)
+        finally:
+            run.acting.discard(aid)
+            run.acted.add(aid)
+        if res.awaiting and not res.device_actions:
+            return                                 # mancano altri action_result
+        run.pending = None
+        await self._after(run, res, sp, on_delta, on_status)
+
+
+async def _hello(ws: WebSocket, header_p: Optional[Principal]) -> tuple:
+    raw = await asyncio.wait_for(ws.receive_text(), timeout=15)
+    msg = json.loads(raw)
+    if msg.get("type") != "hello":
+        raise ApiError(400, "ws.hello_required", "first message must be 'hello'")
+    p = header_p or await verify_token(str(msg.get("token") or ""))
+    return p, msg
+
+
+def _proxied(headers) -> bool:
+    """The handshake came through the dashboard's nginx (cookie identity)."""
+    return bool(proxy_secret() and headers.get(PROXY_SECRET_HEADER))
+
+
+async def assist_ws(websocket: WebSocket):
+    if _proxied(websocket.headers) and cross_site(websocket.headers):
+        # SPEC §39.6: a page of another site opening the chat's WebSocket with
+        # the user's cookie (no CORS for WebSockets). Refused at the handshake.
+        log.warning("ws: cross-site handshake refused (origin %r)",
+                    (websocket.headers.get("origin") or "")[:100])
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    conn = Conn(websocket)
+    try:
+        # Bearer at the handshake, or the trusted-proxy identity of the web
+        # chat (auth.principal_from_headers); else the `hello` token.
+        header_p = await principal_from_headers(websocket.headers)
+        conn.p, hello = await _hello(websocket, header_p)
+        if hello.get("space_id"):
+            # SPEC §53: the apps choose the space in `hello` (the web chat in
+            # the header); a work space narrows the connection's principal.
+            conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
+        conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))
+        orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])
+        # Declared client (`assist`, `chat`, `car`...): the channel of the
+        # conversations this connection creates. Default: the side-key Assist.
+        client = str(hello.get("client") or "assist").strip().lower()
+        conn.sess.client = client if history.CHANNEL_RE.match(client) else "assist"
+        conn.client = conn.sess.client
+        if hello.get("conversation_id"):
+            cid = str(hello["conversation_id"])
+            if not turns.owned_by(cid, conn.p.user_id, spaces.person(conn.p)):   # first turn of a new chat
+                await history.readable(cid, conn.p)        # 404 if not visible
+            conn.conversation_id = cid
+        conn.tts = bool(hello.get("tts", True))
+        conn.partials = hello.get("partials") is True
+        if hello.get("mode"):
+            conn.context["mode"] = hello["mode"]
+        if (hello.get("audio_format") or "pcm16_16k") != "pcm16_16k":
+            raise ApiError(400, "ws.audio_format", "only pcm16_16k is supported")
+        # Prefisso in cache mentre l'utente parla (in background, best effort).
+        conn.prewarm = asyncio.create_task(orchestrator.prewarm(conn.p, conn.sess))
+        await conn.send({"type": "ready", "session_id": conn.sess.id,
+                         "conversation_id": conn.conversation_id or conn.sess.conversation_id,
+                         "profile": {"user_id": conn.p.user_id,
+                                     "display_name": conn.p.display_name},
+                         **({"space": conn.p.space.as_dict()} if conn.p.space is not None else {}),
+                         "server_version": __version__})
+        turns.add_conn(conn)
+        await _replay_approvals(conn)
+    except (ApiError, asyncio.TimeoutError, ValueError, WebSocketDisconnect) as e:
+        if isinstance(e, ApiError):
+            try:
+                await conn.send({"type": "error", "code": e.code, "message": e.message})
+            except Exception:  # noqa: BLE001
+                pass
+        auth_fail = isinstance(e, ApiError) and e.status_code in (401, 403, 503)
+        await _close(websocket, 4401 if auth_fail else 4400)
+        return
+
+    try:
+        while True:
+            m = await websocket.receive()
+            if m.get("type") == "websocket.disconnect":
+                break
+            if m.get("bytes") is not None:
+                if conn.audio is not None:
+                    if len(conn.audio) + len(m["bytes"]) > MAX_AUDIO_BYTES:
+                        conn.audio = None
+                        conn.stop_partials()
+                        await conn.send({"type": "error", "turn_id": conn.audio_turn,
+                                         "code": "audio.too_long", "message": "max 60 s"})
+                    else:
+                        conn.audio.extend(m["bytes"])
+                continue
+            try:
+                msg = json.loads(m.get("text") or "{}")
+            except ValueError:
+                await conn.send({"type": "error", "code": "ws.bad_json", "message": "invalid JSON"})
+                continue
+            await dispatch(conn, msg)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        turns.drop_conn(conn)
+        conn.leave()
+        await _approvals_viewer_changed(conn)
+
+
+async def dispatch(conn: Conn, msg: dict) -> None:
+    t = msg.get("type")
+    turn_id = str(msg.get("turn_id") or "")
+    if t == "ping":
+        await conn.send({"type": "pong"})
+    elif t == "context":
+        conn.context.update({k: v for k, v in msg.items() if k != "type"})
+    elif t == "text":
+        cid = str(msg.get("conversation_id") or "")
+        if conn.p is not None and turns.seen(cid, turn_id, conn.p.user_id):
+            # SPEC §16.8.1: a re-sent message the server already has is never
+            # answered twice: the sender attaches to it (or reloads it)
+            log.info("text %s already received: attach instead of a new turn", turn_id[:40])
+            conn.take_image(turn_id)
+            conn.take_files(turn_id)
+            _switch_conversation(conn, msg)
+            await _attach(conn, cid)
+            return
+        t0 = time.perf_counter()
+        text = str(msg.get("text") or "")
+        img = conn.take_image(turn_id)
+        files = conn.take_files(turn_id)
+        _switch_conversation(conn, msg)
+        parent = str(msg["parent_id"]) if msg.get("parent_id") else None
+        model = _turn_model(msg)
+        agent = _turn_agent(msg)
+        # SPEC §22: answer to a question card (the server rewrites the text from it)
+        answer = msg.get("ask_answer") if isinstance(msg.get("ask_answer"), dict) else None
+        mode = _turn_mode(msg)
+        # SPEC §17.7: the Agent Studio's test chat sends the unsaved agent
+        draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
+        conn.start(turn_id, lambda run: conn.run_text_turn(run, turn_id, text, t0, image=img,
+                                                           files=files, parent_id=parent,
+                                                           model=model, agent_id=agent,
+                                                           ask_answer=answer, mode=mode,
+                                                           agent_draft=draft),
+                   user_text=text)
+    elif t == "audio_start":
+        conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
+        conn.audio, conn.audio_turn = bytearray(), turn_id
+        conn.start_partials(turn_id)
+    elif t == "audio_end":
+        audio, conn.audio = conn.audio, None
+        stopping = conn.stop_partials()
+        if audio is None:
+            await conn.send({"type": "error", "turn_id": turn_id, "code": "audio.no_start",
+                             "message": "audio_end without audio_start"})
+            return
+        t0 = time.perf_counter()
+        img = conn.take_image(turn_id)
+        files = conn.take_files(turn_id)
+        _switch_conversation(conn, msg)
+        parent = str(msg["parent_id"]) if msg.get("parent_id") else None
+        model = _turn_model(msg)
+        agent = _turn_agent(msg)
+
+        async def _voice(run: turns.TurnRun):
+            if stopping is not None:
+                await stopping          # no partial after the final (SPEC §91)
+            ts = time.perf_counter()
+            text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", "it", "audio/wav")
+            if conn.p is not None:
+                # SPEC §41.3: the phone's own cue heard as the user's words
+                text = earcons.strip_cue_echo(conn.p, text)
+            stt_ms = round((time.perf_counter() - ts) * 1000)
+            run.user_text = text
+            await run.emit({"type": "transcript", "turn_id": turn_id, "text": text, "final": True})
+            if not text.strip() and img is None and not files:
+                await run.emit({"type": "done", "turn_id": turn_id, "expect_followup": False,
+                                "timings": {"stt": stt_ms, "total": stt_ms}, "empty": True})
+                return
+            await conn.run_text_turn(run, turn_id, text, t0, stt_ms, image=img, files=files,
+                                     parent_id=parent, model=model, agent_id=agent)
+        conn.start(turn_id, _voice)
+    elif t == "action_result":
+        run = conn.run
+        if run is not None and str(msg.get("id", "")) in run.acted:
+            log.info("action_result %s gia' gestito: ignorato", str(msg.get("id", ""))[:40])
+            return
+        if run is None or run.pending is None or run.finished:
+            await conn.send({"type": "error", "turn_id": conn.turn_id, "code": "action.unexpected",
+                             "message": "no pending device action"})
+            return
+        # B9: a phone that sends the same result twice (retry after a slow
+        # network) must not start a second resume: it would get a 409 and
+        # mark a turn that is going fine as failed.
+        aid = str(msg.get("id", ""))
+        st = getattr(run.sess or conn.sess, "pending", None)
+        if aid in run.acting or (st is not None and (aid not in st.awaiting or aid in st.results)):
+            log.info("action_result %s duplicato o inatteso: ignorato (turno %s)", aid[:40], run.turn_id)
+            return
+        run.acting.add(aid)
+        conn.turn_task = run.task = asyncio.create_task(
+            conn.guard(run, lambda r: conn.resume_with(r, msg)))
+    elif t == "attach":
+        await _attach(conn, str(msg.get("conversation_id") or ""))
+        await _replay_approvals(conn, str(msg.get("conversation_id") or "") or None)
+    elif t == "view":
+        # SPEC §26.3: what the client shows. `visible:false` (app in
+        # background, screen left) or another conversation: approvals shown
+        # here go to the phone as a push.
+        before = conn.conversation_id
+        conn.viewing = bool(msg.get("visible", True))
+        if "conversation_id" in msg:
+            cid = msg.get("conversation_id")
+            conn.conversation_id = str(cid) if cid else None
+        await _approvals_viewer_changed(conn)
+        if conn.viewing and conn.conversation_id and conn.conversation_id != before:
+            await _replay_approvals(conn)
+    elif t == "cancel":
+        if conn.audio is not None and (not turn_id or turn_id == conn.audio_turn):
+            # turno a voce scartato dal telefono prima di `audio_end` (solo
+            # rumore, vedi SpeechEvidence): l'audio raccolto non serve piu'
+            conn.audio = None
+            conn.stop_partials()
+        was = conn.cancel_turn()
+        if not was:
+            # SPEC §76.5: «Ferma» on a live Deep Search this chat is showing
+            from . import research_live
+            was = research_live.cancel_from(conn, str(turn_id or ""))
+        await conn.wait_stopped()
+        conn._interrupt_note()
+        run = conn.run
+        if run is not None:
+            sess = run.sess or conn.sess
+            if sess:
+                sess.pending = None
+            if run.pending is not None:         # suspended on a device action: nothing to cancel
+                run.pending = None
+                await turns.finish(run, "error", "cancelled")
+        elif conn.sess:
+            conn.sess.pending = None
+        await conn.send({"type": "done", "turn_id": turn_id or conn.turn_id,
+                         "expect_followup": False, "cancelled": was, "timings": {}})
+    elif t == "screenshot":
+        # P3: si valida subito (errore strutturato se non va) e si tiene in
+        # memoria fino al `text`/`audio_end` dello stesso turno. Mai su disco.
+        conn.image = None
+        try:
+            # in un thread: la riduzione con Pillow costa CPU e non deve
+            # fermare il ciclo (l'ordine resta: il prossimo messaggio si legge dopo)
+            img = await asyncio.to_thread(vision.from_b64, str(msg.get("data_b64") or ""),
+                                          msg.get("mime"), msg.get("source"))
+        except ApiError as e:
+            await conn.send({"type": "error", "turn_id": turn_id, "code": e.code,
+                             "message": e.message})
+            return
+        conn.image = (turn_id, img)
+    elif t in ("file", "file_start", "file_chunk", "file_end"):
+        await _file_message(conn, t, turn_id, msg)
+    elif t == "end_session":
+        # P9: «Nuova conversazione» -> la memoria di fine conversazione parte
+        # subito invece di aspettare l'inattivita'.
+        queued = False
+        if conn.sess and conn.p:
+            queued = memory_end.end_session(conn.sess.id, conn.p.user_id, conn.p.token_name, "app")
+            conn.sess.history = []      # quello che viene dopo e' un'altra conversazione
+            conn.sess.summary, conn.sess.summary_cid = "", None
+            conn.sess.conversation_id, conn.sess.conversation_new = None, False
+        conn.conversation_id = None
+        await conn.send({"type": "session_ended", "memory_queued": queued})
+    elif t == "hello":
+        await conn.send({"type": "error", "code": "ws.hello_twice", "message": "already greeted"})
+    else:
+        await conn.send({"type": "error", "turn_id": turn_id, "code": "ws.unknown_type",
+                         "message": f"unknown message type {t!r}"})
+
+
+async def _attach(conn: Conn, cid: str) -> None:
+    """`attach {conversation_id}` (SPEC §16.8): re-attach to a turn still
+    running for this user, or learn how the last one ended (`turn_state`)."""
+    assert conn.p
+    run = turns.running(cid)
+    if run is not None and run.user_id == conn.p.user_id and run.person == spaces.person(conn.p):
+        if run.conn is not None and run.conn is not conn:
+            log.info("turn %s moves to a newer connection", run.turn_id)
+        await conn.send(conn.attach(run))
+        for ev in list(run.events):
+            # a replayed step must not clear the text the snapshot just gave (SPEC §23)
+            await conn.send({**ev, "replay": True} if ev.get("type") == "step" else ev)
+        return
+    try:
+        await history.readable(cid, conn.p)
+    except ApiError as e:
+        await conn.send({"type": "error", "code": e.code, "message": e.message})
+        return
+    # attaching = showing that conversation (no push for it while on screen)
+    conn.conversation_id = cid
+    await conn.send(turns.state(cid) if run is None else
+                    {"type": "turn_state", "conversation_id": cid, "status": "none"})
+
+
+def _turn_model(msg: dict) -> Optional[str]:
+    """Optional `model` of a `text`/`audio_end` (e.g. the chat app's "Reason"
+    toggle). Same rule as REST: honoured only if in `models_allowed`
+    (`orchestrator._pick_model`), otherwise the router decides."""
+    m = msg.get("model")
+    return str(m)[:64] if isinstance(m, str) and m.strip() else None
+
+
+def _turn_mode(msg: dict) -> Optional[str]:
+    """Optional `mode` of a `text` (SPEC §29.1): `"deep_research"` = the chat
+    composer's «Deep Search» toggle. Unknown values are ignored."""
+    m = msg.get("mode")
+    return m if m == "deep_research" else None
+
+
+def _turn_agent(msg: dict) -> Optional[str]:
+    """Optional `agent_id` of a `text`/`audio_end` (SPEC §17): overrides the
+    conversation's agent for this turn; "none" = plain ERI."""
+    a = msg.get("agent_id")
+    return str(a)[:64] if isinstance(a, str) else None
+
+
+def _switch_conversation(conn: Conn, msg: dict) -> None:
+    """A turn may name the conversation it continues (the chat app switching
+    chat on the same connection). Ownership is checked by the turn itself."""
+    cid = msg.get("conversation_id")
+    if cid:
+        changed = conn.conversation_id != str(cid)
+        conn.conversation_id = str(cid)
+        conn.viewing = True
+        if changed and conn.shown_approvals:
+            asyncio.create_task(_approvals_viewer_changed(conn))
+
+
+async def _replay_approvals(conn: Conn, cid: Optional[str] = None) -> None:
+    from . import approvals
+    try:
+        await approvals.replay_pending(conn, cid)
+    except Exception:  # noqa: BLE001 — never break the socket for this
+        log.exception("approvals: replay failed")
+
+
+async def _approvals_viewer_changed(conn: Conn) -> None:
+    from . import approvals
+    try:
+        await approvals.viewer_changed(conn)
+    except Exception:  # noqa: BLE001
+        log.exception("approvals: deferred push failed")
+
+
+async def _close(ws: WebSocket, code: int) -> None:
+    try:
+        await ws.close(code=code)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _file_message(conn: Conn, t: str, turn_id: str, msg: dict) -> None:
+    """Condividi con ERI sul WebSocket. Un file piccolo in un colpo solo:
+    `file {turn_id, name, mime, data_b64}`; uno grande a pezzi:
+    `file_start {turn_id, name, mime, size}` → `file_chunk {turn_id, data_b64}`
+    (≤ 1 MB decodificato ciascuno) → `file_end {turn_id}`. Sempre PRIMA di
+    `text`/`audio_end` dello stesso turno. Nessuna risposta in caso di
+    successo; errori `file.*` strutturati. Solo memoria, mai disco."""
+    try:
+        if t == "file":
+            if len(conn.files) >= attachments.max_count():
+                raise ApiError(413, "file.too_many", "too many files for this turn")
+            att = await asyncio.to_thread(attachments.from_b64, str(msg.get("data_b64") or ""),
+                                          msg.get("name"), msg.get("mime"))
+            conn.files.append((turn_id, att))
+        elif t == "file_start":
+            if len(conn.files) >= attachments.max_count():
+                raise ApiError(413, "file.too_many", "too many files for this turn")
+            size = msg.get("size")
+            conn.upload = attachments.Upload(turn_id, str(msg.get("name") or ""),
+                                             str(msg.get("mime") or ""),
+                                             int(size) if isinstance(size, (int, float)) else None)
+        elif t == "file_chunk":
+            if conn.upload is None or (turn_id and conn.upload.turn_id != turn_id):
+                raise ApiError(409, "file.no_start", "file_chunk without file_start")
+            conn.upload.add_b64(str(msg.get("data_b64") or ""))
+        else:  # file_end
+            up, conn.upload = conn.upload, None
+            if up is None or (turn_id and up.turn_id != turn_id):
+                raise ApiError(409, "file.no_start", "file_end without file_start")
+            conn.files.append((up.turn_id, await asyncio.to_thread(up.finish)))
+    except ApiError as e:
+        if t in ("file_start", "file_chunk"):
+            conn.upload = None          # un pezzo sbagliato invalida tutto il file
+        await conn.send({"type": "error", "turn_id": turn_id, "code": e.code, "message": e.message})

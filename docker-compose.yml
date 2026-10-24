@@ -1,0 +1,1251 @@
+# =============================================================================
+#  Second Brain — docker-compose pubblicabile
+#
+#  Questo file è pensato per una macchina QUALUNQUE, non per quella dell'autore:
+#  niente percorsi assoluti (`/srv/appdata/...`), niente container che
+#  esistono solo su quell'host. Tutto lo stato sta in volumi nominati, che
+#  Docker crea al primo avvio.
+#
+#  Percorso minimo, da zero:
+#
+#      git clone https://github.com/enricof64/eri.git
+#      cd second-brain
+#      cp .env.example .env      # e riempi le poche variabili obbligatorie
+#      docker compose up -d
+#      # poi apri http://localhost:8769
+#
+#  Obbligatorie davvero (il compose si RIFIUTA di partire se mancano, invece di
+#  produrre container rotti che sembrano sani — è il modo di fallire che questo
+#  progetto ha già pagato più volte):
+#
+#      POSTGRES_PASSWORD · BRAIN_ADMIN_TOKEN · BRAIN_REST_TOKEN
+#      LLM_BASE_URL · LLM_MODEL · EMBED_MODEL
+#
+#  Tutto il resto ha un default sensato oppure è un connettore che, lasciato
+#  vuoto, viene semplicemente saltato.
+#
+#  ── Immagini o build? ───────────────────────────────────────────────────────
+#  Ogni servizio del progetto ha SIA `image:` (l'immagine pubblicata su GHCR)
+#  SIA `build:`. Il default è l'immagine: `pull_policy: missing` dice a Compose
+#  di scaricarla invece di costruirla, altrimenti un `up` su una macchina pulita
+#  costruirebbe da zero sei immagini (mem0-ingest installa libreoffice e
+#  ffmpeg: parecchi minuti) invece di scaricarle.
+#
+#      docker compose up -d           -> usa le immagini pubblicate
+#      docker compose build           -> costruisce tutto in locale
+#      docker compose up -d --build   -> costruisce e riavvia
+#
+#  Il `build:` non è decorativo: se i pacchetti GHCR fossero ancora privati il
+#  pull darebbe `denied`, e la build locale è la via d'uscita che non richiede
+#  un token (`docker compose build && docker compose up -d`).
+#
+#  Il contesto di build è la RADICE del repository, mai la directory del
+#  servizio: cinque servizi Python importano moduli che stanno in `shared/` e
+#  `packages/`, e `COPY ../shared` è vietato da Docker. Non esiste un Dockerfile
+#  corretto con `context: ./<servizio>` (build context per servizio)
+#  e lo step Build di .github/workflows/images.yml, che fa esattamente lo stesso.
+#
+#  ── Versioni ────────────────────────────────────────────────────────────────
+#  `SB_TAG` sceglie il tag di TUTTE le immagini del progetto in un colpo solo.
+#  Il default `latest` va bene per provare; per un'installazione che si riavvia
+#  da sola al boot va pinnato, perché con `latest` un merge su main cambia la
+#  produzione al riavvio successivo senza che nessuno l'abbia deciso, e il
+#  guasto arriva scollegato nel tempo dalla causa (§5 del documento di
+#  migrazione). Nel `.env`:
+#
+#      SB_TAG=sha-81d79fb     # tag immutabile, c'è sempre
+#      SB_TAG=1.4.2           # oppure una release semver
+#
+#  Non c'è nessun `pull_policy: always`: le immagini già scaricate restano nella
+#  cache locale e i container ripartono anche senza rete o con il login a GHCR
+#  scaduto. È deliberato (§11).
+#
+#  ── Cosa NON c'è qui ────────────────────────────────────────────────────────
+#  `vdirsyncer` e `agentmemory` sono nella CI ma non in questo file: non
+#  possono funzionare su una macchina appena clonata. Le ragioni, per esteso,
+#  sono in fondo al file. `monica`, `litellm`, `siyuan`, `paperless`… sono
+#  servizi TUOI: li punti con le variabili del `.env`, non li avvia questo
+#  stack.
+#
+#  ── Profili opzionali ───────────────────────────────────────────────────────
+#      docker compose --profile auth up -d    # login OIDC davanti alla dashboard,
+#                                             # più i due MCP esposti in OAuth
+#      docker compose --profile code up -d    # codegraph, per il mondo codice
+#      docker compose --profile rerank up -d  # reranker (cross-encoder, ~5 GB)
+#
+#  Installazione guidata del profilo minimo, su una macchina pulita:
+#      ./install.sh        (docs/install/quickstart.md)
+#
+#  ── Sviluppo ────────────────────────────────────────────────────────────────
+#  `docker-compose.dev.yml` rimette i bind-mount del codice sopra l'immagine, per
+#  modificare senza ricostruire. ATTENZIONE: i suoi percorsi sono quelli della
+#  macchina dell'autore e vanno adattati.
+#
+#      docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# =============================================================================
+
+# Nome del progetto fissato qui, così `docker compose ps` e il file di sviluppo
+# parlano dello stesso stack senza dover passare `-p` ogni volta.
+name: second_brain
+
+services:
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  PostgreSQL + pgvector — l'unico componente con stato che conta davvero
+  # ───────────────────────────────────────────────────────────────────────────
+  postgres:
+    # Immagine di terzi, non costruita da questo repository. pgvector 0.8.2 su
+    # PostgreSQL 16 (Debian bookworm) è ciò che gira in produzione: tag esatto,
+    # non più il mobile `pg16` (docs/dev/pinning.md). La major 16 resta il
+    # vincolo vero: cambiarla NON è un aggiornamento in place,
+    # PostgreSQL non legge il datadir di una major diversa (servirebbe un
+    # pg_dump/restore).
+    image: pgvector/pgvector:0.8.7-pg16-bookworm@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mem0}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?imposta POSTGRES_PASSWORD nel .env}
+      POSTGRES_DB: ${POSTGRES_DB:-mem0}
+    volumes:
+      # Volume NOMINATO, non un bind: è il motivo per cui questo file è
+      # clonabile. Se un giorno serve un percorso preciso sull'host, si aggiunge
+      # in un file di overlay, non qui.
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # `pg_isready` senza -U/-d userebbe l'utente root del container e
+      # risponderebbe comunque: si interroga il database vero.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mem0} -d ${POSTGRES_DB:-mem0}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    # Nessuna porta pubblicata: al database parlano solo i container di questo
+    # stack. Per ispezionarlo: `docker compose exec postgres psql -U mem0`.
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  mem0-api — memorie, diario, sessioni, /v1/ask, registro utenti
+  #  È il servizio da cui dipende tutto il resto.
+  # ───────────────────────────────────────────────────────────────────────────
+  mem0-api:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: mem0-api/Dockerfile
+    restart: unless-stopped
+    # #380: no setuid escalation inside our images; non-root agents also drop every capability.
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        # `service_healthy` e non `service_started`: mem0-api apre la
+        # connessione a pgvector durante l'IMPORT del modulo (Memory.from_config
+        # è a livello di file). Con un database non ancora pronto non ritenta:
+        # muore, e con `restart: unless-stopped` entra in un ciclo di riavvii
+        # che sembra un guasto di configurazione.
+        condition: service_healthy
+    env_file:
+      # Il `.env` intero entra qui di proposito: le credenziali dei connettori
+      # sono decine e cambiano quando se ne aggiunge uno. Elencarle a mano
+      # significherebbe che "aggiungere un connettore è un file" diventa
+      # "un file più una riga nel compose" — cioè la promessa del README non
+      # vale più. Ciò che segue in `environment:` VINCE su questo blocco.
+      - .env
+    environment:
+      # ── Database ──────────────────────────────────────────────────────────
+      # POSTGRES_HOST non ha default nel codice e non è nel .env.example: è il
+      # compose a saperlo, perché è il compose che decide come si chiama il
+      # servizio.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-mem0}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?imposta POSTGRES_PASSWORD nel .env}
+      POSTGRES_DB: ${POSTGRES_DB:-mem0}
+
+      # ── Modelli ───────────────────────────────────────────────────────────
+      LLM_BASE_URL: ${LLM_BASE_URL:?imposta LLM_BASE_URL nel .env - un endpoint OpenAI-compatibile}
+      LLM_MODEL: ${LLM_MODEL:?imposta LLM_MODEL nel .env}
+      LLM_API_KEY: ${LLM_API_KEY:-dummy}
+      # Le embedding girano sullo stesso gateway del modello di chat, a meno che
+      # tu non dica il contrario mettendo EMBED_BASE_URL nel .env. Il ripiego
+      # del codice sarebbe `http://litellm:4000/v1`, cioè un container che su
+      # questa installazione non esiste — e il guasto sarebbe silenzioso:
+      # nessun embedding significa ricerca vuota, non un errore.
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-${LLM_BASE_URL}}
+      EMBED_API_KEY: ${EMBED_API_KEY:-${LLM_API_KEY:-none}}
+      # ATTENZIONE: la colonna vettoriale è dichiarata `vector(1024)` nel codice
+      # (eri-rag-api) e `embedding_model_dims: 1024` in mem0-api. Un modello
+      # di embedding di larghezza diversa non entra nella colonna, e a parità di
+      # larghezza le coordinate vogliono dire un'altra cosa: si sceglie una
+      # volta, all'installazione. bge-m3 = 1024.
+      EMBED_MODEL: ${EMBED_MODEL:?imposta EMBED_MODEL nel .env - non si cambia dopo}
+
+      # ── Reranker ──────────────────────────────────────────────────────────
+      # Il default nel codice punta a `sb-reranker`, che era il nome del
+      # container in produzione. Qui il servizio si chiama `reranker`, quindi
+      # l'URL va detto esplicitamente. Se il reranker è spento, /v1/ask degrada
+      # da solo (la chiamata è in try/except) e restituisce l'ordine della
+      # fusione RRF: peggiore, non rotto. `-` e non `:-`: RERANK_URL vuoto nel
+      # .env (profilo minimo di install.sh, reranker spento) resta vuoto.
+      RERANK_URL: ${RERANK_URL-http://reranker:7997}
+
+      # ── Autenticazione e identità ─────────────────────────────────────────
+      BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # Valori accettati da shared/rest_auth.py: off | log | enforce. Nient'altro.
+      # `log` verifica il bearer token e lascia passare scrivendo un avviso;
+      # `enforce` risponde 401. Attenzione prima di mettere `enforce`: i token
+      # validi sono quelli della tabella mcp_tokens, creati dalla dashboard —
+      # BRAIN_REST_TOKEN da solo NON è uno di quelli, quindi `enforce` prima di
+      # aver creato i token blocca anche il traffico fra i container.
+      REST_AUTH_MODE: ${REST_AUTH_MODE:-log}
+      # Fidarsi di X-Forwarded-Email ha senso SOLO dietro un proxy che autentica
+      # (profilo `auth` qui sotto). Su una rete aperta chiunque può scriverselo.
+      BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      # Il browser chiama la dashboard, che fa da proxy: l'origine da ammettere
+      # è quella della dashboard, non quella dell'API.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8769}
+
+      # ── Identità del primo utente ─────────────────────────────────────────
+      # Il registro utenti si semina al primo avvio da queste variabili. Tre
+      # nomi diversi devono finire sullo STESSO id, e il compose li tiene
+      # allineati da solo partendo da BRAIN_DEFAULT_USER:
+      #
+      #   BRAIN_DEFAULT_USER  chi sei quando il chiamante non lo dice
+      #   BRAIN_PRIMARY_USER  l'utente creato nel registro al primo avvio
+      #   INGEST_USER         il proprietario dei documenti che arrivano
+      #
+      # Se divergono, l'ingest scrive sotto un utente che nel registro non
+      # esiste: nessun errore da nessuna parte, e la dashboard mostra un
+      # archivio vuoto. Basta impostare BRAIN_DEFAULT_USER nel .env.
+      BRAIN_PRIMARY_USER: ${BRAIN_PRIMARY_USER:-${BRAIN_DEFAULT_USER:-owner}}
+      BRAIN_PRIMARY_NAME: ${BRAIN_PRIMARY_NAME:-}
+      BRAIN_PRIMARY_EMAIL: ${BRAIN_PRIMARY_EMAIL:-}
+      BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
+      BRAIN_AGENT_USER: ${BRAIN_AGENT_USER:-assistant}
+
+      # ── Servizi esterni che il codice dà per scontati ─────────────────────
+      # I ripieghi del codice puntano a nomi di container predefiniti
+      # (`monica`, `siyuan`, `wealthfolio`). Azzerarli è
+      # quello che li spegne: un URL sbagliato non è "connettore assente", è un
+      # connettore che ritenta e riempie i log.
+      MONICA_URL: ${MONICA_URL:-}
+      SIYUAN_URL: ${SIYUAN_URL:-}
+      WEALTHFOLIO_URL: ${WEALTHFOLIO_URL:-}
+      AGENTMEMORY_URL: ${AGENTMEMORY_URL:-}
+      # Task di ciascuno (SPEC §36.11): /v1/ask, /v1/today, /v1/stats, /v1/tasks/*
+      # leggono l'archivio di CHI chiede tramite brain-assist. Il token è lo
+      # stesso INTERNAL_TOKEN di brain-assist; vuoto = task «non contabili»
+      # (mai quelli di un altro).
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+      ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
+      # Anche qui il ripiego è BRAIN_DEFAULT_USER (vedi mem0-ingest per la
+      # spiegazione lunga): deve puntare a un utente che esiste nel registro.
+      WEARABLES_OWNER: ${WEARABLES_OWNER:-${BRAIN_DEFAULT_USER:-owner}}
+      # DEVE valere esattamente quanto il CALDAV_OWNER di mem0-ingest: in
+      # entrambi nomina l'utente a cui appartengono le credenziali NEXTCLOUD_*
+      # del compose, cioè l'unico che ripiega su di esse quando nel registro non
+      # ha una connessione `caldav` (o `nextcloud`) propria. Là decide sotto
+      # quale utente finiscono gli eventi nel RAG, qui a chi /v1/ask attribuisce
+      # quella stessa agenda. Due valori diversi non danno nessun errore e
+      # nessun log: l'ingest indicizza il calendario sotto un utente e /v1/ask
+      # lo attribuisce a un altro. Non è più un permesso — chi può leggere quale
+      # agenda lo decide lo scope di chi fa la domanda (utente + condivisi).
+      CALDAV_OWNER: ${CALDAV_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      # Collezioni dell'agenda di CALDAV_OWNER che contano come condivise
+      # (nome o segmento URI, separati da virgola). Vuoto = nessuna: lo scope
+      # condiviso non vede l'agenda del proprietario. DEVE coincidere con
+      # mem0-ingest.
+      CALDAV_FAMILY_CALENDARS: ${CALDAV_FAMILY_CALENDARS:-}
+      # Taccuini SiYuan non mappati: dell'utente primario (come in mem0-ingest).
+      SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+    volumes:
+      # Grafo Kuzu: l'UNICO mount scrivibile di mem0-api. Si rigenera, ma il
+      # rebuild è costoso; perderlo non dà nessun errore, il servizio riparte
+      # sano su un grafo vuoto.
+      - kuzu:/data/kuzu
+      # Sistema → Aggiornamenti (facoltativo): lo snapshot che
+      # scripts/container_updates.py scrive SULL'HOST, che ha Docker. Qui solo
+      # lettura: mem0-api non tocca mai il socket Docker. Senza questo mount la
+      # sezione mostra «snapshot non ancora disponibile», non un errore.
+      # - ${SB_UPDATES_DIR:-./updates}:/data/updates:ro
+      # Chiave che cifra a riposo i segreti dei connettori (token, password,
+      # chiavi API dei «Moduli collegati»): directory 700, file 600, SOLO
+      # lettura e FUORI dal dump del database. Con il mount attivo metti nel
+      # .env CONNECTOR_KEY_FILE=/run/secrets/connectors/connector.key; senza,
+      # i segreti restano in chiaro come prima. Procedura (chiave, migrazione,
+      # rotazione, backup): docs/deploy/backup-restore.md §6.
+      # - ${CONNECTOR_SECRETS_DIR:-./secrets/connectors}:/run/secrets/connectors:ro
+    ports:
+      # Legata a 127.0.0.1 di proposito: l'API non è pensata per stare sulla
+      # LAN in chiaro. Serve ai client locali (per esempio l'hook che registra
+      # le sessioni di sviluppo). Per esporla in rete, togli il prefisso —
+      # sapendo che REST_AUTH_MODE=log lascia passare tutto.
+      - "127.0.0.1:${SB_API_PORT:-8050}:8050"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8050/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      # Al primo avvio crea una decina di tabelle e scalda l'embedder: 90s non
+      # sono generosi, sono misurati sul caso peggiore di una macchina lenta.
+      start_period: 90s
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  eri-rag-api — chunk documentali, ricerca ibrida, rerank
+  #  (servizio, cartella del sorgente e immagine hanno lo stesso nome; fino
+  #  all'ottobre 2026 si chiamavano `jarvis-rag-api`, la tabella resta `jarvis_rag`)
+  # ───────────────────────────────────────────────────────────────────────────
+  eri-rag-api:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-rag-api:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: eri-rag-api/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        # È questo servizio a creare l'estensione pgvector e le tabelle
+        # `jarvis_rag`, con i due indici full-text ('simple' e 'italian') su cui
+        # si regge metà della ricerca ibrida.
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-mem0}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?imposta POSTGRES_PASSWORD nel .env}
+      POSTGRES_DB: ${POSTGRES_DB:-mem0}
+      # Stesso ragionamento di mem0-api: i due servizi DEVONO usare lo stesso
+      # modello di embedding, altrimenti le domande e i documenti finiscono in
+      # due spazi vettoriali diversi e la ricerca torna risultati plausibili e
+      # sbagliati, senza nessun errore.
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-${LLM_BASE_URL:?imposta LLM_BASE_URL nel .env}}
+      EMBED_API_KEY: ${EMBED_API_KEY:-${LLM_API_KEY:-none}}
+      EMBED_MODEL: ${EMBED_MODEL:?imposta EMBED_MODEL nel .env}
+      # Qui il default del codice è la stringa vuota, che significa "rerank
+      # spento". Impostandolo si accende: senza cross-encoder la ricerca
+      # continua a funzionare (RRF fra vettori e full-text) ma l'ordine finale
+      # è visibilmente peggiore. Vuoto nel .env = spento (profilo minimo).
+      RERANK_URL: ${RERANK_URL-http://reranker:7997}
+      REST_AUTH_MODE: ${REST_AUTH_MODE:-log}
+      # Identità della dashboard (X-Forwarded-Email dalla porta interna 8770):
+      # stesso valore di mem0-api. Con 0 e header presente, rag-api risponde
+      # 403 invece di ripiegare sul token di servizio iniettato dal proxy.
+      BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      # Token ammessi sulle code (jobs/distill/ingest-status), per nome.
+      BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
+      # Spazi di lavoro (SPEC §50): stesso valore di mem0-api. Spento =
+      # X-Brain-Space ignorato e nessun documento di lavoro raggiungibile.
+      SPACES_ENABLED: ${SPACES_ENABLED:-0}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8771/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    # Nessuna porta pubblicata: ci parlano mem0-api, mem0-ingest e la dashboard
+    # (che espone la ricerca documentale sotto /rag/).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  reranker — cross-encoder, gira su CPU
+  # ───────────────────────────────────────────────────────────────────────────
+  reranker:
+    # Profilo `rerank` (#377): l'immagine è solo amd64 e quella di default è
+    # la variante CUDA (~5 GB compressi), troppo per l'installazione minima e
+    # lenta in emulazione su Apple Silicon. Per accenderlo:
+    #   COMPOSE_PROFILES=rerank  e  RERANK_URL=http://reranker:7997  nel .env
+    # (./install.sh --with-rerank li scrive entrambi).
+    profiles: ["rerank"]
+    # Immagine di terzi (Infinity). Al PRIMO avvio scarica il modello da
+    # HuggingFace: circa 2 GB e diversi minuti, durante i quali il servizio non
+    # risponde. Non è un guasto, e nessun altro servizio lo aspetta proprio per
+    # questo: chi lo usa gestisce già il fallimento e degrada.
+    image: ${SB_RERANKER_IMAGE:-michaelf34/infinity:0.0.77@sha256:11e8b3921b9f1a58965afaad4a844c435c9807cbc82c51e47cb147b7d977fc88}
+    pull_policy: missing
+    restart: unless-stopped
+    # `--served-model-name reranker` non è cosmetico: è il nome che mem0-api e
+    # eri-rag-api mettono nel campo `model` della richiesta a /rerank
+    # (RERANK_MODEL, default "reranker"). Se i due nomi divergono, Infinity
+    # risponde 404 e il rerank si spegne in silenzio.
+    command: >
+      v2
+      --model-id ${RERANK_HF_MODEL:-BAAI/bge-reranker-v2-m3}
+      --served-model-name reranker
+      --port 7997
+    environment:
+      # Il modello scaricato finisce in un volume nominato: senza, ogni
+      # ricreazione del container rifà 2 GB di download.
+      HF_HOME: /hf
+    volumes:
+      - hf-cache:/hf
+    # Nessun healthcheck: l'immagine è di terzi e non è detto che contenga
+    # curl o wget. Un healthcheck che invoca un binario assente marca il
+    # container `unhealthy` per sempre — e un `unhealthy` che non significa
+    # niente è peggio di nessun healthcheck. Per controllarlo davvero:
+    #   docker compose exec mem0-api curl -s http://reranker:7997/health
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  mem0-mcp — server MCP del mondo personale
+  # ───────────────────────────────────────────────────────────────────────────
+  mem0-mcp:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: mem0-mcp/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mem0-api:
+        # Il server MCP verifica ogni token chiamando mem0-api: senza, ogni
+        # client si vedrebbe rifiutare l'handshake e la causa non sarebbe qui.
+        condition: service_healthy
+    environment:
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # `bearer` = token creati dalla dashboard. L'alternativa (`oauth`) serve
+      # ai client che fanno login OIDC, e richiede OIDC_ISSUER e un dominio
+      # pubblico: non è la configurazione di partenza.
+      AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
+      # Questi due server NON leggono il .env per intero (non hanno env_file):
+      # ciò che serve va passato qui, una riga per variabile. BRAIN_DEFAULT_USER
+      # è "chi sei quando il chiamante non lo dice", e il ripiego nel codice è
+      # il neutro "owner". Senza queste righe un client MCP scriverebbe le
+      # memorie sotto un utente che nel registro non esiste.
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      # Vuoto = un'identità OIDC non mappata riceve 401 (prima: il default user).
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # Owner-only tools (project registry, SiYuan): comma-separated
+      # user ids, empty = BRAIN_DEFAULT_USER. Other users get a refusal.
+      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      # Nome dell'impianto (risorsa OAuth, guida MCP) e nome del server MCP
+      # (prefisso degli strumenti nei client): default "ERI Brain" / "second-brain".
+      BRAIN_DISPLAY_NAME: ${BRAIN_DISPLAY_NAME:-}
+      MCP_SERVER_NAME: ${MCP_SERVER_NAME:-}
+    ports:
+      # Il processo ascolta sulla 8766 dentro il container; 8767 è la porta
+      # storica sull'host, quella scritta nel README e nei client MCP.
+      - "${SB_MEM0_MCP_PORT:-127.0.0.1:8767}:8766"
+    healthcheck:
+      # Onestà su cosa prova: apre un socket e vede che qualcuno risponde. Non
+      # dice che l'handshake MCP funziona (servirebbe un token). `curl` senza
+      # -f torna 0 su qualunque risposta HTTP e non-zero solo se la connessione
+      # fallisce: è esattamente la semantica voluta.
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8766/mcp || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  brain-assist — assistente veloce del telefono + gateway dell'app
+  # ───────────────────────────────────────────────────────────────────────────
+  #  Contratto in docs/brain-assist/SPEC.md. Parla con mem0-api e
+  #  eri-rag-api col token di servizio e applica LUI lo scope del token
+  #  dell'app; con LiteLLM per modelli, STT e TTS; con Home Assistant e SearXNG
+  #  per gli strumenti. Va esposto solo su LAN/Tailscale (Caddy, NON nel tunnel
+  #  Cloudflare).
+  #
+  #  I segreti suoi (LITELLM_KEY dedicata, HA_TOKEN) stanno in un env file a
+  #  parte: non servono a nessun altro servizio e il .env condiviso ha gia'
+  #  59 variabili.
+  brain-assist:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/brain-assist:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: brain-assist/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # Un deploy non tronca le risposte in corso: allo spegnimento brain-assist
+    # le attende fino a TURN_DRAIN_S (30 s), poi Docker lo uccide (SPEC §16.8.1).
+    stop_grace_period: 45s
+    depends_on:
+      mem0-api:
+        condition: service_healthy
+    env_file:
+      # LiteLLM è un servizio TUO (non lo avvia questo file): fissane la
+      # versione, mai `main-latest` — un aggiornamento non deciso può rompere
+      # il tool calling di tutti i turni. Es. `ghcr.io/berriai/litellm@sha256:…`
+      # o un tag di release `main-vX.Y.Z-stable`; vedi docs/deploy/README.md.
+      # LITELLM_BASE (default http://litellm:4000/v1), LITELLM_KEY, HA_URL,
+      # HA_TOKEN, SEARXNG_URL. HA_URL/HA_TOKEN valgono SOLO per l'utente
+      # primario (SPEC §31.3): gli altri usano il proprio Home Assistant dai
+      # Moduli collegati, o ricevono "collega il tuo account". ATTENZIONE: ciò che sta in
+      # `environment:` qui sotto VINCE sull'env_file, quindi lì solo ciò che
+      # il compose sa meglio (nomi dei servizi).
+      # Voce: TTS_BASE=http://pocket-tts-proxy:8000/v1 e TTS_MODEL=tts-1 per
+      # lo streaming vero (via LiteLLM l'audio arriva tutto insieme: primo
+      # byte 2,3-2,8 s contro 0,26 s, misurato).
+      - path: ${BRAIN_ASSIST_ENV:-./brain-assist.env}
+        required: false
+    environment:
+      MEM0_API: http://mem0-api:8050
+      RAG_API_URL: http://eri-rag-api:8771
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # Work spaces (SPEC §53): the SAME value as mem0-api and eri-rag-api.
+      # brain-assist does not read the .env (its env_file is brain-assist.env),
+      # so without this line SPACES_ENABLED=1 would switch the spaces on in the
+      # dashboard while the chat silently stayed in the personal space.
+      SPACES_ENABLED: ${SPACES_ENABLED:-0}
+      # The 30-day trash (SPEC §74): chats and tickets are deleted for good this
+      # many days after «Elimina». mem0-api reads the same value from the .env.
+      TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+      # Web chat in the dashboard (SPEC §16, "Web chat"): the secret the
+      # dashboard's nginx sends with the OIDC identity. Same value in
+      # mem0-dashboard below; empty = the web chat cannot authenticate (off).
+      ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
+      # Only if mem0-api refuses /v1/users/by-email to BRAIN_REST_TOKEN (a token
+      # that is not the service token): `mail@example.org=alice+home, …`.
+      ASSIST_PROXY_IDENTITIES: ${ASSIST_PROXY_IDENTITIES:-}
+      # «Accedi con Pocket ID» in the apps and the CLI (SPEC §94, ADR 0007).
+      # Default provider: the deployment's issuer + the PUBLIC client the apps
+      # use (no secret), identities mapped by `sub` through OIDC_SUB_MAP.
+      # Another IdP, or several: ERI_AUTH_PROVIDERS (JSON). All empty = off.
+      ERI_APP_OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
+      ERI_APP_OIDC_CLIENT_ID: ${ERI_APP_OIDC_CLIENT_ID:-}
+      ERI_APP_OIDC_NAME: ${ERI_APP_OIDC_NAME:-Pocket ID}
+      ERI_APP_OIDC_ICON: ${ERI_APP_OIDC_ICON:-}
+      ERI_AUTH_PROVIDERS: ${ERI_AUTH_PROVIDERS:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      # SPEC §39.6: accept the FIXED identity the dashboard injects on its
+      # unauthenticated LAN port (ASSIST_LAN_EMAIL). Off unless 1, even when
+      # the e-mail is set; extra browser origins allowed for the web chat.
+      ASSIST_LAN_IDENTITY: ${ASSIST_LAN_IDENTITY:-0}
+      ASSIST_ALLOWED_ORIGINS: ${ASSIST_ALLOWED_ORIGINS:-}
+      # SPEC §39.3: central cap on a tool result fed back to the model
+      # (characters; per tool: `read_url=5000,mcp_*=3000`).
+      TOOL_OUTPUT_MAX_CHARS: ${TOOL_OUTPUT_MAX_CHARS:-6000}
+      TOOL_OUTPUT_MAX_CHARS_OVERRIDES: ${TOOL_OUTPUT_MAX_CHARS_OVERRIDES:-}
+      # SPEC §42: ERI Skills limits (characters)
+      SKILLS_MAX_CHARS: ${SKILLS_MAX_CHARS:-20000}
+      SKILLS_ALWAYS_MAX_CHARS: ${SKILLS_ALWAYS_MAX_CHARS:-6000}
+      SKILLS_ALWAYS_BUDGET: ${SKILLS_ALWAYS_BUDGET:-12000}
+      SKILLS_IMPORT_MAX_BYTES: ${SKILLS_IMPORT_MAX_BYTES:-131072}
+      # SPEC §42.11: the skills hub shown as the apps' «Catalogo» (empty = none)
+      SKILLS_HUB_URL: ${SKILLS_HUB_URL:-}
+      # Name the chat apps show for the assistant (`/v1/me` → assistant_name).
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-}
+      # Server folders for chat projects (SPEC §21.10), off when empty:
+      # `name=/dir` (mount it read-only, see the overlay below) and who may use them.
+      PROJECT_FOLDER_LOCAL_ROOTS: ${PROJECT_FOLDER_LOCAL_ROOTS:-}
+      PROJECT_FOLDER_LOCAL_USERS: ${PROJECT_FOLDER_LOCAL_USERS:-}
+      # SPEC §81: `convert_file` (PDF downloadable in the chat). Empty = off;
+      # with `--profile convert`: http://gotenberg:3000
+      CONVERT_URL: ${CONVERT_URL:-}
+      # #354: OpenUI cards (mostra_ui) for the chat apps; with OPENUI_WHATSAPP=1
+      # also on WhatsApp, as a PNG drawn by Gotenberg (OPENUI_RENDER_URL, default
+      # CONVERT_URL); text when the image is not ready in OPENUI_PNG_TIMEOUT_S.
+      OPENUI_ENABLED: ${OPENUI_ENABLED:-}
+      OPENUI_WHATSAPP: ${OPENUI_WHATSAPP:-}
+      OPENUI_RENDER_URL: ${OPENUI_RENDER_URL:-}
+      OPENUI_PNG_TIMEOUT_S: ${OPENUI_PNG_TIMEOUT_S:-8}
+    # The read-only mount goes in an overlay, e.g. docker-compose.local.yml:
+    #   services:
+    #     brain-assist:
+    #       volumes: ["/path/to/your/repos:/srv/projects:ro"]
+    # with PROJECT_FOLDER_LOCAL_ROOTS=projects=/srv/projects
+    volumes:
+      # TUTTO lo stato di brain-assist: cronologia delle chat, agenti, artifact,
+      # schedule, approvazioni, server MCP (segreti cifrati), chiave del broker,
+      # timer, liste condivise, push, stato della posta… (~16 SQLite + JSON).
+      # Senza questo volume ogni ricreazione del container li cancella.
+      # Backup consistente: scripts/sqlite-snapshot.py (docs/deploy/backup-restore.md §4.4).
+      - brain-assist-data:/data
+    ports:
+      - "${SB_BRAIN_ASSIST_PORT:-127.0.0.1:8790}:8000"
+      # SPEC §70: the webhook-only listener (POST /hooks/github/* and nothing
+      # else), running only with TICKETS_WEBHOOKS_ENABLED=1. Loopback by default;
+      # set SB_HOOKS_PUBLISH=<LAN IP>:8791 for the public proxy to reach it
+      # (docs/deploy/tracker-webhooks.md). Never point a proxy at 8790.
+      - "${SB_HOOKS_PUBLISH:-127.0.0.1:8791}:8001"
+    # healthcheck: nel Dockerfile (python, l'immagine slim non ha curl).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  eri-coding-mcp — server MCP del mondo codice
+  #  (servizio, cartella e immagine con lo stesso nome; prima `jarvis-coding-mcp`)
+  # ───────────────────────────────────────────────────────────────────────────
+  eri-coding-mcp:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: eri-coding-mcp/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mem0-api:
+        condition: service_healthy
+    environment:
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      # Vuoto = un'identità OIDC non mappata riceve 401 (prima: il default user).
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # The whole coding server is owner-only: comma-separated user ids,
+      # empty = BRAIN_DEFAULT_USER. A token with scope `all` always passes.
+      CODING_OWNERS: ${CODING_OWNERS:-}
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      # SPEC §67: work-ticket tools go through brain-assist (agent gateway, §66)
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+    volumes:
+      # Due volumi vuoti al primo avvio, e va bene così: il diario delle
+      # sessioni di sviluppo vive nel database e funziona senza. Servono al
+      # grafo del codice, che legge i cloni in /repos e i grafi generati da
+      # `update-graphs.sh` in /graphs.
+      #
+      # Per puntarli ai tuoi cloni veri usa un overlay, così questo file resta
+      # valido per tutti:
+      #   # docker-compose.local.yml
+      #   services:
+      #     eri-coding-mcp:
+      #       volumes: ["/percorso/dei/tuoi/repo:/repos:ro"]
+      - repos:/repos:ro
+      - graphs:/graphs:ro
+    ports:
+      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8766"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8766/mcp || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  mem0-dashboard — interfaccia web e reverse proxy davanti alle API
+  # ───────────────────────────────────────────────────────────────────────────
+  mem0-dashboard:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-dashboard:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: mem0-dashboard/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      # `service_started`, non `service_healthy`: nginx risolve gli upstream a
+      # ogni richiesta (resolver + upstream in variabile), quindi parte anche
+      # con le API ancora fredde. E se le API non salgono, la dashboard è il
+      # posto da cui si diagnostica: legarla alla loro salute significherebbe
+      # perdere l'unico strumento proprio quando serve.
+      mem0-api:
+        condition: service_started
+      eri-rag-api:
+        condition: service_started
+    environment:
+      # Queste variabili non le legge un processo: le sostituisce `envsubst`
+      # dentro nginx.conf all'avvio, con whitelist esplicita (vedi il CMD del
+      # Dockerfile). Una variabile assente diventa STRINGA VUOTA nel file
+      # generato — ed è per questo che VOICE_URL ha un default
+      # anche se non servono a nessuno: `proxy_pass ;` senza URL è un errore di
+      # sintassi e nginx non parte affatto.
+      BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # Agente vocale esterno: non fa parte di questo stack. I default puntano
+      # a un indirizzo su cui non risponde nessuno, quindi /voice/ da 502 —
+      # che è il comportamento corretto per una funzione assente.
+      VOICE_URL: ${VOICE_URL:-http://127.0.0.1:8884}
+      # Sfondo raster della mappa. Vuoto è il valore GIUSTO, non una
+      # dimenticanza: la mappa disegna heatmap e marcatori dai tuoi dati e
+      # senza tile non contatta nessun server esterno. Se ne vuoi uno, servono
+      # tutte e tre le variabili — MAP_TILE_ORIGIN è separata apposta perché la
+      # CSP blocchi i tile se ne imposti solo una, invece di lasciar partire
+      # richieste che non ti aspetti.
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+      MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-}
+      # Chat tab → brain-assist (nginx location /assist/). The secret must equal
+      # brain-assist's; ASSIST_LAN_EMAIL (empty = off) lets LAN visitors of the
+      # unauthenticated port chat as that registered person, only together with
+      # brain-assist's ASSIST_LAN_IDENTITY=1 (SPEC §39.6); the reasoning model
+      # enables the "Reason" toggle (one of brain-assist's allowed models).
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+      ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
+      ASSIST_LAN_EMAIL: ${ASSIST_LAN_EMAIL:-}
+      ASSIST_REASONING_MODEL: ${ASSIST_REASONING_MODEL:-}
+      # Voce e modello TTS della chat vocale del browser (/voice/). Vuoti = alloy / tts-1.
+      VOICE_CHAT_VOICE: ${VOICE_CHAT_VOICE:-}
+      VOICE_CHAT_MODEL: ${VOICE_CHAT_MODEL:-}
+      # /api/agentmemory/ → agentmemory-gateway. Deve coincidere con
+      # GATEWAY_TRUST_SECRET del gateway: è ciò che gli fa credere l'identità
+      # passata da nginx. Vuoto = la scheda AgentMem risponde 403 (fail-closed).
+      AGENTMEMORY_GATEWAY_SECRET: ${AGENTMEMORY_GATEWAY_SECRET:-}
+      # Host names the admin port 8769 answers besides IP literals, localhost
+      # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
+      # the DNS rebinding guard of nginx.conf (#380).
+      DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+    volumes:
+      # Solo lettura, e vuoti finché non ci scrivi tu: sono i grafi prodotti da
+      # `update-graphs.sh` (che gira fuori dai container). Senza, le due schede
+      # del grafo restano vuote; nient'altro si rompe.
+      - graphs:/graphs:ro
+      - graphs-global:/graphs-global:ro
+    ports:
+      # ATTENZIONE — questa porta dà privilegi di AMMINISTRATORE di progetto.
+      # È una scelta deliberata (è la via d'accesso di emergenza quando l'OIDC
+      # è giù): nginx inietta X-Admin-Token su tutto il traffico che entra da
+      # qui, e nessun header di identità viene creduto. Tienila su una rete
+      # fidata e non fare port-forward. Ciò che arriva da Internet deve passare
+      # dal profilo `auth`, cioè dalla porta 8770, che NON è pubblicata.
+      # Default: loopback only (#380). For the LAN set SB_DASHBOARD_PORT=8769
+      # (or <LAN IP>:8769) in .env, knowing it makes every LAN client an admin.
+      - "${SB_DASHBOARD_PORT:-127.0.0.1:8769}:8769"
+    healthcheck:
+      # L'healthcheck storico era `wget` sulla radice, e dichiarava `healthy`
+      # un container che serviva una pagina bianca: index.html rispondeva 200,
+      # js/app.js dava 404 e nessuno se ne accorgeva. Qui si chiedono anche il
+      # modulo ES che disegna l'interfaccia e un file di traduzione — cioè le
+      # due categorie di asset che, mancando, hanno già rotto questa dashboard.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8769/ && wget -q -O /dev/null http://127.0.0.1:8769/js/app.js && wget -q -O /dev/null http://127.0.0.1:8769/locales/en.json || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    # Nota sulle rotte /api/agentmemory/ e /api/codegraph/ di nginx: puntano a
+    # container che questo compose non avvia (vedi in fondo). Non impediscono
+    # l'avvio — l'upstream è in una variabile, quindi nginx lo risolve solo
+    # quando qualcuno chiama quella rotta, e chi non usa quelle schede non se ne
+    # accorge. Con `--profile code` codegraph esiste e la rotta risponde.
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  mem0-ingest — tira i connettori a ciclo, scrive chunk e specchio Markdown
+  # ───────────────────────────────────────────────────────────────────────────
+  mem0-ingest:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-ingest:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: mem0-ingest/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mem0-api:
+        condition: service_healthy
+      eri-rag-api:
+        condition: service_healthy
+    env_file:
+      # Come per mem0-api: tutte le credenziali dei connettori passano da qui,
+      # così aggiungere un connettore resta "un file e basta".
+      - .env
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:?imposta LLM_BASE_URL nel .env}
+      LLM_MODEL: ${LLM_MODEL:?imposta LLM_MODEL nel .env}
+      LLM_API_KEY: ${LLM_API_KEY:-dummy}
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
+
+      # Proprietario dei documenti che arrivano dai connettori a utente singolo.
+      # Deve coincidere con BRAIN_PRIMARY_USER di mem0-api (vedi lì).
+      INGEST_USER: ${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}
+
+      # ── Default personali del codice, neutralizzati ───────────────────────
+      # Regole di instradamento per cartella Nextcloud e tag Paperless, per
+      # esempio NC_USER_RULES="bob=Bob;family=Family,Famiglia,Shared" e
+      # PAPERLESS_TAG_USERS="bob=bob;family=famiglia". Regole scritte per
+      # un'altra installazione instraderebbero documenti verso utenti inesistenti. Qui partono vuote:
+      # tutto va all'utente predefinito finché non scrivi le TUE regole.
+      NC_USER_RULES: ${NC_USER_RULES:-}
+      # Le regole per cartella valgono SOLO sugli account Nextcloud elencati
+      # qui (utenti del brain il cui account è condiviso di famiglia).
+      NC_SHARED_ACCOUNTS: ${NC_SHARED_ACCOUNTS:-}
+      PAPERLESS_TAG_USERS: ${PAPERLESS_TAG_USERS:-}
+      # Paperless instrada per PROPRIETARIO del documento (i tag sopra restano
+      # un override): utente_brain=utente_paperless[,...]. L'account del token
+      # è implicitamente INGEST_USER. Documenti senza proprietario →
+      # PAPERLESS_UNOWNED_USER (vuoto = INGEST_USER); proprietario non mappato →
+      # PAPERLESS_UNMATCHED ("quarantine" = non indicizzato, oppure un utente).
+      PAPERLESS_USER_MAP: ${PAPERLESS_USER_MAP:-}
+      PAPERLESS_UNOWNED_USER: ${PAPERLESS_UNOWNED_USER:-}
+      PAPERLESS_UNMATCHED: ${PAPERLESS_UNMATCHED:-quarantine}
+      AFFINE_WS_OWNERS: ${AFFINE_WS_OWNERS:-}
+      # Stessa storia per i proprietari dei connettori a utente singolo
+      # (ripiego nel codice: INGEST_USER per tutti, calendario e SiYuan
+      # compresi — fino al 2026-10-11 questi due erano "family").
+      CALDAV_OWNER: ${CALDAV_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      CALDAV_FAMILY_CALENDARS: ${CALDAV_FAMILY_CALENDARS:-}
+      MONICA_OWNER: ${MONICA_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      IMMICH_OWNER: ${IMMICH_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      DAWARICH_OWNER: ${DAWARICH_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      WEARABLES_OWNER: ${WEARABLES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      HINOTES_OWNER: ${HINOTES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+
+      # ── Servizi ausiliari non inclusi nello stack ─────────────────────────
+      # OCR delle immagini scansionate, trascrizione audio e modello di visione
+      # girano su tre servizi separati, non inclusi nello stack. I ripieghi
+      # del codice (`ocr-proxy:8091`, `lc-speaches:8000`, `llama-cpp:8082`)
+      # qui non esistono: si azzerano o si puntano ai propri. Senza, i PDF
+      # scansionati entrano senza testo e le note vocali senza trascrizione —
+      # il resto dell'ingest funziona.
+      OCR_PROXY_URL: ${OCR_PROXY_URL:-}
+      SPEACHES_URL: ${SPEACHES_URL:-}
+      VISION_URL: ${VISION_URL:-}
+      # Il .env.example chiama questa variabile HC_PING_URL_INGEST; il codice
+      # legge HC_PING_URL. È il tipo di disallineamento che ha già tenuto
+      # vdirsyncer morto per settimane: la traduzione si fa qui, esplicita.
+      HC_PING_URL: ${HC_PING_URL_INGEST:-}
+    volumes:
+      # Lo specchio Markdown. Vale la pena capire perché è un volume e non una
+      # directory rigenerabile: l'ingest è incrementale e tiene un watermark,
+      # quindi riscrive solo i documenti che rilegge. Cancellarlo NON produce un
+      # errore — produce uno specchio incompleto, per sempre.
+      - markdown:/data/markdown
+    # Healthcheck: quello dell'immagine (HEALTHCHECK in mem0-ingest/Dockerfile),
+    # cioè «il processo, lo scheduler e il worker della coda sono vivi». NON
+    # «il ciclo notturno è girato»: quello lo dice il ping di Healthchecks
+    # (HC_PING_URL_INGEST, sopra) e un WARNING orario nei log. Non
+    # sovrascriverlo qui con un controllo sull'heartbeat del ciclo: un ciclo
+    # saltato per un riavvio terrebbe il container `unhealthy` per ore con il
+    # servizio che funziona.
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  PROFILO `auth` — login OIDC davanti alla dashboard
+  #
+  #    docker compose --profile auth up -d
+  #
+  #  Senza questo servizio il sistema funziona benissimo, ma la porta 8769
+  #  concede privilegi di AMMINISTRATORE di progetto a chiunque la raggiunga
+  #  (vedi il commento sulla porta della dashboard). Va bene su una LAN fidata,
+  #  non va bene su Internet.
+  #
+  #  Con questo profilo attivo l'accesso da fuori entra da oauth2-proxy, che
+  #  parla alla porta 8770 della dashboard — non pubblicata sull'host. È l'unica
+  #  porta su cui nginx crede a un header di identità, e la ragione è che il
+  #  socket d'ingresso è l'unica cosa che un client non può falsificare
+  #  (dettagli in cima a mem0-dashboard/nginx.conf).
+  #
+  #  Da fare insieme, altrimenti si accede ma si resta anonimi:
+  #    BRAIN_TRUST_IDENTITY_HEADER=1  nel .env
+  # ───────────────────────────────────────────────────────────────────────────
+  brain-auth:
+    profiles: ["auth"]
+    # Pinnata: le versioni 7.5.0-7.15.1 hanno l'advisory GHSA-7x63-xv5r-3p2x
+    # (header smuggling con --reverse-proxy), e in questo progetto è stato
+    # verificato dal vivo che era sfruttabile. Non abbassare questo numero.
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5@sha256:8498b0d0ef0a7b29686414000a08aee467f02d0299c9ed1e006a8f33fc017916
+    pull_policy: missing
+    restart: unless-stopped
+    depends_on:
+      mem0-dashboard:
+        condition: service_started
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_PROVIDER: oidc
+      # Nessuna di queste usa la forma `${VAR:?...}` che altrove abortisce
+      # l'avvio: l'interpolazione avviene su TUTTO il file prima che i profili
+      # entrino in gioco, quindi una variabile obbligatoria qui bloccherebbe
+      # `docker compose up -d` anche a chi il profilo `auth` non lo usa.
+      # Verificato con `docker compose config`. Se restano vuote, è
+      # oauth2-proxy a rifiutarsi di partire, e lo dice nei suoi log.
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OAUTH2_PROXY_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      # 32 byte esatti, generati con:  openssl rand -base64 32 | tr -- +/ -_
+      OAUTH2_PROXY_COOKIE_SECRET: ${BRAIN_COOKIE_SECRET:-}
+      # L'URL pubblico su cui il provider rimanda dopo il login,
+      # es. https://brain.example.org/oauth2/callback
+      OAUTH2_PROXY_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      # 8770, non 8769: è tutto lo schema di identità in una riga.
+      OAUTH2_PROXY_UPSTREAMS: http://mem0-dashboard:8770
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${OIDC_EMAIL_DOMAINS:-*}
+      # Espliciti invece che ereditati dai default: il contratto con nginx si
+      # legge qui, non nella documentazione di oauth2-proxy.
+      OAUTH2_PROXY_PASS_USER_HEADERS: "true"        # X-Forwarded-User/-Email/-Groups
+      OAUTH2_PROXY_SKIP_AUTH_STRIP_HEADERS: "true"  # cancella quelli del client
+      OAUTH2_PROXY_PASS_BASIC_AUTH: "false"         # niente Authorization: Basic
+      OAUTH2_PROXY_PREFER_EMAIL_TO_USER: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_COOKIE_SECURE: ${OIDC_COOKIE_SECURE:-true}
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      # Niente --skip-auth-route: è la condizione che rendeva sfruttabile
+      # l'advisory di cui sopra. Se ti serve escludere una rotta, leggi prima
+      # docs/identity/oauth2-proxy.md §4.
+    ports:
+      # Dietro il TUO reverse proxy pubblico (Caddy, Traefik, nginx…), che
+      # termina il TLS e deve ripulire gli header X-Forwarded-* in ingresso.
+      - "${SB_AUTH_PORT:-4180}:4180"
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  PROFILO `auth` — i due server MCP esposti in OAuth
+  #
+  #  Perché esistono due container in più invece di un interruttore su
+  #  mem0-mcp: un client MCP remoto (il connettore personalizzato di Claude.ai,
+  #  per esempio) non sa usare un token incollato a mano, vuole fare OAuth con
+  #  Dynamic Client Registration. I client locali (Claude Code, script) vogliono
+  #  l'opposto: un bearer e nient'altro. Un solo processo non può servire
+  #  entrambi, perché la modalità si sceglie all'avvio (AUTH_MODE) — quindi si
+  #  avvia la STESSA immagine due volte con due configurazioni.
+  #
+  #  Conseguenza da ricordare: le due coppie vanno aggiornate INSIEME. Girano
+  #  sullo stesso codice contro lo stesso mem0-api; lasciarne indietro una
+  #  significa due versioni divergenti dello stesso server.
+  #
+  #  Vanno messi dietro il TUO reverse proxy pubblico con TLS: PUBLIC_BASE_URL
+  #  deve essere l'URL da fuori, perché è quello che il server annuncia nei
+  #  metadata OAuth. Se non corrisponde, il login parte e non torna mai.
+  # ───────────────────────────────────────────────────────────────────────────
+  brain-mcp-oauth:
+    profiles: ["auth"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: mem0-mcp/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mem0-api:
+        condition: service_healthy
+    environment:
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # `oidc` = il server fa da fronte OAuth e delega il login al provider.
+      # `oidc-direct` serve ai client che hanno già un client id/secret loro.
+      AUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
+      OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      PUBLIC_BASE_URL: ${BRAIN_MCP_PUBLIC_URL:-}
+      # La mappa email -> utente del brain. Senza, ogni identità che fa login
+      # ricade sullo scope predefinito: va bene con un utente solo, non con due.
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      # Vuoto = un'identità OIDC non mappata riceve 401 (prima: il default user).
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
+    ports:
+      - "${SB_MEM0_MCP_OAUTH_PORT:-8777}:8766"
+
+  coding-mcp-oauth:
+    profiles: ["auth"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: eri-coding-mcp/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mem0-api:
+        condition: service_healthy
+    environment:
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      AUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
+      OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      PUBLIC_BASE_URL: ${CODING_MCP_PUBLIC_URL:-}
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      # Vuoto = un'identità OIDC non mappata riceve 401 (prima: il default user).
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      CODING_OWNERS: ${CODING_OWNERS:-}
+    volumes:
+      - repos:/repos:ro
+      - graphs:/graphs:ro
+    ports:
+      - "${SB_CODING_MCP_OAUTH_PORT:-8778}:8766"
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  PROFILO `code` — grafo del codice
+  #
+  #    docker compose --profile code up -d
+  #
+  #  Ha senso solo se gli dai dei repository da leggere: il volume `repos` nasce
+  #  vuoto e va riempito con un overlay che monta i tuoi cloni. Senza, il
+  #  container gira e non fa niente.
+  #
+  #  Non espone HTTP: codegraph parla MCP su stdio, e ci si arriva con
+  #    docker compose exec codegraph codegraph serve --mcp
+  #  (per questo l'ENTRYPOINT è un `tail -f /dev/null`: il container serve a
+  #  restare acceso). La rotta /api/codegraph/ della dashboard si aspetta invece
+  #  un HTTP sulla 3112 e resta senza risposta: è un residuo, non una rottura.
+  # ───────────────────────────────────────────────────────────────────────────
+  codegraph:
+    profiles: ["code"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/codegraph:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: codegraph/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - repos:/repos
+      - codegraph-data:/data
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  PROFILO `chef` — ERI Chef (SPEC §30): tool server OpenAPI sopra Mealie
+  #
+  #    docker compose --profile chef up -d
+  #
+  #  Serve un Mealie raggiungibile da qui (CHEF_MEALIE_URL) e, in un env file a
+  #  parte, CHEF_API_KEY=… (la chiave che ERI manda come Bearer; vuota = nessuna
+  #  autenticazione, solo su una rete fidata). brain-assist lo raggiunge per
+  #  nome (http://chef-agent:8000): la porta resta interna.
+  #  Nessun token Mealie qui (SPEC §30.6): ognuno collega il proprio account in
+  #  Impostazioni → Moduli collegati → Mealie, e brain-assist lo passa a ogni
+  #  chiamata se nel suo env c'è MCP_USER_CONNECTORS=mealie=http://chef-agent:8000.
+  #  Il vecchio MEALIE_TOKEN vale come ripiego SOLO per l'utente primario, e solo
+  #  nell'ambiente di mem0-api.
+  # ───────────────────────────────────────────────────────────────────────────
+  chef-agent:
+    profiles: ["chef"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/chef-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: chef-agent/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - path: ${CHEF_AGENT_ENV:-./chef-agent.env}
+        required: false
+    environment:
+      MEALIE_URL: ${CHEF_MEALIE_URL:-http://mealie:9000}
+      MEALIE_PUBLIC_URL: ${CHEF_MEALIE_PUBLIC_URL:-}
+      # Altre istanze Mealie che un connettore personale può indicare (URL
+      # separati da virgola). Vuoto = solo MEALIE_URL.
+      MEALIE_ALLOWED_URLS: ${CHEF_MEALIE_ALLOWED_URLS:-}
+      CHEF_SHOPPING_LIST: ${CHEF_SHOPPING_LIST:-Spesa}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      # CHEF_DATA_DIR: il manuale (manuale.sqlite) e ciò che l'agente impara.
+      # Senza volume si perde a ogni ricreazione del container.
+      - chef-agent-data:/data
+    # healthcheck: nel Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  finance-agent — ERI Finance: patrimonio (Wealthfolio), flussi di cassa, scenari
+  # ───────────────────────────────────────────────────────────────────────────
+  # OpenAPI tool server dell'agente «ERI Finance» (finance-agent/scripts/register.py).
+  # Nessuna porta pubblicata: brain-assist lo chiama per nome (http://finance-agent:8000).
+  #  - Wealthfolio: per persona, dal connettore Wealthfolio di chi parla. brain-assist
+  #    deve fidarsi del server: MCP_BROKER_TRUSTED=...,http://finance-agent:8000
+  #    (NON MCP_USER_CONNECTORS: il connettore ha una password, non un token).
+  #    WEALTHFOLIO_PASSWORD(_FILE) vale come ripiego SOLO per FINANCE_PRIMARY_USER.
+  #  - Movimenti bancari: Postgres raw_transactions con un ruolo di SOLA LETTURA
+  #    (finance-agent/sql/readonly-role.sql); DSN in un file segreto.
+  #  - Chi vede quali conti: file degli ambiti (FINANCE_SCOPES_FILE), deciso
+  #    dall'amministratore. Senza file nessuno vede movimenti.
+  #    docker compose --profile finance up -d finance-agent
+  finance-agent:
+    profiles: ["finance"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/finance-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: finance-agent/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - path: ${FINANCE_AGENT_ENV:-./finance-agent.env}
+        required: false
+    environment:
+      WEALTHFOLIO_URL: ${FINANCE_WEALTHFOLIO_URL:-http://wealthfolio:8088}
+      WEALTHFOLIO_ALLOWED_URLS: ${FINANCE_WEALTHFOLIO_ALLOWED_URLS:-}
+      FINANCE_PRIMARY_USER: ${FINANCE_PRIMARY_USER:-}
+      FINANCE_API_KEY_FILE: /run/secrets/finance/api_key
+      FINANCE_PG_DSN_FILE: /run/secrets/finance/pg_dsn
+      FINANCE_SCOPES_FILE: /run/secrets/finance/scopes.json
+      FINANCE_CATEGORIES_FILE: ${FINANCE_CATEGORIES_FILE:-}
+      FINANCE_BROKER_JWKS: ${FINANCE_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}
+      FINANCE_BROKER_AUDIENCE: ${FINANCE_BROKER_AUDIENCE:-http://finance-agent:8000}
+      FINANCE_ALLOW_UNSIGNED_IDENTITY: ${FINANCE_ALLOW_UNSIGNED_IDENTITY:-}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - ${FINANCE_SECRETS_DIR:-./secrets/finance}:/run/secrets/finance:ro
+    # healthcheck: nel Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  health-agent — ERI Health: bracciale, esami, farmaci, manuale, triage
+  # ───────────────────────────────────────────────────────────────────────────
+  # OpenAPI tool server dell'agente «ERI Health» (health-agent/scripts/register.py).
+  # Nessuna porta pubblicata: brain-assist lo chiama per nome (http://health-agent:8000).
+  #  - Open Wearables: per persona, dal connettore «wearables» di chi parla.
+  #    brain-assist deve fidarsi del server: MCP_BROKER_TRUSTED=...,http://health-agent:8000
+  #    e qui HEALTH_BROKER_JWKS verifica l'identità firmata (obbligatoria in produzione).
+  #  - NOOP (recovery/strain WHOOP): i database dei ricevitori noop_sync, montati
+  #    in /noop/<utente del Brain> (la cartella È l'utente, come per noop-bridge).
+  #    Gira con l'UID 10001 di noop_sync (WAL: serve il file -shm), apre in sola lettura.
+  #  - Esami, farmaci, scheda: un file cifrato (AES-256-GCM) per persona nel volume
+  #    /data; chiave in secrets/health/master_key (32 byte casuali, base64), MAI nel
+  #    repository. Il volume va solo nei backup restic cifrati, la chiave a parte.
+  #    docker compose --profile health up -d health-agent
+  health-agent:
+    profiles: ["health"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/health-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: health-agent/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - path: ${HEALTH_AGENT_ENV:-./health-agent.env}
+        required: false
+    environment:
+      WEARABLES_URL: ${HEALTH_WEARABLES_URL:-http://open-wearables-app:8000}
+      WEARABLES_ALLOWED_URLS: ${HEALTH_WEARABLES_ALLOWED_URLS:-}
+      HEALTH_API_KEY_FILE: /run/secrets/health/api_key
+      HEALTH_MASTER_KEY_FILE: /run/secrets/health/master_key
+      HEALTH_BROKER_JWKS: ${HEALTH_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}
+      HEALTH_BROKER_AUDIENCE: ${HEALTH_BROKER_AUDIENCE:-http://health-agent:8000}
+      HEALTH_ALLOW_UNSIGNED_IDENTITY: ${HEALTH_ALLOW_UNSIGNED_IDENTITY:-}
+      HEALTH_NOOP_ROOT: /noop
+      HEALTH_OPENFDA: ${HEALTH_OPENFDA:-on}
+      # embeddings del manuale: SOLO un modello locale (le domande passano di lì)
+      HEALTH_EMBED_URL: ${HEALTH_EMBED_URL:-}
+      HEALTH_EMBED_MODEL: ${HEALTH_EMBED_MODEL:-}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - health-agent-data:/data
+      - ${HEALTH_SECRETS_DIR:-./secrets/health}:/run/secrets/health:ro
+      - ${HEALTH_NOOP_DIR:-./noop}:/noop
+    # healthcheck: nel Dockerfile (GET /health).
+
+  # ───────────────────────────────────────────────────────────────────────────
+  #  agentmemory-gateway — auth per persona davanti ad agentmemory (audit #10)
+  # ───────────────────────────────────────────────────────────────────────────
+  # ───────────────────────────────────────────────────────────────────────────
+  #  gotenberg — file conversion for ERI's `convert_file` (SPEC §81), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # HTML/Markdown/text/images (Chromium) and office documents (LibreOffice) →
+  # PDF, downloadable in the chat. Off unless you start the profile AND set
+  # CONVERT_URL=http://gotenberg:3000 for brain-assist:
+  #
+  #   docker compose --profile convert up -d gotenberg
+  #
+  # No published port. Chromium and LibreOffice start on the first conversion
+  # and stop after 5 idle minutes; mem_limit keeps a runaway document from
+  # taking the host down. A document may reference remote resources (a CV's web
+  # fonts): public ones are fetched, private/LAN addresses are refused
+  # (SSRF), and the download-from and webhook features are off.
+  gotenberg:
+    profiles: ["convert"]
+    image: gotenberg/gotenberg:8.38.1@sha256:aa552cc115db488e0f0bcb07446aac13071ad51505b642c84bb894500907b42b
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: ${SB_CONVERT_MEM_LIMIT:-1g}
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --api-body-limit=60MB
+      - --api-disable-download-from
+      - --webhook-disable
+      - --chromium-deny-private-ips
+      - --libreoffice-deny-private-ips
+      - --chromium-idle-shutdown-timeout=5m
+      - --libreoffice-idle-shutdown-timeout=5m
+      - --chromium-max-queue-size=4
+      - --libreoffice-max-queue-size=4
+      - --log-level=warn
+
+  # Gli agenti (Claude Code, Pi, Hermes, client agentmemory) NON parlano più con
+  # agentmemory:3111 ma con questo gateway, con un token «Collega un agente»
+  # (Accessi alle memorie). Ognuno scrive e legge solo la propria scope agente;
+  # l'amministratore vede tutto. Vedi docs/identity/agent-memory.md.
+  #
+  #   docker compose --profile agentmemory up -d agentmemory-gateway
+  #
+  # agentmemory stesso (non in questo file, vedi in fondo) va tenuto SENZA
+  # porte pubblicate — niente `3111:3111`, che lo apre a tutta la LAN — e con
+  # AGENTMEMORY_SECRET impostato uguale a quello qui sotto: così l'unica via
+  # per arrivarci è il gateway.
+  agentmemory-gateway:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/agentmemory-gateway:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: agentmemory-gateway/Dockerfile
+    profiles: ["agentmemory"]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      AGENTMEMORY_UPSTREAM: ${AGENTMEMORY_UPSTREAM:-http://agentmemory:3111}
+      AGENTMEMORY_SECRET: ${AGENTMEMORY_SECRET:-}
+      BRAIN_API_URL: http://mem0-api:8050
+      GATEWAY_TRUST_SECRET: ${AGENTMEMORY_GATEWAY_SECRET:-}
+    ports:
+      # Gli agenti girano su altre macchine: la porta serve. Default loopback;
+      # per i portatili mettila sull'IP Tailscale/LAN (SB_AGENTMEM_BIND), mai
+      # su 0.0.0.0 con port-forward. Senza token il gateway risponde 401.
+      - "${SB_AGENTMEM_BIND:-127.0.0.1}:${SB_AGENTMEM_PORT:-3110}:3110"
+
+# =============================================================================
+#  Due servizi della CI che qui NON ci sono, e perché
+#
+#  `vdirsyncer` — sincronizza i contatti CardDAV fra Nextcloud e Monica. Il suo
+#  `config.tmpl` contiene `http://monica:80` scritto a mano, cioè il nome di un
+#  container che questo compose non avvia, e l'entrypoint si ferma se mancano
+#  NEXTCLOUD_URL, NC_DAV_USER, MONICA_TOKEN o MONICA_DAV_EMAIL. Metterlo qui
+#  significherebbe pubblicare un servizio che non può partire su nessuna
+#  macchina tranne una. Chi ha quella configurazione lo aggiunge con un
+#  overlay; l'immagine è pubblicata.
+#
+#  `agentmemory` — dipendenza laterale (memoria dei coding agent), immagine non
+#  pubblicata per la licenza Elastic-2.0 di iii: si costruisce da
+#  agentmemory/ (versioni fissate, engine + worker avviati dalla CLI upstream,
+#  stato in /data) con l'overlay di docs/agentmemory.md (mem_limit 2g,
+#  stop_grace_period 30s, VIEWER_ALLOWED_ORIGINS).
+#  Nell'overlay: NESSUNA voce `ports:` (la 3111 pubblicata
+#  è il finding #10 dell'audit multi-utente: chiunque in LAN leggeva le memorie
+#  dei coding agent), AGENTMEMORY_SECRET impostato, stessa rete del gateway.
+#  Gli agenti passano da `agentmemory-gateway` (sopra, profilo agentmemory).
+#
+#  Non è una dimenticanza: è la riga di confine fra "il compose dell'autore" e
+#  "un compose che funziona per chi clona".
+# =============================================================================
+
+volumes:
+  # Tutti NOMINATI. Un bind-mount di un percorso assoluto renderebbe questo file
+  # inservibile altrove — ed è esattamente il difetto che ha tenuto il compose di
+  # produzione fuori dal repository fino a oggi.
+  #
+  # Dove finiscono davvero:  docker volume inspect second_brain_postgres-data
+  # Backup: scripts/backup-db.sh copre i due database; i volumi con SQLite
+  # (brain-assist-data, health-agent-data, chef-agent-data, codegraph-data) vanno
+  # copiati con scripts/sqlite-snapshot.py PRIMA del backup a file; il RESTO
+  # (kuzu, markdown) non è coperto da nessun dump e va archiviato a parte, a
+  # container fermi. Vedi docs/deploy/backup-restore.md.
+  postgres-data:   # il database: memorie, chunk, registro utenti, token
+  kuzu:            # grafo semantico di mem0-api (rigenerabile, ma non gratis)
+  markdown:        # specchio Markdown dei documenti (NON rigenerabile per intero)
+  hf-cache:        # pesi del cross-encoder, ~2 GB scaricati una volta
+  repos:           # cloni di codice da analizzare (vuoto: lo riempi tu)
+  graphs:          # grafi per progetto prodotti da update-graphs.sh
+  graphs-global:   # grafo unificato
+  codegraph-data:  # sqlite di codegraph (solo con --profile code)
+  health-agent-data:  # ERI Health: file cifrati per persona + manuale (solo con --profile health)
+  brain-assist-data:  # brain-assist: chat, agenti, schedule, approvazioni, MCP… (~16 SQLite + JSON)
+  chef-agent-data:    # ERI Chef: manuale.sqlite (solo con --profile chef)

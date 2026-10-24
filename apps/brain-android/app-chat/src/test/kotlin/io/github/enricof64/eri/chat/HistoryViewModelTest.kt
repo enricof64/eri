@@ -1,0 +1,217 @@
+package io.github.enricof64.eri.chat
+
+import io.github.enricof64.eri.chat.data.ConversationBus
+import io.github.enricof64.eri.chat.data.InMemoryChatCache
+import io.github.enricof64.eri.chat.history.HistoryFilter
+import io.github.enricof64.eri.chat.history.HistoryPaging
+import io.github.enricof64.eri.chat.history.HistoryState
+import io.github.enricof64.eri.chat.history.HistoryViewModel
+import io.github.enricof64.eri.shared.history.CategoryCounts
+import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ConversationScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HistoryViewModelTest {
+
+    private val history = FakeHistory()
+    private val cache = InMemoryChatCache()
+    private val bus = ConversationBus()
+
+    @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+    @AfterTest fun tearDown() { Dispatchers.resetMain() }
+
+    private fun vm() = HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0)
+
+    private fun seed() {
+        history.conversations["c1"] = conv("c1", 10.0)
+        history.conversations["c2"] = conv("c2", 20.0, pinned = true)
+        history.conversations["c3"] = conv("c3", 30.0)
+        history.conversations["c4"] = conv("c4", 40.0)
+        history.conversations["c5"] = conv("c5", 50.0)
+        history.conversations["as"] = conv("as", 60.0, channel = "assist")
+        history.conversations["wa"] = conv("wa", 70.0, channel = "whatsapp")
+    }
+
+    @Test fun recentsShowEveryCategoryAndPagesFollowTheCursor() = runTest {
+        seed()
+        val v = vm()
+        assertNull(v.state.value.filter.category)
+        assertTrue(history.queries.all { it.categories.isEmpty() }, "no category = all of them")
+        assertEquals(listOf("c2"), v.state.value.pinned.map { it.id })
+        assertEquals(listOf("wa", "as"), v.state.value.items.map { it.id })
+        repeat(4) { v.loadMore() }
+        assertEquals(listOf("wa", "as", "c5", "c4", "c3", "c1"), v.state.value.items.map { it.id }, "pinned c2 only in its section, no duplicates")
+        assertNull(v.state.value.nextBefore)
+        // the filter chip narrows it to one category
+        v.setCategory(ChatCategory.CHAT)
+        assertEquals(setOf(ChatCategory.CHAT), history.queries.last().categories)
+        assertEquals(listOf("c5", "c4"), v.state.value.items.map { it.id })
+    }
+
+    @Test fun unreadDotsFollowTheLastSeenTimes() = runTest {
+        seed()
+        val seen = io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 35.0)
+        val v = HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0, seenStore = seen)
+        val s = v.state.value
+        val byId = history.conversations
+        assertTrue(s.unread(byId.getValue("c5"), openId = null), "changed after the baseline")
+        assertFalse(s.unread(byId.getValue("c3"), openId = null), "older than the first launch: seen")
+        assertFalse(s.unread(byId.getValue("c5"), openId = "c5"), "the open one never has a dot")
+        assertFalse(s.unread(byId.getValue("c5").copy(running = true), openId = null), "running shows its own dot")
+        v.markSeen("c5", 50.0)
+        assertFalse(v.state.value.unread(byId.getValue("c5"), openId = null))
+        assertEquals(50.0, seen.all()["c5"])
+        bus.updated(conv("c5", 80.0))
+        val c5 = v.state.value.items.first { it.id == "c5" }
+        assertTrue(v.state.value.unread(c5, openId = null), "a new answer brings the dot back")
+    }
+
+    @Test fun rowKindsTellWhereAConversationComesFrom() {
+        val k = io.github.enricof64.eri.chat.history.Unread::kind
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.CHAT, k(conv("a")))
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.PROJECT, k(conv("b", projectId = "p1")))
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.WHATSAPP, k(conv("c", channel = "whatsapp")))
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.ASSISTANT, k(conv("d", channel = "assist")))
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.IMPORTED, k(conv("e", category = "imported")))
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.CODE, k(conv("f", category = "code")), "ERI Code sessions are not voice chats")
+        assertEquals(io.github.enricof64.eri.chat.history.RowKind.CODE, k(conv("g", channel = "code")))
+    }
+
+    @Test fun categoryTabsFilterAlsoOnServersThatIgnoreTheParameter() = runTest {
+        seed()
+        history.legacy = true
+        val v = vm()
+        v.setCategory(ChatCategory.CHAT)
+        assertTrue(v.state.value.items.none { it.id == "as" || it.id == "wa" })
+        v.setCategory(ChatCategory.WHATSAPP)
+        assertEquals(listOf("wa"), v.state.value.items.map { it.id })
+        v.setCategory(ChatCategory.ASSISTANT)
+        assertEquals(listOf("as"), v.state.value.items.map { it.id })
+    }
+
+    @Test fun countsComeFromTheServerWhenAvailable() = runTest {
+        history.counts = CategoryCounts(mapOf("chat" to 12, "assistant" to 3, "whatsapp" to 1))
+        val v = vm()
+        val counts = v.state.value.counts!!
+        assertEquals(12, counts[ChatCategory.CHAT])
+        assertEquals(0, counts[ChatCategory.API])
+        history.counts = null
+        assertNull(vm().state.value.counts, "older servers: tabs without counts")
+    }
+
+    @Test fun offlineFallsBackToTheSavedList() = runTest {
+        seed()
+        vm() // online: saves the first page
+        history.offline = true
+        val v = vm()
+        assertTrue(v.state.value.offline)
+        assertTrue(v.state.value.items.isNotEmpty())
+    }
+
+    @Test fun changesFromTheConversationMoveItToTheTop() = runTest {
+        seed()
+        val v = vm()
+        bus.updated(conv("c4", 99.0, title = "Renamed"))
+        assertEquals("c4", v.state.value.items.first().id)
+        assertEquals("Renamed", v.state.value.items.first().title)
+        bus.updated(conv("c5", 100.0, archived = true))
+        assertTrue(v.state.value.items.none { it.id == "c5" }, "archived leaves the live list")
+        bus.deleted("c4")
+        assertTrue(v.state.value.items.none { it.id == "c4" })
+    }
+
+    @Test fun pinArchiveRenameMoveGoThroughPatch() = runTest {
+        seed()
+        val v = vm()
+        val c = history.conversations.getValue("c3")
+        v.setPinned(c, true)
+        v.setArchived(c, true)
+        v.rename(c, "  Holiday plan ")
+        v.moveToProject(c, "p1")
+        v.moveToProject(c, null)
+        val p = history.patches.map { it.second }
+        assertEquals(true, p[0].pinned)
+        assertEquals(true, p[1].archived)
+        assertEquals("Holiday plan", p[2].title)
+        assertEquals(io.github.enricof64.eri.shared.history.ProjectTarget.Into("p1"), p[3].project)
+        assertEquals(io.github.enricof64.eri.shared.history.ProjectTarget.None, p[4].project)
+    }
+
+    @Test fun searchAndScopeAreSent() = runTest {
+        seed()
+        val v = vm()
+        v.setScope(ConversationScope.SHARED)
+        v.setQuery("garden")
+        val q = history.queries.last()
+        assertEquals("garden", q.q)
+        assertEquals(ConversationScope.SHARED, q.scope)
+    }
+
+    // ── pure paging ─────────────────────────────────────────────────────────
+
+    @Test fun appendDropsDuplicates() {
+        val a = listOf(conv("1", 3.0), conv("2", 2.0))
+        assertEquals(listOf("1", "2", "3"), HistoryPaging.append(a, listOf(conv("2", 2.0), conv("3", 1.0))).map { it.id })
+    }
+
+    @Test fun visibleRespectsScopeArchiveAndProject() {
+        val rows = listOf(conv("mine"), conv("fam", shared = true), conv("old", archived = true), conv("proj", projectId = "p1"))
+        assertEquals(listOf("mine", "proj"), HistoryPaging.visible(rows, HistoryFilter(scope = ConversationScope.MINE)).map { it.id })
+        assertEquals(listOf("fam"), HistoryPaging.visible(rows, HistoryFilter(scope = ConversationScope.SHARED)).map { it.id })
+        assertEquals(listOf("old"), HistoryPaging.visible(rows, HistoryFilter(archived = true)).map { it.id })
+        assertEquals(listOf("proj"), HistoryPaging.visible(rows, HistoryFilter(projectId = "p1")).map { it.id })
+    }
+
+    @Test fun upsertKeepsSearchOrder() {
+        val s = HistoryState(filter = HistoryFilter(query = "x"), items = listOf(conv("a", 1.0), conv("b", 2.0)))
+        val after = HistoryPaging.upsert(s, conv("b", 9.0, title = "New"))
+        assertEquals(listOf("a", "b"), after.items.map { it.id })
+        assertEquals("New", after.items[1].title)
+    }
+
+    @Test fun cacheKeyDependsOnTheView() {
+        assertTrue(HistoryFilter().cacheKey != HistoryFilter(category = ChatCategory.WHATSAPP).cacheKey)
+        assertTrue(HistoryFilter().cacheKey != HistoryFilter(archived = true).cacheKey)
+    }
+
+    @Test fun deletedChatsGoToTheTrashAndComeBack() = runTest {
+        seed()
+        val v = vm()
+        v.delete(history.conversations.getValue("c5"))
+        assertTrue("c5" !in v.state.value.items.map { it.id })
+        v.loadTrash()
+        assertEquals(listOf("c5"), v.trash.value.items.map { it.id })
+        assertEquals(30, v.trash.value.retentionDays)
+        v.restore(v.trash.value.items.single())
+        assertTrue(v.trash.value.items.isEmpty())
+        assertTrue("c5" in history.conversations)
+        v.delete(history.conversations.getValue("c4"))
+        v.delete(history.conversations.getValue("c3"))
+        v.loadTrash()
+        v.purge(v.trash.value.items.first { it.id == "c4" })
+        assertEquals(listOf("c3"), v.trash.value.items.map { it.id })
+        v.emptyTrash()
+        assertTrue(v.trash.value.items.isEmpty() && v.trash.value.loaded)
+        assertTrue("c3" !in history.conversations && "c4" !in history.conversations)
+    }
+
+    @Test fun daysLeftBeforeThePurge() {
+        assertEquals(30, io.github.enricof64.eri.shared.history.daysLeft(30 * 86400.0, 0.0))
+        assertEquals(2, io.github.enricof64.eri.shared.history.daysLeft(1.5 * 86400, 0.0))
+        assertEquals(0, io.github.enricof64.eri.shared.history.daysLeft(10.0, 20.0))
+        assertNull(io.github.enricof64.eri.shared.history.daysLeft(null, 0.0))
+    }
+}

@@ -1,0 +1,287 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Android RELEASE: the four apps, R8, signed with the release key, attached to a
+# GitHub Release. This is what Obtainium (and later F-Droid) installs from.
+#
+# Triggers: a pushed tag `v*`, or workflow_dispatch with a tag name (the tag is
+# created on the dispatched commit if it does not exist yet).
+#
+# Assets of the Release (stable names, one regex per app in Obtainium):
+#   eri-brain-<versionName>.apk   (:androidApp, "Second Brain" / ERI Brain)
+#   eri-chat-<versionName>.apk    (:app-chat)
+#   eri-note-<versionName>.apk    (:app-notes)
+#   eri-task-<versionName>.apk    (:app-tasks)
+#   SHA256SUMS
+#
+# Version: the same rule as the debug builds (_android-app.yml, «Versione»):
+# versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD`,
+# versionName = "1.0.<versionCode>". The TAG NAME never changes the versionCode:
+# `v1.0.0` on a fresh repository with BRAIN_VERSION_OFFSET=1000 gives 1.0.1001.
+# A code below FLOOR (above every APK published before the v1.0 reset) fails.
+#
+# Signing: ONLY the release key, from repository secrets:
+#   BRAIN_RELEASE_KEYSTORE_B64       base64 of the keystore (PKCS12 or JKS)
+#   BRAIN_RELEASE_KEYSTORE_PASSWORD
+#   BRAIN_RELEASE_KEY_ALIAS
+#   BRAIN_RELEASE_KEY_PASSWORD       optional, defaults to the store password
+# Without them the job FAILS before building: a release is never published
+# unsigned nor signed with the debug key. Optional repository variable
+# BRAIN_RELEASE_CERT_SHA256 (the certificate's SHA-256, hex, public): when set,
+# every APK must carry exactly that certificate.
+#
+# Runner: GitHub-hosted ubuntu-24.04 unless the repository variable CI_RUNNER
+# says otherwise (same rule as every other workflow).
+# ─────────────────────────────────────────────────────────────────────────────
+name: 📦 Android release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.0.1). Created on this commit if missing.
+        required: true
+        type: string
+      draft:
+        description: Create the Release as a draft.
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed APKs → GitHub Release
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
+    permissions:
+      # gh release create / upload.
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      GRADLE_CMD: ./gradlew
+      BUILD_TOOLS: "36.0.0"
+      # Public APKs are GENERIC: unlike the debug builds, BRAIN_DEFAULT_SERVER_URL
+      # and BRAIN_ASSISTANT_NAME are deliberately NOT passed, so no deployment's
+      # address ends up in a file anyone can download. Users enter their server
+      # on first launch (or scan the dashboard QR code).
+    steps:
+      # Fail before anything else: no secrets, no release.
+      - name: Chiave di release presente?
+        env:
+          KS_B64: ${{ secrets.BRAIN_RELEASE_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.BRAIN_RELEASE_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.BRAIN_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${KS_B64:-}" ] || missing+=(BRAIN_RELEASE_KEYSTORE_B64)
+          [ -n "${KS_PASS:-}" ] || missing+=(BRAIN_RELEASE_KEYSTORE_PASSWORD)
+          [ -n "${KS_ALIAS:-}" ] || missing+=(BRAIN_RELEASE_KEY_ALIAS)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing release signing secret(s): ${missing[*]}. Refusing to build a release: it would be unsigned or debug-signed (docs/dev/android.md, «Release build (signed)»)."
+            exit 1
+          fi
+          case "$TAG" in v*) ;; *) echo "::error::Tag '$TAG' must start with v"; exit 1 ;; esac
+
+      # FULL history: versionCode is the commit count.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Versione
+        id: versione
+        env:
+          OFFSET: ${{ vars.BRAIN_VERSION_OFFSET || '0' }}
+          # Same floor as _android-app.yml: above every APK published before
+          # the v1.0 reset (0.2.<=662, then 1.0.663-1.0.<=999 from the old repo).
+          FLOOR: "663"
+        run: |
+          set -euo pipefail
+          case "$OFFSET" in ''|*[!0-9]*) echo "::error::BRAIN_VERSION_OFFSET must be a number"; exit 1 ;; esac
+          codice=$((OFFSET + $(git rev-list --count HEAD)))
+          if [ "$codice" -lt "$FLOOR" ]; then
+            echo "::error::versionCode $codice is below $FLOOR: set the repository variable BRAIN_VERSION_OFFSET (docs/dev/android.md)."
+            exit 1
+          fi
+          {
+            echo "codice=$codice"
+            echo "nome=1.0.$codice"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG versionCode=$codice versionName=1.0.$codice commit=$(git rev-parse --short HEAD)"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Self-hosted runners may have the SDK read-only at /opt/android-sdk;
+      # GitHub's runners have an SDK, platform 36 and build-tools are added.
+      - name: SDK Android
+        run: |
+          set -euo pipefail
+          SDK=/opt/android-sdk
+          if [ -d "$SDK/platforms/android-36" ] && [ -d "$SDK/build-tools/$BUILD_TOOLS" ]; then
+            { echo "ANDROID_HOME=$SDK"; echo "ANDROID_SDK_ROOT=$SDK"; } >> "$GITHUB_ENV"
+            exit 0
+          fi
+          : "${ANDROID_HOME:?no Android SDK on this runner}"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM=sdkmanager
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          # A release is built from scratch: no cache written from a tag build.
+          cache-read-only: true
+
+      - name: Chiave di release
+        env:
+          KS_B64: ${{ secrets.BRAIN_RELEASE_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          test -s "$RUNNER_TEMP/release.keystore" || { echo "::error::BRAIN_RELEASE_KEYSTORE_B64 does not decode to a file"; exit 1; }
+          echo "BRAIN_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Shared ERI Android build lock
+        if: runner.environment == 'self-hosted'
+        run: |
+          [ -f /apk-drop/emulator.lock ] && echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV" || true
+
+      - name: assembleRelease (4 app)
+        working-directory: apps/brain-android
+        env:
+          CODICE: ${{ steps.versione.outputs.codice }}
+          NOME: ${{ steps.versione.outputs.nome }}
+          BRAIN_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.BRAIN_RELEASE_KEYSTORE_PASSWORD }}
+          BRAIN_RELEASE_KEY_ALIAS: ${{ secrets.BRAIN_RELEASE_KEY_ALIAS }}
+          BRAIN_RELEASE_KEY_PASSWORD: ${{ secrets.BRAIN_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Never the debug key, whatever the environment says.
+          unset BRAIN_RELEASE_SIGN_WITH_DEBUG_KEY BRAIN_DEFAULT_SERVER_URL BRAIN_ASSISTANT_NAME
+          [ -n "${BRAIN_RELEASE_KEY_PASSWORD:-}" ] || unset BRAIN_RELEASE_KEY_PASSWORD
+          mapfile -t MODS < <(jq -r '.[].module' "$GITHUB_WORKSPACE/.github/android-apps.json")
+          TASKS=()
+          for m in "${MODS[@]}"; do TASKS+=(":$m:assembleRelease"); done
+          $GRADLE_CMD "${TASKS[@]}" --no-daemon --stacktrace --max-workers=4 \
+            -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
+
+      # Collect, rename and VERIFY every APK before anything is published.
+      - name: Verifica firma e versione
+        env:
+          NOME: ${{ steps.versione.outputs.nome }}
+          CODICE: ${{ steps.versione.outputs.codice }}
+          CERT_ATTESO: ${{ vars.BRAIN_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          # The newest build-tools on the runner (36.0.0 after the SDK step).
+          BT="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          OUT="$RUNNER_TEMP/release"
+          mkdir -p "$OUT"
+          certs=()
+          {
+            echo "### 📦 Android release $TAG — $NOME (versionCode $CODICE)"
+            echo
+            echo "| App | File | Package | Certificate SHA-256 |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS=$'\t' read -r app mod; do
+            # Stable public name: second-brain is published as ERI Brain.
+            nome_app=$([ "$app" = second-brain ] && echo eri-brain || echo "$app")
+            dir="apps/brain-android/$mod/build/outputs/apk/release"
+            if ls "$dir"/*unsigned*.apk > /dev/null 2>&1; then
+              echo "::error::$mod produced an UNSIGNED release APK: refusing to publish"; exit 1
+            fi
+            src="$dir/$mod-release.apk"
+            test -s "$src" || { ls -la "$dir" || true; echo "::error::$src missing"; exit 1; }
+            dst="$OUT/$nome_app-$NOME.apk"
+            cp "$src" "$dst"
+
+            "$BT/apksigner" verify --verbose "$dst" > "$RUNNER_TEMP/verify.txt"
+            grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/verify.txt" ||
+              { cat "$RUNNER_TEMP/verify.txt"; echo "::error::$dst: no v2 signature"; exit 1; }
+            certs_out=$("$BT/apksigner" verify --print-certs "$dst")
+            if grep -q 'CN=Android Debug' <<< "$certs_out"; then
+              echo "::error::$dst is signed with an Android DEBUG certificate: refusing to publish"; exit 1
+            fi
+            n_signers=$(grep -c 'certificate SHA-256 digest:' <<< "$certs_out")
+            [ "$n_signers" -eq 1 ] || { echo "::error::$dst has $n_signers signers, expected 1"; exit 1; }
+            cert=$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certs_out")
+            certs+=("$cert")
+
+            badging=$("$BT/aapt2" dump badging "$dst" | head -1)
+            pkg=$(sed -n "s/.*package: name='\([^']*\)'.*/\1/p" <<< "$badging")
+            vcode=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
+            vname=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+            [ "$vcode" = "$CODICE" ] || { echo "::error::$dst versionCode $vcode != $CODICE"; exit 1; }
+            [ "$vname" = "$NOME" ] || { echo "::error::$dst versionName $vname != $NOME"; exit 1; }
+            case "$pkg" in *.debug) echo "::error::$dst is a debug build ($pkg)"; exit 1 ;; esac
+            echo "| $app | \`$(basename "$dst")\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.[] | [.app, .module] | @tsv' .github/android-apps.json)
+
+          # ONE release key for every app (profile sharing, in-place upgrades).
+          uniq_certs=$(printf '%s\n' "${certs[@]}" | sort -u | wc -l)
+          [ "$uniq_certs" -eq 1 ] || { echo "::error::the APKs carry $uniq_certs different certificates"; exit 1; }
+          if [ -n "${CERT_ATTESO:-}" ]; then
+            atteso=$(tr -d ': ' <<< "$CERT_ATTESO" | tr '[:upper:]' '[:lower:]')
+            [ "${certs[0]}" = "$atteso" ] || { echo "::error::certificate differs from BRAIN_RELEASE_CERT_SHA256"; exit 1; }
+          else
+            echo "::warning::BRAIN_RELEASE_CERT_SHA256 not set: the certificate is not pinned."
+          fi
+          (cd "$OUT" && sha256sum ./*.apk | sed 's# \./# #' > SHA256SUMS)
+          cat "$OUT/SHA256SUMS"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOME: ${{ steps.versione.outputs.nome }}
+          CODICE: ${{ steps.versione.outputs.codice }}
+          DRAFT: ${{ inputs.draft && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::Release $TAG already exists: delete it or use a new tag (assets are never overwritten)."
+            exit 1
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "Android apps **$NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
+            echo
+            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\` or \`^eri-task-\`."
+            echo
+            echo "Check the downloads against \`SHA256SUMS\`. All four APKs are signed with the same release certificate."
+          } > "$notes"
+          args=(--title "ERI $TAG (apps $NOME)" --notes-file "$notes" --target "$GITHUB_SHA")
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            # An existing tag must point at the commit that was built.
+            tagged=$(git rev-parse "refs/tags/$TAG^{commit}" 2>/dev/null || git ls-remote origin "refs/tags/$TAG^{}" "refs/tags/$TAG" | head -1 | cut -f1)
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $TAG exists on another commit (${tagged:0:7}), this run built ${GITHUB_SHA:0:7}."
+              exit 1
+            fi
+            args+=(--verify-tag)
+          fi
+          # Otherwise (dispatch with a new tag) gh creates it on GITHUB_SHA.
+          if [ "$DRAFT" = true ]; then args+=(--draft); fi
+          gh release create "$TAG" "${args[@]}" "$OUT"/*.apk "$OUT/SHA256SUMS"
+          echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rimuovi la chiave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

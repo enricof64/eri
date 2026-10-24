@@ -1,0 +1,487 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# The Android apps of apps/brain-android → tests, lint, debug APKs (reusable).
+#
+# ONE job and ONE Gradle invocation for every app it builds (since
+# 2026-10-20). The apps, their modules, tasks and path filters live in
+# .github/android-apps.json:
+#   second-brain (:androidApp)  ERI Chat (:app-chat)  ERI Note (:app-notes)
+#   ERI Task (:app-tasks)
+# Callers:
+#   - pr.yml, `apps: auto`: only the apps the PR touches (a change in one app
+#     builds that app; core/, build-logic/, gradle/ and root Gradle files
+#     build them all; docs, .md files, mem0-dashboard… build none). It runs
+#     AFTER the fast gates (`needs: checks`), so a red secret scan skips it.
+#   - android-apk.yml, android-chat-apk.yml, android-notes-apk.yml,
+#     android-tasks-apk.yml, `apps: <one app>`: push on main (publication,
+#     promotion of the PR's APK) and workflow_dispatch.
+# The core modules shared by several apps are compiled and tested ONCE per
+# run, not once per app as with the old four parallel jobs.
+#
+# ERI builds these APKs on its self-hosted runners (CI_RUNNER), with GitHub
+# orchestrating the jobs. "Compiles" is not "works" (acme-care lesson): this
+# says it compiles and the unit tests pass, not that the app has been run.
+#
+# ── WHAT IS REUSED BETWEEN RUNS (self-hosted) ───────────────────────────────
+#   - Android SDK: pre-provisioned on the host, mounted READ-ONLY at
+#     /opt/android-sdk (platform 36, build-tools 36.0.0, platform-tools,
+#     cmdline-tools). When it is there, setup-android and sdkmanager are
+#     skipped: they used to take from 1 s to 45 min (download into the
+#     container's throw-away /root/.android).
+#   - Gradle user home (/root/.gradle, one per runner on the host): wrapper
+#     distribution and dependency cache.
+#   - Gradle build cache: a directory shared by all runners
+#     (/gradle-build-cache, see .github/gradle/ci-build-cache.init.gradle),
+#     so a core module compiled by one runner is FROM-CACHE on the others.
+# The configuration cache is NOT enabled: every run starts from a clean
+# checkout and passes a new -Pbrain.versionCode, so it could never hit.
+#
+# ── VERSION ──────────────────────────────────────────────────────────────────
+# versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` of the BUILT
+# commit, versionName = "1.0.<versionCode>"; the APK file is
+# `<app>-<versionName>-debug.apk`. BRAIN_VERSION_OFFSET is a repository
+# variable (default 0): a repository that starts over from a fresh history
+# sets it above the last versionCode it published, so codes and names keep
+# going UP (Android compares versionCode, the publish script and Obtainium
+# compare versionName). A main build below FLOOR (step «Versione») fails.
+# The server fetches it with its APK publish script and Obtainium
+# reads it with the regex `<app>-([0-9.]+)`. Android refuses a versionCode
+# that goes DOWN: see the «Versione» step.
+#
+# ── SIGNING ──────────────────────────────────────────────────────────────────
+# Every app is signed with the SAME key (upgrades in place + profile sharing,
+# see build-logic). Source, in order: the repository secret
+# BRAIN_DEBUG_KEYSTORE_B64 (base64 of the keystore; optional secrets
+# BRAIN_KEYSTORE_PASSWORD / BRAIN_KEY_ALIAS / BRAIN_KEY_PASSWORD), then the
+# legacy committed apps/brain-android/keystore/debug.keystore. Without either a
+# PR still builds (local key, warning); a main build FAILS, because its APK
+# would not upgrade the installed ones.
+#
+# ── «BUILD ONCE, ON THE PR» (since 2026-10-06) ──────────────────────────────
+#   - PR: build the PR HEAD, one artifact per app `<artifact>-pr<N>` (7 days),
+#     in the pr.yml run.
+#   - push on main (one app per caller): if the merged PR head has THE SAME
+#     app files as main, its pr.yml run succeeded, the artifact is still there
+#     and its versionCode does not make the sequence go down, DOWNLOAD that APK
+#     and republish it as `<artifact>` (no SDK, no Gradle). Otherwise build.
+#   - workflow_dispatch: always build.
+# Shared logic in .github/scripts/build-una-volta.sh.
+# ─────────────────────────────────────────────────────────────────────────────
+name: android-app
+
+on:
+  workflow_call:
+    inputs:
+      apps:
+        description: >-
+          `auto` (pull requests: the apps whose paths the PR touches) or app
+          keys of .github/android-apps.json separated by spaces.
+        required: true
+        type: string
+
+jobs:
+  apk:
+    name: Tests + debug APK
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    env:
+      # On PRs build the branch HEAD: its tree is what main is compared with at merge.
+      SHA_SORGENTE: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Test names with accents need a UTF-8 locale.
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      GRADLE_CMD: ./gradlew
+      # Deployment settings: repository variables, never values in the code.
+      BRAIN_DEFAULT_SERVER_URL: ${{ vars.BRAIN_DEFAULT_SERVER_URL }}
+      BRAIN_ASSISTANT_NAME: ${{ vars.BRAIN_ASSISTANT_NAME }}
+    steps:
+      # FULL history: versionCode is the commit count, a shallow clone would say 1.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA_SORGENTE }}
+          fetch-depth: 0
+
+      # Which apps, which Gradle tasks. Catalog: .github/android-apps.json.
+      - name: Quali app
+        id: piano
+        env:
+          RICHIESTE: ${{ inputs.apps }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Where each built (or promoted) APK is staged: $APK_DIR/<app>/<file>
+          # (= runner.temp/apk in the `with:` blocks below).
+          echo "APK_DIR=$RUNNER_TEMP/apk" >> "$GITHUB_ENV"
+          CAT=.github/android-apps.json
+          SCRIPT=.github/scripts/build-una-volta.sh
+          # Paths that concern EVERY app, on top of its own (git pathspecs).
+          COMUNI=(':(exclude,glob)apps/brain-android/**/*.md'
+                  .github/workflows/_android-app.yml .github/android-apps.json .github/gradle
+                  .github/actions/build-una-volta .github/scripts/build-una-volta.sh)
+          percorsi() {
+            jq -r --arg a "$1" '.[] | select(.app == $a) | (.paths[], ".github/workflows/" + .workflow)' "$CAT"
+            printf '%s\n' "${COMUNI[@]}"
+          }
+
+          scelte=()
+          echo "### Android: piano" >> "$GITHUB_STEP_SUMMARY"
+          for a in $(jq -r '.[].app' "$CAT"); do
+            if [ "$RICHIESTE" = auto ]; then
+              mapfile -t P < <(percorsi "$a")
+              c=$("$SCRIPT" cambiato "${P[@]}") || c=true
+              if [ "$c" = false ]; then
+                echo "- **$a**: untouched, skipped" >> "$GITHUB_STEP_SUMMARY"; continue
+              fi
+            elif [[ " $RICHIESTE " != *" $a "* ]]; then
+              continue
+            fi
+            echo "- **$a**: 🔨 build" >> "$GITHUB_STEP_SUMMARY"
+            scelte+=("$a")
+          done
+          for r in $RICHIESTE; do
+            [ "$r" = auto ] || jq -e --arg a "$r" 'any(.[]; .app == $a)' "$CAT" > /dev/null ||
+              { echo "::error::Unknown app '$r' (not in $CAT)"; exit 1; }
+          done
+
+          app_json=$(printf '%s\n' "${scelte[@]}" | jq -R . | jq -sc 'map(select(. != ""))')
+          # Union of the tasks of every chosen app, deduplicated: the core
+          # modules' tests and lint run once even when four apps need them.
+          tasks=$(jq -r --argjson s "$app_json" '
+              [ .[] | select(.app as $a | $s | index($a)) |
+                (.tests[], .lint[], ":\(.module):assembleDebug",
+                 (if .release then ":\(.module):assembleRelease" else empty end)) ]
+              | unique | join(" ")' "$CAT")
+          {
+            echo "apps=${scelte[*]}"
+            echo "n=${#scelte[@]}"
+            echo "tasks=$tasks"
+            echo "app_json=$app_json"
+          } >> "$GITHUB_OUTPUT"
+          # A single app (main callers): its paths and artifact, for the promotion.
+          if [ "${#scelte[@]}" -eq 1 ]; then
+            {
+              echo "percorsi<<EOF_PERCORSI"
+              percorsi "${scelte[0]}"
+              echo "EOF_PERCORSI"
+              echo "artifact=$(jq -r --arg a "${scelte[0]}" '.[] | select(.app == $a) | .artifact' "$CAT")"
+            } >> "$GITHUB_OUTPUT"
+          fi
+          echo "apps: ${scelte[*]:-none}"
+          echo "tasks: $tasks"
+
+      # Only on push to main can it say `promuovibile=true`; elsewhere a no-op.
+      # The PR's APK lives in the PR's pr.yml run (job «Android»).
+      - name: Riusare l'APK della PR?
+        id: promo
+        if: github.event_name == 'push' && steps.piano.outputs.n == '1'
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          artefatto: ${{ steps.piano.outputs.artifact }}-pr{pr}
+          percorsi: ${{ steps.piano.outputs.percorsi }}
+
+      # versionCode must ALWAYS go up across the APKs published from main. An
+      # APK built on main has versionCode = count(main), which rises by itself.
+      # A PROMOTED APK carries the count of the PR HEAD, which with a squash
+      # merge can be HIGHER than main's. Rule: promote only if
+      # count(main^1) < count(head) <= count(main).
+      - name: Versione
+        id: versione
+        if: steps.piano.outputs.n != '0'
+        env:
+          PROMUOVIBILE: ${{ steps.promo.outputs.promuovibile }}
+          TESTA: ${{ steps.promo.outputs.pr_head_sha }}
+          OFFSET: ${{ vars.BRAIN_VERSION_OFFSET || '0' }}
+          # Lowest versionCode a main build may carry: above every APK the
+          # history before the v1.0 reset published (0.2.<=662). A fresh repo
+          # without BRAIN_VERSION_OFFSET would restart at 1 and fail here.
+          FLOOR: "663"
+        run: |
+          set -euo pipefail
+          promuovi=false
+          codice=$(git rev-list --count HEAD)
+          if [ "${PROMUOVIBILE:-}" = true ] && [ -n "${TESTA:-}" ]; then
+            if c_testa=$(git rev-list --count "$TESTA" 2>/dev/null) &&
+               c_prec=$(git rev-list --count HEAD^1 2>/dev/null); then
+              if [ "$c_testa" -gt "$c_prec" ] && [ "$c_testa" -le "$codice" ]; then
+                promuovi=true
+                codice="$c_testa"
+              else
+                echo "- versionCode of the head (${c_testa}) outside (${c_prec}, ${codice}]: rebuilding so the sequence never goes down." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            else
+              echo "- head count not computable: rebuilding." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          case "$OFFSET" in ''|*[!0-9]*) echo "::error::BRAIN_VERSION_OFFSET must be a number"; exit 1 ;; esac
+          codice=$((OFFSET + codice))
+          if [ "$codice" -lt "$FLOOR" ]; then
+            msg="versionCode $codice is below $FLOOR: set the repository variable BRAIN_VERSION_OFFSET (docs/dev/android.md)."
+            if [ "$GITHUB_REF" = refs/heads/main ]; then echo "::error::$msg"; exit 1; fi
+            echo "::warning::$msg"
+          fi
+          {
+            echo "promuovi=$promuovi"
+            echo "codice=$codice"
+            echo "nome=1.0.${codice}"
+            # Build = there is something to build and it is not a promotion.
+            echo "costruisci=$([ "$promuovi" = true ] && echo false || echo true)"
+          } >> "$GITHUB_OUTPUT"
+          echo "versionCode=$codice versionName=1.0.$codice promuovi=$promuovi"
+
+      - name: Setup JDK 17
+        if: steps.versione.outputs.costruisci == 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Host caches of the self-hosted runners (gh_runner compose on the
+      # server): the read-only SDK and the shared Gradle build cache. Each is
+      # used only if it is really there, so the same workflow still works on
+      # GitHub's runners and on a runner without the mounts.
+      - name: SDK e cache dell'host
+        id: host
+        if: steps.versione.outputs.costruisci == 'true'
+        run: |
+          set -euo pipefail
+          SDK=/opt/android-sdk
+          if [ -d "$SDK/platforms/android-36" ] && [ -d "$SDK/build-tools/36.0.0" ] && [ -d "$SDK/platform-tools" ]; then
+            {
+              echo "ANDROID_HOME=$SDK"
+              echo "ANDROID_SDK_ROOT=$SDK"
+            } >> "$GITHUB_ENV"
+            echo "sdk=host" >> "$GITHUB_OUTPUT"
+            echo "- Android SDK: pre-provisioned on the host ($SDK, read-only)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "sdk=install" >> "$GITHUB_OUTPUT"
+            echo "- Android SDK: not pre-provisioned, installing" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -d /gradle-build-cache ] && [ -w /gradle-build-cache ]; then
+            echo "ERI_GRADLE_BUILD_CACHE_DIR=/gradle-build-cache" >> "$GITHUB_ENV"
+            echo "- Gradle build cache: shared by the runners (/gradle-build-cache)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # GitHub's runners have the SDK preinstalled; a self-hosted one without
+      # the host SDK installs it (into the runner's home, lost on recreate).
+      - name: Setup Android SDK (self-hosted, fallback)
+        if: steps.host.outputs.sdk == 'install' && runner.environment == 'self-hosted'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools
+
+      # compileSdk 36 is added explicitly.
+      - name: SDK Android (platform 36)
+        if: steps.host.outputs.sdk == 'install'
+        run: |
+          # setup-android installs cmdline-tools/<version> and puts it on PATH.
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM=sdkmanager
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Setup Gradle
+        if: steps.versione.outputs.costruisci == 'true'
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          # Self-hosted: ~/.gradle is a host directory that persists between
+          # runs; mirroring it to GitHub's cache would only add upload time.
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
+
+      - name: Chiave di firma
+        if: steps.versione.outputs.costruisci == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.BRAIN_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/brain-signing.keystore"
+            echo "BRAIN_KEYSTORE_PATH=$RUNNER_TEMP/brain-signing.keystore" >> "$GITHUB_ENV"
+            echo "- Signing: key from the BRAIN_DEBUG_KEYSTORE_B64 secret" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f apps/brain-android/keystore/debug.keystore ]; then
+            echo "- Signing: legacy apps/brain-android/keystore/debug.keystore (move it to the secret)" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "::warning::No shared signing key: this APK is signed with a throw-away key and will NOT upgrade installed ones."
+          else
+            echo "::error::No shared signing key (secret BRAIN_DEBUG_KEYSTORE_B64): refusing to publish an APK that cannot upgrade installed ones."
+            exit 1
+          fi
+
+      # /apk-drop/emulator.lock is a host-provisioned hard link to
+      # a lock file on the host's data disk. Unlike a GitHub global
+      # concurrency group, flock queues ALL Android builds instead of cancelling
+      # a second pending job. It also coordinates manual builds on ERI.
+      - name: Shared ERI Android build lock
+        if: steps.versione.outputs.costruisci == 'true' && runner.environment == 'self-hosted'
+        run: |
+          test -f /apk-drop/emulator.lock || { echo '::error::Missing shared ERI emulator.lock'; exit 1; }
+          echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV"
+
+      # ONE Gradle invocation for tests, lint, debug APKs and the R8 release
+      # checks of every chosen app: one JVM start and one configuration
+      # instead of four per app, and each core module built and tested once.
+      # --continue: a failing test still lets lint and the other apps report.
+      # R8 is only used by release builds, which CI does not publish yet: the
+      # apps with `"release": true` build one anyway (unsigned) so a shrinker
+      # break shows up here, not on release day.
+      - name: Test, lint, APK
+        if: steps.versione.outputs.costruisci == 'true'
+        working-directory: apps/brain-android
+        env:
+          TASKS: ${{ steps.piano.outputs.tasks }}
+          APPS: ${{ steps.piano.outputs.apps }}
+          CODICE: ${{ steps.versione.outputs.codice }}
+          NOME: ${{ steps.versione.outputs.nome }}
+          BRAIN_KEYSTORE_PASSWORD: ${{ secrets.BRAIN_KEYSTORE_PASSWORD }}
+          BRAIN_KEY_ALIAS: ${{ secrets.BRAIN_KEY_ALIAS }}
+          BRAIN_KEY_PASSWORD: ${{ secrets.BRAIN_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          INIT=()
+          if [ -n "${ERI_GRADLE_BUILD_CACHE_DIR:-}" ]; then
+            INIT=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-build-cache.init.gradle")
+          fi
+          # --max-workers=4: with all four apps (three R8 releases) in one run,
+          # 8 workers ran out of heap in dex merging; 4 was also the fastest
+          # (cold, no build cache: 4m26s for all four apps) and keeps the job
+          # inside the runner's 7 GB like the old single-app builds.
+          # shellcheck disable=SC2086  # list of Gradle tasks, split on purpose
+          $GRADLE_CMD $TASKS "${INIT[@]}" --no-daemon --continue --stacktrace --max-workers=4 \
+            -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
+          for a in $APPS; do
+            mod=$(jq -r --arg a "$a" '.[] | select(.app == $a) | .module' "$GITHUB_WORKSPACE/.github/android-apps.json")
+            mkdir -p "$APK_DIR/$a"
+            cp "${mod}/build/outputs/apk/debug/${mod}-debug.apk" "$APK_DIR/$a/${a}-${NOME}-debug.apk"
+          done
+
+      # ── Promotion: main's APK is the one already built on the PR ──────────
+      - name: ♻️ Scarica l'APK costruito sulla PR
+        if: steps.versione.outputs.promuovi == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ steps.piano.outputs.artifact }}-pr${{ steps.promo.outputs.pr_numero }}
+          run-id: ${{ steps.promo.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk/${{ steps.piano.outputs.apps }}
+
+      - name: ♻️ Verifica l'APK promosso
+        if: steps.versione.outputs.promuovi == 'true'
+        env:
+          PR: ${{ steps.promo.outputs.pr_numero }}
+          RUN: ${{ steps.promo.outputs.run_id }}
+          TESTA: ${{ steps.promo.outputs.pr_head_sha }}
+          APP: ${{ steps.piano.outputs.apps }}
+          NOME: ${{ steps.versione.outputs.nome }}
+        run: |
+          # The name carries the version: if it is not the one computed from the
+          # head, the artifact is not what we think and is not published.
+          FILE="${APP}-${NOME}-debug.apk"
+          test -s "$APK_DIR/$APP/$FILE" || { ls -la "$APK_DIR/$APP"; echo "::error::$FILE missing from the artifact of PR #$PR"; exit 1; }
+          echo "♻️ APK **not rebuilt**: it is PR #${PR}'s (head \`${TESTA:0:7}\`, run [${RUN}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN})), whose app files match main. Tests and lint ran there." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Riepilogo
+        if: always() && steps.piano.outputs.n != '0'
+        working-directory: apps/brain-android
+        env:
+          APPS: ${{ steps.piano.outputs.apps }}
+          CODICE: ${{ steps.versione.outputs.codice }}
+        run: |
+          {
+            echo "### 📱 Android — debug APKs"
+            find . -path '*/build/test-results/testDebugUnitTest/*.xml' -print0 | sort -z | while IFS= read -r -d '' f; do
+              # shellcheck disable=SC2016  # backticks are Markdown, not expansions
+              grep -o '<testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f" \
+                | sed -E 's/<testsuite name="([^"]*\.)?([^".]*)" tests="([0-9]*)" skipped="[0-9]*" failures="([0-9]*)" errors="([0-9]*)"/- `\2`: \3 test, \4 falliti, \5 errori/'
+            done
+            echo
+            for a in $APPS; do
+              for f in "$APK_DIR/$a"/*.apk; do
+                [ -f "$f" ] && echo "- APK: \`$(basename "$f")\` (versionCode $CODICE, $(du -h "$f" | cut -f1))"
+              done
+            done
+            echo
+            echo "⚠️ Compiled and unit-tested. **Run** on a phone only if the release notes say so."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # One upload per app (an artifact name cannot be computed in a loop).
+      # On PRs the APK is kept 7 days and named `<artifact>-pr<N>`: it is what
+      # the merge will reuse instead of rebuilding. On main/dispatch it is
+      # `<artifact>` (3 days), what the server's APK publish script downloads
+      # when the host drop folder below is missing.
+      - name: Upload APK — Second Brain
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ')
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brain-android-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+          path: ${{ runner.temp }}/apk/second-brain/*.apk
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          overwrite: true
+
+      - name: Upload APK — ERI Chat
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-chat ')
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-chat-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+          path: ${{ runner.temp }}/apk/eri-chat/*.apk
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          overwrite: true
+
+      - name: Upload APK — ERI Note
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-note ')
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-note-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+          path: ${{ runner.temp }}/apk/eri-note/*.apk
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          overwrite: true
+
+      - name: Upload APK — ERI Task
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-task ')
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-task-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+          path: ${{ runner.temp }}/apk/eri-task/*.apk
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          overwrite: true
+
+      # Self-hosted runners may mount a drop folder (/apk-drop) shared with the
+      # host's publisher: main's APK lands there directly, independent of
+      # GitHub's artifact storage quota (which can block uploads when full).
+      - name: Drop APK on the runner host
+        if: github.event_name != 'pull_request' && runner.environment == 'self-hosted' && steps.piano.outputs.n != '0'
+        env:
+          APPS: ${{ steps.piano.outputs.apps }}
+        run: |
+          [ -d /apk-drop ] || exit 0
+          for a in $APPS; do
+            art=$(jq -r --arg a "$a" '.[] | select(.app == $a) | .artifact' .github/android-apps.json)
+            for f in "$APK_DIR/$a"/*.apk; do
+              [ -f "$f" ] || continue
+              FILE=$(basename "$f")
+              mkdir -p "/apk-drop/$art"
+              cp "$f" "/apk-drop/$art/.$FILE.part" && mv "/apk-drop/$art/.$FILE.part" "/apk-drop/$art/$FILE"
+              echo "- APK dropped on the runner host: \`$art/$FILE\`" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
+
+      - name: Upload report (test + lint)
+        if: failure() && steps.versione.outputs.costruisci == 'true'
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-reports${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || format('-{0}', steps.piano.outputs.apps) }}
+          path: |
+            apps/brain-android/**/build/reports/tests/
+            apps/brain-android/**/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true

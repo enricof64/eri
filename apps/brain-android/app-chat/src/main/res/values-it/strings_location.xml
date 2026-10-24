@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEC §40: la posizione del telefono per ERI (current_location) -->
+<resources>
+    <string name="location_share_title">Condividi la posizione con ERI quando serve</string>
+    <string name="location_share_body">Per «che tempo fa?», «dove sono?» e «una farmacia qui vicino». Solo mentre usi l\'app e solo per quella risposta: il server non la conserva.</string>
+    <string name="location_permission_title">ERI chiede: posizione</string>
+    <string name="location_permission_body">Per rispondere con dove sei adesso (meteo, luoghi vicini). Solo mentre usi l\'app, mai in background; va bene anche «approssimativa». Puoi spegnerla quando vuoi in Account.</string>
+    <string name="location_permission_allow">Consenti</string>
+    <string name="location_permission_not_now">Non ora</string>
+</resources>

@@ -1,0 +1,16 @@
+{
+  "external-url": {
+    "js/tabs/sistema.js": 3,
+    "js/tabs/wiki.js": 1
+  },
+  "hardcoded-colour": {},
+  "unescaped-markup": {
+    "js/app.js": 2,
+    "js/tabs/crm.js": 2,
+    "js/tabs/rag.js": 11,
+    "js/tabs/sessioni.js": 1,
+    "js/tabs/sistema.js": 26,
+    "js/tabs/wiki.js": 1,
+    "js/ui.js": 9
+  }
+}

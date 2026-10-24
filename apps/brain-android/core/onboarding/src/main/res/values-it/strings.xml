@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_share_permission_label">Condividere il profilo di ERI Brain</string>
+    <string name="profile_share_permission_description">Permette alle app dello stesso sviluppatore di chiedere a ERI Brain il profilo attivo. ERI Brain chiede prima a te.</string>
+    <string name="local_brain_permission_label">Usare il modello locale di ERI Brain</string>
+    <string name="local_brain_permission_description">Permette alle app dello stesso sviluppatore di usare il modello e la cache del brain sul telefono quando il server non si raggiunge.</string>
+    <!-- Account / Profilo (condiviso da ERI Chat ed ERI Note) -->
+    <string name="account_title">Account / Profilo</string>
+    <string name="account_server">Server</string>
+    <string name="account_token">Token</string>
+    <string name="account_token_missing">Nessun token salvato</string>
+    <string name="account_status">Connessione</string>
+    <string name="account_status_ok">Connesso · ultima risposta %1$s</string>
+    <string name="account_just_now">adesso</string>
+    <string name="account_status_offline">Offline</string>
+    <string name="account_status_offline_since">Offline · ultima risposta %1$s</string>
+    <string name="account_status_unknown">Ancora nessuna risposta dal server</string>
+    <string name="account_status_rejected">Token non valido o revocato</string>
+    <string name="account_token_rejected_banner">Token non valido o revocato</string>
+    <string name="account_change_token">Cambia token</string>
+    <string name="account_change_token_hint">Incolla un nuovo token per «%1$s», scansiona un QR o usa il profilo di ERI Brain. Viene verificato col server prima di sostituire quello attuale.</string>
+    <string name="account_new_token">Nuovo token</string>
+    <string name="account_paste">Incolla</string>
+    <string name="account_scan_qr">Scansiona un QR</string>
+    <string name="account_use_second_brain">Usa il profilo di ERI Brain</string>
+    <string name="account_verify_replace">Verifica e sostituisci</string>
+    <string name="account_verifying">Verifico col server…</string>
+    <string name="account_token_replaced">Token sostituito.</string>
+    <string name="account_cancel">Annulla</string>
+    <string name="account_err_blank">Incolla il nuovo token (sbmcp_…).</string>
+    <string name="account_err_rejected">Il server ha rifiutato questo token. Il token attuale è stato mantenuto.</string>
+    <string name="account_err_unreachable">Server non raggiungibile: un token si sostituisce solo dopo la conferma del server. Il token attuale è stato mantenuto.</string>
+    <string name="account_err_other_user">Questo token appartiene a un altro utente. Esci e aggiungilo come nuovo profilo. Il token attuale è stato mantenuto.</string>
+    <string name="account_err_bad_server">L\'indirizzo del server non è valido.</string>
+    <string name="account_err_server">Il server non riesce a verificare il token adesso. Il token attuale è stato mantenuto.</string>
+    <string name="account_sb_not_shared">ERI Brain non ha condiviso un profilo.</string>
+    <string name="account_qr_camera_denied">Senza fotocamera: incolla nel campo il contenuto del QR o il token.</string>
+    <string name="account_qr_invalid">Non è un QR di profilo: %1$s</string>
+    <string name="account_logout">Esci</string>
+    <string name="account_logout_title">Uscire da «%1$s»?</string>
+    <string name="account_logout_server_note">Il token viene cancellato da questo telefono. Sul server resta valido finché non lo revochi (dashboard → Impostazioni → Accessi).</string>
+    <plurals name="account_unsynced">
+        <item quantity="one">%1$d modifica non è ancora sul server.</item>
+        <item quantity="other">%1$d modifiche non sono ancora sul server.</item>
+    </plurals>
+    <string name="account_sync_failed">La sincronizzazione non è riuscita: sono ancora solo su questo telefono.</string>
+    <string name="account_sync_first">Sincronizza prima</string>
+    <string name="account_keep_on_device">Esci e tienile sul telefono</string>
+    <string name="account_discard_and_logout">Eliminale ed esci</string>
+    <string name="account_syncing">Sincronizzo…</string>
+    <string name="account_working">Un momento…</string>
+    <string name="account_other_profiles">Altri profili su questo telefono</string>
+    <string name="account_switch">Passa a</string>
+    <string name="account_remove_profile">Rimuovi</string>
+    <!-- «Accedi con <provider>» (SPEC §94.6): the name comes from the server -->
+    <string name="oidc_sign_in_with">Accedi con %1$s</string>
+    <string name="oidc_or_token">oppure collega con un token o un QR</string>
+</resources>

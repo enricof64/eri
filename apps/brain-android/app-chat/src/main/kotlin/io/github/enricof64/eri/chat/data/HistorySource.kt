@@ -1,0 +1,116 @@
+package io.github.enricof64.eri.chat.data
+
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CategoryCounts
+import io.github.enricof64.eri.shared.history.ConversationCreate
+import io.github.enricof64.eri.shared.history.ConversationListPage
+import io.github.enricof64.eri.shared.history.ConversationPage
+import io.github.enricof64.eri.shared.history.ConversationPatch
+import io.github.enricof64.eri.shared.history.ConversationScope
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.MessagePage
+import io.github.enricof64.eri.shared.history.OfflineTurnsRequest
+import io.github.enricof64.eri.shared.history.OfflineTurnsResponse
+import io.github.enricof64.eri.shared.history.ProjectCreate
+import io.github.enricof64.eri.shared.history.ProjectPatch
+import io.github.enricof64.eri.shared.history.PromoteRequest
+import io.github.enricof64.eri.shared.history.PromoteResponse
+import io.github.enricof64.eri.shared.history.RegenerateResponse
+import io.github.enricof64.eri.shared.history.TurnStatus
+import io.github.enricof64.eri.shared.net.ConversationQuery
+
+/**
+ * What the view models need from the history API (SPEC §16). An interface so
+ * that they are tested with a fake, without network or Android.
+ */
+interface HistorySource {
+    suspend fun projects(scope: ConversationScope): List<HistoryProject>
+    /** SPEC §78: chat folders of every space (work ones carry `space`). */
+    suspend fun projectsEverywhere(): List<HistoryProject> = projects(ConversationScope.ALL)
+    suspend fun createProject(body: ProjectCreate): HistoryProject
+    suspend fun updateProject(id: String, body: ProjectPatch): HistoryProject
+    suspend fun deleteProject(id: String)
+
+    suspend fun conversations(query: ConversationQuery): ConversationListPage
+    suspend fun categories(scope: ConversationScope, archived: Boolean): CategoryCounts?
+    suspend fun conversation(id: String, beforeSeq: Int? = null, limit: Int = PAGE_SIZE): ConversationPage
+    suspend fun messages(id: String, beforeSeq: Int?, limit: Int = PAGE_SIZE): MessagePage
+    suspend fun createConversation(body: ConversationCreate): HistoryConversation
+    suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation
+    suspend fun deleteConversation(id: String)
+    suspend fun regenerate(id: String, model: String?): RegenerateResponse
+    suspend fun switchBranch(id: String, messageId: String): ConversationPage
+    suspend fun promote(id: String, body: PromoteRequest): PromoteResponse
+    suspend fun exportMarkdown(id: String): String
+    /** Last turn of the conversation (SPEC §16.8): `streaming` = still running on the server. */
+    suspend fun turnState(id: String): TurnStatus
+    /** Stores turns answered on the phone while offline (SPEC §16.9); idempotent on their client ids. */
+    suspend fun appendOfflineTurns(id: String, body: OfflineTurnsRequest): OfflineTurnsResponse
+    /** Pending approval cards of the conversation (SPEC §47.2), for a chat opened without a socket. */
+    suspend fun pendingApprovals(id: String): List<io.github.enricof64.eri.shared.model.ApprovalCard> = emptyList()
+    /** «Annulla» on a timer card (SPEC §33): `POST /v1/timers/{id}/{action}`. */
+    suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =
+        throw UnsupportedOperationException("timers")
+    /** The phone's Clock timer after the turn (SPEC §33.4): `POST /v1/timers/{id}/phone`. */
+    suspend fun timerPhone(id: String, state: String): io.github.enricof64.eri.shared.history.ChatTimer =
+        throw UnsupportedOperationException("timers")
+    /** «Condensa ora» (SPEC §34.2): `POST /v1/history/conversations/{id}/condense`. */
+    suspend fun condense(id: String): io.github.enricof64.eri.shared.history.CondenseResult =
+        throw UnsupportedOperationException("condense")
+    /** A cited Brain document (SPEC §37.1): `GET /v1/app/document?doc_id=&user_id=`. */
+    suspend fun document(docId: String, userId: String?): io.github.enricof64.eri.shared.history.BrainDocument =
+        throw UnsupportedOperationException("documents")
+    /** The user's chat preferences (SPEC §37.3): `GET /v1/app/chat/prefs`. */
+    suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs =
+        throw UnsupportedOperationException("chat prefs")
+    /** `PUT /v1/app/chat/prefs`: the stored preferences come back. */
+    suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs): io.github.enricof64.eri.shared.history.ChatPrefs =
+        throw UnsupportedOperationException("chat prefs")
+
+    /** The trash (SPEC §74): `GET /v1/history/trash`. */
+    suspend fun trash(): io.github.enricof64.eri.shared.history.ChatTrashPage = throw UnsupportedOperationException("trash")
+    suspend fun restoreFromTrash(id: String): HistoryConversation = throw UnsupportedOperationException("trash")
+    suspend fun purgeFromTrash(id: String): Unit = throw UnsupportedOperationException("trash")
+    suspend fun emptyTrash(): Unit = throw UnsupportedOperationException("trash")
+
+    companion object {
+        const val PAGE_SIZE = 40
+    }
+}
+
+/** The real one: the history API of the ACTIVE profile (a profile switch changes server and token). */
+class ApiHistorySource(private val repository: BrainRepository) : HistorySource {
+    private suspend fun api() = repository.history()
+
+    override suspend fun projects(scope: ConversationScope) = api().projects(archived = false, scope = scope)
+    override suspend fun projectsEverywhere() = api().projectsEverywhere()
+    override suspend fun createProject(body: ProjectCreate) = api().createProject(body)
+    override suspend fun updateProject(id: String, body: ProjectPatch) = api().updateProject(id, body)
+    override suspend fun deleteProject(id: String) = api().deleteProject(id, deleteConversations = false)
+
+    override suspend fun conversations(query: ConversationQuery) = api().conversations(query)
+    override suspend fun categories(scope: ConversationScope, archived: Boolean) = api().categories(scope, archived)
+    override suspend fun conversation(id: String, beforeSeq: Int?, limit: Int) = api().conversation(id, beforeSeq, limit)
+    override suspend fun messages(id: String, beforeSeq: Int?, limit: Int) = api().messages(id, beforeSeq, limit)
+    override suspend fun createConversation(body: ConversationCreate) = api().createConversation(body)
+    override suspend fun patchConversation(id: String, patch: ConversationPatch) = api().patchConversation(id, patch)
+    override suspend fun deleteConversation(id: String) = api().deleteConversation(id)
+    override suspend fun trash() = api().trash()
+    override suspend fun restoreFromTrash(id: String) = api().restoreFromTrash(id)
+    override suspend fun purgeFromTrash(id: String) = api().purgeFromTrash(id)
+    override suspend fun emptyTrash() = api().emptyTrash()
+    override suspend fun regenerate(id: String, model: String?) = api().regenerate(id, model)
+    override suspend fun switchBranch(id: String, messageId: String) = api().switchBranch(id, messageId)
+    override suspend fun promote(id: String, body: PromoteRequest) = api().promote(id, body)
+    override suspend fun exportMarkdown(id: String) = api().exportMarkdown(id)
+    override suspend fun turnState(id: String) = api().turnState(id)
+    override suspend fun pendingApprovals(id: String) = api().pendingApprovals(id)
+    override suspend fun appendOfflineTurns(id: String, body: OfflineTurnsRequest) = api().appendOfflineTurns(id, body)
+    override suspend fun timerAction(id: String, action: String) = api().timerAction(id, action)
+    override suspend fun timerPhone(id: String, state: String) = api().timerPhone(id, state)
+    override suspend fun condense(id: String) = api().condense(id)
+    override suspend fun document(docId: String, userId: String?) = api().document(docId, userId)
+    override suspend fun chatPrefs() = api().chatPrefs()
+    override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs) = api().setChatPrefs(prefs)
+}

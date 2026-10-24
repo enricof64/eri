@@ -1,0 +1,18 @@
+package io.github.enricof64.eri.chat.data
+
+import android.content.Context
+import io.github.enricof64.eri.chat.conversation.ReasoningStore
+
+/** The «Reason» toggle of each conversation, one preferences file per profile (device-local). */
+class PrefsReasoningStore(context: Context, profileId: String) : ReasoningStore {
+    private val prefs = context.getSharedPreferences(
+        "chat-reason-" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_"), Context.MODE_PRIVATE,
+    )
+
+    override fun get(conversationId: String): Boolean? =
+        if (prefs.contains(conversationId)) prefs.getBoolean(conversationId, false) else null
+
+    override fun set(conversationId: String, on: Boolean) {
+        prefs.edit().putBoolean(conversationId, on).apply()
+    }
+}

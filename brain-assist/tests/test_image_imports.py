@@ -1,0 +1,57 @@
+"""The brain-assist image carries ONLY ``packages/brain_core/instance.py``
+(Dockerfile: ``COPY packages/brain_core/instance.py /app/brain_core/instance.py``).
+The test environment puts the whole of ``packages/`` on the path, so an import
+of ``brain_core.scopes`` (or anything else of brain_core) passes every test and
+crash-loops the container at start (the SPEC §85 incident). These two guards
+fail in CI instead:
+
+* a static scan: no module under ``assist/`` imports brain_core beyond ``instance``;
+* the real thing: ``import assist.main`` in a fresh interpreter whose path holds
+  brain-assist and a ``brain_core`` folder with only ``instance.py``, like ``/app``.
+"""
+import ast
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ASSIST = HERE.parent / "assist"
+INSTANCE = HERE.parent.parent / "packages" / "brain_core" / "instance.py"
+
+
+def _brain_core_imports(tree: ast.AST):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "brain_core" or a.name.startswith("brain_core."):
+                    yield a.name
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module \
+                and (node.module == "brain_core" or node.module.startswith("brain_core.")):
+            if node.module == "brain_core":
+                yield from ("brain_core." + a.name for a in node.names)
+            else:
+                yield node.module
+
+
+def test_assist_imports_only_brain_core_instance():
+    bad = []
+    for f in sorted(ASSIST.rglob("*.py")):
+        for name in _brain_core_imports(ast.parse(f.read_text(encoding="utf-8"), str(f))):
+            if name != "brain_core.instance":
+                bad.append(f"{f.relative_to(ASSIST.parent)}: {name}")
+    assert not bad, ("the brain-assist image has only brain_core/instance.py: copy what you need "
+                     "(see assist/tickets/sync/rules.py) instead of importing it: " + "; ".join(bad))
+
+
+def test_assist_main_imports_with_the_image_layout(tmp_path):
+    app = tmp_path / "app"
+    (app / "brain_core").mkdir(parents=True)
+    shutil.copy(INSTANCE, app / "brain_core" / "instance.py")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+    env.update(PYTHONPATH=f"{app}{os.pathsep}{HERE.parent}", PYTHONDONTWRITEBYTECODE="1",
+               CHAT_HISTORY_STORE=str(tmp_path / "history.sqlite"))
+    r = subprocess.run([sys.executable, "-c", "import assist.main"], cwd=str(app), env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-3000:]

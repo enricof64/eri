@@ -1,0 +1,717 @@
+"""Notifiche push verso l'app via UnifiedPush (SPEC 4.A).
+
+Il telefono ha un *distributore* UnifiedPush (l'app ntfy, collegata al server
+ntfy dell'impianto, `NTFY_PUBLIC_BASE`, es. `https://ntfy.example.com`). Alla
+registrazione il distributore crea un topic `up<casuale>` e consegna all'app un
+endpoint `https://ntfy.example.com/upXXXX?up=1`;
+l'app lo manda qui (`POST /v1/app/push/register`) e da quel momento basta un
+POST su quell'URL perche' il telefono riceva il messaggio.
+
+Tre scelte da conoscere prima di toccare questo file:
+
+1. **SSRF.** Un endpoint e' un URL scelto dal client, e il server ci fa una
+   POST con un token: senza controlli, chiunque abbia un token `sbmcp_*`
+   potrebbe far chiamare al server un indirizzo interno qualsiasi. Si accettano
+   solo endpoint sotto i prefissi di `PUSH_ALLOWED_PREFIXES` (default: il solo
+   `NTFY_PUBLIC_BASE` + `/`), con un solo segmento di percorso e nessuna query
+   salvo `up=1`. Senza nessuno dei due (installazione nuova, ntfy non ancora
+   configurato) non si accetta NESSUN endpoint: la registrazione risponde 422
+   `push.endpoint_not_allowed` e le push restano spente (fail-closed) finché
+   l'amministratore non imposta `NTFY_PUBLIC_BASE`.
+2. **Autenticazione verso ntfy.** ntfy qui e' `deny-all`: una POST anonima su
+   `up*` riceve 403. Il server usa l'utente dedicato `brain-push`
+   (write-only su `up*`, creato il 2026-10-06) col token `NTFY_PUSH_TOKEN`.
+   Il token si allega SOLO alle richieste verso l'host di ntfy.
+3. **Cifratura.** Se l'app manda le chiavi Web Push (`p256dh`, `auth`,
+   connector UnifiedPush 3.x), il corpo si cifra con RFC 8291 (aes128gcm):
+   ntfy vede solo byte opachi. Senza chiavi, o senza `cryptography`
+   installata, si manda il JSON in chiaro (il connector lo accetta lo stesso,
+   con `decrypted=false`). La scelta e' registrata in ogni esito di invio.
+
+4. **Registrazioni stantie.** Ogni registrazione ricorda il token dell'app
+   che l'ha fatta (nome e SHA-256, mai il testo). Se quel token viene
+   revocato o scade, la registrazione e' *stale*: il telefono ha quasi
+   certamente rigenerato chiavi/istanza al ricollegamento, quindi un invio
+   "accettato" da ntfy non arriverebbe. Non si invia e non si dichiara
+   consegnato; l'app vede `healthy: false` in `GET /status` e si
+   ri-registra. Una nuova registrazione dello stesso `device_id` sostituisce
+   le vecchie.
+
+5. **Per app** (2026-10-08). Second Brain, ERI Chat ed ERI Note sono app
+   distinte sullo stesso telefono, ognuna col suo endpoint UnifiedPush: la
+   registrazione porta `app` (`brain` | `chat` | `notes` | `tasks`, default
+   `brain`; le registrazioni di prima sono `brain`). `tasks` = ERI Task
+   (2026-10-13: liste condivise, SPEC §36.9). `send_push(..., app=)` scrive solo
+   alle registrazioni di quell'app e, se l'app non ne ha (o sono tutte
+   stantie), ripiega su Second Brain: una notifica non va mai persa perche'
+   l'app "giusta" non e' installata.
+
+Persistenza: un file JSON (`PUSH_STORE`, default `/data/push.json`), scritto in
+modo atomico. Basta per qualche decina di dispositivi; il volume `/data` va
+montato nel container (vedi docs/brain-assist/SPEC.md 4.A).
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import os
+import re
+import time
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+
+from . import brain, http
+from .auth import Principal, _bearer, require_principal
+from .errors import ApiError
+
+log = logging.getLogger("brain-assist.push")
+
+router = APIRouter(prefix="/v1/app/push")
+
+PUSH_TYPES = ("assist", "reminder", "system", "briefing", "confirm", "test",
+              "approval", "approval_result")
+# Apps that receive pushes. `brain` = Second Brain (the default and the
+# fallback), `chat` = ERI Chat, `notes` = ERI Note, `tasks` = ERI Task.
+APPS = ("brain", "chat", "notes", "tasks")
+DEFAULT_APP = "brain"
+_APP_ALIASES = {"second_brain": "brain", "secondbrain": "brain", "second-brain": "brain",
+                "eri_chat": "chat", "eri-chat": "chat", "eri_note": "notes", "eri-note": "notes",
+                "note": "notes", "eri_task": "tasks", "eri-task": "tasks", "eri_tasks": "tasks",
+                "eri-tasks": "tasks", "task": "tasks"}
+_DEVICE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+_TOPIC_RE = re.compile(r"^/[A-Za-z0-9_-]{1,64}$")
+_B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
+
+
+def norm_app(value: Optional[str], *, strict: bool = False) -> str:
+    """`brain` | `chat` | `notes` | `tasks`. Empty = `brain`; unknown = 422 when
+    `strict` (registration), else `brain`."""
+    v = (value or "").strip().lower()
+    v = _APP_ALIASES.get(v, v)
+    if not v:
+        return DEFAULT_APP
+    if v in APPS:
+        return v
+    if strict:
+        raise ApiError(422, "push.app", f"unknown app (use {', '.join(APPS)})")
+    return DEFAULT_APP
+
+
+def app_of(reg: Dict[str, Any]) -> str:
+    """The app of a stored registration (older ones have none: Second Brain)."""
+    return norm_app(reg.get("app"))
+
+
+# ── configurazione ──────────────────────────────────────────────────────────
+
+def _cfg() -> Dict[str, Any]:
+    e = os.environ
+    # Nessun server ntfy cablato nel codice: lo dichiara l'impianto. Senza
+    # NTFY_PUBLIC_BASE né PUSH_ALLOWED_PREFIXES nessun endpoint è ammesso.
+    public = e.get("NTFY_PUBLIC_BASE", "").strip().rstrip("/")
+    raw = e.get("PUSH_ALLOWED_PREFIXES", "").strip() or (public + "/" if public else "")
+    prefixes = [p.strip() for p in raw.split(",") if p.strip()]
+    return {
+        "store": e.get("PUSH_STORE", "/data/push.json"),
+        "prefixes": [p if p.endswith("/") else p + "/" for p in prefixes],
+        "ntfy_public": public,
+        # Vuota = si fa la POST all'URL pubblico. Impostata (es.
+        # http://ntfy:2586 o l'IP LAN del server) = stessa richiesta, ma senza passare da
+        # DNS/Caddy: il server parla a ntfy in LAN.
+        "ntfy_internal": e.get("NTFY_INTERNAL_BASE", "").rstrip("/"),
+        "token": e.get("NTFY_PUSH_TOKEN", "").strip(),
+        "ttl": int(float(e.get("PUSH_TTL_S", "86400"))),
+        "encrypt": e.get("PUSH_ENCRYPT", "1") not in ("0", "false", "no"),
+    }
+
+
+# ── archivio ────────────────────────────────────────────────────────────────
+
+class PushStore:
+    """Registrazioni in un file JSON. Una voce per (user_id, device_id, instance)."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.lock = asyncio.Lock()
+
+    def load(self) -> List[Dict[str, Any]]:
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                data = json.load(f)
+            return list(data.get("registrations") or [])
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError):
+            log.exception("archivio push illeggibile: %s", self.path)
+            return []
+
+    def save(self, regs: List[Dict[str, Any]]) -> None:
+        d = os.path.dirname(self.path) or "."
+        os.makedirs(d, exist_ok=True)
+        tmp = f"{self.path}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "registrations": regs}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, self.path)
+
+
+_store: Optional[PushStore] = None
+
+
+def store() -> PushStore:
+    global _store
+    path = _cfg()["store"]
+    if _store is None or _store.path != path:
+        _store = PushStore(path)
+    return _store
+
+
+def reset() -> None:
+    global _store
+    _store = None
+
+
+# ── validazione ─────────────────────────────────────────────────────────────
+
+def validate_endpoint(url: str) -> str:
+    url = (url or "").strip()
+    cfg = _cfg()
+    if not any(url.startswith(p) for p in cfg["prefixes"]):
+        raise ApiError(422, "push.endpoint_not_allowed",
+                       "endpoint must be a UnifiedPush URL on an allowed ntfy server")
+    parts = urlsplit(url)
+    if parts.username or parts.password or parts.fragment:
+        raise ApiError(422, "push.endpoint_not_allowed", "endpoint must not carry credentials")
+    if not _TOPIC_RE.match(parts.path or ""):
+        raise ApiError(422, "push.endpoint_not_allowed", "endpoint must be a single ntfy topic")
+    if parts.query not in ("", "up=1"):
+        raise ApiError(422, "push.endpoint_not_allowed", "unexpected query string in endpoint")
+    return url
+
+
+def _b64url_decode(s: str) -> bytes:
+    s = s.strip().replace("=", "")
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def _valid_keys(p256dh: Optional[str], auth: Optional[str]) -> bool:
+    if not p256dh or not auth:
+        return False
+    if not (_B64URL_RE.match(p256dh) and _B64URL_RE.match(auth)):
+        return False
+    try:
+        return len(_b64url_decode(p256dh)) == 65 and len(_b64url_decode(auth)) == 16
+    except (ValueError, TypeError):
+        return False
+
+
+# ── cifratura Web Push (RFC 8291 + RFC 8188, aes128gcm) ─────────────────────
+
+def _crypto_available() -> bool:
+    try:
+        import cryptography  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def encrypt_webpush(plaintext: bytes, p256dh: str, auth: str,
+                    *, salt: Optional[bytes] = None, private_key=None) -> bytes:
+    """Cifra `plaintext` per il destinatario (RFC 8291). Un solo record.
+
+    `salt` e `private_key` si passano solo nei test (vettori deterministici).
+    """
+    import hmac
+    from hashlib import sha256
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    ua_public = _b64url_decode(p256dh)
+    auth_secret = _b64url_decode(auth)
+    ua_key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_public)
+    as_key = private_key or ec.generate_private_key(ec.SECP256R1())
+    as_public = as_key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    ecdh = as_key.exchange(ec.ECDH(), ua_key)
+
+    def hkdf(salt_: bytes, ikm: bytes, info: bytes, length: int) -> bytes:
+        prk = hmac.new(salt_, ikm, sha256).digest()
+        return hmac.new(prk, info + b"\x01", sha256).digest()[:length]
+
+    ikm = hkdf(auth_secret, ecdh, b"WebPush: info\x00" + ua_public + as_public, 32)
+    salt = salt or os.urandom(16)
+    cek = hkdf(salt, ikm, b"Content-Encoding: aes128gcm\x00", 16)
+    nonce = hkdf(salt, ikm, b"Content-Encoding: nonce\x00", 12)
+    record = plaintext + b"\x02"              # delimitatore dell'ultimo record
+    rs = 4096
+    if len(record) + 16 > rs:
+        raise ValueError("payload too large for a single record")
+    ct = AESGCM(cek).encrypt(nonce, record, None)
+    header = salt + rs.to_bytes(4, "big") + bytes([len(as_public)]) + as_public
+    return header + ct
+
+
+# ── payload ─────────────────────────────────────────────────────────────────
+
+class PushPayload(BaseModel):
+    type: str = "system"
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field("", max_length=1000)
+    deep_link: Optional[str] = Field(None, max_length=512)
+    turn_id: Optional[str] = Field(None, max_length=64)
+    # id nell'archivio delle notifiche: l'app la segna come letta al tocco
+    notification_id: Optional[str] = Field(None, max_length=64)
+    # urgenza: info | warning | critical (il telefono sceglie il canale)
+    priority_hint: Optional[str] = Field(None, max_length=16)
+    # Richiesta di approvazione (approvals.py): id, nonce, verbo, argomento,
+    # scadenza. Solo nel push cifrato, mai nell'archivio.
+    approval: Optional[Dict[str, Any]] = None
+    # target app (informational: the receiving app may check it)
+    app: Optional[str] = Field(None, max_length=16)
+    # Check-in (checkins.py): id and quick replies («Sì», «Rimanda»); the app
+    # answers with POST /v1/checkins/{id}/answer.
+    checkin: Optional[Dict[str, Any]] = None
+
+    def clean(self) -> Dict[str, Any]:
+        t = self.type if self.type in PUSH_TYPES else "system"
+        link = self.deep_link if (self.deep_link or "").startswith("brain://") else None
+        d: Dict[str, Any] = {"type": t, "title": self.title, "body": self.body, "deep_link": link}
+        if self.turn_id:
+            d["turn_id"] = self.turn_id
+        if self.notification_id:
+            d["notification_id"] = self.notification_id
+        if self.priority_hint in ("info", "warning", "critical"):
+            d["priority_hint"] = self.priority_hint
+        if self.app:
+            d["app"] = norm_app(self.app)
+        if self.approval:
+            d["approval"] = {k: v for k, v in self.approval.items()
+                             if isinstance(v, (str, int, float, bool)) and len(str(v)) <= 200}
+        if self.checkin and isinstance(self.checkin.get("id"), str):
+            d["checkin"] = {"id": self.checkin["id"][:32],
+                            "actions": [{"id": str(a.get("id"))[:16], "label": str(a.get("label"))[:40]}
+                                        for a in (self.checkin.get("actions") or [])[:3] if isinstance(a, dict)]}
+        return d
+
+
+# ── validita' del token di registrazione ───────────────────────────────────
+
+TOKEN_CHECK_TTL = 120.0
+_token_cache: Dict[str, Any] = {}
+
+
+def reset_token_cache() -> None:
+    _token_cache.clear()
+
+
+async def _token_valid(reg: Dict[str, Any]) -> Optional[bool]:
+    """Il token con cui `reg` e' stata registrata vale ancora?
+
+    True/False, o None se non si sa (mem0-api irraggiungibile, registrazione
+    fatta senza token, es. dal browser). None non rende stantia una
+    registrazione: un guasto di mem0-api non deve spegnere le notifiche.
+    """
+    th, name, uid = reg.get("token_hash"), reg.get("token_name"), reg.get("user_id")
+    if th:
+        key = "h:" + th
+    elif name and uid:
+        key = f"n:{uid}:{name}"     # registrazioni di prima: solo il nome
+    else:
+        return None
+    now = time.time()
+    hit = _token_cache.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    try:
+        if th:
+            r = await http.client().post(brain._m("/v1/mcp-tokens/verify"),
+                                         json={"token_hash": th}, timeout=5)
+            r.raise_for_status()
+            valid = bool(r.json().get("valid"))
+        else:
+            d = await brain._req("GET", brain._m(f"/v1/mcp-tokens/owned/{uid}"), timeout=5)
+            valid = any(t.get("name") == name for t in (d.get("tokens") or []))
+    except (httpx.HTTPError, ValueError, ApiError):
+        return None
+    if len(_token_cache) > 500:
+        _token_cache.clear()
+    _token_cache[key] = (now + TOKEN_CHECK_TTL, valid)
+    return valid
+
+
+async def _refresh_stale(regs: List[Dict[str, Any]]) -> bool:
+    """Aggiorna `stale` sulle registrazioni date. True se qualcosa e' cambiato."""
+    changed = False
+    for r in regs:
+        valid = await _token_valid(r)
+        if valid is None:
+            continue
+        stale = not valid
+        if bool(r.get("stale")) != stale:
+            r["stale"] = stale
+            changed = True
+            if stale:
+                log.warning("push: registrazione %s/%s stantia (token '%s' revocato o scaduto)",
+                            r.get("user_id"), r.get("device_id"), r.get("token_name") or "?")
+    return changed
+
+
+# ── invio ───────────────────────────────────────────────────────────────────
+
+def _target_url(endpoint: str, cfg: Dict[str, Any]) -> str:
+    pub, internal = cfg["ntfy_public"], cfg["ntfy_internal"]
+    if internal and pub and endpoint.startswith(pub + "/"):
+        return internal + endpoint[len(pub):]
+    return endpoint
+
+
+def _is_ntfy(endpoint: str, cfg: Dict[str, Any]) -> bool:
+    pub = cfg["ntfy_public"]
+    return bool(pub) and endpoint.startswith(pub + "/")
+
+
+async def _deliver(reg: Dict[str, Any], data: bytes, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    endpoint = reg["endpoint"]
+    headers = {"TTL": str(cfg["ttl"])}
+    body, encrypted = data, False
+    if cfg["encrypt"] and _valid_keys(reg.get("p256dh"), reg.get("auth")) and _crypto_available():
+        try:
+            body = encrypt_webpush(data, reg["p256dh"], reg["auth"])
+            encrypted = True
+            headers["Content-Encoding"] = "aes128gcm"
+            headers["Content-Type"] = "application/octet-stream"
+        except Exception:  # noqa: BLE001 — chiave del client malformata: si ripiega in chiaro
+            log.warning("cifratura Web Push fallita per %s/%s: invio in chiaro",
+                        reg.get("user_id"), reg.get("device_id"))
+    if not encrypted:
+        headers["Content-Type"] = "application/json"
+    if cfg["token"] and _is_ntfy(endpoint, cfg):
+        headers["Authorization"] = f"Bearer {cfg['token']}"
+    out = {"device_id": reg.get("device_id"), "instance": reg.get("instance"),
+           "profile_label": reg.get("profile_label"), "encrypted": encrypted}
+    try:
+        r = await http.client().post(_target_url(endpoint, cfg), content=body,
+                                     headers=headers, timeout=8)
+        out["status"] = r.status_code
+        out["ok"] = 200 <= r.status_code < 300
+        if r.status_code in (401, 403):
+            out["error"] = "ntfy rejected the push credentials (NTFY_PUSH_TOKEN / up* ACL)"
+            log.error("ntfy ha rifiutato il push (%s): controllare NTFY_PUSH_TOKEN e l'ACL up*",
+                      r.status_code)
+        elif r.status_code in (404, 410):
+            out["error"] = "endpoint gone"
+            out["gone"] = True
+    except httpx.HTTPError as e:
+        out.update(ok=False, status=0, error=type(e).__name__)
+    return out
+
+
+def _pick_per_device(regs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Un telefono con due profili dello stesso utente ha due endpoint: una
+    notifica deve arrivare una volta sola. Si tiene il piu' recente (per app:
+    le app sono distinte, ma qui si sceglie gia' una sola app)."""
+    best: Dict[Any, Dict[str, Any]] = {}
+    for r in regs:
+        k = (r.get("device_id") or r["endpoint"], app_of(r))
+        if k not in best or (r.get("updated", 0) > best[k].get("updated", 0)):
+            best[k] = r
+    return list(best.values())
+
+
+async def send_push(user_id: str, payload: Dict[str, Any],
+                    device_id: Optional[str] = None, app: Optional[str] = None,
+                    fallback: bool = True) -> Dict[str, Any]:
+    """Manda `payload` ({type,title,body,deep_link,turn_id?}) ai dispositivi
+    di `user_id` registrati per `app` (default Second Brain). Uso interno.
+
+    Se l'app non ha registrazioni utilizzabili (nessuna, o tutte stantie) e
+    `fallback`, si ripiega su Second Brain (`app_fallback: true`).
+    Restituisce `{sent, failed, results[], app, app_fallback}`; gli endpoint
+    che ntfy dichiara spariti (404/410) vengono tolti dall'archivio.
+    """
+    cfg = _cfg()
+    want = norm_app(app)
+    st = store()
+    async with st.lock:
+        mine = [r for r in st.load() if r.get("user_id") == user_id
+                and (device_id is None or r.get("device_id") == device_id)]
+    used, app_fallback = want, False
+    targets = _pick_per_device([r for r in mine if app_of(r) == want])
+    await _refresh_stale(targets)
+    if want != DEFAULT_APP and fallback and not any(not t.get("stale") for t in targets):
+        alt = _pick_per_device([r for r in mine if app_of(r) == DEFAULT_APP])
+        await _refresh_stale(alt)
+        if alt:
+            used, app_fallback, targets = DEFAULT_APP, True, alt
+            log.info("push: %s has no usable registration for app %s, falling back to %s",
+                     user_id, want, DEFAULT_APP)
+    clean = PushPayload(**{**payload, "app": used}).clean()
+    data = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode()
+
+    async def one(r: Dict[str, Any]) -> Dict[str, Any]:
+        if r.get("stale"):
+            # Il token e' stato revocato: ntfy accetterebbe (200), ma il
+            # telefono non sa piu' decifrare/riconoscere questa istanza.
+            return {"device_id": r.get("device_id"), "instance": r.get("instance"),
+                    "profile_label": r.get("profile_label"), "ok": False, "status": 0,
+                    "stale": True,
+                    "error": "registration made with a revoked token: the app must re-register"}
+        return await _deliver(r, data, cfg)
+
+    results = await asyncio.gather(*[one(r) for r in targets]) if targets else []
+    gone = {(t["endpoint"]) for t, res in zip(targets, results) if res.get("gone")}
+    now = time.time()
+    async with st.lock:
+        all_regs = st.load()
+        changed = False
+        for r in all_regs:
+            for t, res in zip(targets, results):
+                if r.get("endpoint") == t["endpoint"] and r.get("user_id") == user_id:
+                    if bool(r.get("stale")) != bool(t.get("stale")):
+                        r["stale"] = bool(t.get("stale"))
+                        changed = True
+                    if res.get("stale"):
+                        continue
+                    if res.get("ok"):
+                        r["last_ok"], r["failures"] = now, 0
+                    else:
+                        r["failures"] = int(r.get("failures", 0)) + 1
+                    changed = True
+        if gone:
+            all_regs = [r for r in all_regs if r.get("endpoint") not in gone]
+            changed = True
+        if changed:
+            st.save(all_regs)
+    sent = sum(1 for r in results if r.get("ok"))
+    return {"sent": sent, "failed": len(results) - sent, "results": list(results),
+            "app": used, "app_fallback": app_fallback}
+
+
+# ── API ─────────────────────────────────────────────────────────────────────
+
+class RegisterIn(BaseModel):
+    endpoint: str = Field(min_length=8, max_length=512)
+    device_id: str = Field(min_length=1, max_length=64)
+    profile_label: Optional[str] = Field(None, max_length=80)
+    profile: Optional[str] = Field(None, max_length=80)      # nome del SPEC v1.1
+    instance: Optional[str] = Field(None, max_length=64)     # id del profilo nell'app
+    p256dh: Optional[str] = Field(None, max_length=128)
+    auth: Optional[str] = Field(None, max_length=64)
+    # Which app registers (`brain` | `chat` | `notes` | `tasks`); `client` is accepted
+    # as a synonym. Missing = Second Brain (older app versions).
+    app: Optional[str] = Field(None, max_length=32)
+    client: Optional[str] = Field(None, max_length=32)
+
+
+class UnregisterIn(BaseModel):
+    device_id: str = Field(min_length=1, max_length=64)
+    instance: Optional[str] = Field(None, max_length=64)
+    endpoint: Optional[str] = Field(None, max_length=512)
+    app: Optional[str] = Field(None, max_length=32)
+    client: Optional[str] = Field(None, max_length=32)
+
+
+class TestIn(BaseModel):
+    device_id: Optional[str] = Field(None, max_length=64)
+    app: Optional[str] = Field(None, max_length=32)
+    title: Optional[str] = Field(None, max_length=120)
+    body: Optional[str] = Field(None, max_length=1000)
+
+
+MAX_FAILURES_HEALTHY = 3
+
+
+def _health(r: Dict[str, Any], caller_hash: Optional[str] = None,
+            own_device: bool = False) -> Dict[str, Any]:
+    """Stato di salute di una registrazione, per l'app. `own_device`: e' il
+    telefono che chiede, quindi un token diverso dal suo vuol dire che non si
+    e' ri-registrato dopo il ricollegamento."""
+    reason = None
+    if r.get("stale"):
+        reason = "token_revoked"
+    elif int(r.get("failures", 0)) >= MAX_FAILURES_HEALTHY:
+        reason = "delivery_failing"
+    elif own_device and caller_hash and r.get("token_hash") != caller_hash:
+        reason = "different_token"
+    out = {"healthy": reason is None, "reason": reason}
+    if caller_hash is not None:
+        out["current_token"] = bool(r.get("token_hash")) and r.get("token_hash") == caller_hash
+    return out
+
+
+def _token_hash(request: Request) -> Optional[str]:
+    tok = _bearer(request.headers)
+    return hashlib.sha256(tok.encode()).hexdigest() if tok else None
+
+
+def _public(r: Dict[str, Any], caller_hash: Optional[str] = None,
+            own_device: bool = False) -> Dict[str, Any]:
+    ep = r.get("endpoint", "")
+    return {**_health(r, caller_hash, own_device), "app": app_of(r),
+            "device_id": r.get("device_id"), "instance": r.get("instance"),
+            "profile_label": r.get("profile_label"),
+            # l'endpoint e' una capability: se ne mostra solo l'inizio
+            "endpoint": ep[:32] + "…" if len(ep) > 32 else ep,
+            "encrypted": _valid_keys(r.get("p256dh"), r.get("auth")),
+            "created": r.get("created"), "updated": r.get("updated"),
+            "last_ok": r.get("last_ok"), "failures": r.get("failures", 0),
+            "stale": bool(r.get("stale"))}
+
+
+@router.post("/register")
+async def register(req: RegisterIn, request: Request,
+                   p: Principal = Depends(require_principal)):
+    if not _DEVICE_RE.match(req.device_id):
+        raise ApiError(422, "push.device_id", "device_id: letters, digits and _.:- only")
+    endpoint = validate_endpoint(req.endpoint)
+    app = norm_app(req.app or req.client, strict=True)
+    keys_ok = _valid_keys(req.p256dh, req.auth)
+    instance = req.instance or ""
+    th = _token_hash(request)
+    now = time.time()
+    st = store()
+    async with st.lock:
+        regs = st.load()
+        # Lo stesso endpoint non puo' appartenere a due utenti. Prima vinceva
+        # l'ultimo: chiunque conoscesse l'endpoint di un altro poteva
+        # dirottarne le notifiche (approvazioni comprese). Ora 409, a meno che
+        # la registrazione dell'altro sia gia' morta (token revocato): quella
+        # si sostituisce (audit 2026-10-11, finding 24).
+        taken = [r for r in regs if r.get("endpoint") == endpoint and r.get("user_id") != p.user_id]
+        if any(not r.get("stale") for r in taken):
+            log.warning("push: endpoint gia' registrato da un altro utente, rifiutato per %s/%s",
+                        p.user_id, req.device_id)
+            raise ApiError(409, "push.endpoint_taken",
+                           "this push endpoint is registered to another user")
+        regs = [r for r in regs if not any(r is x for x in taken)]
+        cur = next((r for r in regs if r.get("user_id") == p.user_id
+                    and r.get("device_id") == req.device_id and app_of(r) == app
+                    and (r.get("instance") or "") == instance), None)
+        # Un telefono ricollegato (token nuovo, spesso istanza/chiavi nuove)
+        # sostituisce le sue registrazioni precedenti per lo stesso utente:
+        # altrimenti si continuerebbe a scrivere a un'istanza che non esiste piu'.
+        # Only within the same app: ERI Chat registering must not drop Second Brain.
+        replaced = [r for r in regs if r is not cur and r.get("user_id") == p.user_id
+                    and r.get("device_id") == req.device_id and app_of(r) == app]
+        if replaced:
+            regs = [r for r in regs if not any(r is x for x in replaced)]
+        # Never downgrade an encrypted registration to plaintext in silence: a
+        # re-registration without keys keeps the previous keys of this device
+        # only if the endpoint is the same (the keys belong to that endpoint);
+        # a NEW endpoint without keys is refused when the device had them.
+        p256dh, auth_secret = (req.p256dh, req.auth) if keys_ok else (None, None)
+        if not keys_ok:
+            prev = [r for r in ([cur] if cur else []) + replaced
+                    if _valid_keys(r.get("p256dh"), r.get("auth"))]
+            prev.sort(key=lambda r: r.get("updated", 0), reverse=True)
+            same = next((r for r in prev if r.get("endpoint") == endpoint), None)
+            if same is not None:
+                p256dh, auth_secret = same["p256dh"], same["auth"]
+            elif prev:
+                raise ApiError(409, "push.keys_required",
+                               "this device had an encrypted registration: send p256dh/auth "
+                               "with the new endpoint")
+        if cur is None:
+            cur = {"user_id": p.user_id, "device_id": req.device_id, "instance": instance,
+                   "app": app, "created": now, "failures": 0}
+            regs.append(cur)
+        log.info("push: registrazione %s/%s app %s (token '%s', sostituite %d)", p.user_id,
+                 req.device_id, app, p.token_name or "-", len(replaced))
+        cur.update({"app": app, "endpoint": endpoint, "updated": now, "token_name": p.token_name,
+                    "token_hash": th, "stale": False, "failures": 0,
+                    "profile_label": (req.profile_label or req.profile or "")[:80],
+                    "p256dh": p256dh, "auth": auth_secret})
+        st.save(regs)
+    return {"ok": True, "user_id": p.user_id, "replaced": len(replaced),
+            "registration": _public(cur, th, own_device=True)}
+
+
+@router.delete("/register")
+async def unregister(req: UnregisterIn, p: Principal = Depends(require_principal)):
+    app = norm_app(req.app or req.client, strict=True)
+    st = store()
+    async with st.lock:
+        regs = st.load()
+
+        def match(r: Dict[str, Any]) -> bool:
+            if r.get("user_id") != p.user_id or r.get("device_id") != req.device_id:
+                return False
+            if app_of(r) != app:
+                return False
+            if req.instance is not None and (r.get("instance") or "") != req.instance:
+                return False
+            if req.endpoint and r.get("endpoint") != req.endpoint:
+                return False
+            return True
+
+        keep = [r for r in regs if not match(r)]
+        removed = len(regs) - len(keep)
+        if removed:
+            st.save(keep)
+    return {"ok": True, "removed": removed}
+
+
+async def _user_regs_checked(user_id: str) -> List[Dict[str, Any]]:
+    """Registrazioni dell'utente con `stale` aggiornato (e salvato)."""
+    st = store()
+    async with st.lock:
+        regs = [r for r in st.load() if r.get("user_id") == user_id]
+    if await _refresh_stale(regs):
+        flags = {(r.get("device_id"), r.get("instance") or "", r.get("endpoint")): r.get("stale")
+                 for r in regs}
+        async with st.lock:
+            all_regs = st.load()
+            for r in all_regs:
+                k = (r.get("device_id"), r.get("instance") or "", r.get("endpoint"))
+                if r.get("user_id") == user_id and k in flags:
+                    r["stale"] = flags[k]
+            st.save(all_regs)
+    return regs
+
+
+@router.get("/register")
+async def list_registrations(request: Request, p: Principal = Depends(require_principal)):
+    th = _token_hash(request)
+    regs = await _user_regs_checked(p.user_id)
+    return {"user_id": p.user_id, "configured": bool(_cfg()["token"]),
+            "registrations": [_public(r, th) for r in regs]}
+
+
+@router.get("/status")
+async def registration_status(request: Request, device_id: str, app: Optional[str] = None,
+                              p: Principal = Depends(require_principal)):
+    """La registrazione di QUESTO telefono e' sana? L'app lo chiede
+    all'avvio e si ri-registra se `healthy` e' false."""
+    if not _DEVICE_RE.match(device_id or ""):
+        raise ApiError(422, "push.device_id", "device_id: letters, digits and _.:- only")
+    th = _token_hash(request)
+    want = norm_app(app, strict=True)
+    regs = [r for r in await _user_regs_checked(p.user_id)
+            if r.get("device_id") == device_id and app_of(r) == want]
+    if not regs:
+        return {"registered": False, "healthy": False, "reason": "not_registered",
+                "configured": bool(_cfg()["token"])}
+    best = _pick_per_device(regs)[0]
+    return {"registered": True, "configured": bool(_cfg()["token"]), **_public(best, th, own_device=True)}
+
+
+@router.post("/test")
+async def test_push(req: Optional[TestIn] = None, p: Principal = Depends(require_principal)):
+    req = req or TestIn()
+    res = await send_push(p.user_id, {
+        "type": "test",
+        "title": req.title or "ERI Brain",
+        "body": req.body or f"Notifica di prova per {p.display_name or p.user_id}.",
+        "deep_link": "brain://eri",
+    }, device_id=req.device_id, app=norm_app(req.app, strict=True), fallback=False)
+    if not res["results"]:
+        raise ApiError(404, "push.no_devices", "no push registration for this user")
+    return res

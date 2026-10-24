@@ -1,0 +1,307 @@
+package io.github.enricof64.eri.shared.net
+
+import io.github.enricof64.eri.shared.assist.vision.ImageAttachment
+import io.github.enricof64.eri.shared.model.ActionResultRequest
+import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.model.AskRequest
+import io.github.enricof64.eri.shared.model.AssistRequest
+import io.github.enricof64.eri.shared.model.AssistResponse
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.model.BrainTask
+import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.shared.model.Contact
+import io.github.enricof64.eri.shared.model.JournalCreate
+import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.Me
+import io.github.enricof64.eri.shared.model.Memory
+import io.github.enricof64.eri.shared.model.MemoryCreate
+import io.github.enricof64.eri.shared.model.TaskCreate
+import io.github.enricof64.eri.shared.model.TaskUpdate
+import io.github.enricof64.eri.shared.model.Today
+import io.github.enricof64.eri.shared.model.TodayParser
+import io.github.enricof64.eri.shared.model.extractList
+import io.github.enricof64.eri.shared.push.PushRegistration
+import io.github.enricof64.eri.shared.push.PushSendResult
+import io.github.enricof64.eri.shared.push.PushStatus
+import io.github.enricof64.eri.shared.push.PushTestRequest
+import io.github.enricof64.eri.shared.push.PushUnregistration
+import io.github.enricof64.eri.shared.share.FileUpload
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Errore di una chiamata a brain-assist. `status = 0` vuol dire: rete. */
+open class BrainApiException(
+    val status: Int,
+    val code: String,
+    override val message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause) {
+    val isAuth: Boolean get() = status == 401 || status == 403
+    val isNetwork: Boolean get() = status == 0
+}
+
+/**
+ * Client REST di `brain-assist` (SPEC §1.2) per UN profilo: un host, un token.
+ * Tutte le chiamate passano dal gateway; l'app non parla mai con mem0-api.
+ */
+class BrainApi(
+    serverUrl: String,
+    private val token: String,
+    private val http: HttpClient,
+) {
+    val baseUrl: String = normalizeServerUrl(serverUrl)
+
+    suspend fun health(): Boolean = runCatching {
+        http.get("$baseUrl/health").status.isSuccess()
+    }.getOrDefault(false)
+
+    suspend fun me(): Me = getJson("/v1/me", Me.serializer())
+
+    /**
+     * Exchanges a one-time pairing code (QR of «Collega l'app», 5 minutes,
+     * single use) for the profile's token. Called WITHOUT a token: build this
+     * client with an empty one. 404 `pairing.invalid` = wrong, used or expired.
+     */
+    suspend fun redeemPairing(code: String): PairingRedeemed =
+        postJson("/v1/app/pair", PairingRedeemIn(code), PairingRedeemIn.serializer(), PairingRedeemed.serializer())
+
+    suspend fun today(): Today = TodayParser.parse(getJson("/v1/app/today", JsonObject.serializer()))
+
+    suspend fun ask(query: String, limit: Int? = null): JsonObject =
+        postJson("/v1/app/ask", AskRequest(query, limit), AskRequest.serializer(), JsonObject.serializer())
+
+    suspend fun memories(query: String? = null, limit: Int = 30): List<Memory> =
+        getList("/v1/app/memories", Memory.serializer(), "results", "memories") {
+            if (!query.isNullOrBlank()) parameter("q", query)
+            parameter("limit", limit)
+        }
+
+    suspend fun addMemory(body: MemoryCreate): JsonElement =
+        postJson("/v1/app/memories", body, MemoryCreate.serializer(), JsonElement.serializer())
+
+    suspend fun journal(limit: Int = 20): List<JournalEntry> =
+        getList("/v1/app/journal", JournalEntry.serializer(), "results", "entries") { parameter("limit", limit) }
+
+    suspend fun addJournal(body: JournalCreate): JsonElement =
+        postJson("/v1/app/journal", body, JournalCreate.serializer(), JsonElement.serializer())
+
+    suspend fun tasks(): List<BrainTask> = getList("/v1/app/tasks", BrainTask.serializer(), "tasks")
+
+    suspend fun addTask(body: TaskCreate): JsonElement =
+        postJson("/v1/app/tasks", body, TaskCreate.serializer(), JsonElement.serializer())
+
+    suspend fun updateTask(id: String, body: TaskUpdate): JsonElement =
+        postJson("/v1/app/tasks/$id", body, TaskUpdate.serializer(), JsonElement.serializer())
+
+    suspend fun calendar(from: String? = null, to: String? = null): List<CalendarEvent> =
+        getList("/v1/app/calendar", CalendarEvent.serializer(), "events") {
+            from?.let { parameter("from", it) }
+            to?.let { parameter("to", it) }
+        }
+
+    suspend fun contacts(query: String? = null): List<Contact> =
+        getList("/v1/app/contacts", Contact.serializer(), "contacts") {
+            if (!query.isNullOrBlank()) parameter("q", query)
+        }
+
+    suspend fun contact(id: String): JsonObject = getJson("/v1/app/contacts/$id", JsonObject.serializer())
+
+    /** Un turno testuale dell'Assist (percorso REST). */
+    suspend fun assist(request: AssistRequest): AssistResponse =
+        postJson("/v1/assist", request, AssistRequest.serializer(), AssistResponse.serializer())
+
+    /**
+     * P3: turno testuale con un'immagine (SPEC §1.2/§1.3). Multipart:
+     * `json` = lo stesso corpo di [assist] (anche `session_id`, `text`, `model`
+     * come campi a sé, per chi legge solo quelli), `image` = il JPEG,
+     * `source` = `screen`|`camera`|`gallery`.
+     */
+    suspend fun assistWithImage(request: AssistRequest, image: ImageAttachment): AssistResponse = decode(call {
+        http.submitFormWithBinaryData(
+            url = "$baseUrl/v1/assist",
+            formData = formData {
+                append("json", BrainJson.encodeToString(AssistRequest.serializer(), request))
+                request.sessionId?.let { append("session_id", it) }
+                append("text", request.text)
+                request.model?.let { append("model", it) }
+                append("source", image.source.wire)
+                append("image", image.jpeg, Headers.build {
+                    append(HttpHeaders.ContentType, "image/jpeg")
+                    append(HttpHeaders.ContentDisposition, "filename=\"${image.source.wire}.jpg\"")
+                })
+            },
+        ) { auth() }
+    }, AssistResponse.serializer())
+
+    /**
+     * Condividi con ERI: turno con uno o più FILE (SPEC §13). Multipart: `json`
+     * come [assistWithImage], più un campo `file` per ciascun file (nome e tipo
+     * nella parte; il tipo vero lo decide il server dai byte).
+     */
+    suspend fun assistWithFiles(request: AssistRequest, files: List<FileUpload>): AssistResponse = decode(call {
+        http.submitFormWithBinaryData(
+            url = "$baseUrl/v1/assist",
+            formData = formData {
+                append("json", BrainJson.encodeToString(AssistRequest.serializer(), request))
+                request.sessionId?.let { append("session_id", it) }
+                append("text", request.text)
+                request.model?.let { append("model", it) }
+                for (f in files) {
+                    append("file", f.bytes, Headers.build {
+                        append(HttpHeaders.ContentType, f.mime)
+                        append(HttpHeaders.ContentDisposition, "filename=\"${multipartName(f.name)}\"")
+                    })
+                }
+            },
+        ) { auth() }
+    }, AssistResponse.serializer())
+
+    /** Risultato di una device_action: il server continua il turno e risponde. */
+    suspend fun assistActionResult(request: ActionResultRequest): AssistResponse =
+        postJson("/v1/assist/action_result", request, ActionResultRequest.serializer(), AssistResponse.serializer())
+
+    /**
+     * P9: «Nuova conversazione». Il server chiude subito la conversazione e
+     * ne scrive la memoria (riassunto + fatti) senza aspettare l'inattività.
+     */
+    suspend fun assistEnd(sessionId: String): JsonObject =
+        postJson(
+            "/v1/assist/end",
+            buildJsonObject { put("session_id", sessionId) },
+            JsonObject.serializer(),
+            JsonObject.serializer(),
+        )
+
+    // ── notifiche UnifiedPush (SPEC §4.A) ────────────────────────────────────
+
+    /** Registra (o aggiorna) l'endpoint UnifiedPush di questo profilo su questo telefono. */
+    suspend fun registerPush(body: PushRegistration): JsonObject =
+        postJson("/v1/app/push/register", body, PushRegistration.serializer(), JsonObject.serializer())
+
+    suspend fun unregisterPush(body: PushUnregistration): JsonObject =
+        decode(call {
+            http.delete("$baseUrl/v1/app/push/register") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(PushUnregistration.serializer(), body))
+            }
+        }, JsonObject.serializer())
+
+    /** Chiede al server una notifica di prova verso i dispositivi dell'utente. */
+    suspend fun testPush(deviceId: String? = null, app: String? = null): PushSendResult =
+        postJson("/v1/app/push/test", PushTestRequest(deviceId, app), PushTestRequest.serializer(), PushSendResult.serializer())
+
+    /**
+     * Health of THIS phone's registration (token revoked, registered with
+     * another token, deliveries failing): `healthy=false` → re-register.
+     */
+    suspend fun pushStatus(deviceId: String, app: String? = null): PushStatus =
+        getJson("/v1/app/push/status", PushStatus.serializer()) {
+            parameter("device_id", deviceId)
+            if (app != null) parameter("app", app)
+        }
+
+    // ── meccanica ───────────────────────────────────────────────────────────
+
+    private suspend fun <T> getJson(
+        path: String,
+        ser: KSerializer<T>,
+        block: HttpRequestBuilder.() -> Unit = {},
+    ): T = decode(call { http.get("$baseUrl$path") { auth(); block() } }, ser)
+
+    private suspend fun <B, T> postJson(path: String, body: B, bodySer: KSerializer<B>, ser: KSerializer<T>): T =
+        decode(call {
+            http.post("$baseUrl$path") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(bodySer, body))
+            }
+        }, ser)
+
+    private suspend fun <T> getList(
+        path: String,
+        ser: KSerializer<T>,
+        vararg keys: String,
+        block: HttpRequestBuilder.() -> Unit = {},
+    ): List<T> {
+        val el = getJson(path, JsonElement.serializer(), block)
+        val arr = extractList(el, *keys)
+        return try {
+            BrainJson.decodeFromJsonElement(ListSerializer(ser), arr)
+        } catch (e: Exception) {
+            throw BrainApiException(200, "decode", "Risposta di $path in un formato inatteso: ${e.message}", e)
+        }
+    }
+
+    private fun HttpRequestBuilder.auth() { if (token.isNotEmpty()) bearerAuth(token) }
+
+    private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
+        val resp = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "errore di rete", e)
+        }
+        if (!resp.status.isSuccess()) {
+            val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+            val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+            throw BrainApiException(
+                status = resp.status.value,
+                code = detail?.code ?: "http_${resp.status.value}",
+                message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
+            )
+        }
+        return resp
+    }
+
+    private suspend fun <T> decode(resp: HttpResponse, ser: KSerializer<T>): T {
+        val text = resp.bodyAsText()
+        return try {
+            BrainJson.decodeFromString(ser, text)
+        } catch (e: Exception) {
+            throw BrainApiException(resp.status.value, "decode", "Risposta in un formato inatteso: ${e.message}", e)
+        }
+    }
+}
+
+/** Nome del file dentro `Content-Disposition`: niente virgolette né a capo (il resto passa in UTF-8). */
+internal fun multipartName(name: String): String =
+    name.replace(Regex("[\"\\\\\r\n]"), "_").ifBlank { "file" }
+
+@kotlinx.serialization.Serializable
+data class PairingRedeemIn(val code: String)
+
+/** What `POST /v1/app/pair` returns: the token, shown to this phone only, once. */
+@kotlinx.serialization.Serializable
+data class PairingRedeemed(
+    val token: String,
+    /** The token's name in mem0-api (`app-alice-pixel`). */
+    val name: String? = null,
+    /** The label the dashboard suggested for the profile («Alice · Pixel»). */
+    val label: String? = null,
+) {
+    override fun toString(): String = "PairingRedeemed(token=${token.take(10)}…, name=$name, label=$label)"
+}

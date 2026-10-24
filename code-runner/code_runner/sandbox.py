@@ -1,0 +1,236 @@
+"""Sandbox containers: the `docker run` argv (pure, unit-tested) and a thin
+async wrapper around the docker CLI.
+
+The CLI reaches Docker through code-docker-proxy (DOCKER_HOST), which
+re-checks every flag below on the create body and lets the runner touch only
+containers carrying `LABEL`. Changing the template here (a new flag, mount or
+API call) usually needs the matching allowlist entry in
+`code-docker-proxy/docker_proxy/rules.py`, or the proxy answers 403.
+
+One container per running prompt (the engine's session state persists in a
+per-session agent dir, so a follow-up starts a fresh container and resumes).
+Hardening, all on by construction:
+
+- `--user <file uid>:<gid>` (files usable from the share), `--cap-drop ALL`,
+  `--security-opt no-new-privileges`, `--read-only` root fs + tmpfs /tmp and
+  $HOME, `--memory` = `--memory-swap` (no swap), `--cpus`, `--pids-limit`;
+- network = CODE_SANDBOX_NETWORK: a Docker `internal` network (no gateway,
+  no route to the internet; the only peer is the egress proxy, LLM only)
+  in the default regime, or a normal network in full access (SPEC §83),
+  where egress is gated by the policy matrix (phone for what matters).
+  The runner refuses to start a sandbox if the network has the wrong
+  posture for the regime;
+- mounts: ONLY the session workspace rw at /work (+ for worktrees the repo's
+  .git read-only and the worktree admin dir rw, at their own paths so git's
+  absolute gitdir pointers resolve), the per-session agent dir;
+- no credentials: env carries nothing secret; the only secret in the agent
+  dir is the session token, valid only at the egress proxy, for this
+  session's models (+ in full access the owner's MCP servers, whose bearer
+  the PROXY adds), until expiry. GitHub pushes run in the runner (SPEC §83.3).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from typing import Any, Dict, List, Optional
+
+from . import hostplatform
+from .config import Settings, settings
+from .workspace import Workspace
+
+LABEL = "eri.code.session"
+HOME = "/home/agent"
+AGENT_DIR = f"{HOME}/.pi/agent"
+
+
+def container_name(sid: str, run: int) -> str:
+    return f"eri-code-{sid[:12]}-{run}"
+
+
+def base_args(s: Settings, name: str, sid: str, network: str) -> List[str]:
+    return [s.docker_bin, "run", "--rm", "--name", name, "--label", f"{LABEL}={sid}",
+            "--user", f"{s.file_uid}:{s.file_gid}",
+            "--memory", s.mem, "--memory-swap", s.mem, "--cpus", str(s.cpus),
+            "--pids-limit", str(s.pids),
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+            "--tmpfs", "/tmp:rw,nosuid,nodev,size=1g",
+            "--tmpfs", f"{HOME}:rw,nosuid,nodev,size=512m,uid={s.file_uid},gid={s.file_gid},mode=0700",
+            "--network", network,
+            "-e", f"HOME={HOME}", "-e", "LANG=C.UTF-8", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-e", "GIT_CONFIG_COUNT=1", "-e", "GIT_CONFIG_KEY_0=safe.directory",
+            "-e", "GIT_CONFIG_VALUE_0=*"]
+
+
+def workspace_mounts(s: Settings, ws: Workspace) -> List[str]:
+    out = ["-v", f"{s.host_path(ws.path)}:/work:rw"]
+    if ws.mode == "worktree" and ws.repo and ws.admin_dir:
+        gitdir = os.path.join(ws.repo, ".git")
+        out += ["-v", f"{s.host_path(gitdir)}:{gitdir}:ro",
+                "-v", f"{s.host_path(ws.admin_dir)}:{ws.admin_dir}:rw"]
+    return out
+
+
+REGISTRY_ENV = ["-e", f"PIP_CONFIG_FILE={AGENT_DIR}/pip.conf", "-e", f"NPM_CONFIG_USERCONFIG={AGENT_DIR}/npmrc"]
+
+
+def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
+                engine_cmd: List[str], registries: bool = False,
+                full_access: bool = False) -> List[str]:
+    """`docker run -i …` for the engine (stdin/stdout = the RPC pipe).
+    `registries`: pip/npm read their config (the egress registry routes, with
+    the session token) from the agent dir (Auto mode, SPEC §25.16).
+    `full_access`: git reads its identity from the agent-dir gitconfig
+    (SPEC §83); it holds no credential."""
+    argv = base_args(s, container_name(sid, run), sid, s.sandbox_network)
+    argv.insert(2, "-i")
+    argv += ["-e", f"PI_CODING_AGENT_DIR={AGENT_DIR}"]
+    # the host tools' wording follows the host platform profile (eri-pi gate.ts)
+    argv += ["-e", f"ERI_HOST_PLATFORM={hostplatform.PROFILE.name}"]
+    if full_access:
+        argv += ["-e", f"GIT_CONFIG_GLOBAL={AGENT_DIR}/gitconfig"]
+    if registries:
+        argv += REGISTRY_ENV
+    argv += workspace_mounts(s, ws)
+    argv += ["-v", f"{s.host_path(agent_dir)}:{AGENT_DIR}:rw", "-w", "/work", s.sandbox_image]
+    return argv + engine_cmd
+
+
+def check_argv(s: Settings, ws: Workspace, sid: str, command: str, name: str = "check") -> List[str]:
+    """The oracle: the check command in a fresh container with NO network.
+    Also the OpenSpec CLI operations of the runner (`name="openspec"`)."""
+    argv = base_args(s, f"eri-code-{name}-{sid[:12]}", sid, "none")
+    argv += workspace_mounts(s, ws)
+    return argv + ["-w", "/work", s.sandbox_image, "sh", "-c", command]
+
+
+def selftest_argv(s: Settings, token: str, blocked: List[str],
+                  expect_blocked: bool = True) -> List[str]:
+    """A throwaway sandbox that tries the internet and the egress proxy.
+    `expect_blocked` (default regime): the internet must FAIL; in full access
+    it must succeed (the policy matrix, not the network, is the gate).
+    Prints one JSON line."""
+    script = (
+        "import json,os,sys,urllib.request\n"
+        "out={}\n"
+        "for u in json.loads(os.environ['BLOCKED']):\n"
+        "  try:\n"
+        "    urllib.request.urlopen(u,timeout=6); out[u]='REACHABLE'\n"
+        "  except Exception as e: out[u]='blocked: '+type(e).__name__\n"
+        "r=urllib.request.Request(os.environ['EGRESS']+'/models',"
+        "headers={'Authorization':'Bearer '+os.environ['TOK']})\n"
+        "try:\n"
+        "  out['egress']=urllib.request.urlopen(r,timeout=15).status\n"
+        "except Exception as e: out['egress']='error: '+type(e).__name__+' '+str(e)[:80]\n"
+        "print(json.dumps(out))\n")
+    argv = base_args(s, f"eri-code-selftest-{os.getpid()}", "selftest", s.sandbox_network)
+    return argv + ["-e", f"BLOCKED={json.dumps(blocked)}", "-e", f"EGRESS={s.egress_url}",
+                   "-e", f"TOK={token}", s.sandbox_image, "python3", "-c", script]
+
+
+# ── docker CLI ──────────────────────────────────────────────────────────────
+
+async def exec_cmd(argv: List[str], timeout: float = 60.0) -> Dict[str, Any]:
+    proc = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.PIPE)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return {"rc": -1, "out": "", "err": "timeout"}
+    return {"rc": proc.returncode, "out": out.decode(errors="replace"),
+            "err": err.decode(errors="replace")}
+
+
+async def network_internal(s: Optional[Settings] = None) -> Optional[bool]:
+    """True/False = the sandbox network is/isn't `internal`; None = missing."""
+    s = s or settings()
+    r = await exec_cmd([s.docker_bin, "network", "inspect", "-f", "{{.Internal}}", s.sandbox_network])
+    if r["rc"] != 0:
+        return None
+    return r["out"].strip() == "true"
+
+
+async def network_ok(s: Optional[Settings] = None) -> Optional[bool]:
+    """True = the sandbox network exists with the right egress posture for the
+    regime: `internal` in the default regime, NOT internal in full access
+    (SPEC §83). None = missing."""
+    s = s or settings()
+    internal = await network_internal(s)
+    if internal is None:
+        return None
+    return (not internal) if s.full_access else internal
+
+
+async def kill(name: str, s: Optional[Settings] = None) -> None:
+    s = s or settings()
+    await exec_cmd([s.docker_bin, "kill", name], timeout=20)
+
+
+async def list_labelled(s: Optional[Settings] = None) -> Optional[List[Dict[str, str]]]:
+    """Running sandboxes: [{id, session, name}]; None when Docker cannot be
+    asked (never treat that as "no containers")."""
+    s = s or settings()
+    r = await exec_cmd([s.docker_bin, "ps", "--filter", f"label={LABEL}", "--format",
+                        "{{.ID}}\t{{.Label \"" + LABEL + "\"}}\t{{.Names}}"], timeout=30)
+    if r["rc"] != 0:
+        return None
+    out = []
+    for line in r["out"].splitlines():
+        parts = (line.split("\t") + ["", "", ""])[:3]
+        if parts[0]:
+            out.append({"id": parts[0], "session": parts[1], "name": parts[2]})
+    return out
+
+
+async def kill_labelled(s: Optional[Settings] = None) -> int:
+    """Sandboxes left behind by a previous runner process."""
+    s = s or settings()
+    r = await exec_cmd([s.docker_bin, "ps", "-q", "--filter", f"label={LABEL}"])
+    ids = [x for x in r["out"].split() if x]
+    for cid in ids:
+        await exec_cmd([s.docker_bin, "kill", cid], timeout=20)
+    return len(ids)
+
+
+class Pipe:
+    """A `docker run -i` process speaking JSON lines on stdin/stdout."""
+
+    def __init__(self, argv: List[str], name: str):
+        self.argv = argv
+        self.name = name
+        self.proc: Optional[asyncio.subprocess.Process] = None
+        self.stderr_tail = ""
+
+    async def start(self) -> None:
+        self.proc = await asyncio.create_subprocess_exec(
+            *self.argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
+        asyncio.get_running_loop().create_task(self._drain_stderr())
+
+    async def _drain_stderr(self) -> None:
+        assert self.proc and self.proc.stderr
+        while True:
+            line = await self.proc.stderr.readline()
+            if not line:
+                return
+            self.stderr_tail = (self.stderr_tail + line.decode(errors="replace"))[-2000:]
+
+    async def send(self, obj: Dict[str, Any]) -> None:
+        assert self.proc and self.proc.stdin
+        self.proc.stdin.write((json.dumps(obj) + "\n").encode())
+        await self.proc.stdin.drain()
+
+    async def readline(self) -> Optional[bytes]:
+        assert self.proc and self.proc.stdout
+        line = await self.proc.stdout.readline()
+        return line or None
+
+    async def stop(self, s: Optional[Settings] = None) -> None:
+        await kill(self.name, s)
+        if self.proc is not None:
+            try:
+                await asyncio.wait_for(self.proc.wait(), 20)
+            except asyncio.TimeoutError:
+                self.proc.kill()

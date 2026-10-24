@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar small icon: the ERI orb v2 (design/icons/options/svg/B-orb-brain-dark.svg)
+     reduced to its silhouette, the core plus the halo ring. Android draws small icons as an
+     alpha mask (One UI too), so white on transparent; the colour goes in setColor and in the
+     large icon (eri_orb_color). Proportions of the artwork (core r 21.1, ring r 26.2 on a
+     27.1 orb), the ring thickened to 1.6dp so it survives at status-bar size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- core -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,4.4a7.6,7.6 0 1,1 0,15.2a7.6,7.6 0 1,1 0,-15.2z" />
+    <!-- halo ring -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M12,1a11,11 0 1,1 0,22a11,11 0 1,1 0,-22zM12,2.6a9.4,9.4 0 1,0 0,18.8a9.4,9.4 0 1,0 0,-18.8z" />
+</vector>
