@@ -25,7 +25,7 @@ code           brain-assist ERI Code: the project's sessions — only when the
                caller may use ERI Code there and the project has a codebase
 =============  ================================================================
 
-``GET /v1/app/spaces/{sid}/projects/{pid}/architecture?level=services|modules``
+``GET /v1/app/spaces/{sid}/projects/{pid}/architecture?level=services|modules|files&scope=``
 — the «Architettura» tab (issue #355): a Mermaid diagram of the project's
 repository, made without any LLM by eri-coding-mcp's
 ``architecture_diagram`` (services from docker-compose, modules from the code
@@ -392,33 +392,43 @@ async def project_hub(space_id: str, project_id: str, p: Principal = Depends(req
 
 # ── «Architettura» (issue #355) ──────────────────────────────────────────────
 
-ARCH_LEVELS = ("services", "modules")
+ARCH_LEVELS = ("services", "modules", "files")
 ARCH_TTL_S = 60.0
-_ARCH_CACHE: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
-_ARCH_FIELDS = ("repo", "level", "available", "reason", "mermaid", "generated_at", "source", "stats")
+_ARCH_CACHE: Dict[Tuple[str, str, str], Tuple[float, Dict[str, Any]]] = {}
+_ARCH_FIELDS = ("repo", "level", "scope", "available", "reason", "mermaid", "details", "version",
+                "generated_at", "source", "stats")
+_ARCH_SCOPE = r"^[A-Za-z0-9_.@+/-]{0,300}$"
 
 
-async def _architecture(p: Principal, pid: str, project: Dict[str, Any], level: str) -> Dict[str, Any]:
-    """`{repo, level, available, mermaid, generated_at, source, stats}`, or
-    `{available: false, reason}`: `no_repo`, `no_code_permission`,
-    `not_configured`, `unavailable` (the code graph did not answer),
-    `no_compose`, `no_graph`."""
+async def _architecture(p: Principal, pid: str, project: Dict[str, Any], level: str,
+                        scope: str = "") -> Dict[str, Any]:
+    """`{repo, level, scope?, available, mermaid, details, version,
+    generated_at, source, stats}`, or `{available: false, reason}`: `no_repo`,
+    `no_code_permission`, `not_configured`, `unavailable` (the code graph did
+    not answer), `no_compose`, `no_graph`, `empty_scope`."""
     from .code import graph, work
     d = work.describe(project)
     gid = graph.slug(d["graph_repo"] or (d["primary"] or {}).get("repo") or "")
+    scope = "" if level == "services" else (scope or "").strip().strip("/")
     base: Dict[str, Any] = {"level": level, "available": False}
+    if scope:
+        base["scope"] = scope
+        if any(part in ("", ".", "..") for part in scope.split("/")):
+            return {**base, "reason": "bad_scope"}
     if not gid:
         return {**base, "reason": "no_repo"}
     if not p.space.code_in(pid):
         return {**base, "reason": "no_code_permission"}
     if not graph.cfg()["url"]:
         return {**base, "reason": "not_configured"}
-    hit = _ARCH_CACHE.get((gid, level))
+    hit = _ARCH_CACHE.get((gid, level, scope))
     if hit and time.time() - hit[0] < ARCH_TTL_S:
         return hit[1]
+    args: Dict[str, Any] = {"repo": gid, "level": level, "format": "json"}
+    if scope:
+        args["scope"] = scope
     try:
-        raw = json.loads(await graph.call("architecture_diagram",
-                                          {"repo": gid, "level": level, "format": "json"}))
+        raw = json.loads(await graph.call("architecture_diagram", args))
     except (graph.GraphError, ValueError):
         return {**base, "repo": gid, "reason": "unavailable"}
     if not isinstance(raw, dict):
@@ -427,31 +437,37 @@ async def _architecture(p: Principal, pid: str, project: Dict[str, Any], level: 
     out.update(repo=gid, level=level, available=bool(raw.get("available")))
     if len(_ARCH_CACHE) > 200:
         _ARCH_CACHE.clear()
-    _ARCH_CACHE[(gid, level)] = (time.time(), out)
+    _ARCH_CACHE[(gid, level, scope)] = (time.time(), out)
     return out
 
 
 @router.get("/spaces/{space_id}/projects/{project_id}/architecture")
 async def project_architecture(space_id: str, project_id: str,
-                               level: str = Query("services", pattern="^(services|modules)$"),
+                               level: str = Query("services", pattern="^(services|modules|files)$"),
+                               scope: str = Query("", pattern=_ARCH_SCOPE),
                                p: Principal = Depends(require_principal)):
-    """Issue #355: the project's architecture diagram (Mermaid) and where it comes from."""
+    """Issue #355 / ticket #10: the project's architecture diagram (Mermaid),
+    one layer (services → modules → key files of a folder) with the details of
+    every node and a `version` that changes only when the diagram does."""
     who = _in_space(p, space_id)
     if not _PROJECT_RE.fullmatch(project_id or ""):
         raise ApiError(404, "project.not_found", "project not found")
     project = await _project(space_id, project_id, who)
     return {"space_id": space_id, "project_id": project_id,
-            **(await _architecture(p, project_id, project, level))}
+            **(await _architecture(p, project_id, project, level, scope))}
 
 
 @router.get("/spaces/{space_id}/projects/{project_id}/architecture/render")
 async def project_architecture_render(request: Request, space_id: str, project_id: str,
-                                      level: str = Query("services", pattern="^(services|modules)$"),
+                                      level: str = Query("services", pattern="^(services|modules|files)$"),
+                                      scope: str = Query("", pattern=_ARCH_SCOPE),
                                       theme: str = Query("light", pattern="^(light|dark)$"),
                                       lang: str = Query("en", pattern="^[a-z]{2}$"),
                                       p: Principal = Depends(require_principal)):
     """The same diagram as a sandboxed viewer page for an iframe (no network,
-    nonce'd scripts: the artifacts' renderer), movable and zoomable."""
+    nonce'd scripts: the artifacts' renderer), movable and zoomable; it tells
+    the parent page which node was clicked and hands it the SVG/PNG export
+    (render.ARCH_JS, postMessage only)."""
     from .artifacts import render
     if getattr(p, "space", None) is None and _SPACE_RE.fullmatch(space_id or ""):
         p = await spaces.apply(p, space_id)          # an iframe carries no X-Brain-Space
@@ -459,13 +475,13 @@ async def project_architecture_render(request: Request, space_id: str, project_i
     if not _PROJECT_RE.fullmatch(project_id or ""):
         raise ApiError(404, "project.not_found", "project not found")
     project = await _project(space_id, project_id, who)
-    a = await _architecture(p, project_id, project, level)
+    a = await _architecture(p, project_id, project, level, scope)
     if not a.get("available") or not a.get("mermaid"):
         raise ApiError(404, "architecture.unavailable", str(a.get("reason") or "no diagram"))
-    title = f"{project.get('name') or project.get('slug') or ''} · {level}"
+    title = f"{project.get('name') or project.get('slug') or ''} · {level}" + (f" · {scope}" if a.get("scope") else "")
     doc, nonce = render.document({"type": "mermaid", "title": title},
                                  {"type": "mermaid", "content": a["mermaid"]},
-                                 theme=theme, lang=lang, pan=True)
+                                 theme=theme, lang=lang, pan=True, bridge=True)
     body = doc.encode()
     hdrs = dict(render.headers("mermaid", nonce))
     hdrs["Cache-Control"] = "private, no-store"

@@ -39,7 +39,11 @@ OPS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "sessions": ("recall_coding_sessions", ()),
     "search_sessions": ("search_coding_sessions", ("query",)),
     "repos": ("list_repos", ()),
+    # ticket #10: «draw the architecture of X», Mermaid made without any LLM
+    "architecture": ("architecture_diagram", ()),
 }
+ARCH_LEVELS = ("services", "modules", "files")
+_SCOPE_RX = re.compile(r"^[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*)*$")
 _SESSION: Dict[str, Any] = {"id": None, "at": 0.0, "url": ""}
 SESSION_TTL_S = 300.0
 
@@ -100,6 +104,18 @@ def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str,
         return tool, {"repo": repo, "node_a": s("node_a", 200), "node_b": s("node_b", 200)}
     if op == "report":
         return tool, {"repo": repo}
+    if op == "architecture":
+        level = str(req.get("level") or "services").strip()
+        if level not in ARCH_LEVELS:
+            raise GraphError(f"level must be one of {', '.join(ARCH_LEVELS)}")
+        scope = str(req.get("scope") or "").strip().strip("/")
+        if scope and (len(scope) > 300 or not _SCOPE_RX.match(scope)
+                      or any(p in (".", "..") for p in scope.split("/"))):
+            raise GraphError("scope must be a folder of the repository, like 'services/api'")
+        args = {"repo": repo, "level": level, "format": "mermaid"}
+        if scope and level != "services":
+            args["scope"] = scope
+        return tool, args
     if op == "sessions":
         return tool, {"project": repo, "user_id": owner, "limit": 5}
     if op == "search_sessions":

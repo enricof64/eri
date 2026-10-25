@@ -37,11 +37,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
-LEVELS = ("services", "modules")
+LEVELS = ("services", "modules", "files")
 MAX_SERVICES = 80
 MAX_SERVICE_EDGES = 200
 MAX_MODULES = 24
 MAX_MODULE_EDGES = 60
+MAX_FILES = 30
+MAX_FILE_EDGES = 80
+MAX_DETAIL_FILES = 15        # file elencati nel pannello di un modulo
+MAX_SYMBOLS = 8
 SPLIT_SHARE = 0.35          # una cartella oltre il 35% dei nodi si apre di un livello
 MAX_FILE_BYTES = 512 * 1024
 
@@ -159,6 +163,18 @@ def _conf_texts(repo_dir: str, compose_dir: str, svc: Dict[str, Any]) -> List[st
     return out
 
 
+def _code_dir(compose_dir: str, build: Any) -> str:
+    """Cartella del codice di un servizio, relativa alla radice del repo: quella
+    del suo Dockerfile ('' se non si costruisce o se esce dal repo)."""
+    if not isinstance(build, (str, dict)) or not build:
+        return ""
+    ctx = build if isinstance(build, str) else str(build.get("context") or ".")
+    dockerfile = "Dockerfile" if isinstance(build, str) else str(build.get("dockerfile") or "Dockerfile")
+    rel = os.path.normpath(os.path.dirname(os.path.join(compose_dir or ".", _subst(ctx), _subst(dockerfile))))
+    rel = rel.replace(os.sep, "/")
+    return "" if rel in (".", "") or rel.startswith("..") or rel.startswith("/") else rel
+
+
 def _kind(image: str) -> str:
     name = image.rsplit("/", 1)[-1].split(":")[0].split("@")[0].lower()
     return "db" if any(name.startswith(x) for x in _DB_IMAGES) else "app"
@@ -189,7 +205,8 @@ def compose_model(repo_dir: str) -> Optional[Dict[str, Any]]:
             name = str(name)
             raw[(stack, name)].append((svc, rel))
             cur = st.setdefault(name, {"name": name, "image": "", "build": False, "profiles": [],
-                                       "ports": [], "networks": [], "kind": "app", "files": []})
+                                       "ports": [], "networks": [], "kind": "app", "files": [],
+                                       "code_dir": ""})
             if rel not in cur["files"]:
                 cur["files"].append(rel)
             if svc.get("image"):
@@ -197,6 +214,7 @@ def compose_model(repo_dir: str) -> Optional[Dict[str, Any]]:
                 cur["kind"] = _kind(cur["image"])
             if svc.get("build"):
                 cur["build"] = True
+                cur["code_dir"] = _code_dir(stack, svc["build"]) or cur["code_dir"]
             if svc.get("profiles"):
                 cur["profiles"] = sorted({*cur["profiles"], *map(str, svc["profiles"])})
             cur["ports"] = sorted({*cur["ports"], *_published(svc.get("ports"))}, key=lambda x: (len(x), x))
@@ -272,7 +290,10 @@ class _Ids:
         return self.map[key]
 
 
-def services_mermaid(model: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def services_mermaid(model: Dict[str, Any],
+                     details: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
+    """Il testo Mermaid e le statistiche; `details` (se dato) si riempie con
+    i dettagli di ogni nodo, per id Mermaid (vedi `diagram`)."""
     ids, gid = _Ids("s_"), _Ids("g_")
     total = sum(len(v) for v in model["stacks"].values())
     keep = set()
@@ -290,6 +311,11 @@ def services_mermaid(model: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
         if stack in multi_net and s["networks"]:
             bits.append("rete " + ", ".join(s["networks"][:2]))
         text = "<br/>".join(_label(b) for b in bits)
+        if details is not None:
+            details[ids((stack, s["name"]))] = {
+                "kind": "service", "label": s["name"], "stack": stack, "image": s.get("image") or "",
+                "ports": s["ports"], "profiles": s["profiles"], "compose": s.get("files") or [],
+                "path": s.get("code_dir") or ""}
         shape = ('[("', '")]') if s["kind"] == "db" else ('["', '"]')
         return f'{indent}{ids((stack, s["name"]))}{shape[0]}{text}{shape[1]}'
 
@@ -324,22 +350,52 @@ def services_mermaid(model: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     return "\n".join(lines) + "\n", stats
 
 
-def _node_paths(g: Dict[str, Any]) -> Dict[str, str]:
-    """id → percorso relativo del file sorgente (solo nodi di codice, se il
-    grafo li distingue)."""
-    nodes = [n for n in g.get("nodes") or [] if isinstance(n, dict)]
-    if any(n.get("file_type") == "code" for n in nodes):
-        nodes = [n for n in nodes if n.get("file_type") == "code"]
-    paths = {}
-    for n in nodes:
-        sf = str(n.get("source_file") or "").replace("\\", "/").strip()
-        if sf and n.get("id") is not None:
-            paths[str(n["id"])] = sf[2:] if sf.startswith("./") else sf
-    absolute = [p for p in paths.values() if p.startswith("/")]
+# ── il grafo del codice: moduli e file chiave ───────────────────────────────
+
+_SCOPE_RE = re.compile(r"^[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*)*$")
+_LOC_RE = re.compile(r"L(\d+)")
+ROOT_KEY = "(radice)"
+
+
+def clean_scope(scope: Any) -> str:
+    """Una cartella del repository ('' = tutto il repo); ValueError se non è
+    un percorso relativo semplice (niente `..`, niente assoluti)."""
+    s = str(scope or "").replace("\\", "/").strip().strip("/")
+    if not s:
+        return ""
+    if len(s) > 300 or not _SCOPE_RE.fullmatch(s) or any(p in (".", "..") for p in s.split("/")):
+        raise ValueError("scope must be a folder of the repository, like 'services/api'")
+    return s
+
+
+def _norm(sf: Any) -> str:
+    sf = str(sf or "").replace("\\", "/").strip()
+    return sf[2:] if sf.startswith("./") else sf
+
+
+def _node_paths(g: Dict[str, Any], kinds: Optional[set] = None) -> Dict[str, str]:
+    """id → percorso relativo del file sorgente. Senza `kinds`: solo i nodi di
+    codice, se il grafo li distingue; altrimenti i nodi dei tipi `kinds`."""
+    allnodes = [n for n in g.get("nodes") or [] if isinstance(n, dict)]
+    if kinds is not None:
+        nodes = [n for n in allnodes if n.get("file_type") in kinds]
+    elif any(n.get("file_type") == "code" for n in allnodes):
+        nodes = [n for n in allnodes if n.get("file_type") == "code"]
+    else:
+        nodes = allnodes
+    absolute = [p for p in (_norm(n.get("source_file")) for n in allnodes) if p.startswith("/")]
+    common = ""
     if absolute:
         common = os.path.commonpath(absolute) if len(absolute) > 1 else os.path.dirname(absolute[0])
-        paths = {k: (os.path.relpath(v, common) if v.startswith("/") else v) for k, v in paths.items()}
-    return {k: v for k, v in paths.items() if v and not v.startswith("..")}
+    paths = {}
+    for n in nodes:
+        sf = _norm(n.get("source_file"))
+        if not sf or n.get("id") is None:
+            continue
+        if sf.startswith("/") and common:
+            sf = os.path.relpath(sf, common).replace(os.sep, "/")
+        paths[str(n["id"])] = sf
+    return {k: v for k, v in paths.items() if v and not v.startswith("..") and not v.startswith("/")}
 
 
 def _groups(paths: List[str], cap: int) -> Dict[str, str]:
@@ -347,7 +403,7 @@ def _groups(paths: List[str], cap: int) -> Dict[str, str]:
     apre la più grande finché supera SPLIT_SHARE dei nodi e il tetto regge."""
     def key(p: str, depth: int) -> str:
         parts = p.split("/")[:-1]
-        return "/".join(parts[:depth]) if parts else "(radice)"
+        return "/".join(parts[:depth]) if parts else ROOT_KEY
     depth_of: Dict[str, int] = {}
     total = len(paths) or 1
     while True:
@@ -360,7 +416,7 @@ def _groups(paths: List[str], cap: int) -> Dict[str, str]:
                 k = key(p, d)
             assign[p] = k
         size = collections.Counter(assign.values())
-        big = [k for k, c in size.most_common() if c / total > SPLIT_SHARE and k != "(radice)"
+        big = [k for k, c in size.most_common() if c / total > SPLIT_SHARE and k != ROOT_KEY
                and k not in depth_of
                and any(len(p.split("/")) - 1 > k.count("/") + 1 for p in paths if assign[p] == k)]
         if not big:
@@ -372,12 +428,97 @@ def _groups(paths: List[str], cap: int) -> Dict[str, str]:
         depth_of[k] = k.count("/") + 1
 
 
-def modules_mermaid(g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
-    paths = _node_paths(g)
+def _clip_text(s: Any, n: int = 200) -> str:
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def _line(n: Dict[str, Any]) -> int:
+    m = _LOC_RE.search(str(n.get("source_location") or ""))
+    return int(m.group(1)) if m else 10 ** 9
+
+
+class _Code:
+    """Indice di un grafo graphify: file di ogni nodo di codice, descrizione
+    (il docstring in testa al file) e simboli di ogni file."""
+
+    def __init__(self, g: Dict[str, Any]):
+        self.g = g
+        self.paths = _node_paths(g)
+        self.size = collections.Counter(self.paths.values())
+        by_id = {str(n.get("id")): n for n in g.get("nodes") or [] if isinstance(n, dict)}
+        self.symbols: Dict[str, List[Tuple[int, str]]] = collections.defaultdict(list)
+        for nid, path in self.paths.items():
+            lab = str(by_id.get(nid, {}).get("label") or "")
+            if lab and lab != os.path.basename(path):
+                self.symbols[path].append((_line(by_id[nid]), lab))
+        self.desc: Dict[str, str] = {}
+        best: Dict[str, int] = {}
+        for nid, path in _node_paths(g, {"rationale"}).items():
+            ln = _line(by_id.get(nid, {}))
+            if ln <= 10 and ln < best.get(path, 10 ** 9):
+                best[path] = ln
+                self.desc[path] = _clip_text(by_id[nid].get("label"))
+
+    def under(self, scope: str) -> Dict[str, str]:
+        if not scope:
+            return dict(self.paths)
+        pre = scope + "/"
+        return {k: v for k, v in self.paths.items() if v.startswith(pre)}
+
+    def has(self, scope: str) -> bool:
+        pre = scope + "/"
+        return bool(scope) and any(p.startswith(pre) for p in self.size)
+
+    def file_info(self, path: str) -> Dict[str, Any]:
+        out = {"path": path, "nodes": self.size.get(path, 0)}
+        if self.desc.get(path):
+            out["description"] = self.desc[path]
+        return out
+
+    def describe(self, files: List[str]) -> str:
+        """La descrizione di un gruppo di file: quella di `__init__.py` /
+        `index.*` / `main.*` se c'è, altrimenti del file più grande che ne ha una."""
+        def rank(p: str) -> tuple:
+            base = os.path.basename(p).split(".")[0]
+            return (base not in ("__init__", "index", "main", "server", "app"), -self.size.get(p, 0), p)
+        for p in sorted(files, key=rank):
+            if self.desc.get(p):
+                return self.desc[p]
+        return ""
+
+    def edges(self, group: Dict[str, str]) -> collections.Counter:
+        agg: collections.Counter = collections.Counter()
+        for e in self.g.get("edges") or self.g.get("links") or []:
+            if not isinstance(e, dict):
+                continue
+            rel = str(e.get("relation") or "")
+            if rel and rel not in EDGE_RELATIONS:
+                continue
+            a, b = group.get(str(e.get("source"))), group.get(str(e.get("target")))
+            if a and b and a != b:
+                agg[(a, b)] += 1
+        return agg
+
+
+def _nodes(n: int) -> str:
+    return "1 nodo" if n == 1 else f"{n} nodi"
+
+
+def _empty_stats() -> Dict[str, Any]:
+    return {"nodes": 0, "edges": 0, "total_nodes": 0, "total_edges": 0, "truncated": False}
+
+
+def modules_mermaid(g: Dict[str, Any], scope: str = "", details: Optional[Dict[str, Any]] = None,
+                    code: Optional[_Code] = None) -> Tuple[str, Dict[str, Any]]:
+    """I moduli (cartelle) del grafo, o di una sua cartella `scope`."""
+    code = code or _Code(g)
+    paths = code.under(scope)
     if not paths:
-        return "", {"nodes": 0, "edges": 0, "total_nodes": 0, "total_edges": 0, "truncated": False}
-    file_group = _groups(sorted(set(paths.values())), MAX_MODULES)
-    group = {nid: file_group[p] for nid, p in paths.items()}
+        return "", _empty_stats()
+    cut = len(scope) + 1 if scope else 0
+    file_group = _groups(sorted({p[cut:] for p in paths.values()}), MAX_MODULES)
+    group = {nid: file_group[p[cut:]] for nid, p in paths.items()}
     size = collections.Counter(group.values())
     ranked = sorted(size, key=lambda k: (-size[k], k))
     other = None
@@ -388,20 +529,27 @@ def modules_mermaid(g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
                 group[nid] = other
         size = collections.Counter(group.values())
         ranked = sorted(size, key=lambda k: (k == other, -size[k], k))
-    agg: collections.Counter = collections.Counter()
-    for e in g.get("edges") or g.get("links") or []:
-        if not isinstance(e, dict):
-            continue
-        rel = str(e.get("relation") or "")
-        if rel and rel not in EDGE_RELATIONS:
-            continue
-        a, b = group.get(str(e.get("source"))), group.get(str(e.get("target")))
-        if a and b and a != b:
-            agg[(a, b)] += 1
+    agg = code.edges(group)
     ids = _Ids("m_")
     lines = ["flowchart LR"]
+    members: Dict[str, List[str]] = collections.defaultdict(list)
+    for nid, k in group.items():
+        members[k].append(paths[nid])
     for k in ranked:
-        lines.append(f'  {ids(k)}["{_label(k)}<br/>{size[k]} nodi"]')
+        lines.append(f'  {ids(k)}["{_label(k)}<br/>{_nodes(size[k])}"]')
+        if details is not None:
+            files = sorted(set(members[k]), key=lambda p: (-code.size[p], p))
+            full = scope if k == ROOT_KEY else (f"{scope}/{k}" if scope else k)
+            d: Dict[str, Any] = {"kind": "other" if k == other else "module", "label": k,
+                                 "path": "" if k == other else full, "nodes": size[k],
+                                 "files_total": len(files),
+                                 "files": [code.file_info(p) for p in files[:MAX_DETAIL_FILES]]}
+            desc = code.describe(files)
+            if desc:
+                d["description"] = desc
+            if k not in (other, ROOT_KEY):
+                d["drill"] = {"level": "files", "scope": full}
+            details[ids(k)] = d
     edges = sorted(agg.items(), key=lambda x: (-x[1], x[0]))
     shown = edges[:MAX_MODULE_EDGES]
     for (a, b), c in shown:
@@ -411,9 +559,59 @@ def modules_mermaid(g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     return "\n".join(lines) + "\n", stats
 
 
+def files_mermaid(g: Dict[str, Any], scope: str = "", details: Optional[Dict[str, Any]] = None,
+                  code: Optional[_Code] = None) -> Tuple[str, Dict[str, Any]]:
+    """I file chiave di una cartella `scope` (o del repo): i più collegati e i
+    più grandi, con le chiamate e gli import fra loro."""
+    code = code or _Code(g)
+    paths = code.under(scope)
+    if not paths:
+        return "", _empty_stats()
+    group = dict(paths)
+    agg = code.edges(group)
+    degree: collections.Counter = collections.Counter()
+    for (a, b), c in agg.items():
+        degree[a] += c
+        degree[b] += c
+    files = sorted(set(paths.values()), key=lambda p: (-(degree[p] + code.size[p]), p))
+    other = None
+    if len(files) > MAX_FILES:
+        rest = set(files[MAX_FILES - 1:])
+        other = f"altro ({len(rest)} file)"
+        group = {nid: (other if p in rest else p) for nid, p in paths.items()}
+        agg = code.edges(group)
+        files = files[:MAX_FILES - 1]
+    size = collections.Counter(group.values())
+    cut = len(scope) + 1 if scope else 0
+    ids = _Ids("f_")
+    lines = ["flowchart LR"]
+    for p in files + ([other] if other else []):
+        label = p if p == other else p[cut:]
+        lines.append(f'  {ids(p)}["{_label(label)}<br/>{_nodes(size[p])}"]')
+        if details is None:
+            continue
+        if p == other:
+            rest_files = sorted(rest, key=lambda x: (-code.size[x], x))
+            details[ids(p)] = {"kind": "other", "label": label, "path": "", "nodes": size[p],
+                               "files_total": len(rest_files),
+                               "files": [code.file_info(x) for x in rest_files[:MAX_DETAIL_FILES]]}
+            continue
+        d = {"kind": "file", "label": label, **code.file_info(p),
+             "symbols": [s for _, s in sorted(code.symbols.get(p, []))[:MAX_SYMBOLS]]}
+        details[ids(p)] = d
+    edges = sorted(agg.items(), key=lambda x: (-x[1], x[0]))
+    shown = edges[:MAX_FILE_EDGES]
+    for (a, b), c in shown:
+        lines.append(f"  {ids(a)} -->|{c}| {ids(b)}")
+    total = len(set(paths.values()))
+    stats = {"nodes": len(files) + (1 if other else 0), "edges": len(shown), "total_nodes": total,
+             "total_edges": len(edges), "truncated": bool(other) or len(shown) < len(edges)}
+    return "\n".join(lines) + "\n", stats
+
+
 # ── ingresso del server, con cache ───────────────────────────────────────────
 
-_CACHE: Dict[Tuple[str, str], Tuple[tuple, Dict[str, Any]]] = {}
+_CACHE: Dict[Tuple[str, str, str], Tuple[tuple, Dict[str, Any]]] = {}
 
 
 def _sig(paths: List[str]) -> tuple:
@@ -431,50 +629,83 @@ def _iso(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
 
 
-def _unavailable(repo: str, level: str, reason: str) -> Dict[str, Any]:
-    return {"repo": repo, "level": level, "available": False, "reason": reason}
+def _unavailable(repo: str, level: str, reason: str, scope: str = "") -> Dict[str, Any]:
+    out = {"repo": repo, "level": level, "available": False, "reason": reason}
+    if scope:
+        out["scope"] = scope
+    return out
 
 
-def diagram(repo: str, level: str, graphs_dir: str, repos_dir: str) -> Dict[str, Any]:
-    """Il diagramma `level` del repository `repo` (slug già validato):
-    `{repo, level, available, mermaid, generated_at, source, stats}` oppure
-    `{available: false, reason}` (`no_graph`, `no_compose`)."""
+def _version(text: str, details: Dict[str, Any]) -> str:
+    import hashlib
+    raw = json.dumps({"m": text, "d": details}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def diagram(repo: str, level: str, graphs_dir: str, repos_dir: str, scope: str = "") -> Dict[str, Any]:
+    """Il diagramma `level` del repository `repo` (slug già validato), per
+    tutto il repo o per la cartella `scope` (moduli e file):
+    `{repo, level, scope, available, mermaid, details, version, generated_at,
+    source, stats}` oppure `{available: false, reason}` (`no_graph`,
+    `no_compose`, `empty_scope`).
+
+    `details`: id Mermaid del nodo → `{kind: service|module|file|other, label,
+    path, …, drill?: {level, scope}}`, per il pannello che si apre col clic e
+    per scendere di livello (servizi → moduli → file chiave).
+    `version`: impronta del contenuto (non dell'ora): cambia solo quando cambia
+    il diagramma, così chi lo mostra sa quando ricaricarlo."""
     if level not in LEVELS:
         raise ValueError(f"level must be one of {', '.join(LEVELS)}")
-    if level == "modules":
-        gpath = os.path.join(graphs_dir, f"{repo}.json")
+    scope = "" if level == "services" else clean_scope(scope)
+    gpath = os.path.join(graphs_dir, f"{repo}.json")
+    if level != "services":
         inputs = [gpath]
     else:
         rdir = os.path.join(repos_dir, repo)
         files = find_compose_files(rdir) if os.path.isdir(rdir) else []
         snap = os.path.join(graphs_dir, "architecture", f"{repo}.compose.json")
-        inputs = [os.path.join(rdir, f) for f in files] if files else [snap]
+        inputs = ([os.path.join(rdir, f) for f in files] if files else [snap]) + [gpath]
     sig = _sig(inputs)
-    hit = _CACHE.get((repo, level))
+    hit = _CACHE.get((repo, level, scope))
     if hit and hit[0] == sig:
         return hit[1]
-    out = _build(repo, level, inputs, graphs_dir, repos_dir)
+    out = _build(repo, level, scope, inputs, graphs_dir, repos_dir)
     if len(_CACHE) > 200:
         _CACHE.clear()
-    _CACHE[(repo, level)] = (sig, out)
+    _CACHE[(repo, level, scope)] = (sig, out)
     return out
 
 
-def _build(repo: str, level: str, inputs: List[str], graphs_dir: str, repos_dir: str) -> Dict[str, Any]:
-    present = [p for p in inputs if os.path.isfile(p)]
-    if level == "modules":
-        if not present:
-            return _unavailable(repo, level, "no_graph")
-        try:
-            with open(present[0], encoding="utf-8") as f:
-                g = json.load(f)
-        except (OSError, ValueError):
-            return _unavailable(repo, level, "no_graph")
-        text, stats = modules_mermaid(g if isinstance(g, dict) else {})
+def _load_graph(path: str) -> Optional[Dict[str, Any]]:
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            g = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return g if isinstance(g, dict) else None
+
+
+def _build(repo: str, level: str, scope: str, inputs: List[str], graphs_dir: str,
+           repos_dir: str) -> Dict[str, Any]:
+    gpath = inputs[-1]
+    details: Dict[str, Any] = {}
+    if level != "services":
+        g = _load_graph(gpath)
+        if g is None:
+            return _unavailable(repo, level, "no_graph", scope)
+        code = _Code(g)
+        if not code.paths:
+            return _unavailable(repo, level, "no_graph", scope)
+        fn = modules_mermaid if level == "modules" else files_mermaid
+        text, stats = fn(g, scope, details, code)
         if not text:
-            return _unavailable(repo, level, "no_graph")
-        source = {"kind": "graphify", "files": [os.path.basename(present[0])]}
+            return _unavailable(repo, level, "empty_scope", scope)
+        source = {"kind": "graphify", "files": [os.path.basename(gpath)]}
+        present = [gpath]
     else:
+        present = [p for p in inputs[:-1] if os.path.isfile(p)]
         rdir = os.path.join(repos_dir, repo)
         if present and not present[0].endswith(".compose.json"):
             model = compose_model(rdir)
@@ -490,10 +721,24 @@ def _build(repo: str, level: str, inputs: List[str], graphs_dir: str, repos_dir:
             model = None
         if not model or not any(model.get("stacks", {}).values()):
             return _unavailable(repo, level, "no_compose")
-        text, stats = services_mermaid(model)
+        text, stats = services_mermaid(model, details)
+        g = _load_graph(gpath)
+        code = _Code(g) if g else None
+        for d in details.values():
+            if code is not None and d.get("path") and code.has(d["path"]):
+                d["drill"] = {"level": "modules", "scope": d["path"]}
+                desc = code.describe(list(code.under(d["path"]).values()))
+                if desc:
+                    d["description"] = desc
+        if code is not None:
+            present = present + [gpath]
     source["updated_at"] = _iso(max(os.path.getmtime(p) for p in present))
-    return {"repo": repo, "level": level, "available": True, "mermaid": text,
-            "generated_at": _iso(time.time()), "source": source, "stats": stats}
+    out = {"repo": repo, "level": level, "available": True, "mermaid": text, "details": details,
+           "version": _version(text, details), "generated_at": _iso(time.time()),
+           "source": source, "stats": stats}
+    if scope:
+        out["scope"] = scope
+    return out
 
 
 def main(argv: List[str]) -> int:

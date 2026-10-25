@@ -3672,8 +3672,36 @@
           "not_configured": "The code graph is not configured on this server.",
           "no_compose": "No docker-compose file in the repository. Try the Modules view.",
           "no_graph": "There is no code graph for this repository yet.",
-          "unavailable": "The code graph is not answering, try again shortly."
-        }
+          "unavailable": "The code graph is not answering, try again shortly.",
+          "empty_scope": "This folder has no code in the graph.",
+          "bad_scope": "The folder path is invalid."
+        },
+        "files": "Key files",
+        "breadcrumbs": "Navigation breadcrumb",
+        "panel_empty": "Click a block to see its files and description",
+        "export_svg": "Download SVG",
+        "export_png": "Download PNG",
+        "export_mmd": "Download Mermaid",
+        "export_error": "Export error: {error}",
+        "other_files": "other files",
+        "drill": "Open",
+        "legend_files": "Files and calls/imports between them; the number on arrows counts the connections. Drag to move, scroll or two-finger pinch to zoom.",
+        "root": "Root",
+        "kind": {
+          "service": "Service",
+          "module": "Module",
+          "file": "File",
+          "other": "Element"
+        },
+        "facts": {
+          "image": "Image",
+          "ports": "Ports",
+          "profiles": "Profiles",
+          "compose": "Compose",
+          "nodes": "Nodes"
+        },
+        "n_nodes_one": "1 node",
+        "n_nodes_other": "{count} nodes"
       },
       "pick_space_first": "Too many work spaces: choose one first",
       "no_managed_space": "You don't manage any work space: ask for access"

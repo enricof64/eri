@@ -228,3 +228,118 @@ def test_tool_json_and_mermaid(coding, repo, tmp_path, monkeypatch):
                                                                  format="mermaid"))
     with pytest.raises(ValueError):
         asyncio.run(coding.architecture_diagram(repo="acme-shop", level="nope"))
+
+
+# ── ticket #10: three layers (services → modules → key files), node details ──
+
+def _layered(tmp_path):
+    """acme-shop: the `web` service is built from web/Dockerfile, and the code
+    graph has web/ (two sub-folders) and api/."""
+    files = ["web/app/main.py", "web/app/routes.py", "web/lib/db.py", "web/lib/cache.py",
+             "api/server.py", "setup.py"]
+    g = _graph(files, [(0, 1, "calls"), (1, 2, "calls"), (1, 3, "imports"), (0, 2, "calls"),
+                       (4, 2, "imports")])
+    g["nodes"] += [
+        {"id": "sym_index", "label": "index()", "file_type": "code", "source_file": "web/app/routes.py",
+         "source_location": "L12"},
+        {"id": "sym_get", "label": "get_user()", "file_type": "code", "source_file": "web/app/routes.py",
+         "source_location": "L4"},
+        {"id": "r1", "label": "HTTP routes of the   acme shop.", "file_type": "rationale",
+         "source_file": "web/app/routes.py", "source_location": "L1"},
+        {"id": "r2", "label": "A function docstring, not the file's", "file_type": "rationale",
+         "source_file": "web/lib/db.py", "source_location": "L40"},
+        {"id": "r3", "label": "The acme web front end.", "file_type": "rationale",
+         "source_file": "web/app/main.py", "source_location": "L2"},
+    ]
+    (tmp_path / "graphs" / "acme-shop.json").write_text(json.dumps(g))
+    A._CACHE.clear()
+
+
+def test_service_details_and_drill_into_its_code(repo, tmp_path):
+    _layered(tmp_path)
+    d = _diag(tmp_path, "services")
+    web, api = d["details"]["s_web"], d["details"]["s_api"]
+    assert web["kind"] == "service" and web["path"] == "web" and web["ports"] == ["8080"]
+    assert web["drill"] == {"level": "modules", "scope": "web"}
+    assert web["description"] == "The acme web front end."
+    assert api["image"] == "ghcr.io/acme/api:1.2" and "drill" not in api      # pulled, no code folder
+    assert set(d["details"]) == {line.split("[")[0].strip() for line in d["mermaid"].splitlines()
+                                 if "[" in line and "subgraph" not in line}
+    for secret in ("s3cr3t", "tok_must_not_leak"):
+        assert secret not in json.dumps(d)
+
+
+def test_modules_inside_a_scope_then_key_files(repo, tmp_path):
+    _layered(tmp_path)
+    m = A.diagram("acme-shop", "modules", str(tmp_path / "graphs"), str(tmp_path / "repos"), "web/")
+    assert m["scope"] == "web"
+    assert m["mermaid"] == ('flowchart LR\n'
+                            '  m_app["app<br/>4 nodi"]\n'
+                            '  m_lib["lib<br/>2 nodi"]\n'
+                            '  m_app -->|3| m_lib\n')
+    app = m["details"]["m_app"]
+    assert app["path"] == "web/app" and app["drill"] == {"level": "files", "scope": "web/app"}
+    assert app["description"] == "The acme web front end."            # main.py first
+    assert [f["path"] for f in app["files"]] == ["web/app/routes.py", "web/app/main.py"]
+    f = A.diagram("acme-shop", "files", str(tmp_path / "graphs"), str(tmp_path / "repos"), "web")
+    assert f["mermaid"] == ('flowchart LR\n'
+                            '  f_web_app_routes_py["app/routes.py<br/>3 nodi"]\n'
+                            '  f_web_app_main_py["app/main.py<br/>1 nodo"]\n'
+                            '  f_web_lib_db_py["lib/db.py<br/>1 nodo"]\n'
+                            '  f_web_lib_cache_py["lib/cache.py<br/>1 nodo"]\n'
+                            '  f_web_app_main_py -->|1| f_web_app_routes_py\n'
+                            '  f_web_app_main_py -->|1| f_web_lib_db_py\n'
+                            '  f_web_app_routes_py -->|1| f_web_lib_cache_py\n'
+                            '  f_web_app_routes_py -->|1| f_web_lib_db_py\n')
+    routes = f["details"]["f_web_app_routes_py"]
+    assert routes == {"kind": "file", "label": "app/routes.py", "path": "web/app/routes.py", "nodes": 3,
+                      "description": "HTTP routes of the acme shop.", "symbols": ["get_user()", "index()"]}
+    assert "description" not in f["details"]["f_web_lib_db_py"]       # L40 is a function's docstring
+
+
+def test_version_is_stable_and_follows_the_content(repo, tmp_path):
+    _layered(tmp_path)
+    a = A.diagram("acme-shop", "files", str(tmp_path / "graphs"), str(tmp_path / "repos"), "web")
+    A._CACHE.clear()
+    b = A.diagram("acme-shop", "files", str(tmp_path / "graphs"), str(tmp_path / "repos"), "web")
+    assert a["version"] == b["version"] and len(a["version"]) == 16
+    gp = tmp_path / "graphs" / "acme-shop.json"
+    g = json.loads(gp.read_text())
+    g["nodes"].append({"id": "new", "label": "x.py", "file_type": "code", "source_file": "web/lib/x.py"})
+    gp.write_text(json.dumps(g))
+    os.utime(gp, (time.time() + 5, time.time() + 5))
+    c = A.diagram("acme-shop", "files", str(tmp_path / "graphs"), str(tmp_path / "repos"), "web")
+    assert c["version"] != a["version"] and "lib/x.py" in c["mermaid"]
+
+
+def test_files_capped_with_altro_and_bad_scopes(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "MAX_FILES", 3)
+    files = [f"core/f{i}.py" for i in range(6)]
+    (tmp_path / "graphs" / "acme-shop.json").write_text(json.dumps(_graph(files, [(1, 0, "calls")])))
+    A._CACHE.clear()
+    d = _diag(tmp_path, "files")
+    assert d["stats"]["nodes"] == 3 and d["stats"]["truncated"] and "altro (4 file)" in d["mermaid"]
+    other = d["details"]["m_altro_4_file".replace("m_", "f_")]
+    assert other["kind"] == "other" and other["files_total"] == 4 and "drill" not in other
+    assert A.diagram("acme-shop", "files", str(tmp_path / "graphs"), str(tmp_path / "repos"),
+                     "nowhere")["reason"] == "empty_scope"
+    for bad in ("../etc", "/abs/../x", "a/./b", "a b"):
+        with pytest.raises(ValueError):
+            A.clean_scope(bad)
+    assert A.clean_scope("/core/") == "core"
+
+
+def test_tool_files_level_with_scope(coding, repo, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    tok = SimpleNamespace(claims=dict(CALLERS["alice"]))
+    import brain_auth
+    monkeypatch.setattr(brain_auth, "get_access_token", lambda: tok)
+    monkeypatch.setattr(coding, "get_access_token", lambda: tok)
+    monkeypatch.setattr(coding, "GRAPHS_DIR", str(tmp_path / "graphs"))
+    monkeypatch.setattr(coding, "REPOS_DIR", str(tmp_path / "repos"))
+    _layered(tmp_path)
+    d = json.loads(asyncio.run(coding.architecture_diagram(repo="acme-shop", level="files", scope="web/lib")))
+    assert d["available"] and d["scope"] == "web/lib" and set(d["details"]) == {"f_web_lib_db_py",
+                                                                                "f_web_lib_cache_py"}
+    with pytest.raises(ValueError):
+        asyncio.run(coding.architecture_diagram(repo="acme-shop", level="files", scope="../x"))

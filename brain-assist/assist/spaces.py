@@ -55,7 +55,9 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          # SPEC §59: tickets; mem0-api applies the person's
                          # project scope itself, so not in SELECTED_DENIED
                          "ticket_list", "ticket_get", "ticket_create", "ticket_update",
-                         "ticket_comment"})
+                         "ticket_comment",
+                         # ticket #10: code architecture diagram in work spaces
+                         "code_architecture"})
 #: What a PROJECT-SCOPED member (project_scope `selected`) may not run: the
 #: space-wide memory (reads and untagged writes) and the space's MCP servers,
 #: which are not filtered by project. Fail-closed until project-filtered

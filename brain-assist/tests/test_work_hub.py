@@ -449,7 +449,10 @@ def arch(fake, world, monkeypatch):
                            "mermaid": MMD, "generated_at": "2026-10-21T06:10:00Z",
                            "source": {"kind": "compose", "files": ["docker-compose.yml"],
                                       "updated_at": "2026-10-21T06:00:00Z"},
-                           "stats": {"nodes": 2, "edges": 1}, "secret_field": "x"})
+                           "stats": {"nodes": 2, "edges": 1}, "secret_field": "x",
+                           "details": {"s_api": {"kind": "service", "label": "api", "path": "api",
+                                                 "drill": {"level": "modules", "scope": "api"}}},
+                           "version": "v1", **({"scope": args["scope"]} if args.get("scope") else {})})
     monkeypatch.setattr(graph, "call", call)
     fake.routes[f"GET {BASE}/projects"] = lambda r: httpx.Response(200, json={"projects": [
         {"id": PID, "slug": "acme-care", "key": "ACME", "name": "Acme Care", "status": "active",
@@ -471,6 +474,22 @@ def test_architecture_of_the_primary_repo(client, arch):
     assert client.get(url + "?level=everything", headers=H).status_code == 422
     r = client.get(url, headers={"Authorization": "Bearer sbmcp_alice"})
     assert r.status_code == 404                                                  # outside the space
+
+
+def test_architecture_layers_scope_details_and_version(client, arch):
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/architecture"
+    d = client.get(url + "?level=files&scope=/web/app/", headers=H).json()
+    assert arch["calls"][-1] == ("architecture_diagram", {"repo": "care", "level": "files", "format": "json",
+                                                          "scope": "web/app"})
+    assert d["details"]["s_api"]["drill"] == {"level": "modules", "scope": "api"} and d["version"] == "v1"
+    client.get(url + "?level=files&scope=web/lib", headers=H)
+    assert len(arch["calls"]) == 2                                   # cached per scope
+    client.get(url + "?level=services&scope=web", headers=H)         # services ignore the scope
+    assert arch["calls"][-1][1] == {"repo": "care", "level": "services", "format": "json"}
+    n = len(arch["calls"])
+    assert client.get(url + "?level=files&scope=web/../etc", headers=H).json()["reason"] == "bad_scope"
+    assert client.get(url + "?level=files&scope=a%20b", headers=H).status_code == 422
+    assert len(arch["calls"]) == n
 
 
 def test_architecture_unavailable_reasons(client, fake, arch):

@@ -365,3 +365,39 @@ def test_every_agent_may_use_artifacts():
     assert "This agent has no tools" in block and "artifact stays available" in block
     assert agents.ALWAYS == {"artifact", "convert_file", "ask_user", "load_skill", "timer",
                              "follow_up"}   # SPEC §18, §81, §22, §42, §33, §48
+
+
+def test_mermaid_bridge_requires_pan():
+    """Bridge only has effect when pan=True and bridge=True. Pan without bridge
+    should work as before (existing test). Bridge without pan adds nothing."""
+    mmd = "flowchart LR\n  a --> b\n"
+    art, ver = {"type": "mermaid", "title": "x"}, {"type": "mermaid", "content": mmd}
+
+    # With pan=True, bridge=True: bridge code included
+    doc_bridge, nonce = render.document(art, ver, pan=True, bridge=True)
+    assert "arch/1" in doc_bridge
+    assert "function arch(" in doc_bridge
+    assert "arch(r);" in doc_bridge
+    assert doc_bridge.count(f'nonce="{nonce}"') >= 3  # mermaid, pan, arch scripts
+    # Every <script> has nonce
+    import re
+    scripts = re.findall(r'<script[^>]*>', doc_bridge)
+    for script in scripts:
+        assert f'nonce="{nonce}"' in script or 'type="application/json"' in script
+
+    # With pan=True, bridge=False: bridge code not included
+    doc_no_bridge, nonce2 = render.document(art, ver, pan=True, bridge=False)
+    assert "arch/1" not in doc_no_bridge
+    assert "function arch(" not in doc_no_bridge
+    assert "arch(r);" not in doc_no_bridge
+    # Replace nonce to compare structure (both have nonce, so they should be identical except for nonce)
+    doc_bridge_normalized = re.sub(f'nonce="{nonce}"', 'nonce="NONCE"', doc_bridge)
+    doc_no_bridge_normalized = re.sub(f'nonce="{nonce2}"', 'nonce="NONCE"', doc_no_bridge)
+    # The bridge version should have more content (ARCH_CSS and ARCH_JS)
+    assert len(doc_bridge_normalized) > len(doc_no_bridge_normalized)
+
+    # With pan=False, bridge=True: bridge code not included (bridge requires pan)
+    doc_no_pan, _ = render.document(art, ver, pan=False, bridge=True)
+    assert "arch/1" not in doc_no_pan
+    assert "function arch(" not in doc_no_pan
+    assert "pz(" not in doc_no_pan  # Also no pan code

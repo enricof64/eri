@@ -298,9 +298,38 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-arch .wk-card-head { flex-wrap: wrap; }
 .wk-arch-meta, .wk-arch-legend { white-space: normal; overflow: visible; text-overflow: clip; }
 .wk-arch-meta { margin: 0 0 10px; }
+.wk-arch-breadcrumbs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.wk-arch-crumb { padding: 4px 8px; font-size: 13px; border-radius: var(--r-sm, 6px); background: none; border: 1px solid var(--line2); cursor: pointer; color: var(--t2); }
+.wk-arch-crumb:hover { background: var(--s2); border-color: var(--line); }
+.wk-arch-crumb--active { background: var(--accent); color: var(--s1); border-color: var(--accent); }
+.wk-arch-body { display: grid; grid-template-columns: 1fr 320px; gap: 10px; }
 .wk-arch-frame { display: block; width: 100%; height: min(70vh, 680px); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--s1); }
+.wk-arch-panel { border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--s1); padding: 12px; overflow-y: auto; max-height: min(70vh, 680px); }
+.wk-arch-panel-head { border-bottom: 1px solid var(--line2); padding: 0 0 8px; margin: 0 0 8px; }
+.wk-arch-panel-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.wk-arch-panel-body { font-size: 13px; }
+.wk-arch-panel-kind { margin: 6px 0; color: var(--t2); font-size: 12px; }
+.wk-arch-panel-path { margin: 8px 0; padding: 4px; background: var(--s2); border-radius: var(--r-sm, 6px); font-size: 12px; }
+.wk-arch-panel-facts { margin: 8px 0; font-size: 13px; }
+.wk-arch-panel-facts dt { font-weight: 600; color: var(--t2); margin-top: 4px; }
+.wk-arch-panel-facts dd { margin: 0; color: var(--t1); }
+.wk-arch-panel-symbols { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0; }
+.wk-arch-panel-subh { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--t2); }
+.wk-arch-panel-files { margin: 0; padding: 0; list-style: none; }
+.wk-arch-panel-files li { margin: 6px 0; padding: 6px; background: var(--s2); border-radius: var(--r-sm, 6px); font-size: 12px; }
+.wk-arch-panel-files .wk-mono { display: block; font-weight: 500; margin-bottom: 2px; }
+.wk-arch-empty { margin: 0; padding: 16px 0; text-align: center; color: var(--t3); font-size: 13px; }
 .wk-arch-legend { margin: 10px 0 0; }
-@media (max-width: 720px) { .wk-arch-frame { height: 62vh; } .wk-arch-full { display: none; } }
+@media (max-width: 900px) {
+  .wk-arch-body { grid-template-columns: 1fr; }
+  .wk-arch-panel { max-height: 400px; }
+}
+@media (max-width: 720px) {
+  .wk-arch-frame { height: 62vh; }
+  .wk-arch-full { display: none; }
+  .wk-arch-body { gap: 6px; }
+  .wk-arch-panel { max-height: 50vh; }
+}
 
 /* ── ERI News (js/tabs/news.js, SPEC brain-assist §96) ───────────────────── */
 .news-filters { font-size: 13px; color: var(--t2); }

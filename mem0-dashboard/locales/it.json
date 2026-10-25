@@ -3758,8 +3758,37 @@
           "not_configured": "Il grafo del codice non è configurato su questo server.",
           "no_compose": "Nessun file docker-compose nel repository. Prova la vista Moduli.",
           "no_graph": "Il grafo del codice di questo repository non c’è ancora.",
-          "unavailable": "Il grafo del codice non risponde, riprova tra poco."
-        }
+          "unavailable": "Il grafo del codice non risponde, riprova tra poco.",
+          "empty_scope": "Questa cartella non ha codice nel grafo.",
+          "bad_scope": "Il percorso della cartella non è valido."
+        },
+        "files": "File chiave",
+        "breadcrumbs": "Percorso di navigazione",
+        "panel_empty": "Tocca un blocco per vederne i file e la descrizione",
+        "export_svg": "Scarica SVG",
+        "export_png": "Scarica PNG",
+        "export_mmd": "Scarica Mermaid",
+        "export_error": "Errore durante l'export: {error}",
+        "other_files": "altri file",
+        "drill": "Apri",
+        "legend_files": "File e chiamate/import fra loro; il numero sugli archi conta i collegamenti. Trascina per spostarti, rotella o due dita per lo zoom.",
+        "root": "Radice",
+        "kind": {
+          "service": "Servizio",
+          "module": "Modulo",
+          "file": "File",
+          "other": "Elemento"
+        },
+        "facts": {
+          "image": "Immagine",
+          "ports": "Porte",
+          "profiles": "Profili",
+          "compose": "Compose",
+          "nodes": "Nodi"
+        },
+        "n_nodes_one": "1 nodo",
+        "n_nodes_many": "{count} di nodi",
+        "n_nodes_other": "{count} nodi"
       },
       "pick_space_first": "Troppi spazi di lavoro: scegliere prima",
       "no_managed_space": "Non gestisci alcuno spazio di lavoro: chiedi l'accesso"

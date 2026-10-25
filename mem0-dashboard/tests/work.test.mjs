@@ -228,11 +228,99 @@ test('ERI on a ticket: the drawer by state, the PR typed in «Chiudi con PR» (S
 });
 
 // «Architettura» (issue #355)
-test('architecture: the viewer URL is always a plain path of this origin', () => {
+test('architecture: clean scope paths', () => {
+  assert.equal(M.archCleanScope('src/core'), 'src/core');
+  assert.equal(M.archCleanScope('/src/core/'), 'src/core');
+  assert.equal(M.archCleanScope('  /a/b/  '), 'a/b');
+  assert.equal(M.archCleanScope(''), '');
+  assert.equal(M.archCleanScope('/'), '');
+  assert.equal(M.archCleanScope('..'), '');
+  assert.equal(M.archCleanScope('a/../b'), '');
+  assert.equal(M.archCleanScope('a/./b'), '');
+  assert.equal(M.archCleanScope('a//b'), '');
+  assert.equal(M.archCleanScope('a/b/../c'), '');
+  assert.equal(M.archCleanScope('src/$bad'), '');
+  assert.equal(M.archCleanScope('api_service'), 'api_service');
+  assert.equal(M.archCleanScope('api.v2'), 'api.v2');
+  assert.equal(M.archCleanScope('app+web'), 'app+web');
+  assert.equal(M.archCleanScope('api-service'), 'api-service');
+});
+
+test('architecture: message validation from iframe', () => {
+  const fakeWindow = {};
+  const e1 = { source: fakeWindow, data: { eri: 'arch/1', type: 'node', id: 'x' } };
+  assert.equal(M.archIsMessage(e1, fakeWindow), true);
+  const e2 = { source: {}, data: { eri: 'arch/1', type: 'node' } };
+  assert.equal(M.archIsMessage(e2, fakeWindow), false);
+  const e3 = { source: fakeWindow, data: { eri: 'nope', type: 'node' } };
+  assert.equal(M.archIsMessage(e3, fakeWindow), false);
+  const e4 = { source: fakeWindow, data: { eri: 'arch/1', type: null } };
+  assert.equal(M.archIsMessage(e4, fakeWindow), false);
+  assert.equal(M.archIsMessage({ source: fakeWindow, data: 'string' }, fakeWindow), false);
+});
+
+test('architecture: export filenames', () => {
+  assert.ok(M.archFileName('acme-shop', 'services', '', 'svg').includes('acme-shop-services'));
+  assert.ok(M.archFileName('acme-shop', 'modules', 'api/core', 'svg').includes('api_core'));
+  assert.ok(M.archFileName('repo', 'files', 'src/components', 'png').endsWith('.png'));
+  assert.ok(M.archFileName('', 'modules', '', 'svg').includes('architecture'));
+  assert.ok(M.archFileName('My-App_v2', 'services', '', 'mmd').includes('my-app_v2'));
+});
+
+test('architecture: breadcrumb trail enrichment', () => {
+  const trail = [
+    { level: 'services', scope: '', label: 'Services' },
+    { level: 'modules', scope: 'api', label: 'API' }
+  ];
+  const crumbs = M.archCrumbs(trail);
+  assert.equal(crumbs[0].last, false);
+  assert.equal(crumbs[1].last, true);
+  assert.equal(M.archCrumbs(null).length, 0);
+  assert.equal(M.archCrumbs([]).length, 0);
+});
+
+test('architecture: drill navigation', () => {
+  const trail = [{ level: 'services', scope: '', label: 'Root' }];
+  const detail = { label: 'API Service', drill: { level: 'modules', scope: 'api' } };
+  const newTrail = M.archDrill(trail, detail);
+  assert.equal(newTrail.length, 2);
+  assert.equal(newTrail[1].level, 'modules');
+  assert.equal(newTrail[1].scope, 'api');
+  assert.equal(newTrail[1].label, 'API Service');
+  assert.deepEqual(M.archDrill(trail, {}), trail);
+  assert.deepEqual(M.archDrill(trail, null), trail);
+});
+
+test('architecture: node detail view', () => {
+  const service = { label: 'nginx', kind: 'service', image: 'nginx:latest', ports: ['80', '443'], path: 'compose.yml' };
+  const view = M.archNodeView(service);
+  assert.equal(view.title, 'nginx');
+  assert.equal(view.kind, 'service');
+  assert.equal(view.path, 'compose.yml');
+  assert.ok(view.facts.some(f => f[0] === 'tab.progetti.arch.facts.image'));
+  assert.ok(view.facts.some(f => f[0] === 'tab.progetti.arch.facts.ports'));
+
+  const file = { label: 'main.py', kind: 'file', path: 'src/main.py', nodes: 42, files: [{ path: 'sub.py', nodes: 5 }], files_total: 3 };
+  const fv = M.archNodeView(file);
+  assert.equal(fv.kind, 'file');
+  assert.equal(fv.files.length, 1);
+  assert.equal(fv.more, 2);
+
+  const empty = M.archNodeView(null);
+  assert.deepEqual(empty, {});
+});
+
+test('architecture: the viewer URL with scope', () => {
   const WS = 'ws_01JABCDEFGHJKMNPQRSTVWXYZ0', P = 'pr_01JAAAAAAAAAAAAAAAAAAAAAAA';
-  assert.equal(M.archRenderUrl(WS, P, 'modules', { theme: 'dark', lang: 'it' }),
-    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=modules&theme=dark&lang=it`);
-  // anything unexpected falls back to the defaults, never into the URL
+  assert.equal(M.archRenderUrl(WS, P, 'modules', { theme: 'dark', lang: 'it', scope: 'api/core' }),
+    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=modules&theme=dark&lang=it&scope=api%2Fcore`);
+  // scope only in URL when non-empty
+  assert.equal(M.archRenderUrl(WS, P, 'modules', { scope: '' }),
+    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=modules&theme=light&lang=en`);
+  // invalid scope cleaned
+  assert.equal(M.archRenderUrl(WS, P, 'modules', { scope: '../x' }),
+    `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=modules&theme=light&lang=en`);
+  // anything unexpected falls back to the defaults
   assert.equal(M.archRenderUrl(WS, P, 'x"><script>', { theme: 'neon', lang: 'it&x=1' }),
     `/assist/v1/app/spaces/${WS}/projects/${P}/architecture/render?level=services&theme=light&lang=en`);
   assert.ok(M.archRenderUrl('a/b', '../c', 'services').includes('/spaces/a%2Fb/projects/..%2Fc/'));

@@ -111,6 +111,73 @@ MERMAID_CSS = """
 #root svg{max-width:100%;height:auto}
 """
 
+ARCH_CSS = """
+#root g.node{cursor:pointer}
+#root g.node.arch-sel rect,#root g.node.arch-sel path,#root g.node.arch-sel polygon,#root g.node.arch-sel circle{stroke:var(--accent)!important;stroke-width:3px!important}
+#root g.node:focus{outline:none}
+#root g.node:focus-visible rect,#root g.node:focus-visible path,#root g.node:focus-visible polygon,#root g.node:focus-visible circle{stroke:var(--accent)!important;stroke-width:3px!important}
+"""
+
+ARCH_JS = """function arch(r){var svg=r.querySelector('svg');if(!svg)return;
+var nodes={};svg.querySelectorAll('g.node').forEach(function(n){
+var id=n.getAttribute('id');if(!id)return;var m=id.match(/flowchart-(.+)-\\d+$/);
+if(!m)return;var aid=m[1];nodes[aid]=n;n.setAttribute('data-arch-id',aid);
+n.setAttribute('tabindex','0');n.setAttribute('role','button');
+var txt=n.textContent.trim();n.setAttribute('aria-label',txt);});
+var clickData={};r.addEventListener('pointerdown',function(e){
+if(e.target.closest('.pz-tools'))return;
+var n=e.target.closest('g.node');
+var id=n?n.getAttribute('data-arch-id'):null;
+clickData[e.pointerId]={id:id,x:e.clientX,y:e.clientY};},true);
+r.addEventListener('pointerup',function(e){
+var d=clickData[e.pointerId];
+if(!d)return;delete clickData[e.pointerId];
+if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>6)return;
+if(d.id)pick(d.id);},true);
+function pick(id){Object.keys(nodes).forEach(function(k){
+nodes[k].classList.remove('arch-sel');});
+if(id&&nodes[id])nodes[id].classList.add('arch-sel');send({type:'node',id:id});};
+function send(m){m.eri='arch/1';
+if(window.parent!==window)window.parent.postMessage(m,'*');};
+document.addEventListener('keydown',function(e){
+var n=e.target.closest('g.node');if(!n)return;
+var id=n.getAttribute('data-arch-id');
+if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(id);}});
+send({type:'ready'});
+window.addEventListener('message',function(e){
+if(e.source!==window.parent)return;var m=e.data;
+if(!m||m.eri!=='arch/1')return;
+if(m.type==='select'){
+Object.keys(nodes).forEach(function(k){nodes[k].classList.remove('arch-sel');});
+if(m.id&&nodes[m.id])nodes[m.id].classList.add('arch-sel');}
+else if(m.type==='export'){
+var clone=svg.cloneNode(true);
+clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
+var vb=svg.viewBox?svg.viewBox.baseVal:null;
+var vbx=vb?vb.x:0,vby=vb?vb.y:0,vbw=vb?vb.width:svg.getBBox().width,vbh=vb?vb.height:svg.getBBox().height;
+clone.setAttribute('width',vbw);clone.setAttribute('height',vbh);
+clone.querySelectorAll('g.node.arch-sel').forEach(function(n){n.classList.remove('arch-sel');});
+var bgColor=window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#ffffff';
+var bgRect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+bgRect.setAttribute('x',vbx);bgRect.setAttribute('y',vby);
+bgRect.setAttribute('width',vbw);bgRect.setAttribute('height',vbh);
+bgRect.setAttribute('fill',bgColor);clone.insertBefore(bgRect,clone.firstChild);
+if(m.format==='svg'){
+var svgStr=new XMLSerializer().serializeToString(clone);
+send({type:'export',format:'svg',data:svgStr});}
+else if(m.format==='png'){
+try{var blob=new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml;charset=utf-8'});
+var url=URL.createObjectURL(blob);var img=new Image();img.onload=function(){
+var scale=Math.min(2,8000/Math.max(vbw,vbh));
+var w=Math.round(vbw*scale),h=Math.round(vbh*scale);
+var canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+var ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.drawImage(img,0,0);
+send({type:'export',format:'png',data:canvas.toDataURL('image/png')});
+URL.revokeObjectURL(url);};
+img.onerror=function(err){send({type:'export',format:'png',error:String(err)});URL.revokeObjectURL(url);};
+img.src=url;}catch(err){send({type:'export',format:'png',error:String(err)});}}}});};
+"""
+
 # The «Architettura» page of a project (issue #355): a big diagram in a small
 # frame (a phone). The page is the frame: drag to move, wheel or pinch to
 # zoom, three buttons. A diagram that would be unreadable whole (a phone)
@@ -295,9 +362,11 @@ def _ui_page(title: str, theme: str, nonce: str, content: str, lang: str, shot: 
 
 
 def document(art: Dict[str, object], version: Dict[str, object], theme: str = "light",
-             lang: str = "en", pan: bool = False, shot: bool = False) -> Tuple[str, str]:
+             lang: str = "en", pan: bool = False, shot: bool = False, bridge: bool = False) -> Tuple[str, str]:
     """(html, nonce) for one artifact version. `pan`: a mermaid diagram that
     fills the frame and can be moved and zoomed (the «Architettura» page).
+    `bridge`: enable interactivity on mermaid nodes (requires `pan=True`): node
+    selection, keyboard navigation, and postMessage communication with parent frame.
     `shot`: a `ui` card laid out for a PNG (openui_png.py)."""
     theme = theme if theme in THEMES else "light"
     type_ = str(version.get("type") or art.get("type"))
@@ -364,9 +433,12 @@ def document(art: Dict[str, object], version: Dict[str, object], theme: str = "l
                 + (",wrappingWidth:400" if pan else "") + "}});"
                 "var out=await mermaid.render('artifact-diagram',src);r.innerHTML=out.svg;"
                 + (f"pz(r,{json.dumps(PAN_LABELS.get(lang, PAN_LABELS['en']))});" if pan else "")
+                + ("arch(r);" if bridge and pan else "")
                 + "}catch(e){r.className='err';r.textContent='Mermaid: '+((e&&e.message)||e);}})();")
         body = (f'<div id="root"></div>{data}<script nonce="{nonce}">{_lib("mermaid.tiny.js")}</script>'
                 + (f'<script nonce="{nonce}">{PAN_JS}</script>' if pan else "")
+                + (f'<script nonce="{nonce}">{ARCH_JS}</script>' if pan and bridge else "")
                 + f'<script nonce="{nonce}">{boot}</script>')
-        return _page(type_, title, theme, nonce, MERMAID_CSS + (PAN_CSS if pan else ""), body, lang), nonce
+        css = MERMAID_CSS + (PAN_CSS if pan else "") + (ARCH_CSS if pan and bridge else "")
+        return _page(type_, title, theme, nonce, css, body, lang), nonce
     raise ValueError(type_)

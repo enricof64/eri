@@ -226,8 +226,10 @@ Use at the START of a coding session before reading source files:
 - path_between(repo, A, B)        → how A relates to B
 - affected_by(repo, node)         → blast radius if you change X
 - get_graph_report(repo)          → full architecture report (broad overview)
-- architecture_diagram(repo, level) → Mermaid diagram, no LLM: "services"
-                                    (docker-compose) or "modules" (graph folders)
+- architecture_diagram(repo, level, scope) → Mermaid diagram, no LLM: "services"
+                                    (docker-compose), "modules" (graph folders) or
+                                    "files" (key files of a folder); «draw the
+                                    architecture of X» = this tool
 
 ## 2. Coding session journal
 Verbatim log of development sessions per project, stored in the brain DB.
@@ -372,19 +374,26 @@ async def get_graph_report(repo: str) -> str:
 
 
 @mcp.tool()
-async def architecture_diagram(repo: str, level: str = "services", format: str = "json") -> str:  # noqa: A002
-    """Architecture diagram of a repo as Mermaid, built without any LLM.
+async def architecture_diagram(repo: str, level: str = "services", format: str = "json",  # noqa: A002
+                               scope: str = "") -> str:
+    """Architecture diagram of a repo as Mermaid, built without any LLM, in
+    three layers you can drill through:
     level="services": the docker-compose services, who calls whom (http://<service>
     URLs in env and nginx configs), depends_on, published ports, profiles.
-    level="modules": the code graph's folders and the import/call edges between them.
-    format="json" (default): {available, mermaid, generated_at, source, stats} or
-    {available: false, reason}; format="mermaid": only the diagram text (show it
-    as a `mermaid` artifact)."""
+    level="modules": the code graph's folders and the import/call edges between
+    them; scope="<folder>" (e.g. a service's code folder) shows the modules inside it.
+    level="files": the key files of scope="<folder>" (or of the whole repo) and
+    the calls/imports between them.
+    format="json" (default): {available, mermaid, details, version, generated_at,
+    source, stats} or {available: false, reason}; `details` maps each Mermaid node
+    id to its files/description and `drill` ({level, scope}) for the next layer.
+    format="mermaid": only the diagram text (show it as a `mermaid` artifact)."""
     await _require_coding(repo)
     repo = _safe_repo(repo)
     if level not in architecture.LEVELS:
         raise ValueError(f"level must be one of {', '.join(architecture.LEVELS)}")
-    out = await asyncio.to_thread(architecture.diagram, repo, level, GRAPHS_DIR, REPOS_DIR)
+    scope = architecture.clean_scope(scope)
+    out = await asyncio.to_thread(architecture.diagram, repo, level, GRAPHS_DIR, REPOS_DIR, scope)
     if format == "mermaid":
         if not out.get("available"):
             return f"No {level} diagram for '{repo}' ({out.get('reason')})."
