@@ -440,6 +440,12 @@ private fun ChatApp(
         io.github.enricof64.eri.chat.code.CodeViewModel(io.github.enricof64.eri.chat.code.ApiCodeSource(app.repository), describe)
     }
 
+    // SPEC §26.3: the Code stream says «on screen»; in the background it closes, so approvals arrive as a push
+    LifecycleStartEffect(code) {
+        code.onForeground()
+        onStopOrDispose { code.onBackground() }
+    }
+
     val online by app.reachability.onlineFlow.collectAsStateWithLifecycle()
     // The server rejected the token (401 anywhere): a banner with "Change token", instead of a stuck app.
     // SPEC §40: the chat on screen = a position may be read; the permission dialog lives here

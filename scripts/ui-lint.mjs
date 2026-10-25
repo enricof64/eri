@@ -152,7 +152,7 @@ if (i18nJs) {
 // icon() and orb() (js/icons.js, js/orb-ui.js) build their own markup from validated input,
 // and so do Lavoro's helpers (js/work/ui.js: card, note, loading, failed, badge,
 // chips, tabs, ticketRow; ticket-ui.js: field).
-const SAFE_CALL = /^(escHtml|t|n|d|spinner|empty|dot|kpi|copyable|userColor|icon|orb|card|note|loading|failed|badge|chips|tabs|ticketRow|field|Math|String|Number|JSON)\s*\(/;
+const SAFE_CALL = /^(escHtml|t|n|d|spinner|empty|dot|kpi|copyable|userColor|icon|orb|card|note|loading|failed|badge|chips|tabs|ticketRow|field|renderMarkdown|Math|String|Number|JSON)\s*\(/;
 // A name ending in `Html` holds (or a call of it returns, without arguments)
 // markup already built from escaped parts: `rowsHtml`, `greetingHtml()`.
 const MARKUP_NAME = /^[A-Za-z_$][\w$]*Html(\(\))?$/;

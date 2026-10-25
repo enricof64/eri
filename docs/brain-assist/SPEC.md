@@ -3371,7 +3371,7 @@ Any other token scoped to the owner (an MCP server's, a cron's, a proxy's: e.g.
 | GET | `/v1/code/models` · `/v1/models/registry?use=chat\|code` | registry (§25.4) |
 | POST | `/v1/code/sessions` | `{mode, path\|slug, base?, task, model?, planner_model?, check?, title?}` → session (`direct`: `{status: pending_approval, approval_id}`) |
 | GET | `/v1/code/sessions[?status=]` · `/v1/code/sessions/{id}` | list · state (local + runner: branch, usage, last_text, pending_approvals…) |
-| GET | `/v1/code/sessions/{id}/events?after=<seq>` | SSE relay of §25.5 (`wait=0` = JSON snapshot); attaching suppresses the end notification |
+| GET | `/v1/code/sessions/{id}/events?after=<seq>&view=1` | SSE relay of §25.5 (`wait=0` = JSON snapshot); attaching suppresses the end notification; `view=1` = on screen in the foreground, approvals shown there instead of a push (§26.3) |
 | POST | `…/message {text, delivery: prompt\|steer\|follow_up}` · `…/resume` · `…/abort` | |
 | POST | `…/compact` | «Compatta ora»: the agent condenses its context now (§25.5); `{started}`, 409 while working |
 | GET | `…/diff` | `{base, files[{path, added, removed, status}], diff, truncated}` |
@@ -3815,6 +3815,21 @@ Assist pill — the session that asked. When a request is created:
 5. outcomes reach the viewers as `{"type":"approval_update","approval":{…, summary, outcome_title}}`;
    a request shown in the chat and never pushed gets no outcome push while the
    chat is still open.
+
+ERI Code sessions (kind `code`) are followed on the SSE stream
+`GET /v1/code/sessions/{id}/events`, not the WebSocket. A stream opened with
+`view=1` means "this screen shows the session, and the app is in the
+foreground". The client closes it when the app goes to the background. A
+`view=1` stream from a token that can approve counts as an approving viewer
+for that session's requests, so rules 2, 3 and 5 apply to it as well: the Code
+screen shows the card itself (it reads it on `approval_pending`) and no push is
+sent. When the last such stream closes, a short grace passes
+(`TURN_NOTIFY_GRACE_S`, so a reconnect does not count as leaving). Then the
+requests that were shown only there are pushed, once (source
+`approval_deferred`). A stream without `view` (older apps, the web) changes
+nothing: those requests are pushed as before. Each request gets at most one
+request push. If it was pushed and is then decided, its outcome push replaces
+the request's notification on the phone (same id, it does not alert again).
 
 Pending requests of a conversation are replayed (`"replay": true`) on hello
 with `conversation_id`, `attach` and `view`.

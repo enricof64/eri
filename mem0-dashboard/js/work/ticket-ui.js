@@ -21,6 +21,7 @@
  */
 import { escHtml, icon, toast } from '../ui.js';
 import { t } from '../i18n.js';
+import { renderMarkdown } from '../chat/markdown.js';
 import * as M from './model.js';
 import * as W from './api.js';
 import { badge, dot, errText, who, ago, statusName } from './ui.js';
@@ -29,6 +30,8 @@ let drawer = null;
 let lastFocus = null;
 /** Blob URLs of the thumbnails shown, revoked when the drawer closes. */
 let blobs = [];
+
+function mdLabels() { return { copy: t('common.copy') }; }
 
 function revokeBlobs() {
   for (const u of blobs) URL.revokeObjectURL(u);
@@ -60,6 +63,25 @@ const opt = (v, text, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' 
 
 function field(label, controlHtml) {
   return `<label class="wk-field"><span class="wk-field-label">${escHtml(label)}</span>${controlHtml}</label>`;
+}
+
+/**
+ * Body field with write/preview toggle for editable mode, rendered view for read-only.
+ * If editable and body is non-empty, defaults to preview mode.
+ */
+function bodyField(label, body, ro) {
+  // a <div>, not a <label>: a click on the caption must not press the first tab button
+  const hasCont = `<div class="wk-field"><span class="wk-field-label">${escHtml(label)}</span>`;
+  if (ro) {
+    return hasCont + `<div class="wk-md wk-body-view">${renderMarkdown(body, mdLabels())}</div>`
+      + `<textarea name="body" hidden>${escHtml(body)}</textarea></div>`;
+  }
+  const nonEmpty = body.trim().length > 0;
+  return hasCont + `<div class="wk-md-tabs" role="tablist">`
+    + `<button type="button" class="wk-btn wk-btn--ghost" data-md-tab="write" aria-pressed="${nonEmpty ? 'false' : 'true'}">${escHtml(t('work.md.write'))}</button>`
+    + `<button type="button" class="wk-btn wk-btn--ghost" data-md-tab="preview" aria-pressed="${nonEmpty ? 'true' : 'false'}">${escHtml(t('work.md.preview'))}</button>`
+    + `</div><textarea name="body" rows="6" ${nonEmpty ? 'hidden' : ''}>${escHtml(body)}</textarea>`
+    + `<div class="wk-md wk-md-preview" data-md-preview ${nonEmpty ? '' : 'hidden'}>${renderMarkdown(body, mdLabels())}</div></div>`;
 }
 
 function people(members, current, withEri = false) {
@@ -149,7 +171,7 @@ async function render(ctx) {
         ${field(t('work.ticket.labels'), `<input name="labels" value="${escHtml((tk.labels || []).join(', '))}" ${ro ? 'readonly' : ''}
           placeholder="${escHtml(t('work.ticket.labels_hint'))}">`)}
       </div>
-      ${field(t('work.ticket.body'), `<textarea name="body" rows="6" ${ro ? 'readonly' : ''}>${escHtml(tk.body || '')}</textarea>`)}
+      ${bodyField(t('work.ticket.body'), tk.body || '', ro)}
       ${ro ? `<p class="wk-note">${escHtml(t('work.ticket.read_only'))}</p>` : `<div class="wk-actions">
         <button type="submit" class="wk-btn wk-btn--primary">${escHtml(t('work.save'))}</button></div>`}
     </form>
@@ -228,7 +250,7 @@ function commentsHtml(tk, can, ctx) {
         <span class="wk-meta">${escHtml(ago(c.created_at))}</span>
         ${c.mine ? `<button type="button" class="wk-btn wk-btn--ghost" data-act="comment-delete" data-cid="${escHtml(c.id)}"
           aria-label="${escHtml(t('work.comment.delete'))}">${icon('delete', { size: 15 })}</button>` : ''}</header>
-      <div class="wk-comment-body">${escHtml(c.body || '')}</div>
+      <div class="wk-comment-body wk-md">${renderMarkdown(c.body || '', mdLabels())}</div>
       ${filesHtml}</article>`;
   }).join('');
   const add = can.comment ? `<form class="wk-comment-add" data-form="comment">
@@ -368,6 +390,32 @@ function bind(box, ctx, tk, wf, eri) {
   }, sig);
   loadThumbs(box, ctx.sid);
   box.addEventListener('click', async e => {
+    const copy = e.target.closest('[data-action="copy-code"]');
+    if (copy) {
+      const code = copy.closest('.md-code')?.querySelector('code')?.textContent || '';
+      try { await navigator.clipboard.writeText(code); toast(t('common.copied')); } catch { /* no clipboard: nothing to do */ }
+      return;
+    }
+    const tab = e.target.closest('[data-md-tab]');
+    if (tab) {
+      const mode = tab.dataset.mdTab;
+      const form = tab.closest('[data-form="edit"]');
+      if (!form) return;
+      const textarea = form.querySelector('textarea[name="body"]');
+      const preview = form.querySelector('[data-md-preview]');
+      const tabs = form.querySelectorAll('[data-md-tab]');
+      if (mode === 'write') {
+        textarea.hidden = false;
+        preview.hidden = true;
+        tabs.forEach(t => t.setAttribute('aria-pressed', t.dataset.mdTab === 'write'));
+      } else {
+        preview.innerHTML = renderMarkdown(textarea.value, mdLabels());
+        textarea.hidden = true;
+        preview.hidden = false;
+        tabs.forEach(t => t.setAttribute('aria-pressed', t.dataset.mdTab === 'preview'));
+      }
+      return;
+    }
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const act = b.dataset.act;

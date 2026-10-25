@@ -435,6 +435,7 @@ class CodeViewModel(
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var approvalsJob: Job? = null
+    private var inForeground = true
 
     // ── attachments (SPEC §25.18) ───────────────────────────────────────
 
@@ -785,6 +786,7 @@ class CodeViewModel(
 
     /** Follows the event stream from the last seq seen; reconnects with a back-off. */
     private fun listen(id: String) {
+        if (!inForeground) return
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
             var backoff = 1_000L
@@ -1088,6 +1090,27 @@ class CodeViewModel(
     fun resume() {
         val o = _state.value.open ?: return
         act(o.session.id, "resume") { source.resume(o.session.id); ensureListening(o.session.id) }
+    }
+
+    /** The app went to the background: stop following the open session, so the
+     *  server pushes its approvals to the phone instead (SPEC §26.3). The screen keeps its state. */
+    fun onBackground() {
+        inForeground = false
+        stopListening()
+    }
+
+    /** Back in the foreground: follow the open session again, from the last seq seen. */
+    fun onForeground() {
+        if (inForeground) return
+        inForeground = true
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        when (o.session.status) {
+            CodeStatus.PENDING_APPROVAL -> pollUntilStarted(id)
+            CodeStatus.DENIED -> Unit
+            else -> if (!o.loading) ensureListening(id)
+        }
+        refreshApprovals(id)
     }
 
     fun runCheck() {

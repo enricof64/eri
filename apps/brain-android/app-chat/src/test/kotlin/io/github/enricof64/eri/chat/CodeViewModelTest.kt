@@ -335,4 +335,30 @@ class CodeViewModelTest {
         job.cancel()
         vm.home()
     }
+
+    @Test fun backgroundStopsTheStreamAndForegroundResumesIt() = runTest {
+        val f = FakeCode()
+        f.snapshot = listOf(
+            ev("""{"seq":1,"type":"user_message","text":"Add a slugify helper"}"""),
+            ev("""{"seq":2,"type":"status","status":"running"}"""),
+        )
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        assertEquals(listOf(2), f.streamFrom)
+
+        // Background: stream stops
+        vm.onBackground()
+        assertEquals(listOf(2), f.streamFrom, "onBackground does not open a new stream")
+
+        // Foreground: stream resumes from the last seq (a fresh channel: the old one was cancelled)
+        f.live = Channel(Channel.UNLIMITED)
+        vm.onForeground()
+        assertEquals(listOf(2, 2), f.streamFrom)
+
+        // Calling onForeground twice should not open a third stream
+        vm.onForeground()
+        assertEquals(listOf(2, 2), f.streamFrom, "onForeground twice does not open a third stream")
+
+        vm.home()
+    }
 }

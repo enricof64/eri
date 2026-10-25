@@ -147,6 +147,7 @@ class CodeApiTest {
             "id: 5\ndata: {\"seq\":5,\"type\":\"text_delta\",\"delta\":\"hi\"}\n\n"
         val out = api(body = sse, headers = headersOf(HttpHeaders.ContentType, "text/event-stream")).events("s1", 3).toList()
         assertEquals("3", seen.last().url.parameters["after"])
+        assertEquals("1", seen.last().url.parameters["view"])
         assertEquals(3, out.size)
         assertEquals("running", out[0]!!["status"]!!.jsonPrimitive.content)
         assertNull(out[1])

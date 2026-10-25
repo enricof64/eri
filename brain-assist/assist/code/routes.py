@@ -11,7 +11,7 @@ personal space; in a work space by space role, on the projects' primary repos
                                                   auto_confirmed? (required for auto / bypass)}
     GET    /v1/code/sessions                     list
     GET    /v1/code/sessions/{id}                state (+ runner state)
-    GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`), `?wait=0` JSON snapshot
+    GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`, `?view=1` for screen view), `?wait=0` JSON snapshot
     POST   /v1/code/sessions/{id}/message        {text, delivery: prompt|steer|follow_up}
     POST   /v1/code/sessions/{id}/resume         continue after an interruption
     POST   /v1/code/sessions/{id}/abort
@@ -370,8 +370,13 @@ def _manage(r: Dict[str, Any], p: Principal) -> None:
 
 
 @router.get("/v1/code/sessions/{sid}/events")
-async def events(sid: str, request: Request, after: int = 0, wait: int = 1,
+async def events(sid: str, request: Request, after: int = 0, wait: int = 1, view: int = 0,
                  p: Principal = Depends(require_principal)):
+    """Stream a session's events (approval_pending, done, etc).
+
+    view=1: the screen shows this session (the app in the foreground); its approvals
+    then show there instead of a push (SPEC §26.3).
+    """
     svc.require_code(p)
     svc.owned(sid, p)
     if not wait:
@@ -379,6 +384,8 @@ async def events(sid: str, request: Request, after: int = 0, wait: int = 1,
 
     async def stream():
         svc.ATTACHED[sid] = svc.ATTACHED.get(sid, 0) + 1
+        if view:
+            svc.add_viewer(sid, p)
         try:
             yield ": open\n\n"
             async for ev in svc.runner_events(sid, after, keepalive=True):
@@ -389,6 +396,8 @@ async def events(sid: str, request: Request, after: int = 0, wait: int = 1,
                     continue
                 yield f"id: {ev.get('seq')}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
         finally:
+            if view:
+                svc.drop_viewer(sid, p)
             svc.ATTACHED[sid] = max(0, svc.ATTACHED.get(sid, 1) - 1)
 
     return StreamingResponse(stream(), media_type="text/event-stream",

@@ -107,6 +107,8 @@ import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.shared.work.WorkflowStatus
 import io.github.enricof64.eri.shared.work.EriStatus
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.ChatMarkdown
+import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.components.SkeletonLine
@@ -493,6 +495,17 @@ private fun ClosePrDialog(suggested: String?, repo: String?, onPr: (String) -> U
     )
 }
 
+/** Ticket text as Markdown, like a chat answer (no raw HTML, http(s) links only). */
+@Composable
+internal fun TicketMarkdown(md: String, modifier: Modifier = Modifier) {
+    val labels = ChatMarkdownLabels(
+        copyCode = stringResource(R.string.work_md_copy_code),
+        copied = stringResource(R.string.work_md_copied),
+        code = stringResource(R.string.work_md_code),
+    )
+    ChatMarkdown(md, labels, modifier)
+}
+
 /** The description in a card; a tap opens the editor (an empty one invites to write). */
 @Composable
 private fun DescriptionCard(body: String, canEdit: Boolean, onEdit: () -> Unit) {
@@ -506,7 +519,7 @@ private fun DescriptionCard(body: String, canEdit: Boolean, onEdit: () -> Unit) 
     ) {
         Overline(stringResource(R.string.work_f_body))
         if (body.isBlank()) Text(stringResource(R.string.work_body_empty), style = BrainType.bodySmall, color = c.t3)
-        else Text(body, style = BrainType.body, color = c.t1)
+        else TicketMarkdown(body)
     }
 }
 
@@ -657,7 +670,7 @@ private fun CommentRow(author: String?, createdAt: String?, body: String, files:
                 Text(author ?: "?", style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 createdAt?.let { Text(relative(it), style = BrainType.meta, color = c.t3, maxLines = 1) }
             }
-            if (body.isNotBlank()) Text(body, style = BrainType.bodySmall, color = c.t1)
+            if (body.isNotBlank()) TicketMarkdown(body)
             files()
         }
     }

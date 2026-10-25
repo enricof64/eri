@@ -109,3 +109,16 @@ test('null and empty input', () => {
   assert.equal(renderMarkdown(''), '');
   assert.equal(renderMarkdown(null), '');
 });
+
+test('a ticket body (headings, list, table, code) renders like a chat answer', () => {
+  const md = '# Tickets show raw Markdown\n\n## What happens\n- **bold** item\n- `inline` code\n\n'
+    + '| A | B |\n|---|---|\n| 1 | 2 |\n\n```js\nconst x = 1;\n```\n\n[docs](https://example.com) <b>raw</b>';
+  const h = renderMarkdown(md, { copy: 'Copy' });
+  assert.match(h, /<h1[^>]*>/);
+  assert.match(h, /<h2[^>]*>/);
+  assert.match(h, /<li[^>]*>/);
+  assert.match(h, /<table[^>]*>/);
+  assert.match(h, /<pre[^>]*>/);
+  assert.match(h, /href="https:\/\/example\.com"/);
+  assert.ok(h.includes('&lt;b&gt;raw&lt;/b&gt;'));
+});

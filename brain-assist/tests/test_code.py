@@ -658,3 +658,179 @@ def test_public_passes_the_live_activity_and_access_regime():
     out = svc.public(row, live)
     assert out["full_access"] is True and out["activity"]["llm"]["tps"] == 31.5
     assert "activity" not in svc.public(row) and "full_access" not in svc.public(row)
+
+
+# ── Code screen (SSE view=1) and inline approvals (SPEC §26.3) ───────────────
+
+
+@pytest.fixture(autouse=True)
+def _no_code_viewers():
+    yield
+    svc.VIEWERS.clear()
+
+
+def test_tool_approval_with_code_screen_open_is_not_pushed(client, code_env):
+    """An approval shown on the Code screen (SSE with view=1) does not get
+    pushed to the phone when the screen is open."""
+    from assist.auth import Principal as AuthPrincipal
+
+    d = _create(client).json()
+    sid = d["id"]
+    rid = "f" * 32
+    code_env["runner"].allow_approval(sid, rid)
+
+    # Add a viewer to the Code session
+    p = AuthPrincipal("erin", ("erin", "family"), "app-erin", "erin+family")
+    svc.add_viewer(sid, p)
+
+    # Create the approval
+    ev = {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "package install",
+          "tool": "bash", "args": "pip install requests"}
+    asyncio.run(svc.handle(sid, ev))
+
+    aid = json.loads(svc.row(sid)["approvals"])[rid]
+
+    # No push should be sent because the screen is open
+    approval_notifies = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies) == 0, "Push sent while Code screen is open"
+
+    # Check that inline was set and not pushed
+    r = approvals.get(aid)
+    assert r["inline"] == 1
+    assert not r.get("pushed")
+
+    # Cleanup
+    svc.VIEWERS.clear()
+
+
+def test_tool_approval_screen_closed_is_pushed_once(client, code_env):
+    """An approval created without a viewer is pushed to the phone."""
+    d = _create(client).json()
+    sid = d["id"]
+    rid = "e" * 32
+    code_env["runner"].allow_approval(sid, rid)
+
+    # Create the approval without a viewer
+    ev = {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "package install",
+          "tool": "bash", "args": "pip install requests"}
+    asyncio.run(svc.handle(sid, ev))
+
+    aid = json.loads(svc.row(sid)["approvals"])[rid]
+
+    # A push should be sent
+    approval_notifies = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies) == 1, f"Expected 1 approval push, got {len(approval_notifies)}"
+    assert approval_notifies[0]["payload"]["approval"]["id"] == aid
+
+    # Cleanup
+    svc.VIEWERS.clear()
+
+
+def test_code_screen_left_pushes_pending_once(client, code_env, monkeypatch):
+    """When a Code screen closes (drop_viewer called), pending approvals shown
+    only on that screen are pushed to the phone, once."""
+    from assist.auth import Principal as AuthPrincipal
+
+    d = _create(client).json()
+    sid = d["id"]
+    rid = "d" * 32
+    code_env["runner"].allow_approval(sid, rid)
+
+    # Add a viewer and create an approval
+    p = AuthPrincipal("erin", ("erin", "family"), "app-erin", "erin+family")
+    svc.add_viewer(sid, p)
+
+    ev = {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "tool call",
+          "tool": "bash", "args": "pip install x"}
+    asyncio.run(svc.handle(sid, ev))
+
+    aid = json.loads(svc.row(sid)["approvals"])[rid]
+
+    # No push yet (screen is open)
+    approval_notifies_before = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies_before) == 0
+
+    # Drop the viewer (the deferred async function won't run in sync test context)
+    svc.drop_viewer(sid, p)
+
+    # Directly call the async function to simulate the deferred execution
+    asyncio.run(approvals.code_viewer_gone(sid))
+
+    # Now a push should be sent
+    approval_notifies_after = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies_after) == 1, f"Expected 1 approval push after drop, got {len(approval_notifies_after)}"
+    assert approval_notifies_after[0]["payload"]["approval"]["id"] == aid
+
+    # Call again: should not push again (already pushed)
+    old_len = len(code_env["notify"].sent)
+    asyncio.run(approvals.code_viewer_gone(sid))
+    assert len(code_env["notify"].sent) == old_len, "Pushed twice"
+
+    # Cleanup
+    svc.VIEWERS.clear()
+
+
+def test_decided_on_code_screen_no_outcome_push(client, code_env):
+    """When an approval is decided on the Code screen (SSE with view=1), no
+    outcome push is sent because the Code client reads it on approval_resolved."""
+    from assist.auth import Principal as AuthPrincipal
+
+    d = _create(client).json()
+    sid = d["id"]
+    rid = "c" * 32
+    code_env["runner"].allow_approval(sid, rid)
+
+    # Add a viewer and create an approval
+    p = AuthPrincipal("erin", ("erin", "family"), "app-erin", "erin+family")
+    svc.add_viewer(sid, p)
+
+    ev = {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "test",
+          "tool": "bash", "args": "x"}
+    asyncio.run(svc.handle(sid, ev))
+
+    aid = json.loads(svc.row(sid)["approvals"])[rid]
+
+    # Decide via Code endpoint
+    nonce = client.get(f"/v1/app/approvals/{aid}", headers=APP).json()["nonce"]
+    r = client.post(f"/v1/code/sessions/{sid}/approvals/{rid}", json={"decision": "approve", "nonce": nonce},
+                    headers=APP)
+    assert r.status_code == 200, r.text
+
+    # Wait for the runner call
+    _wait(lambda: any("/approvals/" in c[1] for c in code_env["runner"].calls))
+
+    # The approval decision itself may trigger outcomes, but NOT a push (shown on screen)
+    outcome_pushes = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval_result"]
+    assert len(outcome_pushes) == 0, "Outcome push sent while Code screen is open"
+
+    # Cleanup
+    svc.VIEWERS.clear()
+
+
+def test_non_approver_viewer_still_pushes(client, code_env, monkeypatch):
+    """An approval on a Code screen with a viewer who cannot approve still
+    gets pushed to the phone."""
+    from assist.auth import Principal as AuthPrincipal
+
+    d = _create(client).json()
+    sid = d["id"]
+    rid = "b" * 32
+    code_env["runner"].allow_approval(sid, rid)
+
+    # Add a viewer who cannot approve (hermes token)
+    p = AuthPrincipal("erin", ("erin", "family"), "hermes-erin", "erin+family")
+    svc.add_viewer(sid, p)
+
+    # Create the approval
+    ev = {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "test",
+          "tool": "bash", "args": "x"}
+    asyncio.run(svc.handle(sid, ev))
+
+    aid = json.loads(svc.row(sid)["approvals"])[rid]
+
+    # A push SHOULD be sent because the viewer cannot approve
+    approval_notifies = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies) == 1, f"Expected 1 approval push (non-approver), got {len(approval_notifies)}"
+
+    # Cleanup
+    svc.VIEWERS.clear()

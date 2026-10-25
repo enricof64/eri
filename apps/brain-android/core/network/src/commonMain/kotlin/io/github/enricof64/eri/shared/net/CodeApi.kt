@@ -128,11 +128,16 @@ class CodeApi(
      * The live stream (SSE, `id: <seq>` + `data: <event>`) from [after]; `null`
      * is a keep-alive. It ends when the server closes it: the caller reconnects
      * from the last seq it saw.
+     *
+     * `view=1`: this screen shows the session (the app is in the foreground): the
+     * server shows its approvals here instead of a push (SPEC §26.3). The caller
+     * closes the stream when the app goes to the background.
      */
     fun events(id: String, after: Int): Flow<JsonObject?> = flow {
         val stmt = http.prepareGet("$baseUrl/v1/code/sessions/${seg(id)}/events") {
             auth()
             parameter("after", after)
+            parameter("view", 1)
             header("Accept", "text/event-stream")
             timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
         }
