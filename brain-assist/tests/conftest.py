@@ -106,7 +106,7 @@ os.environ.update({
     # ERI Code P3: paid API models store (temporary), no memory sources
     # unless a test configures them
     "PAID_MODELS_STORE": os.path.join(_P9_DIR, "paid_models.sqlite"),
-    "CODE_MEMORY_MCP_URL": "", "CODE_AGENTMEMORY_URL": "", "LITELLM_ADMIN_KEY": "",
+    "CODE_MEMORY_MCP_URL": "", "CODE_GRAPH_MCP_URL": "", "CODE_AGENTMEMORY_URL": "", "LITELLM_ADMIN_KEY": "",
 })
 
 from assist import auth, brain, config, http, orchestrator  # noqa: E402

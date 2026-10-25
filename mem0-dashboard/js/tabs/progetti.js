@@ -29,7 +29,13 @@ const TABS = ['panoramica', 'ticket', 'codice', 'architettura', 'note', 'documen
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
   hub: null, ticketView: 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
+  archTrail: [], archSel: null, archVersion: null,
   all: [], multi: false };
+
+let archRefreshTimer = null;
+let archMessageListenerInstalled = false;
+let currentArchIframe = null;
+let archExportTimer = null;
 
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } },
@@ -137,6 +143,10 @@ async function renderProject() {
     <div class="wk-tabpanel" role="tabpanel" aria-labelledby="wk-ptab-${escHtml(S.tab)}" data-panel>${loading()}</div>
   </div>`;
   S.hub = null;
+  S.archTrail = [];
+  S.archSel = null;
+  S.archVersion = null;
+  archStopRefresh();
   await renderTab();
 }
 
@@ -154,6 +164,7 @@ function panel(contentHtml) {
 async function renderTab() {
   const tab = S.tab;
   const pid = S.pid;
+  archStopRefresh();
   let contentHtml;
   try {
     contentHtml = await ({
@@ -161,7 +172,22 @@ async function renderTab() {
       documenti: tabDocs, chat: tabChats, membri: tabMembers,
     }[tab])();
   } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
-  if (S.tab === tab && S.pid === pid) panel(contentHtml);
+  if (S.tab === tab && S.pid === pid) {
+    panel(contentHtml);
+    if (tab === 'architettura') {
+      // Setup iframe and panel rendering
+      setTimeout(() => {
+        if (root && root.isConnected && S.tab === 'architettura' && S.pid === pid) {
+          currentArchIframe = root.querySelector('.wk-arch-frame');
+          if (!archMessageListenerInstalled) {
+            window.addEventListener('message', archOnMessage);
+            archMessageListenerInstalled = true;
+          }
+          archRenderPanel();
+        }
+      }, 0);
+    }
+  }
 }
 
 function sectionError(h, name) {
@@ -307,37 +333,198 @@ function archReason(reason) {
     case 'not_configured': return t('tab.progetti.arch.reason.not_configured');
     case 'no_compose': return t('tab.progetti.arch.reason.no_compose');
     case 'no_graph': return t('tab.progetti.arch.reason.no_graph');
+    case 'empty_scope': return t('tab.progetti.arch.reason.empty_scope');
+    case 'bad_scope': return t('tab.progetti.arch.reason.bad_scope');
     default: return t('tab.progetti.arch.reason.unavailable');
   }
 }
 
+function archCurrentLevel() {
+  if (S.archTrail.length > 0) return S.archTrail[S.archTrail.length - 1].level;
+  return M.ARCH_LEVELS.includes(S.archLevel) ? S.archLevel : 'services';
+}
+
+function archCurrentScope() {
+  if (S.archTrail.length > 0) return S.archTrail[S.archTrail.length - 1].scope || '';
+  return '';
+}
+
+async function archRefresh() {
+  if (document.hidden) return;
+  const level = archCurrentLevel();
+  const scope = archCurrentScope();
+  try {
+    const d = await W.architecture(S.sid, S.pid, level, scope);
+    if (!root.isConnected) return;
+    if (d.version && d.version !== S.archVersion) {
+      S.archVersion = d.version;
+      const details = d.details || {};
+      if (S.archSel && !details[S.archSel]) S.archSel = null;
+      await renderTab();
+    }
+  } catch (e) { /* swallow refresh errors */ }
+}
+
+function archStopRefresh() {
+  if (archRefreshTimer) {
+    clearInterval(archRefreshTimer);
+    archRefreshTimer = null;
+  }
+}
+
+function archStartRefresh() {
+  archStopRefresh();
+  archRefreshTimer = setInterval(archRefresh, 60000);
+}
+
+function archOnMessage(e) {
+  if (!currentArchIframe || !M.archIsMessage(e, currentArchIframe.contentWindow)) return;
+  const msg = e.data;
+  if (msg.type === 'node') {
+    S.archSel = msg.id || null;
+    archRenderPanel();
+  } else if (msg.type === 'export') {
+    archHandleExport(msg);
+  } else if (msg.type === 'ready') {
+    if (S.archSel) {
+      currentArchIframe.contentWindow.postMessage({ eri: 'arch/1', type: 'select', id: S.archSel }, '*');
+    }
+  }
+}
+
+async function archHandleExport(msg) {
+  clearTimeout(archExportTimer);
+  if (msg.error) {
+    toast(t('tab.progetti.arch.export_error', { error: msg.error }));
+    return;
+  }
+  if (!msg.format || !msg.data) return;
+  try {
+    let blob;
+    let filename = M.archFileName(project().name || project().slug, archCurrentLevel(), archCurrentScope(), msg.format);
+    if (msg.format === 'svg') {
+      blob = new Blob([msg.data], { type: 'image/svg+xml' });
+    } else if (msg.format === 'png') {
+      const b64 = msg.data.split(',')[1] || msg.data;
+      const binaryStr = atob(b64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+      blob = new Blob([bytes], { type: 'image/png' });
+    } else return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) { toast(t('tab.progetti.arch.export_error', { error: e.message })); }
+}
+
+function archRenderPanel() {
+  const el = root && root.querySelector('[data-arch-panel]');
+  if (!el) return;
+  const d = archCurrentData();
+  if (!d || !d.details) {
+    el.innerHTML = `<p class="wk-arch-empty">${escHtml(t('tab.progetti.arch.panel_empty'))}</p>`;
+    return;
+  }
+  const detail = S.archSel ? d.details[S.archSel] : null;
+  if (!detail) {
+    el.innerHTML = `<p class="wk-arch-empty">${escHtml(t('tab.progetti.arch.panel_empty'))}</p>`;
+    return;
+  }
+  const nv = M.archNodeView(detail);
+  let html = `<header class="wk-arch-panel-head"><h3>${escHtml(nv.title || nv.kind)}</h3></header>
+    <div class="wk-arch-panel-body">`;
+  if (nv.kind) html += `<p class="wk-arch-panel-kind">${escHtml(t(`tab.progetti.arch.kind.${nv.kind}`, null, nv.kind))}</p>`;
+  if (nv.description) html += `<p class="wk-text">${escHtml(nv.description)}</p>`;
+  if (nv.path) html += `<p class="wk-mono wk-arch-panel-path">${escHtml(nv.path)}</p>`;
+  if (nv.facts && nv.facts.length) {
+    html += `<dl class="wk-arch-panel-facts">`;
+    for (const [key, value] of nv.facts) {
+      html += `<dt>${escHtml(t(key, null, key))}</dt><dd>${escHtml(String(value))}</dd>`;
+    }
+    html += `</dl>`;
+  }
+  if (nv.symbols && nv.symbols.length) {
+    html += `<div class="wk-arch-panel-symbols">`;
+    for (const sym of nv.symbols) html += `<span class="wk-mini">${escHtml(sym)}</span>`;
+    html += `</div>`;
+  }
+  if (nv.files && nv.files.length) {
+    html += `<h4 class="wk-arch-panel-subh">${escHtml(t('tab.progetti.arch.files'))}</h4><ul class="wk-arch-panel-files">`;
+    for (const f of nv.files) {
+      html += `<li><span class="wk-mono">${escHtml(f.path)}</span>`;
+      if (f.nodes) html += ` <span class="wk-meta">${escHtml(t('tab.progetti.arch.n_nodes', { count: f.nodes }))}</span>`;
+      if (f.description) html += ` <span class="wk-text">${escHtml(f.description)}</span>`;
+      html += `</li>`;
+    }
+    html += `</ul>`;
+    if (nv.more && nv.more > 0) {
+      html += `<p class="wk-meta">+${escHtml(String(nv.more))} ${escHtml(t('tab.progetti.arch.other_files'))}</p>`;
+    }
+  }
+  if (nv.drill) {
+    html += `<button type="button" class="wk-btn wk-btn--primary" data-arch-drill="${escHtml(JSON.stringify(nv.drill))}">${escHtml(t('tab.progetti.arch.drill'))}</button>`;
+  }
+  html += `</div>`;
+  el.innerHTML = html;
+}
+
+const archCurrentData = () => S.archData || {};
+
 async function tabArchitecture() {
-  const level = M.ARCH_LEVELS.includes(S.archLevel) ? S.archLevel : 'services';
-  const head = `<div class="wk-toolbar">
-      ${chips('alevel', [['services', t('tab.progetti.arch.services')], ['modules', t('tab.progetti.arch.modules')]], level, t('tab.progetti.arch.view'))}
+  const level = archCurrentLevel();
+  const scope = archCurrentScope();
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  const archLevelChips = M.ARCH_LEVELS.map(lv => [lv, t(`tab.progetti.arch.${lv}`)]);
+  const toolbarHtml = `<div class="wk-toolbar">
+      ${chips('alevel', archLevelChips, level, t('tab.progetti.arch.view'))}
+      ${S.archTrail.length > 0 ? `<nav class="wk-arch-breadcrumbs" aria-label="${escHtml(t('tab.progetti.arch.breadcrumbs'))}">
+        <button type="button" class="wk-arch-crumb" data-arch-crumb="-1" aria-label="${escHtml(t('tab.progetti.arch.root'))}">${escHtml(t(`tab.progetti.arch.${M.ARCH_LEVELS.includes(S.archLevel) ? S.archLevel : 'services'}`))}</button>
+        ${M.archCrumbs(S.archTrail).map((c, idx) => `<button type="button" class="wk-arch-crumb${c.last ? ' wk-arch-crumb--active' : ''}" data-arch-crumb="${escHtml(String(idx))}"${c.last ? ' aria-current="page"' : ''}>${escHtml(c.label || c.scope || String(idx + 1))}</button>`).join('')}
+      </nav>` : ''}
+      <button type="button" class="wk-btn wk-btn--ghost" data-arch-export="svg" aria-label="${escHtml(t('tab.progetti.arch.export_svg'))}">${icon('download', { size: 16 })}SVG</button>
+      <button type="button" class="wk-btn wk-btn--ghost" data-arch-export="png" aria-label="${escHtml(t('tab.progetti.arch.export_png'))}">${icon('download', { size: 16 })}PNG</button>
+      <button type="button" class="wk-btn wk-btn--ghost" data-arch-export="mmd" aria-label="${escHtml(t('tab.progetti.arch.export_mmd'))}">${icon('download', { size: 16 })}Mermaid</button>
     </div>`;
-  const d = await W.architecture(S.sid, S.pid, level);
+
+  const d = await W.architecture(S.sid, S.pid, level, scope);
+  S.archData = d;
+  S.archVersion = d.version;
   if (!d.available) {
     const nightlyHtml = ['no_graph', 'no_compose'].includes(d.reason) ? note(t('tab.progetti.arch.nightly')) : '';
-    return head + card('account_tree', t('tab.progetti.arch.title'), d.repo || '', empty(archReason(d.reason)) + nightlyHtml);
+    archStopRefresh();
+    return toolbarHtml + card('account_tree', t('tab.progetti.arch.title'), d.repo || '', empty(archReason(d.reason)) + nightlyHtml);
   }
-  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  const url = M.archRenderUrl(S.sid, S.pid, level, { theme, lang });
+  archStartRefresh();
+  const url = M.archRenderUrl(S.sid, S.pid, level, { theme, lang, scope });
   const src = d.source || {};
   const when = M.archWhen(src.updated_at || d.generated_at, lang);
   const from = src.kind === 'graphify' ? t('tab.progetti.arch.from_graph') : t('tab.progetti.arch.from_files', { files: M.archFiles(src) });
   const st = d.stats || {};
   const meta = [when ? t('tab.progetti.arch.updated', { when }) : '', from].filter(Boolean).join(' · ');
-  const legend = level === 'services' ? t('tab.progetti.arch.legend_services') : t('tab.progetti.arch.legend_modules');
+  const legends = {
+    services: t('tab.progetti.arch.legend_services'),
+    modules: t('tab.progetti.arch.legend_modules'),
+    files: t('tab.progetti.arch.legend_files')
+  };
+  const legend = legends[level] || legends.modules;
   const cutHtml = st.truncated ? note(t('tab.progetti.arch.truncated', { shown: st.nodes || 0, total: st.total_nodes || 0 })) : '';
-  const fullHtml = `<a class="wk-btn wk-btn--ghost" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(t('tab.progetti.arch.open_full'))}">${icon('open_in_new', { size: 16 })}<span class="wk-arch-full">${escHtml(t('tab.progetti.arch.open_full'))}</span></a>`;
-  return head + `<section class="wk-card wk-arch">
+  const fullUrl = M.archRenderUrl(S.sid, S.pid, level, { theme, lang, scope });
+  const fullHtml = `<a class="wk-btn wk-btn--ghost" href="${escHtml(fullUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(t('tab.progetti.arch.open_full'))}">${icon('open_in_new', { size: 16 })}<span class="wk-arch-full">${escHtml(t('tab.progetti.arch.open_full'))}</span></a>`;
+  const bodyHtml = `<div class="wk-arch-body">
+      <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+        title="${escHtml(t('tab.progetti.arch.frame_title'))}" src="${escHtml(url)}"></iframe>
+      <aside class="wk-arch-panel" data-arch-panel aria-live="polite"></aside>
+    </div>`;
+
+  return toolbarHtml + `<section class="wk-card wk-arch">
       <header class="wk-card-head">${icon('account_tree', { size: 19, cls: 'wk-card-icon' })}
         <h2 class="wk-card-title">${escHtml(t('tab.progetti.arch.title'))}</h2>
         <span class="wk-meta">${escHtml(d.repo || '')}</span>${fullHtml}</header>
       <p class="wk-row-meta wk-arch-meta">${escHtml(meta)}</p>
-      <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
-        title="${escHtml(t('tab.progetti.arch.frame_title'))}" src="${escHtml(url)}"></iframe>
+      ${bodyHtml}
       <p class="wk-row-meta wk-arch-legend">${escHtml(legend)}</p>${cutHtml}
     </section>`;
 }
@@ -620,7 +807,49 @@ async function onClick(e) {
   const sc = e.target.closest('[data-tscope]');
   if (sc) { S.ticketScope = sc.dataset.tscope; return renderTab(); }
   const al = e.target.closest('[data-alevel]');
-  if (al) { S.archLevel = al.dataset.alevel; return renderTab(); }
+  if (al) { S.archLevel = al.dataset.alevel; S.archTrail = []; S.archSel = null; return renderTab(); }
+  const acr = e.target.closest('[data-arch-crumb]');
+  if (acr) {
+    const idx = Number(acr.dataset.archCrumb);
+    S.archTrail = idx === -1 ? [] : S.archTrail.slice(0, idx + 1);
+    S.archSel = null;
+    return renderTab();
+  }
+  const aex = e.target.closest('[data-arch-export]');
+  if (aex) {
+    const fmt = aex.dataset.archExport;
+    if (fmt === 'mmd') {
+      const d = S.archData;
+      if (d && d.mermaid) {
+        const blob = new Blob([d.mermaid], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = M.archFileName(project().name || project().slug, archCurrentLevel(), archCurrentScope(), 'mmd');
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } else if (fmt === 'svg' || fmt === 'png') {
+      if (currentArchIframe) {
+        clearTimeout(archExportTimer);
+        archExportTimer = setTimeout(() => toast(t('tab.progetti.arch.export_error', { error: 'timeout' })), 8000);
+        currentArchIframe.contentWindow.postMessage({ eri: 'arch/1', type: 'export', format: fmt }, '*');
+      }
+    }
+    return;
+  }
+  const adr = e.target.closest('[data-arch-drill]');
+  if (adr) {
+    try {
+      const drill = JSON.parse(adr.dataset.archDrill);
+      if (drill && drill.level) {
+        const sel = S.archSel && S.archData && S.archData.details ? S.archData.details[S.archSel] : null;
+        S.archTrail = M.archDrill(S.archTrail, { drill, label: (sel && sel.label) || drill.scope || '' });
+        S.archSel = null;
+        return renderTab();
+      }
+    } catch (err) { /* invalid json */ }
+  }
   const tv = e.target.closest('[data-tview]');
   if (tv) { S.ticketView = tv.dataset.tview; return renderTab(); }
   const tk = e.target.closest('[data-ticket]');

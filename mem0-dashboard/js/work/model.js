@@ -376,19 +376,124 @@ export function pastedName(type, now = new Date()) {
 
 // ── «Architettura» (issue #355) ─────────────────────────────────────────────
 
-export const ARCH_LEVELS = ['services', 'modules'];
+export const ARCH_LEVELS = ['services', 'modules', 'files'];
+
+/**
+ * Clean a scope path: trim, no leading/trailing '/', reject '..' and '.',
+ * reject empty segments, reject chars outside [A-Za-z0-9_.@+/-].
+ * Returns '' if invalid.
+ */
+export function archCleanScope(s) {
+  const str = String(s || '').trim();
+  if (!str) return '';
+  if (str === '/' || str.includes('..') || str.includes('/.') || str.includes('./')) return '';
+  const parts = str.replace(/^\/+/, '').replace(/\/+$/, '').split('/');
+  if (parts.some(p => !p || !p.match(/^[A-Za-z0-9_.@+\-]+$/))) return '';
+  return parts.join('/');
+}
+
+/**
+ * Check if an event from a frame is a valid architecture message.
+ * `frameWindow` is the iframe's contentWindow.
+ */
+export function archIsMessage(e, frameWindow) {
+  if (e.source !== frameWindow) return false;
+  const d = e.data;
+  return d && typeof d === 'object' && d.eri === 'arch/1' && typeof d.type === 'string';
+}
+
+/**
+ * A filename for exporting the architecture diagram.
+ * `repo` is the project's repo name or 'architecture' if missing.
+ * `level` is 'services', 'modules', or 'files'.
+ * `scope` is a folder path (e.g. 'src/core') or '' for the whole tree.
+ * `ext` is 'svg', 'png', or 'mmd'.
+ * Result: e.g. 'acme-shop-modules-api_core.svg' (scope with '/' → '_', only [A-Za-z0-9._-]).
+ */
+export function archFileName(repo, level, scope, ext) {
+  const r = String(repo || 'architecture').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 64) || 'architecture';
+  const lv = String(level).toLowerCase().replace(/[^a-z]/g, '') || 'diagram';
+  const sc = scope ? String(scope).toLowerCase().replace(/\//g, '_').replace(/[^a-z0-9_-]/g, '').slice(0, 64) : '';
+  const e = String(ext).toLowerCase().replace(/[^a-z]/g, '') || 'bin';
+  const parts = [r, lv].filter(Boolean);
+  if (sc) parts.push(sc);
+  return `${parts.join('-')}.${e}`;
+}
+
+/**
+ * Breadcrumb trail: an array of `{ level, scope, label }` entries for a path
+ * through the scope hierarchy. Returns an array with each entry enriched with
+ * a `last` boolean (true for the last item).
+ */
+export function archCrumbs(trail) {
+  const arr = Array.isArray(trail) ? trail.slice() : [];
+  return arr.map((item, i) => ({ ...item, last: i === arr.length - 1 }));
+}
+
+/**
+ * Navigate to a detail's drill target, appending it to the trail.
+ * `detail` should have `drill: { level, scope }` and `label`.
+ * Returns the same trail unchanged if no drill exists.
+ */
+export function archDrill(trail, detail) {
+  if (!detail || !detail.drill || !detail.drill.level) return trail;
+  const t = Array.isArray(trail) ? trail.slice() : [];
+  t.push({ level: detail.drill.level, scope: detail.drill.scope || '', label: detail.label || '' });
+  return t;
+}
+
+/**
+ * Plain object for rendering a node detail panel.
+ * Input: `detail` from the API's `details[nodeId]`.
+ * Output: `{ title, kind, description?, path?, facts: [[labelKey, value], ...],
+ *          files?: [{path, nodes, description?}], more?: n, symbols?: [string],
+ *          drill?: {level, scope} }`.
+ * Facts depend on kind: service has image/ports/profiles/compose; others have nodes.
+ * All text is in i18n keys, not translated.
+ */
+export function archNodeView(detail) {
+  if (!detail) return {};
+  const facts = [];
+  if (detail.kind === 'service') {
+    if (detail.image) facts.push(['tab.progetti.arch.facts.image', detail.image]);
+    if (detail.ports && detail.ports.length) facts.push(['tab.progetti.arch.facts.ports', detail.ports.join(', ')]);
+    if (detail.profiles && detail.profiles.length) facts.push(['tab.progetti.arch.facts.profiles', detail.profiles.join(', ')]);
+    if (detail.compose && detail.compose.length) facts.push(['tab.progetti.arch.facts.compose', detail.compose.join(', ')]);
+  } else if (detail.kind === 'file') {
+    if (detail.nodes) facts.push(['tab.progetti.arch.facts.nodes', String(detail.nodes)]);
+  } else {
+    if (detail.nodes) facts.push(['tab.progetti.arch.facts.nodes', String(detail.nodes)]);
+  }
+  const files = (detail.files && Array.isArray(detail.files)) ? detail.files.slice() : [];
+  const more = (detail.files_total || 0) - files.length;
+  return {
+    title: detail.label || '',
+    kind: detail.kind || 'other',
+    description: detail.description,
+    path: detail.path,
+    facts,
+    ...(files.length && { files }),
+    ...(more > 0 && { more }),
+    ...(detail.symbols && detail.symbols.length && { symbols: detail.symbols }),
+    ...(detail.drill && { drill: detail.drill })
+  };
+}
 
 /**
  * The viewer page of the diagram, for a sandboxed iframe (and «Apri a tutta
  * pagina»): brain-assist renders it with the artifacts' mermaid renderer; the
  * space comes from the path, an iframe sends no X-Brain-Space.
+ * Scope is only included in the URL when non-empty.
  */
-export function archRenderUrl(sid, pid, level, { theme = 'light', lang = 'en' } = {}) {
+export function archRenderUrl(sid, pid, level, { theme = 'light', lang = 'en', scope = '' } = {}) {
   const lv = ARCH_LEVELS.includes(level) ? level : 'services';
   const th = theme === 'dark' ? 'dark' : 'light';
   const lg = /^[a-z]{2}$/.test(lang) ? lang : 'en';
+  const sc = archCleanScope(scope);
   const enc = encodeURIComponent;
-  return `/assist/v1/app/spaces/${enc(sid)}/projects/${enc(pid)}/architecture/render?level=${lv}&theme=${th}&lang=${lg}`;
+  let url = `/assist/v1/app/spaces/${enc(sid)}/projects/${enc(pid)}/architecture/render?level=${lv}&theme=${th}&lang=${lg}`;
+  if (sc) url += `&scope=${enc(sc)}`;
+  return url;
 }
 
 /** «21 ottobre, 06:00» from an ISO instant ('' when there is none). */

@@ -287,3 +287,4 @@ from ..skills import tool as _skills_tool  # noqa: E402,F401  (load_skill, SPEC 
 from .. import openui as _openui  # noqa: E402,F401  (mostra_ui, #354, OPENUI_ENABLED)
 from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces only, SPEC §59)
 from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)
+from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice)

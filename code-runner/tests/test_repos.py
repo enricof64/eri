@@ -283,3 +283,15 @@ def test_session_answers_graph_request(graph_env, monkeypatch):
     asyncio.run(go())
     assert seen == {"req": {"op": "query", "question": "auth?"}, "repo": "demo-app", "owner": "alice"}
     assert pipe.answers[0] == {"ok": True, "output": "nodi: auth.py"}
+
+
+def test_build_call_architecture():
+    """ticket #10: graph_architecture → architecture_diagram as Mermaid text."""
+    assert graph.build_call({"op": "architecture"}, "shop", "alice") == (
+        "architecture_diagram", {"repo": "shop", "level": "services", "format": "mermaid"})
+    assert graph.build_call({"op": "architecture", "level": "files", "scope": "/web/app/"}, "shop", "alice") == (
+        "architecture_diagram", {"repo": "shop", "level": "files", "format": "mermaid", "scope": "web/app"})
+    assert "scope" not in graph.build_call({"op": "architecture", "scope": "web"}, "shop", "alice")[1]
+    for bad in ({"level": "everything"}, {"level": "files", "scope": "../etc"}, {"level": "modules", "scope": "a b"}):
+        with pytest.raises(graph.GraphError):
+            graph.build_call({"op": "architecture", **bad}, "shop", "alice")

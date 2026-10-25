@@ -255,6 +255,10 @@ export default function (pi: any) {
   graphTool("graph_report", "report",
     "The repository's architecture report (communities, central nodes). Long: prefer graph_query for specific questions.",
     { repo: repoProp });
+  graphTool("graph_architecture", "architecture",
+    "Architecture diagram of the repository as Mermaid, built from docker-compose and the code graph without any LLM: level=services (services and who calls whom), modules (folders and their imports/calls; scope=<folder> for the modules inside one), files (key files of scope=<folder>). For «draw/show the architecture»: put the text in a ```mermaid block.",
+    { level: { type: "string", enum: ["services", "modules", "files"], description: "default services" },
+      scope: { type: "string", description: "a folder of the repository (modules/files)" }, repo: repoProp });
   graphTool("graph_repos", "repos",
     "List the repositories that have a code graph (ids usable as `repo`).", {});
   graphTool("coding_sessions", "sessions",

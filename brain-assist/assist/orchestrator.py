@@ -31,6 +31,7 @@ from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
 from .tickets import tools as ticket_tools
+from .tools import code_arch
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
 from .config import settings
@@ -572,6 +573,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # SPEC §89.6: GitHub reads, only for who connected it (or a space with an
         # installation), after the ticket tools: everyone else's prefix is unchanged
         ticket_names += [n for n in github_tools.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # ticket #10: the code architecture diagram, in a work space with ERI Code
+        # only, last: every other prefix is unchanged
+        ticket_names += [n for n in code_arch.offer(p, allowed_tools)
                          if n not in r.server_tools and (agent is None or agent.allows(n))]
         tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
                  + schemas(ticket_names)

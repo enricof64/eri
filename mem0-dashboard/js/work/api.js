@@ -110,8 +110,8 @@ export const forks = (sid, pid, fresh) => app(sid, `${P(pid)}/forks${qs({ fresh:
 export const cleanForks = (sid, pid, paths) => app(sid, `${P(pid)}/forks/cleanup`, { body: { paths: paths || [] } });
 // SPEC §87: the fork graph (laid out on the server) and one commit
 export const forksGraph = (sid, pid, include, limit) => app(sid, `${P(pid)}/forks/graph${qs({ include, limit })}`);
-/** Issue #355: the project's architecture diagram (Mermaid), `level` services | modules. */
-export const architecture = (sid, pid, level) => app(sid, `${P(pid)}/architecture${qs({ level })}`);
+/** Issue #355: the project's architecture diagram (Mermaid), `level` services | modules | files. Scope optional. */
+export const architecture = (sid, pid, level, scope) => app(sid, `${P(pid)}/architecture${qs({ level, ...(scope ? { scope } : {}) })}`);
 export const forksCommit = (sid, pid, sha) => app(sid, `${P(pid)}/forks/commit${qs({ sha })}`);
 export const linkCheck = (sid, pid, kind, ref) => app(sid, `${P(pid)}/links/check${qs({ kind, ref })}`);
 export const tracker = (sid, pid) => app(sid, `${P(pid)}/tracker`);

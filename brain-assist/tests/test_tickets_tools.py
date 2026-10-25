@@ -151,6 +151,24 @@ def test_offered_in_a_work_space_after_the_role_block(client, fake, world):
     assert names[i:i + len(tt.NAMES)] == list(tt.NAMES)
 
 
+def test_code_architecture_offered_last_in_a_work_space_only(client, fake, world):
+    """ticket #10: like the ticket tools, never in the personal tool block."""
+    _turn(client, fake, H_ALICE)
+    assert "code_architecture" not in _offered(fake)
+    _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS})
+    assert "code_architecture" not in _offered(fake, -1)          # no ERI Code permission
+
+    def ctx(req):
+        body = json.loads(_ctx(req.url.params.get("as_user")).content)
+        return httpx.Response(200, json={**body, "code": True})
+    fake.routes[f"GET mem0/v1/internal/spaces/{WS}/context"] = ctx
+    spaces.reset_cache()
+    _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS})
+    names = _offered(fake, -1)
+    assert "code_architecture" in names
+    assert names.index("code_architecture") > names.index("ticket_comment")
+
+
 def test_offer_rule():
     class P:
         space = None
