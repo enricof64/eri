@@ -18,6 +18,7 @@ export const NAV = [
     { id: 'chat',       icon: 'forum', space: true },
     { id: 'calendario', icon: 'calendar_month' },
     { id: 'task',       icon: 'task_alt' },
+    { id: 'news',       icon: 'inbox' },
     { id: 'journal',    icon: 'menu_book', space: true },
     { id: 'timeline',   icon: 'timeline' },
   ]},

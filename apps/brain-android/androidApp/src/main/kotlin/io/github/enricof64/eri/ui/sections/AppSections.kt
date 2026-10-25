@@ -85,6 +85,7 @@ enum class AppSection(
     MEMORIE("Memorie", Icons.Rounded.Psychology, true, "Cosa sa di te", SectionGroup.CONOSCENZA),
     DIARIO("Diario", Icons.Rounded.AutoStories, false, "Giorno per giorno, anche a voce", SectionGroup.OGGI),
     TASK("Task", Icons.Rounded.TaskAlt, false, "Cose da fare", SectionGroup.OGGI),
+    NEWS("News", Icons.Rounded.Description, false, "Le notizie dai tuoi feed, filtrate", SectionGroup.OGGI),
     NOTIFICHE("Notifiche", Icons.Rounded.Notifications, false, "Avvisi e brief di ERI", SectionGroup.OGGI),
     CONTATTI("Contatti", Icons.Rounded.Group, false, "Persone, note, compleanni", SectionGroup.CONOSCENZA),
     CHIAMATE("Chiamate", Icons.Rounded.Call, false, "Riassunti delle telefonate", SectionGroup.CONOSCENZA),
@@ -119,6 +120,7 @@ fun SectionContent(section: AppSection, modifier: Modifier = Modifier) {
             AppSection.DOCUMENTI -> FilesScreen()
             AppSection.WIKI -> WikiScreen()
             AppSection.TASK -> TasksScreen()
+            AppSection.NEWS -> NewsScreen()
             AppSection.CONTATTI -> ContactsScreen()
             AppSection.CHIAMATE -> CallsScreen()
             AppSection.MAPPA -> MapScreen()
@@ -134,7 +136,7 @@ fun SectionContent(section: AppSection, modifier: Modifier = Modifier) {
 
 /** Order of the «Altro» tiles: the design's first (Notifiche, Salute, Finanza…), then ours. */
 val ALTRO_ORDER = listOf(
-    AppSection.NOTIFICHE, AppSection.SALUTE, AppSection.FINANZA, AppSection.TASK, AppSection.DIARIO,
+    AppSection.NOTIFICHE, AppSection.SALUTE, AppSection.FINANZA, AppSection.TASK, AppSection.DIARIO, AppSection.NEWS,
     AppSection.CONTATTI, AppSection.GRAFO, AppSection.WIKI, AppSection.CHIAMATE, AppSection.DOCUMENTI, AppSection.MAPPA,
     AppSection.SPAZI, AppSection.SISTEMA,
 )

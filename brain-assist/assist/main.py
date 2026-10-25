@@ -42,6 +42,7 @@ from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
 from . import datadir
 from .agenda.routes import router as agenda_router
+from .news.routes import router as news_router
 from . import code as code_mod
 from . import paid_models
 
@@ -216,6 +217,7 @@ app.include_router(timers.router)       # in-chat timers (SPEC §33)
 app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)
 app.include_router(agenda_router)       # ERI Agenda: brief prefs, phone calendar (SPEC §35)
+app.include_router(news_router)         # ERI News: filtered stream + newsletter (SPEC §96)
 app.include_router(mcp_client.router)   # connected MCP servers (SPEC §19)
 app.include_router(schedules.router)    # scheduled tasks (SPEC §20)
 app.include_router(code_mod.router)     # ERI Code + model registry (SPEC §25)

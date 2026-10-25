@@ -1,0 +1,148 @@
+"""The person's ERI News settings, block `news` of the notification prefs file
+(`notify.user_section`, same lock and atomic write as ERI Agenda's).
+
+- `enabled`: the stream is polled and the newsletter is sent (default off:
+  a person turns it on after linking FreshRSS);
+- `sections`: the sections a story is filed under, in display order;
+- `priority_sections`: always on top (stream and newsletter);
+- `filters`: rules in words («Calcio: solo risultati, niente mercato»),
+  read by the classifier as the person's instructions about THEIR feeds;
+- `include_topics` / `exclude_topics`: short lists, same use;
+- `min_score`: the stream shows stories scored at least this (0-3);
+- `per_source_cap`: at most this many visible stories per feed and day;
+- `digest_max`: stories in a newsletter edition;
+- `editions`: `morning` / `evening`, each with a time and an on/off.
+"""
+from __future__ import annotations
+
+import os
+import re
+from typing import Any, Dict, List, Optional
+
+from .. import notify
+from ..errors import ApiError
+
+BLOCK = "news"
+DEFAULT_SECTIONS = ("Mondo", "Italia", "Economia", "Tecnologia", "Scienza", "Sport", "Cultura")
+EDITIONS = ("morning", "evening")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+MAX_FILTERS = 2000
+MAX_LIST = 30
+MAX_ITEM = 60
+
+
+def _default_time(edition: str) -> str:
+    env = "NEWS_MORNING_TIME" if edition == "morning" else "NEWS_EVENING_TIME"
+    v = (os.getenv(env) or "").strip()
+    return v if _HHMM.match(v) else ("08:30" if edition == "morning" else "19:00")
+
+
+def _strs(v: Any, field: str) -> List[str]:
+    if not isinstance(v, list) or not all(isinstance(s, str) for s in v):
+        raise ApiError(422, f"news.{field}", f"{field}: a list of strings")
+    out: List[str] = []
+    for s in v:
+        s = " ".join(s.split())[:MAX_ITEM]
+        if s and s.lower() not in (x.lower() for x in out):
+            out.append(s)
+    if len(out) > MAX_LIST:
+        raise ApiError(422, f"news.{field}", f"{field}: at most {MAX_LIST} entries")
+    return out
+
+
+def _int(v: Any, field: str, lo: int, hi: int) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        raise ApiError(422, f"news.{field}", f"{field}: an integer between {lo} and {hi}")
+    return v
+
+
+def _editions(v: Any) -> List[Dict[str, Any]]:
+    if not isinstance(v, list):
+        raise ApiError(422, "news.editions", "editions: a list of {key, time, enabled}")
+    out = {}
+    for e in v:
+        if not isinstance(e, dict) or e.get("key") not in EDITIONS:
+            raise ApiError(422, "news.editions", f"editions: key must be one of {', '.join(EDITIONS)}")
+        t = e.get("time")
+        if t is not None and not (isinstance(t, str) and _HHMM.match(t)):
+            raise ApiError(422, "news.editions", "editions: time must be HH:MM")
+        out[e["key"]] = {"time": t, "enabled": e.get("enabled")}
+    return [{"key": k, **{f: x for f, x in v2.items() if x is not None}} for k, v2 in out.items()]
+
+
+def get(user_id: str) -> Dict[str, Any]:
+    raw = notify.user_section(user_id, BLOCK)
+
+    def lst(k: str, default: Any = ()) -> List[str]:
+        v = raw.get(k)
+        return [s for s in v if isinstance(s, str)] if isinstance(v, list) else list(default)
+
+    eds_raw = {e.get("key"): e for e in raw.get("editions") or [] if isinstance(e, dict)}
+    editions = []
+    for k in EDITIONS:
+        e = eds_raw.get(k) or {}
+        t = e.get("time")
+        editions.append({"key": k, "time": t if isinstance(t, str) and _HHMM.match(t) else _default_time(k),
+                         "enabled": e.get("enabled") is not False})
+
+    def num(k: str, default: int, lo: int, hi: int) -> int:
+        v = raw.get(k)
+        return v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else default
+
+    return {"enabled": raw.get("enabled") is True,
+            "sections": lst("sections", DEFAULT_SECTIONS) or list(DEFAULT_SECTIONS),
+            "priority_sections": lst("priority_sections"),
+            "filters": raw.get("filters") if isinstance(raw.get("filters"), str) else "",
+            "include_topics": lst("include_topics"), "exclude_topics": lst("exclude_topics"),
+            "min_score": num("min_score", 2, 0, 3), "per_source_cap": num("per_source_cap", 8, 1, 50),
+            "digest_max": num("digest_max", 8, 3, 15), "editions": editions,
+            "default_sections": list(DEFAULT_SECTIONS),
+            "conversation_id": raw.get("conversation_id")}
+
+
+async def put(user_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    block: Dict[str, Any] = {}
+    if body.get("enabled") is not None:
+        block["enabled"] = bool(body["enabled"])
+    for k in ("sections", "priority_sections", "include_topics", "exclude_topics"):
+        if body.get(k) is not None:
+            block[k] = _strs(body[k], k)
+    if "sections" in block and not block["sections"]:
+        raise ApiError(422, "news.sections", "sections: at least one")
+    if body.get("filters") is not None:
+        f = body["filters"]
+        if not isinstance(f, str) or len(f) > MAX_FILTERS:
+            raise ApiError(422, "news.filters", f"filters: text of at most {MAX_FILTERS} characters")
+        block["filters"] = f.strip()
+    for k, lo, hi in (("min_score", 0, 3), ("per_source_cap", 1, 50), ("digest_max", 3, 15)):
+        if body.get(k) is not None:
+            block[k] = _int(body[k], k, lo, hi)
+    if body.get("editions") is not None:
+        cur = {e["key"]: e for e in get(user_id)["editions"]}
+        for e in _editions(body["editions"]):
+            cur[e["key"]] = {**cur[e["key"]], **e}
+        block["editions"] = [cur[k] for k in EDITIONS]
+    if block:
+        await notify.set_user_section(user_id, BLOCK, block)
+    return get(user_id)
+
+
+async def remember_conversation(user_id: str, cid: str) -> None:
+    await notify.set_user_section(user_id, BLOCK, {"conversation_id": cid})
+
+
+def candidates() -> List[str]:
+    """People who turned ERI News on (the jobs then skip who has no FreshRSS)."""
+    return [u for u in notify.users_with_prefs() if get(u)["enabled"]]
+
+
+def model_rules(p: Dict[str, Any]) -> Optional[str]:
+    """The person's rules as one text block for the classifier, None if empty."""
+    parts = []
+    if p.get("filters"):
+        parts.append(p["filters"].strip())
+    if p.get("include_topics"):
+        parts.append("Interessano: " + ", ".join(p["include_topics"]))
+    if p.get("exclude_topics"):
+        parts.append("Da scartare: " + ", ".join(p["exclude_topics"]))
+    return "\n".join(parts) or None

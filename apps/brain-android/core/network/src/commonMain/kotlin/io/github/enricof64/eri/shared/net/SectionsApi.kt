@@ -44,6 +44,10 @@ import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.model.TaskProject
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.model.extractList
+import io.github.enricof64.eri.shared.news.NewsPage
+import io.github.enricof64.eri.shared.news.NewsStatus
+import io.github.enricof64.eri.shared.news.NewsStory
+import kotlinx.serialization.Serializable
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
@@ -71,6 +75,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+
+/** Request body for news feedback */
+@Serializable
+private data class NewsFeedbackRequest(val action: String)
 
 /**
  * Client delle sezioni dell'app (Memorie, Diario, Documenti, Task, Contatti,
@@ -342,6 +350,26 @@ class SectionsApi(
 
     suspend fun deleteNotification(id: String): InboxCountResult =
         decode(call { http.delete("$baseUrl/v1/app/notifications/${seg(id)}") { auth() } }, InboxCountResult.serializer())
+
+    // ── News (ERI News) ─────────────────────────────────────────────────────
+
+    suspend fun newsStatus(): NewsStatus = getJson("/v1/news/status", NewsStatus.serializer())
+
+    suspend fun newsItems(includeLow: Boolean = false, includeHidden: Boolean = false, section: String? = null, limit: Int = 100): NewsPage =
+        getJson("/v1/news/items", NewsPage.serializer()) {
+            if (includeLow) parameter("include_low", true)
+            if (includeHidden) parameter("include_hidden", true)
+            section?.let { parameter("section", it) }
+            parameter("limit", limit)
+        }
+
+    suspend fun newsFeedback(id: Long, action: String): NewsStory? {
+        return try {
+            send("/v1/news/items/$id/feedback", Verb.POST, NewsFeedbackRequest(action), NewsFeedbackRequest.serializer(), NewsStory.serializer())
+        } catch (e: BrainApiException) {
+            if (e.status == 404) null else throw e
+        }
+    }
 
     // ── Approvazioni delle azioni sul server (P9 ops) ───────────────────────
 
