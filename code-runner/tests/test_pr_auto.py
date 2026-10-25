@@ -486,3 +486,209 @@ def test_realign_branch_not_checked_out_moves_the_ref_only(env, tmp_path):
     assert out["state"] == "fast_forward"
     assert sh("git", "-C", local, "rev-parse", "main") == sh("git", "-C", local, "rev-parse", "origin/main")
     assert open(os.path.join(local, "wip.txt")).read() == "dirty\n"
+
+
+# ── Forgejo support ────────────────────────────────────────────────────────────
+
+
+def _fj_repo(root):
+    make_repo(root / "repo")
+    subprocess.run(["git", "-C", str(root / "repo"), "remote", "add", "origin", "https://forge.example/acme/app.git"],
+                   check=True)
+
+
+def _fj_forge(calls):
+    """Async fake for forges.forge_token that appends session_id and remotes to calls."""
+    async def fake_forge_token(assist_url, runner_token, session_id, remotes):
+        calls.append((session_id, remotes))
+        return {"provider": "forgejo", "api_url": "https://forge.example/api/v1", "git_url": "https://forge.example",
+                "token": "-".join(["fake", "forgejo", "tok"]), "username": "alice", "owner": "acme", "repo": "app"}
+    return fake_forge_token
+
+
+@requires_git
+def test_forgejo_merge_from_the_app_closes_and_cleans(fa, monkeypatch):
+    """Forgejo PR merge: merged, session finished, worktree removed, local folder fast-forwarded."""
+    _fj_repo(fa["root"])
+    m = manager_with([])
+    seen = {}
+    forge_calls = []
+
+    async def go():
+        monkeypatch.setattr(forges, "forge_token", _fj_forge(forge_calls))
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", start=False)
+        tip = sh("git", "-C", sess.ws.path, "rev-parse", "HEAD").strip()
+
+        async def fake_status(f, branch, number=None, client=None):
+            return _st(sha=tip)
+
+        async def fake_merge(f, number, method, sha, client=None):
+            assert f.provider == "forgejo" and f.owner == "acme" and f.repo == "app"
+            seen["merge"] = (number, method, sha)
+            return {"merged": True, "sha": "d" * 40}
+
+        async def fake_method(f, preferred="squash", client=None):
+            return "merge" if preferred == "squash" else preferred
+
+        async def fake_delete(f, branch, client=None):
+            return True
+
+        monkeypatch.setattr(forges, "pr_status", fake_status)
+        monkeypatch.setattr(forges, "merge_pr", fake_merge)
+        monkeypatch.setattr(forges, "merge_method", fake_method)
+        monkeypatch.setattr(forges, "delete_branch", fake_delete)
+        monkeypatch.setattr(merging, "realign", lambda ws, f, b: {"state": "fast_forward"})
+        out = await m.merge(sess.id, "", tip, "owner", "ap-1")
+        return sess, out
+
+    sess, out = asyncio.run(go())
+    assert seen["merge"][1] == "merge"
+    assert out["merged"] and out["local"]["state"] == "fast_forward" and out["branch_deleted"] is True
+    assert sess.status == "finished"
+    assert out["worktree"]["removed"] is True and not os.path.isdir(sess.ws.path)
+    # Verify forge_token was called with correct remotes
+    assert len(forge_calls) > 0
+    _, remotes = forge_calls[0]
+    assert any(r["url"] == "https://forge.example/acme/app.git" for r in remotes)
+    # Verify the token is not in the log
+    log = (fa["state"] / "merges.log").read_text().splitlines()
+    assert json.loads(log[-1])["repo"] == "acme/app"
+    assert "fake-forgejo-tok" not in log[-1]
+
+
+@requires_git
+@pytest.mark.parametrize("perm", ["auto"])
+def test_forgejo_merge_pr_tool_asks_the_phone(fa, monkeypatch, perm):
+    """Forgejo merge_pr tool: always asks the phone (no auto approve for merge)."""
+    _fj_repo(fa["root"])
+    calls = []
+    forge_calls = []
+
+    async def fake_status(f, branch, number=None, client=None):
+        calls.append(("status", branch))
+        return _st()
+
+    async def fake_method(f, preferred="squash", client=None):
+        return preferred
+
+    async def fake_merge(f, number, method, sha, client=None):
+        calls.append(("merge", number, method, sha))
+        return {"merged": True, "sha": "b" * 40}
+
+    async def fake_delete(f, branch, client=None):
+        calls.append(("delete", branch))
+        return True
+
+    monkeypatch.setattr(forges, "forge_token", _fj_forge(forge_calls))
+    monkeypatch.setattr(forges, "pr_status", fake_status)
+    monkeypatch.setattr(forges, "merge_method", fake_method)
+    monkeypatch.setattr(forges, "merge_pr", fake_merge)
+    monkeypatch.setattr(forges, "delete_branch", fake_delete)
+    monkeypatch.setattr(merging, "realign", lambda ws, f, b: {"state": "up_to_date"})
+    pipe = ScriptPipe([[_forge_req("f1", {"op": "status"})], [_forge_req("f2", {"op": "merge"})],
+                       [llm_end(), text("ok"), SETTLED]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo",
+                              permission_mode=perm)
+        p = await until(sess, "approval_pending")
+        assert p["tool"] == "merge_pr" and "PR #7: Fix" in p["args"]
+        await m.resolve_approval(sess.id, p["request_id"], True, remember=True)
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    assert pipe.answers[0]["ok"] is True and "ready to merge" in pipe.answers[0]["output"]
+    assert pipe.answers[1]["ok"] is True and "Merged PR #7 (squash)" in pipe.answers[1]["output"]
+    assert ("merge", 7, "squash", "a" * 40) in calls
+    # Verify merge log contains correct repo (Forgejo)
+    log = (fa["state"] / "merges.log").read_text().splitlines()
+    assert json.loads(log[-1])["repo"] == "acme/app"
+
+
+@requires_git
+def test_forgejo_wip_pr_is_unmarked_before_merge(fa, monkeypatch):
+    """Forgejo draft PR is unmarked (WIP prefix removed) before merge."""
+    _fj_repo(fa["root"])
+    m = manager_with([])
+    unmark_calls = []
+    mark_ready_called = [False]
+    poll_state = {"call_count": 0}
+
+    async def fake_mark_ready(f, node_id, client=None):
+        mark_ready_called[0] = True
+        raise AssertionError("mark_ready should not be called for Forgejo")
+
+    async def go():
+        monkeypatch.setattr(forges, "forge_token", _fj_forge([]))
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", start=False)
+        tip = sh("git", "-C", sess.ws.path, "rev-parse", "HEAD").strip()
+
+        async def fake_status(f, branch, number=None, client=None):
+            # First call (via _pr_status in merge): draft with draft mergeable_state
+            if poll_state["call_count"] == 0:
+                poll_state["call_count"] += 1
+                return _st(draft=True, sha=tip)
+            # After unmark_wip is called, subsequent calls return clean mergeable_state
+            return _st(draft=False, sha=tip)
+
+        async def fake_unmark(f, number, title, client=None):
+            unmark_calls.append((number, title))
+
+        async def fake_merge(f, number, method, sha, client=None):
+            return {"merged": True, "sha": "d" * 40}
+
+        async def fake_method(f, preferred="squash", client=None):
+            return preferred
+
+        async def fake_delete(f, branch, client=None):
+            return True
+
+        monkeypatch.setattr(forges, "pr_status", fake_status)
+        monkeypatch.setattr(forges, "unmark_wip", fake_unmark)
+        monkeypatch.setattr(forges, "mark_ready", fake_mark_ready)
+        monkeypatch.setattr(forges, "merge_pr", fake_merge)
+        monkeypatch.setattr(forges, "merge_method", fake_method)
+        monkeypatch.setattr(forges, "delete_branch", fake_delete)
+        monkeypatch.setattr(merging, "realign", lambda ws, f, b: {"state": "fast_forward"})
+
+        await m.merge(sess.id, "", tip, "owner", "ap-1")
+        return sess
+
+    sess = asyncio.run(go())
+    assert unmark_calls == [(7, "Fix")]
+    assert mark_ready_called[0] is False
+
+
+@requires_git
+def test_pr_status_not_supported_without_a_forgejo_connection(fa, monkeypatch):
+    """PR status without GitHub or Forgejo connection returns not_supported."""
+    _fj_repo(fa["root"])
+    m = manager_with([])
+
+    async def go():
+        # forge_token returns None: no Forgejo connection found
+        async def fake_forge_token(assist_url, runner_token, session_id, remotes):
+            return None
+
+        monkeypatch.setattr(forges, "forge_token", fake_forge_token)
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", start=False)
+        st = await m.pr_status(sess.id)
+        assert st["available"] is False
+        assert st["reason"] == "not_supported"
+        assert "not on GitHub" in st["message"] and "matches no Forgejo" in st["message"]
+        return st
+
+    asyncio.run(go())
+
+
+def test_pr_number_from_forgejo_url():
+    """_pr_number extracts PR number from both GitHub and Forgejo URLs."""
+    from code_runner.sessions import Manager
+    assert Manager._pr_number("https://forge.example/acme/app/pulls/12") == 12
+    assert Manager._pr_number("https://github.com/acme/app/pull/7") == 7
+    assert Manager._pr_number("https://github.com/acme/app/pull/7#comment-123") == 7
+    assert Manager._pr_number("https://github.com/acme/app/pull/7/files") == 7
+    assert Manager._pr_number("https://forge.example/acme/app/pulls/12/files") == 12
+    assert Manager._pr_number(None) is None

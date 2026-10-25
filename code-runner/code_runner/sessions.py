@@ -501,7 +501,8 @@ def pr_text(st: Dict[str, Any]) -> str:
     if not st.get("available"):
         return {"no_pr": "No pull request for this session's branch yet (the owner opens it with «Apri PR», "
                          "or it was never pushed).",
-                "not_github": "The repository is not on GitHub: no PR status here."}.get(
+                "not_supported": "The repository's origin is neither on GitHub nor on a Forgejo of a saved "
+                                 "connection: no PR status here."}.get(
             str(st.get("reason")), f"PR status unavailable: {st.get('message') or st.get('reason')}")
     pr, ci = st["pr"], st["ci"]
     lines = [f"PR #{pr['number']} {pr.get('state')}{' (draft)' if pr.get('draft') else ''}"
@@ -2298,20 +2299,19 @@ class Manager:
     # ── the session's pull request (SPEC §97.4) ─────────────────────────────
     @staticmethod
     def _pr_number(url: Optional[str]) -> Optional[int]:
-        m = re.search(r"/pull/(\d+)(?:$|[/?#])", url or "")
+        m = re.search(r"/pulls?/(\d+)(?:$|[/?#])", url or "")      # GitHub /pull/N, Forgejo /pulls/N
         return int(m.group(1)) if m else None
 
     async def _pr_status(self, sess: Session, number: Optional[int] = None) -> Dict[str, Any]:
-        """The PR of the session branch, its CI and mergeability (GitHub)."""
+        """The PR of the session branch, its CI and mergeability (GitHub or Forgejo)."""
         if sess.ws.mode != "worktree" or not sess.ws.branch:
             return {"available": False, "reason": "not_worktree",
                     "message": "pull requests exist for worktree sessions only"}
-        if await asyncio.to_thread(workspace.github_repo, sess.ws) is None:
-            return {"available": False, "reason": "not_github",
-                    "message": "the repository's origin is not on GitHub"}
         try:
-            f = await self._github_forge(sess)
-        except ValueError as e:
+            f = await self._session_forge(sess)
+        except LookupError as e:
+            return {"available": False, "reason": "not_supported", "message": str(e)[:300]}
+        except (ValueError, forges.ForgeError) as e:
             return {"available": False, "reason": "no_credentials", "message": str(e)[:300]}
         try:
             st = await forges.pr_status(f, sess.ws.branch, number or self._pr_number(sess.pr_url))
@@ -2354,11 +2354,17 @@ class Manager:
             raise MergeRefused(409, "merge.not_ready", "not ready to merge: " + ", ".join(st.get("blockers") or []))
         if expected_sha and pr.get("head_sha") != expected_sha:
             raise MergeRefused(409, "merge.not_ready", "the branch changed after the approval: ask again")
-        f = await self._github_forge(sess)
+        try:
+            f = await self._session_forge(sess)
+        except (LookupError, ValueError, forges.ForgeError) as e:
+            raise MergeRefused(422, "merge.unavailable", str(e)[:300]) from None
         try:
             if pr.get("draft"):
-                # the owner's «Mergia» means «ready»: GitHub merges no draft
-                await forges.mark_ready(f, pr.get("node_id") or "")
+                # the owner's «Mergia» means «ready»: GitHub merges no draft, Forgejo no `WIP:` PR
+                if f.provider == "github":
+                    await forges.mark_ready(f, pr.get("node_id") or "")
+                else:
+                    await forges.unmark_wip(f, int(pr["number"]), pr.get("title") or "")
                 for _ in range(6):
                     st = await forges.pr_status(f, sess.ws.branch or "", pr["number"])
                     if (st.get("pr") or {}).get("mergeable_state") not in (None, "unknown", "draft"):
@@ -2939,6 +2945,21 @@ class Manager:
         out = {"ok": r["rc"] == 0, "rc": r["rc"], "output": (r["out"] + r["err"])[-3000:]}
         await self.emit(sess, {"type": "check", **out})
         return out
+
+    async def _session_forge(self, sess: Session) -> "forges.Forge":
+        """The forge of the session's PR: GitHub (`_github_forge`) when origin
+        is on GitHub, else the Forgejo connection brain-assist matches to the
+        repository's remotes — the owner's own for a personal session, the
+        space's for a work session (SPEC §55, §97.4) — asked now, held for this
+        one call. LookupError: no supported forge for this repository."""
+        if await asyncio.to_thread(workspace.github_repo, sess.ws) is not None:
+            return await self._github_forge(sess)
+        remotes = await asyncio.to_thread(workspace.remotes, sess.ws.repo or "")
+        d = await forges.forge_token(self.s.assist_url, self.s.token, sess.id, remotes) if remotes else None
+        if not d:
+            raise LookupError("the repository's origin is not on GitHub and matches no Forgejo connection "
+                              "of this session")
+        return forges.from_dict(d)
 
     async def _github_forge(self, sess: Session) -> "forges.Forge":
         """GitHub when brain-assist sends no connection: the install's GitHub
