@@ -40,6 +40,15 @@ export function switcherVisible(d) {
 }
 
 /**
+ * Are there work spaces? Spaces on, and at least two spaces (personal + work).
+ * Used to determine if the Progetti group should appear in Personal and if
+ * projects are the entry point to work spaces (SPEC §95.7).
+ */
+export function hasWorkSpaces() {
+  return enabled && list.length > 1 && list.some(s => s && s.kind === 'work');
+}
+
+/**
  * Which space is active, given the server's list, the stored choice and a
  * deep link (`?space=`). Returns a work space of the list, or null (Personal).
  * A link wins over the stored choice; neither may name a space not listed.

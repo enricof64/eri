@@ -248,3 +248,38 @@ test('architecture: when and from', () => {
   assert.equal(M.archFiles({ files: ['docker-compose.dev.yml', 'docker-compose.yml', 'web/compose.yaml'] }),
     'docker-compose.yml +2');
 });
+
+test('multi-space projects: merge from multiple spaces, tag with space, sort by updated_at', () => {
+  const alice = { id: 'ws_alice', name: 'Alice', kind: 'work', role: 'owner' };
+  const beta = { id: 'ws_beta', name: 'Beta', kind: 'work', role: 'admin' };
+  const lists = [
+    { space: alice, projects: [
+      { id: 'p1', name: 'Acme', updated_at: '2026-10-20T00:00:00Z' },
+      { id: 'p2', name: 'Beta', updated_at: '2026-10-19T00:00:00Z' }
+    ] },
+    { space: beta, projects: [
+      { id: 'p3', name: 'Zeta', updated_at: '2026-10-21T00:00:00Z' }
+    ] }
+  ];
+  const merged = M.mergeProjects(lists);
+  assert.deepEqual(merged.map(p => [p.id, p._sid, p._space]), [
+    ['p3', 'ws_beta', 'Beta'],
+    ['p1', 'ws_alice', 'Alice'],
+    ['p2', 'ws_alice', 'Alice']
+  ]);
+  assert.equal(M.showSpaceLabel(lists), true);
+  assert.equal(M.showSpaceLabel([lists[0]]), false);
+  assert.equal(M.showSpaceLabel(null), false);
+  assert.equal(M.showSpaceLabel([]), false);
+});
+
+test('source assertions: progetti.js uses brainProject and switchTo', () => {
+  const progetti = readFileSync(new URL('../js/tabs/progetti.js', import.meta.url), 'utf8');
+  assert.match(progetti, /brainProject: S\.pid/);
+  assert.match(progetti, /switchTo\(/);
+});
+
+test('source assertions: chat.js has startInProject', () => {
+  const chat = readFileSync(new URL('../js/tabs/chat.js', import.meta.url), 'utf8');
+  assert.match(chat, /startInProject/);
+});

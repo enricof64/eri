@@ -112,16 +112,31 @@ export const ALIASES = { voce: 'journal', accessi: 'sistema', gestisci: 'sistema
 /** The Impostazioni sub-section an old section id opens (js/tabs/sistema.js). */
 export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
 
-/** The sidebar groups for the active space (`work` = a work space is active). */
-export function navGroups(work) {
-  return work ? WORK_NAV : NAV;
+/**
+ * The sidebar groups for the active space (`work` = a work space is active).
+ * When personal with work spaces, projects come first as the entry point
+ * (SPEC §95.7: no switcher, projects first).
+ */
+export function navGroups(work, hasWork = false) {
+  if (work) return WORK_NAV;
+  return hasWork ? [PROJECTS_GROUP, ...NAV] : NAV;
 }
 
-/** Is a section reachable in the active space? */
-export function tabAllowed(id, work) {
+/**
+ * Is a section reachable in the active space?
+ * In Personal, `progetti` is reachable only when there are work spaces.
+ */
+export function tabAllowed(id, work, hasWork = false) {
   if (HIDDEN_TABS.some(x => x.id === id)) return true;
+  if (!work && id === 'progetti') return hasWork;
   return (work ? WORK_TABS : TABS).some(x => x.id === id);
 }
+
+/**
+ * A Progetti group that appears in Personal when there are work spaces.
+ * Entry point to work spaces (SPEC §95.7).
+ */
+export const PROJECTS_GROUP = { group: 'progetti', items: [{ id: 'progetti', icon: 'folder', space: true, work: true }] };
 
 /**
  * Where a section that does not exist in this space lands (handoff §5: «a page
@@ -151,8 +166,21 @@ export const BOTTOM_WORK = [
   { action: 'more', icon: 'grid_view' },
 ];
 
-export function bottomItems(work) {
-  return work ? BOTTOM_WORK : BOTTOM_PERSONAL;
+/**
+ * The mobile bottom bar. In personal with work spaces, Progetti replaces Cerca
+ * (entry point to projects); the sheet will have Cerca instead.
+ */
+export function bottomItems(work, hasWork = false) {
+  if (work) return BOTTOM_WORK;
+  if (hasWork)
+    return [
+      { id: 'oggi', icon: 'wb_sunny' },
+      { id: 'progetti', icon: 'folder' },
+      { action: 'eri' },
+      { id: 'memorie', icon: 'neurology' },
+      { action: 'more', icon: 'grid_view' },
+    ];
+  return BOTTOM_PERSONAL;
 }
 
 /**
@@ -172,10 +200,11 @@ export const WORK_MORE = [
 /**
  * The «Altro» sheet. Personal: every section that is not in the bar. Work:
  * Lavoro's Altro sections, the other sections of the space, and «Torna a
- * Personale».
+ * Personale». With work spaces, the bar has Progetti instead of Cerca, so
+ * Cerca moves to the sheet.
  */
-export function sheetItems(work) {
-  const inBar = new Set(bottomItems(work).map(x => x.id).filter(Boolean));
+export function sheetItems(work, hasWork = false) {
+  const inBar = new Set(bottomItems(work, hasWork).map(x => x.id).filter(Boolean));
   if (!work) return TABS.filter(x => !inBar.has(x.id));
   return [
     ...WORK_MORE.map(x => ({ id: 'altro', ...x })),

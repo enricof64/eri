@@ -225,6 +225,7 @@ function consumePending() {
     if (w.project) codeUi.startNewOn(w.project, w.base);
   }
   else if (w.conversation) openConversation(w.conversation);
+  else if (w.newChat && w.brainProject) startInProject(w.brainProject);
   else if (w.newChat) newChat();
 }
 
@@ -303,11 +304,31 @@ async function ensureFolder(choice) {
   }
 }
 
+/** A new chat in the project the page asked for (Progetti → «Nuova chat», SPEC §95.8). */
+async function startInProject(brainProjectId) {
+  if (S.spaceProjects === null) await loadSpaceProjects();
+  const choice = workChoices().find(c => c.id === brainProjectId);
+  if (!choice) { pickProjectForChat(); return; }
+  await startWorkChat(choice, 'project');
+}
+
+/** The chat in `choice` (its chat folder made on first use). */
+async function startWorkChat(choice, vis) {
+  try {
+    const folder = await ensureFolder(choice);
+    store.set(SC.lastProjectKey(workSpace().id), choice.id);
+    newChat(folder, { visibility: vis });
+  } catch (err) { toast(errorText(err)); }
+}
+
 /** «+ Nuova chat» in a work space: which project, shared or private (§7.3). */
 async function pickProjectForChat() {
   if (S.spaceProjects === null) await loadSpaceProjects();
   const ws = workSpace();
   const choices = workChoices();
+  // SPEC §95.8: one project, no question
+  const only = SC.autoProject(choices);
+  if (only) { await startWorkChat(only, 'project'); return; }
   const sel = SC.preselect(choices, store.get(SC.lastProjectKey(ws.id), ''));
   const opts = choices.map(c => `<option value="${escHtml(c.id)}"${c.id === sel ? ' selected' : ''}>${escHtml(c.name)}</option>`).join('');
   const bk = modal(`

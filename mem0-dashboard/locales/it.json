@@ -34,8 +34,7 @@
       "link_unavailable": "Quello spazio non è disponibile per te: resti dove sei",
       "sheet_personal": "Spazio personale",
       "sheet_work": "Spazio {name}",
-      "switch_from": "Spazio: {name}. Cambia spazio",
-      "back_personal": "Torna a Personale"
+      "back_personal": "Tutte le sezioni"
     }
   },
   "lang": {
@@ -90,7 +89,8 @@
       "persone": "Persone e luoghi",
       "vita": "Vita",
       "sistema": "Agenti e sistema",
-      "lavoro": "Lavoro"
+      "lavoro": "Lavoro",
+      "progetti": "Progetti"
     },
     "talk_to_assistant": "Parla con l'assistente"
   },
@@ -3301,7 +3301,7 @@
         }
       },
       "space": {
-        "new_title": "Nuova chat in {space}",
+        "new_title": "A quale progetto? ({space})",
         "project": "Progetto",
         "visibility": "Chi la vede",
         "vis_project": "Condivisa con il progetto",
@@ -3623,7 +3623,9 @@
           "no_graph": "Il grafo del codice di questo repository non c’è ancora.",
           "unavailable": "Il grafo del codice non risponde, riprova tra poco."
         }
-      }
+      },
+      "pick_space_first": "Troppi spazi di lavoro: scegliere prima",
+      "no_managed_space": "Non gestisci alcuno spazio di lavoro: chiedi l'accesso"
     },
     "ticket": {
       "title": "Ticket",

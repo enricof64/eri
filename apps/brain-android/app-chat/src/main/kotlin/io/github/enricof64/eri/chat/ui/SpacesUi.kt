@@ -80,6 +80,12 @@ class ChatSpaces(
     val pendingDraft: Pair<String, String>? = null,
     val onPendingDraftHandled: () -> Unit = {},
 ) {
+    companion object {
+        /** #30: the project a new work chat goes in without asking: the only one not archived; null = ask. */
+        fun autoProject(projects: List<SpaceProject>): SpaceProject? =
+            projects.filter { it.status != "archived" }.singleOrNull()
+    }
+
     /** SPEC §78: ERI Chat never shows the switcher (the Second Brain app keeps it). */
     val visible: Boolean get() = false
 
@@ -150,9 +156,9 @@ fun NewWorkProjectDialog(spaceName: String, onCreate: (String) -> Unit, onDismis
 
 /**
  * «+ Nuova chat» in a work space (design §7.3, owner decision 3): every work
- * chat lives in a project; the last used is pre-selected; shared with the
- * project by default, «privata» on request (decision 9). «Senza progetto» is
- * a small link, possible but not encouraged.
+ * chat lives in a project; asks «A quale progetto?», one project = linked automatically;
+ * the last used is pre-selected otherwise; shared with the project by default,
+ * «privata» on request (decision 9). «Senza progetto» is a small link, possible but not encouraged.
  */
 @Composable
 fun NewWorkChatDialog(
@@ -173,16 +179,27 @@ fun NewWorkChatDialog(
     LaunchedEffect(space.id) {
         runCatching { spaces.projects(space.id) }
             .onSuccess { list ->
-                projects = list.filter { it.status != "archived" }
-                picked = spaces.lastProject()?.takeIf { id -> list.any { it.id == id } } ?: list.singleOrNull()?.id
+                val active = list.filter { it.status != "archived" }
+                projects = active
+                picked = spaces.lastProject()?.takeIf { id -> active.any { it.id == id } } ?: active.singleOrNull()?.id
+                // #30: auto-start if exactly one non-archived project
+                ChatSpaces.autoProject(active)?.let { auto ->
+                    busy = true
+                    scope.launch {
+                        runCatching { spaces.startWorkChat(auto, false) }
+                            .onSuccess(onStarted)
+                            .onFailure { busy = false; onError(it) }
+                    }
+                }
             }
             .onFailure { failed = it }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.space_new_chat_title, space.name)) },
+        title = { Text(stringResource(R.string.space_which_project)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(space.name, style = BrainType.meta, color = c.t3)
                 val list = projects
                 when {
                     failed != null -> Text(stringResource(R.string.space_projects_failed), style = BrainType.bodySmall, color = c.rose)

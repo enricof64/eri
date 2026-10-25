@@ -22,6 +22,17 @@ test('switcher only with spaces on and two or more spaces', () => {
   assert.equal(SS.switcherVisible(on(P, W)), true);
 });
 
+test('hasWorkSpaces: true only with spaces on and at least one work space', () => {
+  SS.setSpaces(null, null);
+  assert.equal(SS.hasWorkSpaces(), false);
+  SS.setSpaces(on(P), null);
+  assert.equal(SS.hasWorkSpaces(), false);
+  SS.setSpaces(on(P, W), null);
+  assert.equal(SS.hasWorkSpaces(), true);
+  SS.setSpaces({ enabled: false, spaces: [P, W] }, null);
+  assert.equal(SS.hasWorkSpaces(), false);
+});
+
 test('the active space: stored, deep link, and never one the person lacks', () => {
   assert.equal(SS.pickActive(on(P, W), WS, ''), W);
   assert.equal(SS.pickActive(on(P, W), WS2, ''), null);                 // gone → Personal
@@ -88,6 +99,15 @@ test('new work chat: the projects, the folder already made, the last one used', 
   assert.equal(SC.preselect(c, 'pr_gone'), 'pr_a');
   assert.equal(SC.preselect([], 'pr_b'), '');
   assert.equal(SC.lastProjectKey(WS), `sb-chat-lastproj:${WS}`);
+});
+
+test('autoProject: single choice → return it, zero or many → null', () => {
+  const projects = [{ id: 'pr_a', name: 'Acme Care' }, { id: 'pr_b', name: 'Beta' }];
+  const single = [{ id: 'pr_a', name: 'Acme Care' }];
+  assert.deepEqual(SC.autoProject(single), single[0]);
+  assert.equal(SC.autoProject(projects), null);
+  assert.equal(SC.autoProject([]), null);
+  assert.equal(SC.autoProject(null), null);
 });
 
 test('visibility is sent for work chats only', () => {

@@ -406,3 +406,34 @@ export function archFiles(source) {
   const main = files.find(f => /^(docker-)?compose\.ya?ml$/.test(f)) || files[0];
   return files.length === 1 ? main : `${main} +${files.length - 1}`;
 }
+
+// ── multi-space projects (PART A) ───────────────────────────────────────────
+
+/**
+ * Merge projects from multiple spaces into a single flat list.
+ * `lists` is an array of `{ space: {id, name, kind, role}, projects: [...] }`.
+ * Returns projects enriched with `_sid`, `_space`, `_role`, sorted by
+ * `updated_at` descending then name.
+ */
+export function mergeProjects(lists) {
+  const all = [];
+  for (const item of lists || []) {
+    if (!item || !Array.isArray(item.projects)) continue;
+    const space = item.space || {};
+    for (const p of item.projects) {
+      all.push({ ...p, _sid: space.id || '', _space: space.name || '', _role: space.role || '' });
+    }
+  }
+  return all.sort((a, b) => {
+    const cmp = String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+    return cmp !== 0 ? cmp : String(a.name || a.slug || '').localeCompare(String(b.name || b.slug || ''));
+  });
+}
+
+/**
+ * Whether to show the space label on project cards.
+ * Returns true when more than one work space contributed to the list.
+ */
+export function showSpaceLabel(lists) {
+  return Array.isArray(lists) && lists.length > 1;
+}

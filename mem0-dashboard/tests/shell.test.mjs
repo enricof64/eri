@@ -16,32 +16,54 @@ const PERSONAL = {
   sistema: ['agentmem', 'sistema'],
 };
 
-test('personal sidebar: every group and section, in order', () => {
-  const got = Object.fromEntries(SM.navGroups(false).map(g => [g.group, g.items.map(x => x.id)]));
+test('personal sidebar: every group and section, in order (without work spaces)', () => {
+  const got = Object.fromEntries(SM.navGroups(false, false).map(g => [g.group, g.items.map(x => x.id)]));
   assert.deepEqual(got, PERSONAL);
   for (const x of SM.TABS) assert.match(x.icon, /^[a-z0-9_]+$/, x.id);
 });
 
-test('personal mobile bar: Oggi · Cerca · ERI · Memorie · Altro; the sheet has the rest', () => {
-  assert.deepEqual(SM.bottomItems(false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
-  const sheet = SM.sheetItems(false).map(x => x.id);
+test('personal sidebar with work spaces: projects come first', () => {
+  const got = SM.navGroups(false, true);
+  assert.equal(got[0].group, 'progetti');
+  assert.deepEqual(got[0].items, [{ id: 'progetti', icon: 'folder', space: true, work: true }]);
+  assert.equal(got.length, Object.keys(PERSONAL).length + 1);
+  const remaining = Object.fromEntries(got.slice(1).map(g => [g.group, g.items.map(x => x.id)]));
+  assert.deepEqual(remaining, PERSONAL);
+});
+
+test('personal mobile bar without work spaces: Oggi · Cerca · ERI · Memorie · Altro; the sheet has the rest', () => {
+  assert.deepEqual(SM.bottomItems(false, false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
+  const sheet = SM.sheetItems(false, false).map(x => x.id);
   assert.ok(!sheet.includes('oggi') && !sheet.includes('cerca') && !sheet.includes('memorie'));
   const all = Object.values(PERSONAL).flat().filter(id => !['oggi', 'cerca', 'memorie'].includes(id));
   assert.deepEqual(sheet, all);
 });
 
-test('every personal section is reachable in Personal', () => {
-  for (const id of Object.values(PERSONAL).flat()) assert.equal(SM.tabAllowed(id, false), true, id);
-  assert.equal(SM.tabAllowed('nope', false), false);
+test('personal mobile bar with work spaces: Oggi · Progetti · ERI · Memorie · Altro; the sheet has Cerca', () => {
+  assert.deepEqual(SM.bottomItems(false, true).map(x => x.id || x.action), ['oggi', 'progetti', 'eri', 'memorie', 'more']);
+  const sheet = SM.sheetItems(false, true).map(x => x.id);
+  assert.ok(sheet.includes('cerca') && !sheet.includes('progetti') && !sheet.includes('oggi') && !sheet.includes('memorie'));
+});
+
+test('every personal section is reachable in Personal (without work spaces)', () => {
+  for (const id of Object.values(PERSONAL).flat()) assert.equal(SM.tabAllowed(id, false, false), true, id);
+  assert.equal(SM.tabAllowed('nope', false, false), false);
   // «Voce» merged into Journal: the old id is an alias, not a section
   assert.equal(SM.ALIASES.voce, 'journal');
-  assert.equal(SM.tabAllowed('voce', false), false);
+  assert.equal(SM.tabAllowed('voce', false, false), false);
   // Accessi and Gestisci utenti: aliases of Impostazioni, on their sub-section
   for (const [old, sub] of [['accessi', 'memaccess'], ['gestisci', 'gestisci']]) {
     assert.equal(SM.ALIASES[old], 'sistema');
     assert.equal(SM.SETTINGS_ALIASES[old], sub);
-    assert.equal(SM.tabAllowed(old, false), false);
+    assert.equal(SM.tabAllowed(old, false, false), false);
   }
+});
+
+test('progetti is reachable only when there are work spaces', () => {
+  assert.equal(SM.tabAllowed('progetti', false, false), false);
+  assert.equal(SM.tabAllowed('progetti', false, true), true);
+  assert.equal(SM.tabAllowed('progetti', true, true), true);
+  assert.equal(SM.tabAllowed('lavoro', false, true), false);
 });
 
 test('the shell markup: segmented space switch, LAVORO pill and mobile pill hidden by default', () => {
@@ -87,4 +109,10 @@ test('user switch: hidden on the chat, in a work space and with one choice', () 
   assert.equal(SM.userSwitchShown(3, true, 'memorie'), false);
   assert.equal(SM.userSwitchShown(1, false, 'memorie'), false);
   for (const id of SM.OWN_IDENTITY_TABS) assert.ok(SM.tabDef(id), id);
+});
+
+test('app.js: no more space-next action, has space-personal for work spaces', () => {
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /space-next/);
+  assert.match(app, /data-action="space-personal"/);
 });
