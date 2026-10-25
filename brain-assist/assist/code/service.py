@@ -393,13 +393,25 @@ async def acting(r: Dict[str, Any]) -> Principal:
     return p
 
 
+def _conversation_live(r: Dict[str, Any]) -> bool:
+    """SPEC §74: a session whose chat is in the trash (or purged) is not listed; restoring the chat brings it back."""
+    cid = r.get("conversation_id")
+    if not cid:
+        return True
+    from ..history import service as history
+    try:
+        return history.store().get_conversation(cid) is not None
+    except Exception:  # noqa: BLE001 - the history never hides a session by mistake
+        return True
+
+
 def list_visible(p: Principal, status: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
     """The sessions `p` sees in the active space (personal: `list_rows`)."""
     from .. import spaces
     sid = spaces.space_id(p)
     if sid is None:
-        return list_rows(p.user_id, status, limit, None)
-    return [r for r in list_rows(p.user_id, status, 1000, sid) if sees(r, p)][:limit]
+        return [r for r in list_rows(p.user_id, status, 1000, None) if _conversation_live(r)][:limit]
+    return [r for r in list_rows(p.user_id, status, 1000, sid) if sees(r, p) and _conversation_live(r)][:limit]
 
 
 def _principal_json(p: Principal) -> str:

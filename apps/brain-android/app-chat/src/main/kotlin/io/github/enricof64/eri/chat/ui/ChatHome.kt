@@ -462,6 +462,7 @@ fun ChatHome(
     var askProject by remember { mutableStateOf<String?>(null) }
     val acrossSpaces = spaces?.hasWork == true
     fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
+    val spaceLabels = acrossSpaces && ChatSpaces.labelsShown(hs.projects.map { spaceOf(it) })
     fun newChatIn(pid: String?) {
         val folder = pid?.let { id -> hs.projects.firstOrNull { it.id == id } }
         val sp = spaces
@@ -484,7 +485,7 @@ fun ChatHome(
         val sid = spaceOf(folder)
         val bp = folder.brainProjectId
         if (sp != null && sid != null && bp != null) WorkChatVisibilityDialog(
-            projectName = folder.name, spaceName = sp.nameOf(sid),
+            projectName = folder.name, spaceName = sp.nameOf(sid), showSpace = spaceLabels,
             onStart = { private ->
                 workStart = null
                 sp.startIn(sid, bp, private)
@@ -498,6 +499,8 @@ fun ChatHome(
         val sp = spaces
         if (sp != null && sp.active != null) NewWorkChatDialog(
             spaces = sp,
+            showSpace = spaceLabels,
+            currentProject = project?.brainProjectId,
             onStarted = { cid -> askProject = null; history.refresh(); conversation.open(cid); settings = null; scope.launch { drawer.close() } },
             onNoProject = { askProject = null; sp.openIn(null, null); settings = null; scope.launch { drawer.close() } },
             onError = { e -> toast(io.github.enricof64.eri.chat.describeError(context, e)) },
@@ -604,7 +607,7 @@ fun ChatHome(
                 },
                 editing = null, reasoning = false, reasoningModel = null, assistantName = codeName, online = online, project = project,
                 userDisplayName = userDisplayName,
-                space = spaces?.activeOption,
+                space = if (spaceLabels) spaces?.activeOption else null,
                 extras = codeExtras(o, vm, onOpenCode = { settings = SettingsPage.CODE }, onRetry = reopen),
             ),
             actions = ConversationPaneActions(
@@ -658,7 +661,7 @@ fun ChatHome(
                 deepSearch = deepSearch,
                 showThinking = showThinking,
                 userDisplayName = userDisplayName,
-                space = spaces?.activeOption,
+                space = if (spaceLabels) spaces?.activeOption else null,
                 voiceChat = voiceUi,
                 voiceChatOffered = io.github.enricof64.eri.chat.voice.ComposerVoice.voiceChatOffered(
                     online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
@@ -799,7 +802,7 @@ fun ChatHome(
                     onNewChat = { p -> newChatIn(p.id) },
                     // SPEC §78: inside a work space a project is the space's (no «Appartiene a»)
                     onEdit = { p -> if (p == null && spaces?.active != null) workProjectIn = spaces.active.id else dialog = Dialog.Project(p) },
-                    spaceName = if (acrossSpaces) { p -> spaceOf(p)?.let { spaces?.nameOf(it) } } else null,
+                    spaceName = if (spaceLabels) { p -> spaceOf(p)?.let { spaces?.nameOf(it) } } else null,
                     personalName = spaces?.personalName,
                     onNewWorkProject = if (acrossSpaces) { sid -> workProjectIn = sid } else null,
                     workSpaces = spaces?.workSpaces.orEmpty().map { it.id to it.name },
@@ -946,7 +949,7 @@ fun ChatHome(
         } else if (historyPanel) {
             Row(Modifier.fillMaxSize().then(chrome)) {
                 HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
-                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar)
+                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // a page of the panel takes the conversation's place
                 if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
@@ -958,7 +961,7 @@ fun ChatHome(
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
                         HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
-                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar)
+                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels)
                     }
                 },
             ) {

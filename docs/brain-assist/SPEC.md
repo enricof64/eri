@@ -11423,9 +11423,12 @@ space by opening one of its projects.
   passes the project (`openLater({newChat, brainProject})`), and the chat starts in its chat folder
   (created on first use, shared with the project).
 - «+ Nuova chat» **inside a work space** asks **«A quale progetto?»** (dashboard modal, ERI Chat
-  `NewWorkChatDialog`), the last project pre-selected. With **exactly one** project (not archived) the
-  question is skipped and the chat is linked to it (`autoProject`). «Senza progetto» gives a normal chat
-  (dashboard: in the space, flagged `needs_project`; ERI Chat: a personal chat).
+  `NewWorkChatDialog`). The first choice is **«Nessun progetto — chat normale»**, selected by default;
+  the open chat's project is selected instead when the new chat starts from inside it. The question is
+  asked even with one project (§95.10). «Nessun progetto» gives a normal chat (dashboard: in the space,
+  flagged `needs_project`; ERI Chat: a personal chat). The «Chat privata» switch shows only once a
+  project is chosen, and its subtitle states the current setting («Attiva: la vedi solo tu» /
+  «Disattivata: tutti nel progetto possono leggerla e continuarla»).
 - In the personal space «+ Nuova chat» is a normal chat, as before.
 - Through its project a chat reaches the project's `code_path` folders, repositories, code graph, tickets
   and ERI Code sessions (§61–§63, §95.2). Branches, forks and worktrees are shown **inside** the project
@@ -11440,6 +11443,21 @@ write is as the person (`via eri:code`); the ticket is assigned to ERI and keeps
 plan is posted once as ERI's comment; a runner refusal reaches the client as `403 code.full_access_owner`
 with its reason, with no session linked and no comment written; a ticket ERI cannot work on answers with
 its `reason`.
+
+### 95.10 One person, no space names (#30, after v1.0.5)
+
+Owner decision: in a single-person install the clients show **no space at all**. Space names are shown
+only when the person's projects live in **two or more work spaces** (ERI Chat
+`ChatSpaces.labelsShown`, dashboard `spaceLabelsShown`). Otherwise:
+
+- no space line in «A quale progetto?» or in the chat header (ERI Chat's «• Lavoro» subtitle);
+- «Recenti» chips show the **project** name only («Acme Care», not «Lavoro · Acme Care»);
+- Progetti is one flat list (no Personale/Lavoro group headers);
+- the dashboard composer's placeholder names only the project.
+
+ERI Code: `GET /v1/code/sessions` no longer lists a session whose conversation is in the trash or purged
+(§74); restoring the chat brings the session back. Before, the Code page offered such a session and
+opening it answered 404 («Non trovato sul server»).
 
 ## 96. ERI News: the filtered stream and the morning/evening newsletter, from FreshRSS (2026-10-25, branch `feat/news-24`)
 
