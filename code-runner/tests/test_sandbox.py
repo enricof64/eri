@@ -120,13 +120,13 @@ def test_engine_argv_default_regime_no_git_global(env):
 
 
 def test_tools_arg_full_access():
-    from code_runner.engine import GRAPH_TOOLS, HOST_TOOLS, _tools_arg, tool_list
+    from code_runner.engine import FORGE_TOOLS, GRAPH_TOOLS, HOST_TOOLS, _tools_arg, tool_list
     assert _tools_arg(True, False) == tool_list(True)   # legacy allowlist unchanged
     fa = _tools_arg(True, True).split(",")
     assert all(t.startswith("+") for t in fa)           # defaults + additions
-    for t in GRAPH_TOOLS + HOST_TOOLS:
+    for t in GRAPH_TOOLS + FORGE_TOOLS + HOST_TOOLS:
         assert f"+{t}" in fa
-    assert _tools_arg(False, True) == ",".join("+" + t for t in GRAPH_TOOLS)
+    assert _tools_arg(False, True) == ",".join("+" + t for t in GRAPH_TOOLS + FORGE_TOOLS)
 
 
 def test_config_files_full_access(env):

@@ -51,7 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import settings
-from .engine import GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
+from .engine import FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
 from .sandbox import AGENT_DIR
 
 WORKSPACE = "/work"
@@ -392,9 +392,10 @@ class Policy:
                 return self._mcp_decision(tool, args)
             if tool in ("read", "grep", "find", "ls"):
                 return self._read_tool(tool, p)
-            if tool in GRAPH_TOOLS or tool in HOST_TOOLS or tool == HOST_ENABLE_TOOL:
+            if tool in GRAPH_TOOLS or tool in HOST_TOOLS or tool == HOST_ENABLE_TOOL or tool in FORGE_TOOLS:
                 # answered by the runner itself: graph = read-only, host_* =
-                # gated in Manager._host (own previews + phone for write/exec)
+                # gated in Manager._host (own previews + phone for write/exec),
+                # merge_pr = always the phone in Manager._forge (SPEC §97)
                 return Decision("allow")
             if self.full_access:
                 # full access runs Pi's whole default toolset: anything not

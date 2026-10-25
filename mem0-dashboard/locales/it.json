@@ -2959,7 +2959,23 @@
           "closed": "Questa sessione è chiusa: la leggi qui.",
           "timeout": "ERI Code non risponde: la sessione non si è caricata",
           "retry": "Riprova"
-        }
+        },
+        "prs": {
+          "merged": "unita",
+          "closed": "chiusa",
+          "ready": "verde, pronta per il merge",
+          "pending": "in attesa",
+          "ci_red": "rossa",
+          "merge_requested": "Approvazione richiesta sul telefono"
+        },
+        "budget_warn": {
+          "wall": "Mancano {remaining} min: «+1 h» per continuare",
+          "calls": "Mancano {remaining} chiamate: «+1 h» per continuare"
+        },
+        "merge": "Mergia",
+        "extend": "+1 h",
+        "extend_hint": "Un'ora (e altre chiamate) in più per questa sessione",
+        "extended": "Limiti estesi di un'ora"
       },
       "ask": {
         "label": "Domande dell'assistente",
@@ -3560,7 +3576,10 @@
       "brief_due_many": "{count} in scadenza",
       "brief_review_many": "{count} da te segnalati in revisione",
       "code_meta_many": "{count} progetti",
-      "code_partial_many": "{count} progetti non hanno risposto"
+      "code_partial_many": "{count} progetti non hanno risposto",
+      "pr_ci_green": "CI verde",
+      "pr_ci_red": "CI rossa",
+      "pr_ci_running": "CI in corso"
     },
     "progetti": {
       "title": "Progetti",

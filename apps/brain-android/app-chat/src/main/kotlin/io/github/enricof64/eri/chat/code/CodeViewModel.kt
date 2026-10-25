@@ -86,7 +86,9 @@ interface CodeSource {
     suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult
     suspend fun delete(id: String)
     suspend fun approval(approvalId: String): ApprovalRequest
-    suspend fun decide(id: String, key: String, decision: String, nonce: String)
+    suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean = false)
+    suspend fun merge(sessionId: String): JsonObject = throw UnsupportedOperationException()
+    suspend fun extend(sessionId: String): JsonObject = throw UnsupportedOperationException()
     /** The plan and its documents (SPEC §25.16). */
     suspend fun plan(id: String): CodePlanResponse
     /** `approve` | `revise` | `reject`; the server's answer (`plan`, `started`). */
@@ -134,7 +136,9 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun finish(id: String, body: CodeFinishRequest) = api().finish(id, body)
     override suspend fun delete(id: String) = api().delete(id)
     override suspend fun approval(approvalId: String) = api().approval(approvalId)
-    override suspend fun decide(id: String, key: String, decision: String, nonce: String) { api().decide(id, key, decision, nonce) }
+    override suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean) { api().decide(id, key, decision, nonce, remember) }
+    override suspend fun merge(sessionId: String) = api().merge(sessionId)
+    override suspend fun extend(sessionId: String) = api().extend(sessionId)
     override suspend fun plan(id: String) = api().plan(id)
     override suspend fun reviewPlan(id: String, action: String, feedback: String) = api().reviewPlan(id, action, feedback)
     override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?) = api().setMode(id, sessionMode, openspecInit)
@@ -412,6 +416,10 @@ sealed interface CodeNotice {
     data object Discarded : CodeNotice
     data object PrRequested : CodeNotice
     data object Approved : CodeNotice
+    /** SPEC §97: a limit is close ([minutes] of time or [calls] LLM calls left). */
+    data class BudgetWarning(val minutes: Int? = null, val calls: Int? = null) : CodeNotice
+    /** SPEC §97: «Mergia» sent, the approval waits on the phone. */
+    data object MergeRequested : CodeNotice
     data object Denied : CodeNotice
     data object NotFound : CodeNotice
     /** The session did not load in [CodeViewModel.OPEN_TIMEOUT_MS] (the runner is not answering). */
@@ -851,6 +859,14 @@ class CodeViewModel(
             "plan" -> if (openOf(id)?.planDocs != null || openOf(id)?.tab == CodeTab.PLAN) loadPlan()
             "mode" -> refreshSession(id)
             "host_access" -> refreshSession(id)
+            "budget_warning" -> {
+                // SPEC §97: «mancano 5 min» before a limit stops the run
+                val remaining = (ev["remaining"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+                val unit = (ev["unit"] as? JsonPrimitive)?.contentOrNull
+                _notices.tryEmit(if (unit == "s") CodeNotice.BudgetWarning(minutes = maxOf(1, remaining / 60))
+                                 else CodeNotice.BudgetWarning(calls = remaining))
+            }
+            "pr_status", "merged", "extended" -> refreshSession(id)
         }
     }
 
@@ -1243,6 +1259,54 @@ class CodeViewModel(
             _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
             updateOpen(o.session.id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied"))) }
             if (key == CodeApprovals.START) pollUntilStarted(o.session.id)
+        }
+    }
+
+    fun approveForSession(requestId: String) {
+        val o = _state.value.open ?: return
+        val ui = o.approvals[requestId] as? CodeApprovalUi.CanDecide ?: return
+        act(o.session.id, "approve_session") {
+            source.decide(o.session.id, requestId, ApprovalDecision.APPROVE, ui.nonce, remember = true)
+            _notices.tryEmit(CodeNotice.Approved)
+            updateOpen(o.session.id) { it.copy(approvals = it.approvals + (requestId to CodeApprovalUi.Decided("approved"))) }
+        }
+    }
+
+    fun mergePr() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        if (o.session.pr?.mergeReady != true) return
+        updateOpen(id) { it.copy(busy = "merge") }
+        viewModelScope.launch {
+            try {
+                source.merge(id)
+                refreshSession(id)
+                _notices.tryEmit(CodeNotice.MergeRequested)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun extendSession() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(busy = "extend") }
+        viewModelScope.launch {
+            try {
+                source.extend(id)
+                refreshSession(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
         }
     }
 

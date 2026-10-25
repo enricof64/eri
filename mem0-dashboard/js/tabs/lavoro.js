@@ -145,6 +145,10 @@ async function renderCode(sid, projects, me) {
       ${icon('call_split', { size: 18, cls: 'wk-row-icon' })}
       <span class="wk-row-main"><span class="wk-row-title">#${escHtml(String(pr.number))} ${escHtml(pr.title || '')}</span>
       <span class="wk-row-meta">${escHtml([p.name, pr.author].filter(Boolean).join(' · '))}</span></span>
+      ${pr.ci && pr.ci.conclusion === 'success' ? `<span class="code-chip code-chip--ok">${escHtml(t('tab.lavoro.pr_ci_green'))}</span>`
+        : pr.ci && (pr.ci.conclusion === 'failure' || pr.ci.conclusion === 'cancelled') ? `<span class="code-chip code-chip--err">${escHtml(t('tab.lavoro.pr_ci_red'))}</span>`
+        : pr.ci && pr.ci.status !== 'completed' ? `<span class="code-chip code-chip--warn">${escHtml(t('tab.lavoro.pr_ci_running'))}</span>`
+        : ''}
       <span class="wk-meta">${escHtml(ago(pr.updated_at))}</span></a>`).join('');
   const ciRowsHtml = ci.slice(0, 8).map(({ p, st }) => `<a class="wk-row" href="${escHtml(safeUrl(st.run.url))}" target="_blank" rel="noopener noreferrer">
       ${dot(st.tone)}

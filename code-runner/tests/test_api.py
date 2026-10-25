@@ -203,7 +203,7 @@ def test_modes_api(client, env):
     assert r.status_code == 422
     r = client.post("/sessions", headers=H, json={**base, "mode": "worktree", "path": "repo", "session_mode": "auto"})
     sid = r.json()["id"]
-    assert r.json()["session_mode"] == "auto" and r.json()["auto"]["caps"]["wall_s"] == 3600
+    assert r.json()["session_mode"] == "auto" and r.json()["auto"]["caps"]["wall_s"] == 10800
     assert r.json()["plan"] is None
     assert client.get(f"/sessions/{sid}/plan", headers=H).json()["error"]["code"] == "plan.none"
     r = client.post(f"/sessions/{sid}/plan/review", headers=H, json={"action": "approve"})

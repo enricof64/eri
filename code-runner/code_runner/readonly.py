@@ -49,10 +49,13 @@ auto-approved read goes to the conversation (and to the model's provider):
 - walking from `/` or from a whole storage pool of the platform profile
   (ERI_HOST_PLATFORM; on Unraid the array, the user share, each disk) asks: heavy
   I/O on a FUSE share froze a server twice;
-- `git` is never auto-approved on the host: a repository's own config runs
-  commands on read-only verbs too (`core.fsmonitor`, `core.pager`, diff
-  drivers), and the sandbox can write the config of its `new`/`direct`
-  workspaces. Only the sandbox flavour allows git reads.
+- `git` on the host (SPEC §97.1) only in a repository the sandbox cannot
+  write: a repository's own config runs commands on read-only verbs too
+  (`core.fsmonitor`, `core.pager`, diff drivers), and the sandbox can write
+  the config of its `new`/`direct` workspaces. So: a known working directory
+  outside the untrusted trees, no `-C`/`--git-dir`/`-c`, no verb or flag that
+  prints file content, and the command hardened (`GIT_HOST_HARDENING`);
+- `ss` and `ip` only list (no socket kill, no other namespace, no batch file);
 - `docker inspect` only with a `--format` that cannot print the environment
   (`.Config.Env` is every container's secrets); `docker compose config` only
   with `--services`/`--volumes`/`--images`/`--profiles` (it otherwise prints
@@ -271,6 +274,7 @@ class Ctx:
     untrusted: Tuple[str, ...]
     inserts: List[Tuple[int, str]] = field(default_factory=list)   # host rewrites (offset, text)
     notes: List[str] = field(default_factory=list)
+    git_at: int = 0                           # host: where the git hardening goes
 
 
 def _long_hits(arg: str, forbidden: Iterable[str]) -> bool:
@@ -700,18 +704,75 @@ def _journalctl(words: List[Word], _c: Ctx) -> None:
 
 _GIT_READ = {"status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe",
              "shortlog", "ls-tree", "cat-file", "branch", "tag", "remote"}
+# On the host (SPEC §97.1) only verbs that print names, refs and history, never
+# file CONTENT that the secrets denylist would have stopped (`git show HEAD:.env`,
+# `git log -p`, `git grep`, `git blame`, `git cat-file` print it): `diff` and
+# `show` only with a stat / name-only format, `log` without a patch.
+_GIT_HOST_READ = {"status", "diff", "log", "show", "ls-files", "rev-parse", "describe", "shortlog",
+                  "ls-tree", "branch", "tag", "remote"}
+_GIT_NAMES_ONLY = ("--stat", "--shortstat", "--numstat", "--name-only", "--name-status", "--dirstat",
+                   "--summary", "--no-patch", "-s")
+# what the classifier adds to a host git: no fsmonitor, hooks, pager or
+# external diff, whatever the repository config says (it wins: command scope)
+GIT_HOST_HARDENING = (" -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.pager=cat"
+                      " -c diff.external= --no-pager")
 
 
-def _git(words: List[Word], _c: Ctx) -> None:
+def _git_host(args: List[str], sub: str, rest: List[str], rest_words: List[Word], c: Ctx) -> None:
+    """The extra rules of a git read on the server: a repository the sandbox
+    cannot write (its config could run programs: fsmonitor, drivers), found
+    from a known working directory only, printing no file content."""
+    for a in args[:args.index(sub)]:
+        if a != "--no-pager":
+            raise Unsafe(f"git {a} on the server (repository chosen by an option)")
+    if c.cwd is None:
+        raise Unsafe("git after a relative cd")
+    if any(_under(c.cwd, r) for r in c.untrusted):
+        raise Unsafe("git in a folder the sandbox can write (its config runs programs)")
+    for a in rest if sub in ("status", "diff", "show", "log", "shortlog") else ():
+        if _long_hits(a, ("textconv", "patch", "word-diff", "color-words", "no-index", "verbose", "git-dir",
+                          "work-tree", "unified", "patch-with-stat", "patch-with-raw", "cc", "raw",
+                          "show-signature", "function-context")) \
+                or re.match(r"^-[UL]", a) or _short_hits(a, "puvWL"):
+            raise Unsafe(f"git {sub} {a} prints file content on the server")
+    if sub in ("diff", "show") and not any(a in _GIT_NAMES_ONLY or a.startswith(("--stat=", "--dirstat="))
+                                            for a in rest):
+        raise Unsafe(f"git {sub} without --stat/--name-only prints file content on the server")
+    if sub == "show":
+        if any(":" in a for a in rest if not a.startswith("-")):
+            raise Unsafe("git show <rev>:<path> prints a file on the server")
+        # a blob id would be printed whole: every revision must be a commit
+        for w in rest_words:
+            if w.text == "--":
+                break
+            if not w.text.startswith("-"):
+                c.inserts.append((w.end, "'^{commit}'"))
+    if c.git_at >= 0:
+        c.inserts.append((c.git_at, GIT_HOST_HARDENING))
+    c.notes.append("git hardened")
+
+
+_GIT_HARDENING_WORDS = GIT_HOST_HARDENING.split()
+
+
+def _git(words: List[Word], c: Ctx) -> None:
+    hardened = False
+    if c.host and [w.text for w in words[1:1 + len(_GIT_HARDENING_WORDS)]] == _GIT_HARDENING_WORDS:
+        # the command this classifier wrote (code-hostd checks it again): its own prefix only
+        words = words[:1] + words[1 + len(_GIT_HARDENING_WORDS):]
+        hardened = True
     args = [w.text for w in words[1:]]
     for a in args:
         if a == "-c" or _long_hits(a, ("output", "ext-diff", "exec-path", "config-env", "upload-pack",
                                        "receive-pack", "exec")) or a.startswith("-c"):
             raise Unsafe(f"git {a}")
     sub = next((a for a in args if not a.startswith("-")), "")
-    if sub not in _GIT_READ:
+    if sub not in (_GIT_HOST_READ if c.host else _GIT_READ):
         raise Unsafe(f"git {sub or '(no subcommand)'}")
     rest = args[args.index(sub) + 1:]
+    if c.host:
+        c.git_at = -1 if hardened else words[0].end
+        _git_host(args, sub, rest, words[1 + args.index(sub) + 1:], c)
     if sub in ("branch", "tag", "remote") and any(not a.startswith("-") for a in rest) \
             and not (sub == "remote" and rest[:1] in (["-v"], ["show"], ["get-url"])):
         raise Unsafe(f"git {sub} creates something")
@@ -734,6 +795,34 @@ def _openspec(words: List[Word], _c: Ctx) -> None:
         raise Unsafe(f"openspec {sub}")
     if sub == "spec" and not (len(args) > 1 and args[1] in ("show", "list", "validate")):
         raise Unsafe("openspec spec")
+
+
+# `ip` (SPEC §97.1): only the listing verbs of a few objects; no -batch file,
+# no other namespace, no `exec`
+_IP_OPTS = {"-4", "-6", "-br", "-brief", "-c", "-color", "-s", "-stats", "-statistics", "-d", "-details",
+            "-j", "-json", "-p", "-pretty", "-o", "-oneline", "-h", "-human", "-human-readable"}
+_IP_OBJECTS = {"a", "addr", "address", "l", "link", "r", "ro", "route", "n", "neigh", "neighbor", "neighbour",
+               "ru", "rule", "maddr", "maddress"}
+_IP_VERBS = {"show", "sh", "s", "list", "ls", "lst"}
+_IP_WORD_RX = re.compile(r"^[A-Za-z0-9_.:/@%+-]+$")
+
+
+def _ip(words: List[Word], _c: Ctx) -> None:
+    args = [w.text for w in words[1:]]
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] not in _IP_OPTS:
+            raise Unsafe(f"ip option {args[i]}")
+        i += 1
+    if i >= len(args) or args[i] not in _IP_OBJECTS:
+        raise Unsafe(f"ip {args[i] if i < len(args) else '(no object)'}")
+    rest = args[i + 1:]
+    if rest and rest[0] not in _IP_VERBS:
+        raise Unsafe(f"ip {args[i]} {rest[0]}")
+    for a in rest[1:]:
+        if not _IP_WORD_RX.match(a) or a in ("exec", "add", "del", "delete", "change", "replace", "flush",
+                                             "set", "save", "restore", "append", "prepend", "get"):
+            raise Unsafe(f"ip {args[i]} … {a}")
 
 
 @dataclass(frozen=True)
@@ -780,11 +869,15 @@ PROGRAMS: Dict[str, Prog] = {
     "jq": Prog(_jq, content=True),
     # server state (host only)
     "docker": Prog(_docker, sandbox=False),
+    # sockets and addresses: no socket kill, no dump to a file, no other namespace
+    "ss": Prog(_forbid("KDFNE", ("kill", "diag", "filter", "net", "events")), sandbox=False),
+    "ip": Prog(_ip, sandbox=False),
     "systemctl": Prog(_systemctl, sandbox=False),
     "journalctl": Prog(_journalctl, sandbox=False),
-    # sandbox only: git reads (repo config can run commands: never on the host),
-    # the OpenSpec CLI, fd, tree, diff
-    "git": Prog(_git, host=False),
+    # git reads: on the host only in a repository the sandbox cannot write,
+    # hardened, without file contents (`_git_host`, SPEC §97.1)
+    "git": Prog(_git),
+    # sandbox only: the OpenSpec CLI, fd, tree, diff
     "openspec": Prog(_openspec, host=False),
     "fd": Prog(_forbid("xX", ("exec", "exec-batch")), host=False),
     "fdfind": Prog(_forbid("xX", ("exec", "exec-batch")), host=False),
@@ -886,6 +979,9 @@ def _abs(path: str, cwd: Optional[str]) -> Optional[str]:
 
 def _host_checks(sc: Simple, prog: Prog, name: str, ctx: Ctx) -> None:
     words = sc.words
+    n = len(_GIT_HARDENING_WORDS)
+    if name == "git" and [w.text for w in words[1:1 + n]] == _GIT_HARDENING_WORDS:
+        words = words[:1] + words[1 + n:]          # the classifier's own prefix (`_git`)
     # 1. the secrets denylist on every word (and every `< file`)
     for t in [w.text for w in words[1:]] + sc.reads:
         for cand in (t, t.split("=", 1)[1] if "=" in t else ""):

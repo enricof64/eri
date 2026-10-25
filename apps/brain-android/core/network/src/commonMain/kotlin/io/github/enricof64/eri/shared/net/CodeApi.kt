@@ -229,9 +229,18 @@ class CodeApi(
         get("/v1/app/approvals/${seg(approvalId)}", ApprovalRequest.serializer())
 
     /** Approve or deny [key] (a runner request id, `start` or `pr`) of the session: same rules as §15. */
-    suspend fun decide(id: String, key: String, decision: String, nonce: String): ApprovalRequest =
-        post("/v1/code/sessions/${seg(id)}/approvals/${seg(key)}",
-            BrainJson.encodeToString(ApprovalDecision.serializer(), ApprovalDecision(decision, nonce)), ApprovalRequest.serializer())
+    suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean = false): ApprovalRequest {
+        val jsonBody = buildJsonObject {
+            put("decision", decision)
+            put("nonce", nonce)
+            if (remember) put("remember", true)
+        }.toString()
+        return post("/v1/code/sessions/${seg(id)}/approvals/${seg(key)}", jsonBody, ApprovalRequest.serializer())
+    }
+
+    suspend fun merge(sessionId: String): JsonObject = post("/v1/code/sessions/${seg(sessionId)}/merge", "{}", JsonObject.serializer())
+
+    suspend fun extend(sessionId: String): JsonObject = post("/v1/code/sessions/${seg(sessionId)}/extend", "{}", JsonObject.serializer())
 
     /** The plan of a Plan / Task session with its documents (404 `code.plan_none` when it has none). */
     suspend fun plan(id: String): CodePlanResponse = get("/v1/code/sessions/${seg(id)}/plan", CodePlanResponse.serializer())

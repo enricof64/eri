@@ -70,6 +70,8 @@ data class CodeSession(
     val summary: String? = null,
     /** The project context given to the agent at start. */
     val memory: CodeMemory? = null,
+    /** PR status of the session branch (last known, cached). */
+    val pr: CodePr? = null,
     // session modes (SPEC §25.16; an older server sends none of them)
     /** `classic` | `plan` | `task` | `auto`. */
     @SerialName("session_mode") val sessionMode: String = "classic",
@@ -198,11 +200,33 @@ data class CodeUsage(
 )
 
 @Serializable
+data class CodePrCi(
+    val state: String = "none",
+    val total: Int = 0,
+    val passed: Int = 0,
+    val failed: Int = 0,
+    val pending: Int = 0,
+)
+
+@Serializable
+data class CodePr(
+    val number: Int = 0,
+    val url: String = "",
+    val state: String = "",
+    val draft: Boolean = false,
+    val merged: Boolean = false,
+    @SerialName("mergeable_state") val mergeableState: String = "",
+    val ci: CodePrCi = CodePrCi(),
+    @SerialName("merge_ready") val mergeReady: Boolean = false,
+)
+
+@Serializable
 data class CodePendingApproval(
     @SerialName("request_id") val requestId: String = "",
     val reason: String = "",
     val tool: String = "",
     val args: String = "",
+    val remember: Boolean = false,
 )
 
 @Serializable

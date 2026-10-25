@@ -47,6 +47,13 @@ Permission modes (SPEC §25.17, `modes.PERMISSION_MODES`):
   step {step: {kind: permission_mode, id, mode, text, status: ok}}   the same, in the timeline
   approval_resolved {…, auto: true, readonly: true}   a provably read-only command (`readonly.py`)
   step {step: {kind: auto_approved, name, args, text: "read-only", readonly: true, note?}}
+Pull request, limits, session approvals (SPEC §97):
+  pr_status {pr}                       the compact PR status changed (number, CI, merge_ready…)
+  merged {merged, sha, method, number, url, branch_deleted, worktree, local, by}
+  budget_warning {limit, remaining, unit}   a limit is close (auto_wall|auto_calls|prompt_wall|prompt_calls)
+  extended {by, seconds, llm_calls}    «+1 h»: the limits grew
+  approval_pending {…, remember: true} «approva per questa sessione» is possible for it
+  approval_resolved {…, remembered: true}   …and the owner chose it (same rule + path: no more taps)
 """
 from __future__ import annotations
 
@@ -65,6 +72,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, O
 
 import httpx
 
+from . import autorules, merging
 from . import engine as engines
 from . import forges, forks, hostd, hostops, modes, readonly, sandbox, tokens, workspace
 from . import graph as graph_mod
@@ -449,6 +457,9 @@ class Session:
         d["host_tools"] = self.host_always or grant is not None   # "server writes always ask"
         d["host_access"] = host_access_public(self, grant)
         d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
+        d["pr"] = self.meta.get("pr")              # SPEC §97: last known PR status (compact)
+        d["session_rules"] = [{k: r.get(k) for k in ("tool", "reason", "path")}
+                              for r in self.meta.get("session_rules") or []]
         d["activity"] = activity_public(self.activity) if self.status in ACTIVE_STATES else None
         d.update({"mode": self.ws.mode, "path": os.path.basename(self.ws.path),
                   "repo": os.path.basename(self.ws.repo) if self.ws.repo else None,
@@ -471,6 +482,39 @@ class Session:
         d["error"] = ({"code": self.error_code or "error", "message": self.error or ""}
                       if (self.error or self.error_code) and self.last_outcome not in (None, "ok") else None)
         return d
+
+
+class SessionBusy(RuntimeError):
+    """The session is running (HTTP 409 session.running)."""
+
+
+class MergeRefused(RuntimeError):
+    """A merge that cannot happen now (HTTP status + code, SPEC §97.4)."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def pr_text(st: Dict[str, Any]) -> str:
+    """The pr_status tool's answer for the agent."""
+    if not st.get("available"):
+        return {"no_pr": "No pull request for this session's branch yet (the owner opens it with «Apri PR», "
+                         "or it was never pushed).",
+                "not_github": "The repository is not on GitHub: no PR status here."}.get(
+            str(st.get("reason")), f"PR status unavailable: {st.get('message') or st.get('reason')}")
+    pr, ci = st["pr"], st["ci"]
+    lines = [f"PR #{pr['number']} {pr.get('state')}{' (draft)' if pr.get('draft') else ''}"
+             f"{' merged' if pr.get('merged') else ''}: {pr.get('title') or ''}",
+             f"{pr.get('head')} → {pr.get('base')} · head {str(pr.get('head_sha') or '')[:12]} · "
+             f"mergeable: {pr.get('mergeable_state')}",
+             f"CI {ci.get('state')}: {ci.get('passed')}/{ci.get('total')} passed, {ci.get('failed')} failed, "
+             f"{ci.get('pending')} pending"]
+    for c in ci.get("failed_checks") or []:
+        lines.append(f"- FAILED {c.get('name')}: {c.get('summary') or ''} {c.get('url') or ''}".rstrip())
+    lines.append("ready to merge (the owner approves merge_pr on the phone)" if st.get("merge_ready")
+                 else "not ready: " + ", ".join(st.get("blockers") or []))
+    return "\n".join(lines)
 
 
 def host_grant(sess: Any) -> Optional[Dict[str, Any]]:
@@ -518,7 +562,7 @@ class Manager:
         self._refresh_host(sess)
         sess.full_access = bool(self.s.full_access)
         sess.cond = sess.cond or asyncio.Condition()
-        sess.budget_limits = {"wall_s": self.s.wall_s, "max_llm_calls": self.s.max_llm_calls}
+        self._reset_prompt_limits(sess)
         self.sessions[sess.id] = sess
 
     # ── storage ─────────────────────────────────────────────────────────────
@@ -1227,12 +1271,16 @@ class Manager:
             sess.task_handle.cancel()
         return {"aborting": True}
 
-    async def resolve_approval(self, sid: str, rid: str, approved: bool, reason: str = "") -> bool:
+    async def resolve_approval(self, sid: str, rid: str, approved: bool, reason: str = "",
+                               remember: bool = False) -> bool:
+        """`remember`: approve also the later requests of the same rule + path
+        in this session (only when the request offered it, SPEC §97.5)."""
         sess = self.get(sid)
         fut = sess.pending.get(rid)
         if fut is None or fut.done():
             return False
-        fut.set_result({"approved": bool(approved), "reason": reason})
+        fut.set_result({"approved": bool(approved), "reason": reason,
+                        "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
     # ── the run loop ────────────────────────────────────────────────────────
@@ -1376,6 +1424,7 @@ class Manager:
                 else:
                     first_model = await self._plan_prepare(sess, kind, text)
                 sess.prompt_t0, sess.prompt_paused, sess.prompt_calls = time.monotonic(), 0.0, 0
+                self._reset_prompt_limits(sess)
                 await self.set_status(sess, "running")
                 await self.set_activity(sess, "starting")
                 try:
@@ -1772,8 +1821,11 @@ class Manager:
             now = time.monotonic()
             if outcome is None and sess.abort_requested:
                 outcome = "aborted"
-            if outcome is None and now - t0 - paused > s.wall_s:
+            wall_lim = float(sess.budget_limits.get("wall_s") or s.wall_s)
+            if outcome is None and now - t0 - paused > wall_lim:
                 outcome = "timeout"
+            if outcome is None:
+                await self._time_warnings(sess, wall_lim - (now - t0 - paused), now - t0 - paused)
             # an automatic compaction is one long silent LLM call: not a stall
             if outcome is None and now - last > s.stall_s and sess.compaction_step is None:
                 outcome = "stall"
@@ -1880,12 +1932,15 @@ class Manager:
                                            "budget": dict(sess.budget_limits)})
                     if not ev.get("error") and int(ev.get("context_tokens") or 0) > 0:
                         await self._set_context(sess, int(ev["context_tokens"]))
-                    if calls_this_prompt >= s.max_llm_calls and outcome is None:
+                    calls_lim = int(sess.budget_limits.get("max_llm_calls") or s.max_llm_calls)
+                    if calls_this_prompt >= calls_lim and outcome is None:
                         outcome = "budget"
                     if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("used") is not None:
                         sess.auto["used"]["llm_calls"] = int(sess.auto["used"].get("llm_calls") or 0) + 1
                         if outcome is None:
                             outcome = self._auto_cap(sess)
+                    if outcome is None:
+                        await self._call_warnings(sess, calls_lim - calls_this_prompt)
                 elif k == "graph_request":
                     # code graph / coding journal (SPEC §28.4): read-only, no approval
                     await eng.answer(ev["id"], await self._graph(sess, ev))
@@ -1899,6 +1954,14 @@ class Manager:
                     await eng.answer(ev["id"], verdict)
                     if verdict.get("terminate") and outcome is None:
                         outcome = "loop"
+                elif k == "forge_request":
+                    # pr_status / merge_pr (SPEC §97): a merge waits for the phone
+                    t_wait = time.monotonic()
+                    verdict = await self._forge(sess, ev)
+                    paused += time.monotonic() - t_wait
+                    sess.prompt_paused = paused
+                    last = time.monotonic()
+                    await eng.answer(ev["id"], verdict)
                 elif k == "host_request":
                     t_wait = time.monotonic()
                     verdict = await self._host(sess, ev)
@@ -2121,6 +2184,297 @@ class Manager:
         sess.error_code, sess.error = hit
         return "cap"
 
+    # ── limits: «+1 h» and the early warning (SPEC §97.3) ──────────────────
+    def _reset_prompt_limits(self, sess: Session) -> None:
+        """The limits of the prompt starting now: the configured ones plus
+        every «+1 h» of this session; the prompt warnings may fire again."""
+        extra_s = float(sess.meta.get("extend_s") or 0)
+        extra_c = int(sess.meta.get("extend_llm_calls") or 0)
+        sess.budget_limits = {"wall_s": self.s.wall_s + extra_s, "max_llm_calls": self.s.max_llm_calls + extra_c}
+        if extra_s:
+            sess.budget_limits["extended_s"] = extra_s
+        sess.meta["budget_warned"] = [w for w in sess.meta.get("budget_warned") or []
+                                      if not str(w).startswith("prompt_")]
+
+    async def _warn(self, sess: Session, limit: str, remaining: float, unit: str) -> None:
+        warned = sess.meta.setdefault("budget_warned", [])
+        if limit in warned:
+            return
+        warned.append(limit)
+        await self.emit(sess, {"type": "budget_warning", "limit": limit,
+                               "remaining": max(0, int(remaining)), "unit": unit})
+
+    async def _time_warnings(self, sess: Session, prompt_left: float, prompt_used: float) -> None:
+        w = self.s.warn_s
+        if w <= 0:
+            return
+        if 0 < prompt_left <= w < float(sess.budget_limits.get("wall_s") or 0) / 2:
+            await self._warn(sess, "prompt_wall", prompt_left, "s")
+        if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("caps"):
+            cap = float(sess.auto["caps"].get("wall_s") or 0)
+            left = cap - float((sess.auto.get("used") or {}).get("wall_s") or 0) - prompt_used
+            if cap and 0 < left <= w < cap / 2:
+                await self._warn(sess, "auto_wall", left, "s")
+
+    async def _call_warnings(self, sess: Session, prompt_left: int) -> None:
+        w = self.s.warn_llm_calls
+        if w <= 0:
+            return
+        if 0 < prompt_left <= w < int(sess.budget_limits.get("max_llm_calls") or 0) / 2:
+            await self._warn(sess, "prompt_calls", prompt_left, "calls")
+        if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("caps"):
+            cap = int(sess.auto["caps"].get("llm_calls") or 0)
+            left = cap - int((sess.auto.get("used") or {}).get("llm_calls") or 0)
+            if cap and 0 < left <= w < cap / 2:
+                await self._warn(sess, "auto_calls", left, "calls")
+
+    async def extend(self, sid: str, by: str = "") -> Dict[str, Any]:
+        """«+1 h» from the app: the Auto caps of the session and the limits of
+        every prompt (also the one running) grow by CODE_EXTEND_S /
+        CODE_EXTEND_LLM_CALLS. An owner action: no phone approval."""
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise RuntimeError("session is closed")
+        secs, calls = self.s.extend_s, self.s.extend_llm_calls
+        sess.meta["extend_s"] = float(sess.meta.get("extend_s") or 0) + secs
+        sess.meta["extend_llm_calls"] = int(sess.meta.get("extend_llm_calls") or 0) + calls
+        if sess.prompt_t0 is not None:            # the prompt running now
+            sess.budget_limits["wall_s"] = float(sess.budget_limits.get("wall_s") or self.s.wall_s) + secs
+            sess.budget_limits["max_llm_calls"] = int(sess.budget_limits.get("max_llm_calls")
+                                                      or self.s.max_llm_calls) + calls
+            sess.budget_limits["extended_s"] = sess.meta["extend_s"]
+        auto = None
+        if modes.perm_of(sess) in modes.AUTO_PERMS:
+            self._init_mode(sess)
+            caps = sess.auto.setdefault("caps", {})
+            caps["wall_s"] = float(caps.get("wall_s") or self.s.auto_max_wall_s) + secs
+            caps["llm_calls"] = int(caps.get("llm_calls") or self.s.auto_max_llm_calls) + calls
+            auto = {"caps": dict(caps), "used": dict(sess.auto.get("used") or {})}
+        sess.meta["budget_warned"] = []
+        log.info("session %s: limits extended by %ss / %s calls (by %s)", sess.id, int(secs), calls, by or "?")
+        self.save(sess)
+        await self.emit(sess, {"type": "extended", "by": by, "seconds": int(secs), "llm_calls": calls})
+        return {"extended_s": int(secs), "extended_llm_calls": calls, "auto": auto, "budget": sess.budget()}
+
+    # ── «approva per questa sessione» (SPEC §97.5) ─────────────────────────
+    # bash `ask` reasons that may be approved for the rest of a session: each
+    # one runs inside the sandbox (an MCP write is per tool name). Never: a
+    # push, a forge CLI, a publish, a delete outside the workspace, destructive
+    # git, a child agent, anything under the exfiltration guard.
+    REMEMBER_BASH = ("package install", "one-shot package runner", "inline interpreter code", "network tool",
+                     "network/package via python")
+    MAX_SESSION_RULES = 20
+
+    def _rule_key(self, tool: str, reason: str, path: str) -> Optional[Dict[str, str]]:
+        if tool == "host_write" and path:
+            return {"tool": tool, "reason": reason, "path": os.path.normpath(path)}
+        if tool == "bash" and reason in self.REMEMBER_BASH:
+            return {"tool": tool, "reason": reason, "path": ""}
+        if reason.startswith("MCP write: ") and reason != "MCP write: unknown tool":
+            return {"tool": tool, "reason": reason, "path": ""}
+        return None
+
+    @staticmethod
+    def _rule_hit(sess: Session, key: Optional[Dict[str, str]]) -> Optional[str]:
+        """The approval id of a session rule equal to `key` (tool, reason and
+        exactly the same path), else None."""
+        if key is None:
+            return None
+        for r in (getattr(sess, "meta", None) or {}).get("session_rules") or []:
+            if all(r.get(k) == key[k] for k in ("tool", "reason", "path")):
+                return str(r.get("approval") or "rule")
+        return None
+
+    def _add_rule(self, sess: Session, key: Dict[str, str], rid: str) -> None:
+        if not isinstance(getattr(sess, "meta", None), dict):
+            return
+        rules = sess.meta.setdefault("session_rules", [])
+        if self._rule_hit(sess, key) is None and len(rules) < self.MAX_SESSION_RULES:
+            rules.append({**key, "approval": rid, "at": round(time.time())})
+            log.info("session %s: %s %r approved for the session (%s)", sess.id, key["tool"], key["reason"],
+                     key["path"] or "workspace")
+            self.save(sess)
+
+    # ── the session's pull request (SPEC §97.4) ─────────────────────────────
+    @staticmethod
+    def _pr_number(url: Optional[str]) -> Optional[int]:
+        m = re.search(r"/pull/(\d+)(?:$|[/?#])", url or "")
+        return int(m.group(1)) if m else None
+
+    async def _pr_status(self, sess: Session, number: Optional[int] = None) -> Dict[str, Any]:
+        """The PR of the session branch, its CI and mergeability (GitHub)."""
+        if sess.ws.mode != "worktree" or not sess.ws.branch:
+            return {"available": False, "reason": "not_worktree",
+                    "message": "pull requests exist for worktree sessions only"}
+        if await asyncio.to_thread(workspace.github_repo, sess.ws) is None:
+            return {"available": False, "reason": "not_github",
+                    "message": "the repository's origin is not on GitHub"}
+        try:
+            f = await self._github_forge(sess)
+        except ValueError as e:
+            return {"available": False, "reason": "no_credentials", "message": str(e)[:300]}
+        try:
+            st = await forges.pr_status(f, sess.ws.branch, number or self._pr_number(sess.pr_url))
+        except forges.ForgeError as e:
+            return {"available": False, "reason": "error", "message": forges.redact(str(e), f.token)[:300]}
+        comp = forges.compact_status(st)
+        if comp is not None:
+            old = dict(sess.meta.get("pr") or {})
+            old.pop("checked_at", None)
+            if {k: v for k, v in comp.items() if k != "checked_at"} != old:
+                await self.emit(sess, {"type": "pr_status", "pr": comp})
+            sess.meta["pr"] = comp
+            if not sess.pr_url and comp.get("url"):
+                sess.pr_url = comp["url"]
+            self.save(sess)
+        return st
+
+    async def pr_status(self, sid: str) -> Dict[str, Any]:
+        return await self._pr_status(self.get(sid))
+
+    async def merge(self, sid: str, method: str = "", expected_sha: str = "", by: str = "",
+                    approval_id: str = "") -> Dict[str, Any]:
+        """The owner approved «Mergia» on the phone (brain-assist): merge the
+        session's PR, then close the session and clean up (worktree, remote
+        branch, local folder). The session must not be running."""
+        sess = self.get(sid)
+        if sess.task_handle is not None and not sess.task_handle.done():
+            raise SessionBusy("session is running: stop it before merging from the app")
+        if sess.status == "discarded":
+            raise RuntimeError("session discarded")
+        return await self._merge(sess, method, expected_sha, by, approval_id, closing=True)
+
+    async def _merge(self, sess: Session, method: str, expected_sha: str, by: str, approval_id: str,
+                     closing: bool) -> Dict[str, Any]:
+        st = await self._pr_status(sess)
+        if not st.get("available"):
+            raise MergeRefused(422, "merge.unavailable", st.get("message") or st.get("reason") or "no pull request")
+        pr = st["pr"]
+        if not st.get("merge_ready"):
+            raise MergeRefused(409, "merge.not_ready", "not ready to merge: " + ", ".join(st.get("blockers") or []))
+        if expected_sha and pr.get("head_sha") != expected_sha:
+            raise MergeRefused(409, "merge.not_ready", "the branch changed after the approval: ask again")
+        f = await self._github_forge(sess)
+        try:
+            if pr.get("draft"):
+                # the owner's «Mergia» means «ready»: GitHub merges no draft
+                await forges.mark_ready(f, pr.get("node_id") or "")
+                for _ in range(6):
+                    st = await forges.pr_status(f, sess.ws.branch or "", pr["number"])
+                    if (st.get("pr") or {}).get("mergeable_state") not in (None, "unknown", "draft"):
+                        break
+                    await asyncio.sleep(2)
+                if (st.get("pr") or {}).get("mergeable_state") != "clean" or not st.get("merge_ready"):
+                    raise MergeRefused(409, "merge.not_ready", "after leaving draft the PR is "
+                                       f"{(st.get('pr') or {}).get('mergeable_state') or 'unknown'}, not clean")
+                pr = st["pr"]
+            how = await forges.merge_method(f, method or self.s.merge_method)
+            res = await forges.merge_pr(f, int(pr["number"]), how, pr["head_sha"])
+        except forges.ForgeError as e:
+            raise MergeRefused(409, "merge.failed", forges.redact(str(e), f.token)[:300]) from None
+        out: Dict[str, Any] = {"merged": True, "sha": res.get("sha"), "method": how, "number": pr["number"],
+                               "url": pr.get("url"), "by": by}
+        log.info("session %s: PR #%s merged (%s, %s) by %s, approval %s", sess.id, pr["number"], how,
+                 res.get("sha"), by or "?", approval_id or "?")
+        self._merge_log({"session": sess.id, "pr": pr["number"], "repo": f"{f.owner}/{f.repo}", "method": how,
+                         "sha": res.get("sha"), "head": pr.get("head_sha"), "by": by, "approval": approval_id})
+        branch = sess.ws.branch or ""
+        out["branch_deleted"] = (await forges.delete_branch(f, branch)
+                                 if branch and branch != pr.get("base") else None)
+        sess.pr_url = pr.get("url") or sess.pr_url
+        sess.meta["pr"] = {**(forges.compact_status(st) or {}), "state": "closed", "merged": True,
+                           "merge_ready": False}
+        if closing:
+            if sess.status not in ("finished", "discarded"):
+                sess.status = "finished"
+            self.save(sess)
+            out["worktree"] = await self._remove_merged_worktree(sess, pr, by)
+        else:
+            out["worktree"] = {"removed": False, "reason": "the session is still open: closing it removes it"}
+        out["local"] = await asyncio.to_thread(merging.realign, sess.ws, f, pr.get("base") or "main")
+        self.save(sess)
+        await self.emit(sess, {"type": "merged", **out})
+        return out
+
+    async def _remove_merged_worktree(self, sess: Session, pr: Dict[str, Any], by: str) -> Dict[str, Any]:
+        """The session's worktree after the merge, with the safe cleanup of
+        §86 (clean, merged — the PR head is its tip — no `--force`)."""
+        ws = sess.ws
+        if ws.mode != "worktree" or not os.path.isdir(ws.path):
+            return {"removed": False, "reason": "no worktree left"}
+        root = os.path.realpath(self.s.root)
+        real = os.path.realpath(ws.path)
+        if not real.startswith(root + "/"):
+            return {"removed": False, "reason": "outside the projects root"}
+        repo = os.path.realpath(ws.repo or "")
+        project = os.path.relpath(repo, root) if repo.startswith(root + "/") else None
+        prs = {"*": {ws.branch: {"number": pr.get("number"), "url": pr.get("url"), "state": "closed",
+                                 "merged": True, "head_sha": pr.get("head_sha"), "title": pr.get("title")}}}
+        try:
+            res = await asyncio.to_thread(forks.cleanup, project, None, [os.path.relpath(real, root)], prs, False,
+                                          self.s, self.fork_sessions(), by or "merge")
+        except Exception as e:  # noqa: BLE001 - reported, never raised after a merge
+            return {"removed": False, "reason": type(e).__name__}
+        if res.get("removed"):
+            return {"removed": True}
+        why = [", ".join(x.get("reasons") or []) for x in res.get("skipped") or []] or ["cleanup failed"]
+        return {"removed": False, "reason": "; ".join(why)[:200]}
+
+    def _merge_log(self, entry: Dict[str, Any]) -> None:
+        """Who merged what, and when: one JSON line per merge (no secrets)."""
+        try:
+            os.makedirs(self.s.state_dir, exist_ok=True)
+            with open(os.path.join(self.s.state_dir, "merges.log"), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"at": round(time.time()), **entry}, ensure_ascii=False) + "\n")
+        except OSError:
+            log.exception("merge log not written")
+
+    async def _forge(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        """The sandbox's pr_status / merge_pr tools. merge_pr ALWAYS asks the
+        owner's phone (every permission mode, Bypass included): the model
+        cannot approve it, and nothing here goes through the Auto rules."""
+        req = ev.get("req") or {}
+        op = str(req.get("op") or "")
+        try:
+            number = int(req["number"]) if req.get("number") not in (None, "") else None
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "number must be a pull request number"}
+        if op == "status":
+            st = await self._pr_status(sess, number)
+            return {"ok": True, "output": pr_text(st)}
+        if op != "merge":
+            return {"ok": False, "error": f"unknown op {op!r}"}
+        if modes.perm_of(sess) == "plan":
+            return {"ok": False, "error": modes.PLAN_PERM_REASON + " merge_pr is refused. Do not retry it."}
+        method = str(req.get("method") or "")
+        if method and method not in ("squash", "merge", "rebase"):
+            return {"ok": False, "error": "method must be squash, merge or rebase"}
+        st = await self._pr_status(sess, number)
+        if not st.get("available"):
+            return {"ok": False, "error": pr_text(st)}
+        if not st.get("merge_ready"):
+            return {"ok": False, "error": "not ready to merge (" + ", ".join(st.get("blockers") or []) + "). "
+                                          + pr_text(st)}
+        pr, ci = st["pr"], st["ci"]
+        card = (f"PR #{pr['number']}: {pr.get('title') or ''}\n{pr.get('head')} → {pr.get('base')}\n"
+                f"checks {ci.get('passed')}/{ci.get('total')} green · {pr.get('changed_files')} files changed\n"
+                f"method: {method or self.s.merge_method}")
+        approved, rid, _ = await self._ask_owner(sess, "merge_pr", "merge a pull request", card)
+        if not approved:
+            return {"ok": False, "error": "Not approved by the owner (merge a pull request). Do not retry; "
+                                          "tell the owner the PR is ready to merge."}
+        try:
+            out = await self._merge(sess, method, pr.get("head_sha") or "", self.host_person(sess) or sess.owner,
+                                    rid, closing=False)
+        except MergeRefused as e:
+            return {"ok": False, "error": e.message}
+        local = out.get("local") or {}
+        return {"ok": True, "output": (
+            f"Merged PR #{out['number']} ({out['method']}), commit {out.get('sha')}. Remote branch deleted: "
+            f"{out.get('branch_deleted')}. Local folder: {local.get('state')}"
+            + (f" ({local['reason']})" if local.get("reason") else "")
+            + ". Deployment is not part of the merge.")}
+
     async def _decide(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
         tool, args = q.get("tool") or "", q.get("args") or {}
         phase = sess.meta.get("phase")
@@ -2166,6 +2520,28 @@ class Manager:
             # command provably only reads: no tap, logged as «auto (sola lettura)»
             await self._auto_approved(sess, tool, summary, "read-only", read_only=True)
             return {"allow": True}
+        cmd = str(args.get("command") or "") if tool == "bash" else ""
+        if (not d.no_auto and tool == "bash" and d.reason == "git remote operation" and perm != "plan"
+                and autorules.git_fetch_only(cmd)):
+            # SPEC §97.2: fetch/pull of a named remote — a read of the remote, no tap
+            await self._auto_approved(sess, tool, summary, "git fetch/pull")
+            return {"allow": True}
+        if perm == "auto" and not d.no_auto:
+            if tool == "bash" and autorules.auto_sandbox_ok(d.reason, self.s.auto_registry_egress):
+                # SPEC §97.2: installs (registry egress on) and inline code stay in the sandbox
+                used = sess.auto.setdefault("used", {})
+                used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+                await self._auto_approved(sess, tool, summary, d.reason)
+                self._note_private(sess, tool, args)
+                return {"allow": True}
+            if (d.runner == "git_push" and sess.ws.mode == "worktree"
+                    and autorules.session_push_only(cmd, sess.ws.branch or "",
+                                                    str(sess.ws.extra.get("base_branch") or "main"))):
+                # SPEC §97.2: the session's own branch, no force: the runner pushes it
+                used = sess.auto.setdefault("used", {})
+                used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+                await self._auto_approved(sess, tool, summary, "git push of the session branch")
+                return await self._runner_push(sess)
         if (perm == "auto" and d.scope == WORKSPACE_SCOPE) or perm == "bypass":
             # Auto: an action confined to the sandbox/workspace is approved here;
             # push/PR/publish, deletes outside the workspace, destructive git: phone.
@@ -2177,8 +2553,14 @@ class Manager:
                 return await self._runner_push(sess)
             self._note_private(sess, tool, args)
             return {"allow": True}
-        # ask: phone approval through brain-assist
-        approved, _rid, _why = await self._ask_owner(sess, tool, d.reason, summary)
+        # ask: phone approval through brain-assist — unless the owner approved
+        # the same rule for this session (SPEC §97.5)
+        key = None if (d.no_auto or d.runner) else self._rule_key(tool, d.reason, "")
+        if key is not None and self._rule_hit(sess, key) is not None:
+            await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
+            self._note_private(sess, tool, args)
+            return {"allow": True}
+        approved, _rid, _why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
         if approved and d.runner == "git_push":
             return await self._runner_push(sess)
         if approved:
@@ -2230,11 +2612,16 @@ class Manager:
         await self.emit(sess, ev)
         await self.emit(sess, {"type": "step", "step": step})
 
-    async def _ask_owner(self, sess: Any, tool: str, reason: str, args: str) -> tuple:
+    async def _ask_owner(self, sess: Any, tool: str, reason: str, args: str,
+                         remember_key: Optional[Dict[str, str]] = None) -> tuple:
         """A phone approval through brain-assist (`approval_pending` →
-        `approval_resolved`). Returns (approved, request id, reason)."""
+        `approval_resolved`). Returns (approved, request id, reason).
+        `remember_key`: the owner may approve this rule + path for the rest of
+        the session (SPEC §97.5)."""
         rid = uuid.uuid4().hex
         info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
+        if remember_key is not None:
+            info["remember"] = True
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         sess.pending[rid] = fut
         sess.pending_info[rid] = info
@@ -2249,8 +2636,12 @@ class Manager:
         finally:
             sess.pending.pop(rid, None)
             sess.pending_info.pop(rid, None)
+        remembered = bool(res.get("approved") and res.get("remember") and remember_key is not None)
+        if remembered:
+            self._add_rule(sess, remember_key, rid)
         await self.emit(sess, {"type": "approval_resolved", "request_id": rid,
-                               "approved": bool(res.get("approved")), "reason": res.get("reason") or ""})
+                               "approved": bool(res.get("approved")), "reason": res.get("reason") or "",
+                               **({"remembered": True} if remembered else {})})
         if sess.status == "waiting_approval":
             await self.set_status(sess, "running")
         if (getattr(sess, "activity", None) or {}).get("phase") == "waiting_approval" and before.get("phase"):
@@ -2517,10 +2908,19 @@ class Manager:
         if "reason" not in prev:          # broker down / error: fail closed, no card
             return {"ok": False, "error": prev.get("error") or "host preview failed"}
         reason = prev["reason"]
+        key = None
         if op == "write" and prev.get("target"):
             req["_approved_target"] = prev["target"]
+            # N writes in the same server folder: «approva per questa sessione» (SPEC §97.5)
+            key = self._rule_key("host_write", reason, os.path.dirname(str(prev["target"])))
+            hit = self._rule_hit(sess, key)
+            if hit is not None:
+                await self._auto_approved(sess, "host_write", prev.get("args") or summarize_args("host_write", req),
+                                          reason, note="approved for this session")
+                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
         approved, rid, _ = await self._ask_owner(sess, f"host_{op}", reason,
-                                                 prev.get("args") or summarize_args(f"host_{op}", req))
+                                                 prev.get("args") or summarize_args(f"host_{op}", req),
+                                                 remember_key=key)
         if not approved:
             return {"ok": False, "error": f"Not approved by the owner ({reason}). Do not retry; "
                                           "find another way or stop and explain."}

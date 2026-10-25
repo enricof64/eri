@@ -981,3 +981,75 @@ export function turnOf(id) {
   const m = /^code-.+-(\d+)-a$/.exec(String(id || ''));
   return m ? Number(m[1]) : null;
 }
+
+// ── PR & merge (SPEC §38–§39) ───────────────────────────────────────────────
+
+/**
+ * PR chip data from a session: `{number, url, label, tone}` or null.
+ * Label is a string of keys and counts for i18n: e.g. "PR #12 · CI 9/10 · in attesa".
+ * Tone: 'ok' (CI green/merged), 'warn' (CI pending), 'err' (CI failed), 'muted' (no CI).
+ * @param {object} session - the code session object
+ * @returns {object|null} PR chip data or null if no PR available
+ */
+export function prChip(session) {
+  const pr = session && session.pr;
+  if (!pr || !pr.number) return null;
+  const ci = pr.ci || {};
+  // «PR #12 · CI 9/10 · in attesa»: passed / total, whatever the state
+  const ciLabel = ci.total ? `${ci.passed || 0}/${ci.total}` : null;
+  const tone = { success: 'ok', failure: 'err', pending: 'warn' }[ci.state] || 'muted';
+  let stateLabel;
+  if (pr.merged) stateLabel = 'tab.chat.code.prs.merged';
+  else if (pr.state === 'closed') stateLabel = 'tab.chat.code.prs.closed';
+  else if (pr.merge_ready) stateLabel = 'tab.chat.code.prs.ready';
+  else if (ci.state === 'failure') stateLabel = 'tab.chat.code.prs.ci_red';
+  else stateLabel = 'tab.chat.code.prs.pending';
+  const parts = [`PR #${pr.number}`];
+  if (ciLabel) parts.push(`CI ${ciLabel}`);
+  parts.push(stateLabel);
+  return { number: pr.number, url: pr.url || '', label: parts,
+    tone: pr.merged ? 'ok' : pr.state === 'closed' ? 'muted' : tone };
+}
+
+/**
+ * Whether the session can be merged now.
+ * @param {object} session - the code session object
+ * @returns {boolean}
+ */
+export function canMerge(session) {
+  const pr = session && session.pr;
+  return !!(pr && pr.number && pr.merge_ready && !pr.merged);
+}
+
+/**
+ * Whether the session can be extended (has Auto mode or a budget warning).
+ * @param {object} session - the code session object
+ * @param {object} live - the live state
+ * @returns {boolean}
+ */
+export function canExtend(session, live) {
+  return AUTO_PERMS.has(permOf(session, live)) || !!(live && live.budgetWarned);
+}
+
+/**
+ * Budget warning message parts: key and params for i18n, or null.
+ * E.g. `{key: 'tab.chat.code.budget_warn.wall', params: {remaining: 5}}` for 300 seconds.
+ * @param {object} ev - a budget_warning event
+ * @returns {object|null} i18n key and params, or null
+ */
+export function budgetWarningText(ev) {
+  if (!ev || ev.type !== 'budget_warning') return null;
+  const limit = String(ev.limit || '');
+  const remaining = Number(ev.remaining) || 0;
+  const unit = String(ev.unit || 's');
+  let key = null;
+  let params = {};
+  if (limit.includes('wall')) {
+    key = 'tab.chat.code.budget_warn.wall';
+    params = { remaining: unit === 's' ? Math.ceil(remaining / 60) : remaining };
+  } else if (limit.includes('calls')) {
+    key = 'tab.chat.code.budget_warn.calls';
+    params = { remaining };
+  }
+  return key ? { key, params } : null;
+}

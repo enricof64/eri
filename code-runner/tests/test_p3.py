@@ -75,11 +75,11 @@ def test_usage_carries_budget_and_per_model_split(env):
 
     sess = asyncio.run(go())
     u = [e for e in sess.events if e["type"] == "usage"][-1]
-    assert u["prompt_llm_calls"] == 2 and u["budget"] == {"wall_s": 60.0, "max_llm_calls": 60}
+    assert u["prompt_llm_calls"] == 2 and u["budget"] == {"wall_s": 60.0, "max_llm_calls": 150}
     assert "prompt_elapsed_s" in u
     assert sess.usage_by_model == {"eri-nothink": {"llm_calls": 2, "input": 20, "output": 10, "cache_read": 6}}
     pub = sess.public()
-    assert pub["budget"]["max_llm_calls"] == 60 and pub["budget"]["prompt_llm_calls"] == 2
+    assert pub["budget"]["max_llm_calls"] == 150 and pub["budget"]["prompt_llm_calls"] == 2
     assert pub["error"] is None and pub["resumable"] is False
 
 

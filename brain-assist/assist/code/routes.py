@@ -18,8 +18,11 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
     GET    /v1/code/sessions/{id}/diff
     POST   /v1/code/sessions/{id}/check          run the session's check command (422 code.check_none)
-    POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce} (same rules as §15)
+    POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce, remember?} (same rules as §15)
     POST   /v1/code/sessions/{id}/host-access    {enable, reason?} server access for this session; revoke needs no approval
+    GET    /v1/code/sessions/{id}/pr             fetch and cache PR status
+    POST   /v1/code/sessions/{id}/merge          {method?: squash|merge|rebase} request merge approval
+    POST   /v1/code/sessions/{id}/extend         extend session budget
     POST   /v1/code/sessions/{id}/finish         {action: keep|discard|pr|publish, connection_id?, remote?,
                                                   repo_name?, repo_owner?, private?}; pr/publish = phone approval
     (connections / capabilities: see forges.py)
@@ -556,9 +559,38 @@ async def check(sid: str, p: Principal = Depends(require_principal)):
         raise
 
 
+@router.get("/v1/code/sessions/{sid}/pr")
+async def pr_status_route(sid: str, p: Principal = Depends(require_principal)):
+    """Fetch and cache PR status of the session."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await svc.pr_status(r)
+
+
+class MergeIn(BaseModel):
+    method: Optional[Literal["squash", "merge", "rebase"]] = None
+
+
+@router.post("/v1/code/sessions/{sid}/merge")
+async def merge(sid: str, req: MergeIn, p: Principal = Depends(require_principal)):
+    """Request merge approval for the PR. Requires PR to be merge_ready."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await svc.request_merge(p, r, req.method)
+
+
+@router.post("/v1/code/sessions/{sid}/extend")
+async def extend(sid: str, p: Principal = Depends(require_principal)):
+    """Extend session budget (time and calls)."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    return await svc.extend_session(p, r)
+
+
 class DecisionIn(BaseModel):
     decision: Literal["approve", "deny"]
     nonce: str = Field(min_length=1, max_length=64)
+    remember: bool = False
 
 
 @router.post("/v1/code/sessions/{sid}/approvals/{request_id}")
@@ -570,6 +602,8 @@ async def decide(sid: str, request_id: str, req: DecisionIn, p: Principal = Depe
     aid = json.loads(r.get("approvals") or "{}").get(request_id)
     if not aid:
         raise ApiError(404, "approvals.not_found", "approval request not found")
+    if req.remember and req.decision == "approve":
+        svc.REMEMBER[aid] = True
     return await approvals.decide(p, aid, req.decision, req.nonce)
 
 
