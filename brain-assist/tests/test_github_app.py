@@ -354,3 +354,168 @@ def test_fallback_work_session_uses_the_space_connection_only(client, world, cod
     r = _ask(client, sid="w" * 32)
     assert r.status_code == 200, r.text
     assert r.json()["token"] == "tok-space-0001"
+
+
+# ── Forgejo token for code-runner (SPEC §97.4) ──────────────────────────────
+
+def _forge_ask(client, sid="s" * 32, remotes=None, headers=RUNNER):
+    if remotes is None:
+        remotes = [{"name": "origin", "url": "https://forge.example/acme/app.git"}]
+    return client.post("/v1/code/internal/forge-token", headers=headers,
+                       json={"session_id": sid, "remotes": remotes})
+
+
+def test_forge_token_personal_session_with_forgejo_connection(client, world, code, fake, tmp_path):
+    """Personal session with owner's Forgejo connection matching the remote."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    now = time.time()
+    # Save a Forgejo connection for alice
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+              "token_enc, token_hint, login, check_json, created, updated) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+              ("fg_alice_1", "alice", "forgejo", "Forge", "https://forge.example", "https://forge.example",
+               crypto.encrypt("fg-token-123"), "fg-t…", "alice-fg", '{"ok":true,"login":"alice-fg"}', now, now))
+    r = _forge_ask(client, sid="s" * 32, remotes=[{"name": "origin", "url": "https://forge.example/acme/app.git"}])
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["forge"]["provider"] == "forgejo"
+    assert data["forge"]["owner"] == "acme"
+    assert data["forge"]["repo"] == "app"
+    assert data["forge"]["api_url"] == "https://forge.example/api/v1"
+    assert data["forge"]["token"] == "fg-token-123"
+
+
+def test_forge_token_wrong_bearer(client, world, code):
+    """Wrong or missing bearer token."""
+    r = _forge_ask(client, headers={})
+    assert r.status_code == 401
+    r = _forge_ask(client, headers={"Authorization": "Bearer nope"})
+    assert r.status_code == 401
+
+
+def test_forge_token_unknown_session(client, world, code):
+    """Unknown session ID."""
+    r = _forge_ask(client, sid="x" * 32)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_session"
+
+
+def test_forge_token_remote_on_another_host(client, world, code, fake, tmp_path):
+    """Remote on a different host than any connection -> 404 no_forge."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    now = time.time()
+    # Save a Forgejo connection for alice on forge.example
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+              "token_enc, token_hint, login, check_json, created, updated) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+              ("fg_alice_1", "alice", "forgejo", "Forge", "https://forge.example", "https://forge.example",
+               crypto.encrypt("fg-token-123"), "fg-t…", "alice-fg", '{"ok":true,"login":"alice-fg"}', now, now))
+    # Ask for token with a remote on different.host
+    r = _forge_ask(client, sid="s" * 32, remotes=[{"name": "origin", "url": "https://different.host/acme/app.git"}])
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_forge"
+
+
+def test_forge_token_github_connection_not_returned(client, world, code, fake, tmp_path):
+    """GitHub connection is never returned by forge-token endpoint."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    now = time.time()
+    # Save a GitHub connection for alice
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, "
+              "token_enc, token_hint, login, check_json, created, updated) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?)",
+              ("gh_alice_1", "alice", "github", "GitHub", crypto.encrypt("gh-token-123"), "gh-t…",
+               "alice-gh", '{"ok":true,"login":"alice-gh"}', now, now))
+    # Ask for token with a GitHub remote
+    r = _forge_ask(client, sid="s" * 32, remotes=[{"name": "origin", "url": "https://github.com/acme/app.git"}])
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_forge"
+
+
+def test_forge_token_finished_session_allowed(client, world, code, fake, tmp_path):
+    """A finished session still gets the token (for CI watching)."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    now = time.time()
+    # Save a Forgejo connection for alice
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+              "token_enc, token_hint, login, check_json, created, updated) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+              ("fg_alice_1", "alice", "forgejo", "Forge", "https://forge.example", "https://forge.example",
+               crypto.encrypt("fg-token-123"), "fg-t…", "alice-fg", '{"ok":true,"login":"alice-fg"}', now, now))
+    # sid "c" * 32 is finished in the code fixture
+    r = _forge_ask(client, sid="c" * 32, remotes=[{"name": "origin", "url": "https://forge.example/acme/app.git"}])
+    assert r.status_code == 200, r.text
+
+
+def test_forge_token_discarded_session_rejected(client, world, code, fake, tmp_path):
+    """A discarded session is rejected."""
+    import time
+    from assist.code import forges, service as svc
+    from assist.mcp_client import crypto
+    now = time.time()
+    # Save a Forgejo connection for alice
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+              "token_enc, token_hint, login, check_json, created, updated) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+              ("fg_alice_1", "alice", "forgejo", "Forge", "https://forge.example", "https://forge.example",
+               crypto.encrypt("fg-token-123"), "fg-t…", "alice-fg", '{"ok":true,"login":"alice-fg"}', now, now))
+    # Create and discard a session
+    sid = "d" * 32
+    svc._q("INSERT INTO code_sessions (id, owner, principal, mode, status, created, updated) "
+           "VALUES (?,?,?,?,?,?,?)", (sid, "alice", "alice", "worktree", "discarded", now, now))
+    r = _forge_ask(client, sid=sid, remotes=[{"name": "origin", "url": "https://forge.example/acme/app.git"}])
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_session"
+
+
+def test_forge_token_work_session_space_connection_only(client, world, code, fake, tmp_path):
+    """Work session: uses only the space's connections, never the member's personal one."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    now = time.time()
+    cols = ("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+            "token_enc, token_hint, login, check_json, created, updated, space_id) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    # Save alice's personal Forgejo connection
+    forges._q(cols, ("fg_alice_p", "alice", "forgejo", "Personal Forge", "https://forge.example",
+                     "https://forge.example", crypto.encrypt("tok-alice-personal"), "tok-…", "alice-fg",
+                     '{"ok":true}', now, now, None))
+    # No space connection yet - should fail (cannot use personal connection for work session)
+    r = _forge_ask(client, sid="w" * 32, remotes=[{"name": "origin", "url": "https://forge.example/acme/app.git"}])
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_forge"
+
+
+def test_forge_token_work_session_returns_the_space_connection(client, world, code, monkeypatch):
+    """Work session with the project's primary on the forge: the SPACE's Forgejo
+    connection, not the member's personal one on the same host; a remote that is
+    not the primary gets nothing."""
+    from assist.code import forges, work
+    from assist.code import service as svc
+    from assist.mcp_client import crypto
+    now = time.time()
+    cols = ("INSERT INTO code_connections (id, owner, provider, label, base_url, public_url, "
+            "token_enc, token_hint, login, check_json, created, updated, space_id) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    personal = "-".join(["fake", "personal", "tok"])
+    space = "-".join(["fake", "space", "tok"])
+    forges._q(cols, ("fg_alice_p2", "alice", "forgejo", "Personal", "https://forge.example", "https://forge.example",
+                     crypto.encrypt(personal), "fake-…", "alice", '{"ok":true}', now, now, None))
+    forges._q(cols, ("fg_ws_1", "alice", "forgejo", "Space Forgejo", "https://forge.example", "https://forge.example",
+                     crypto.encrypt(space), "fake-…", "acme-bot", '{"ok":true}', now, now, "ws_1"))
+    svc._q("UPDATE code_sessions SET project_id=? WHERE id=?", ("pr_1", "w" * 32))
+    project = {"id": "pr_1", "code_paths": [], "primary": {"key": "forge.example/acme/app"}}
+
+    async def projects(p):
+        return [project]
+    monkeypatch.setattr(work, "projects", projects)
+    monkeypatch.setattr(svc, "principal_of", lambda r: None)
+    r = _forge_ask(client, sid="w" * 32)
+    assert r.status_code == 200, r.text
+    assert r.json()["forge"]["token"] == space and r.json()["forge"]["owner"] == "acme"
+    r = _forge_ask(client, sid="w" * 32, remotes=[{"name": "origin", "url": "https://forge.example/acme/mirror.git"}])
+    assert r.status_code == 404 and r.json()["error"]["code"] == "code.no_forge"

@@ -40,9 +40,10 @@ from __future__ import annotations
 
 import hmac
 import json
+import logging
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -51,6 +52,8 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import forges, graph, work
 from . import service as svc
+
+log = logging.getLogger("brain-assist.code.routes")
 
 router = APIRouter()
 
@@ -758,6 +761,52 @@ async def delete(sid: str, p: Principal = Depends(require_principal)):
                 raise
     svc.update(sid, status="deleted")
     return {"deleted": True}
+
+
+@router.post("/v1/code/internal/forge-token")
+async def forge_token(request: Request, body: Dict[str, Any] = Body(default={})):
+    """code-runner only (bearer CODE_RUNNER_TOKEN): the Forgejo connection for a
+    session's repository, to read its PR/CI and merge after the phone approval
+    (SPEC §97.4). Personal session: the owner's own connections; work session: the
+    space's connections, project primary only (SPEC §55)."""
+    want = svc.cfg().get("token") or ""
+    got = request.headers.get("authorization") or ""
+    if not want or not hmac.compare_digest(got.encode(), f"Bearer {want}".encode()):
+        raise ApiError(401, "code.runner_only", "code-runner's bearer required")
+    sid = str(body.get("session_id") or "")
+    r = svc.row(sid) if sid else None
+    if r is None or r.get("status") in ("discarded", "denied", "deleted"):
+        raise ApiError(404, "code.no_session", "no ERI Code session with this id")
+    # A `finished` session IS allowed: a PR session is finished while its CI is watched
+    remotes = [{"name": str(x.get("name") or ""), "url": str(x.get("url") or "")}
+               for x in (body.get("remotes") or [])[:20] if isinstance(x, dict)]
+    if r.get("space_id"):
+        # Work session: the space's connections only, project primary repo only
+        try:
+            pr = work.project_of(await work.projects(svc.principal_of(r)), str(r.get("project_id") or ""))
+        except Exception:  # noqa: BLE001 - no project, no target: never another connection
+            log.info("forge_token: no project for work session %s", r.get("id"))
+            pr = None
+        ts = work.targets(r["space_id"], remotes, pr)
+    else:
+        # Personal session: the owner's connections
+        ts = forges.targets(r["owner"], remotes)
+    # Filter to Forgejo only
+    ts = [t for t in ts if t["provider"] == "forgejo"]
+    # Find the first working connection
+    for t in ts:
+        conn = (forges.space_get(r["space_id"], t["connection_id"]) if r.get("space_id")
+                else forges.get(r["owner"], t["connection_id"]))
+        if conn is None:
+            continue
+        try:
+            await forges.ready(conn)
+            log.info("forge_token: Forgejo connection %s for %s/%s, session %s",
+                     conn["id"], t["owner"], t["repo"], r.get("id"))
+            return {"forge": forges.forge_for(conn, t["owner"], t["repo"])}
+        except ApiError:
+            continue
+    raise ApiError(404, "code.no_forge", "no Forgejo connection of this session matches its remotes")
 
 
 @router.get("/v1/code/internal/priority")

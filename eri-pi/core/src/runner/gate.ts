@@ -295,7 +295,7 @@ export default function (pi: any) {
     });
 
   forgeTool("pr_status", "status",
-    "Status of this session's pull request on GitHub: number, draft, mergeability (clean, blocked, dirty…) and CI checks (passed / failed / pending, with the names and summaries of the failed ones). Read-only, no approval. Use it after pushing the session branch to follow the CI; when a check failed, read its summary, fix the cause on the same branch and push again.",
+    "Status of this session's pull request (GitHub or Forgejo): number, draft, mergeability (clean, blocked, dirty…) and CI checks (passed / failed / pending, with the names and summaries of the failed ones). Read-only, no approval. Use it after pushing the session branch to follow the CI; when a check failed, read its summary, fix the cause on the same branch and push again.",
     { number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
 
   forgeTool("merge_pr", "merge",

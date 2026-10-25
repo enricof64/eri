@@ -11640,7 +11640,22 @@ session read private data (§83.2) every one of them asks again (the exfiltratio
 - Clients: header chip «PR #12 · CI 9/10 · in attesa | verde, pronta per il merge | rossa | unita» linking the
   PR, «Mergia» when `merge_ready`; Lavoro «Codice»: each open PR shows the CI of its head branch from the runs
   already read (`pull.ci`, no extra API call).
-- Forgejo: not yet (`available: false, reason: not_github`).
+- Forgejo (2026-10-25, branch `feat/forgejo-pr-38`): same status shape, same safety (merge only when CI is
+  green and the PR mergeable, **always** the phone, `merges.log`, the same realign rules). The credential:
+  when origin is not on GitHub the runner asks brain-assist `POST /v1/code/internal/forge-token
+  {session_id, remotes}` (runner bearer `CODE_RUNNER_TOKEN`, the session may be `finished`, not
+  discarded/denied/deleted) → `{forge}` for the first Forgejo connection whose host matches a remote — the
+  owner's own for a personal session, the SPACE's for a work session and only for the project's primary (§55,
+  same rule as the push of PR #10) — held for that one call; none → `404 code.no_forge` → the runner answers
+  `available: false, reason: not_supported` (also for any other forge). API v1: the PR by number, or by head
+  branch (`GET /repos/{o}/{r}/pulls?state=open`, filtered on `head.ref`, then the recently updated closed
+  ones); CI = the combined status of the head (`GET /repos/{o}/{r}/commits/{sha}/status`, where Forgejo
+  Actions report; `warning` counts as passed; no check runs); `mergeable` → `mergeable_state` `clean` /
+  `dirty` (blocker `conflicts`) / `draft` for a `WIP:` title; the merge first drops the `WIP:` prefix
+  (`PATCH /pulls/{n}`), then `POST /repos/{o}/{r}/pulls/{n}/merge {Do: squash|merge|rebase, head_commit_id,
+  delete_branch_after_merge: true}` (405 = not mergeable), allowed methods from `allow_squash_merge`,
+  `allow_merge_commits`, `allow_rebase`; the branch delete fallback `DELETE /branches/{b}` takes a 404 as
+  done. PR URLs `/pulls/N` are recognised. The CI watch of brain-assist needs no change (it polls the runner).
 
 ### 97.5 «Approva per questa sessione»
 
@@ -11665,6 +11680,7 @@ Tests: code-runner `test_readonly.py` (host git rules, a real repo whose fsmonit
 blob never printed, `ss`/`ip`), `test_pr_auto.py` (fetch/push/install matrices, Auto in full access, the
 exfiltration guard, session rules, «+1 h» and the warning, `merge_pr` asking in Auto/Bypass/Ask, merge
 refused when not ready or moved, the app merge closing and cleaning, realign: clean, identical changes,
-different changes, local commits, branch not checked out), `test_pr_merge_forges.py` (GitHub API helpers);
-brain-assist `test_code_pr_merge.py`; eri-pi `runner-gate.test.ts`; dashboard `code-pr.test.mjs`; Android
+different changes, local commits, branch not checked out), `test_pr_merge_forges.py` (GitHub and Forgejo API helpers, the forge-token
+helper), `test_pr_auto.py` (Forgejo merge from the app and the tool, `WIP:` unmarked, `not_supported`);
+brain-assist `test_code_pr_merge.py`, `test_github_app.py` (the forge-token endpoint: personal vs space connection); eri-pi `runner-gate.test.ts`; dashboard `code-pr.test.mjs`; Android
 `CodeModesTest` (decoding).

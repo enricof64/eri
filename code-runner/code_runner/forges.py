@@ -26,7 +26,7 @@ Provider differences handled here:
 Pull request status and merge (SPEC §97): check CI status from check runs and
 commit statuses, find or search for PRs by branch, merge with optional branch
 deletion, mark draft PRs ready, and query allowed merge methods per repository.
-GitHub-only helpers; Forgejo not supported for merging or status queries.
+Supported for both GitHub and Forgejo.
 """
 from __future__ import annotations
 
@@ -103,6 +103,25 @@ def redact(text: str, *secrets: str) -> str:
         for v in sorted(variants, key=len, reverse=True):
             out = out.replace(v, "***")
     return re.sub(r"(?i)(authorization:\s*(?:basic|bearer|token)\s+)\S+", r"\1***", out)
+
+
+def is_wip(title: str) -> bool:
+    """True when title.strip() upper-cased starts with 'WIP:' or '[WIP]'."""
+    t = (title or "").strip().upper()
+    return t.startswith("WIP:") or t.startswith("[WIP]")
+
+
+def strip_wip(title: str) -> str:
+    """Remove one leading 'WIP:' or '[WIP]' (case-insensitive) and the whitespace after it."""
+    t = (title or "").strip()
+    if not t:
+        return t
+    t_upper = t.upper()
+    if t_upper.startswith("WIP:"):
+        t = t[4:].lstrip()
+    elif t_upper.startswith("[WIP]"):
+        t = t[5:].lstrip()
+    return t
 
 
 def git_auth_env(f: Forge) -> Dict[str, str]:
@@ -190,6 +209,7 @@ async def find_pr(f: Forge, branch: str, number: Optional[int] = None,
     If number is given, GET /repos/{owner}/{repo}/pulls/{number}.
     Else search by head branch, pick the open one, or the newest by updated_at,
     then fetch the full PR (list lacks mergeable). HTTP >=300 other than 404 raises.
+    For Forgejo: searches open PRs first, then closed if none found.
     """
     if number is not None:
         # Fetch specific PR by number
@@ -201,27 +221,50 @@ async def find_pr(f: Forge, branch: str, number: Optional[int] = None,
         return data
 
     # Search by head branch
-    st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls",
-                             params={"head": f"{f.owner}:{branch}", "state": "all", "per_page": 10},
-                             client=client)
-    if st == 404:
-        return None
-    if st >= 300:
-        raise ForgeError(f.redact(f"{f.provider} PR search failed: HTTP {st} {_api_message(data)}"))
+    if f.provider == "forgejo":
+        # Forgejo: search open PRs first
+        st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls",
+                                 params={"state": "open", "limit": 50}, client=client)
+        if st >= 300 and st != 404:
+            raise ForgeError(f.redact(f"{f.provider} PR search failed: HTTP {st} {_api_message(data)}"))
 
-    if not isinstance(data, list):
-        return None
+        prs = data if isinstance(data, list) else []
+        pr_to_fetch = next((pr for pr in prs if (pr.get("head") or {}).get("ref") == branch), None)
 
-    if not data:
-        return None
-
-    # Pick the open one, else the newest by updated_at
-    prs = data
-    open_pr_dict = next((pr for pr in prs if pr.get("state") == "open"), None)
-    if open_pr_dict:
-        pr_to_fetch = open_pr_dict
+        # If no open PR, search closed
+        if not pr_to_fetch:
+            st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls",
+                                     params={"state": "closed", "sort": "recentupdate", "limit": 50},
+                                     client=client)
+            if st >= 300 and st != 404:
+                raise ForgeError(f.redact(f"{f.provider} PR search failed: HTTP {st} {_api_message(data)}"))
+            mine = [pr for pr in (data if isinstance(data, list) else [])
+                    if (pr.get("head") or {}).get("ref") == branch]
+            # the newest PR of THIS branch, never another branch's
+            pr_to_fetch = max(mine, key=lambda p: p.get("updated_at") or "") if mine else None
     else:
-        pr_to_fetch = max(prs, key=lambda p: p.get("updated_at", ""))
+        # GitHub: search with head parameter
+        st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls",
+                                 params={"head": f"{f.owner}:{branch}", "state": "all", "per_page": 10},
+                                 client=client)
+        if st == 404:
+            return None
+        if st >= 300:
+            raise ForgeError(f.redact(f"{f.provider} PR search failed: HTTP {st} {_api_message(data)}"))
+
+        if not isinstance(data, list):
+            return None
+
+        if not data:
+            return None
+
+        # Pick the open one, else the newest by updated_at
+        prs = data
+        open_pr_dict = next((pr for pr in prs if pr.get("state") == "open"), None)
+        pr_to_fetch = open_pr_dict or max(prs, key=lambda p: p.get("updated_at", ""))
+
+    if not pr_to_fetch:
+        return None
 
     # Fetch the full PR to get mergeable and other fields
     pr_number = pr_to_fetch.get("number")
@@ -235,43 +278,49 @@ async def find_pr(f: Forge, branch: str, number: Optional[int] = None,
 
 
 async def ci_status(f: Forge, sha: str, client: Any = None) -> Dict[str, Any]:
-    """Get CI status for a commit. Returns {state, total, passed, failed, pending, failed_checks}."""
+    """Get CI status for a commit. Returns {state, total, passed, failed, pending, failed_checks}.
+
+    For GitHub: uses both check runs and commit statuses.
+    For Forgejo: uses only commit statuses (check-runs endpoint does not exist).
+    """
     total = passed = failed = pending = 0
     failed_checks: List[Dict[str, str]] = []
 
-    # Fetch check runs
-    st_checks, check_runs_data = await _request(
-        f, "GET", f"/repos/{f.owner}/{f.repo}/commits/{sha}/check-runs",
-        params={"per_page": 100}, client=client)
-    check_runs = []
-    if st_checks < 300 and isinstance(check_runs_data.get("check_runs"), list):
-        check_runs = check_runs_data["check_runs"]
+    # Fetch check runs (GitHub only)
+    if f.provider == "github":
+        st_checks, check_runs_data = await _request(
+            f, "GET", f"/repos/{f.owner}/{f.repo}/commits/{sha}/check-runs",
+            params={"per_page": 100}, client=client)
+        check_runs = []
+        if st_checks < 300 and isinstance(check_runs_data.get("check_runs"), list):
+            check_runs = check_runs_data["check_runs"]
 
-    # Count check runs
-    for run in check_runs:
-        total += 1
-        status = run.get("status")
-        conclusion = run.get("conclusion")
-        if status == "completed":
-            if conclusion in ("success", "neutral", "skipped"):
-                passed += 1
-            elif conclusion in ("failure", "cancelled", "timed_out", "action_required", "stale",
-                              "startup_failure"):
-                failed += 1
-                output = run.get("output") or {}
-                failed_checks.append({
-                    "name": str(run.get("name") or ""),
-                    "url": str(run.get("html_url") or ""),
-                    "summary": str((output.get("title") or output.get("summary") or
-                                   run.get("output", {}).get("summary") or ""))[:300]
-                })
-        else:
-            pending += 1
+        # Count check runs
+        for run in check_runs:
+            total += 1
+            status = run.get("status")
+            conclusion = run.get("conclusion")
+            if status == "completed":
+                if conclusion in ("success", "neutral", "skipped"):
+                    passed += 1
+                elif conclusion in ("failure", "cancelled", "timed_out", "action_required", "stale",
+                                  "startup_failure"):
+                    failed += 1
+                    output = run.get("output") or {}
+                    failed_checks.append({
+                        "name": str(run.get("name") or ""),
+                        "url": str(run.get("html_url") or ""),
+                        "summary": str((output.get("title") or output.get("summary") or
+                                       run.get("output", {}).get("summary") or ""))[:300]
+                    })
+            else:
+                pending += 1
 
     # Fetch commit statuses
+    params = {"limit": 50} if f.provider == "forgejo" else None
     st_status, status_data = await _request(
         f, "GET", f"/repos/{f.owner}/{f.repo}/commits/{sha}/status",
-        client=client)
+        params=params, client=client)
     statuses = []
     if st_status < 300 and isinstance(status_data.get("statuses"), list):
         statuses = status_data["statuses"]
@@ -284,7 +333,7 @@ async def ci_status(f: Forge, sha: str, client: Any = None) -> Dict[str, Any]:
             continue
         seen_contexts.add(context)
         total += 1
-        state = status.get("state", "")
+        state = status.get("state") or status.get("status", "")  # Gitea uses "status"
         if state == "success":
             passed += 1
         elif state in ("failure", "error"):
@@ -296,6 +345,9 @@ async def ci_status(f: Forge, sha: str, client: Any = None) -> Dict[str, Any]:
             })
         elif state == "pending":
             pending += 1
+        elif state == "warning" and f.provider == "forgejo":
+            # Forgejo: "warning" counts as passed
+            passed += 1
 
     # Determine overall state
     if failed > 0:
@@ -319,10 +371,13 @@ async def ci_status(f: Forge, sha: str, client: Any = None) -> Dict[str, Any]:
 
 async def pr_status(f: Forge, branch: str, number: Optional[int] = None,
                    client: Any = None) -> Dict[str, Any]:
-    """Get comprehensive PR status. Returns the full shape or {available: False, reason: ...}."""
-    if f.provider != "github":
-        return {"available": False, "reason": "not_github",
-               "message": f"PR status not supported for {f.provider}"}
+    """Get comprehensive PR status. Returns the full shape or {available: False, reason: ...}.
+
+    Supported for GitHub and Forgejo. For Forgejo, draft detection uses WIP prefix.
+    """
+    if f.provider not in ("github", "forgejo"):
+        return {"available": False, "reason": "not_supported",
+               "message": f"PR status is not supported for {f.provider}"}
 
     # Find the PR
     pr_dict = await find_pr(f, branch, number, client=client)
@@ -339,9 +394,29 @@ async def pr_status(f: Forge, branch: str, number: Optional[int] = None,
     pr_number = pr_dict.get("number")
     pr_state = pr_dict.get("state", "")
     merged = pr_dict.get("merged", False)
-    draft = pr_dict.get("draft", False)
+    title = pr_dict.get("title", "")
+
+    # Draft detection: GitHub has draft flag, Forgejo uses WIP prefix
+    if f.provider == "github":
+        draft = pr_dict.get("draft", False)
+    else:
+        draft = is_wip(title)
+
     mergeable = pr_dict.get("mergeable")
-    mergeable_state = pr_dict.get("mergeable_state", "unknown")
+
+    # Mergeable state handling
+    if f.provider == "forgejo":
+        # Forgejo: mergeable is boolean or null
+        if mergeable is False:
+            mergeable_state = "dirty"
+        elif draft:
+            mergeable_state = "draft"
+        elif mergeable is True:
+            mergeable_state = "clean"
+        else:
+            mergeable_state = "unknown"
+    else:
+        mergeable_state = pr_dict.get("mergeable_state", "unknown")
 
     # Determine blockers
     blockers = []
@@ -369,7 +444,7 @@ async def pr_status(f: Forge, branch: str, number: Optional[int] = None,
         "pr": {
             "number": pr_number,
             "url": pr_dict.get("html_url", ""),
-            "title": pr_dict.get("title", ""),
+            "title": title,
             "state": pr_state,
             "merged": merged,
             "draft": draft,
@@ -381,7 +456,7 @@ async def pr_status(f: Forge, branch: str, number: Optional[int] = None,
             "changed_files": pr_dict.get("changed_files", 0),
             "additions": pr_dict.get("additions", 0),
             "deletions": pr_dict.get("deletions", 0),
-            "node_id": pr_dict.get("node_id", "")
+            "node_id": "" if f.provider == "forgejo" else pr_dict.get("node_id", "")
         },
         "ci": ci,
         "merge_ready": merge_ready,
@@ -416,7 +491,7 @@ def compact_status(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 async def mark_ready(f: Forge, node_id: str, client: Any = None) -> None:
-    """Mark a draft PR as ready via GraphQL mutation."""
+    """Mark a draft PR as ready via GraphQL mutation (GitHub only)."""
     import httpx
     own = client is None
     c = client or httpx.AsyncClient(timeout=30, follow_redirects=False)
@@ -445,16 +520,31 @@ async def mark_ready(f: Forge, node_id: str, client: Any = None) -> None:
         raise ForgeError(f.redact(f"{f.provider} mark ready failed: {_api_message(data)}"))
 
 
+async def unmark_wip(f: Forge, number: int, title: str, client: Any = None) -> None:
+    """Remove WIP prefix from Forgejo PR title to mark it ready (Forgejo only)."""
+    st, data = await _request(f, "PATCH", f"/repos/{f.owner}/{f.repo}/pulls/{number}",
+                             body={"title": strip_wip(title)}, client=client)
+    if st >= 300:
+        raise ForgeError(f.redact(f"{f.provider} mark ready failed: HTTP {st} {_api_message(data)}"))
+
+
 async def merge_method(f: Forge, preferred: str = "squash", client: Any = None) -> str:
-    """Get the first allowed merge method from {squash, merge, rebase}."""
+    """Get the first allowed merge method from {squash, merge, rebase}.
+
+    Field names differ: GitHub uses allow_merge_commit, Forgejo uses allow_merge_commits.
+    """
     st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}", client=client)
     if st >= 300:
         raise ForgeError(f.redact(f"{f.provider} repo fetch failed: HTTP {st} {_api_message(data)}"))
 
     allowed = {}
     allowed["squash"] = data.get("allow_squash_merge", True)
-    allowed["merge"] = data.get("allow_merge_commit", True)
-    allowed["rebase"] = data.get("allow_rebase_merge", True)
+    if f.provider == "forgejo":
+        allowed["merge"] = data.get("allow_merge_commits", True)
+        allowed["rebase"] = data.get("allow_rebase", True)
+    else:
+        allowed["merge"] = data.get("allow_merge_commit", True)
+        allowed["rebase"] = data.get("allow_rebase_merge", True)
 
     if allowed.get(preferred):
         return preferred
@@ -467,25 +557,57 @@ async def merge_method(f: Forge, preferred: str = "squash", client: Any = None) 
 
 
 async def merge_pr(f: Forge, number: int, method: str, sha: str, client: Any = None) -> Dict[str, Any]:
-    """Merge a PR. Returns {merged: True, sha, message}."""
-    st, data = await _request(f, "PUT", f"/repos/{f.owner}/{f.repo}/pulls/{number}/merge",
-                             body={"merge_method": method, "sha": sha}, client=client)
+    """Merge a PR. Returns {merged: True, sha, message}.
 
-    if st == 200:
-        return {"merged": True, "sha": data.get("sha", ""), "message": data.get("message", "")}
-
-    raise ForgeError(f.redact(f"{f.provider} merge failed: HTTP {st} {_api_message(data)}"))
+    For GitHub: PUT with merge_method and sha.
+    For Forgejo: POST with Do (method), head_commit_id (sha), delete_branch_after_merge.
+    """
+    if f.provider == "forgejo":
+        st, data = await _request(f, "POST", f"/repos/{f.owner}/{f.repo}/pulls/{number}/merge",
+                                 body={"Do": method, "head_commit_id": sha, "delete_branch_after_merge": True},
+                                 client=client)
+        if st == 200:
+            # Fetch the full PR to get merge_commit_sha
+            st_pr, pr_data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls/{number}",
+                                           client=client)
+            merge_sha = str(pr_data.get("merge_commit_sha") or "") if st_pr < 300 else ""
+            return {"merged": True, "sha": merge_sha, "message": ""}
+        if st == 405:
+            raise ForgeError(f.redact(f"{f.provider} merge failed: HTTP {st} not mergeable {_api_message(data)}"))
+        raise ForgeError(f.redact(f"{f.provider} merge failed: HTTP {st} {_api_message(data)}"))
+    else:
+        st, data = await _request(f, "PUT", f"/repos/{f.owner}/{f.repo}/pulls/{number}/merge",
+                                 body={"merge_method": method, "sha": sha}, client=client)
+        if st == 200:
+            return {"merged": True, "sha": data.get("sha", ""), "message": data.get("message", "")}
+        raise ForgeError(f.redact(f"{f.provider} merge failed: HTTP {st} {_api_message(data)}"))
 
 
 async def delete_branch(f: Forge, branch: str, client: Any = None) -> bool:
-    """Delete a branch. Returns True on success, False on 404/422 or other error (never raises)."""
+    """Delete a branch. Returns True on success, False on 404/422 or other error (never raises).
+
+    For GitHub: DELETE git/refs/heads/{branch} (204=True, 404/422=False).
+    For Forgejo: DELETE branches/{branch} (204=True, 404=True already deleted, 403/422=False).
+    """
     try:
-        st, data = await _request(f, "DELETE", f"/repos/{f.owner}/{f.repo}/git/refs/heads/{quote(branch, safe='')}",
-                                 client=client)
+        if f.provider == "forgejo":
+            path = f"/repos/{f.owner}/{f.repo}/branches/{quote(branch, safe='')}"
+        else:
+            path = f"/repos/{f.owner}/{f.repo}/git/refs/heads/{quote(branch, safe='')}"
+
+        st, data = await _request(f, "DELETE", path, client=client)
         if st == 204:
             return True
-        if st in (404, 422):
-            return False
+        if f.provider == "forgejo":
+            if st == 404:
+                # Forgejo: branch already deleted, return True (goal achieved)
+                return True
+            if st in (403, 422):
+                return False
+        else:
+            # GitHub: keep original behavior (404/422 = False)
+            if st in (404, 422):
+                return False
         log.info("delete branch %s: HTTP %s (token redacted)", branch, st)
         return False
     except Exception as e:  # noqa: BLE001
@@ -561,6 +683,40 @@ async def github_app_token(assist_url: str, runner_token: str, session_id: str, 
     except ValueError:
         return None
     return tok or None
+
+
+async def forge_token(assist_url: str, runner_token: str, session_id: str,
+                      remotes: List[Dict[str, str]]) -> Optional[Dict[str, Any]]:
+    """brain-assist's Forgejo forge token and config, or None when unavailable.
+
+    Returns the full forge dict (with provider, api_url, git_url, token, etc.)
+    when available and provider is 'forgejo'; None otherwise.
+    """
+    if not (assist_url and runner_token):
+        return None
+    import httpx
+    try:
+        async with httpx.AsyncClient(transport=ASSIST_TRANSPORT, timeout=30, follow_redirects=False) as c:
+            r = await c.post(f"{assist_url}/v1/code/internal/forge-token",
+                             headers={"Authorization": f"Bearer {runner_token}"},
+                             json={"session_id": session_id, "remotes": remotes})
+    except Exception as e:  # noqa: BLE001
+        log.warning("forge token: brain-assist unreachable (%s)", type(e).__name__)
+        return None
+    if r.status_code != 200:
+        try:
+            code = ((r.json() or {}).get("error") or {}).get("code") or ""
+        except ValueError:
+            code = ""
+        log.info("forge token: none (HTTP %s %s)", r.status_code, code)
+        return None
+    try:
+        forge_dict = (r.json() or {}).get("forge") or {}
+    except ValueError:
+        return None
+    if isinstance(forge_dict, dict) and forge_dict.get("provider") == "forgejo":
+        return forge_dict
+    return None
 
 
 def from_dict(d: Optional[Dict[str, Any]]) -> Optional[Forge]:
