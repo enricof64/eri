@@ -1,6 +1,7 @@
 """The session run loop with a fake engine pipe speaking Pi's RPC protocol
 (the real PiEngine adapter is exercised; no Docker)."""
 import asyncio
+import pathlib
 import json
 import os
 
@@ -897,6 +898,42 @@ def test_full_access_git_push_runs_in_runner(full_env, monkeypatch):
     assert pipe.answers[1]["allow"] is False and "Done by the runner" in pipe.answers[1]["reason"]
     assert GH_SECRET not in pipe.answers[1]["reason"]
     assert pushed == [(sess.ws.branch, "o", "r", GH_SECRET)]
+
+
+@requires_git
+def test_full_access_push_commits_pending_changes_first(full_env, monkeypatch):
+    """The sandbox cannot commit in a worktree (its git dir is in the main
+    repository): an approved `git push` first commits the pending changes on the
+    session branch, so the pushed branch carries the session's work."""
+    from code_runner import workspace as W
+    import subprocess
+    make_repo(full_env["root"] / "repo")
+    subprocess.run(["git", "-C", str(full_env["root"] / "repo"), "remote", "add", "origin",
+                    "https://github.com/o/r.git"], check=True)
+    pushed = []
+
+    def fake_push(ws, f):
+        head = subprocess.run(["git", "-C", ws.path, "log", "-1", "--format=%s"],
+                              capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", ws.path, "status", "--porcelain"],
+                               capture_output=True, text=True).stdout.strip()
+        pushed.append((head, dirty))
+    monkeypatch.setattr(W, "push_branch", fake_push)
+    pipe, m = _fa_run([[policy("q1", "bash", {"command": "git push"})],
+                       [llm_end(), text("ok"), SETTLED]])
+
+    async def go():
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo",
+                              title="Fix the network error message")
+        pathlib.Path(sess.ws.path, "changed.txt").write_text("new work\n")
+        p = await until(sess, "approval_pending")
+        await m.resolve_approval(sess.id, p["request_id"], True)
+        await finished_run(sess)
+        return sess
+
+    asyncio.run(go())
+    assert pushed and pushed[0] == ("Fix the network error message", "")
+    assert "committed the pending changes" in pipe.answers[0]["reason"]
 
 
 @requires_git

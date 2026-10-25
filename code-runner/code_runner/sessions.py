@@ -2590,17 +2590,27 @@ class Manager:
         whatever the agent's command line said. The agent's command does not
         run (the answer is a block whose reason reports the outcome)."""
         f = None
+        sha = None
         try:
             f = await self._github_forge(sess)
+            if sess.ws.mode == "worktree":
+                # the sandbox cannot commit in a worktree (its git dir lives in the
+                # main repository): the runner commits the pending changes first,
+                # so a push never publishes a branch without the session's work
+                title = " ".join(str(getattr(sess, "title", "") or "").split())[:72]
+                await asyncio.to_thread(workspace.privacy_check_text, sess.ws, title, "")
+                sha = await asyncio.to_thread(workspace.commit_all, sess.ws,
+                                              title or "ERI Code session", self.s)
             await asyncio.to_thread(workspace.push_branch, sess.ws, f)
         except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
             msg = forges.redact(str(e), self.s.github_token, f.token if f else "")[:300]
             return {"allow": False, "reason": f"The runner could not push: {msg}. Do not retry; "
                                               "stop and explain."}
+        committed = f"committed the pending changes as {sha[:7]}, then " if sha else ""
         return {"allow": False, "reason": (
-            f"Done by the runner, not in the sandbox: pushed HEAD to {f.owner}/{f.repo} branch "
-            f"{sess.ws.branch} (the sandbox holds no GitHub credential; only the session branch can "
-            "be pushed). Do not run git push again unless you make new commits.")}
+            f"Done by the runner, not in the sandbox: {committed}pushed HEAD to {f.owner}/{f.repo} "
+            f"branch {sess.ws.branch} (the sandbox holds no GitHub credential; only the session "
+            "branch can be pushed). Do not run git push again unless you make new changes.")}
 
     async def _auto_approved(self, sess: Any, tool: str, args: str, reason: str,
                              read_only: bool = False, note: str = "") -> None:
