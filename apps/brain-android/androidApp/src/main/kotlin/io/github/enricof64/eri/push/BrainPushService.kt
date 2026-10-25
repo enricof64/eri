@@ -33,6 +33,8 @@ class BrainPushService : PushService() {
         Notifier.show(applicationContext, msg, PushManager.profileName(applicationContext, instance), instance)
         // Archivio delle notifiche: badge e sezione aperta si aggiornano.
         io.github.enricof64.eri.inbox.Inbox.onPush(applicationContext.container)
+        // Newsletter/briefing push: refresh news soon.
+        if (msg.type == "briefing") io.github.enricof64.eri.news.NewsWork.refreshSoon(applicationContext)
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {

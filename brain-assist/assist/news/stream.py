@@ -34,7 +34,8 @@ def view(s: Dict[str, Any], items: List[Dict[str, Any]], priority: List[str]) ->
             "published": s.get("published"), "sources": _sources(items),
             "state": s.get("state") or "new", "feedback": s.get("feedback"),
             "priority": (s.get("section") or "").lower() in {x.lower() for x in priority},
-            "low": bool(s.get("low"))}
+            "low": bool(s.get("low")),
+            "image": next((it["image"] for it in items if it.get("image")), None)}
 
 
 def ranked(uid: str, p: Dict[str, Any], hours: float = 48) -> List[Dict[str, Any]]:

@@ -20,6 +20,8 @@ sealed interface BrainRoute {
     data object Profiles : BrainRoute
     /** Documenti e note (`brain://notes`): in Second Brain la sezione Documenti. */
     data object Notes : BrainRoute
+    /** ERI News (`brain://news`): the News section (the home-screen widget's header). */
+    data object News : BrainRoute
     /**
      * Un check-in di ERI (`brain://checkin/<id>`, promemoria con i tasti Sì/Rimanda):
      * le azioni stanno sulla notifica, il tocco apre «Oggi».
@@ -70,6 +72,7 @@ sealed interface BrainRoute {
                 "tasks", "task" -> Tasks
                 "contacts", "contatti" -> Contacts
                 "notes", "note" -> Notes
+                "news", "notizie" -> News
                 "checkin" -> Checkin(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
                 "profiles", "profili" -> Profiles
                 "calls", "chiamate" -> Calls(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
@@ -95,7 +98,7 @@ sealed interface BrainRoute {
 }
 
 /** Le sezioni di Second Brain che aprono le rotte senza schermata propria (stessi nomi di `AppSection`). */
-enum class BrainSection { MEMORIE, DIARIO, TASK, CONTATTI, DOCUMENTI }
+enum class BrainSection { MEMORIE, DIARIO, TASK, CONTATTI, DOCUMENTI, NEWS }
 
 /**
  * La sezione di Second Brain di una rotta, null per quelle che hanno un'altra
@@ -109,5 +112,6 @@ val BrainRoute.section: BrainSection?
         BrainRoute.Tasks -> BrainSection.TASK
         BrainRoute.Contacts -> BrainSection.CONTATTI
         BrainRoute.Notes -> BrainSection.DOCUMENTI
+        BrainRoute.News -> BrainSection.NEWS
         else -> null
     }

@@ -134,6 +134,7 @@ class ProfileInviteTest {
         assertEquals(BrainRoute.Eri(null), BrainRoute.parse("brain://eri"))
         assertEquals(BrainRoute.Profiles, BrainRoute.parse("BRAIN://profiles"))
         assertEquals(BrainSection.TASK, BrainRoute.parse("brain://tasks")!!.section)
+        assertEquals(BrainSection.NEWS, BrainRoute.parse("brain://news")!!.section)
         assertIs<BrainRoute.Unknown>(BrainRoute.parse("brain://boh/1"))
         assertNull(BrainRoute.parse("https://assist.example.com"))
         assertNull(BrainRoute.parse(null))

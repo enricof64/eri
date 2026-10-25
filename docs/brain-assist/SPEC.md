@@ -11486,8 +11486,10 @@ person's settings on the server, never code. Module `brain-assist/assist/news/`;
 - Read state from FreshRSS: an item missing from `unread_item_ids` is read here too; a story whose
   items are all read becomes `read`.
 - Classification: the cheap model (`NEWS_MODEL`, default `JOBS_MODEL`, else the base model), in the
-  background LLM lane, batches of `NEWS_BATCH` (20), no tools, at most `NEWS_CLASSIFY_MAX` (200) items
-  per run. Per item: `section` (one of the person's, else `Altro`), `score` 0-3, `summary` (one line,
+  background LLM lane, batches of `NEWS_BATCH` (20), no tools, oldest first. A run is bounded so it
+  stays well under the host job timeout: at most `NEWS_POLL_MAX_ITEMS` (80; old name
+  `NEWS_CLASSIFY_MAX`) items, and no new batch once `NEWS_POLL_BUDGET_S` (90) seconds have passed;
+  the rest waits for the next run (`pending` in the poll and `/v1/news/refresh` result). Per item: `section` (one of the person's, else `Altro`), `score` 0-3, `summary` (one line,
   Italian), `why` (why it matters to the person), `junk` (clickbait, advertising, sponsored). Context:
   the person's rules (filters in words, include/exclude topics), up to 8 memories about interests
   (`/v1/memories/search/`), the titles of the last 30 days' 👍 and 👎/«meno così». Articles, memories
@@ -11539,10 +11541,10 @@ person's news). No `user_id` parameter.
 | Route | Contract |
 |---|---|
 | `GET /v1/news/status` | `{linked, enabled, last_poll, last_error, counts: {stories, visible, unread}}` |
-| `GET /v1/news/items?include_low=&include_hidden=&section=&limit=` | `{sections, priority_sections, stories: [{id, title, url, summary, why, section, score, rank, published, sources: [{feed, url, item_id}], state: new\|read\|hidden, feedback: up\|down\|less\|null, priority, low}], low_count, hidden_count}` (last 48 h) |
+| `GET /v1/news/items?include_low=&include_hidden=&section=&limit=` | `{sections, priority_sections, stories: [{id, title, url, summary, why, section, score, rank, published, sources: [{feed, url, item_id}], state: new\|read\|hidden, feedback: up\|down\|less\|null, priority, low, image}], low_count, hidden_count}` (last 48 h; `image` = the first http(s) `<img>` of the story's items, else null) |
 | `POST /v1/news/items/{id}/feedback` | `{action: read\|unread\|hide\|unhide\|up\|down\|less\|clear}` → `{story, freshrss_synced?}`; read/unread also mark every item of the story in FreshRSS (best effort); up/down/less are stored and teach the filter; another person's story → 404 |
 | `GET` / `PUT /v1/news/prefs` | `{enabled, sections, priority_sections, filters (≤ 2000), include_topics, exclude_topics, min_score 0-3 (2), per_source_cap 1-50 (8), digest_max 3-15 (8), editions: [{key: morning\|evening, time, enabled}], default_sections, conversation_id}`; PUT is partial, 422 `news.<field>` on a bad value |
-| `POST /v1/news/refresh` | poll now → `{new, classified, read_synced}`; 409 `news.not_linked`, 502 `news.freshrss`, 429 within a minute |
+| `POST /v1/news/refresh` | poll now → `{new, classified, pending, read_synced}`; 409 `news.not_linked`, 502 `news.freshrss`, 429 within a minute |
 | `POST /v1/news/digest` | `{edition, send}`: `send:false` = preview `{title, text, llm, stories}` (nothing posted, sent or marked); `send:true` = deliver now (429 within a minute); 409 `news.empty` |
 
 The prefs live in block `news` of `NOTIFY_PREFS_STORE`. Default sections are neutral (`Mondo, Italia,

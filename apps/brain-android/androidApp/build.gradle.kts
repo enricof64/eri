@@ -10,6 +10,7 @@ import java.security.MessageDigest
 plugins {
     alias(libs.plugins.brain.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // P4 «voce offline»: sherpa-onnx (k2-fsa, Apache-2.0) per STT/TTS/KWS sul telefono.
@@ -150,6 +151,7 @@ dependencies {
     implementation(libs.android.vad.silero)
 
     testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 
     // Sezioni dell'app: mappa OpenStreetMap (Mappa + Foto)
     implementation(libs.osmdroid.android)
@@ -171,4 +173,8 @@ dependencies {
     implementation(libs.guava.android)
     // P7 «Chiamate»: recupero periodico delle registrazioni (WorkManager)
     implementation(libs.androidx.work.runtime.ktx)
+    // ERI News: home-screen widget (Glance) and articles in Custom Tabs
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.androidx.browser)
 }

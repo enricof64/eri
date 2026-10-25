@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget label and description -->
+    <string name="news_widget_label">ERI News</string>
+    <string name="news_widget_description">Le tue notizie filtrate, da 2×2 a pagina intera</string>
+
+    <!-- Filter and controls -->
+    <string name="news_filter_all">Tutte</string>
+    <string name="news_refresh">Aggiorna</string>
+    <string name="news_offline">offline</string>
+
+    <!-- States -->
+    <string name="news_loading">Carico le notizie…</string>
+    <string name="news_no_profile">Apri Second Brain e configura un profilo.</string>
+    <string name="news_empty">Nessuna notizia. Collega FreshRSS da Impostazioni → Connettori.</string>
+    <string name="news_empty_filter">Nessuna notizia in questa sezione.</string>
+
+    <!-- Feedback actions -->
+    <string name="news_less">Meno così</string>
+</resources>

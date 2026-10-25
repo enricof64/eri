@@ -4,8 +4,11 @@ Per person who turned ERI News on and linked FreshRSS:
 1. new items since the cursor (first run: the latest page plus the newest
    unread, at most `NEWS_FIRST_RUN`), older than `NEWS_MAX_AGE_H` dropped;
 2. the read state from FreshRSS (`unread_item_ids`): read there = read here;
-3. the unclassified items (at most `NEWS_CLASSIFY_MAX` per run) go to the
-   cheap model, then each joins an existing story or starts one.
+3. the unclassified items go to the cheap model, oldest first, then each
+   joins an existing story or starts one. A run is bounded: at most
+   `NEWS_POLL_MAX_ITEMS` (80) items and `NEWS_POLL_BUDGET_S` (90) seconds of
+   classification; the rest waits for the next run (`pending` in the result),
+   so a job stays well under the host's job timeout.
 
 A FreshRSS failure is recorded on the cursor (`last_error`, shown by
 `/v1/news/status`) and does not stop the other people.
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -33,6 +37,15 @@ def _env_i(name: str, default: int) -> int:
         return default
 
 
+_IMG = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*["'](https?://[^"'\s>]{1,600})["']""", re.I)
+
+
+def first_image(html: str) -> Optional[str]:
+    """The first http(s) `<img>` of the item's HTML: the widget's thumbnail."""
+    m = _IMG.search(html or "")
+    return m.group(1).replace("&amp;", "&") if m else None
+
+
 def _item(raw: Dict[str, Any], feeds: Dict[int, str], read: bool) -> Optional[Dict[str, Any]]:
     from ..tools.web import html_to_text
     try:
@@ -42,12 +55,14 @@ def _item(raw: Dict[str, Any], feeds: Dict[int, str], read: bool) -> Optional[Di
     url = str(raw.get("url") or "")
     if not url.startswith(("http://", "https://")):
         url = ""
-    _t, text = html_to_text(str(raw.get("html") or ""))
+    html = str(raw.get("html") or "")
+    _t, text = html_to_text(html)
     fid = int(raw["feed_id"]) if str(raw.get("feed_id") or "").isdigit() else None
     return {"item_id": iid, "feed_id": fid, "feed": feeds.get(fid, "") if fid is not None else "",
             "title": " ".join(str(raw.get("title") or "").split())[:300],
             "url": url, "url_key": rank.url_key(url), "excerpt": " ".join(text.split())[:600],
-            "published": int(raw.get("created_on_time") or 0) or None, "read": read}
+            "published": int(raw.get("created_on_time") or 0) or None, "read": read,
+            "image": first_image(html)}
 
 
 async def _context(uid: str) -> Dict[str, Any]:
@@ -83,20 +98,36 @@ async def _group(uid: str, items: List[Dict[str, Any]]) -> None:
         stories.append({"id": sid, "url": it.get("url"), "tokens": toks, "embedding": vec})
 
 
+def max_items() -> int:
+    """Items classified per run and person (`NEWS_CLASSIFY_MAX` is the old name)."""
+    return max(1, _env_i("NEWS_POLL_MAX_ITEMS", _env_i("NEWS_CLASSIFY_MAX", 80)))
+
+
 async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
-    todo = store.unclassified(uid, _env_i("NEWS_CLASSIFY_MAX", 200))
+    """Classify up to `max_items()` items, one batch at a time, and stop
+    starting batches once `NEWS_POLL_BUDGET_S` has passed."""
+    todo = store.unclassified(uid, max_items())
     if not todo:
         return 0
     ctx = await _context(uid)
-    got = await rank.classify(todo, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),
-                              interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"])
+    deadline = time.monotonic() + _env_i("NEWS_POLL_BUDGET_S", 90)
+    size = rank._batch()
     done = []
-    for it in todo:
-        c = got.get(it["item_id"])
-        if c is None:
-            continue
-        store.set_class(uid, it["item_id"], c["section"], c["score"], c["why"], c["summary"], c["junk"])
-        done.append({**it, **c})
+    for k in range(0, len(todo), size):
+        if k and time.monotonic() >= deadline:
+            log.info("news: time budget spent for %s, %d items left for the next run", uid, len(todo) - k)
+            break
+        chunk = todo[k:k + size]
+        got = await rank.classify(chunk, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),
+                                  interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"])
+        for it in chunk:
+            c = got.get(it["item_id"])
+            if c is None:
+                continue
+            store.set_class(uid, it["item_id"], c["section"], c["score"], c["why"], c["summary"], c["junk"])
+            done.append({**it, **c})
+        if not got:
+            break   # the model is failing: the rest at the next run
     await _group(uid, done)
     return len(done)
 
@@ -137,7 +168,8 @@ async def poll_user(uid: str) -> Dict[str, Any]:
     synced = store.sync_read(uid, unread, 3 * 86400)
     classified = await classify_pending(uid, p)
     store.set_cursor(uid, top, None)
-    return {"new": new, "classified": classified, "read_synced": synced}
+    return {"new": new, "classified": classified, "pending": store.count_unclassified(uid),
+            "read_synced": synced}
 
 
 async def job_news_poll(params: Dict[str, Any]) -> Dict[str, Any]:

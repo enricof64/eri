@@ -44,7 +44,10 @@ import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.model.TaskProject
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.model.extractList
+import io.github.enricof64.eri.shared.news.NewsFeedbackResult
 import io.github.enricof64.eri.shared.news.NewsPage
+import io.github.enricof64.eri.shared.news.NewsPrefs
+import io.github.enricof64.eri.shared.news.NewsRefreshResult
 import io.github.enricof64.eri.shared.news.NewsStatus
 import io.github.enricof64.eri.shared.news.NewsStory
 import kotlinx.serialization.Serializable
@@ -365,11 +368,17 @@ class SectionsApi(
 
     suspend fun newsFeedback(id: Long, action: String): NewsStory? {
         return try {
-            send("/v1/news/items/$id/feedback", Verb.POST, NewsFeedbackRequest(action), NewsFeedbackRequest.serializer(), NewsStory.serializer())
+            val result = send("/v1/news/items/$id/feedback", Verb.POST, NewsFeedbackRequest(action), NewsFeedbackRequest.serializer(), NewsFeedbackResult.serializer())
+            result.story
         } catch (e: BrainApiException) {
             if (e.status == 404) null else throw e
         }
     }
+
+    suspend fun newsPrefs(): NewsPrefs = getJson("/v1/news/prefs", NewsPrefs.serializer())
+
+    suspend fun newsRefresh(): NewsRefreshResult =
+        send("/v1/news/refresh", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), NewsRefreshResult.serializer())
 
     // ── Approvazioni delle azioni sul server (P9 ops) ───────────────────────
 

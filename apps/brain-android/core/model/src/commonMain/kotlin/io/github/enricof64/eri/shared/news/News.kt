@@ -29,6 +29,7 @@ data class NewsStory(
     val feedback: String? = null,
     val priority: Boolean = false,
     val low: Boolean = false,
+    val image: String? = null,
 )
 
 /** News page response with grouped stories */
@@ -62,4 +63,35 @@ data class NewsCounts(
     val stories: Int = 0,
     val visible: Int = 0,
     val unread: Int = 0,
+)
+
+/** One newsletter edition of the person's prefs (`key` = morning|evening, `time` = "HH:mm"). */
+@Serializable
+data class NewsEdition(val key: String = "", val time: String = "", val enabled: Boolean = true)
+
+/** `GET /v1/news/prefs` (only what the app reads; unknown keys ignored). */
+@Serializable
+data class NewsPrefs(
+    val enabled: Boolean = false,
+    val sections: List<String> = emptyList(),
+    @SerialName("priority_sections") val prioritySections: List<String> = emptyList(),
+    val editions: List<NewsEdition> = emptyList(),
+    /** The «ERI News» conversation holding the newsletters (null until the first one). */
+    @SerialName("conversation_id") val conversationId: String? = null,
+)
+
+/** `POST /v1/news/items/{id}/feedback` answer. */
+@Serializable
+data class NewsFeedbackResult(
+    val story: NewsStory? = null,
+    @SerialName("freshrss_synced") val freshrssSynced: Boolean? = null,
+)
+
+/** `POST /v1/news/refresh` answer. `pending` = items left for the next poll. */
+@Serializable
+data class NewsRefreshResult(
+    val new: Int = 0,
+    val classified: Int = 0,
+    val pending: Int = 0,
+    @SerialName("read_synced") val readSynced: Int = 0,
 )
