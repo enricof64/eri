@@ -1589,6 +1589,9 @@ def _pr_watch_max_age() -> float:
         return 21600.0
 
 
+_sleep = asyncio.sleep       # tests replace THIS, never asyncio.sleep itself
+
+
 async def _pr_watch(sid: str) -> None:
     """Watch PR CI until success/failure or max age exceeded."""
     interval = _pr_watch_interval()
@@ -1597,7 +1600,7 @@ async def _pr_watch(sid: str) -> None:
     notified_sha = None
     while True:
         try:
-            await asyncio.sleep(interval)
+            await _sleep(interval)
             r = row(sid)
             # a PR session is `finished` (closed with its PR): only a discarded/deleted one stops
             if r is None or r["status"] in ("discarded", "deleted", "denied"):

@@ -290,13 +290,13 @@ def _watch_once(monkeypatch, sid, statuses):
         return next(seq)
 
     async def no_sleep(_s):
-        return None
+        await asyncio.sleep(0)
     notified = []
 
     async def fake_notify(to, msg, **kw):
         notified.append(msg)
     monkeypatch.setattr(svc, "runner", fake_runner)
-    monkeypatch.setattr(svc.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(svc, "_sleep", no_sleep)   # only the watch's own wait
     monkeypatch.setattr(svc.notify, "notify", fake_notify)
     asyncio.run(svc._pr_watch(sid))
     return notified
