@@ -680,7 +680,14 @@
         "forgejo": {
           "name": "Forgejo",
           "permissions": "Token di accesso con scope write:repository (push e pull request). Aggiungi write:user solo se ERI Code deve creare repository nuovi nel tuo account (write:organization per un'organizzazione). Forgejo non ha pull request bozza: i titoli iniziano con «WIP:»."
-        }
+        },
+        "duplicates": "Connessioni duplicate",
+        "duplicate_note": "Due connessioni con lo stesso nome: {name}",
+        "created": "Creata",
+        "updated": "Aggiornata",
+        "in_use": "In uso in: {spaces}",
+        "not_used": "Non usata",
+        "remove_unused": "Rimuovi quella non usata"
       },
       "ghapp": {
         "title": "Collega GitHub",
@@ -1030,13 +1037,25 @@
             "project_key_taken": "L'altro spazio usa già la chiave di questo progetto.",
             "space_not_found": "Spazio o progetto non trovato.",
             "spaces_disabled": "Gli spazi non sono attivi su questo server."
-          }
+          },
+          "from_to": "Da «{from}» a «{to}»"
         },
         "github": "GitHub",
         "github_app": "App GitHub",
         "github_intro": "Un'installazione collegata qui: la sincronizzazione dei ticket e le sessioni ERI Code dello spazio agiscono come l'App, mai come un membro.",
-        "github_none": "Nessuna installazione GitHub collegata.",
-        "github_connect_first": "Collega il tuo GitHub in Impostazioni → GitHub per collegare una tua installazione."
+        "github_none": "GitHub App non configurata (facoltativa: serve per sincronizzare le issue e far agire ERI Code come App). Il collegamento con token funziona già.",
+        "github_connect_first": "Collega il tuo GitHub in Impostazioni → GitHub per collegare una tua installazione.",
+        "space_header": "Spazio: {name}",
+        "github_configure": "Configura",
+        "add_project_from_repo": "Aggiungi progetto da repo",
+        "folder_branch": "Ramo",
+        "folder_dirty": "Modifiche non salvate",
+        "folder_linked": "Già collegata",
+        "repo_inventory_error": "Impossibile caricare i progetti: {message}",
+        "folder_inventory_error": "Impossibile caricare le cartelle: {message}",
+        "create_project_from_repo": "Crea progetto",
+        "link_folder": "Collega cartella locale",
+        "no_folders": "Nessuna cartella con lo stesso repository"
       },
       "todo": "Da sistemare",
       "group": {
@@ -3815,7 +3834,8 @@
     "copied": "Copiato!",
     "copy": "Copia",
     "open_settings": "Apri Impostazioni",
-    "save": "Salva"
+    "save": "Salva",
+    "link": "Collega"
   },
   "topbar": {
     "oggi": {

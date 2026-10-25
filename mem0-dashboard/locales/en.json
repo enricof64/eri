@@ -671,7 +671,14 @@
         "forgejo": {
           "name": "Forgejo",
           "permissions": "Access token with scope write:repository (push and pull requests). Add write:user only if ERI Code should create new repositories in your account (write:organization for an organisation). Forgejo has no draft pull requests: titles start with «WIP:»."
-        }
+        },
+        "duplicates": "Duplicate connections",
+        "duplicate_note": "Two connections with the same name: {name}",
+        "created": "Created",
+        "updated": "Updated",
+        "in_use": "In use in: {spaces}",
+        "not_used": "Not used",
+        "remove_unused": "Remove the unused one"
       },
       "ghapp": {
         "title": "Connect GitHub",
@@ -1016,13 +1023,25 @@
             "project_key_taken": "The other space already uses this project's key.",
             "space_not_found": "Space or project not found.",
             "spaces_disabled": "Spaces are not enabled on this server."
-          }
+          },
+          "from_to": "From \"{from}\" to \"{to}\""
         },
         "github": "GitHub",
         "github_app": "GitHub App",
         "github_intro": "An installation linked here: the tracker sync and ERI Code work sessions act as the App, never as a member.",
-        "github_none": "No GitHub installation linked.",
-        "github_connect_first": "Connect your GitHub in Settings → GitHub to link one of your installations."
+        "github_none": "GitHub App not configured (optional: it synchronizes issues and allows ERI Code to act as an App). Connecting with a token already works.",
+        "github_connect_first": "Connect your GitHub in Settings → GitHub to link one of your installations.",
+        "space_header": "Space: {name}",
+        "github_configure": "Configure",
+        "add_project_from_repo": "Add project from repo",
+        "folder_branch": "Branch",
+        "folder_dirty": "Unsaved changes",
+        "folder_linked": "Already linked",
+        "repo_inventory_error": "Could not load projects: {message}",
+        "folder_inventory_error": "Could not load folders: {message}",
+        "create_project_from_repo": "Create project",
+        "link_folder": "Link local folder",
+        "no_folders": "No folders with the same repository"
       },
       "todo": "To fix",
       "group": {
@@ -3620,7 +3639,8 @@
     "copied": "Copied!",
     "copy": "Copy",
     "open_settings": "Open Settings",
-    "save": "Save"
+    "save": "Save",
+    "link": "Link"
   },
   "topbar": {
     "oggi": {

@@ -150,6 +150,8 @@ fun CodePage(
     modifier: Modifier = Modifier,
     /** A session of the list: it opens in the chat view (SPEC §91), like any conversation. */
     onOpenSession: (CodeSession) -> Unit = { s -> vm.open(s.id, s) },
+    /** #30: a project of a work space in the one project list: Code opens there (its space). */
+    onOpenWorkProject: (spaceId: String, projectId: String) -> Unit = { _, _ -> },
 ) {
     val st by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.refresh() }
@@ -162,7 +164,7 @@ fun CodePage(
                 CodeMessage(Icons.Rounded.Lock, stringResource(
                     if (st.access == CodeAccess.FORBIDDEN) R.string.code_forbidden else R.string.code_not_configured))
             }
-            st.page == CodePage.NEW && st.form != null -> NewSessionScreen(st.form!!, vm)
+            st.page == CodePage.NEW && st.form != null -> NewSessionScreen(st.form!!, vm, onOpenWorkProject)
             else -> CodeHome(st.sessions, st.loading, st.error, vm, onClose, onOpenSession)
         }
     }
@@ -326,7 +328,7 @@ private fun StatusChip(status: String) {
  * with the environment ready, and the first message is written inside it.
  */
 @Composable
-private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel) {
+private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject: (String, String) -> Unit) {
     val onSource = f.step == NewSessionStep.SOURCE
     PageTopBar(stringResource(if (onSource) R.string.code_pick_source else R.string.code_pick_project),
         if (onSource) vm::backToProjects else vm::home)
@@ -337,7 +339,7 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
         .widthIn(max = 720.dp)) {
         f.error?.let { ErrorBox(it) }
-        if (!onSource) ProjectStep(f, vm) else {
+        if (!onSource) ProjectStep(f, vm, onOpenWorkProject) else {
             SourceStep(f, vm)
             if (f.work) WorkVisibilityRow(f.private) { p -> vm.editForm { it.copy(private = p) } }
         }
@@ -354,7 +356,7 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel) {
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel) {
+private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject: (String, String) -> Unit) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<String?>(null) }
@@ -362,32 +364,58 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel) {
         modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
     io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(R.string.code_search_project))
     Spacer(Modifier.height(10.dp))
+
+    // Show work projects section if unified catalog has projects
+    if (f.unified.isNotEmpty()) {
+        io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_work_projects), Modifier.padding(start = 4.dp, bottom = 8.dp))
+        RowsCard {
+            f.unified.forEachIndexed { i, proj ->
+                Row(Modifier.fillMaxWidth().clickable { proj.space?.id?.let { sid -> onOpenWorkProject(sid, proj.id) } }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("${proj.name} · ${proj.space?.name ?: ""}", style = io.github.enricof64.eri.ui.theme.BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_work_project_folders, proj.folders.size, proj.folders.size),
+                            style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = c.t2)
+                }
+                if (i < f.unified.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
     val list = f.projects.filter { query.isBlank() || it.path.contains(query.trim(), ignoreCase = true) }
-    if (f.projects.isEmpty()) Text(stringResource(R.string.code_no_projects), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t2)
-    if (list.isNotEmpty()) RowsCard {
-        list.forEachIndexed { i, p ->
-            val sel = picked == p.path
-            Row(
-                Modifier.fillMaxWidth().selectable(selected = sel, role = Role.RadioButton) { picked = p.path }.padding(vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Radio(sel)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(p.path, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 17.sp), color = c.t1,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (p.git) Tag("git · " + (p.branch ?: "?"), c.t2) else Tag(stringResource(R.string.code_project_folder), c.t3)
-                        if (p.dirty == true) Tag(stringResource(R.string.code_tag_dirty), c.amber)
-                        if (p.badges?.graph == true) Tag(stringResource(R.string.code_badge_graph), c.lilac)
-                        if (p.badges?.github == true) Tag("GitHub", c.t2)
-                        if (p.badges?.forgejo == true) Tag("Forgejo", c.t2)
-                        p.project?.name?.takeIf { it.isNotBlank() }?.let { Tag(it, c.lilac) }
+    if (f.projects.isEmpty() && f.unified.isEmpty()) Text(stringResource(R.string.code_no_projects), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t2)
+    if (list.isNotEmpty()) {
+        if (f.unified.isNotEmpty()) {
+            io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_unlinked_folders), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
+        }
+        RowsCard {
+            list.forEachIndexed { i, p ->
+                val sel = picked == p.path
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = sel, role = Role.RadioButton) { picked = p.path }.padding(vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Radio(sel)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(p.path, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 17.sp), color = c.t1,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (p.git) Tag("git · " + (p.branch ?: "?"), c.t2) else Tag(stringResource(R.string.code_project_folder), c.t3)
+                            if (p.dirty == true) Tag(stringResource(R.string.code_tag_dirty), c.amber)
+                            if (p.badges?.graph == true) Tag(stringResource(R.string.code_badge_graph), c.lilac)
+                            if (p.badges?.github == true) Tag("GitHub", c.t2)
+                            if (p.badges?.forgejo == true) Tag("Forgejo", c.t2)
+                            p.project?.name?.takeIf { it.isNotBlank() }?.let { Tag(it, c.lilac) }
+                        }
                     }
                 }
+                // SPEC §86: a main project's local forks, folded under «N fork attivi»
+                if (p.forks > 0) ForkBox(p.path, p.forks, f.forks[p.path], vm)
+                if (i < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             }
-            // SPEC §86: a main project's local forks, folded under «N fork attivi»
-            if (p.forks > 0) ForkBox(p.path, p.forks, f.forks[p.path], vm)
-            if (i < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         }
     }
     io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_other_sources), Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))

@@ -43,10 +43,15 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
   let preview = null;
   const target = () => targets.find(s => s.id === form.target.value);
   const url = `/v1/spaces/${enc(source.id)}/projects/${enc(project.id)}/move`;
+  const fromTo = () => {
+    const to = target();
+    return to ? t('tab.sistema.spazi.move.from_to', { from: name(source), to: name(to) }) : '';
+  };
   const reset = () => {
     preview = null; go.disabled = true;
     shareBox.hidden = !PM.asksShare(source, target());
-    out.textContent = t('tab.sistema.spazi.move.intro');
+    const ft = fromTo();
+    out.innerHTML = (ft ? `<p>${escHtml(ft)}</p>` : '') + `<p>${escHtml(t('tab.sistema.spazi.move.intro'))}</p>`;
   };
   reset();
   form.target.onchange = reset;

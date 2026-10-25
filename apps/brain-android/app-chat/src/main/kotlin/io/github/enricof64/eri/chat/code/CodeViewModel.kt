@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodePushTarget
 import io.github.enricof64.eri.shared.history.CodeCheckResult
@@ -30,6 +31,7 @@ import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.history.CodeProjectList
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeSpaceProject
+import io.github.enricof64.eri.shared.history.CodeUnifiedProject
 import io.github.enricof64.eri.shared.history.CodeStatus
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.model.ApprovalRequest
@@ -63,6 +65,8 @@ interface CodeSource {
     suspend fun projects(): CodeProjectList
     /** The picker (SPEC §28.1): projects with forge badges + connections; default = the plain folders. */
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
+    /** The unified catalog (SPEC §28.2): personal space only, ERI Code owner only; default = null (older server). */
+    suspend fun catalogAll(): CodeCatalogAll? = null
     suspend fun models(): CodeModelList
     suspend fun capabilities(): CodeCapabilities
     suspend fun create(body: CodeCreateRequest): CodeSession
@@ -106,6 +110,7 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun session(id: String) = api().session(id)
     override suspend fun projects() = api().projects()
     override suspend fun catalog() = api().catalog()
+    override suspend fun catalogAll() = api().catalogAll()
     override suspend fun models() = api().models()
     override suspend fun capabilities() = api().capabilities()
     override suspend fun create(body: CodeCreateRequest) = api().create(body)
@@ -223,6 +228,8 @@ data class NewSessionForm(
     val private: Boolean = false,
     /** SPEC §86: main project folder -> its fork list. */
     val forks: Map<String, ForkPanel> = emptyMap(),
+    /** Unified catalog (SPEC §28.2): work projects and unlinked folders from catalogAll(); only personal space. */
+    val unified: List<CodeUnifiedProject> = emptyList(),
 ) {
     /** The catalog is a work space's: sessions belong to a project, `direct`/`new` are refused. */
     val work: Boolean get() = spaceProjects.isNotEmpty() || projects.any { it.projectId != null }
@@ -573,17 +580,36 @@ class CodeViewModel(
                 val catalog = source.catalog()
                 val projects = catalog.projects
                 val models = source.models()
+
+                // Try to load unified catalog when in personal space (no work projects in catalog)
+                var unified: List<CodeUnifiedProject> = emptyList()
+                var filteredProjects = projects
+                if (catalog.spaceProjects.isEmpty()) {
+                    val all = runCatching { source.catalogAll() }.getOrNull()
+                    val work = all?.projects.orEmpty().filter { it.space?.kind == "work" }
+                    if (all != null && work.isNotEmpty()) {
+                        // #30: one project list — a work project is one row (its folders, forks and
+                        // worktrees inside it); here stay the folders of no project and those of
+                        // personal-space projects
+                        unified = work
+                        val keep = all.unlinked.map { it.path }.toSet() +
+                            all.projects.filter { it.space?.kind != "work" }.flatMap { p -> p.folders.map { it.path } }
+                        filteredProjects = projects.filter { p -> p.path in keep }
+                    }
+                }
+
                 _state.update { s ->
                     val f = s.form ?: return@update s
-                    val first = projects.firstOrNull()
+                    val first = filteredProjects.firstOrNull()
                     s.copy(form = f.copy(
-                        projects = projects, models = models.results, loading = false,
+                        projects = filteredProjects, models = models.results, loading = false,
                         connections = catalog.connections,
                         spaceProjects = catalog.spaceProjects,
                         project = f.project ?: first?.path,
                         mode = if (first != null && !first.git) CodeMode.DIRECT else f.mode,
                         executor = f.executor ?: models.defaults["code_executor"]
                             ?: models.results.firstOrNull { "executor" in it.codeRoles && it.available }?.id,
+                        unified = unified,
                     ))
                 }
                 if (preselect != null) {

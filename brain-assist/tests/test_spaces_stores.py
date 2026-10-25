@@ -283,8 +283,11 @@ def test_project_scoped_member_reaches_only_their_projects(client, fake, world):
     assert [p["id"] for p in _ok(client.get("/v1/history/projects", headers=H("carol")))["results"]] == [f1["id"]]
     for cid in (c2["id"], priv):
         assert client.get(f"/v1/history/conversations/{cid}", headers=H("carol")).status_code == 404
+    # #30: her only project — a chat started by a turn lands in its chat folder
     r = _turn(client, fake, H("carol"), "nuova chat")
-    assert r.status_code == 403 and "space.project_required" in r.text
+    assert r.status_code == 200, r.text
+    conv = _ok(client.get(f"/v1/history/conversations/{r.json()['conversation_id']}", headers=H("carol")))
+    assert (conv.get("conversation") or conv)["project_id"] == f1["id"]
     r = client.post("/v1/history/conversations", headers=H("carol"), json={"title": "x"})
     assert r.status_code == 403
     assert client.post("/v1/history/conversations", headers=H("carol"),
@@ -293,7 +296,7 @@ def test_project_scoped_member_reaches_only_their_projects(client, fake, world):
                        json={"name": "b", "brain_project_id": P2}).status_code == 404
     # in her project she chats, without the space-wide memory
     world["mem"].clear()
-    fake.llm_queue.clear()                  # the refused turn above queued a reply
+    fake.llm_queue.clear()
     r = _turn(client, fake, H("carol"), "cosa sappiamo?", tool_calls=[("ask_brain", {"question": "x"})],
               conversation_id=c1["id"])
     assert r.status_code == 200, r.text

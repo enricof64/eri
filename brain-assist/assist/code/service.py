@@ -191,7 +191,7 @@ async def runner(method: str, path: str, json_body: Any = None, params: Optional
         data = {}
     if r.status_code >= 400:
         err = (data or {}).get("error") or {}
-        status = r.status_code if r.status_code in (404, 409, 422, 503) else 502
+        status = r.status_code if r.status_code in (403, 404, 409, 422, 503) else 502
         raise RunnerError(status, err.get("code") or "code.runner_error",
                           err.get("message") or f"runner HTTP {r.status_code}")
     return data
@@ -214,7 +214,7 @@ async def runner_bytes(method: str, path: str, content: bytes,
         data = {}
     if r.status_code >= 400:
         err = (data or {}).get("error") or {}
-        status = r.status_code if r.status_code in (404, 409, 413, 422, 503) else 502
+        status = r.status_code if r.status_code in (403, 404, 409, 413, 422, 503) else 502
         raise RunnerError(status, err.get("code") or "code.runner_error",
                           err.get("message") or f"runner HTTP {r.status_code}")
     return data
@@ -1127,6 +1127,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         # the runner keeps a work session off the host tools and on its own
         # repo's graph (code-runner `meta.space_id`, SPEC §55)
         req["meta"] = {**req["meta"], "space_id": work_space, "project_id": (project or {}).get("id")}
+        req["actor"] = spaces.person(p)
     shown = path or slug or ""
     cid = history_start(p, sid, title, task, {"mode": mode, "path": shown, "session_mode": session_mode},
                         project=project, visibility=visibility)

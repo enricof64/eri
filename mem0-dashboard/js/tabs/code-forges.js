@@ -10,7 +10,7 @@
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { assist } from '../chat/client.js';
-import { PROVIDERS, byProvider, checkStatus, looksLikeUrl, forgejoTokenPage, connectionBody }
+import { PROVIDERS, byProvider, checkStatus, looksLikeUrl, forgejoTokenPage, connectionBody, duplicates }
   from './code-forges-model.js';
 import { isApp } from './github-connect-model.js';
 
@@ -18,16 +18,24 @@ const errText = e => (e && (e.message || e.code)) || '';
 
 export async function renderCodeForges(el) {
   if (!el) return;
-  let data;
+  let data, usage;
   try {
     data = await assist('/v1/code/connections');
   } catch {
     el.innerHTML = '';            // not the Code owner, Code not configured, or no assist here
     return;
   }
+  // Load usage info (ignore errors — no usage info if the endpoint fails)
+  try {
+    const resp = await assist('/v1/code/connections/usage');
+    usage = (resp && resp.usage) || {};
+  } catch {
+    usage = {};
+  }
   const groups = byProvider(data.connections);
   const manage = !!data.can_manage;
   const defs = data.defaults || {};
+  const dups = duplicates(data.connections || []);
   el.innerHTML = `
     <div class="settings-section">
       <div class="settings-title">${escHtml(t('tab.sistema.code.title'))}</div>
@@ -37,7 +45,7 @@ export async function renderCodeForges(el) {
       <div data-cards></div>
     </div>`;
   // cards are markup built (and escaped) by card(): appended, not interpolated
-  el.querySelector('[data-cards]').innerHTML = PROVIDERS.map(p => card(p, groups[p], manage, defs)).join('');
+  el.querySelector('[data-cards]').innerHTML = PROVIDERS.map(p => card(p, groups[p], manage, defs, usage, dups)).join('');
 
   el.onclick = async e => {
     const b = e.target.closest('[data-forge]');
@@ -75,10 +83,25 @@ export async function renderCodeForges(el) {
   };
 }
 
-function card(provider, conns, manage, defs) {
+function card(provider, conns, manage, defs, usage, dups) {
+  usage = usage || {};
+  // SPEC §95.6: connections with the same provider and name are told apart
+  const dupIds = new Set(Object.values(dups || {}).flat().filter(c => c.provider === provider).map(c => c.id));
+  const dupNotice = dupIds.size ? `<div class="settings-note">${escHtml(t('tab.sistema.code.duplicates'))}</div>` : '';
+
   const rows = conns.map(c => {
     const st = checkStatus(c);
     const name = c.label || c.login || c.provider;
+    const dup = dupIds.has(c.id);
+    const u = usage[c.id] || {};
+    const spaces = (u.spaces || []).map(s => s.name || s.id).join(', ');
+    const created = c.created ? new Date(c.created * 1000).toLocaleDateString() : '';
+    const updated = c.updated ? new Date(c.updated * 1000).toLocaleDateString() : '';
+    const datesHtml = dup && (created || updated) ? `<div class="settings-note">${created ? escHtml(t('tab.sistema.code.created')) + ': ' + escHtml(created) : ''}`
+      + `${updated ? ' · ' + escHtml(t('tab.sistema.code.updated')) + ': ' + escHtml(updated) : ''}</div>` : '';
+    const usageHtml = !dup ? '' : `<div class="settings-note">${escHtml(u.linked && u.linked > 0
+      ? t('tab.sistema.code.in_use', { spaces }) : t('tab.sistema.code.not_used'))}</div>`;
+
     return `
       <div class="set-form-row">
         <span><b>${escHtml(name)}</b> · ${escHtml(c.web_url || '')}
@@ -88,7 +111,9 @@ function card(provider, conns, manage, defs) {
         ${isApp(c) ? `<span class="settings-note">${escHtml(t('tab.sistema.github.via_connect'))}</span>` : ''}
         ${manage && !isApp(c) ? `<button class="btn btn-sm" data-forge="remove" data-id="${escHtml(c.id)}"
             data-name="${escHtml(name)}">${escHtml(t('tab.sistema.code.remove'))}</button>` : ''}
-      </div>`;
+      </div>` + datesHtml + usageHtml
+      + `${dup && manage && !isApp(c) && !(u.linked > 0) ? `<button class="btn btn-sm" data-forge="remove" data-id="${escHtml(c.id)}"
+            data-name="${escHtml(name)}">${escHtml(t('tab.sistema.code.remove_unused'))}</button>` : ''}`;
   }).join('');
   const empty = conns.length ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.code.none'))}</div>`;
   const tokenPage = provider === 'github'
@@ -109,7 +134,8 @@ function card(provider, conns, manage, defs) {
       </div>`;
   return `
     <div class="settings-row" data-card="${escHtml(provider)}" style="display:block">
-      <div class="settings-strong">${escHtml(t(`tab.sistema.code.${provider}.name`))}</div>`
+      <div class="settings-strong">${escHtml(t(`tab.sistema.code.${provider}.name`))}</div>
+      ${dupNotice}`
     + rows + empty + form + `
       <div class="settings-note">${escHtml(t(`tab.sistema.code.${provider}.permissions`))}
         ${tokenPage ? `<br>${escHtml(t('tab.sistema.code.token_page', { url: tokenPage }))}` : ''}</div>

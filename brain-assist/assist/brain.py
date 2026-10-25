@@ -271,3 +271,15 @@ async def space_audit(space_id: str, user_id: str, action: str, target: str,
     return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/audit"),
                       params={"as_user": user_id},
                       json={"action": action, "target": target, "detail": detail or {}}, timeout=8)
+
+
+async def person_spaces(user_id: str) -> List[dict]:
+    """The spaces of `user_id` (personal + work spaces they're a member of)."""
+    d = await _req("GET", _m("/v1/internal/spaces"), params={"as_user": user_id}, timeout=15)
+    return list((d or {}).get("spaces") or [])
+
+
+async def create_space_project(space_id: str, user_id: str, body: Dict[str, Any]) -> dict:
+    """Create a project in a space as the person."""
+    return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects"),
+                      params={"as_user": user_id}, json=body, timeout=15)

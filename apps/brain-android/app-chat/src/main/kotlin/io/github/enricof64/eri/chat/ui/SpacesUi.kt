@@ -69,6 +69,8 @@ class ChatSpaces(
     val startIn: (spaceId: String, brainProjectId: String, private: Boolean) -> Unit = { _, _, _ -> },
     /** SPEC §78: show the chat folder [folderId] of [spaceId] (Progetti), moving there first. */
     val openProjectIn: (spaceId: String?, folderId: String) -> Unit = { _, _ -> },
+    /** #30: ERI Code's new session on the work project [projectId] of [spaceId], moving there first. */
+    val startCodeIn: (spaceId: String, projectId: String) -> Unit = { _, _ -> },
     /** A new project of a work space (`POST /v1/app/spaces/{id}/projects`): never a personal/family folder. */
     val createWorkProject: suspend (spaceId: String, name: String) -> SpaceProject = { _, _ -> error("not offered") },
     /** A chat folder asked from «Progetti» before a move to its space: shown once the move is done. */
@@ -103,22 +105,6 @@ class ChatSpaces(
     val activeOption: SpaceOption? get() = active?.let { a -> options.firstOrNull { it.id == a.id } }
 }
 
-/**
- * SPEC §78: the space chips of «Recenti» (Tutti · Personale · Lavoro…), in
- * place of the switcher; only when the person has a work space.
- */
-@Composable
-fun SpaceFilterBar(spaces: ChatSpaces, selected: String?, onSelect: (String?) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BrainChip(stringResource(R.string.space_filter_all), selected == null, { onSelect(null) }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp))
-        BrainChip(spaces.personalName, selected == "personal", { onSelect("personal") },
-            Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp), dot = spaceTint(null))
-        spaces.workSpaces.forEach { w ->
-            BrainChip(w.name, selected == w.id, { onSelect(w.id) }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp),
-                dot = spaceTint(SpaceOption(w.id, w.name, true, w.color)))
-        }
-    }
-}
 
 /** SPEC §78: a new chat in a work project asks one thing, shared with the project (default) or private. */
 @Composable

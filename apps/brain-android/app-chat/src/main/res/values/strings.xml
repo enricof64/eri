@@ -422,6 +422,8 @@
     <string name="code_pick_source">Where the code comes from</string>
     <string name="code_badge_local">on the server</string>
     <string name="code_badge_graph">code graph</string>
+    <string name="code_work_projects">Projects</string>
+    <string name="code_unlinked_folders">Unlinked folders</string>
     <string name="code_other_sources">Other</string>
     <string name="code_source">Source</string>
     <string name="code_source_local">Local · branch off %1$s</string>
@@ -606,6 +608,10 @@
     <plurals name="code_openspec_uses">
         <item quantity="one">The project uses OpenSpec: %1$d spec</item>
         <item quantity="other">The project uses OpenSpec: %1$d specs</item>
+    </plurals>
+    <plurals name="code_work_project_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
     </plurals>
     <string name="code_auto_confirm_title">Start in Auto mode?</string>
     <string name="code_auto_confirm_ok">Start in Auto</string>

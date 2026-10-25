@@ -544,6 +544,79 @@ def test_full_access_owner_guard(env, monkeypatch):
     assert asyncio.run(go("owner")) == "ok"
 
 
+def test_full_access_with_actor_owner(env, monkeypatch):
+    """Full-access owner with actor == owner should be accepted for work space sessions."""
+    from code_runner import sandbox
+    monkeypatch.setenv("CODE_FULL_ACCESS", "1")
+    config.reset()
+    monkeypatch.setattr(sandbox, "network_ok", lambda s: _net())
+    m = Manager()
+
+    async def _net():
+        return True
+
+    async def go(owner, actor):
+        try:
+            await m.create(owner, "new", "task", "eri-nothink", MODELS, slug=f"fa-actor-{owner}",
+                          actor=actor)
+            return "ok"
+        except PermissionError as e:
+            return e
+
+    # actor == full-access owner, work scope owner
+    e = asyncio.run(go("w-test1", "owner"))
+    assert e == "ok", f"expected ok but got {e}"
+
+
+def test_full_access_with_different_actor(env, monkeypatch):
+    """Full-access with different actor should be refused."""
+    from code_runner import sandbox
+    from code_runner.sessions import FullAccessDenied
+    monkeypatch.setenv("CODE_FULL_ACCESS", "1")
+    config.reset()
+    monkeypatch.setattr(sandbox, "network_ok", lambda s: _net())
+    m = Manager()
+
+    async def _net():
+        return True
+
+    async def go(owner, actor):
+        try:
+            await m.create(owner, "new", "task", "eri-nothink", MODELS, slug=f"fa-actor-bad",
+                          actor=actor)
+            return "ok"
+        except FullAccessDenied as e:
+            return e
+
+    # different actor (not the full-access owner)
+    e = asyncio.run(go("w-test2", "alice"))
+    assert isinstance(e, FullAccessDenied), f"expected FullAccessDenied but got {type(e)}: {e}"
+
+
+def test_full_access_work_scope_no_actor(env, monkeypatch):
+    """Full-access with work scope owner and no actor should be refused."""
+    from code_runner import sandbox
+    from code_runner.sessions import FullAccessDenied
+    monkeypatch.setenv("CODE_FULL_ACCESS", "1")
+    config.reset()
+    monkeypatch.setattr(sandbox, "network_ok", lambda s: _net())
+    m = Manager()
+
+    async def _net():
+        return True
+
+    async def go(owner):
+        try:
+            await m.create(owner, "new", "task", "eri-nothink", MODELS, slug=f"fa-no-actor")
+            return "ok"
+        except FullAccessDenied as e:
+            return e
+
+    # work scope owner without actor (falls back to owner, which is not the full-access owner)
+    e = asyncio.run(go("w-test3"))
+    assert isinstance(e, FullAccessDenied), f"expected FullAccessDenied but got {type(e)}: {e}"
+
+
 # ── review fixes (PR #301): no credential in the sandbox, exfil guard ──
 GH_SECRET = "ghp_runner_side_only_0123456789"
 MCP_SECRET = "mcp_proxy_side_only_0123456789"

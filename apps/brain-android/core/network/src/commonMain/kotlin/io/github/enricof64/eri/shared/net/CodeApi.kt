@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeCheckResult
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
@@ -90,6 +91,17 @@ class CodeApi(
         get("/v1/code/catalog", CodeCatalog.serializer())
     } catch (e: BrainApiException) {
         if (e.status == 404) CodeCatalog(projects = projects().results) else throw e
+    }
+
+    /**
+     * #30: the one project list of the ERI Code owner (`GET /v1/code/catalog/all`): the projects of
+     * every space with their local folders, and the folders of no project. Null when the server
+     * does not offer it (older server, not the owner, not the personal space).
+     */
+    suspend fun catalogAll(): CodeCatalogAll? = try {
+        get("/v1/code/catalog/all", CodeCatalogAll.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status in setOf(403, 404, 409)) null else throw e
     }
 
     /**

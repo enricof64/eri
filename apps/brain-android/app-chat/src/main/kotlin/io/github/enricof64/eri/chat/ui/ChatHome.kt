@@ -536,7 +536,7 @@ fun ChatHome(
             w.id to runCatching { sp.projects(w.id) }.getOrDefault(emptyList()).filter { it.status != "archived" }.map { it.id to it.name.ifBlank { it.id } }
         }
     }
-    val spaceBar: (@Composable () -> Unit)? = spaces?.takeIf { acrossSpaces }?.let { sp -> { SpaceFilterBar(sp, hs.filter.space, history::setSpace) } }
+    val spaceBar: (@Composable () -> Unit)? = null
 
     val historyActions = HistoryPaneActions(
         onNewChat = { pid -> newChatIn(pid) },
@@ -824,7 +824,8 @@ fun ChatHome(
                 }, modifier = modifier)
             } else return false
             SettingsPage.CODE -> if (code != null) CodePage(code, onClose = closePage, modifier = modifier,
-                onOpenSession = { s -> settings = null; code.open(s.id, s) }) else return false
+                onOpenSession = { s -> settings = null; code.open(s.id, s) },
+                onOpenWorkProject = { sid, pid -> spaces?.startCodeIn?.invoke(sid, pid) }) else return false
             SettingsPage.TRASH -> {
                 val ts by history.trash.collectAsStateWithLifecycle()
                 TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,

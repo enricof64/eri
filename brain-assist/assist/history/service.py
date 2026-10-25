@@ -608,10 +608,18 @@ def prepare_turn(p: Any, sess: Any, channel: Optional[Dict[str, Any]] = None,
         # SPEC §54.2: a new work chat. Started by a turn it has no project
         # (the clients create project chats first, POST /conversations), so it
         # is its author's; a project-scoped member may chat only in projects.
-        if readers.projects is not None:
+        # #30: a member who reaches a single project chats in it (its chat
+        # folder, shared with the project) instead of being refused.
+        only = (st.project_for_brain(owner, readers.projects[0])
+                if readers.projects is not None and len(readers.projects) == 1 else None)
+        if only is not None and folder_visible(only, readers):
+            b.project_id, b.visibility = only["id"], "project"
+        elif readers.projects is not None:
             raise ApiError(403, "space.project_required",
                            "start the chat inside one of your projects")
-        b.space_id, b.author, b.visibility = readers.space_id, readers.viewer, "private"
+        else:
+            b.visibility = "private"
+        b.space_id, b.author = readers.space_id, readers.viewer
     if b.new and secretary:
         b.read_only = True
         b.project_id = _secretary_project(owner)

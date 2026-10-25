@@ -130,15 +130,25 @@ def normalize_folders(raw: Any) -> List[Dict[str, str]]:
     return out
 
 
+def source_owner(owner: Optional[str], person: Optional[str], space_scope: Optional[str]) -> str:
+    """In a work space (space_scope set) when owner == space_scope, folder sources
+    are the PERSON's; else use the owner."""
+    if space_scope and (owner or "").lower() == space_scope.lower() and person:
+        return person
+    return owner or ""
+
+
 def check_providers(folders: List[Dict[str, str]], owner: str, actor: str,
-                    previous: Optional[List[Dict[str, Any]]] = None) -> None:
+                    previous: Optional[List[Dict[str, Any]]] = None,
+                    space_scope: Optional[str] = None) -> None:
     """Server folders only for an allowed person in their own project. Folders
     the project already had are kept as they are (nobody else can see them)."""
     old = {(f.get("provider"), f.get("path")) for f in previous or [] if isinstance(f, dict)}
     for f in folders:
         if f["provider"] != LOCAL or (f["provider"], f["path"]) in old:
             continue
-        if not local.allowed(owner, actor):
+        src = source_owner(owner, actor, space_scope)
+        if not local.allowed(src, actor):
             raise ApiError(403, "projects.provider_denied", "server folders are not available here")
         if f["path"].strip("/").split("/")[0] not in local.roots():
             raise _invalid("unknown server folder")
@@ -151,11 +161,14 @@ def folders_of(project: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
             if isinstance(f, dict) and f.get("provider") in PROVIDERS and f.get("path")]
 
 
-def usable(project: Dict[str, Any], f: Dict[str, str], viewer: Optional[str]) -> bool:
+def usable(project: Dict[str, Any], f: Dict[str, str], viewer: Optional[str],
+           person: Optional[str] = None, space_scope: Optional[str] = None) -> bool:
     """A folder the viewer may use: Nextcloud always (the project's access
-    rules already apply), a server folder only for its allowed owner."""
+    rules already apply), a server folder only for its allowed owner. In a work
+    space the source is the person's."""
     if f.get("provider") == LOCAL:
-        return local.allowed(project.get("owner"), viewer)
+        src = source_owner(project.get("owner"), person or viewer, space_scope)
+        return local.allowed(src, person or viewer)
     return f.get("provider") == PROVIDER
 
 
@@ -584,6 +597,8 @@ class ProjectFolders:
     folders: List[Dict[str, str]]          # every stored folder: API indexes refer to this list
     conf: Optional[NextcloudConf]
     viewer: Optional[str] = None
+    person: Optional[str] = None
+    space_scope: Optional[str] = None
 
     def require(self) -> NextcloudConf:
         if self.conf is None:
@@ -593,7 +608,8 @@ class ProjectFolders:
 
     @property
     def visible(self) -> List[Dict[str, str]]:
-        return [f for f in self.folders if usable(self.project, f, self.viewer)]
+        return [f for f in self.folders if usable(self.project, f, self.viewer,
+                                                   self.person, self.space_scope)]
 
     @property
     def nc_folders(self) -> List[Dict[str, str]]:
@@ -616,11 +632,13 @@ class ProjectFolders:
         return f, p
 
 
-async def for_project(project: Dict[str, Any], viewer: Optional[str] = None) -> ProjectFolders:
+async def for_project(project: Dict[str, Any], viewer: Optional[str] = None,
+                      person: Optional[str] = None, space_scope: Optional[str] = None) -> ProjectFolders:
     folders = folders_of(project)
-    conf = (await conf_for(project["owner"])
+    src = source_owner(project.get("owner"), person, space_scope)
+    conf = (await conf_for(src)
             if any(f["provider"] == PROVIDER for f in folders) else None)
-    return ProjectFolders(project, folders, conf, viewer)
+    return ProjectFolders(project, folders, conf, viewer, person, space_scope)
 
 
 def provider_error(e: StoreError) -> ApiError:
@@ -674,7 +692,8 @@ def conversation_scope(conversation: Dict[str, Any],
 
 
 async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
-                   conversation_id: Optional[str] = None) -> Optional[TurnFolders]:
+                   conversation_id: Optional[str] = None, person: Optional[str] = None,
+                   space_scope: Optional[str] = None) -> Optional[TurnFolders]:
     """Folders of a turn: its project's and its conversation's (SPEC §21.11)."""
     from .history import service as history
     pr = history.store().get_project(project_id) if project_id else None
@@ -687,10 +706,11 @@ async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
         scope = pr
     else:
         return None
-    folders = [f for f in folders_of(scope) if usable(scope, f, viewer)]
+    folders = [f for f in folders_of(scope) if usable(scope, f, viewer, person, space_scope)]
     if not folders:
         return None
-    conf = (await conf_for(scope["owner"])
+    src = source_owner(scope.get("owner"), person, space_scope)
+    conf = (await conf_for(src)
             if any(f["provider"] == PROVIDER for f in folders) else None)
     return TurnFolders((pr or {}).get("id") or scope["id"], scope["owner"],
                        (pr or {}).get("name") or "", folders, conf)

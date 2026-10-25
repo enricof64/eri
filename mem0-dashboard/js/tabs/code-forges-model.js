@@ -15,6 +15,25 @@ export function byProvider(list) {
 }
 
 /**
+ * Find duplicate connections (same provider and same label, case-insensitive).
+ * Returns an object mapping normalized keys to arrays of connections with count > 1.
+ */
+export function duplicates(connections) {
+  const groups = {};
+  for (const c of connections || []) {
+    if (!c) continue;
+    const key = `${c.provider}:${(c.label || c.login || '').toLowerCase()}`;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(c);
+  }
+  const result = {};
+  for (const [key, conns] of Object.entries(groups)) {
+    if (conns.length > 1) result[key] = conns;
+  }
+  return result;
+}
+
+/**
  * The status line of a connection as a translation key + params:
  * ok (as login, optional expiry) or failed (with the server's reason).
  */
