@@ -471,7 +471,7 @@ def test_auto_mode_approves_workspace_actions_only(env):
     assert [a["reason"] for a in autos] == ["package install"]
     assert [s["step"]["kind"] for s in sess.events if s["type"] == "step"].count("auto_approved") == 1
     assert sess.auto["used"]["auto_approved"] == 1
-    assert sess.public()["auto"]["caps"]["llm_calls"] == 200
+    assert sess.public()["auto"]["caps"]["llm_calls"] == 500
 
 
 @pipeline

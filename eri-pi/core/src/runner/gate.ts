@@ -260,4 +260,46 @@ export default function (pi: any) {
   graphTool("coding_sessions", "sessions",
     "Earlier coding sessions on this repository (ERI Code, Claude Code…): what was done, decisions, next steps. With `query`, a semantic search instead.",
     { query: { type: "string", description: "optional: search the journal for this" }, repo: repoProp });
+
+  // ── Pull request of this session (SPEC §97) ───────────────────────────
+  // Read-only and write operations on the PR of the current branch. The
+  // sandbox calls back to the runner (`ctx.ui.input("eri.forge", <json>)`),
+  // which talks to the GitHub API or git locally. `number` defaults to the
+  // PR of the current branch; omit it unless tracking a different PR.
+  // Merge requires explicit phone approval — the runner never decides on its own.
+
+  async function forgeCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+    let raw: string | undefined;
+    try {
+      raw = await ctx.ui.input("eri.forge", JSON.stringify(req));
+    } catch {
+      return "pr error: no runner response";
+    }
+    try {
+      const d = JSON.parse(raw ?? "");
+      return d && d.ok ? (d.output ?? "") : `pr error: ${(d && d.error) || "unknown"}`;
+    } catch {
+      return "pr error: unreadable runner response";
+    }
+  }
+
+  const forgeTool = (name: string, op: string, description: string, props: Record<string, unknown>, required: string[] = []) =>
+    pi.registerTool({
+      name,
+      description,
+      parameters: { type: "object", properties: props, required },
+      async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+        const text = await forgeCall(ctx, { ...(params || {}), op });   // the tool decides the op, never its params
+        return { content: [{ type: "text", text }] };
+      },
+    });
+
+  forgeTool("pr_status", "status",
+    "Status of this session's pull request on GitHub: number, draft, mergeability (clean, blocked, dirty…) and CI checks (passed / failed / pending, with the names and summaries of the failed ones). Read-only, no approval. Use it after pushing the session branch to follow the CI; when a check failed, read its summary, fix the cause on the same branch and push again.",
+    { number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
+
+  forgeTool("merge_pr", "merge",
+    "Merge this session's pull request (squash by default, or the repository's method). Only when the CI is green and the PR is mergeable. ALWAYS asks the owner on the phone, in every permission mode: you cannot approve it yourself. After the merge the runner deletes the remote branch and updates the local default branch when it is safe; deployment is never part of it.",
+    { method: { type: "string", enum: ["squash", "merge", "rebase"], description: "merge method (default: squash)" },
+      number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
 }

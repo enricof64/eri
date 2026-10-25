@@ -60,4 +60,15 @@
     <string name="model_space_key">chiave dello spazio</string>
     <string name="model_cloud_privacy">Privacy: questa conversazione, con le memorie e i documenti usati in ogni turno, esce dal server e va al fornitore del modello.</string>
     <string name="model_byok_hint">I modelli cloud usano la tua chiave API (Claude, Gemini, OpenAI): aggiungila dal web, Impostazioni → I miei modelli.</string>
+    <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
+    <string name="code_merge">Mergia</string>
+    <string name="code_extend">+1 h</string>
+    <string name="code_approve_session">Approva per questa sessione</string>
+    <string name="code_merge_requested">Approvazione richiesta sul telefono</string>
+    <string name="code_budget_warn_min">Mancano %1$d min: «+1 h» per continuare</string>
+    <string name="code_budget_warn_calls">Mancano %1$d chiamate: «+1 h» per continuare</string>
+    <string name="code_pr_merged">unita</string>
+    <string name="code_pr_ready">verde, pronta per il merge</string>
+    <string name="code_pr_ci_red">rossa</string>
+    <string name="code_pr_pending">in attesa</string>
 </resources>

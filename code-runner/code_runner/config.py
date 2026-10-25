@@ -62,9 +62,9 @@ class Settings:
     docker_host: str = ""
     docker_direct: bool = False
     # Budgets (per prompt)
-    wall_s: float = 1200.0
+    wall_s: float = 2700.0              # one prompt (SPEC §97.3: 45 min, was 20)
     stall_s: float = 600.0
-    max_llm_calls: int = 60
+    max_llm_calls: int = 150            # one prompt (SPEC §97.3: was 60)
     approval_timeout_s: float = 150.0
     # Engine
     engine: str = "pi"
@@ -111,10 +111,19 @@ class Settings:
     mcp_agentmemory_url: str = ""
     pi_extra_dir: str = ""
     # Session modes (SPEC §25.16)
-    auto_max_wall_s: float = 3600.0     # Auto: total agent time per session
-    auto_max_llm_calls: int = 200       # Auto: total LLM calls per session
+    auto_max_wall_s: float = 10800.0    # Auto: total agent time per session (3 h, SPEC §97.3)
+    auto_max_llm_calls: int = 500       # Auto: total LLM calls per session
     auto_max_failures: int = 6          # Auto: consecutive failed tool calls
     auto_registry_egress: bool = False  # Auto: pip/npm through code-egress (also needs it there)
+    # «+1 h» from the app (SPEC §97.3): what one extension adds (session caps
+    # in Auto, and the running prompt's limits in every mode)
+    extend_s: float = 3600.0
+    extend_llm_calls: int = 150
+    # early warning before a limit (`budget_warning` event, a push when nobody watches)
+    warn_s: float = 300.0
+    warn_llm_calls: int = 10
+    # merge of the session's PR (SPEC §97.4): the method asked when the repo allows it
+    merge_method: str = "squash"
     # Permission mode Bypass (SPEC §25.17): off unless the operator enables it;
     # even then never with host tools, on a direct folder or in a work space
     permission_bypass: bool = False
@@ -177,9 +186,9 @@ class Settings:
             docker_bin=e.get("CODE_DOCKER_BIN", "docker"),
             docker_host=e.get("DOCKER_HOST", ""),
             docker_direct=e.get("CODE_DOCKER_DIRECT", "") in ("1", "true", "yes"),
-            wall_s=_num("CODE_WALL_S", 1200),
+            wall_s=_num("CODE_WALL_S", 2700),
             stall_s=_num("CODE_STALL_S", 600),
-            max_llm_calls=_int("CODE_MAX_LLM_CALLS", 60),
+            max_llm_calls=_int("CODE_MAX_LLM_CALLS", 150),
             approval_timeout_s=_num("CODE_APPROVAL_TIMEOUT_S", 150),
             engine=e.get("CODE_ENGINE", "pi"),
             git_name=e.get("CODE_GIT_NAME", "ERI Code"),
@@ -208,10 +217,17 @@ class Settings:
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
             mcp_agentmemory_url=e.get("CODE_MCP_AGENTMEMORY_URL", "").strip().rstrip("/"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
-            auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 3600),
-            auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 200),
+            auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 10800),
+            auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 500),
             auto_max_failures=_int("CODE_AUTO_MAX_FAILURES", 6),
             auto_registry_egress=e.get("CODE_AUTO_REGISTRY_EGRESS", "") in ("1", "true", "yes"),
+            extend_s=max(60.0, _num("CODE_EXTEND_S", 3600)),
+            extend_llm_calls=max(0, _int("CODE_EXTEND_LLM_CALLS", 150)),
+            warn_s=max(0.0, _num("CODE_WARN_S", 300)),
+            warn_llm_calls=max(0, _int("CODE_WARN_LLM_CALLS", 10)),
+            merge_method=(e.get("CODE_MERGE_METHOD", "squash").strip().lower()
+                          if e.get("CODE_MERGE_METHOD", "squash").strip().lower() in ("squash", "merge", "rebase")
+                          else "squash"),
             permission_bypass=e.get("CODE_PERMISSION_BYPASS", "") in ("1", "true", "yes"),
             plan_agent_verify=e.get("CODE_PLAN_AGENT_VERIFY", "1") not in ("0", "false", "no"),
             openspec_timeout_s=_num("CODE_OPENSPEC_TIMEOUT_S", 120),

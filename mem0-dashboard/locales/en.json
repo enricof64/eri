@@ -2885,7 +2885,23 @@
           "closed": "This session is closed: you can read it here.",
           "timeout": "ERI Code is not answering: the session did not load",
           "retry": "Try again"
-        }
+        },
+        "prs": {
+          "merged": "merged",
+          "closed": "closed",
+          "ready": "green, ready to merge",
+          "pending": "pending",
+          "ci_red": "red",
+          "merge_requested": "Approval requested on the phone"
+        },
+        "budget_warn": {
+          "wall": "{remaining} min left: «+1 h» to keep going",
+          "calls": "{remaining} calls left: «+1 h» to keep going"
+        },
+        "merge": "Merge",
+        "extend": "+1 h",
+        "extend_hint": "One more hour (and more calls) for this session",
+        "extended": "Limits extended by one hour"
       },
       "ask": {
         "label": "Questions from the assistant",
@@ -3479,7 +3495,10 @@
       "code_meta_one": "{count} project",
       "code_meta_other": "{count} projects",
       "code_partial_one": "{count} project did not answer",
-      "code_partial_other": "{count} projects did not answer"
+      "code_partial_other": "{count} projects did not answer",
+      "pr_ci_green": "CI green",
+      "pr_ci_red": "CI red",
+      "pr_ci_running": "CI running"
     },
     "progetti": {
       "title": "Projects",

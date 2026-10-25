@@ -55,6 +55,8 @@ HOST_READONLY = [
     "ls -R /etc/caddy", "rg -n caddy /etc/caddy", "grep -r --include='*.conf' listen /etc/nginx",
     "ls /srv/projects/server", "find /srv/projects/server -name '*.md'",
     "echo a # a comment > /etc/x",
+    # sockets, addresses (SPEC §97.1)
+    "ss -tlnp", "ss -s", "ip a", "ip -br addr", "ip route", "ip -j link show", "ip neigh",
     "ls \\\n  /etc",
 ]
 
@@ -111,8 +113,17 @@ HOST_ASK = [
     "docker container exec caddy ls", "docker image rm x", "docker system prune -f", "docker cp a:/x /y",
     "systemctl restart docker", "systemctl stop x", "systemctl show docker", "systemctl -H x status",
     "journalctl --vacuum-size=1M", "journalctl --rotate", "journalctl -f", "journalctl --flush",
-    # git is never auto on the host (repo config runs commands)
-    "git status", "git -C /srv/projects/x log", "git -c core.pager=sh log", "git log --output=/x",
+    # git on the host: never chosen by an option, never printing file content (SPEC §97.1)
+    "git -C /srv/projects/x log", "git -c core.pager=sh log", "git log --output=/x",
+    "git --git-dir=/srv/projects/x/.git log", "git log -p", "git log --patch", "git log -L1,5:app.py",
+    "git diff", "git diff HEAD~1", "git show HEAD", "git show --stat HEAD:secret.txt", "git grep password",
+    "git blame app.py", "git cat-file -p HEAD:app.py", "git status -v", "git log --textconv",
+    "git diff --stat --ext-diff", "git log --show-signature", "git diff --no-index --stat /etc/a /etc/b",
+    "git log -- .env",
+    # sockets and addresses
+    "ss -K dst 192.0.2.1", "ss --kill", "ss -D /tmp/x", "ss -N other", "ss -E", "ip addr flush dev eth0",
+    "ip link set eth0 down", "ip netns exec x sh", "ip -b cmds.txt", "ip -n other a", "ip route add x",
+    "ip r get 192.0.2.1",
     # network
     "curl http://localhost:8080/", "wget http://x", "nc -l 1",
     # secrets (same denylist as host_read)
@@ -140,6 +151,58 @@ HOST_ASK = [
 def test_host_asks(cmd):
     v = host(cmd)
     assert not v.readonly, (cmd, v.command)
+
+
+HOST_GIT_READONLY = ["git status", "git status -s", "git log --oneline -20", "git log -5 --format='%h %s'",
+                     "git diff --stat", "git diff --name-only HEAD~1", "git show --stat HEAD", "git show -s HEAD",
+                     "git branch -a", "git remote -v", "git rev-parse --abbrev-ref HEAD", "git --no-pager log -1"]
+
+
+@pytest.mark.parametrize("cmd", HOST_GIT_READONLY)
+def test_host_git_reads_in_a_trusted_repo(cmd):
+    """git reads on the server (SPEC §97.1): a repository the sandbox cannot
+    write, from a known folder, hardened (no fsmonitor, hooks, pager)."""
+    v = host(cmd, cwd="/srv/eri")
+    assert v.readonly, (cmd, v.reason)
+    assert "-c core.fsmonitor=false" in v.command and "git hardened" in v.note
+    # code-hostd classifies the rewritten command again: it must pass, unchanged
+    again = readonly.classify(v.command, host=True, cwd="/srv/eri")
+    assert again.readonly, again.reason
+    assert not host("git -c core.fsmonitor=false status", cwd="/srv/eri").readonly
+    assert not host(cmd, cwd="/srv/projects/server").readonly       # the sandbox can write it
+    assert not host("cd /srv/projects/server && " + cmd).readonly
+    assert not host("cd x && " + cmd).readonly                     # unknown folder
+    assert host("cd /srv/eri && " + cmd).readonly
+
+
+def test_host_git_hardening_runs(tmp_path):
+    """The rewritten command is valid git and ignores the repository's own
+    fsmonitor / pager (they would run a program)."""
+    import subprocess
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+    def g(*a):
+        return subprocess.run(["git", *a], cwd=tmp_path, env=env, capture_output=True, text=True, check=True)
+    g("init", "-q")
+    (tmp_path / "f.txt").write_text("a\n")
+    g("add", "f.txt")
+    g("-c", "user.name=acme", "-c", "user.email=dev@example.com", "commit", "-qm", "first")
+    (tmp_path / "f.txt").write_text("a\nb\n")
+    marker = tmp_path / "ran"
+    g("config", "core.fsmonitor", f"touch {marker}")
+    g("config", "core.pager", f"touch {marker}; cat")
+    blob = g("rev-parse", "HEAD:f.txt").stdout.strip()
+    v = readonly.classify(f"git show --stat {blob}", host=True, cwd=str(tmp_path), untrusted=UNTRUSTED)
+    r = subprocess.run(["sh", "-c", v.command], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode != 0 and "a" not in r.stdout          # a blob is never printed
+    for cmd in ("git status -s", "git diff --stat", "git log --oneline", "git show --stat HEAD",
+                "git show -s HEAD~0 -- f.txt"):
+        v = readonly.classify(cmd, host=True, cwd=str(tmp_path), untrusted=UNTRUSTED)
+        assert v.readonly, (cmd, v.reason)
+        r = subprocess.run(["sh", "-c", v.command], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, (cmd, r.stderr)
+    assert not marker.exists()
 
 
 def test_host_cwd_in_sandbox_tree_reads_ask():

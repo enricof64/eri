@@ -10,7 +10,10 @@
     POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up}
     POST /sessions/{id}/abort
     POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
-    POST /sessions/{id}/approvals/{rid}  {approved, reason?}
+    POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?} (remember: SPEC §97.5)
+    GET  /sessions/{id}/pr            the PR of the session branch: CI, mergeability (SPEC §97.4)
+    POST /sessions/{id}/merge         {method?, expected_sha?, by?, approval_id?} after the phone approval
+    POST /sessions/{id}/extend        {by?} «+1 h»: the session's limits grow (SPEC §97.3)
     GET  /sessions/{id}/diff
     POST /sessions/{id}/check
     POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
@@ -53,7 +56,7 @@ from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
 from .paths import PathError
-from .sessions import FullAccessDenied, Manager, ModeError
+from .sessions import FullAccessDenied, Manager, MergeRefused, ModeError, SessionBusy
 from .workspace import DiskLow, GitError
 
 log = logging.getLogger("code-runner")
@@ -161,6 +164,16 @@ async def _val(_req, exc: ValueError):
 @app.exception_handler(ForgeError)
 async def _forge(_req, exc: ForgeError):
     return _err(422, "forge.invalid", str(exc)[:300])
+
+
+@app.exception_handler(MergeRefused)
+async def _merge_refused(_req, exc: MergeRefused):
+    return _err(exc.status, exc.code, exc.message[:300])
+
+
+@app.exception_handler(SessionBusy)
+async def _busy(_req, exc: SessionBusy):
+    return _err(409, "session.running", str(exc)[:300])
 
 
 @app.exception_handler(RuntimeError)
@@ -449,14 +462,41 @@ async def compact(sid: str):
 class ApprovalIn(BaseModel):
     approved: bool
     reason: str = Field("", max_length=300)
+    remember: bool = False
 
 
 @app.post("/sessions/{sid}/approvals/{rid}", dependencies=[Depends(_auth)])
 async def approval(sid: str, rid: str, req: ApprovalIn):
-    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason)
+    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason, req.remember)
     if not ok:
         raise HTTPException(404, {"code": "approval.not_pending", "message": "no such pending request"})
     return {"ok": True}
+
+
+@app.get("/sessions/{sid}/pr", dependencies=[Depends(_auth)])
+async def pr_status(sid: str):
+    return await manager().pr_status(sid)
+
+
+class MergeIn(BaseModel):
+    method: str = Field("", pattern=r"^(|squash|merge|rebase)$")
+    expected_sha: str = Field("", pattern=r"^[0-9a-f]{0,64}$")
+    by: str = Field("", max_length=100)
+    approval_id: str = Field("", max_length=100)
+
+
+@app.post("/sessions/{sid}/merge", dependencies=[Depends(_auth)])
+async def merge(sid: str, req: MergeIn):
+    return await manager().merge(sid, req.method, req.expected_sha, req.by, req.approval_id)
+
+
+class ExtendIn(BaseModel):
+    by: str = Field("", max_length=100)
+
+
+@app.post("/sessions/{sid}/extend", dependencies=[Depends(_auth)])
+async def extend(sid: str, req: Optional[ExtendIn] = None):
+    return await manager().extend(sid, (req.by if req else ""))
 
 
 @app.get("/sessions/{sid}/diff", dependencies=[Depends(_auth)])

@@ -131,7 +131,7 @@ def test_auto_needs_confirmation_and_still_asks_for_destructive(env):
             await m.set_permission(sess.id, "auto")
         assert e.value.code == "permission.confirm"
         await m.set_permission(sess.id, "auto", confirmed=True)
-        assert sess.public()["auto"]["caps"]["llm_calls"] == 200
+        assert sess.public()["auto"]["caps"]["llm_calls"] == 500
         await m.submit(sess.id, "x", "prompt")
         pend = await until(sess, "approval_pending")
         assert pend["reason"] == "git history/destructive"

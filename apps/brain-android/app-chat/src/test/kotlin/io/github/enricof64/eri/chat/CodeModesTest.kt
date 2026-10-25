@@ -49,6 +49,27 @@ import kotlin.test.assertTrue
 // Fictional data only.
 private fun ev(json: String): JsonObject = BrainJson.parseToJsonElement(json).jsonObject
 
+class CodePrTest {
+    /** SPEC §97: the session's PR and «approva per questa sessione» decode from the server JSON. */
+    @Test fun prAndRememberDecode() {
+        val json = """{"id":"s1","status":"finished","pr":{"number":12,"url":"https://github.com/acme/app/pull/12",
+            "state":"open","draft":true,"merged":false,"mergeable_state":"draft","merge_ready":true,
+            "ci":{"state":"success","total":10,"passed":10,"failed":0,"pending":0},"checked_at":1.5},
+            "pending_approvals":[{"request_id":"r1","reason":"network tool","tool":"bash","args":"curl x","remember":true}]}"""
+        val s = BrainJson.decodeFromString(CodeSession.serializer(), json)
+        val pr = s.pr!!
+        assertEquals(12, pr.number)
+        assertTrue(pr.mergeReady)
+        assertEquals(10, pr.ci.passed)
+        assertEquals("draft", pr.mergeableState)
+        assertTrue(s.pendingApprovals.first().remember)
+        // an older server: no PR, nothing to remember
+        val old = BrainJson.decodeFromString(CodeSession.serializer(), """{"id":"s2","pending_approvals":[{"request_id":"r2"}]}""")
+        assertNull(old.pr)
+        assertFalse(old.pendingApprovals.first().remember)
+    }
+}
+
 class CodeSessionModeTest {
     @Test fun onlyStricterTargets() {
         assertEquals(listOf("classic", "plan", "task"), CodeSessionMode.targets("auto"))

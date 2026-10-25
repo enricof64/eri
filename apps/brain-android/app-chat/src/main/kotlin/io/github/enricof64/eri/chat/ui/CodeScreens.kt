@@ -198,6 +198,9 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
             CodeNotice.Discarded -> discarded
             CodeNotice.PrRequested -> pr
             CodeNotice.Approved -> approved
+            is CodeNotice.BudgetWarning -> if (n.minutes != null) res.getString(R.string.code_budget_warn_min, n.minutes)
+                else res.getString(R.string.code_budget_warn_calls, n.calls ?: 0)
+            CodeNotice.MergeRequested -> res.getString(R.string.code_merge_requested)
             CodeNotice.Denied -> denied
             CodeNotice.NotFound -> notFound
             CodeNotice.LoadTimeout -> loadTimeout
@@ -817,6 +820,7 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
 private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
     val s = o.session
     val c = BrainTheme.colors
+    val uri = LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -830,6 +834,19 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
             if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
                 onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
                 icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
+            // PR chip when available
+            s.pr?.let { pr ->
+                val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"
+                val stateText = stringResource(when {
+                    pr.merged -> R.string.code_pr_merged
+                    pr.mergeReady -> R.string.code_pr_ready
+                    pr.ci.state == "failure" -> R.string.code_pr_ci_red
+                    else -> R.string.code_pr_pending
+                })
+                ChatChip("PR #${pr.number} · $ciText · $stateText", selected = false,
+                    onClick = { runCatching { uri.openUri(pr.url) } },
+                    height = 30.dp, fontSize = 12.sp)
+            }
             if (s.paid) PaidBadge()
             // SPEC §55.3: a work session is shared with its project or private; its author or an owner/admin switches
             if (s.spaceId != null) {
@@ -854,12 +871,24 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val bits = listOfNotNull(s.repo ?: s.path, s.branch, s.model)
             Text(bits.joinToString(" · "), style = CodeMonoSmall, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
             if (o.active && !o.connected && !o.loading) {
                 Text(stringResource(R.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
+            }
+            // Merge button when PR is ready
+            if (s.pr?.mergeReady == true && !s.pr!!.merged && o.busy == null) {
+                TextButton(onClick = vm::mergePr, modifier = Modifier.height(30.dp)) {
+                    Text(stringResource(R.string.code_merge), fontSize = 12.sp)
+                }
+            }
+            // Extend button when in Auto mode
+            if ((o.permissionMode == "auto" || o.permissionMode == "bypass") && o.busy == null) {
+                TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
+                    Text(stringResource(R.string.code_extend), fontSize = 12.sp)
+                }
             }
         }
         SessionInfo(o)
@@ -1056,13 +1085,24 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                     Text(stringResource(R.string.code_approval_waiting), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)
                     TextButton(onClick = { openInSecondBrain(context, ui.approvalId) }) { Text(stringResource(R.string.code_approval_open_sb)) }
                 }
-                is CodeApprovalUi.CanDecide -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    Button(onClick = {
-                        unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
-                            vm.decide(key, approve = true)
+                is CodeApprovalUi.CanDecide -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        Button(onClick = {
+                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                                vm.decide(key, approve = true)
+                            }
+                        }, enabled = o.busy == null) { Text(stringResource(R.string.code_approve)) }
+                        OutlinedButton(onClick = { vm.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(R.string.code_deny)) }
+                    }
+                    if (p?.remember == true) {
+                        TextButton(onClick = {
+                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                                vm.approveForSession(key)
+                            }
+                        }, enabled = o.busy == null, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.code_approve_session))
                         }
-                    }, enabled = o.busy == null) { Text(stringResource(R.string.code_approve)) }
-                    OutlinedButton(onClick = { vm.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(R.string.code_deny)) }
+                    }
                 }
                 is CodeApprovalUi.Decided -> Text(approvalStatus(ui.status), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }

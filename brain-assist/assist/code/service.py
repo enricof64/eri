@@ -283,7 +283,9 @@ _COLUMNS = {"summary": "TEXT", "paid": "INTEGER NOT NULL DEFAULT 0", "paid_recor
             # SPEC §55: the PERSON who started a work session, its visibility
             # (`project` | `private`), who drove its latest run (approvals and
             # pushes go there) and the project's slug (its coding journal)
-            "author": "TEXT", "visibility": "TEXT", "driver": "TEXT", "project_slug": "TEXT"}
+            "author": "TEXT", "visibility": "TEXT", "driver": "TEXT", "project_slug": "TEXT",
+            # PR status cache: compact JSON {number,url,state,draft,merged,mergeable_state,ci:{state,total,passed,failed,pending},merge_ready,checked_at}
+            "pr_status": "TEXT"}
 
 
 def _db() -> sqlite3.Connection:
@@ -460,6 +462,10 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
     out["paid"] = bool(r.get("paid"))
     out["cost"] = session_cost(r)
     out["awaiting_first_message"] = bool(r.get("first_context"))
+    # SPEC §97: the PR status, live or the row's cache (absent = no PR: shape unchanged)
+    pr = live.get("pr") if live and live.get("pr") is not None else json.loads(r.get("pr_status") or "null")
+    if pr:
+        out["pr"] = {k: v for k, v in pr.items() if k != "notified_sha"}
     if r.get("space_id"):              # SPEC §55 (personal rows: shape unchanged)
         out.update({k: r.get(k) for k in ("space_id", "project_id", "ticket_id", "author", "visibility")})
         out["visibility"] = r.get("visibility") or "project"
@@ -472,7 +478,7 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
                   "parked", "resumable", "memory", "usage_by_model", "session_mode", "plan", "auto",
                   "context_usage", "permission_mode", "permission_modes", "host_tools",
                   # SPEC §90: the live activity line and the access regime of the banner
-                  "activity", "full_access"):
+                  "activity", "full_access", "session_rules"):
             if k in live:
                 out[k] = live[k]
         if r["status"] in CLOSED:
@@ -738,6 +744,34 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
         await _on_plan(r, ev.get("plan") or {})
     elif typ == "mode":
         update(sid, session_mode=str(ev.get("to") or "classic"))
+    elif typ == "budget_warning":
+        if not attached(sid):
+            from .. import spaces
+            p = principal_of(r)
+            notify_to = spaces.person(p) if r.get("space_id") else r["owner"]
+            limit = ev.get("limit") or ""
+            remaining = ev.get("remaining")
+            unit = ev.get("unit")
+            remaining = int(remaining or 0)
+            if limit.endswith("_wall"):
+                body = t("budget_warning_body_wall", min=max(1, remaining // 60) if unit == "s" else remaining)
+            else:
+                body = t("budget_warning_body_calls", n=remaining)
+            await notify.notify(notify_to, {"title": t("budget_warning_title"), "body": body,
+                                           "deep_link": f"brain://code/{sid}"}, category="job",
+                               source="eri-code", space=spaces.notify_space(p) if r.get("space_id") else None)
+    elif typ == "pr_status":
+        # the runner's event already carries the compact status (SPEC §97.4)
+        pr_data = ev.get("pr")
+        if isinstance(pr_data, dict) and pr_data.get("number"):
+            keys = ("number", "url", "state", "draft", "merged", "mergeable_state", "ci", "merge_ready", "checked_at")
+            update(sid, pr_status=json.dumps(_keep_notified(sid, {k: pr_data.get(k) for k in keys})))
+    elif typ == "merged":
+        compact = _compact_pr({"available": True, "pr": {**{k: ev.get(k) for k in ("number", "url", "title")},
+                                                         "state": "closed", "merged": True},
+                               "merge_ready": False, "checked_at": time.time()})
+        if compact:
+            update(sid, pr_status=json.dumps(_keep_notified(sid, compact)))
     elif typ == "done":
         # requests the agent no longer waits for (abort, timeout) leave the phone;
         # the session-level ones (start of a direct session, draft PR) stay
@@ -836,9 +870,12 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     await _answer_runner(r["id"], rid, False, f"approval not possible ({st})")
 
 
-async def _answer_runner(sid: str, rid: str, approved: bool, reason: str = "") -> bool:
+async def _answer_runner(sid: str, rid: str, approved: bool, reason: str = "", remember: bool = False) -> bool:
     try:
-        await runner("POST", f"/sessions/{sid}/approvals/{rid}", {"approved": approved, "reason": reason})
+        body = {"approved": approved, "reason": reason}
+        if remember:
+            body["remember"] = True
+        await runner("POST", f"/sessions/{sid}/approvals/{rid}", body)
         return True
     except ApiError as e:
         log.warning("code: approval answer for %s/%s not delivered: %s", sid, rid, e.message)
@@ -999,7 +1036,8 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
     if r is None:
         return False, t("failed", label=label), "session gone"
     if action == "tool":
-        ok = await _answer_runner(sid, str(payload.get("request_id")), True, "approved on the phone")
+        remember = REMEMBER.pop(str(ar.get("id") or ""), False)
+        ok = await _answer_runner(sid, str(payload.get("request_id")), True, "approved on the phone", remember=remember)
         return ok, t("approved", label=label), "" if ok else "the request had already expired"
     if action == "direct":
         try:
@@ -1034,10 +1072,13 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         update(sid, status="finished", pr_url=url)
         done = t("pr_done") if action == "pr" else t("publish_done", repo=out.get("repo") or "")
         history_add(r.get("conversation_id"), "assistant", f"{done}: {url}", {"code": {"finished": out}})
-        if action == "pr" and r.get("ticket_id"):
-            # SPEC §85: the ticket gets the PR and moves to review
-            from ..tickets import eri_work
-            await eri_work.on_pr(row(sid) or r, str(url or ""))
+        if action == "pr":
+            # Start PR watch for CI
+            watch_pr(sid)
+            if r.get("ticket_id"):
+                # SPEC §85: the ticket gets the PR and moves to review
+                from ..tickets import eri_work
+                await eri_work.on_pr(row(sid) or r, str(url or ""))
         await closed(row(sid) or r, out)
         return True, done, str(url or "")
     if action == "gc":
@@ -1057,6 +1098,37 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         history_add(r.get("conversation_id"), "assistant", t("host_access_on"),
                    {"code": {"host_access": out.get("host_access")}})
         return True, t("host_access_on"), ""
+    if action == "merge":
+        try:
+            out = await runner("POST", f"/sessions/{sid}/merge",
+                              {"method": payload.get("method") or "", "expected_sha": payload.get("expected_sha") or "",
+                               "by": payload.get("by") or "", "approval_id": ar.get("id") or ""},
+                              timeout=300)
+        except RunnerError as e:
+            return False, t("failed", label=label), e.message
+        # Update session status and PR status
+        current = row(sid)
+        if current and current["status"] not in CLOSED:
+            update(sid, status="finished")
+        # Store merged PR status
+        compact = _compact_pr({"available": True, "pr": {**{k: out.get(k) for k in ("number", "url", "title")},
+                                                          "state": "closed", "merged": True},
+                               "merge_ready": False, "checked_at": time.time()})
+        if compact:
+            update(sid, pr_status=json.dumps(_keep_notified(sid, compact)))
+        # History message with local state
+        local = out.get("local") or {}
+        local_state = local.get("state") or "unknown"
+        local_map = {"fast_forward": t("local_fast_forward"), "cleaned_fast_forward": t("local_cleaned_fast_forward"),
+                     "up_to_date": t("local_up_to_date"),
+                     "not_touched": t("local_not_touched", reason=local.get("reason") or "?"), "skipped": ""}
+        local_text = local_map.get(local_state, f"({local_state})")
+        history_add(r.get("conversation_id"), "assistant",
+                   t("merge_done", number=payload.get("number") or "?", local=local_text),
+                   {"code": {"merged": out}})
+        log.info("code merge: session=%s pr=%s by=%s sha=%s", sid, payload.get("number"),
+                 payload.get("by") or ar.get("decided_by") or r.get("owner"), out.get("sha"))
+        return True, t("merge_done", number=payload.get("number") or "?", local=local_text), out.get("url") or ""
     return False, t("failed", label=label), "unknown action"
 
 
@@ -1065,6 +1137,7 @@ async def on_denied(ar: Dict[str, Any]) -> None:
     payload = json.loads(ar.get("payload") or "{}")
     sid = str(payload.get("session_id") or "")
     if payload.get("action") == "tool":
+        REMEMBER.pop(str(ar.get("id") or ""), False)  # forget the remember flag on deny
         await _answer_runner(sid, str(payload.get("request_id")), False, "denied on the phone")
     elif payload.get("action") == "direct":
         update(sid, status="denied")
@@ -1328,6 +1401,99 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
     return {"status": "approval_pending", "approval_id": res["row"]["id"]}
 
 
+# ── PR status and merge ────────────────────────────────────────────────────
+
+REMEMBER: Dict[str, bool] = {}             # approval id -> remember this decision for the session
+PR_WATCH: Dict[str, asyncio.Task] = {}     # session id -> watch task
+
+
+def _compact_pr(out: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Extract compact PR status for caching in the row."""
+    if not out.get("available") or not out.get("pr"):
+        return None
+    pr = out["pr"]
+    ci = out.get("ci") or {}
+    return {
+        "number": pr.get("number"),
+        "url": pr.get("url"),
+        "state": pr.get("state"),
+        "draft": pr.get("draft"),
+        "merged": pr.get("merged"),
+        "mergeable_state": pr.get("mergeable_state"),
+        "ci": {"state": ci.get("state"), "total": ci.get("total"), "passed": ci.get("passed"),
+               "failed": ci.get("failed"), "pending": ci.get("pending")},
+        "merge_ready": out.get("merge_ready"),
+        "checked_at": out.get("checked_at"),
+    }
+
+
+async def pr_status(r: Dict[str, Any]) -> Dict[str, Any]:
+    """Fetch PR status from runner and store compact copy in the row."""
+    out = await runner("GET", f"/sessions/{r['id']}/pr")
+    if out.get("available"):
+        compact = _compact_pr(out)
+        if compact:
+            update(r["id"], pr_status=json.dumps(_keep_notified(r["id"], compact)))
+    return out
+
+
+def _keep_notified(sid: str, compact: Dict[str, Any]) -> Dict[str, Any]:
+    """A new status keeps the head the CI notification was sent for (once per head)."""
+    cur = json.loads((row(sid) or {}).get("pr_status") or "null") or {}
+    if cur.get("notified_sha"):
+        return {**compact, "notified_sha": cur["notified_sha"]}
+    return compact
+
+
+async def request_merge(p: Principal, r: Dict[str, Any], method: Optional[str]) -> Dict[str, Any]:
+    """Request merge approval. Requires PR to be merge_ready."""
+    from .. import spaces
+    if r["status"] in CLOSED and r["status"] != "finished":
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    if r.get("space_id"):
+        if not can_manage(r, p):
+            raise ApiError(403, "code.forbidden", "only the session author or space admin can merge")
+    st = await pr_status(r)
+    if not st.get("available"):
+        raise ApiError(422, "code.pr_unavailable", st.get("reason") or "PR not available")
+    if not st.get("merge_ready"):
+        blockers = st.get("blockers") or []
+        blocker_text = (", ".join(t(f"blocker_{b}") if f"blocker_{b}" in TEXTS else b for b in blockers)
+                        if blockers else "unknown")
+        raise ApiError(409, "code.merge_not_ready", f"PR not ready to merge: {blocker_text}")
+    pr = st["pr"]
+    person = spaces.person(p)
+    res = await approvals.create_custom(
+        p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "merge",
+        str(pr.get("number") or ""),
+        t("label_merge", number=pr.get("number") or ""),
+        {"session_id": r["id"], "action": "merge", "method": method or "",
+         "expected_sha": pr.get("head_sha") or "", "number": pr.get("number") or "",
+         "by": person or ""},
+        t("approval_merge_title", assistant=assistant(), number=pr.get("number") or ""),
+        t("approval_merge_body", title=pr.get("title") or "", branch=f"{pr.get('head') or '?'} → {pr.get('base') or '?'}",
+          checks=f"{st.get('ci', {}).get('passed') or 0}/{st.get('ci', {}).get('total') or 0}",
+          files=pr.get("changed_files") or 0),
+        "eri-code")
+    if res.get("status") not in ("created", "duplicate"):
+        raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
+    _remember_approval(r["id"], "merge", res["row"]["id"])
+    return {"status": "approval_pending", "approval_id": res["row"]["id"]}
+
+
+async def extend_session(p: Principal, r: Dict[str, Any]) -> Dict[str, Any]:
+    """Extend session budget."""
+    from .. import spaces
+    if r["status"] in CLOSED:
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    if r.get("space_id"):
+        if not can_manage(r, p):
+            raise ApiError(403, "code.forbidden", "only the session author or space admin can extend")
+    person = spaces.person(p)
+    return await runner("POST", f"/sessions/{r['id']}/extend",
+                       {"by": person or ""})
+
+
 _BG: set = set()
 # tests: write the summary before answering (no background task to wait for)
 CLOSE_INLINE = False
@@ -1407,6 +1573,107 @@ def _remember_approval(sid: str, key: str, aid: str) -> None:
     update(sid, approvals=json.dumps(maps))
 
 
+def _pr_watch_interval() -> float:
+    """PR watch interval in seconds; min 10."""
+    try:
+        return max(10.0, float(os.getenv("CODE_PR_WATCH_INTERVAL_S", "60")))
+    except ValueError:
+        return 60.0
+
+
+def _pr_watch_max_age() -> float:
+    """Max age of a PR before stopping watch in seconds."""
+    try:
+        return max(60.0, float(os.getenv("CODE_PR_WATCH_MAX_S", "21600")))
+    except ValueError:
+        return 21600.0
+
+
+_sleep = asyncio.sleep       # tests replace THIS, never asyncio.sleep itself
+
+
+async def _pr_watch(sid: str) -> None:
+    """Watch PR CI until success/failure or max age exceeded."""
+    interval = _pr_watch_interval()
+    max_age = _pr_watch_max_age()
+    error_count = 0
+    notified_sha = None
+    while True:
+        try:
+            await _sleep(interval)
+            r = row(sid)
+            # a PR session is `finished` (closed with its PR): only a discarded/deleted one stops
+            if r is None or r["status"] in ("discarded", "deleted", "denied"):
+                return
+            st = await pr_status(r)
+            if not st.get("available"):
+                error_count += 1
+                if error_count >= 10:
+                    return
+                continue
+            error_count = 0
+            ci = st.get("ci") or {}
+            ci_state = ci.get("state")
+            pr = st.get("pr") or {}
+            # Check age
+            created = r.get("created") or time.time()
+            age = time.time() - float(created)
+            if age > max_age:
+                return
+            # Check if done
+            if ci_state in ("success", "failure") or pr.get("merged") or pr.get("state") == "closed":
+                # Get stored notified_sha
+                pr_data = json.loads(r.get("pr_status") or "null") or {}
+                notified = pr_data.get("notified_sha")
+                head_sha = pr.get("head_sha")
+                if notified == head_sha:
+                    return  # Already notified
+                # Send notification
+                from .. import spaces
+                p = principal_of(r)
+                notify_to = spaces.person(p) if r.get("space_id") else r["owner"]
+                if ci_state == "success" and st.get("merge_ready"):
+                    title = t("ci_green_title", number=pr.get("number") or "?")
+                    body = t("ci_green_body", title=pr.get("title") or "?")
+                elif ci_state == "success":
+                    title = t("ci_green_title", number=pr.get("number") or "?")
+                    blockers = st.get("blockers") or []
+                    blocker_text = ", ".join(blockers[:2])
+                    body = t("ci_green_not_ready_body", blockers=blocker_text)
+                elif ci_state == "failure":
+                    title = t("ci_red_title", number=pr.get("number") or "?")
+                    failed = st.get("ci", {}).get("failed_checks") or []
+                    check_name = failed[0].get("name") if failed else "?"
+                    body = t("ci_red_body", check=check_name)
+                else:
+                    return  # Unknown state
+                await notify.notify(notify_to, {"title": title, "body": body,
+                                               "deep_link": f"brain://code/{sid}"}, category="job",
+                                   source="eri-code", space=spaces.notify_space(p) if r.get("space_id") else None)
+                # Update with notified_sha
+                pr_data["notified_sha"] = head_sha
+                update(sid, pr_status=json.dumps(pr_data))
+                return
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("code: PR watch for %s", sid)
+            error_count += 1
+            if error_count >= 10:
+                return
+
+
+def watch_pr(sid: str) -> None:
+    """Start PR watch task if not already running."""
+    t_ = PR_WATCH.get(sid)
+    if t_ is not None and not t_.done():
+        return
+    try:
+        PR_WATCH[sid] = asyncio.get_running_loop().create_task(_pr_watch(sid))
+    except RuntimeError:
+        pass
+
+
 def recover() -> int:
     """At startup: follow again the sessions that were active."""
     n = 0
@@ -1414,6 +1681,13 @@ def recover() -> int:
                 "'waiting_approval')"):
         watch(r["id"])
         n += 1
+    # Resume PR watches for finished sessions with PR
+    for r in _q("SELECT id, created, pr_status FROM code_sessions WHERE status='finished' AND pr_status IS NOT NULL"):
+        pr_data = json.loads(r["pr_status"] or "null")
+        if pr_data and not pr_data.get("notified_sha") and "merge_ready" in pr_data:
+            created = r.get("created") or 0
+            if time.time() - float(created) < _pr_watch_max_age():
+                watch_pr(r["id"])
     return n
 
 

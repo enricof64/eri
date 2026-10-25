@@ -37,6 +37,13 @@ describe("runner gate", () => {
     assert.ok(pi.tools.includes("graph_query") && pi.tools.includes("coding_sessions"));
   });
 
+  it("registers the PR tools", () => {
+    const pi = fakePi();
+    gate(pi.api);
+    assert.ok(pi.tools.includes("pr_status"));
+    assert.ok(pi.tools.includes("merge_pr"));
+  });
+
   it("asks the runner with the exact command and obeys its answer, fail-closed", async () => {
     const pi = fakePi();
     gate(pi.api);
@@ -224,5 +231,77 @@ describe("enable_host_tools", () => {
     const tool = tools.get("enable_host_tools");
     const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
     assert.equal(result.content[0].text, "ok");
+  });
+});
+
+describe("pr_status and merge_pr", () => {
+  it("pr_status sends op:status to the runner", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"PR #42: clean"}', asked);
+    const tool = tools.get("pr_status");
+    const result = await tool.execute("", {}, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "PR #42: clean");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { op: "status" });
+  });
+
+  it("pr_status sends number when provided", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"PR #99: draft"}', asked);
+    const tool = tools.get("pr_status");
+    const result = await tool.execute("", { number: 99 }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "PR #99: draft");
+    assert.deepEqual(JSON.parse(asked[0][1]), { op: "status", number: 99 });
+  });
+
+  it("pr_status returns pr error when runner throws", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const ctx = ctxAnswering(undefined);
+    const tool = tools.get("pr_status");
+    const result = await tool.execute("", {}, undefined, undefined, ctx);
+    assert.match(result.content[0].text, /pr error: no runner response/);
+  });
+
+  it("pr_status returns pr error on unreadable runner response", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const ctx = ctxAnswering("not json");
+    const tool = tools.get("pr_status");
+    const result = await tool.execute("", {}, undefined, undefined, ctx);
+    assert.match(result.content[0].text, /pr error: unreadable runner response/);
+  });
+
+  it("merge_pr sends op:merge to the runner", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"Merged PR #42"}', asked);
+    const tool = tools.get("merge_pr");
+    const result = await tool.execute("", {}, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "Merged PR #42");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { op: "merge" });
+  });
+
+  it("merge_pr sends method and number when provided", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"Merged with rebase"}', asked);
+    const tool = tools.get("merge_pr");
+    const result = await tool.execute("", { method: "rebase", number: 55 }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "Merged with rebase");
+    assert.deepEqual(JSON.parse(asked[0][1]), { op: "merge", method: "rebase", number: 55 });
   });
 });

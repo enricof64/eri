@@ -122,7 +122,11 @@ class FakeCode : CodeSource {
         if (!approver) throw BrainApiException(403, "approvals.forbidden", "not an approver")
         return ApprovalRequest(id = approvalId, status = "pending", expires = 4_000_000_000.0, nonce = "n".repeat(32))
     }
-    override suspend fun decide(id: String, key: String, decision: String, nonce: String) { decisions += Triple(key, decision, nonce) }
+    override suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean) {
+        decisions += Triple(key, decision, nonce)
+        if (remember) remembered += key
+    }
+    val remembered = mutableListOf<String>()
 
     // session modes (SPEC §25.16)
     var planResponse: io.github.enricof64.eri.shared.history.CodePlanResponse? = null

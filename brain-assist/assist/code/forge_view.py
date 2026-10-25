@@ -243,6 +243,18 @@ async def summary(space_id: str, primary: Optional[Dict[str, Any]]) -> Dict[str,
                 out["ci_available"] = True
         else:
             out["branches"] = [_branch(x) for x in (body or [])[:BRANCHES_MAX] if isinstance(x, dict)]
+    # Add CI info to each pull from the runs (match by head branch)
+    if "pulls" in out and "ci" in out:
+        for pull in out["pulls"]:
+            branch = pull.get("head")
+            if branch:
+                for run in out["ci"]:
+                    if run.get("branch") == branch:
+                        pull["ci"] = {"status": run.get("status"), "conclusion": run.get("conclusion"),
+                                      "url": run.get("url")}
+                        break
+                else:
+                    pull["ci"] = None
     if limited and hit:
         # keep showing the last good answer while the forge asks us to wait
         return {**hit[1], "cached": True, "stale": True, "errors": {**hit[1].get("errors", {}),

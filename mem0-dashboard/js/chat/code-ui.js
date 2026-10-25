@@ -259,6 +259,14 @@ function planChip(state) {
   return `<span class="code-chip code-chip--${escHtml(C.planStateTone(state))}">${escHtml(t(C.planStateKey(state)))}</span>`;
 }
 
+function prChipHtml(chip) {
+  if (!chip) return '';
+  const labels = Array.isArray(chip.label) ? chip.label.map(k => t(k)) : [chip.label];
+  const url = /^https:\/\//.test(chip.url || '') ? chip.url : '#';
+  return `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="code-chip code-chip--${escHtml(chip.tone)}" title="PR #${escHtml(String(chip.number))}">${escHtml(
+    labels.join(' · '))}</a>`;
+}
+
 const SMODE_SHORT = { classic: 'tab.chat.code.smode.classic', plan: 'tab.chat.code.smode.plan', task: 'tab.chat.code.smode.task',
   auto: 'tab.chat.code.smode.auto_short' };
 const SMODE_TITLE = { classic: 'tab.chat.code.smode.classic', plan: 'tab.chat.code.smode.plan', task: 'tab.chat.code.smode.task',
@@ -837,6 +845,13 @@ function onEvent(id, ev) {
   if (ev.type === 'approval_pending' || ev.type === 'approval_resolved') refreshApprovals(id);
   if (ev.type === 'done') { refreshSession(id); if (M.open.diff) loadDiff(); }
   if (ev.type === 'finished') { M.open.prPending = false; refreshSession(id); }
+  if (ev.type === 'budget_warning') {
+    const msg = C.budgetWarningText(ev);
+    if (msg) cfg.toast(t(msg.key, msg.params));
+    M.open.live.budgetWarned = true;          // «+1 h» shows also outside Auto
+  }
+  if (ev.type === 'extended') { M.open.live.budgetWarned = false; refreshSession(id); }
+  if (ev.type === 'pr_status' || ev.type === 'merged') { refreshSession(id); }
   // text deltas arrive many per second: one paint per frame
   if (paintQueued) return;
   paintQueued = true;
@@ -1029,10 +1044,16 @@ function renderHeadline() {
   const plan = C.planOf(s, o.live);
   const av = C.AUTO_PERMS.has(C.permOf(s, o.live)) ? C.autoView(s, o.live) : null;
   const targets = modeTargets(o);
+  const pr = C.prChip(s);
   el.innerHTML = statusChip(st) + modeChip(sm, false)
     + (targets.length ? `<button type="button" class="code-modebtn" data-code-act="mode-menu" aria-haspopup="true" aria-expanded="${escHtml(String(o.modeMenu))}">${escHtml(
       t('tab.chat.code.smode.change'))} <span aria-hidden="true">▾</span></button>` : '')
     + (plan && plan.state ? planChip(plan.state) : '')
+    + prChipHtml(pr)
+    // SPEC §97: «Mergia» (a phone approval follows) and «+1 h», next to the PR / the Auto caps
+    + (C.canMerge(s) ? `<button type="button" class="code-modebtn" data-code-act="merge">${escHtml(t('tab.chat.code.merge'))}</button>` : '')
+    + (C.canExtend(s, o.live) && !C.CLOSED.has(st) ? `<button type="button" class="code-modebtn" data-code-act="extend" title="${escHtml(
+      t('tab.chat.code.extend_hint'))}">${escHtml(t('tab.chat.code.extend'))}</button>` : '')
     + (av ? `<span class="${escHtml(av.pct >= 90 ? 'code-autocaps code-autocaps--over' : 'code-autocaps')}" title="${escHtml(t('tab.chat.code.auto.caps_hint'))}">${escHtml(
       t('tab.chat.code.auto.caps', { calls: av.calls, max_calls: av.maxCalls, min: av.min, max_min: av.maxMin,
         failures: av.failures, max_failures: av.maxFailures }))}`
@@ -1715,6 +1736,28 @@ function onClick(e) {
     case 'keep': finish('keep'); break;
     case 'discard': finish('discard'); break;
     case 'forge': finish(b.dataset.forgeAction, b.dataset.conn || null); break;
+    case 'merge':
+      act('merge', async id => {
+        try {
+          await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/merge`, { body: {} });
+          cfg.toast(t('tab.chat.code.prs.merge_requested'));
+        } catch (e) {
+          const msg = e && e.message ? String(e.message) : codeErr(e);
+          cfg.toast(msg);
+        }
+      });
+      break;
+    case 'extend':
+      act('extend', async id => {
+        try {
+          await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/extend`, { body: {} });
+          cfg.toast(t('tab.chat.code.extended'));
+          refreshSession(id);
+        } catch (e) {
+          cfg.toast(codeErr(e));
+        }
+      });
+      break;
     case 'ticket': {
       const s = M.open.session;
       import('../work/ticket-ui.js').then(m => m.openTicket({ sid: s.space_id, ref: s.ticket_id, members: [], projects: [] }));

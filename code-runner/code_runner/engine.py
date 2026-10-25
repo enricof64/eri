@@ -17,6 +17,7 @@ events (dicts with `kind`):
     run_end      {}                          (the engine is idle again)
     policy_query {id, tool, args, phase?}    (MUST be answered with `answer`)
     graph_request {id, req}                  (code graph tools, SPEC §28.4; MUST be answered)
+    forge_request {id, req}                  (pr_status / merge_pr, SPEC §97; MUST be answered)
     status       {text}
     retry        {attempt, max, delay_ms, error}   Pi retries a failed model call
     response     {id, ok, data}              (reply to a command with an id)
@@ -40,6 +41,10 @@ PI_TOOLS = "read,bash,edit,write,grep,find,ls,host_ls,host_read,host_write,host_
 GRAPH_TOOLS = ("graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report",
                "graph_repos", "coding_sessions")
 PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
+# The session's pull request (SPEC §97): status is read-only; merge always asks
+# the owner's phone (answered by the runner, which holds the forge credential)
+FORGE_TOOLS = ("pr_status", "merge_pr")
+PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
 # phone approval); it never sees the host tools themselves until approved.
@@ -70,7 +75,7 @@ def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False) 
     """
     if not full_access:
         return tool_list(host_tools, host_request)
-    extra = list(GRAPH_TOOLS) + (list(HOST_TOOLS) if host_tools else
+    extra = list(GRAPH_TOOLS) + list(FORGE_TOOLS) + (list(HOST_TOOLS) if host_tools else
                                  [HOST_ENABLE_TOOL] if host_request else [])
     return ",".join("+" + t for t in extra)
 
@@ -99,6 +104,7 @@ def gitconfig_content(g: Dict[str, str]) -> str:
 POLICY_TITLE = "eri.policy"
 HOST_TITLE = "eri.host"
 GRAPH_TITLE = "eri.graph"
+FORGE_TITLE = "eri.forge"
 
 
 def language_note(language: str) -> str:
@@ -282,6 +288,12 @@ class PiEngine(Engine):
                 except ValueError:
                     q = {}
                 return [{"kind": "graph_request", "id": ev.get("id"), "req": q if isinstance(q, dict) else {}}]
+            if ev.get("method") == "input" and ev.get("title") == FORGE_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "forge_request", "id": ev.get("id"), "req": q if isinstance(q, dict) else {}}]
             if ev.get("method") == "input" and ev.get("title") == HOST_TITLE:
                 try:
                     q = json.loads(ev.get("placeholder") or "{}")
