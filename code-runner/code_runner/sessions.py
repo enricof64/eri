@@ -2543,8 +2543,9 @@ class Manager:
     async def _github_forge(self, sess: Session) -> "forges.Forge":
         """GitHub when brain-assist sends no connection: the install's GitHub
         App first — a token for this one repository, asked right now and held
-        for this one call (SPEC §88) — else the runner's own token
-        (`CODE_GITHUB_TOKEN_FILE`, older setups)."""
+        for this one call (SPEC §88) — or a saved GitHub connection from the
+        session owner/space, or the runner's own token (`CODE_GITHUB_TOKEN_FILE`,
+        older setups)."""
         if not (self.s.github_token or (self.s.assist_url and self.s.token)):
             raise ValueError("no forge connection given and no GitHub App or token configured on the runner")
         gh = await asyncio.to_thread(workspace.github_repo, sess.ws)
@@ -2553,8 +2554,8 @@ class Manager:
         token = await forges.github_app_token(self.s.assist_url, self.s.token, sess.id, gh[0], gh[1]) \
             or self.s.github_token
         if not token:
-            raise ValueError(f"no GitHub App installation covers {gh[0]}/{gh[1]} and no GitHub token "
-                             "is configured on the runner")
+            raise ValueError(f"no GitHub credentials for {gh[0]}/{gh[1]}: add a GitHub connection in "
+                             "Settings → GitHub e Forgejo (or install the GitHub App)")
         return forges.Forge(provider="github", api_url=self.s.github_api, git_url="https://github.com",
                             token=token, username="x-access-token", owner=gh[0], repo=gh[1])
 

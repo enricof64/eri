@@ -113,6 +113,7 @@ def language_note(language: str) -> str:
 
 VISION_NOTE = "Images: when the user shares a screenshot or a photo (files under .uploads/), open it with your read tool and look at it; the image reaches you when this model sees images. Never install OCR packages (tesseract, rapidocr...) or other tools to read an image: if you cannot see it, say so and ask the user to switch to a model that sees images or to paste the text."
 
+FULL_ACCESS_NOTE = "To publish your work run `git push` normally: the runner asks the owner's approval and pushes with the owner's credentials. Never look for credentials and never hand-craft patches to work around a missing token."
 
 SKILLS_SUBDIR = "eri-skills"
 SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)
@@ -233,6 +234,8 @@ class PiEngine(Engine):
         if note:
             argv += ["--append-system-prompt", note]
         argv += ["--append-system-prompt", VISION_NOTE]
+        if full_access:
+            argv += ["--append-system-prompt", FULL_ACCESS_NOTE]
         if skills_dir:
             # SPEC §42.10: the person's skills, hidden from the prompt
             # (`disable-model-invocation`), read on request or via /skill:<id>

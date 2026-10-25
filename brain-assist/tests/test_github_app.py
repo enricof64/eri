@@ -284,3 +284,73 @@ def test_offer_in_eri_codes_choice(client, world, code):
     assert caps.status_code == 200, caps.text
     gh = caps.json()["providers"]["github"]
     assert gh["pr"] is True and gh["connections"][-1]["id"] == "app" and gh["create_repo"] is False
+
+
+# ── Fallback to saved connections (SPEC §55, §88) ───────────────────────────
+
+def test_fallback_personal_github_connection_no_app(client, world, code, fake, tmp_path, monkeypatch):
+    """No App + saved GitHub connection for session owner → use the connection."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    # No App setup
+    assert ga.app_row() is None
+    # Save a GitHub connection for alice
+    now = time.time()
+    token = "-".join(("fake", "alice", "saved"))   # invented, not a real token
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, token_enc, token_hint, login, "
+              "check_json, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?)",
+              ("gh_alice_1", "alice", "github", "My GitHub", crypto.encrypt(token), "tok-…",
+               "alice-gh", '{"ok":true,"login":"alice-gh"}', now, now))
+    # Mock the token check
+    def user_check(req):
+        if str(req.headers.get("authorization") or "").startswith("Bearer tok-"):
+            return httpx.Response(200, json={"login": "alice-gh", "id": 9001})
+        return httpx.Response(401, json={})
+    fake.routes[f"GET https://api.github.com/user"] = user_check
+    # Request token for the personal session
+    r = _ask(client, sid="s" * 32, repo="app")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["token"] == token
+    assert data["login"] == "My GitHub"
+
+
+def test_fallback_forgejo_only_no_github_connection(client, world, code, fake, tmp_path):
+    """No App + only Forgejo connection saved → 409 (no GitHub connection)."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    # No App setup
+    assert ga.app_row() is None
+    # Save only a Forgejo connection for alice
+    now = time.time()
+    forges._q("INSERT INTO code_connections (id, owner, provider, label, token_enc, token_hint, login, "
+              "check_json, created, updated, base_url, public_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+              ("fg_alice_1", "alice", "forgejo", "Work Forgejo", crypto.encrypt("token123"), "token…",
+               "alice-fg", '{"ok":true,"login":"alice-fg"}', now, now,
+               "https://forgejo.example.org", "https://forgejo.example.org"))
+    # Request token for the personal session
+    r = _ask(client, sid="s" * 32, repo="app")
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["code"] == "github_app.not_configured"
+
+
+def test_fallback_work_session_uses_the_space_connection_only(client, world, code, fake):
+    """No App + work session: the SPACE's GitHub connection, never the member's personal one."""
+    import time
+    from assist.code import forges
+    from assist.mcp_client import crypto
+    assert ga.app_row() is None
+    now = time.time()
+    cols = ("INSERT INTO code_connections (id, owner, provider, label, token_enc, token_hint, login, "
+            "check_json, created, updated, space_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+    forges._q(cols, ("gh_alice_p", "alice", "github", "Personal", crypto.encrypt("tok-alice-personal"),
+                     "tok-…", "alice-gh", '{"ok":true}', now, now, None))
+    r = _ask(client, sid="w" * 32)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "github_app.not_configured"
+    forges._q(cols, ("gh_ws_1", "alice", "github", "Space GitHub", crypto.encrypt("tok-space-0001"),
+                     "tok-…", "acme-bot", '{"ok":true}', now, now, "ws_1"))
+    r = _ask(client, sid="w" * 32)
+    assert r.status_code == 200, r.text
+    assert r.json()["token"] == "tok-space-0001"

@@ -31,6 +31,10 @@ What this scaffold does (``GITHUB_APP_ENABLED=1``, administrators only):
   (``GITHUB_APP_ID`` …, no manifest); ``github_users`` lets every person
   connect their GitHub to it, a work space link an installation, and the
   App's webhook keep both in step.
+
+* **Fallback to saved connections** (SPEC §88): when the App cannot be used,
+  ERI Code falls back to the session owner's saved GitHub connection (personal
+  sessions) or the space's linked connections (work sessions, SPEC §55, §88).
 """
 from __future__ import annotations
 
@@ -319,6 +323,25 @@ def parse_connection(cid: str) -> Optional[int]:
     return int(tail) if tail.isdigit() and 0 < len(tail) <= 15 else None
 
 
+async def _connection_token(r: Dict[str, Any], owner: str, repo: str) -> Optional[Dict[str, Any]]:
+    """A saved GitHub connection (pasted token or «Connetti GitHub») for a
+    session: the person's own for a personal session, the space's for a work
+    session (SPEC §55, §88). Returns {token, expires_at, login} or None."""
+    conns = forges.space_rows(r["space_id"]) if r.get("space_id") else forges.rows(r["owner"])
+    for c in conns:
+        if c["provider"] != "github":
+            continue
+        try:
+            await forges.ready(c)
+            tok = forges.token_of(c)
+            log.info("github_app: saved connection %s for %s/%s, session %s",
+                     c["id"], owner, repo, r.get("id"))
+            return {"token": tok, "expires_at": None, "login": c.get("label") or "github"}
+        except ApiError:
+            continue
+    return None
+
+
 # ── the manifest flow (administrators) ───────────────────────────────────────
 
 def manifest(name: str, redirect_url: str, hook_url: Optional[str]) -> Dict[str, Any]:
@@ -433,40 +456,69 @@ async def offer(owner: str) -> Optional[Dict[str, Any]]:
 async def runner_token(request: Request, body: Dict[str, Any] = Body(default={})):
     """code-runner only (bearer `CODE_RUNNER_TOKEN`): a token for the one
     repository of a live personal session, at push/PR time (SPEC §88). The
-    phone approval happened before the runner asks (SPEC §83.3, §25.10)."""
+    phone approval happened before the runner asks (SPEC §83.3, §25.10).
+
+    When the App cannot be used (off, not set up, not installed, not this
+    owner's) the session's saved GitHub connection is used: the person's own
+    for a personal session, the space's for a work session (SPEC §55, §88)."""
     from . import service as svc
     want = svc.cfg().get("token") or ""
     got = request.headers.get("authorization") or ""
     if not want or not hmac.compare_digest(got.encode(), f"Bearer {want}".encode()):
         raise ApiError(401, "github_app.runner_only", "code-runner's bearer required")
-    if not enabled():
-        raise ApiError(404, "github_app.disabled", "GitHub App support is off (GITHUB_APP_ENABLED)")
-    if app_row() is None:
-        raise ApiError(409, "github_app.not_configured", "no GitHub App on this install")
     sid = str(body.get("session_id") or "")
     owner, repo = str(body.get("owner") or ""), str(body.get("repo") or "")
     r = svc.row(sid) if sid else None
     if r is None or r.get("status") in svc.CLOSED:
         raise ApiError(404, "github_app.no_session", "no live ERI Code session with this id")
     from . import github_users
+    app_enabled = enabled()
+    app_configured = app_row() is not None
     if r.get("space_id"):
         # SPEC §89: a work session pushes as the App only through an
         # installation a space owner/admin linked to THIS space — never through
         # a member's personal connection
-        token, exp = await repo_token(owner, repo, allowed=github_users.space_installations(r["space_id"]))
-        log.info("github_app: space repository token for %s/%s, session %s", owner, repo, sid)
-        return {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+        if app_enabled and app_configured:
+            try:
+                token, exp = await repo_token(owner, repo, allowed=github_users.space_installations(r["space_id"]))
+                log.info("github_app: space repository token for %s/%s, session %s", owner, repo, sid)
+                return {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+            except ApiError as e:
+                if e.status_code not in (403, 404):
+                    raise
+                tok = await _connection_token(r, owner, repo)
+                if tok:
+                    return tok
+                raise
+        tok = await _connection_token(r, owner, repo)
+        if tok:
+            return tok
+        raise ApiError(409, "github_app.not_configured",
+                       "no GitHub App installation on this space, and no saved GitHub connection")
     # SPEC §89: the owner's own «Connetti GitHub» first — the push and the PR
     # are theirs («via <App>» on GitHub); else the install's App (§88)
     user = await github_users.user_token(r["owner"])
     if user is not None:
         log.info("github_app: %s's own GitHub token for %s/%s, session %s", r["owner"], owner, repo, sid)
         return {"token": user[0], "expires_at": user[1], "login": user[2]}
+    if not (app_enabled and app_configured):
+        tok = await _connection_token(r, owner, repo)
+        if tok:
+            return tok
+        raise ApiError(409, "github_app.not_configured",
+                       "no GitHub App on this install, and no saved GitHub connection")
     if not await may_use(r["owner"]):
         raise ApiError(403, "github_app.not_for_owner", "this session's owner cannot push as the App")
-    token, exp = await repo_token(owner, repo)
-    log.info("github_app: repository token for %s/%s, session %s", owner, repo, sid)
-    return {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+    try:
+        token, exp = await repo_token(owner, repo)
+        log.info("github_app: repository token for %s/%s, session %s", owner, repo, sid)
+        return {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+    except ApiError as e:
+        if e.status_code in (403, 404):
+            tok = await _connection_token(r, owner, repo)
+            if tok:
+                return tok
+        raise
 
 
 @router.post("/manifest")
