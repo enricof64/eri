@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -231,6 +232,7 @@ fun TicketEditor(vm: WorkViewModel, ui: WorkUi, space: Space, ticket: Ticket?, p
     var prio by rememberSaveable { mutableStateOf(ticket?.priority ?: "none") }
     var toMe by rememberSaveable { mutableStateOf(ticket == null) }
     var due by rememberSaveable { mutableStateOf(ticket?.due?.take(10).orEmpty()) }
+    var preview by rememberSaveable { mutableStateOf(false) }
     // one key per sheet: a retried «Crea» returns the first ticket instead of a second one
     val idem = rememberSaveable { "app-" + java.util.UUID.randomUUID().toString() }
     val created = stringResource(R.string.work_ticket_created)
@@ -257,7 +259,19 @@ fun TicketEditor(vm: WorkViewModel, ui: WorkUi, space: Space, ticket: Ticket?, p
                 }
             }
             OutlinedTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.work_f_title)) })
-            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(stringResource(R.string.work_f_body)) })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { preview = false }, Modifier.weight(1f)) {
+                    Text(stringResource(R.string.work_md_write), fontWeight = if (!preview) FontWeight.SemiBold else FontWeight.Normal)
+                }
+                TextButton(onClick = { preview = true }, Modifier.weight(1f)) {
+                    Text(stringResource(R.string.work_md_preview), fontWeight = if (preview) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+            if (!preview) {
+                OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(stringResource(R.string.work_f_body)) })
+            } else {
+                if (body.isBlank()) Text(stringResource(R.string.work_md_preview_empty), style = BrainType.bodySmall, color = c.t3) else TicketMarkdown(body, Modifier.fillMaxWidth())
+            }
             Overline(stringResource(R.string.work_f_type))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WorkRules.TYPES.forEach { x -> BrainChip(typeName(x), x == type, { type = x }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }

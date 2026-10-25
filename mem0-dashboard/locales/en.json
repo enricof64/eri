@@ -4005,6 +4005,10 @@
         "no_checkout": "The repository is neither on the server nor reachable through a connection of the space",
         "unavailable": "ERI Code is not answering right now"
       }
+    },
+    "md": {
+      "write": "Write",
+      "preview": "Preview"
     }
   }
 }

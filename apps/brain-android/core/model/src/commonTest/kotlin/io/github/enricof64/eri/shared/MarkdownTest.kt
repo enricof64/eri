@@ -2,8 +2,10 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.text.MdBlock
 import io.github.enricof64.eri.shared.text.parseMarkdown
+import io.github.enricof64.eri.shared.text.parseChatMarkdown
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class MarkdownTest {
     @Test fun blocksFromSiyuanExport() {
@@ -37,5 +39,53 @@ class MarkdownTest {
         assertEquals(MdBlock.Code("| A | B |\n| 1 | 2 |"), b[7])
         assertEquals(MdBlock.Rule, b[8])
         assertEquals(9, b.size)
+    }
+
+    @Test fun ticketBodyParsesHeadingsListsTableAndCode() {
+        val md = """
+            # Title
+
+            ## What happens
+            - **one**
+            - two `code`
+
+            | A | B |
+            |---|---|
+            | 1 | 2 |
+
+            ```kotlin
+            val x = 1
+            ```
+        """.trimIndent()
+        val blocks = parseChatMarkdown(md)
+
+        // Check for heading level 1
+        assertTrue(blocks.any { it is MdBlock.Heading && it.level == 1 && it.text == "Title" }, "Should have level 1 heading")
+
+        // Check for heading level 2
+        assertTrue(blocks.any { it is MdBlock.Heading && it.level == 2 && it.text == "What happens" }, "Should have level 2 heading")
+
+        // Check for bullet items
+        assertTrue(blocks.any { it is MdBlock.Bullet && it.text.contains("one") }, "Should have bullet with 'one'")
+        assertTrue(blocks.any { it is MdBlock.Bullet && it.text.contains("two") }, "Should have bullet with 'two'")
+
+        // Check for table
+        assertTrue(blocks.any { it is MdBlock.Table && it.header.size == 2 && it.rows.size == 1 }, "Should have table with 2 columns and 1 row")
+
+        // Check for code block
+        assertTrue(blocks.any { it is MdBlock.Code && it.lang == "kotlin" && it.text.contains("val x = 1") }, "Should have kotlin code block")
+    }
+
+    @Test fun rawHtmlStaysText() {
+        val md = "<b>hi</b> <script>x</script>"
+        val blocks = parseChatMarkdown(md)
+
+        // Should have a single paragraph
+        assertEquals(1, blocks.size, "Should have single block")
+        val block = blocks[0]
+        assertTrue(block is MdBlock.Para, "Block should be a paragraph")
+
+        // Raw HTML should stay as text
+        assertTrue((block as MdBlock.Para).text.contains("<script>"), "Raw HTML should remain in text")
     }
 }

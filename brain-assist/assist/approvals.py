@@ -777,6 +777,30 @@ def _viewers(row: Dict[str, Any]) -> list:
     return turns.viewers(row["owner"], row.get("conversation_id"), row.get("session_id"))
 
 
+def _code_session(row: Dict[str, Any]) -> Optional[str]:
+    """The ERI Code session a `code` request belongs to (None otherwise, or gc)."""
+    if (row.get("kind") or "") != "code":
+        return None
+    try:
+        d = json.loads(row.get("payload") or "{}")
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or d.get("action") == "gc":
+        return None
+    sid = d.get("session_id")
+    return str(sid) if sid else None
+
+
+def _code_viewers(row: Dict[str, Any]) -> list:
+    """Principals with the request's Code session on screen (SSE view=1):
+    that screen shows the card itself (SPEC §26.3)."""
+    sid = _code_session(row)
+    if not sid:
+        return []
+    from .code import service as code_svc
+    return code_svc.viewers_of(sid)
+
+
 async def show_inline(row: Dict[str, Any]) -> bool:
     """Send the card to the clients viewing the conversation the request
     comes from. True if at least one of them can approve (push not needed)."""
@@ -795,6 +819,8 @@ async def show_inline(row: Dict[str, Any]) -> bool:
             shown = getattr(conn, "shown_approvals", None)
             if isinstance(shown, set):
                 shown.add(row["id"])
+    if not approver and any(viewer_can_approve(row, p) for p in _code_viewers(row)):
+        approver = True        # the Code screen shows the card (it reads it on `approval_pending`)
     return approver
 
 
@@ -836,9 +862,35 @@ async def viewer_changed(conn: Any) -> None:
         shown.discard(aid)
         if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r) if v is not conn):
             continue
+        if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
+            continue
         res = await _push_request(r, "approval_deferred")
         log.info("APPROVAZIONE %s: chi la vedeva in chat se n'e' andato, push %s", aid,
                  "inviato" if res.delivered else "NON consegnato")
+
+
+async def code_viewer_gone(sid: str) -> int:
+    """The Code screen of session `sid` closed or went to background: its
+    requests shown only there (inline, never pushed) go to the phone now,
+    once, unless another approving viewer still shows them. Returns how
+    many were pushed."""
+    if not available():
+        return 0
+    expire_old()
+    n = 0
+    for r in _rows("SELECT * FROM approvals WHERE kind='code' AND status='pending' AND inline=1 "
+                   "AND pushed=0", ()):
+        if _code_session(r) != sid:
+            continue
+        if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
+            continue
+        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r)):
+            continue
+        res = await _push_request(r, "approval_deferred")
+        n += 1 if res.delivered else 0
+        log.info("APPROVAZIONE %s: la schermata Code non e' piu' aperta, push %s", r["id"],
+                 "inviato" if res.delivered else "NON consegnato")
+    return n
 
 
 # ── esecuzione dopo l'approvazione ──────────────────────────────────────────
@@ -895,6 +947,8 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
             shown = True
         except Exception:  # noqa: BLE001
             continue
+    if _code_viewers(r):
+        shown = True               # the Code screen on view updates its card itself
     # Asked and seen in the chat, never pushed, and the chat is still open:
     # the outcome shows there, no push.
     if push and not (shown and r.get("inline") and not r.get("pushed")):

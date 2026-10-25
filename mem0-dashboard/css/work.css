@@ -188,7 +188,39 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
   flex-direction: column; gap: 6px; }
 .wk-comment-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .wk-comment-head .wk-meta { flex: 1; }
-.wk-comment-body { font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-comment-body { font-size: 14px; line-height: 1.55; }
+.wk-md { line-height: 1.5; overflow-wrap: anywhere; }
+.wk-md > * + * { margin-top: .7em; }
+.wk-md h1, .wk-md h2, .wk-md h3 { font-size: 1.12em; color: var(--t1); font-weight: 600; }
+.wk-md h4, .wk-md h5, .wk-md h6 { font-size: 1em; color: var(--t1); font-weight: 600; }
+.wk-md ul, .wk-md ol { padding-left: 1.4em; }
+.wk-md li + li { margin-top: .25em; }
+.wk-md li > ul, .wk-md li > ol { margin-top: .25em; }
+.wk-md .md-task { list-style: none; margin-left: -1.2em; }
+.wk-md blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--t2); }
+.wk-md hr { border: 0; border-top: 1px solid var(--line); }
+.wk-md a { text-decoration: underline; text-underline-offset: 2px; }
+.wk-md :not(pre) > code { font-family: var(--font-mono); font-size: .9em; padding: 1px 5px; background: var(--s2);
+  border: 1px solid var(--line); border-radius: 4px; }
+.wk-md .md-code { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--s2); }
+.wk-md .md-code-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); }
+.wk-md .md-code-lang { font-family: var(--font-mono); font-size: 11px; color: var(--t2); }
+.wk-md .md-copy { font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 4px; color: var(--t2);
+  background: transparent; border: 1px solid var(--line); cursor: pointer; }
+.wk-md .md-copy:hover { color: var(--t1); background: var(--s1); }
+.wk-md pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+.wk-md code { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; white-space: pre; }
+.wk-md .md-table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; display: block; }
+.wk-md .md-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.wk-md .md-table th, .wk-md .md-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.wk-md .md-table th { background: var(--s2); color: var(--t1); font-weight: 600; }
+.wk-md .md-table tr:last-child td { border-bottom: 0; }
+.wk-md .md-table .md-al-center { text-align: center; }
+.wk-md .md-table .md-al-right { text-align: right; }
+.wk-md-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.wk-md-tabs [aria-pressed="false"] { color: var(--t2); }
+.wk-md-tabs [aria-pressed="true"] { color: var(--t1); background: var(--s2); }
 .wk-comment-add textarea { width: 100%; border-radius: 12px; border: 1px solid var(--line2); background: var(--s1);
   color: var(--t1); padding: 9px 12px; font-size: 14px; }
 

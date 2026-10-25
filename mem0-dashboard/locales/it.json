@@ -4213,6 +4213,10 @@
         "no_checkout": "Il repository non è sul server né raggiungibile da una connessione dello spazio",
         "unavailable": "ERI Code non risponde in questo momento"
       }
+    },
+    "md": {
+      "write": "Scrivi",
+      "preview": "Anteprima"
     }
   }
 }

@@ -274,6 +274,13 @@
     <string name="work_err_offline">No connection to the server.</string>
     <string name="work_err_spaces_off">Work spaces are off on this server.</string>
     <string name="work_err_generic">Something went wrong.</string>
+    <!-- Markdown rendering in ticket descriptions and comments -->
+    <string name="work_md_copy_code">Copy code</string>
+    <string name="work_md_copied">Copied</string>
+    <string name="work_md_code">code</string>
+    <string name="work_md_write">Write</string>
+    <string name="work_md_preview">Preview</string>
+    <string name="work_md_preview_empty">Nothing to preview</string>
     <plurals name="work_brief_assigned">
         <item quantity="one">You have %d ticket assigned.</item>
         <item quantity="other">You have %d tickets assigned.</item>

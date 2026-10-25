@@ -270,6 +270,13 @@
     <string name="work_err_offline">Nessuna connessione al server.</string>
     <string name="work_err_spaces_off">Gli spazi di lavoro sono spenti su questo server.</string>
     <string name="work_err_generic">Qualcosa non è andato.</string>
+    <!-- Markdown rendering in ticket descriptions and comments -->
+    <string name="work_md_copy_code">Copia codice</string>
+    <string name="work_md_copied">Copiato</string>
+    <string name="work_md_code">codice</string>
+    <string name="work_md_write">Scrivi</string>
+    <string name="work_md_preview">Anteprima</string>
+    <string name="work_md_preview_empty">Niente da mostrare</string>
     <plurals name="work_brief_assigned">
         <item quantity="one">Hai %d ticket assegnato.</item>
         <item quantity="other">Hai %d ticket assegnati.</item>
