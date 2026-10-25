@@ -23,7 +23,7 @@ _SCHEMA = [
   user_id TEXT NOT NULL, item_id INTEGER NOT NULL, feed_id INTEGER, feed TEXT, title TEXT,
   url TEXT, url_key TEXT, excerpt TEXT, published INTEGER, fetched REAL NOT NULL,
   classified INTEGER NOT NULL DEFAULT 0, section TEXT, score INTEGER, why TEXT, summary TEXT,
-  junk INTEGER NOT NULL DEFAULT 0, story_id INTEGER, read INTEGER NOT NULL DEFAULT 0,
+  junk INTEGER NOT NULL DEFAULT 0, story_id INTEGER, read INTEGER NOT NULL DEFAULT 0, image TEXT,
   PRIMARY KEY (user_id, item_id))""",
     "CREATE INDEX IF NOT EXISTS items_story ON items (user_id, story_id)",
     "CREATE INDEX IF NOT EXISTS items_todo ON items (user_id, classified)",
@@ -41,7 +41,10 @@ _SCHEMA = [
   user_id TEXT PRIMARY KEY, since_id INTEGER NOT NULL DEFAULT 0, last_poll REAL,
   last_error TEXT)""",
 ]
+# Columns added after the first release, for older files: (table, column, type).
+_MIGRATIONS = [("items", "image", "TEXT")]
 _LOCK = threading.Lock()
+_READY: set = set()
 
 
 def path() -> str:
@@ -55,6 +58,11 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     for ddl in _SCHEMA:
         c.execute(ddl)
+    if p not in _READY:
+        for table, col, typ in _MIGRATIONS:
+            if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        _READY.add(p)
     return c
 
 
@@ -97,11 +105,15 @@ def set_cursor(uid: str, since_id: int, error: Optional[str]) -> None:
 def add_item(uid: str, it: Dict[str, Any]) -> bool:
     """Insert a new item; False when it is already known."""
     n = x("INSERT OR IGNORE INTO items(user_id, item_id, feed_id, feed, title, url, url_key, excerpt, "
-          "published, fetched, read) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+          "published, fetched, read, image) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
           (uid, it["item_id"], it.get("feed_id"), it.get("feed"), it.get("title"), it.get("url"),
            it.get("url_key"), it.get("excerpt"), it.get("published"), time.time(),
-           1 if it.get("read") else 0))
+           1 if it.get("read") else 0, it.get("image")))
     return bool(n)
+
+
+def count_unclassified(uid: str) -> int:
+    return int(q("SELECT COUNT(*) AS n FROM items WHERE user_id=? AND classified=0", (uid,))[0]["n"])
 
 
 def unclassified(uid: str, limit: int) -> List[Dict[str, Any]]:

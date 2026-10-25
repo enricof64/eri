@@ -131,6 +131,8 @@ class BrainApplication : Application() {
         io.github.enricof64.eri.calls.CallsWork.ensure(this)
         // ERI Agenda: invio del calendario di lavoro per il briefing (solo se acceso)
         io.github.enricof64.eri.agenda.AgendaWork.ensure(this)
+        // ERI News: periodic refresh (30 min) e aggiornamenti al widget
+        io.github.enricof64.eri.news.NewsWork.ensure(this)
         OfflineQueueRunner.start(this, container)
         // «ERI in auto» come chat nelle notifiche: saluto quando Android Auto si collega.
         io.github.enricof64.eri.car.CarChat.createChannel(this)

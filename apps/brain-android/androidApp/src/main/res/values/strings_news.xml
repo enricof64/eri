@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget label and description -->
+    <string name="news_widget_label">ERI News</string>
+    <string name="news_widget_description">Your filtered news feed, from 2×2 to full page</string>
+
+    <!-- Filter and controls -->
+    <string name="news_filter_all">All</string>
+    <string name="news_refresh">Refresh</string>
+    <string name="news_offline">offline</string>
+
+    <!-- States -->
+    <string name="news_loading">Loading news…</string>
+    <string name="news_no_profile">Open Second Brain and set up a profile.</string>
+    <string name="news_empty">No news. Link FreshRSS from Settings → Connectors.</string>
+    <string name="news_empty_filter">No news in this section.</string>
+
+    <!-- Feedback actions -->
+    <string name="news_less">Less like this</string>
+</resources>

@@ -168,7 +168,7 @@ def test_poll_groups_duplicates_and_classifies(users):
     _link(fake)
     _classify_reply(fake)
     r = asyncio.run(_poll())
-    assert r == {"new": 4, "classified": 4, "read_synced": 0}
+    assert r == {"new": 4, "classified": 4, "pending": 0, "read_synced": 0}
     p = prefs.get("alice")
     v = stream.build("alice", p, include_low=True)
     titles = [s["title"] for s in v["stories"]]
@@ -809,3 +809,75 @@ def test_internal_jobs_news_poll(client, fake, users):
     assert d["users"]["alice"].get("new", 0) >= 0
 
 
+
+
+# ── bounded poll (a run stays well under the job timeout) ──────────────────
+
+def test_poll_classifies_at_most_max_items_per_run(users, monkeypatch):
+    fake = users
+    FakeFresh(fake)
+    _link(fake)
+    monkeypatch.setenv("NEWS_POLL_MAX_ITEMS", "2")
+    monkeypatch.setenv("NEWS_BATCH", "2")
+    _classify_reply(fake, n=2)
+    r1 = asyncio.run(_poll())
+    assert (r1["new"], r1["classified"], r1["pending"]) == (4, 2, 2)
+    assert len(fake.llm_requests) == 1
+    # the next run takes the rest, oldest first, without new items
+    fake.llm_reply(json.dumps([{"i": 0, "section": "Cultura", "score": 1, "summary": "s", "why": "", "junk": True},
+                               {"i": 1, "section": "Tecnologia", "score": 2, "summary": "s", "why": "w"}]))
+    r2 = asyncio.run(_poll())
+    assert (r2["new"], r2["classified"], r2["pending"]) == (0, 2, 0)
+    assert store.count_unclassified("alice") == 0
+
+
+def test_poll_default_cap_is_80(monkeypatch):
+    monkeypatch.delenv("NEWS_POLL_MAX_ITEMS", raising=False)
+    monkeypatch.delenv("NEWS_CLASSIFY_MAX", raising=False)
+    assert poll.max_items() == 80
+    monkeypatch.setenv("NEWS_CLASSIFY_MAX", "50")      # the old name still works
+    assert poll.max_items() == 50
+    monkeypatch.setenv("NEWS_POLL_MAX_ITEMS", "30")
+    assert poll.max_items() == 30
+
+
+def test_poll_stops_starting_batches_after_the_time_budget(users, monkeypatch):
+    fake = users
+    FakeFresh(fake)
+    _link(fake)
+    monkeypatch.setenv("NEWS_BATCH", "1")
+    monkeypatch.setenv("NEWS_POLL_BUDGET_S", "0")
+    _classify_reply(fake, n=1)
+    r = asyncio.run(_poll())
+    assert (r["classified"], r["pending"]) == (1, 3)   # the first batch always runs
+    assert len(fake.llm_requests) == 1
+
+
+def test_story_carries_the_first_image_of_its_items(users):
+    fake = users
+    items = _items()
+    items[3]["html"] = '<p><img class="x" src="https://img.example.com/chip.jpg?w=300&amp;h=200"> Chip</p>'
+    FakeFresh(fake, items=items)
+    _link(fake)
+    _classify_reply(fake)
+    asyncio.run(_poll())
+    by_title = {s["title"]: s for s in stream.build("alice", prefs.get("alice"), include_low=True)["stories"]}
+    assert by_title["Nuovo chip per l'intelligenza artificiale"]["image"] == "https://img.example.com/chip.jpg?w=300&h=200"
+    assert by_title["Il parlamento approva la riforma delle pensioni"]["image"] is None
+    assert poll.first_image('<img src="data:image/png;base64,xx">') is None
+
+
+def test_store_adds_the_image_column_to_an_older_file(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.sqlite"
+    c = sqlite3.connect(path)
+    c.execute("CREATE TABLE items (user_id TEXT NOT NULL, item_id INTEGER NOT NULL, feed_id INTEGER, feed TEXT, "
+              "title TEXT, url TEXT, url_key TEXT, excerpt TEXT, published INTEGER, fetched REAL NOT NULL, "
+              "classified INTEGER NOT NULL DEFAULT 0, section TEXT, score INTEGER, why TEXT, summary TEXT, "
+              "junk INTEGER NOT NULL DEFAULT 0, story_id INTEGER, read INTEGER NOT NULL DEFAULT 0, "
+              "PRIMARY KEY (user_id, item_id))")
+    c.commit()
+    c.close()
+    monkeypatch.setenv("NEWS_STORE", str(path))
+    assert store.add_item("alice", {"item_id": 1, "title": "t", "image": "https://img.example.com/a.jpg"})
+    assert store.q("SELECT image FROM items WHERE item_id=1")[0]["image"] == "https://img.example.com/a.jpg"

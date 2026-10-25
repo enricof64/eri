@@ -1,0 +1,400 @@
+package io.github.enricof64.eri.news
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
+import androidx.core.content.edit
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
+import androidx.glance.appwidget.updateAll
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.ui.sections.openLink
+import io.github.enricof64.eri.ui.sections.sections
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalTime
+import java.util.concurrent.TimeUnit
+
+/**
+ * SharedPreferences-backed key-value store for news snapshot and pending actions.
+ * Same shape as PrefsWidgetStore in app-chat (MODE_PRIVATE, not backed up).
+ */
+class PrefsNewsKv(context: Context) : NewsKv {
+    private val prefs = context.applicationContext.getSharedPreferences("eri-news", Context.MODE_PRIVATE)
+
+    override fun get(key: String): String? = prefs.getString(key, null)
+
+    override fun put(key: String, value: String?) {
+        prefs.edit { if (value == null) remove(key) else putString(key, value) }
+    }
+}
+
+/**
+ * Server-side feed source: uses the active profile's SectionsApi for items, prefs, and feedback.
+ * profileId returns null if no profile is active → repository returns noProfile.
+ */
+class ApiNewsRemote(private val app: AppContainer) : NewsRemote {
+    override fun profileId(): String? = app.profiles.state.value.active?.id
+
+    override suspend fun items() = app.sections.api().newsItems(limit = 100)
+
+    override suspend fun prefs() = app.sections.api().newsPrefs()
+
+    override suspend fun refresh() { app.sections.api().newsRefresh() }
+
+    override suspend fun feedback(storyId: Long, action: String) {
+        app.sections.api().newsFeedback(storyId, action)
+    }
+}
+
+/**
+ * Creates and returns the news feed repository for the app.
+ */
+fun newsRepository(context: Context): NewsFeedRepository =
+    NewsFeedRepository(ApiNewsRemote(context.container), PrefsNewsKv(context))
+
+/**
+ * Manages thumbnail images on disk (`<context.filesDir>/news-thumbs/<storyId>.jpg`).
+ * Downloaded from story image URLs, resized to PX×PX, saved as JPEG quality 80.
+ * Errors per image are silently swallowed; CancellationException is re-thrown.
+ */
+object NewsThumbs {
+    const val MAX = 24
+    const val PX = 160
+    const val MAX_BYTES = 768 * 1024
+
+    /**
+     * File path for a story thumbnail.
+     */
+    fun file(context: Context, id: Long): File = File(File(context.filesDir, "news-thumbs"), "$id.jpg")
+
+    /**
+     * Load a thumbnail bitmap, or null if not found or decode fails.
+     */
+    fun load(context: Context, id: Long): Bitmap? {
+        val f = file(context, id)
+        return if (f.exists()) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
+    }
+
+    /**
+     * Ensure thumbnails are synced to disk: download wanted images, resize to PX×PX,
+     * and delete files for stories no longer present. Always runs on Dispatchers.IO.
+     * Swallows exceptions per image but rethrows CancellationException.
+     */
+    suspend fun sync(context: Context, s: NewsSnapshot) = withContext(Dispatchers.IO) {
+        val wanted = NewsView.visible(s, null)
+            .filter { it.image?.startsWith("https://") == true }
+            .take(MAX)
+
+        File(context.filesDir, "news-thumbs").mkdirs()
+        wanted.forEach { story ->
+            val f = file(context, story.id)
+            if (f.exists()) return@forEach
+            try {
+                val bytes = download(story.image ?: return@forEach) ?: return@forEach
+                val bmp = squareThumb(bytes) ?: return@forEach
+                val tmp = File(f.parent, "${f.name}.tmp")
+                tmp.outputStream().buffered().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                bmp.recycle()
+                if (!tmp.renameTo(f)) tmp.delete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i("NewsThumbs", "thumbnail skipped: ${e::class.simpleName}")
+            }
+        }
+
+        // Delete files for stories no longer in the snapshot
+        val wantedIds = s.stories.map { it.id }.toSet()
+        val thumbDir = File(context.filesDir, "news-thumbs")
+        thumbDir.listFiles()?.forEach { f ->
+            val storyId = f.nameWithoutExtension.toLongOrNull()
+            if (storyId != null && storyId !in wantedIds) f.delete()
+        }
+    }
+}
+
+/** The image's bytes, null when not 200 or larger than [NewsThumbs.MAX_BYTES]. */
+private fun download(url: String): ByteArray? {
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 8_000
+        readTimeout = 8_000
+        instanceFollowRedirects = true
+    }
+    try {
+        if (conn.responseCode != 200) return null
+        conn.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > NewsThumbs.MAX_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/** Decoded with subsampling, scaled so the shorter side is [NewsThumbs.PX], center-cropped to a square. */
+private fun squareThumb(bytes: ByteArray): Bitmap? {
+    val px = NewsThumbs.PX
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val shorter = minOf(bounds.outWidth, bounds.outHeight)
+    if (shorter <= 0) return null
+    var sample = 1
+    while (shorter / (sample * 2) >= px) sample *= 2
+    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?: return null
+    val scale = px.toFloat() / minOf(src.width, src.height)
+    val w = maxOf(px, (src.width * scale).toInt())
+    val h = maxOf(px, (src.height * scale).toInt())
+    val scaled = src.scale(w, h)
+    if (scaled !== src) src.recycle()
+    val out = Bitmap.createBitmap(scaled, (w - px) / 2, (h - px) / 2, px, px)
+    if (out !== scaled) scaled.recycle()
+    return out
+}
+
+/**
+ * WorkManager jobs for the news feed: periodic refresh, one-time refreshes,
+ * pending action flush, and edition-triggered refreshes.
+ */
+object NewsWork {
+    private const val TAG = "NewsWork"
+    private const val PERIODIC = "news-refresh"
+    private const val ONCE = "news-refresh-now"
+    private const val FLUSH = "news-feedback"
+
+    private fun networkConstraints() =
+        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    /**
+     * Ensure the periodic refresh job is scheduled (every 30 minutes, network required).
+     */
+    fun ensure(context: Context) {
+        val req = PeriodicWorkRequestBuilder<NewsRefreshWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(networkConstraints())
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req
+        )
+    }
+
+    /**
+     * Schedule a one-time refresh soon (or now), replacing any existing one-time job.
+     */
+    fun refreshSoon(context: Context, refreshServer: Boolean = false) {
+        val data = androidx.work.Data.Builder()
+            .putBoolean(NewsRefreshWorker.REFRESH_SERVER, refreshServer)
+            .build()
+        val req = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
+            .setConstraints(networkConstraints())
+            .setInputData(data)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            ONCE, ExistingWorkPolicy.REPLACE, req
+        )
+    }
+
+    /**
+     * Schedule the pending feedback flush with exponential backoff (network required).
+     */
+    fun flushSoon(context: Context) {
+        val req = OneTimeWorkRequestBuilder<NewsFeedbackWorker>()
+            .setConstraints(networkConstraints())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            FLUSH, ExistingWorkPolicy.REPLACE, req
+        )
+    }
+
+    /**
+     * a disabled edition, or one without a valid time, has its job cancelled.
+     * If an edition is not enabled or the time is not parseable, cancel its scheduled job.
+     */
+    fun scheduleEditions(context: Context, s: NewsSnapshot) {
+        val now = LocalTime.now()
+        s.editions.forEach { edition ->
+            val name = "news-edition-${edition.key}"
+            if (!edition.enabled) {
+                WorkManager.getInstance(context).cancelUniqueWork(name)
+                return@forEach
+            }
+
+            val mins = NewsView.minutesUntil(edition.time, now, 10) ?: run {
+                WorkManager.getInstance(context).cancelUniqueWork(name)
+                return@forEach
+            }
+
+            val req = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
+                .setInitialDelay(mins, TimeUnit.MINUTES)
+                .setConstraints(networkConstraints())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                name, ExistingWorkPolicy.REPLACE, req
+            )
+        }
+    }
+
+    /**
+     * Refresh the feed now (force = true, cache ignored) and update widget + thumbnails.
+     * Returns the snapshot whether it succeeded or failed.
+     */
+    suspend fun refreshNow(context: Context, force: Boolean, refreshServer: Boolean): NewsSnapshot {
+        val s = newsRepository(context).load(force = force, refreshServer = refreshServer)
+        if (!s.failed && !s.noProfile) {
+            NewsThumbs.sync(context, s)
+            scheduleEditions(context, s)
+        }
+        redrawWidgets(context)
+        return s
+    }
+
+    /**
+     * Update all instances of the news widget (async, fires and forgets).
+     */
+    fun redrawWidgets(context: Context) {
+        context.container.appScope.launch {
+            try {
+                NewsWidget().updateAll(context.applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "widget not redrawn: ${e::class.simpleName}")
+            }
+        }
+    }
+
+}
+
+/**
+ * Periodic (every 30 min) and one-time news refresh worker.
+ * Companion.REFRESH_SERVER input key controls whether to force a server update.
+ * Always returns success; the next period retries on network failures.
+ */
+class NewsRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        val refreshServer = inputData.getBoolean(REFRESH_SERVER, false)
+        NewsWork.refreshNow(applicationContext, force = true, refreshServer = refreshServer)
+        Result.success()
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.w("NewsRefresh", "refresh failed: ${e::class.simpleName}")
+        Result.success() // Retry on the next period
+    }
+
+    companion object {
+        const val REFRESH_SERVER = "refresh_server"
+    }
+}
+
+/**
+ * Worker to flush pending news feedback actions to the server.
+ * Retries up to 8 times on network errors, then gives up.
+ */
+class NewsFeedbackWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        val left = newsRepository(applicationContext).flushPending()
+        if (left > 0 && runAttemptCount < 8) Result.retry() else Result.success()
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.w("NewsFeedback", "flush failed: ${e::class.simpleName}")
+        if (runAttemptCount < 8) Result.retry() else Result.success()
+    }
+}
+
+/**
+ * User actions on news stories: open, feedback, or open an edition.
+ */
+object NewsActions {
+    /**
+     * Open a story: mark as read, flush pending, redraw widgets, and open the URL in Custom Tabs.
+     * Falls back to [openLink] on ActivityNotFoundException.
+     */
+    fun open(context: Context, storyId: Long, url: String) {
+        newsRepository(context).apply(storyId, NewsAction.READ)
+        NewsWork.flushSoon(context)
+        NewsWork.redrawWidgets(context)
+
+        if (!NewsView.isWebUrl(url)) {
+            openLink(context, url)
+            return
+        }
+
+        try {
+            androidx.browser.customtabs.CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .setColorScheme(androidx.browser.customtabs.CustomTabsIntent.COLOR_SCHEME_SYSTEM)
+                .build()
+                .apply { intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }
+                .launchUrl(context, url.toUri())
+        } catch (_: android.content.ActivityNotFoundException) {
+            openLink(context, url)
+        }
+    }
+
+    /**
+     * Send feedback on a story: apply action, flush, redraw widgets.
+     */
+    fun feedback(context: Context, storyId: Long, action: NewsAction) {
+        newsRepository(context).apply(storyId, action)
+        NewsWork.flushSoon(context)
+        NewsWork.redrawWidgets(context)
+    }
+
+    /**
+     * Open an edition's conversation (or the news home if no ID).
+     * Falls back to opening brain://news in the current app if the chat app is not found.
+     */
+    fun openEdition(context: Context, conversationId: String?) {
+        val uri = if (conversationId != null) {
+            "brain://chat/$conversationId".toUri()
+        } else {
+            "brain://news".toUri()
+        }
+
+        try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            // Fallback: open the news home in the current app
+            try {
+                val intent = android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    "brain://news".toUri(),
+                    context,
+                    io.github.enricof64.eri.MainActivity::class.java
+                )
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // Last resort: just open the news home as a brain:// link
+                openLink(context, "brain://news")
+            }
+        }
+    }
+}
