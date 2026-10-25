@@ -4343,7 +4343,7 @@ is indistinguishable from a missing ID. Existing `GET /v1/app/tasks-bg[/{id}]` a
 The dedicated research worker (`assist/research.py`) plans up to three complementary queries,
 uses SearXNG search and local Firecrawl Markdown extraction, then asks for up to two follow-up
 queries based on gaps in the evidence. Bounds: five queries, eight deduplicated public sources,
-4000 characters per page, the existing `BG_BUDGET_S` wall time (600 seconds). Firecrawl search
+4000 characters per page, the existing `BG_BUDGET_S` wall time (600 seconds) (superseded by §76.6: configurable presets, deep by default). Firecrawl search
 is a fallback when SearXNG fails; the built-in `read_url` reader is a fallback when extraction
 fails. Public URL checks apply before scraping; the deployed Firecrawl must also enforce public
 destinations on redirects and browser requests. No private endpoint is an intended research source.
@@ -5738,7 +5738,7 @@ iteration calls `workers.beat(name)`. Cancelling (lifespan shutdown) removes the
 | `checkins` | yes | 3 × tick + 300 s |
 | `whatsapp.poll` | yes | 180 s |
 | `whatsapp.monitor` | no | 3 × `health_interval_s` + 60 s |
-| `bgtasks` | no | `BG_BUDGET_S` + 180 s |
+| `bgtasks` | no | `max(BG_BUDGET_S, RESEARCH_BUDGET_S + 120)` + 180 s |
 | `calls` | no | 3600 s |
 | `memory_end` | no | 3 × sweep interval + 900 s |
 | `tasks_shared` | no | 900 s |
@@ -9356,6 +9356,85 @@ the Android Lavoro shell):
   work as for an ordinary answer. Reopening already worked through `resumeIfRunning`.
 - ERI Chat Android (`ConversationReducer.onServer`, `ServerMessage.TurnStarted`): the same
   rule, through the existing `attached` path.
+
+### 76.6 Research v2: rounds, layers, authority, reader chain, answer-first report (2026-10-25, branch `fix/research-v2-29`)
+
+v1 measured (2026-10-25, one real research): 3 queries, 8 sources, 4 pages read; half the reads failed on
+HTTP 403 or Firecrawl 408 with no other reader; the queries were anchored on product names, so the results were
+brand pages and reviews; the report judged («the evidence does not fully answer…») instead of answering. v2 keeps
+§76.1–§76.5 and changes the shape of the research. Limits come from `RESEARCH_PRESET` (deep|standard, default
+deep) plus individual `RESEARCH_*` overrides (`assist/research_limits.py`).
+
+**Layered plan** (`assist/research_plan.py`). The planner (research model) returns a JSON object with four layers:
+`general` (the theme in Italian, no brand names), `general_en` (the same in English, for international sources),
+`sub` (2–5 sub-questions an analyst would ask, 1–2 queries each) and `entity` (queries naming the subjects; a subject
+of the brief missing there is added). The layers are interleaved breadth-first up to `queries_per_round`. A plain
+JSON array still works (all `general`); no usable answer → a deterministic plan from the topic's keywords.
+The subject filter of §76.3 now applies only to queries that name a subject (`names_entity`): a general query is
+not held to the subject's name — that is what anchored v1 on brand pages.
+
+**Rounds.** After each round with pages read (except the last) the research model reads the notes of the pages
+read and the queries done, and returns `{"answered", "gaps", "queries"}`. The next round runs the new queries; it
+stops when answered, without new queries, at `rounds`, at `max_sources`/`max_queries`, or when the time budget minus
+a reserve (min(300 s, 25%) for the notes and the report) is spent. If fewer than `min_read` pages were read, the
+wider round of §76.3 (forums, Reddit, news) still runs. The last gaps known go to the report.
+
+**Limits table (presets and env overrides):**
+
+| Limit | Standard | Deep | Env var | Notes |
+|---|---|---|---|---|
+| Rounds | 2 | 3 | `RESEARCH_ROUNDS` | Up to N re-plans from gaps |
+| Queries/round | 3 | 8 | `RESEARCH_QUERIES_PER_ROUND` | New queries in each round |
+| Max queries | 8 | 24 | `RESEARCH_MAX_QUERIES` | Total queries of the research |
+| Max sources | 8 | 30 | `RESEARCH_MAX_SOURCES` | Sources kept (read or snippet) |
+| Read/query | 2 | 4 | `RESEARCH_READ_PER_QUERY` | Pages actually read per query |
+| Try/query | 4 | 8 | `RESEARCH_TRY_PER_QUERY` | Candidates tried to get reads |
+| Page chars | 4000 | 12000 | `RESEARCH_PAGE_CHARS` | Characters kept per page |
+| Search results | 8 | 20 | `RESEARCH_SEARCH_RESULTS` | Results per search engine query |
+| Per-domain | 3 | 2 | `RESEARCH_PER_DOMAIN` | Sources from same registrable domain |
+| Extract | no | yes | `RESEARCH_EXTRACT` | Cheap-model notes on long pages |
+| Budget | 600s | 1200s | `RESEARCH_BUDGET_S` | Wall-clock budget |
+| Report chars | 3000 | 6000 | `RESEARCH_REPORT_CHARS` | Length cap of report |
+
+All fields clamp to safe ranges (`RESEARCH_ROUNDS` 1–6, `RESEARCH_BUDGET_S` 60–3600 s, etc.); unknown presets
+default to deep. Empty `RESEARCH_EXTRACT_MODEL` uses the instance's default model (for cheap-model notes only;
+plan, gaps and report stay on the research model).
+
+**Source quality** (`assist/research_domains.py`, no I/O). Candidates (after the §76.3 filters) are sorted
+readable-first, then by an authority score of the domain: scientific literature and standards 90 (80 for some
+publishers), public bodies (`.gov`, `.gov.xx`, `.gouv.fr`, `.int`, EU/UN agencies) 85, universities 80, reference
+works 65–70, major news 60, other `.org` 58, generic 50, forums 45, blogs 40, social 30, e-commerce and marketing
+(shop names, `shop`/`store` labels, product/cart paths) 15. At most `per_domain` sources per registrable domain
+(`example.co.uk` style suffixes handled). The evidence carries the tier (`scientifica`, `istituzionale`, …).
+
+**Reader chain** (`assist/research_read.py`). 1) the guarded direct fetch (`tools/web.fetch`, every hop vetted)
+with a normal browser User-Agent (the old `Mozilla/5.0 (brain-assist)` got 403s), main content from the longest
+`<article>`/`<main>`/`role=main` region, PDFs through `pypdf`; 2) Firecrawl, retried with backoff on 408, 429,
+5xx and timeouts; 3) optionally `RESEARCH_READER_URL`, a URL template with `{url}`, off by default because it
+sends the page URL to another service. Direct stays first: measured 2026-10-15, Firecrawl timed out on pages the
+plain reader got in under a second. Pages longer than `page_chars` keep their opening and the paragraphs that
+contain the question's words (relevant sections, marked `[…]`), not the first N characters.
+
+**Notes on the cheap model.** A read page of at least `extract_min_chars` is condensed by
+`RESEARCH_EXTRACT_MODEL` (empty = the instance's default model, e.g. a no-thinking model) into a bulleted note of at
+most `note_chars` (`NIENTE` = nothing useful). The gap analysis and the report read the notes: 30 whole pages
+would not fit. The plan, the gaps and the report stay on the research model.
+
+**Answer-first report** (`assist/research_report.py`). Sections: `## In breve` (the direct answer: what to do,
+what to avoid, when to ask a professional if pertinent), `## Dettagli` (per sub-question, cited [n]), `## Conoscenza
+generale` (consolidated knowledge NOT from the sources, declared as such, no [n]), `## Punti incerti`, and
+`## Cosa manca` when evidence is weak or gaps remain (with a retry offer). «Judge» sentences («le prove non
+rispondono…», «fonti insufficienti») are removed. A report with no surviving [n] is still `empty` + `insufficient`
+(§76.4 title «Fonti insufficienti»), but its text lists what is missing and offers to retry, never a bare verdict.
+
+**Live progress.** A `round` event: the status reads «Giro 2/3 · 14 fonti lette», and searches/reads carry the
+same prefix; the final push is unchanged (§76.5). Budget `research_budget = max(BG_BUDGET_S, RESEARCH_BUDGET_S + 120)`
+(§26.9 background worker lane); stale_after follows it. Cost/latency: deep preset up to ~24 searches, ~30 page reads,
+~30 cheap-model note calls, 2–3 research-model gap calls + plan + report; typically 5–15 minutes.
+
+**Tests.** `tests/test_research_limits.py` (presets, clamping, env overrides), `test_research_domains.py` (authority tiers, per-domain cap),
+`test_research_read.py` (reader chain, extraction, notes), `test_research_plan.py` (layered plan, interleaving, fallback),
+`test_research_report.py` (sections, citations, insufficient flags), `test_research_v2.py` (integration: rounds, gaps, stop conditions).
 
 ## 80. Second Brain Work on the web: the Lavoro shell of the dashboard (2026-10-15, branch `feat/web-work-shell`)
 

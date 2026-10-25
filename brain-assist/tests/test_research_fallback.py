@@ -141,8 +141,9 @@ def test_run_with_no_surviving_citations_marks_empty(fake):
     report, _ = asyncio.run(research.run("come coltivare piante verdi", "eri-high", out))
     # With the source read but not cited, finalize() should return empty listed
     assert out.get("empty") is True
-    assert "Fonti insufficienti" in report
-    assert "Vuoi che riprovi" in report
+    # v2 (SPEC §76.6): what is missing and a retry offer, never a bare verdict
+    assert "## Cosa manca" in report and "Posso riprovare" in report
+    assert "Fonti insufficienti" not in report
 
 
 def test_run_with_surviving_citations_not_empty(fake):

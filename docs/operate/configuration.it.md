@@ -441,6 +441,18 @@ Variabili totali: **291** (100 righe attive, 191 esempi commentati).
 | `BG_MODEL` | no | `eri-high` | Modello dei lavori in background (ricerca) |
 | `BG_BUDGET_S` | no | `600` | Budget di tempo di un lavoro in background (secondi) |
 | `RESEARCH_LIVE` | no | `1` | 0 = solo il rapporto, nessun passo in diretta nella chat |
+| `RESEARCH_PRESET` | no | `deep` | deep o standard; ogni limite sotto usa i valori del preset se non sovrascritto (SPEC §76.6) |
+| `RESEARCH_ROUNDS` | no | `3` (deep) | Fino a N giri, con ri-pianificazione gap-driven tra loro |
+| `RESEARCH_MAX_SOURCES` | no | `30` (deep) | Fonti conservate (lette o snippet-only) |
+| `RESEARCH_READ_PER_QUERY` | no | `4` (deep) | Pagine effettivamente lette per query |
+| `RESEARCH_PAGE_CHARS` | no | `12000` (deep) | Caratteri conservati per pagina (sezioni rilevanti, non troncatura) |
+| `RESEARCH_SEARCH_RESULTS` | no | `20` (deep) | Risultati chiesti al motore di ricerca per query |
+| `RESEARCH_PER_DOMAIN` | no | `2` (deep) | Fonti conservate dallo stesso dominio registrabile |
+| `RESEARCH_EXTRACT` | no | `1` (deep) | 1 = note del modello economico su pagine ≥ extract_min_chars; 0 = spento |
+| `RESEARCH_EXTRACT_MODEL` | no | (vuoto) | Modello per le note del modello economico; vuoto = il modello predefinito dell'istanza |
+| `RESEARCH_BUDGET_S` | no | `1200` (deep) | Budget wall-clock di tutta la ricerca (secondi) |
+| `RESEARCH_READER_URL` | no | (vuoto) | URL del lettore opzionale con template {url}; vuoto = solo fetch diretto + Firecrawl. Nota privacy: invia URL al lettore. |
+| Altre env `RESEARCH_*` | no | — | Sovrascritte individuali: `RESEARCH_QUERIES_PER_ROUND`, `RESEARCH_MAX_QUERIES`, `RESEARCH_TRY_PER_QUERY`, ecc. (vedi SPEC §76.6) |
 
 ## Agent memory (agentmemory behind agentmemory-gateway, docs/identity/agent-memory.md)
 
