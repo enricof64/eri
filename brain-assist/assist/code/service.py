@@ -62,8 +62,9 @@ TOOL_APPROVAL_S = 120.0       # a tool call's approval (the runner waits 150 s)
 ACTIVE = ("queued", "running", "waiting_approval")
 CLOSED = ("finished", "discarded", "denied", "deleted")
 # keys of the `approvals` map that are not runner request ids: the phone
-# approval that starts a direct session, the draft PR, the new-repo publish
-SESSION_APPROVALS = ("start", "pr", "publish")
+# approval that starts a direct session, the draft PR, the new-repo publish,
+# host access
+SESSION_APPROVALS = ("start", "pr", "publish", "host_access")
 
 
 # ── configuration ───────────────────────────────────────────────────────────
@@ -1046,6 +1047,16 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         except ApiError as e:
             return False, t("failed", label=label), e.message
         return True, t("gc_done", n=len(res.get("deleted") or [])), ""
+    if action == "host_access":
+        try:
+            out = await runner("POST", f"/sessions/{sid}/host-access",
+                              {"enable": True, "by": payload.get("by"), "approval_id": ar.get("id") or "",
+                               "reason": payload.get("reason") or ""})
+        except RunnerError as e:
+            return False, t("failed", label=label), e.message
+        history_add(r.get("conversation_id"), "assistant", t("host_access_on"),
+                   {"code": {"host_access": out.get("host_access")}})
+        return True, t("host_access_on"), ""
     return False, t("failed", label=label), "unknown action"
 
 
@@ -1100,7 +1111,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
             if m.paid:
                 paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
     models = [{"id": m.upstream or m.id, "context_window": m.context_window,
-               "max_tokens": m.max_tokens} for m in chosen]
+               "max_tokens": m.max_tokens, "vision": m.vision} for m in chosen]
     graph_repo = (clone or {}).get("name") if mode == "clone" else (path or slug or "")
     work_space = spaces.space_id(p)
     work: Dict[str, Any] = {}
@@ -1286,6 +1297,34 @@ async def request_publish(p: Principal, r: Dict[str, Any], finish: Dict[str, Any
     return {"status": "approval_pending", "approval_id": res["row"]["id"],
             "target": {"connection_id": cid, "provider": conn["provider"], "owner": owner, "repo": name,
                        "private": private}}
+
+
+async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> Dict[str, Any]:
+    """Enable host access for a session, after a phone approval. First a dry run
+    to check if the person may enable it; if already on, return without asking."""
+    from .. import spaces
+    person = spaces.person(p)
+    # the runner decides who may (SPEC §27.9): a refusal never reaches the phone
+    out = await runner("POST", f"/sessions/{r['id']}/host-access",
+                       {"enable": True, "by": person, "dry_run": True, "reason": reason})
+    # If already on, return immediately
+    state = out.get("host_access", {}).get("state")
+    if state in ("on", "always"):
+        return {"status": "already_on", "host_access": out.get("host_access")}
+    # Ask for phone approval
+    project = r.get("project_id") or (r.get("title") or "")
+    res = await approvals.create_custom(
+        p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "host_access",
+        project, t("label_host_access", title=r.get("title") or ""),
+        {"session_id": r["id"], "action": "host_access", "by": person, "reason": reason},
+        t("approval_host_access_title", assistant=assistant()),
+        t("approval_host_access_body", title=r.get("title") or "",
+          reason=reason or t("host_access_default_reason")),
+        "eri-code")
+    if res.get("status") not in ("created", "duplicate"):
+        raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
+    _remember_approval(r["id"], "host_access", res["row"]["id"])
+    return {"status": "approval_pending", "approval_id": res["row"]["id"]}
 
 
 _BG: set = set()

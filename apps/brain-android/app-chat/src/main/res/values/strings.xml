@@ -480,7 +480,7 @@
     <string name="code_tab_changes_n">Changes (%1$d)</string>
     <string name="code_direct_waiting">Nothing runs until the folder is approved on the phone.</string>
     <string name="code_queued_at">Waiting for the GPU: position %1$d</string>
-    <string name="code_outcome_aborted">Stopped</string>
+    <string name="code_outcome_aborted">Stopped by you · resume or write a new message</string>
     <string name="code_outcome_timeout">Time limit reached</string>
     <string name="code_outcome_stall">No progress: stopped</string>
     <string name="code_outcome_loop">Stopped: the agent was repeating itself</string>
@@ -759,6 +759,12 @@
     <string name="code_perm_auto">Auto</string>
     <string name="code_perm_auto_help">Approves actions inside the workspace by itself. Pushes, destructive git commands and anything outside still ask.</string>
     <string name="code_perm_auto_server">On the server, every write and every command that is not read-only still asks for your approval.</string>
+    <!-- ERI Code server access (SPEC §27.9) -->
+    <string name="code_host_access_always">Server access: always on in this project</string>
+    <string name="code_host_access_on">Server access on · Revoke</string>
+    <string name="code_host_access_request">Server access…</string>
+    <string name="code_host_access_help">Asks for approval on your phone. Reads are then free; writes and commands always ask.</string>
+    <string name="code_host_access_requested">Request sent: approve it on your phone</string>
     <string name="code_perm_plan">Plan</string>
     <string name="code_perm_plan_help">Read-only: the agent explores and proposes a plan. Nothing is changed until you switch mode.</string>
     <string name="code_perm_bypass">Bypass</string>

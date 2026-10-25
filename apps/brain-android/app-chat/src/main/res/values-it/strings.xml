@@ -471,7 +471,7 @@
     <string name="code_tab_changes_n">Modifiche (%1$d)</string>
     <string name="code_direct_waiting">Non parte nulla finché la cartella non è approvata sul telefono.</string>
     <string name="code_queued_at">In attesa della GPU: posizione %1$d</string>
-    <string name="code_outcome_aborted">Fermata</string>
+    <string name="code_outcome_aborted">Fermata da te · Riprendi o scrivi un nuovo messaggio</string>
     <string name="code_outcome_timeout">Tempo massimo raggiunto</string>
     <string name="code_outcome_stall">Nessun progresso: fermata</string>
     <string name="code_outcome_loop">Fermata: l\'agente si stava ripetendo</string>
@@ -749,6 +749,12 @@
     <string name="code_perm_auto">Auto</string>
     <string name="code_perm_auto_help">Approva da solo le azioni nello spazio di lavoro. Push, comandi git distruttivi e tutto ciò che sta fuori chiedono ancora.</string>
     <string name="code_perm_auto_server">Sul server ogni scrittura e ogni comando che non sia di sola lettura chiede sempre la tua approvazione.</string>
+    <!-- Accesso al server (SPEC §27.9) -->
+    <string name="code_host_access_always">Accesso al server: sempre attivo in questo progetto</string>
+    <string name="code_host_access_on">Accesso al server attivo · Revoca</string>
+    <string name="code_host_access_request">Accesso al server…</string>
+    <string name="code_host_access_help">Chiede l\'approvazione sul telefono. Le letture poi sono libere; scritture e comandi chiedono sempre.</string>
+    <string name="code_host_access_requested">Richiesta inviata: approva sul telefono</string>
     <string name="code_perm_plan">Plan</string>
     <string name="code_perm_plan_help">Sola lettura: l\'agente esplora e propone un piano. Nulla cambia finché non cambi modalità.</string>
     <string name="code_perm_bypass">Bypass</string>

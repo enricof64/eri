@@ -81,6 +81,26 @@ TEXTS = {
                          "fr": "Branches : {branches}. Leurs commits seront perdus."},
     "gc_done": {"it": "Pulizia fatta: {n} sessioni eliminate", "en": "Cleanup done: {n} sessions deleted",
                 "fr": "Nettoyage fait : {n} sessions supprimées"},
+    # host access (server access for this session)
+    "label_host_access": {"it": "Code: accesso al server · {title}", "en": "Code: server access · {title}",
+                          "fr": "Code : accès au serveur · {title}"},
+    "approval_host_access_title": {"it": "{assistant} Code chiede l'accesso al server",
+                                   "en": "{assistant} Code asks for server access",
+                                   "fr": "{assistant} Code demande l'accès au serveur"},
+    "approval_host_access_body": {"it": "Sessione «{title}»: {reason}\nPer questa sessione, revocabile dall'app. "
+                                        "Le letture sono libere; ogni scrittura e ogni comando che non sia di "
+                                        "sola lettura chiede ancora la tua approvazione.",
+                                  "en": "Session «{title}»: {reason}\nFor this session, revocable from the app. "
+                                        "Reads are allowed; any write and any non-read-only command still need "
+                                        "your approval.",
+                                  "fr": "Session «{title}» : {reason}\nPour cette session, révocable depuis "
+                                        "l'application. Les lectures sont libres ; toute écriture et tout "
+                                        "commande non en lecture seule nécessitent toujours votre approbation."},
+    "host_access_default_reason": {"it": "richiesto dall'app", "en": "requested from the app",
+                                   "fr": "demandé par l'application"},
+    "host_access_on": {"it": "Accesso al server attivo per questa sessione.",
+                       "en": "Server access is on for this session.",
+                       "fr": "L'accès au serveur est activé pour cette session."},
     # session modes (SPEC §25.16)
     "plan_revised_title": {"it": "{assistant} Code: piano rivisto ({n}) da rivedere",
                            "en": "{assistant} Code: revised plan ({n}) ready for review",

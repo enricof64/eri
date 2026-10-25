@@ -60,9 +60,11 @@ from __future__ import annotations
 import difflib
 import errno
 import os
+import re
 import signal
 import stat
 import subprocess
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import hostplatform
@@ -96,6 +98,28 @@ EXEC_PREVIEW_CHARS = 600       # an exec's command is shown whole up to this
 REASON_CHARS = 160
 
 PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# Compose file pattern: docker-compose.yml, compose.yaml, docker-compose.prod.yml, etc.
+COMPOSE_RX = re.compile(r"^(docker-)?compose(\.[A-Za-z0-9_-]+)?\.ya?ml$", re.I)
+
+# Forbidden exec commands: guard rails against mistakes and prompt injection, not a sandbox
+# (an approved shell can always obfuscate, but we prevent the obvious ones).
+FORBIDDEN_EXEC = [
+    (re.compile(r"\bdocker\b[^\n;|&(`$]*\bprune\b"),
+     "docker prune is never run from ERI Code (it deletes images, volumes or caches of every project)"),
+    # Match mount/umount/losetup only as command words: at start or after command separators (with proper boundaries)
+    (re.compile(r"(?:^|;|&&|\||&|\(|`|\$\()[\s]*(?:sudo[\s]+)?(?:u?mount|losetup)(?:[\s]|;|&&|\||&|\)|`|$)"),
+     "mount/umount/losetup are never run from ERI Code"),
+]
+
+
+def forbidden_reason(cmd: str) -> str:
+    """Why a command is forbidden to exec, or '' if allowed."""
+    for regex, reason in FORBIDDEN_EXEC:
+        if regex.search(cmd):
+            return reason
+    return ""
+
 
 # ── read denylist (host_ls / host_read without approval) ──────────────────
 # Matching is case-insensitive, on the server path (no HOST_ROOT prefix),
@@ -410,6 +434,64 @@ def op_write(req: Dict[str, Any]) -> Dict[str, Any]:
         if approved is not None and approved != rp:
             return {"ok": False, "error": f"write refused: {p} now resolves to {rp}, not to the "
                                           f"approved {approved} (a symlink changed after approval)"}
+
+        # Backup compose files before editing. Check resolved path and its basename.
+        basename = os.path.basename(rp)
+        if COMPOSE_RX.match(basename):
+            try:
+                # Try to read the current content (file must exist and be regular)
+                current_bytes = None
+                try:
+                    fd_read = _walk_open(rp, os.O_RDONLY | os.O_NONBLOCK)
+                    try:
+                        st = os.fstat(fd_read)
+                        if stat.S_ISREG(st.st_mode):
+                            chunks = []
+                            while True:
+                                b = os.read(fd_read, 1 << 20)
+                                if not b:
+                                    break
+                                chunks.append(b)
+                            current_bytes = b"".join(chunks)
+                    finally:
+                        os.close(fd_read)
+                except FileNotFoundError:
+                    # New file, no backup needed
+                    pass
+
+                # If we have current content, back it up
+                if current_bytes is not None:
+                    timestamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+                    backup_name = f"{rp}.bak-{timestamp}"
+                    # Try numbered suffixes if the timestamped name exists
+                    for attempt in range(10):
+                        try:
+                            fd_bak = _walk_open(backup_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                                               mkdirs=True, mode=0o600)
+                            try:
+                                os.write(fd_bak, current_bytes)
+                                os.fsync(fd_bak)
+                            finally:
+                                os.close(fd_bak)
+                            break  # Successfully created
+                        except FileExistsError:
+                            if attempt < 9:
+                                # Try with a suffix
+                                backup_name = f"{rp}.bak-{timestamp}-{attempt + 1}"
+                            else:
+                                raise
+                    # Record which backup we created
+                    backup_path = backup_name
+                else:
+                    backup_path = None
+            except (HostPathError, OSError) as e:
+                return {"ok": False, "error": f"write refused: could not back up {p} first ({e})"}
+        else:
+            backup_path = None
+
+        # Open for writing. Use O_WRONLY|O_CREAT|O_TRUNC to write in place (same inode),
+        # which is essential for files bind-mounted into containers (they keep pointing
+        # at the old inode after a rename, so a temp+rename pattern breaks the binding).
         fd = _walk_open(rp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mkdirs=True)
     except HostPathError as e:
         return {"ok": False, "error": str(e)}
@@ -420,8 +502,12 @@ def op_write(req: Dict[str, Any]) -> Dict[str, Any]:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
-        return {"ok": True, "output": f"wrote {len(content)} chars to {p}"
-                                      + (f" (-> {rp})" if rp != sp else "")}
+        msg = f"wrote {len(content)} chars to {p}"
+        if rp != sp:
+            msg += f" (-> {rp})"
+        if backup_path:
+            msg += f" (backup: {backup_path})"
+        return {"ok": True, "output": msg}
     except PermissionError:
         return {"ok": False, "error": f"permission denied: {p}"}
     except OSError as e:
@@ -475,6 +561,12 @@ def op_exec(req: Dict[str, Any]) -> Dict[str, Any]:
     cmd = str(req.get("command") or "")
     if not cmd.strip():
         return {"ok": False, "error": "command is required"}
+    # Guard against dangerous commands (docker prune, mount/umount/losetup).
+    # Not a sandbox — an approved shell can always obfuscate — but a guard rail
+    # against mistakes and prompt injection.
+    reason = forbidden_reason(cmd)
+    if reason:
+        return {"ok": False, "error": f"refused: {reason}"}
     try:
         timeout = min(max(5, int(req.get("timeout") or DEFAULT_TIMEOUT)), EXEC_TIMEOUT)
     except (TypeError, ValueError):
@@ -604,16 +696,30 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
     secret's current content), the whole command of an exec (up to
     EXEC_PREVIEW_CHARS). `target`: the resolved server path of a write; the
     runner pins it so the approved write cannot be redirected afterwards by
-    a symlink swap."""
+    a symlink swap. If a command is forbidden, returns only `error` (no `reason`)
+    for fail-closed behavior."""
     op = str(req.get("op") or "")
     if op == "write":
         p = str(req.get("path") or "")
         content = req.get("content")
         args, target = _write_preview(p, content if isinstance(content, str) else "")
+        # Mention compose backup in the preview (check against the resolved target path)
+        if target:
+            basename = os.path.basename(target)
+            if COMPOSE_RX.match(basename):
+                if "\n(a backup" not in args:  # avoid duplication
+                    lines = args.split("\n")
+                    # Insert after the first line (the file path)
+                    if len(lines) > 0:
+                        args = "\n".join([lines[0], "(a backup .bak-<date> is made first)"] + lines[1:])
         return {"reason": f"write a file on the server: {_clip1(p, REASON_CHARS - 30)}",
                 "args": args, "target": target}
     if op == "exec":
         cmd = str(req.get("command") or "").strip()
+        # Check for forbidden commands: return error without reason for fail-closed behavior
+        reason = forbidden_reason(cmd)
+        if reason:
+            return {"error": f"refused: {reason}"}
         shown = cmd if len(cmd) <= EXEC_PREVIEW_CHARS else cmd[:EXEC_PREVIEW_CHARS - 1] + "…"
         if req.get("cwd"):
             shown += f"\n(cwd: {_clip1(req.get('cwd'), 120)})"

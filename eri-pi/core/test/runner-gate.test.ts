@@ -106,3 +106,123 @@ describe("runner gate: host platform profile", () => {
     assert.deepEqual(hostHints("UNRAID ", data), data.profiles.unraid.hints);
   });
 });
+
+describe("enable_host_tools", () => {
+  it("registers the tool", () => {
+    const pi = fakePi();
+    gate(pi.api);
+    assert.ok(pi.tools.includes("enable_host_tools"));
+  });
+
+  it("with a successful response, activates only whitelisted tools", async () => {
+    const tools = new Map<string, any>();
+    const activeTools: string[][] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => [],
+      setActiveTools: (t: string[]) => activeTools.push(t),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":true,"output":"on","activate":["host_ls","host_exec","rm_everything"]}');
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "on");
+    assert.deepEqual(activeTools[0], ["host_ls", "host_exec"]);
+  });
+
+  it("with no current tools, activates whitelisted tools from response", async () => {
+    const tools = new Map<string, any>();
+    const activeTools: string[][] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => [],
+      setActiveTools: (t: string[]) => activeTools.push(t),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":true,"output":"enabled","activate":["host_read","host_write"]}');
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "enabled");
+    assert.deepEqual(activeTools[0], ["host_read", "host_write"]);
+  });
+
+  it("with existing active tools, merges without duplicates", async () => {
+    const tools = new Map<string, any>();
+    const activeTools: string[][] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => ["host_read"],
+      setActiveTools: (t: string[]) => activeTools.push(t),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":true,"output":"on","activate":["host_exec","host_ls"]}');
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "on");
+    assert.deepEqual(new Set(activeTools[0]), new Set(["host_read", "host_exec", "host_ls"]));
+  });
+
+  it("with a failed response, does not activate tools", async () => {
+    const tools = new Map<string, any>();
+    const setActiveToolsCalled: number[] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => [],
+      setActiveTools: () => setActiveToolsCalled.push(1),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":false,"error":"denied"}');
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "host error: denied");
+    assert.equal(setActiveToolsCalled.length, 0);
+  });
+
+  it("with no runner response, returns fail-closed text and does not activate", async () => {
+    const tools = new Map<string, any>();
+    const setActiveToolsCalled: number[] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => [],
+      setActiveTools: () => setActiveToolsCalled.push(1),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering(undefined);
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.match(result.content[0].text, /fail-closed/);
+    assert.equal(setActiveToolsCalled.length, 0);
+  });
+
+  it("with an unreadable response, returns fail-closed text and does not activate", async () => {
+    const tools = new Map<string, any>();
+    const setActiveToolsCalled: number[] = [];
+    const mockPi = {
+      on: () => undefined,
+      registerTool: (t: any) => tools.set(t.name, t),
+      getActiveTools: () => [],
+      setActiveTools: () => setActiveToolsCalled.push(1),
+    };
+    gate(mockPi);
+    const ctx = ctxAnswering("not json");
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "host error: unreadable runner response");
+    assert.equal(setActiveToolsCalled.length, 0);
+  });
+
+  it("does not throw if pi lacks getActiveTools/setActiveTools", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":true,"output":"ok","activate":["host_ls"]}');
+    const tool = tools.get("enable_host_tools");
+    const result = await tool.execute("", { reason: "test" }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "ok");
+  });
+});

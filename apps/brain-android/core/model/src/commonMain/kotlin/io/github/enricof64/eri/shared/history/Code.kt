@@ -86,6 +86,8 @@ data class CodeSession(
     @SerialName("permission_modes") val permissionModes: List<String> = emptyList(),
     /** The session has the server tools: writes on the server always ask, in every mode. */
     @SerialName("host_tools") val hostTools: Boolean = false,
+    /** Server access approval state (SPEC §27.9). */
+    @SerialName("host_access") val hostAccess: CodeHostAccess? = null,
     /** The runner's full-access regime (internet, GitHub, MCP, gated by approval; SPEC §83, §90.3 banner). */
     @SerialName("full_access") val fullAccess: Boolean = false,
     /**
@@ -123,6 +125,14 @@ data class CodeSession(
 
 @Serializable
 data class CodeError(val code: String = "", val message: String = "")
+
+@Serializable
+data class CodeHostAccess(
+    val state: String = "off",
+    val until: Double? = null,
+    val by: String? = null,
+    val why: String? = null,
+)
 
 /**
  * How full the agent's context window is (`context_usage` event / session field).

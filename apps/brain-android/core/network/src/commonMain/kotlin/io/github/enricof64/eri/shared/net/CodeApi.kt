@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonObject
 
 /**
@@ -237,6 +239,15 @@ class CodeApi(
         post("/v1/code/sessions/${seg(id)}/mode",
             BrainJson.encodeToString(CodePermissionRequest.serializer(), CodePermissionRequest(mode, if (confirmed) true else null)),
             CodePermissionResult.serializer())
+
+    /** Request or revoke server access (SPEC §27.9): with [enable] true asks the phone for approval; false revokes at once. */
+    suspend fun hostAccess(id: String, enable: Boolean, reason: String = ""): JsonObject {
+        val jsonBody = buildJsonObject {
+            put("enable", enable)
+            if (enable && reason.isNotBlank()) put("reason", reason)
+        }.toString()
+        return post("/v1/code/sessions/${seg(id)}/host-access", jsonBody, JsonObject.serializer())
+    }
 
     private fun seg(s: String) = s.encodeURLPathPart()
 

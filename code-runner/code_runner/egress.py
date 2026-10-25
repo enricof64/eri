@@ -63,11 +63,15 @@ from .config import read_secret
 log = logging.getLogger("code-runner.egress")
 
 ALLOWED_PATHS = ("chat/completions", "models")
-MAX_BODY = 8 * 1024 * 1024
+# Legacy constant for mcp_proxy; keep MCP's limit separate from image limit
+MCP_PROXY_MAX_BODY = 8 * 1024 * 1024
 
 
 def cfg() -> Dict[str, Any]:
     e = os.environ
+    max_body_mb = int(e.get("CODE_EGRESS_MAX_BODY_MB", "32"))
+    max_image_mb = int(e.get("CODE_EGRESS_MAX_IMAGE_MB", "8"))
+    max_images = int(e.get("CODE_EGRESS_MAX_IMAGES", "20"))
     return {"upstream": e.get("CODE_LLM_UPSTREAM", "http://litellm:4000/v1").rstrip("/"),
             "key": read_secret(e.get("CODE_LLM_KEY_FILE", "")) or e.get("CODE_LLM_KEY", ""),
             "egress_key": read_secret(e.get("CODE_EGRESS_KEY_FILE", "")) or e.get("CODE_EGRESS_KEY", ""),
@@ -83,11 +87,47 @@ def cfg() -> Dict[str, Any]:
             "mcp": {"eri-brain": e.get("CODE_MCP_BRAIN_URL", "").strip().rstrip("/"),
                     "eri-coding": e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/")},
             "mcp_token": read_secret(e.get("CODE_MCP_TOKEN_FILE", "")),
-            "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/")}
+            "llama_swap": e.get("CODE_LLAMA_SWAP_URL", "").strip().rstrip("/"),
+            "max_body": max_body_mb * 1024 * 1024,
+            "max_image_bytes": max_image_mb * 1024 * 1024,
+            "max_images": max_images}
 
 
 TRANSPORT: Optional[httpx.AsyncBaseTransport] = None   # tests inject a MockTransport
 STATS: Dict[str, Any] = {"requests": 0, "denied": 0, "delayed_s": 0.0}
+
+
+def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -> str:
+    """Check if request body has images exceeding limits. Returns error reason or empty string."""
+    if not isinstance(body.get("messages"), list):
+        return ""
+    image_count = 0
+    for msg in body["messages"]:
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "image_url":
+                url = part.get("image_url", {})
+                if isinstance(url, dict):
+                    url = url.get("url", "")
+                url = str(url)
+                if url.startswith("data:"):
+                    # Estimate decoded bytes from base64 data URL
+                    try:
+                        b64_part = url.split(",", 1)[1] if "," in url else ""
+                        decoded_bytes = len(b64_part) * 3 // 4
+                        if decoded_bytes > max_image_bytes:
+                            mb = decoded_bytes / (1024 * 1024)
+                            max_mb = max_image_bytes / (1024 * 1024)
+                            return f"image too large ({mb:.1f} MB > {max_mb:.0f} MB): resize it before sending"
+                    except (ValueError, IndexError):
+                        pass
+                image_count += 1
+    if image_count > max_images:
+        return f"too many images in one request ({image_count} > {max_images})"
+    return ""
+
 
 app = FastAPI(title="code-egress")
 
@@ -256,7 +296,7 @@ async def mcp_proxy(server: str, request: Request, path: str = ""):
         STATS["denied"] += 1
         return _err(403, "egress.path", "MCP path not allowed")
     raw = await request.body()
-    if len(raw) > MAX_BODY:
+    if len(raw) > MCP_PROXY_MAX_BODY:
         return _err(413, "egress.too_big", "request too large")
     url = f"{base}/{path}" if path else base
     if request.url.query:
@@ -304,12 +344,15 @@ async def proxy(path: str, request: Request):
     if request.method != "POST":
         return _err(405, "egress.method", "POST only")
     raw = await request.body()
-    if len(raw) > MAX_BODY:
+    if len(raw) > conf["max_body"]:
         return _err(413, "egress.too_big", "request too large")
     try:
         body = json.loads(raw)
     except ValueError:
         return _err(400, "egress.json", "invalid JSON")
+    problem = image_problem(body, conf["max_image_bytes"], conf["max_images"])
+    if problem:
+        return _err(413, "egress.image_too_big", problem)
     if body.get("model") not in models:
         STATS["denied"] += 1
         return _err(403, "egress.model", "model not allowed for this session")

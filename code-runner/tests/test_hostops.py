@@ -187,6 +187,108 @@ def test_write_pinned_target_mismatch_refused(host):
     assert "approved" in err(r) and (host / "etc/hosts").read_text() == "127.0.0.1 localhost\n"
 
 
+def test_write_keeps_inode_for_bind_mounts(host):
+    # Single-file mounts must be written in place (same inode). This is why we use
+    # O_WRONLY|O_CREAT|O_TRUNC instead of temp+rename: a file bind-mounted into
+    # a container keeps pointing at the old inode after a rename.
+    old_stat = os.stat(host / "etc/hosts")
+    old_ino = old_stat.st_ino
+    ok(hostops.execute({"op": "write", "path": "/etc/hosts", "content": "updated\n"}))
+    new_stat = os.stat(host / "etc/hosts")
+    assert new_stat.st_ino == old_ino, "inode changed after write (breaks bind mounts)"
+    assert (host / "etc/hosts").read_text() == "updated\n"
+
+
+def test_write_compose_file_backed_up(host):
+    # Backup compose files before editing: datetime-stamped .bak file with mode 0o600
+    (host / "srv/eri").mkdir(parents=True)
+    (host / "srv/eri/docker-compose.yml").write_text("version: '3'\nservices:\n  app:\n    image: app:1\n")
+
+    ok(hostops.execute({"op": "write", "path": "/srv/eri/docker-compose.yml",
+                       "content": "version: '3'\nservices:\n  app:\n    image: app:2\n"}))
+
+    # Check that a backup exists with the old content
+    import glob
+    backups = glob.glob(str(host / "srv/eri/docker-compose.yml.bak-*"))
+    assert len(backups) == 1, f"Expected one backup file, found {len(backups)}"
+    backup_path = backups[0]
+    assert (host / "srv/eri/docker-compose.yml").read_text().endswith("app:2\n")
+    # Verify backup has old content
+    assert "app:1" in open(backup_path).read()
+    # Verify mode is 0o600 (read/write for owner only)
+    assert os.stat(backup_path).st_mode & 0o777 == 0o600
+
+
+def test_write_compose_file_variants_backed_up(host):
+    # Test various compose filename patterns
+    (host / "test").mkdir()
+    for name in ["docker-compose.yml", "docker-compose.yaml", "compose.yml",
+                 "compose.prod.yml", "docker-compose.dev.yaml"]:
+        fpath = host / "test" / name
+        fpath.write_text("old content\n")
+        ok(hostops.execute({"op": "write", "path": f"/test/{name}", "content": "new content\n"}))
+        import glob
+        backups = glob.glob(str(fpath) + ".bak-*")
+        assert len(backups) >= 1, f"No backup for {name}"
+
+
+def test_write_compose_new_file_no_backup(host):
+    # New compose files (that don't exist yet) don't need a backup
+    import glob
+    (host / "new").mkdir()
+    ok(hostops.execute({"op": "write", "path": "/new/docker-compose.yml",
+                       "content": "version: '3'\nservices: {}\n"}))
+    backups = glob.glob(str(host / "new/docker-compose.yml.bak-*"))
+    assert len(backups) == 0, "New file should not have a backup"
+
+
+def test_write_non_compose_file_no_backup(host):
+    # Regular files should not have backups
+    ok(hostops.execute({"op": "write", "path": "/app.conf", "content": "x\n"}))
+    import glob
+    backups = glob.glob(str(host / "app.conf.bak-*"))
+    assert len(backups) == 0, "Non-compose file should not have a backup"
+
+
+def test_write_compose_backup_failure_refuses_write(host, monkeypatch):
+    # If backup creation fails, the write is refused (fail-closed)
+    (host / "srv/eri").mkdir(parents=True)
+    (host / "srv/eri/docker-compose.yml").write_text("old\n")
+
+    # Monkeypatch _walk_open to fail on .bak paths
+    original_walk_open = hostops._walk_open
+    def failing_walk_open(rp, flags=None, mkdirs=False, mode=0o666):
+        if ".bak-" in rp:
+            raise OSError("Mocked backup failure")
+        return original_walk_open(rp, flags, mkdirs, mode)
+
+    monkeypatch.setattr(hostops, "_walk_open", failing_walk_open)
+    r = hostops.execute({"op": "write", "path": "/srv/eri/docker-compose.yml",
+                        "content": "new\n"})
+    assert not r["ok"] and "could not back up" in r["error"]
+    # Original file unchanged
+    assert (host / "srv/eri/docker-compose.yml").read_text() == "old\n"
+
+
+def test_write_compose_multiple_backups_numbered(host):
+    # If a timestamped backup name already exists, try numbered suffixes
+    (host / "srv/eri").mkdir(parents=True)
+    fpath = host / "srv/eri/docker-compose.yml"
+    fpath.write_text("v1\n")
+
+    # Create the first backup file manually (simulating a previous backup with same timestamp)
+    import time as time_module
+    ts = time_module.strftime("%Y%m%d-%H%M%S", time_module.gmtime())
+    bak1 = fpath.parent / f"{fpath.name}.bak-{ts}"
+    bak1.write_text("old1\n")
+
+    # Now write again - should create a numbered backup
+    ok(hostops.execute({"op": "write", "path": "/srv/eri/docker-compose.yml", "content": "v2\n"}))
+    import glob
+    backups = sorted(glob.glob(str(fpath) + ".bak-*"))
+    assert len(backups) == 2, f"Should have 2 backups, found {len(backups)}: {backups}"
+
+
 # ── approval preview ───────────────────────────────────────────────────────
 def test_preview_diff(host):
     (host / "etc" / "big.conf").write_text("".join(f"line {i}\n" for i in range(100)))
@@ -197,6 +299,16 @@ def test_preview_diff(host):
     a = pv["args"].splitlines()
     assert a[0] == "/etc/big.conf" and a[1] == "+1 -1 lines:"
     assert "-line 50" in a and "+CHANGED" in a and "line 0" not in pv["args"]
+
+
+def test_preview_compose_file_shows_backup_notice(host):
+    # Compose files should show a notice about the backup
+    (host / "srv/eri").mkdir(parents=True)
+    (host / "srv/eri/docker-compose.yml").write_text("version: '3'\n")
+    pv = hostops.approval_preview({"op": "write", "path": "/srv/eri/docker-compose.yml",
+                                  "content": "version: '3.1'\n"})
+    assert pv["reason"] == "write a file on the server: /srv/eri/docker-compose.yml"
+    assert "(a backup .bak-<date> is made first)" in pv["args"]
 
 
 def test_preview_new_file_and_clip(host):
@@ -234,6 +346,111 @@ def test_preview_exec_full_command(host):
     assert len(pv["reason"]) <= hostops.REASON_CHARS
     long = "x" * 2000
     assert len(hostops.approval_preview({"op": "exec", "command": long})["args"]) == hostops.EXEC_PREVIEW_CHARS
+
+
+# ── forbidden commands ─────────────────────────────────────────────────────
+def test_forbidden_docker_prune_commands():
+    # docker prune in any form should be forbidden
+    forbidden = [
+        "docker system prune -af",
+        "docker image prune -f",
+        "docker volume prune",
+        "docker builder prune",
+        "docker container prune -f",
+        "docker network prune",
+        "sudo docker prune -y",
+        "ls; docker system prune",
+        "docker ps | head; docker prune",
+        "docker prune",
+    ]
+    for cmd in forbidden:
+        assert hostops.forbidden_reason(cmd), f"Should forbid: {cmd}"
+
+
+def test_allowed_docker_commands_not_forbidden():
+    # These should NOT match the prune rule
+    allowed = [
+        "docker ps",
+        "docker ps --filter volume=x",
+        "docker compose up",
+        "docker pull image:tag",
+        "docker exec container echo pruned",  # contains "prune" but not the keyword
+    ]
+    for cmd in allowed:
+        reason = hostops.forbidden_reason(cmd)
+        if "prune" in reason.lower():
+            assert False, f"Should allow: {cmd} (got reason: {reason})"
+
+
+def test_forbidden_mount_commands():
+    # mount, umount, and losetup should all be forbidden
+    forbidden = [
+        "mount /dev/sdb1 /mnt/x",
+        "umount /mnt/x",
+        "sudo mount -o bind a b",
+        "sudo umount /x",
+        "losetup -f",
+        "sudo losetup /dev/loop0 /image.img",
+        "ls; mount /dev/x /y",
+        "echo test && umount /x",
+        "mount | grep x",  # no, "mount" is only in the piped output
+    ]
+    for cmd in forbidden:
+        reason = hostops.forbidden_reason(cmd)
+        assert reason, f"Should forbid: {cmd}"
+
+
+def test_allowed_filesystem_inspection_commands():
+    # These should NOT be forbidden even though they contain keyword substrings
+    allowed = [
+        "ls /mnt",
+        "cat /etc/fstab",
+        "findmnt",
+        "grep mount /etc/fstab",
+        "echo mounted",
+        "docker ps --filter volume=x",
+        "df -h",
+        "df /mounted/path",
+    ]
+    for cmd in allowed:
+        reason = hostops.forbidden_reason(cmd)
+        assert not reason or "mount" not in reason.lower(), \
+            f"Should allow: {cmd} (but got: {reason})"
+
+
+def test_forbidden_reason_function():
+    # Test the forbidden_reason function directly
+    assert "" == hostops.forbidden_reason("docker ps")
+    assert "docker prune" in hostops.forbidden_reason("docker prune")
+    assert "" == hostops.forbidden_reason("ls /mnt")
+    assert "mount" in hostops.forbidden_reason("mount /x /y")
+
+
+def test_op_exec_refuses_forbidden_commands(host):
+    # op_exec should refuse forbidden commands
+    r = hostops.execute({"op": "exec", "command": "docker system prune -af"})
+    assert not r["ok"] and "docker prune" in r["error"]
+
+    r = hostops.execute({"op": "exec", "command": "mount /dev/sdb1 /x"})
+    assert not r["ok"] and "mount" in r["error"]
+
+
+def test_approval_preview_forbids_command(host):
+    # approval_preview should return error without reason for forbidden commands
+    pv = hostops.approval_preview({"op": "exec", "command": "docker prune"})
+    assert "error" in pv and "docker prune" in pv["error"]
+    assert "reason" not in pv, "Forbidden command should have no reason key"
+
+    pv = hostops.approval_preview({"op": "exec", "command": "umount /x"})
+    assert "error" in pv
+    assert "reason" not in pv
+
+
+def test_approval_preview_allows_safe_exec(host):
+    # Safe commands should show a normal reason
+    pv = hostops.approval_preview({"op": "exec", "command": "docker ps"})
+    assert "reason" in pv, "Safe command should have a reason"
+    assert "error" not in pv
 
 
 # ── exec ───────────────────────────────────────────────────────────────────

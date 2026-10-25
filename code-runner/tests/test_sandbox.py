@@ -80,11 +80,15 @@ def test_pi_config_files_have_no_real_key(env):
 
 
 def test_reply_language_instruction(env, monkeypatch):
-    from code_runner.engine import language_note
+    from code_runner.engine import language_note, VISION_NOTE
     note = "Reply in the user's language (default: Italian); keep code, identifiers and commit messages in English."
-    assert _pairs(PiEngine.command("m", "a" * 32, reply_language="Italian"), "--append-system-prompt") == [note]
-    assert "--append-system-prompt" not in PiEngine.command("m", "a" * 32, reply_language="off")
-    assert "--append-system-prompt" not in PiEngine.command("m", "a" * 32)
+    prompts = _pairs(PiEngine.command("m", "a" * 32, reply_language="Italian"), "--append-system-prompt")
+    assert note in prompts
+    assert VISION_NOTE in prompts
+    prompts_off = _pairs(PiEngine.command("m", "a" * 32, reply_language="off"), "--append-system-prompt")
+    assert VISION_NOTE in prompts_off and note not in prompts_off
+    prompts_none = _pairs(PiEngine.command("m", "a" * 32), "--append-system-prompt")
+    assert VISION_NOTE in prompts_none and note not in prompts_none
     assert language_note("  French \n") == note.replace("Italian", "French")
     # configuration: CODE_REPLY_LANGUAGE, else ASSISTANT_LANGUAGE, else Italian
     monkeypatch.delenv("CODE_REPLY_LANGUAGE", raising=False)

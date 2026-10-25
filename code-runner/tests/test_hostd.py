@@ -178,7 +178,7 @@ def test_host_tools_only_in_allowed_projects(env, host, monkeypatch):
     m, _ = _manager({}, monkeypatch)
     assert m.s.host_projects == ("server",)
     res = asyncio.run(m._host(sess_in("some-repo"), {"req": {"op": "read", "path": "/etc/hosts"}}))
-    assert not res["ok"] and "disabled in project 'some-repo'" in res["error"]
+    assert not res["ok"] and "off in this session (project 'some-repo')" in res["error"]
     s = sess_in("ignored")
     s.ws = types.SimpleNamespace(path="/projects/wt-code-abc", repo="/projects/server")
     assert m.host_allowed(s)                        # worktree of the server project

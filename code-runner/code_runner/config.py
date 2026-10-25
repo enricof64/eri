@@ -135,6 +135,14 @@ class Settings:
     # legacy in-runner execution (server root bind-mounted at /host).
     host_projects: Tuple[str, ...] = ("server",)
     hostd_socket: str = ""
+    # Host tools on request (SPEC §27.9): in every other session they start
+    # OFF and the owner can turn them on for that session with a phone
+    # approval, for `host_grant_hours`. `host_owners`: the people who may turn
+    # them on in a WORK SPACE's session (empty = nobody); in the personal
+    # space, when set, also restricts who may.
+    host_on_request: bool = True
+    host_grant_hours: float = 8.0
+    host_owners: Tuple[str, ...] = ()
     # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
     # in it (mounted at the same path in the runner); the age of an
     # «abbandonato» fork; the wait after the last activity before a git-only
@@ -216,6 +224,9 @@ class Settings:
             host_projects=tuple(x.strip() for x in e.get("CODE_HOST_PROJECTS", "server").split(",")
                                 if x.strip()),
             hostd_socket=e.get("CODE_HOSTD_SOCKET", "").strip(),
+            host_on_request=e.get("CODE_HOST_ON_REQUEST", "1") not in ("0", "false", "no"),
+            host_grant_hours=max(0.25, min(_num("CODE_HOST_GRANT_HOURS", 8), 72)),
+            host_owners=tuple(x.strip().lower() for x in e.get("CODE_HOST_OWNERS", "").split(",") if x.strip()),
             forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
                                     if x.strip().startswith("/")),
             forks_stale_days=_num("CODE_FORKS_STALE_DAYS", 30),

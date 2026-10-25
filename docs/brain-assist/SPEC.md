@@ -3752,6 +3752,41 @@ content, and the activity pane scrolled back to the top on recomposition. Per th
   the moment the user scrolls up, the pane stops following and stays where they left it — no more
   jump to the top, no more drag back down after the stream resumes.
 
+### 25.20 Stop is not an error (2026-10-25, branch `fix/code-runner-33-31-34`)
+
+Pressing **Stop** (`POST /sessions/{id}/abort`) aborts the engine's streaming request. Pi then
+reports a provider error («Request aborted»), which used to become `error_code: model.error`: the
+app showed a red «the model returned an error» card, and in Auto the aborted bash command counted
+as a failed tool call («errori 4/6»).
+
+- While a stop is in progress (the user's, or the runner's own abort for a budget), a model error
+  is not recorded: a timeout keeps `budget.wall`, a stall `stall`.
+- A user stop ends with `done {status: "aborted", stopped_by: "user"}` and **no** `error` /
+  `error_code`, preceded by an event `stopped {by: "user"}`; the session stays resumable.
+- A tool call that fails because of the stop is a step with `status: error`, `interrupted: true`,
+  `error: "interrupted"`, and does not count in the Auto failures cap.
+- The live activity does not switch to `model_error` during a stop.
+- Real provider errors (5xx, timeouts without a stop) are unchanged: `model.error` with the reason.
+- App: the outcome line says «Fermata da te · Riprendi o scrivi un nuovo messaggio» in a neutral
+  colour, with no error card.
+
+### 25.21 Images in ERI Code: models that see (2026-10-25, branch `fix/code-runner-33-31-34`)
+
+Pi was told that every model is text-only (`"input": ["text"]` hard-coded), so a screenshot was
+refused («the model does not accept images») and the agent tried to install an OCR in the sandbox.
+The `vision` flag tells Pi which models can ingest images:
+
+- **Registry field**: `Model.vision` (bool, default false). Set `"vision": true` in a registry file model entry, or list the model ID / upstream name in env `MODEL_VISION_IDS` (comma list, case-insensitive).
+- **models.json**: Pi's config sets `"input": ["text", "image"]` when a model has `vision: true`, else `["text"]` only. The settings.json dict adds `"images": {"autoResize": true}` — Pi resizes images to at most 2000×2000 px before sending.
+- **System prompt**: all models get a stable `VISION_NOTE` appended (same bytes every run, so the prompt cache holds): "Images: when the user shares a screenshot or a photo (files under .uploads/), open it with your read tool and look at it; the image reaches you when this model sees images. Never install OCR packages …or other tools to read an image: if you cannot see it, say so and ask the user to switch to a model that sees images or to paste the text." The note is independent of model capability.
+- **Attachment note**: `Manager._attachment_note()` gets a `vision` parameter. When `vision: false` AND attachments include images, the note says: "[Files uploaded with this message, in the workspace: {names}. The current model cannot see images: do not try OCR or install packages to read them; tell the user to switch to a model that sees images, or ask them to paste the text.]" Otherwise the usual: "Read them with your read tool — images reach the model."
+- **Egress limits**: code-egress now checks images in request bodies (before sending to LiteLLM):
+  - `CODE_EGRESS_MAX_BODY_MB` (default 32 MB): total request size.
+  - `CODE_EGRESS_MAX_IMAGE_MB` (default 8 MB): max per-image size (base64 decoded).
+  - `CODE_EGRESS_MAX_IMAGES` (default 20): max number of image URLs in `messages[*].content[*].image_url` (list parts only).
+  - On violation: HTTP 413 `egress.image_too_big` with a reason string ("image too large (X MB > Y MB): resize it before sending" or "too many images in one request (N > M)").
+- **Fallback not yet implemented**: a non-vision session that receives an image cannot yet fall back to describing it with another model. The note tells the user to switch models or paste the text.
+
 ## 26. Notifications per app and approvals in context (2026-10-08, branch `feat/notifications-per-app`)
 
 ### 26.1 One push registration per app
@@ -4128,7 +4163,8 @@ behave like the owner's SSH sessions.
 - Runner (`sessions._host`): `CODE_HOSTD_SOCKET` set → everything (reads, preview,
   execute) goes to the broker; broker unreachable → the tool fails closed **before** any
   approval card is sent. Unset → legacy in-process mode (§27.1, needs `/:/host`).
-- **Project gate**: host tools exist only in the top-level projects listed in
+- **Project gate** *(extended 2026-10-25 by §27.9: every other session can turn them on with a
+  phone approval)*: host tools exist only in the top-level projects listed in
   `CODE_HOST_PROJECTS` (default `server`, `*` = all, empty = none). Other sessions do
   not even get the `host_*` tools in the engine's `--tools` list, and a `host_request`
   from them is refused by the runner. A session on an ordinary repo that reads untrusted
@@ -4272,6 +4308,53 @@ mode (§25.17); everything else asks as before.
   (`hostops.execute(req, approved=True)`; code-hostd lifts it only for a real approval id). In every mode.
 - **Also fixed**: `git clean -fd` (flags after `f`) matched no rule and ran without asking.
 - **Deploy**: code-runner and code-hostd (same image) together.
+
+### 27.9 Server tools in every session, turned on by a phone approval (2026-10-25, branch `fix/code-runner-33-31-34`)
+
+Owner decision (ticket #31): the server tools are available in **every** ERI Code session, not only
+in the `server` project, but OFF until the owner turns them on for that session.
+
+- **Off by default.** Outside `CODE_HOST_PROJECTS` (unchanged: those sessions keep the host tools
+  as before, `host_access.state: always`) the model does not see `host_ls`/`host_read`/
+  `host_write`/`host_exec`. It sees one tool instead, `enable_host_tools(reason)`.
+- **Turning them on** needs a phone approval, always (Ask, Auto and Plan alike; never with Bypass):
+  - the agent calls `enable_host_tools` → `approval_pending {tool: enable_host_tools, reason:
+    "ERI Code on <project> asks for access to the server: <reason>", args}`; the card says the
+    access is per session, revocable, and that the agent may have read untrusted text;
+  - or the person taps «Accesso al server…» in the app → `POST /v1/code/sessions/{id}/host-access
+    {enable: true, reason?}`: brain-assist checks with the runner (`dry_run`), then creates a
+    session-level phone approval (`action: host_access`); its «Approva» calls the runner with the
+    approval id.
+  The model cannot approve: the grant is only written by the runner when the phone approval
+  resolves (`grant_host` refuses an empty approval id). After two refusals the agent may not ask
+  again in that session.
+- **Grant**: `meta.host_grant {until, by, via: agent|app, request_id, at}`, valid
+  `CODE_HOST_GRANT_HOURS` (default 8, 0.25–72). It applies to the running prompt at once (the
+  gate activates the tools with `pi.setActiveTools`, only the four host tool names) and to the
+  next ones (`--tools`). **Revoke**: `{enable: false}` (no approval), the app's «Revoca»; every
+  later host call is refused. Expiry works the same way.
+- **Inside an enabled session** nothing changes from §27.4–§27.8: reads are instant (denylist),
+  provably read-only commands auto-run, every write and every other command asks on the phone **in
+  every mode, Auto included**.
+- **Who**: personal space — the session's owner (restricted to `CODE_HOST_OWNERS` when it is set);
+  work space — only a person in `CODE_HOST_OWNERS` (empty = nobody). Otherwise
+  `host_access.state: unavailable` with `why`, and the runner answers 403 `host.forbidden`.
+  `CODE_HOST_ON_REQUEST=0` turns the feature off.
+- **Audit, fail closed**: every grant and revoke is one JSON line in
+  `<CODE_STATE_DIR>/host-access.jsonl` (session, project, owner, space, by, via, approval id,
+  until, reason), flushed and fsynced; a grant that cannot be written is refused. code-hostd's
+  own audit (§27.7) is unchanged.
+- **Server rules enforced in `hostops`** (so by code-hostd too):
+  - `host_write` writes in place (`O_TRUNC` on the same inode, never temp file + rename): a file
+    bind-mounted alone into a container keeps the old inode after a rename;
+  - before writing a compose file (`docker-compose*.yml`, `compose*.yaml`) the current content is
+    copied to `<file>.bak-YYYYMMDD-HHMMSS` (UTC, mode 0600, `-1`… if taken); no backup = no write;
+    the card says a backup is made;
+  - `docker … prune`, `mount`, `umount`, `losetup` are refused outright, with no approval card (a
+    guard rail against mistakes and injected instructions, not a sandbox).
+- **API**: runner `POST /sessions/{id}/host-access {enable, by, approval_id?, reason?, dry_run?}`;
+  session fields `host_tools` (now also true with a grant) and `host_access {state:
+  always|on|off|unavailable, until?, by?, why?}`; event `host_access {state, until?, by?}`.
 
 ## 28. ERI Code — project catalog, clone sessions and code graph (2026-10-10)
 

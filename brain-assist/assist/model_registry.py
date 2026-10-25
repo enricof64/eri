@@ -91,6 +91,7 @@ class Model:
     # work space's scope); "" = a model of the registry file / built-in
     owner: str = ""
     vendor: str = ""                  # anthropic | openai | gemini | openrouter (BYOK only)
+    vision: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,7 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
             warnings.append(f"provider {pid}: enabled but no usable key; treated as disabled")
             p = Provider(**{**p.__dict__, "enabled": False})
         providers[pid] = p
+    vision_ids = _csv("MODEL_VISION_IDS")
     models: Dict[str, Model] = {}
     for raw in doc.get("models") or []:
         mid = str(raw.get("id") or "")
@@ -223,10 +225,13 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
             raise RegistryError(f"model {mid}: cost must be an object")
         if paid and not (cost or raw.get("note")):
             raise RegistryError(f"model {mid}: a paid model needs a cost or a note")
-        models[mid] = Model(mid, prov.id, str(raw.get("upstream") or mid),
+        upstream = str(raw.get("upstream") or mid)
+        vision = bool(raw.get("vision")) or (mid.lower() in vision_ids or upstream.lower() in vision_ids)
+        models[mid] = Model(mid, prov.id, upstream,
                             str(raw.get("label") or mid)[:60], uses, roles,
                             int(raw.get("context_window") or 122880), int(raw.get("max_tokens") or 16384),
-                            paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300])
+                            paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300],
+                            vision=vision)
     defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
     for k, v in defaults.items():
         if v not in models:
@@ -268,6 +273,7 @@ def _merge_paid(reg: Registry) -> None:
     (`<kind>/<upstream>`), paid, with their price. A model not (yet)
     registered in LiteLLM is listed as unavailable."""
     from . import paid_models
+    vision_ids = _csv("MODEL_VISION_IDS")
     for row in paid_models.registry_rows():
         if row["id"] in reg.models or not ID_RX.match(row["id"]):
             continue
@@ -277,12 +283,14 @@ def _merge_paid(reg: Registry) -> None:
                                           note=paid_models.KINDS.get(row["kind"], {}).get("label", ""))
         uses = tuple(u for u in json.loads(row["uses"]) if u in USES)
         roles = tuple(r for r in json.loads(row["code_roles"]) if r in CODE_ROLES)
-        reg.models[row["id"]] = Model(
-            row["id"], pid, row["id"], str(row.get("label") or row["id"])[:60], uses, roles,
+        model_id = row["id"]
+        vision = bool(row.get("vision")) or (model_id.lower() in vision_ids)
+        reg.models[model_id] = Model(
+            model_id, pid, model_id, str(row.get("label") or model_id)[:60], uses, roles,
             int(row["context_window"]), int(row["max_tokens"]), True, json.loads(row["cost"]),
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
-            str(row.get("kind") or ""))
+            str(row.get("kind") or ""), vision=vision)
 
 
 def reset() -> None:
@@ -319,7 +327,7 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
             continue
         ok, why = available(m, reg, use)
         row = {"id": m.id, "label": m.label, "provider": m.provider, "kind": reg.providers[m.provider].kind,
-               "paid": m.paid, "available": ok, "context_window": m.context_window}
+               "paid": m.paid, "available": ok, "context_window": m.context_window, "vision": m.vision}
         if use == "code":
             row["code_roles"] = list(m.code_roles)
         if m.paid:
