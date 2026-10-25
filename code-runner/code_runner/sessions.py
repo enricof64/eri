@@ -161,6 +161,11 @@ class ModeError(ValueError):
         self.status = status
 
 
+class FullAccessDenied(PermissionError):
+    """Full access credentials cannot be handed to a different principal (SPEC §83.3)."""
+    pass
+
+
 def _clip(s: Any, n: int) -> str:
     t = " ".join(str(s if s is not None else "").split())
     return t if len(t) <= n else t[:n - 1] + "…"
@@ -358,6 +363,8 @@ class Session:
     auto: Dict[str, Any] = field(default_factory=dict)
     # permission mode (SPEC §25.17): "" = derived (`modes.perm_of`)
     permission_mode: str = ""
+    # the person who started the session (work space sessions only)
+    actor: str = ""
     # the engine's context window in use (`context_usage` event, the clients' ring)
     context_usage: Dict[str, Any] = field(default_factory=dict)
     # runtime only
@@ -391,7 +398,7 @@ class Session:
     PERSIST = ("id", "owner", "task", "model", "models", "planner_model", "engine", "check", "title",
                "status", "created", "updated", "runs", "usage", "last_text", "last_outcome",
                "pr_url", "commit", "error", "meta", "usage_by_model", "error_code", "context_info",
-               "session_mode", "plan", "auto", "context_usage", "permission_mode")
+               "session_mode", "plan", "auto", "context_usage", "permission_mode", "actor")
 
     def elapsed(self) -> float:
         """Seconds of the running prompt, approval waits excluded."""
@@ -423,6 +430,8 @@ class Session:
         d["awaiting_first_message"] = not self.task
         d.pop("auto", None)
         d["context_usage"] = dict(self.context_usage) if self.context_usage else None
+        if not self.actor:
+            d.pop("actor", None)
         if modes.perm_of(self) in modes.AUTO_PERMS:
             d["auto"] = {"caps": dict(self.auto.get("caps") or {}), "used": dict(self.auto.get("used") or {})}
         d["permission_mode"] = modes.perm_of(self)
@@ -720,13 +729,14 @@ class Manager:
                      fetch: bool = False, fetch_forge: Optional[Dict[str, Any]] = None,
                      graph_repo: str = "", default_branch: str = "",
                      skills: Optional[List[Dict[str, Any]]] = None,
-                     permission_mode: str = "") -> Session:
-        if self.s.full_access and owner != self.s.full_access_owner:
+                     permission_mode: str = "", actor: Optional[str] = None) -> Session:
+        who = (actor or "").strip() or owner
+        if self.s.full_access and who != self.s.full_access_owner:
             # the scoped credentials are personal: never hand them to another
             # profile's session (SPEC §83.3)
-            raise PermissionError(
+            raise FullAccessDenied(
                 f"full access is only available to profile {self.s.full_access_owner!r} "
-                f"(CODE_FULL_ACCESS_OWNER); refusing to hand its credentials to {owner!r}")
+                f"(CODE_FULL_ACCESS_OWNER); refusing to hand its credentials to {who!r}")
         if mode not in workspace.MODES:
             raise ValueError(f"mode must be one of {', '.join(workspace.MODES)}")
         task = (task or "").strip()
@@ -809,7 +819,7 @@ class Manager:
                        planner_model=planner_model, engine=self.s.engine, check=check,
                        title=title or _clip(task, 80), meta=meta,
                        status="queued" if start else "idle", session_mode=session_mode,
-                       permission_mode=permission_mode)
+                       permission_mode=permission_mode, actor=(actor or "").strip())
         self._init_mode(sess, openspec_init)
         self._register(sess)
         os.makedirs(os.path.join(self._dir(sid), "agent"), exist_ok=True)

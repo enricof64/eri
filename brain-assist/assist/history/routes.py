@@ -23,9 +23,15 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..project_folders import check_providers, normalize_folders
 from . import service as svc
-from .. import trash
+from .. import spaces, trash
 
 router = APIRouter(prefix="/v1/history")
+
+
+def _space_scope(p: Principal) -> Optional[str]:
+    """The work scope owning a work space's rows (#30: their folder sources are
+    the person's), None in the personal space."""
+    return p.user_id if getattr(p, "space", None) is not None else None
 
 COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
 SCOPE_PATTERN = "^(mine|shared|all)$"
@@ -171,7 +177,7 @@ async def list_projects(archived: Optional[bool] = None,
 async def create_project(req: ProjectIn, p: Principal = Depends(require_principal)):
     owner, acc = await _target_owner(req.owner, p)
     folders = normalize_folders(req.knowledge_folders) if req.knowledge_folders else []
-    check_providers(folders, owner, p.user_id)
+    check_providers(folders, owner, spaces.person(p), space_scope=_space_scope(p))
     agent_id = _agent_meta(req.default_agent_id, acc)     # 404 before anything is created
     bpid = (req.brain_project_id or "").strip() or None
     if acc.space_id is not None and not bpid:
@@ -227,8 +233,8 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
         if (pr.get("kind") or "user") != "user":
             raise ApiError(409, "history.system_project", "system projects have no folders")
         fields["knowledge_folders"] = normalize_folders(fields["knowledge_folders"] or [])
-        check_providers(fields["knowledge_folders"], pr["owner"], p.user_id,
-                        pr.get("knowledge_folders"))
+        check_providers(fields["knowledge_folders"], pr["owner"], spaces.person(p),
+                        pr.get("knowledge_folders"), space_scope=_space_scope(p))
     if "archived" in fields:
         fields["archived"] = 1 if fields["archived"] else 0
     if "name" in fields and fields["name"] is not None:
@@ -390,7 +396,7 @@ async def create_conversation(req: ConversationIn, p: Principal = Depends(requir
     elif req.visibility:
         raise ApiError(422, "history.visibility_work_only", "visibility applies to work-space chats")
     folders = normalize_folders(req.knowledge_folders) if req.knowledge_folders else []
-    check_providers(folders, owner, p.user_id)
+    check_providers(folders, owner, spaces.person(p), space_scope=_space_scope(p))
     agent_id = _agent_meta(req.agent_id, acc)
     if req.project_id and "agent_id" not in req.model_fields_set:
         agent_id = _project_agent(req.project_id, acc)
@@ -490,8 +496,8 @@ async def patch_conversation(cid: str, req: ConversationPatch,
         if conv["read_only"]:
             raise ApiError(409, "history.read_only", "read-only conversations have no folders")
         upd["knowledge_folders"] = normalize_folders(fields["knowledge_folders"] or [])
-        check_providers(upd["knowledge_folders"], conv["owner"], p.user_id,
-                        conv.get("knowledge_folders"))
+        check_providers(upd["knowledge_folders"], conv["owner"], spaces.person(p),
+                        conv.get("knowledge_folders"), space_scope=_space_scope(p))
     for k in ("pinned", "archived"):
         if fields.get(k) is not None:
             # a member's pin/archive is its own; the owner's is on the row

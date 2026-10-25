@@ -2,7 +2,7 @@
 
     GET  /health                      liveness + config problems
     GET  /projects                    picker: folders of the root (git/non-git, branch, dirty)
-    POST /sessions                    create {owner, mode: worktree|new|direct|clone, path|slug|clone, task,
+    POST /sessions                    create {owner, actor?, mode: worktree|new|direct|clone, path|slug|clone, task,
                                       model, models, fetch?, fetch_forge?, graph_repo?, ...}
     GET  /sessions[?owner=]           list
     GET  /sessions/{id}               state
@@ -52,7 +52,7 @@ from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
 from .paths import PathError
-from .sessions import Manager, ModeError
+from .sessions import FullAccessDenied, Manager, ModeError
 from .workspace import DiskLow, GitError
 
 log = logging.getLogger("code-runner")
@@ -140,6 +140,11 @@ async def _git(_req, exc: GitError):
 @app.exception_handler(KeyError)
 async def _key(_req, exc: KeyError):
     return _err(404, "session.not_found", "no such session")
+
+
+@app.exception_handler(FullAccessDenied)
+async def _full_access(_req, exc: FullAccessDenied):
+    return _err(403, "runner.full_access_owner", str(exc)[:300])
 
 
 @app.exception_handler(PermissionError)
@@ -298,6 +303,7 @@ class SkillSpec(BaseModel):
 class CreateIn(BaseModel):
     id: Optional[str] = Field(None, pattern=r"^[0-9a-f]{32}$")
     owner: str = Field(min_length=1, max_length=64)
+    actor: Optional[str] = Field(None, max_length=64)
     mode: Literal["worktree", "new", "direct", "clone"] = "worktree"
     path: Optional[str] = Field(None, max_length=300)
     slug: Optional[str] = Field(None, max_length=63)
@@ -349,7 +355,7 @@ async def create(req: CreateIn):
         context=req.context, context_info=req.context_info, session_mode=req.session_mode,
         openspec_init=req.openspec_init, clone=req.clone, fetch=req.fetch, fetch_forge=req.fetch_forge,
         graph_repo=req.graph_repo, default_branch=req.default_branch,
-        skills=[s.model_dump() for s in req.skills], permission_mode=req.permission_mode)
+        skills=[s.model_dump() for s in req.skills], permission_mode=req.permission_mode, actor=req.actor)
     return sess.public()
 
 

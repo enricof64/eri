@@ -96,8 +96,15 @@ def test_listing(env):
     (env["root"] / "file.txt").write_text("x")
     rows = {r["path"]: r for r in paths.listing(details=True)}
     assert set(rows) == {"repo1", "plain"}
-    assert rows["repo1"] == {"path": "repo1", "git": True, "kind": "repo", "branch": "main", "dirty": False,
-                              "remotes": [], "openspec": False, "openspec_specs": 0, "forks": 0}
+    assert rows["repo1"]["path"] == "repo1" and rows["repo1"]["git"] is True and rows["repo1"]["kind"] == "repo"
+    assert rows["repo1"]["branch"] == "main" and rows["repo1"]["dirty"] is False
+    assert rows["repo1"]["remotes"] == [] and rows["repo1"]["openspec"] is False
+    assert rows["repo1"]["openspec_specs"] == 0 and rows["repo1"]["forks"] == 0
+    # Check last_commit for the repo
+    assert "last_commit" in rows["repo1"] and rows["repo1"]["last_commit"] is not None
+    lc = rows["repo1"]["last_commit"]
+    assert "sha" in lc and "subject" in lc and "date" in lc
+    assert len(lc["sha"]) > 0 and isinstance(lc["subject"], str) and len(lc["date"]) > 0
     assert rows["plain"]["git"] is False
     (env["root"] / "repo1" / "new.txt").write_text("x")
     assert {r["path"]: r for r in paths.listing(details=True)}["repo1"]["dirty"] is True

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query
@@ -15,12 +15,22 @@ from pydantic import BaseModel, Field
 
 from . import project_folders as pf
 from . import project_local as local
+from . import spaces as spaces_mod
 from .auth import Principal, require_principal
 from .docstores import StoreError
 from .errors import ApiError, body
 from .history import service as svc
 
 router = APIRouter(prefix="/v1/history")
+
+
+def _who(p: Principal) -> Tuple[Optional[str], Optional[str]]:
+    """(person, space_scope): in a work space the person is the speaker,
+    space_scope is the work scope; in personal space both are None."""
+    person = spaces_mod.person(p)
+    space_id = spaces_mod.space_id(p)
+    space_scope = p.user_id if space_id is not None else None
+    return person, space_scope
 
 
 async def _project(pid: str, p: Principal):
@@ -41,6 +51,7 @@ async def folders(owner: Optional[str] = Query(None, max_length=64),
     """Folder picker: sub-folders of `path`, or a search below it. `providers`
     tells the client which sources this owner can pick from."""
     acc = await svc.access(p)
+    person, space_scope = _who(p)
     o = (owner or "").strip().lower() or p.user_id
     if not acc.can_read(o):
         raise ApiError(403, "scope.denied", f"user '{o}' is not this profile nor one of its groups")
@@ -48,16 +59,17 @@ async def folders(owner: Optional[str] = Query(None, max_length=64),
     if prov not in pf.PROVIDERS:
         raise ApiError(422, "folders.provider_invalid", "unknown provider")
     path = pf.normalize_path(path)
-    conf = await pf.conf_for(o)
+    src = pf.source_owner(o, person, space_scope)
+    conf = await pf.conf_for(src)
     providers: List[Dict[str, Any]] = [{"id": pf.PROVIDER, "configured": conf is not None}]
-    if local.allowed(o, p.user_id):
+    if local.allowed(src, person):
         providers.append({"id": pf.LOCAL, "configured": True,
                           "roots": sorted(local.roots())})
     out: Dict[str, Any] = {"provider": prov, "configured": False, "owner": o, "path": path,
                            "parent": None if path == "/" else pf._parent(path), "folders": [],
                            "providers": providers}
     if prov == pf.LOCAL:
-        if not local.allowed(o, p.user_id):
+        if not local.allowed(src, person):
             return out
         out.update(configured=True, root="/")
         try:
@@ -119,9 +131,10 @@ async def conversation_files(cid: str, folder: int = Query(0, ge=0, le=20),
 
 
 async def _files(pr: Dict[str, Any], p: Principal, folder: int, path: Optional[str]):
-    f = await pf.for_project(pr, p.user_id)
+    person, space_scope = _who(p)
+    f = await pf.for_project(pr, p.user_id, person, space_scope)
     out = {"configured": True,
-           "folders": [{"index": i, **x, "available": pf.usable(pr, x, p.user_id)}
+           "folders": [{"index": i, **x, "available": pf.usable(pr, x, p.user_id, person, space_scope)}
                        for i, x in enumerate(f.folders)],
            "folder": folder, "path": None, "entries": []}
     if not f.folders:
@@ -182,7 +195,7 @@ async def conversation_preview(cid: str, path: str = Query(..., max_length=1000)
 
 
 async def _preview(pr: Dict[str, Any], p: Principal, path: str, provider: Optional[str]):
-    f = await pf.for_project(pr, p.user_id)
+    f = await pf.for_project(pr, p.user_id, *_who(p))
     fo, target = f.check(path, provider)
     c = pf.cfg()
     if fo["provider"] == pf.LOCAL:
@@ -236,7 +249,7 @@ async def conversation_raw(cid: str, path: str = Query(..., max_length=1000),
 
 
 async def _raw(pr: Dict[str, Any], p: Principal, path: str, provider: Optional[str]):
-    f = await pf.for_project(pr, p.user_id)
+    f = await pf.for_project(pr, p.user_id, *_who(p))
     fo, target = f.check(path, provider)
     c = pf.cfg()
     if fo["provider"] == pf.LOCAL:
@@ -281,7 +294,7 @@ async def conversation_reindex(cid: str, p: Principal = Depends(require_principa
 
 
 async def _reindex(pr: Dict[str, Any], p: Principal):
-    f = await pf.for_project(pr, p.user_id)
+    f = await pf.for_project(pr, p.user_id, *_who(p))
     if not f.nc_folders:
         raise ApiError(409, "projects.no_folders", "this project has no Nextcloud folders")
     try:
@@ -320,7 +333,7 @@ async def save_to_project(cid: str, mid: str, req: SaveIn,
     if m["role"] != "assistant" or not (m.get("content") or "").strip():
         raise ApiError(422, "projects.not_an_answer", "only an answer can be saved")
     # the project's folders and the conversation's own (SPEC §21.11)
-    f = await pf.for_project(await _conversation(cid, p), p.user_id)
+    f = await pf.for_project(await _conversation(cid, p), p.user_id, *_who(p))
     if not f.nc_folders:
         raise ApiError(409, "projects.no_folders", "the conversation has no Nextcloud folders")
     res = await pf.save_answer(f, req.folder, req.filename, m["content"],

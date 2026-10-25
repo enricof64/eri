@@ -456,7 +456,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             agent = None
         # Project folders (SPEC §21): only for a recorded, writable conversation.
         proj = (await project_folders.for_turn(binding.project_id, p.user_id,
-                                               None if binding.new else binding.conversation_id)
+                                               None if binding.new else binding.conversation_id,
+                                               person=spaces_mod.person(p),
+                                               space_scope=(p.user_id if getattr(p, "space", None) is not None else None))
                 if binding is not None and not binding.read_only else None)
         # A SHARED account's conversation (e.g. `family`, read by every member)
         # runs with the shared scope ONLY (multi-user audit 2026-10-11, finding

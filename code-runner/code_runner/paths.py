@@ -157,5 +157,15 @@ def listing(include_worktrees: bool = False, details: bool = False,
             row["dirty"] = None if st is None else bool(st.strip())
             from .forges import parse_remotes
             row["remotes"] = parse_remotes(_git(p, "config", "--get-regexp", r"^remote\..*\.url$") or "")
+            # last commit info for git repos
+            log_out = _git(p, "log", "-1", "--format=%h%x00%s%x00%cI")
+            if log_out and log_out.strip():
+                parts = log_out.strip().split("\x00")
+                if len(parts) == 3:
+                    row["last_commit"] = {"sha": parts[0], "subject": parts[1][:120], "date": parts[2]}
+                else:
+                    row["last_commit"] = None
+            else:
+                row["last_commit"] = None
         out.append(row)
     return out

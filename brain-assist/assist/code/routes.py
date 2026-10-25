@@ -300,6 +300,9 @@ def _mapped(e: ApiError) -> ApiError:
     if e.code in codes:
         st, code = codes[e.code]
         return ApiError(st, code, e.message)
+    # runner full-access owner errors (403)
+    if e.code in ("runner.full_access_owner", "forbidden") and e.status_code == 403:
+        return ApiError(403, "code.full_access_owner", e.message)
     # session modes: the runner's codes under `code.*` (code.openspec_consent, code.plan_state…)
     if e.code.split(".")[0] in ("mode", "plan", "openspec", "permission"):
         return ApiError(e.status_code if e.status_code in (404, 409, 422) else 409,
