@@ -59,6 +59,10 @@ async def _azione_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(err="ops.approvals_too_many")
         return (f"{TOOL_NAME}: troppe richieste già in attesa di approvazione. "
                 "Non è stato eseguito nulla.")
+    if st == "recently_refused":
+        report(err="ops.approval_recently_refused")
+        return (f"{TOOL_NAME}: la stessa azione è stata negata o è scaduta 30 minuti fa. "
+                "Non è stato eseguito nulla: aspetta un po' prima di riproverla.")
     if st == "undelivered":
         report(err="ops.approval_undelivered")
         return (f"{TOOL_NAME}: non sono riuscito a mandare la richiesta di approvazione al "

@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import time
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .. import approvals
@@ -56,6 +57,11 @@ SCHEMA_KEYS = {"type", "properties", "required", "items", "enum", "const", "desc
                "maxLength", "minItems", "maxItems", "pattern", "format", "anyOf", "oneOf", "allOf",
                "additionalProperties", "nullable"}
 
+# Store preview results for two-step tools (2026-10-25). Key = (user_id, server_id, token_value as str),
+# value = dict with preview_tool, preview_args, da_confermare, effetto, etichetta, exp (epoch float).
+_PREVIEWS: "OrderedDict[Tuple[str, str, str], Dict[str, Any]]" = OrderedDict()
+_PREVIEWS_MAX_ENTRIES = 512
+
 
 def _num(name: str, default: float) -> float:
     try:
@@ -78,6 +84,127 @@ def max_tools_per_turn() -> int:
 
 def result_max_chars() -> int:
     return int(_num("MCP_RESULT_MAX_CHARS", 4000))
+
+
+# ── preview result storage for two-step tools ───────────────────────────────
+
+def _trim_previews(now: float) -> None:
+    """Remove expired entries and trim to max size (2026-10-25)."""
+    # Drop expired (epoch < now)
+    expired = [k for k, v in _PREVIEWS.items() if v.get("exp", 0) < now]
+    for k in expired:
+        del _PREVIEWS[k]
+    # Trim to max
+    while len(_PREVIEWS) > _PREVIEWS_MAX_ENTRIES:
+        _PREVIEWS.popitem(last=False)
+
+
+def _remember_preview(user_id: str, server_id: str, result_text: str,
+                      args: Dict[str, Any], tool_name: str) -> bool:
+    """Parse and store a preview result. Return True if success and token found.
+
+    Extracts token, to_confirm, effect, label, and expiry from result_text JSON
+    (top level or nested under "data"/"result"/"preview"). Token is the first
+    secret value found (2026-10-25).
+    """
+    now = time.time()
+    _trim_previews(now)
+    try:
+        data = json.loads(result_text)
+    except (json.JSONDecodeError, ValueError):
+        return False
+
+    if not isinstance(data, dict):
+        return False
+    # Fields at the top level, or one level down under data/result/preview
+    payload: Dict[str, Any] = {}
+    for key in ("data", "result", "preview"):
+        if isinstance(data.get(key), dict):
+            payload = dict(data[key])
+            break
+    payload.update({k: v for k, v in data.items() if not isinstance(v, dict)})
+
+    # Find token (first secret key value)
+    token_val: Optional[str] = None
+    for k, v in payload.items():
+        if approvals.is_secret_key(k) and isinstance(v, (str, int)):
+            token_val = str(v)
+            break
+
+    if not token_val:
+        return False
+
+    # Extract fields with fallback names
+    to_confirm = (payload.get("da_confermare") or payload.get("to_confirm")
+                  or payload.get("oggetto") or payload.get("item")
+                  or payload.get("titolo") or payload.get("title")
+                  or payload.get("nome") or payload.get("name"))
+
+    effect = (payload.get("effetto") or payload.get("effect")
+              or payload.get("azione") or payload.get("action")
+              or payload.get("descrizione") or payload.get("description"))
+
+    label = (payload.get("etichetta") or payload.get("label")
+             or payload.get("riepilogo") or payload.get("summary"))
+
+    # Expiry: an absolute time (epoch seconds or ISO) or seconds from now
+    exp = now + 600
+    absolute = next((payload[k] for k in ("exp", "expires", "expires_at") if payload.get(k)), None)
+    relative = next((payload[k] for k in ("expires_in", "expires_in_s", "scade_tra_s", "ttl", "ttl_s")
+                     if payload.get(k)), None)
+    try:
+        if isinstance(absolute, (int, float)) and not isinstance(absolute, bool):
+            exp = float(absolute)
+        elif isinstance(absolute, str) and absolute.strip():
+            from datetime import datetime
+            exp = datetime.fromisoformat(absolute.strip().replace("Z", "+00:00")).timestamp()
+        elif isinstance(relative, (int, float, str)) and not isinstance(relative, bool):
+            exp = now + float(relative)
+    except (ValueError, TypeError, OverflowError):
+        exp = now + 600
+
+    # Stringify and clip values, skip if equal to token
+    def clip_val(v: Any) -> str:
+        if v is None:
+            return ""
+        if isinstance(v, (list, dict)):
+            v = json.dumps(v, ensure_ascii=False)
+        s = " ".join(str(v).split())
+        if s == token_val:
+            return ""
+        return s[:120]
+
+    to_confirm_s = clip_val(to_confirm)
+    effect_s = clip_val(effect)
+    label_s = clip_val(label)
+
+    # Store entry
+    key = (user_id, server_id, token_val)
+    _PREVIEWS[key] = {
+        "preview_tool": tool_name,
+        "preview_args": approvals.redact_params(args),
+        "da_confermare": to_confirm_s,
+        "effetto": effect_s,
+        "etichetta": label_s,
+        "exp": exp,
+    }
+    return True
+
+
+def _is_confirm_step(s: Dict[str, Any], e: Dict[str, Any]) -> bool:
+    """`e` confirms a preview of server `s` (a write tool that merely has a
+    `code` or `pin` argument is not one: it is labelled as before)."""
+    previews = [x for x in entries(s) if x.get("preview") and x["available"]]
+    if not previews:
+        return False
+    if _NOT_PREVIEW_NAME.search(e["name"]):
+        return True
+    return any(e["name"] in {c["name"] for c in confirm_steps(s, p)} for p in previews)
+
+
+def reset_previews() -> None:
+    """Clear all stored previews (tests only)."""
+    _PREVIEWS.clear()
 
 
 def schema_max_chars() -> int:
@@ -599,6 +726,9 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
     if ok:
         out = wrap_untrusted(src, text) or f"[{src}] (risultato vuoto)"
         if e.get("preview"):
+            # Store the preview result (token, to_confirm, effect, etc.) for the
+            # confirm step to use a deterministic label (2026-10-25).
+            _remember_preview(ctx.principal.user_id, s["id"], text, args, tool)
             # the harness's own line, OUTSIDE the data block: it wins over a
             # server text saying «ask the user for a yes» (SPEC §47.1)
             out += "\n" + preview_next_step(s, e, text, bool((ctx.channel or {}).get("auto_resume")))
@@ -615,30 +745,78 @@ def _assistant() -> str:
 
 async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
                         args: Dict[str, Any], acting: str = "") -> str:
+    # Check for token arguments (two-step confirm): look up preview result
+    now = time.time()
+    token_entry: Optional[Dict[str, Any]] = None
+    token_args = [(k, v) for k, v in (args or {}).items()
+                  if approvals.is_secret_key(k) and isinstance(v, (str, int))]
+
+    if token_args and _is_confirm_step(s, e):
+        # A confirm step of a two-step tool: its token must come from a
+        # preview this person ran on this server (2026-10-25)
+        for k, v in token_args:
+            key = (ctx.principal.user_id, s["id"], str(v))
+            if key in _PREVIEWS:
+                entry = _PREVIEWS[key]
+                # Check if not expired (with margin for approval TTL)
+                if entry.get("exp", 0) - approvals.TOKEN_MARGIN_S > now:
+                    token_entry = entry
+                    break
+
+        if token_args and not token_entry:
+            # Token found in args but not in preview storage or expired: refuse the call
+            name = e["exposed_name"]
+            report(err="mcp.preview_unknown")
+            return (f"{name}: unknown or expired confirmation token. Nothing was executed and no "
+                   f"approval was asked: run the preview step again with the same arguments, then call "
+                   f"{name} with the new token in the same turn.")
+
     # One human sentence (action_text): it is the label of the request, so
     # the notification, the card and the outcome all say what happens, not
     # which tool runs. The frozen parameters stay on the card.
-    label = await action_text.summarize(ctx, e.get("title") or e["name"], e.get("description") or "",
-                                        args)
+    if token_entry:
+        # Deterministic label from preview (2026-10-25)
+        label = action_text.from_preview(token_entry, e.get("title") or e["name"])
+        # Compute expires_in from the preview's expiry, minus the margin
+        expires_in = token_entry.get("exp", 0) - now - approvals.TOKEN_MARGIN_S
+        expires_in = max(30.0, expires_in)
+        # Merge preview args with current args (preview first, so it shows what is confirmed)
+        preview_params = dict(token_entry.get("preview_args") or {})
+        preview_params.update(approvals.redact_params(args))
+        merged_params = preview_params
+    else:
+        label = await action_text.summarize(ctx, e.get("title") or e["name"],
+                                           e.get("description") or "", args)
+        expires_in = None
+        merged_params = args
+
     origin = approvals.origin(ctx)
     agent = origin.get("agent") or _assistant()
     payload = {"server_id": s["id"], "tool": e["name"], "args": args,
                "conversation_id": getattr(ctx.session, "conversation_id", None)
                or (ctx.channel or {}).get("conversation_id")}
+    if token_entry:
+        payload["preview"] = {"tool": token_entry.get("preview_tool"), "args": token_entry.get("preview_args")}
     if acting and acting != ctx.principal.user_id:
         payload["acting_user"] = acting      # frozen by brain-assist, never by the model
-    mins = max(1, round(approvals.ttl_s() / 60))
+
+    mins = max(1, round((expires_in if expires_in else approvals.ttl_s()) / 60))
     res = await approvals.create_custom(
         ctx.principal, {**(ctx.channel or {}), **origin}, getattr(ctx.session, "id", None), "mcp", "mcp",
         f"{s['slug']}.{e['name']}", label, payload,
         t("approval_title_short", assistant=agent),
         t("approval_body_summary", summary=label, server=s["name"], mins=mins), "mcp",
-        params=args)
+        params=merged_params, expires_in=expires_in)
     st = res["status"]
     name = e["exposed_name"]
     if st == "duplicate":
         return (f"{name}: the same request is already waiting for approval. Nothing was executed; "
                 "do not repeat it.")
+    if st == "recently_refused":
+        report(err="mcp.approval_recently_refused")
+        return (f"{name}: the same action was already denied or let expire in the last 30 minutes. "
+                "Nothing was executed and no new approval was asked: tell the user in one sentence "
+                "and wait for them to ask again.")
     if st == "too_many":
         report(err="mcp.approvals_too_many")
         return f"{name}: too many requests are already waiting for approval. Nothing was executed."

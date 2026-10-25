@@ -57,6 +57,7 @@ from ..errors import ApiError
 from .texts import TEXTS, t
 
 log = logging.getLogger("brain-assist.code")
+TOOL_APPROVAL_S = 120.0       # a tool call's approval (the runner waits 150 s)
 
 ACTIVE = ("queued", "running", "waiting_approval")
 CLOSED = ("finished", "discarded", "denied", "deleted")
@@ -767,7 +768,11 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     # `args` may be multi-line (host_write diff, host_exec command, SPEC §27):
     # the short label keeps its first line, the push body carries it whole
     reason, args = str(ev.get("reason") or "?"), str(ev.get("args") or "")
-    mins = max(1, round(approvals.ttl_s() / 60))
+    # The runner waits CODE_APPROVAL_TIMEOUT_S (150 s) for the answer: a tool
+    # approval keeps the old 2-minute life, not the 15 minutes of §26.7, or the
+    # phone could approve a call the session already gave up on (2026-10-25).
+    life = min(approvals.ttl_s(), TOOL_APPROVAL_S)
+    mins = max(1, round(life / 60))
     label = t("label_tool", reason=reason)
     try:
         res = await approvals.create_custom(
@@ -776,7 +781,7 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
             {"session_id": r["id"], "request_id": rid, "action": "tool"},
             t("approval_tool_title", assistant=assistant(), reason=reason),
             t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins), "eri-code",
-            open_link=f"brain://code/{r['id']}")
+            open_link=f"brain://code/{r['id']}", expires_in=life)
     except Exception as e:  # noqa: BLE001
         log.exception("code: approval not created")
         res = {"status": "error", "error": type(e).__name__}

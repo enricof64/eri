@@ -7,7 +7,7 @@ Claude. Il flusso:
 1. il modello chiama `azione_server(verbo, argomento)` (tools/ops_azione.py);
    lo strumento NON esegue nulla: crea qui una *richiesta di approvazione*
    (id, nonce casuale da 128 bit, verbo, argomento, chi la chiede, canale,
-   scadenza 2 minuti, stato `pending`) e manda una notifica `approval` al
+   scadenza 15 minuti, stato `pending`) e manda una notifica `approval` al
    telefono del proprietario. Al modello torna «in attesa di approvazione».
 2. l'app mostra «Approva» / «Nega». «Approva» chiede lo sblocco del telefono
    (biometria o PIN) e poi `POST /v1/app/approvals/{id}`
@@ -73,7 +73,13 @@ from .errors import ApiError
 log = logging.getLogger("brain-assist.approvals")
 
 DEFAULT_KEY_FILE = "/config/ops/approval.key"
-TTL_S = 120.0                 # vita della richiesta (il telefono)
+# Vita della richiesta (il telefono). Era 120 s (massimo 600): una conferma in
+# due passi il cui gettone durava 10 minuti scadeva prima che la persona
+# vedesse la notifica, e ogni scadenza ripartiva la chat (2026-10-24).
+TTL_S = 900.0
+TTL_MAX_S = 3600.0
+# A two-step confirm expires this long before its preview token does.
+TOKEN_MARGIN_S = 30.0
 BROKER_TTL_S = 60             # vita della firma per il broker (max broker: 300)
 MAX_PENDING = 3               # richieste in attesa per proprietario
 # Richieste NUOVE per proprietario in una finestra (anche negate o scadute): un
@@ -152,7 +158,7 @@ def _csv(name: str) -> Tuple[str, ...]:
 
 def ttl_s() -> float:
     try:
-        return max(30.0, min(float(os.getenv("OPS_APPROVAL_TTL_S", TTL_S)), 600.0))
+        return max(30.0, min(float(os.getenv("OPS_APPROVAL_TTL_S", TTL_S)), TTL_MAX_S))
     except ValueError:
         return TTL_S
 
@@ -463,10 +469,59 @@ def origin_app(kind: str, channel: Dict[str, Any]) -> str:
     return "brain"
 
 
+# Parameter names that carry a confirmation token, a code or a secret: they
+# never reach an approval text, a notification or a card (2026-10-24: the
+# fallback label printed a preview's «gettone»).
+SECRET_KEY_RX = re.compile(r"(^|_)(token|tokens|gettone|gettoni|codice|code|nonce|secret|segreto|"
+                           r"password|passwd|api_?key|otp)$", re.I)
+
+
+def is_secret_key(key: Any) -> bool:
+    return bool(SECRET_KEY_RX.search(str(key or "").strip()))
+
+
+def _fingerprint(kind: str, verb: str, arg: str, payload_json: Optional[str]) -> str:
+    """Fingerprint for duplicate/recently-refused checks: verb, arg, and payload hash.
+
+    For MCP (kind='mcp'): parses payload to extract server, tool, redacted args.
+    For others: verb + arg + payload."""
+    if kind == "mcp" and payload_json:
+        try:
+            payload = json.loads(payload_json)
+            server_id = payload.get("server_id") or ""
+            tool = payload.get("tool") or ""
+            args = payload.get("args") or {}
+            args_redacted = redact_params(args)
+            preview = payload.get("preview") or {}
+            preview_redacted = {k: v for k, v in preview.items()
+                               if k != "args"}
+            if "args" in preview:
+                preview_redacted["args"] = redact_params(preview.get("args", {}))
+            key = [server_id, tool, args_redacted, preview_redacted]
+        except (ValueError, TypeError, AttributeError):
+            key = [verb, arg, payload_json]
+    else:
+        key = [verb, arg, payload_json or ""]
+    return json.dumps(key, sort_keys=True, ensure_ascii=False)
+
+
+# Time window for recently_refused check (2026-10-25): 30 minutes
+RECENT_REFUSED_S = 1800.0
+
+
+def redact_params(params: Any) -> Dict[str, Any]:
+    """`params` without the token/code/secret keys (top level), for any text
+    a person or a model reads. The frozen payload keeps them."""
+    if not isinstance(params, dict):
+        return {}
+    return {k: v for k, v in params.items() if not is_secret_key(k)}
+
+
 def params_text(params: Any, limit: int = 6) -> str:
     """Human lines for the parameters: `name: value`, nothing when empty
-    (never a raw `{}`)."""
-    if not isinstance(params, dict) or not params:
+    (never a raw `{}`). Token, code and secret keys are left out."""
+    params = redact_params(params)
+    if not params:
         return ""
     out = []
     for k, v in list(params.items())[:limit]:
@@ -531,32 +586,50 @@ def register_deny_handler(kind: str, fn) -> None:
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
                         verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
                         body: str, source: str, open_link: Optional[str] = None,
-                        params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                        params: Optional[Dict[str, Any]] = None,
+                        expires_in: Optional[float] = None) -> Dict[str, Any]:
     """An approval of another kind (e.g. an MCP write tool): same store,
     nonce, phone flow, limits and endpoint as the server actions; on
     approval `EXECUTORS[kind](row)` runs instead of the broker. `payload` is
-    what will be executed, frozen now: approving cannot change it."""
+    what will be executed, frozen now: approving cannot change it.
+    `expires_in` (s), when given, shortens the request's life below `ttl_s()`
+    (a two-step confirm whose preview token expires sooner)."""
     if kind == "ops" or kind not in EXECUTORS:
         raise ValueError(f"unknown approval kind {kind!r}")
     return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
                          json.dumps(payload, ensure_ascii=False, sort_keys=True), title, body, source,
-                         open_link=open_link, params=params)
+                         open_link=open_link, params=params, expires_in=expires_in)
 
 
 async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[str], verb: str,
                   arg: str, kind: str, label: Optional[str], payload: Optional[str], title: str,
                   body: str, source: str, open_link: Optional[str] = None,
-                  params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                  params: Optional[Dict[str, Any]] = None,
+                  expires_in: Optional[float] = None) -> Dict[str, Any]:
     now = time.time()
     expire_old(now)
     from . import spaces
     sid = spaces.space_id(p)
     who_w, who_a = _mine_sql(p)
-    same = _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? AND status='pending' "
-                 "AND kind=? AND COALESCE(payload, '')=?",
-                 (*who_a, verb, arg, kind, payload or ""))
+    # Fingerprint for duplicate and recently-refused checks (2026-10-25)
+    fp = _fingerprint(kind, verb, arg, payload)
+    # «Same request» = same action, whatever its confirmation token (a new
+    # preview of the same item gives a new token)
+    same = [r for r in _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? "
+                             "AND status='pending' AND kind=?", (*who_a, verb, arg, kind))
+            if _fingerprint(r["kind"], r["verb"], r["arg"], r.get("payload")) == fp]
     if same:
         return {"status": "duplicate", "row": same[0]}
+
+    # Recently refused check (2026-10-25): auto_resume=True channel only
+    if (channel or {}).get("auto_resume"):
+        recent_refused = _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? "
+                               "AND kind=? AND status IN ('expired', 'denied') AND created>?",
+                               (*who_a, verb, arg, kind, now - RECENT_REFUSED_S))
+        for row in recent_refused:
+            if _fingerprint(row["kind"], row["verb"], row["arg"], row.get("payload")) == fp:
+                log.warning("APPROVAZIONI: richiesta simile negata/scaduta 30 min fa, rifiutata")
+                return {"status": "recently_refused", "row": row}
     n = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND status='pending'", who_a)
     if n and n[0]["n"] >= MAX_PENDING:
         return {"status": "too_many"}
@@ -568,7 +641,10 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
     aid = uuid.uuid4().hex
     nonce = secrets.token_hex(16)          # 128 bit
     requester, ch = _requester(p, channel)
-    exp = now + ttl_s()
+    life = ttl_s()
+    if expires_in is not None:
+        life = max(30.0, min(life, float(expires_in)))
+    exp = now + life
     channel = channel or {}
     app = origin_app(kind, channel)
     conv = str(channel.get("conversation_id") or "")[:64] or None
@@ -588,7 +664,8 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
            " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'pending',?,?,?,?,?,?,?,?,?, 0)",
            (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
             kind, label, payload, app, conv, agent,
-            json.dumps({"params": params or {}, **meta}, ensure_ascii=False), title[:200], body[:1000]))
+            json.dumps({"params": redact_params(params or {}), **meta}, ensure_ascii=False),
+            title[:200], body[:1000]))
     if sid is not None:
         _write("UPDATE approvals SET space_id=?, requested_by=? WHERE id=?",
                (sid, spaces.person(p), aid))
@@ -802,7 +879,8 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
     2. a push with the outcome, unless the chat that showed it is still open
        (and never for an expiry: the request's notification times out by itself);
     3. the conversation it came from gets the outcome as a compact entry and,
-       when nothing else is running there, the agent continues by itself."""
+       when nothing else is running there, the agent continues by itself. Expired
+       and cancelled get a silent note only, no continuation (2026-10-25)."""
     if not _claim(r["id"]):
         return
     summary = r.get("summary") or summarize(body)
@@ -832,6 +910,17 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
     if (r.get("kind") or "ops") in NO_RESUME_KINDS:
         _session_note(r, f"{title}. {summary or body}".strip())
         return
+    # Expired or cancelled: silent note only, no continuation (2026-10-25)
+    if r.get("status") in ("expired", "cancelled"):
+        from . import autoresume
+        try:
+            await autoresume.note_only(r, title, summary or body)
+        except Exception:  # noqa: BLE001 - never lose the outcome for the model
+            log.exception("APPROVAZIONE %s: note_only failed", r["id"])
+            _session_note(r, f"{title}. {summary or body}".strip())
+        log.info("APPROVAZIONE %s: esito %s (silent note)", r["id"], r["status"])
+        return
+    # executed/failed/denied: enqueue for debounced turn
     from . import autoresume
     try:
         how = await autoresume.after_approval(r, title, summary, body)

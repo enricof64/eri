@@ -672,25 +672,31 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
                 steps: Optional[List[Dict[str, Any]]] = None,
                 mode: Optional[str] = None,
                 timers: Optional[List[Dict[str, Any]]] = None,
-                sources: Optional[List[Dict[str, Any]]] = None) -> Optional[Recorded]:
+                sources: Optional[List[Dict[str, Any]]] = None,
+                turn_id: str = "") -> Optional[Recorded]:
     """Store the turn's question and answer. Never raises into the turn: the
-    history must not be able to fail an answer already given."""
+    history must not be able to fail an answer already given. 2026-10-25 (A3):
+    `turn_id` deduplicates retransmissions (phone outbox re-sending after failure)."""
     if b is None:
         return None
     try:
         return _record(b, sess, user_text, answer, turn_messages, model, timings or {},
                        attachments or [], input_kind, artifacts or [], citations or [],
-                       ask, ask_answer, steps, mode, timers, sources)
+                       ask, ask_answer, steps, mode, timers, sources, turn_id=turn_id)
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: turn not recorded (conversation %s)", b.conversation_id)
         return None
 
 
 def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
-                       input_kind: str, note: str) -> Optional[Dict[str, Any]]:
+                       input_kind: str, note: str,
+                       attachments: Optional[List[Dict[str, Any]]] = None,
+                       turn_id: str = "", error: str = "") -> Optional[Dict[str, Any]]:
     """SPEC §16.8: a cancelled turn (barge-in, app closed) still records the
     request — the user message plus a short assistant note — so the next turn
-    knows it was never executed. Never raises into the turn."""
+    knows it was never executed. 2026-10-25 (A2): now also records LLM errors
+    with the user message, plus attachments and turn_id for deduplication.
+    Never raises into the turn."""
     if b is None or not (user_text or "").strip():
         return None
     try:
@@ -713,14 +719,25 @@ def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
                                           author=b.author, visibility=b.visibility)
         if input_kind == "voice" and not (conv.get("meta") or {}).get("voice"):
             st.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "voice": True}})
-        umeta: Dict[str, Any] = {"interrupted": True}
-        if input_kind != "text":
-            umeta["input"] = input_kind
-        um = st.add_message(conv["id"], "user", user_text,
-                            None if b.as_root else (b.parent_id or conv.get("current_leaf_id")),
-                            channel=b.channel, sender=b.sender, meta=umeta)
-        am = st.add_message(conv["id"], "assistant", note, um["id"], channel=b.channel,
-                            meta={"interrupted": True, "note": True})
+        # 2026-10-25 (A3): dedup by turn_id: reuse user message if it already exists
+        um = None
+        if turn_id:
+            um = st.find_user_message_by_turn(conv["id"], turn_id)
+        if um is None:
+            umeta: Dict[str, Any] = {"interrupted": True}
+            if input_kind != "text":
+                umeta["input"] = input_kind
+            if turn_id:
+                umeta["turn_id"] = turn_id
+            um = st.add_message(conv["id"], "user", user_text,
+                                None if b.as_root else (b.parent_id or conv.get("current_leaf_id")),
+                                channel=b.channel, sender=b.sender, meta=umeta)
+            if attachments:
+                st.add_attachments(um["id"], conv["id"], attachments)
+        ameta: Dict[str, Any] = {"interrupted": True, "note": True}
+        if error:
+            ameta["error"] = error
+        am = st.add_message(conv["id"], "assistant", note, um["id"], channel=b.channel, meta=ameta)
         sess.conversation_id, sess.conversation_new = conv["id"], False
         return {"conversation_id": conv["id"], "user_id": um["id"], "note_id": am["id"]}
     except Exception:  # noqa: BLE001
@@ -745,7 +762,8 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
             steps: Optional[List[Dict[str, Any]]] = None,
             mode: Optional[str] = None,
             timers: Optional[List[Dict[str, Any]]] = None,
-            sources: Optional[List[Dict[str, Any]]] = None) -> Optional[Recorded]:
+            sources: Optional[List[Dict[str, Any]]] = None,
+            turn_id: str = "") -> Optional[Recorded]:
     st = store()
     _maybe_purge()
     conv = st.get_conversation(b.conversation_id)
@@ -775,20 +793,27 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
         if um is None:
             raise KeyError(b.reuse_user_id)
     else:
-        parent = None if b.as_root else (b.parent_id or conv.get("current_leaf_id"))
-        umeta: Dict[str, Any] = {"input": input_kind} if input_kind != "text" else {}
-        if ask_answer:          # SPEC §22: the structured answer to a question card
-            umeta["ask_answer"] = ask_answer
-        if mode:                # SPEC §29.1: sent with the «Deep Search» toggle on
-            umeta["mode"] = mode
-        um = st.add_message(conv["id"], "user", user_text, parent, channel=b.channel,
-                            sender=b.sender, meta=umeta)
-        if input_kind == "voice" and not (conv.get("meta") or {}).get("voice"):
-            # SPEC §78.4: a spoken chat keeps its voice marker whatever channel it
-            # started on (the pill continues the ERI tab's `app` conversation)
-            st.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "voice": True}})
-        if attachments:
-            st.add_attachments(um["id"], conv["id"], attachments)
+        # 2026-10-25 (A3): dedup by turn_id: reuse user message if it already exists
+        um = None
+        if turn_id:
+            um = st.find_user_message_by_turn(conv["id"], turn_id)
+        if um is None:
+            parent = None if b.as_root else (b.parent_id or conv.get("current_leaf_id"))
+            umeta: Dict[str, Any] = {"input": input_kind} if input_kind != "text" else {}
+            if ask_answer:          # SPEC §22: the structured answer to a question card
+                umeta["ask_answer"] = ask_answer
+            if mode:                # SPEC §29.1: sent with the «Deep Search» toggle on
+                umeta["mode"] = mode
+            if turn_id:
+                umeta["turn_id"] = turn_id
+            um = st.add_message(conv["id"], "user", user_text, parent, channel=b.channel,
+                                sender=b.sender, meta=umeta)
+            if input_kind == "voice" and not (conv.get("meta") or {}).get("voice"):
+                # SPEC §78.4: a spoken chat keeps its voice marker whatever channel it
+                # started on (the pill continues the ERI tab's `app` conversation)
+                st.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "voice": True}})
+            if attachments:
+                st.add_attachments(um["id"], conv["id"], attachments)
     meta: Dict[str, Any] = {}
     if names:
         meta["tools"] = names
@@ -926,6 +951,7 @@ def clean_title(raw: str) -> str:
 
 
 async def generate_title(cid: str, force: bool = False) -> Optional[str]:
+    # 2026-10-25 (D): background work, never blocks the turn
     from .. import llm
     st = store()
     conv = st.get_conversation(cid)
@@ -935,8 +961,9 @@ async def generate_title(cid: str, force: bool = False) -> Optional[str]:
     if not msgs:
         return None
     try:
-        out = await llm.chat([{"role": "user", "content": TITLE_PROMPT.format(
-            conversation=_render(msgs, 3000))}], None, cfg()["title_model"], max_tokens=40)
+        with llm.background():
+            out = await llm.chat([{"role": "user", "content": TITLE_PROMPT.format(
+                conversation=_render(msgs, 3000))}], None, cfg()["title_model"], max_tokens=40)
     except Exception as e:  # noqa: BLE001 — the provisional title stays
         log.info("auto title not generated for %s: %s", cid, type(e).__name__)
         return None

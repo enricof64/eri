@@ -603,6 +603,26 @@ class SqliteStore(HistoryStore):
     def get_message(self, mid: str) -> Optional[Dict[str, Any]]:
         return self.one("SELECT * FROM messages WHERE id=?", (mid,))
 
+    def find_user_message_by_turn(self, cid: str, turn_id: str) -> Optional[Dict[str, Any]]:
+        """2026-10-25 (A3): find the user message in this conversation whose
+        meta.turn_id matches, to deduplicate retransmissions. Scans the last
+        50 messages for efficiency."""
+        if not turn_id:
+            return None
+        rows = self.execute("SELECT * FROM messages WHERE conversation_id=? AND role='user' "
+                           "ORDER BY seq DESC LIMIT 50", (cid,))
+        for r in rows:
+            meta = r.get("meta") or {}
+            if isinstance(meta, str):
+                try:
+                    import json
+                    meta = json.loads(meta)
+                except (ValueError, TypeError):
+                    continue
+            if meta.get("turn_id") == turn_id:
+                return r
+        return None
+
     def branch(self, cid: str, leaf_id: Optional[str]) -> List[Dict[str, Any]]:
         """The branch from the root to `leaf_id` (inclusive), in order."""
         if not leaf_id:
@@ -717,13 +737,19 @@ class SqliteStore(HistoryStore):
     def set_turn_status(self, cid: str, user_id: str, turn_id: str, status: str,
                         error: Optional[str] = None) -> None:
         now = time.time()
+        # 2026-10-25 (A4): a research-mode turn should not overwrite an error or
+        # streaming status from a non-research turn
+        where_clause = ""
+        if turn_id.startswith("research-"):
+            where_clause = " AND (turn_runs.status NOT IN ('error', 'streaming') OR turn_runs.turn_id LIKE 'research-%')"
         self.execute("INSERT INTO turn_runs (conversation_id, user_id, turn_id, status, error, "
                      "started_at, updated_at) VALUES (?,?,?,?,?,?,?) "
                      "ON CONFLICT(conversation_id) DO UPDATE SET user_id=excluded.user_id, "
                      "status=excluded.status, error=excluded.error, updated_at=excluded.updated_at, "
                      "started_at=CASE WHEN turn_runs.turn_id=excluded.turn_id "
                      "THEN turn_runs.started_at ELSE excluded.started_at END, "
-                     "turn_id=excluded.turn_id",
+                     "turn_id=excluded.turn_id "
+                     f"WHERE 1=1{where_clause}",
                      (cid, user_id, turn_id, status, error, now, now))
 
     def get_turn_status(self, cid: str) -> Optional[Dict[str, Any]]:

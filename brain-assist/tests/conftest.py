@@ -31,6 +31,8 @@ os.environ.update({
     # «ERI ha risposto» subito, senza l'attesa del client che si riconnette
     # (tests/test_turns_background.py la prova esplicitamente)
     "TURN_NOTIFY_GRACE_S": "0",
+    # approval outcomes coalesce for 3 s in production (§26.7): a short wait here
+    "AUTORESUME_DEBOUNCE_S": "0.05",
 })
 # Il proprietario dell'installazione non ha piu' un default cablato
 # (assist/owner.py): i test fissano quello che i casi si aspettano. Lo stesso
@@ -267,6 +269,8 @@ def fake():
     history.store().execute("DELETE FROM turn_runs")
     from assist import turns
     turns.reset()
+    from assist import autoresume as _autoresume
+    _autoresume.reset()
     from assist import context as _context
     _context.reset()
     from assist import docstores as _docstores

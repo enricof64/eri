@@ -25,6 +25,7 @@ from conftest import bearer
 from test_mcp import FakeNotify
 from test_openapi import ALICE, add_api, api_url, env  # noqa: F401 - fixtures
 
+from assist.config import settings
 from assist import approvals, notify, orchestrator, toolcall_text, turns
 from assist.mcp_client import registry
 from assist.tools import ToolContext
@@ -308,8 +309,24 @@ def test_reasoning_only_truncation_twice_still_ends(client, fake, env):  # noqa:
     for _ in range(2):
         fake.llm_queue.append({"choices": [{"message": {"role": "assistant", "content": ""},
                                             "finish_reason": "length"}], "usage": {}})
+    fake.llm_reply("Summary of what was found.")
     d = client.post("/v1/assist", headers=H, json={"text": "status?", "agent_id": aid}).json()
-    assert d["text"] == "Scusa, non sono riuscito a formulare una risposta."
+    # 2026-10-25: a third, tool-less step on the default model sums up
+    assert d["text"] == "Summary of what was found."
+    last = fake.llm_requests[-1]
+    assert not last.get("tools") and last["model"] == settings().model_default
+    assert last["messages"][-1]["content"] == orchestrator.TRUNCATED_NOTE
+    assert d["timings"]["summary_step"] == "ok"
+
+
+def test_truncation_with_failed_summary_says_why(client, fake, env):  # noqa: F811
+    aid, *_ = _setup(client, env, AGENTS[1].values[0])
+    for _ in range(3):
+        fake.llm_queue.append({"choices": [{"message": {"role": "assistant", "content": ""},
+                                            "finish_reason": "length"}], "usage": {}})
+    d = client.post("/v1/assist", headers=H, json={"text": "status?", "agent_id": aid}).json()
+    assert "esaurito" in d["text"] and "Scusa" not in d["text"]
+    assert d["timings"]["summary_step"] == "failed"
 
 
 # ── what the phone shows ────────────────────────────────────────────────────

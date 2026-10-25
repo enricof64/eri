@@ -202,7 +202,10 @@ def test_planner_without_any_answer_never_searches_the_conversation_block(fake):
             "riferimenti impliciti):\nUtente: una frase privata")
     asyncio.run(research.run(goal, "eri-high", entities=["Acme Robotics"]))
     searched = [x.url.params["q"] for x in fake.calls if x.url.path == "/search"]
-    assert searched[:2] == ["che si dice di Acme Robotics", "Acme Robotics"]
+    # 2026-10-25: fallback_queries uses keywords, not the full sentence
+    # keywords("che si dice di Acme Robotics...") extracts ["acme", "robotics"]
+    assert searched[0] == "acme robotics"
+    assert "Acme Robotics" in searched[:2]
     assert not any("privata" in q or "Contesto" in q for q in searched)
 
 

@@ -45,36 +45,42 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                max_tokens: Optional[int] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
     """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
     `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34)."""
-    s = settings()
-    t0 = time.perf_counter()
+    priority = PRIORITY.get()
+    admitted = await _admit(priority)
     try:
-        r = await http.client().post(
-            f"{s.litellm_base}/chat/completions", headers=_h(),
-            json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens),
-            timeout=timeout or (s.llm_timeout_s if model == s.model_default
-                                else max(s.llm_timeout_s, 120)))
-    except httpx.TimeoutException:
-        raise ApiError(504, "llm.timeout", "the model did not answer in time")
-    except httpx.HTTPError as e:
-        raise ApiError(502, "llm.unreachable", type(e).__name__)
-    ms = round((time.perf_counter() - t0) * 1000)
-    if r.status_code >= 400:
-        raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {_scrub(r.text)[:200]}")
-    d = r.json()
-    choice = (d.get("choices") or [{}])[0] or {}
-    msg = choice.get("message") or {}
-    if isinstance(msg.get("content"), str) and "think>" in msg["content"]:
-        # SPEC §37.2: an inline <think> block is the thought, never the answer
-        answer, thought = thinking.split_think(msg["content"])
-        msg = dict(msg, content=answer)
-        if thought and not (msg.get("reasoning_content") or msg.get("reasoning")):
-            msg["reasoning_content"] = thought
-    return {"message": msg, "usage": d.get("usage") or {}, "ms": ms,
-            # "length" = cut by max_tokens: tool-call arguments may be truncated
-            "finish_reason": choice.get("finish_reason"),
-            # llama.cpp aggiunge `timings` (prompt_n, cache_n...): LiteLLM a
-            # volte lo lascia passare. Se c'e' lo teniamo per il debug.
-            "timings": d.get("timings")}
+        s = settings()
+        t0 = time.perf_counter()
+        try:
+            r = await http.client().post(
+                f"{s.litellm_base}/chat/completions", headers=_h(),
+                json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens),
+                timeout=timeout or (s.llm_timeout_s if model == s.model_default
+                                    else max(s.llm_timeout_s, 120)))
+        except httpx.TimeoutException:
+            raise ApiError(504, "llm.timeout", "the model did not answer in time")
+        except httpx.HTTPError as e:
+            raise ApiError(502, "llm.unreachable", type(e).__name__)
+        ms = round((time.perf_counter() - t0) * 1000)
+        if r.status_code >= 400:
+            raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {_scrub(r.text)[:200]}")
+        d = r.json()
+        choice = (d.get("choices") or [{}])[0] or {}
+        msg = choice.get("message") or {}
+        if isinstance(msg.get("content"), str) and "think>" in msg["content"]:
+            # SPEC §37.2: an inline <think> block is the thought, never the answer
+            answer, thought = thinking.split_think(msg["content"])
+            msg = dict(msg, content=answer)
+            if thought and not (msg.get("reasoning_content") or msg.get("reasoning")):
+                msg["reasoning_content"] = thought
+        return {"message": msg, "usage": d.get("usage") or {}, "ms": ms,
+                # "length" = cut by max_tokens: tool-call arguments may be truncated
+                "finish_reason": choice.get("finish_reason"),
+                # llama.cpp aggiunge `timings` (prompt_n, cache_n...): LiteLLM a
+                # volte lo lascia passare. Se c'e' lo teniamo per il debug.
+                "timings": d.get("timings")}
+    finally:
+        if admitted:
+            _release(priority)
 
 
 async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
@@ -83,95 +89,101 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
     per il ragionamento (se il modello lo manda) e, alla fine, un
     {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} con le
     tool_calls riassemblate."""
-    s = settings()
-    t0 = time.perf_counter()
-    first = None
-    content: List[str] = []
-    calls: Dict[int, Dict[str, Any]] = {}
-    usage: Dict[str, Any] = {}
-    finish: Optional[str] = None
-    think = thinking.ThinkSplitter()      # SPEC §37.2: inline <think> in `content`
-    # a tool call written as text never streams to the person (toolcall_text)
-    markup = toolcall_text.MarkupFilter()
-    raw: List[str] = []
+    priority = PRIORITY.get()
+    admitted = await _admit(priority)
     try:
-        async with http.client().stream(
-                "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
-                json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True),
-                timeout=max(s.llm_timeout_s, 120)) as r:
-            if r.status_code >= 400:
-                body = _scrub((await r.aread()).decode(errors="replace"))[:200]
-                raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {body}")
-            async for line in r.aiter_lines():
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
-                    break
-                try:
-                    ev = json.loads(data)
-                except ValueError:
-                    continue
-                if ev.get("usage"):
-                    usage = ev["usage"]
-                for ch in ev.get("choices") or []:
-                    if ch.get("finish_reason"):
-                        finish = ch["finish_reason"]
-                    d = ch.get("delta") or {}
-                    # Reasoning models (eri-high): the thought arrives before
-                    # the answer; it feeds the step timeline only (SPEC §23).
-                    rc = d.get("reasoning_content") or d.get("reasoning")
-                    if rc and isinstance(rc, str):
-                        yield {"reasoning": rc}
-                    if d.get("content"):
-                        raw.append(d["content"])
-                        answer, thought = think.feed(d["content"])
-                        if thought:
-                            yield {"reasoning": thought}
-                        if answer:
+        s = settings()
+        t0 = time.perf_counter()
+        first = None
+        content: List[str] = []
+        calls: Dict[int, Dict[str, Any]] = {}
+        usage: Dict[str, Any] = {}
+        finish: Optional[str] = None
+        think = thinking.ThinkSplitter()      # SPEC §37.2: inline <think> in `content`
+        # a tool call written as text never streams to the person (toolcall_text)
+        markup = toolcall_text.MarkupFilter()
+        raw: List[str] = []
+        try:
+            async with http.client().stream(
+                    "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
+                    json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True),
+                    timeout=max(s.llm_timeout_s, 120)) as r:
+                if r.status_code >= 400:
+                    body = _scrub((await r.aread()).decode(errors="replace"))[:200]
+                    raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {body}")
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        ev = json.loads(data)
+                    except ValueError:
+                        continue
+                    if ev.get("usage"):
+                        usage = ev["usage"]
+                    for ch in ev.get("choices") or []:
+                        if ch.get("finish_reason"):
+                            finish = ch["finish_reason"]
+                        d = ch.get("delta") or {}
+                        # Reasoning models (eri-high): the thought arrives before
+                        # the answer; it feeds the step timeline only (SPEC §23).
+                        rc = d.get("reasoning_content") or d.get("reasoning")
+                        if rc and isinstance(rc, str):
+                            yield {"reasoning": rc}
+                        if d.get("content"):
+                            raw.append(d["content"])
+                            answer, thought = think.feed(d["content"])
+                            if thought:
+                                yield {"reasoning": thought}
+                            if answer:
+                                if first is None:
+                                    first = round((time.perf_counter() - t0) * 1000)
+                                content.append(answer)
+                                shown = markup.feed(answer)
+                                if shown:
+                                    yield {"delta": shown}
+                        for tc in d.get("tool_calls") or []:
                             if first is None:
                                 first = round((time.perf_counter() - t0) * 1000)
-                            content.append(answer)
-                            shown = markup.feed(answer)
-                            if shown:
-                                yield {"delta": shown}
-                    for tc in d.get("tool_calls") or []:
-                        if first is None:
-                            first = round((time.perf_counter() - t0) * 1000)
-                        i = tc.get("index", 0)
-                        slot = calls.setdefault(i, {"id": "", "type": "function",
-                                                    "function": {"name": "", "arguments": ""}})
-                        if tc.get("id"):
-                            slot["id"] = tc["id"]
-                        fn = tc.get("function") or {}
-                        if fn.get("name"):
-                            slot["function"]["name"] += fn["name"]
-                        if fn.get("arguments"):
-                            slot["function"]["arguments"] += fn["arguments"]
-    except httpx.TimeoutException:
-        raise ApiError(504, "llm.timeout", "the model did not answer in time")
-    except httpx.HTTPError as e:
-        raise ApiError(502, "llm.unreachable", type(e).__name__)
-    answer, thought = think.flush()
-    if thought:
-        yield {"reasoning": thought}
-    if answer:
-        content.append(answer)
-    shown = markup.feed(answer) + markup.flush()
-    if shown:
-        yield {"delta": shown}
-    text = "".join(content)
-    if "</think>" in "".join(raw) and not think.seen_tag:
-        # the template opened <think>: what streamed as answer was the thought.
-        # The final text (text_done) is authoritative and replaces it.
-        text, late = thinking.split_think("".join(raw))
-        if late:
-            yield {"reasoning": late}
-    msg: Dict[str, Any] = {"role": "assistant", "content": text or None}
-    if calls:
-        msg["tool_calls"] = [calls[i] for i in sorted(calls)]
-    yield {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
-           "ms": round((time.perf_counter() - t0) * 1000)}
+                            i = tc.get("index", 0)
+                            slot = calls.setdefault(i, {"id": "", "type": "function",
+                                                        "function": {"name": "", "arguments": ""}})
+                            if tc.get("id"):
+                                slot["id"] = tc["id"]
+                            fn = tc.get("function") or {}
+                            if fn.get("name"):
+                                slot["function"]["name"] += fn["name"]
+                            if fn.get("arguments"):
+                                slot["function"]["arguments"] += fn["arguments"]
+        except httpx.TimeoutException:
+            raise ApiError(504, "llm.timeout", "the model did not answer in time")
+        except httpx.HTTPError as e:
+            raise ApiError(502, "llm.unreachable", type(e).__name__)
+        answer, thought = think.flush()
+        if thought:
+            yield {"reasoning": thought}
+        if answer:
+            content.append(answer)
+        shown = markup.feed(answer) + markup.flush()
+        if shown:
+            yield {"delta": shown}
+        text = "".join(content)
+        if "</think>" in "".join(raw) and not think.seen_tag:
+            # the template opened <think>: what streamed as answer was the thought.
+            # The final text (text_done) is authoritative and replaces it.
+            text, late = thinking.split_think("".join(raw))
+            if late:
+                yield {"reasoning": late}
+        msg: Dict[str, Any] = {"role": "assistant", "content": text or None}
+        if calls:
+            msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+        yield {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
+               "ms": round((time.perf_counter() - t0) * 1000)}
+    finally:
+        if admitted:
+            _release(priority)
 
 
 async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = "it",
@@ -347,3 +359,127 @@ async def speech_stream(text: str, fmt: str = "pcm") -> AsyncIterator[bytes]:
                     yield chunk
     except httpx.HTTPError as e:
         raise ApiError(502, "tts.unreachable", type(e).__name__)
+
+
+# ── priority lanes (2026-10-25) ─────────────────────────────────────────────
+# Which lane a call belongs to: `interactive` (a person waiting for a turn) or
+# `background` (automatic continuations, research, approval texts, titles,
+# scheduled jobs). Set with `background()` around the work; contextvars follow
+# the tasks created inside it.
+#
+# Admission control: the backend serves `--parallel N` concurrent calls
+# (default N=2). Lanes are separate: at most LLM_BACKGROUND_SLOTS (default 1)
+# background calls can run in flight. Interactive calls are admitted before
+# waiting background calls (priority queueing). If a call times out waiting
+# in the queue, it is removed and returns ApiError(503, "llm.busy").
+import asyncio as _asyncio
+import contextlib as _contextlib
+import contextvars as _contextvars
+from typing import Awaitable, Callable
+
+PRIORITY: "_contextvars.ContextVar[str]" = _contextvars.ContextVar("llm_priority", default="interactive")
+ON_QUEUED: "_contextvars.ContextVar[Optional[Callable[[], Awaitable[None]]]]" = _contextvars.ContextVar(
+    "llm_on_queued", default=None)
+
+
+@_contextlib.contextmanager
+def background():
+    """Every LLM call inside the block goes through the background lane."""
+    tok = PRIORITY.set("background")
+    try:
+        yield
+    finally:
+        PRIORITY.reset(tok)
+
+
+# Admission state: plain counters and a FIFO of waiters, reset when the event
+# loop changes (tests run asyncio.run() many times, each with a fresh loop).
+# A slot is counted when it is GRANTED (by `_admit` or by `_release` waking a
+# waiter), so a newcomer can never slip into a slot promised to a waiter.
+_STATE: Dict[str, int] = {"interactive": 0, "background": 0}
+_WAITERS: List[tuple] = []      # (priority, future)
+_LOOP = None
+
+
+def reset_admission() -> None:
+    """Tests only."""
+    global _LOOP
+    _STATE.update(interactive=0, background=0)
+    _WAITERS.clear()
+    _LOOP = None
+
+
+def _env_num(name: str, default: float) -> float:
+    import os
+    try:
+        return float(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _can_run(priority: str) -> bool:
+    if _STATE["interactive"] + _STATE["background"] >= _env_num("LLM_MAX_CONCURRENT", 2):
+        return False
+    return priority == "interactive" or _STATE["background"] < _env_num("LLM_BACKGROUND_SLOTS", 1)
+
+
+def _grant_waiters() -> None:
+    """Wake the waiters that fit now: interactive first, FIFO within a lane."""
+    for lane in ("interactive", "background"):
+        for item in list(_WAITERS):
+            prio, fut = item
+            if prio != lane or fut.done():
+                continue
+            if not _can_run(prio):
+                break
+            _WAITERS.remove(item)
+            _STATE[prio] += 1
+            fut.set_result(None)
+
+
+async def _admit(priority: str) -> bool:
+    """Wait for a slot of `priority`'s lane. False = admission off (nothing to
+    release). Waiting in the queue has its own limit (`LLM_QUEUE_TIMEOUT_S`,
+    `LLM_BACKGROUND_MAX_WAIT_S`), separate from the generation timeout:
+    `503 llm.busy`."""
+    global _LOOP
+    if _env_num("LLM_MAX_CONCURRENT", 2) <= 0:
+        return False
+    loop = _asyncio.get_running_loop()
+    if _LOOP is not loop:
+        reset_admission()
+        _LOOP = loop
+    waiting_ahead = any(p == "interactive" for p, f in _WAITERS if not f.done()) or (
+        priority == "background" and any(not f.done() for _p, f in _WAITERS))
+    if not waiting_ahead and _can_run(priority):
+        _STATE[priority] += 1
+        return True
+    fut = loop.create_future()
+    item = (priority, fut)
+    _WAITERS.append(item)
+    cb = ON_QUEUED.get()
+    if cb is not None:
+        try:
+            await cb()
+        except Exception:  # noqa: BLE001 - a notice never fails the call
+            pass
+    limit = (_env_num("LLM_QUEUE_TIMEOUT_S", 90) if priority == "interactive"
+             else _env_num("LLM_BACKGROUND_MAX_WAIT_S", 300))
+    try:
+        await _asyncio.wait_for(_asyncio.shield(fut), timeout=max(0.0, limit))
+    except BaseException as e:
+        if item in _WAITERS:
+            _WAITERS.remove(item)
+        if fut.done() and not fut.cancelled():
+            _release(priority)          # granted right as it gave up: give it back
+        else:
+            fut.cancel()
+        if isinstance(e, _asyncio.TimeoutError):
+            raise ApiError(503, "llm.busy", "the model is busy, try again shortly")
+        raise
+    return True
+
+
+def _release(priority: str) -> None:
+    _STATE[priority] = max(0, _STATE[priority] - 1)
+    _grant_waiters()

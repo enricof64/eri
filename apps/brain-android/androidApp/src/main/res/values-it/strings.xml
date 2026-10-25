@@ -352,4 +352,6 @@
     <string name="work_close_pr_ok">Chiudi con PR</string>
     <string name="work_close_pr_skip">Chiudi senza PR</string>
     <string name="work_close_pr_done">Ticket chiuso con la sua PR</string>
+    <string name="push_off_banner">Notifiche spente: lavori in background, promemoria e approvazioni non arriveranno.</string>
+    <string name="push_off_enable">Attiva</string>
 </resources>

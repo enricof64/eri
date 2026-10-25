@@ -573,6 +573,11 @@
     <string name="notif_settings_ok">Active on this phone.</string>
     <string name="notif_settings_pending">Registering…</string>
     <string name="notif_settings_system">Android notification settings</string>
+    <string name="push_off_banner">Notifications off: answers and approvals won\'t arrive on this phone.</string>
+    <string name="push_off_enable">Enable</string>
+    <string name="push_prompt_title">Turn on notifications?</string>
+    <string name="push_prompt_body">Answers to your chats, ERI Code, and approval requests arrive on this phone. Without notifications they may not reach you.</string>
+    <string name="push_prompt_later">Not now</string>
     <string name="approval_card_label">Approval</string>
     <string name="approval_card_agent">Asked by %1$s</string>
     <string name="approval_card_expires">Expires in %1$s</string>

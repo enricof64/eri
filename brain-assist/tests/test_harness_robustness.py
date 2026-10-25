@@ -228,8 +228,7 @@ def test_autoresume_queued_starts_after_the_running_turn(fake, monkeypatch):
         before = list(started)
         assert notes == []      # §45.2: the outcome entry waits for the running turn too
         await turns.finish(run, "done")
-        for _ in range(5):
-            await asyncio.sleep(0)
+        await asyncio.sleep(0.2)      # the debounce of §26.7 (0.05 s in tests)
         return how, before
     how, before = asyncio.run(go())
     assert how == "queued" and before == []

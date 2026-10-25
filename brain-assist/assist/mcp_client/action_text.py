@@ -66,13 +66,57 @@ def _clean_title(title: str) -> str:
     return t[:1].upper() + t[1:] if t else ""
 
 
+def _scrub_secrets(text: str, secret_values: set) -> str:
+    """Remove occurrences of secret values (strings len >= 4) from text (2026-10-25)."""
+    result = text
+    for val in secret_values:
+        if isinstance(val, str) and len(val) >= 4:
+            result = result.replace(val, "")
+    return result
+
+
+def from_preview(entry: Dict[str, Any], title: str) -> str:
+    """Deterministic label for a two-step confirm from a preview result (2026-10-25).
+
+    Returns: etichetta (if present), else "<effetto>: <da_confermare>" or
+    "<clean title> — <da_confermare>" or just the clean title.
+    Clipped to MAX_CHARS. Never contains secret values.
+    """
+    # Prefer explicit label from preview
+    label = (entry.get("etichetta") or "").strip()
+    if label:
+        return label[:MAX_CHARS]
+
+    # Build from effect + to_confirm
+    effect = (entry.get("effetto") or "").strip()
+    to_confirm = (entry.get("da_confermare") or "").strip()
+
+    if effect and to_confirm:
+        out = f"{effect}: {to_confirm}"
+    elif to_confirm:
+        clean_title = _clean_title(title) or "Azione"
+        out = f"{clean_title} — {to_confirm}"
+    else:
+        out = _clean_title(title) or "Azione"
+
+    return out[:MAX_CHARS]
+
+
 def fallback(title: str, args: Dict[str, Any]) -> str:
     """Tool title without step markers, plus up to three short arguments."""
     from .. import approvals
+
+    # Collect secret values to scrub from the output (2026-10-25)
+    secret_values = set()
+    for k, v in (args or {}).items():
+        if approvals.is_secret_key(k) and isinstance(v, str) and len(v) >= 4:
+            secret_values.add(v)
+
     head = _clean_title(title) or "Azione"
     lines = approvals.params_text(args or {}, limit=3).splitlines()
     tail = "; ".join(x for x in lines if x and not x.startswith("(+"))
     out = f"{head} — {tail}" if tail else head
+    out = _scrub_secrets(out, secret_values)
     return out[:MAX_CHARS]
 
 
@@ -103,10 +147,25 @@ def _usable(s: str) -> Optional[str]:
 
 async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]) -> str:
     """One sentence for the notification; never raises, never slower than the timeout."""
+    from .. import approvals
+
     args = args or {}
+
+    # Collect secret values to scrub from the output (2026-10-25)
+    secret_values = set()
+    for k, v in args.items():
+        if approvals.is_secret_key(k) and isinstance(v, str) and len(v) >= 4:
+            secret_values.add(v)
+
+    # Redact args before sending to model and use redacted args in cache key (2026-10-25)
+    redacted_args = approvals.redact_params(args)
+
     messages = getattr(ctx, "messages", None)
     context = _context(messages, getattr(ctx, "user_text", "") or "")
-    key = hashlib.sha256(json.dumps([title, args, context], sort_keys=True, ensure_ascii=False,
+    # Scrub secret values from context (2026-10-25)
+    context = _scrub_secrets(context, secret_values)
+
+    key = hashlib.sha256(json.dumps([title, redacted_args, context], sort_keys=True, ensure_ascii=False,
                                     default=str).encode()).hexdigest()
     if key in _CACHE:
         _CACHE.move_to_end(key)
@@ -117,12 +176,16 @@ async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]
         from .. import llm
         prompt = PROMPT.format(lang=LANG_NAMES.get(lang(), "English"), title=title or "",
                                description=(description or "")[:600],
-                               args=json.dumps(args, ensure_ascii=False, default=str)[:600],
+                               args=json.dumps(redacted_args, ensure_ascii=False, default=str)[:600],
                                context=context)
         try:
-            res = await asyncio.wait_for(
-                llm.chat([{"role": "user", "content": prompt}], None, _model(), max_tokens=80), timeout)
+            with llm.background():          # never ahead of a person's turn (§26.9)
+                res = await asyncio.wait_for(
+                    llm.chat([{"role": "user", "content": prompt}], None, _model(), max_tokens=80), timeout)
             out = _usable(((res.get("message") or {}).get("content")) or "")
+            # Scrub secret values from the model output (2026-10-25)
+            if out:
+                out = _scrub_secrets(out, secret_values)
         except Exception as e:  # noqa: BLE001 - the fallback is always good enough
             log.info("approval text: model unavailable (%s), fallback", type(e).__name__)
     text = out or fallback(title, args)

@@ -32,6 +32,7 @@ Store: sqlite at `OPS_DEVICES_STORE` (default `/data/ops_devices.sqlite`).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -42,7 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from . import brain
+from . import brain, notify
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -172,14 +173,81 @@ def _owners() -> Tuple[str, ...]:
     return authz.owners("OPS_OWNERS")
 
 
-def _prune(uid: str, owned: Dict[str, Dict[str, Any]]) -> None:
-    """Rows of `uid` whose token no longer exists (or was re-created)."""
+# ── avvisi se nessun approvatore ─────────────────────────────────────────────
+
+_WARNED: Dict[str, str] = {}  # user_id -> date_warned (YYYY-MM-DD)
+
+
+_TASKS: "set[asyncio.Task]" = set()
+
+
+def _schedule_warning(uid: str, reason: str) -> None:
+    """`warn_if_no_approver` from sync code (no running loop: only a log)."""
+    try:
+        t = asyncio.get_running_loop().create_task(warn_if_no_approver(uid, reason))
+    except RuntimeError:
+        if uid in _owners() and not approvers(uid):
+            log.warning("ops_devices: no approvers left for owner %s (%s)", uid, reason)
+        return
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
+
+
+def reset_warnings() -> None:
+    """Clear warning cache (tests only)."""
+    _WARNED.clear()
+
+
+def approvers(uid: str) -> Tuple[str, ...]:
+    """Token names that can approve actions for user `uid` (env + stored, by user)."""
+    stored = tuple(r["token_name"] for r in _rows(
+        "SELECT token_name FROM ops_devices WHERE user_id=? AND can_approve=1",
+        (uid,)))
+    env = env_names("approve")
+    return env + tuple(n for n in stored if n not in env)
+
+
+async def warn_if_no_approver(uid: str, reason: str) -> None:
+    """Avvisa se `uid` (owner) ha perso il suo unico approvatore.
+
+    Una volta al giorno per utente, non solleva, si esegue in background (2026-10-25).
+    """
+    if uid not in _owners():
+        return
+    if not approvers(uid):
+        today = time.strftime("%Y-%m-%d")
+        if _WARNED.get(uid) == today:
+            return
+        _WARNED[uid] = today
+        log.warning("ops_devices: owner %s has no approver phone left (%s)", uid, reason)
+        try:
+            await notify.notify(uid, {
+                "title": "Nessun telefono può approvare",
+                "body": ("Le azioni che modificano dati resteranno bloccate finché non scegli di "
+                         "nuovo il telefono approvatore nella dashboard (Impostazioni › Telefoni). "
+                         f"Motivo: {reason}."),
+            }, category="alert", source="ops_devices")
+        except Exception:  # noqa: BLE001
+            log.exception("warn_if_no_approver: notifica fallita per %s", uid)
+
+
+def _prune(uid: str, owned: Dict[str, Dict[str, Any]]) -> bool:
+    """Rows of `uid` whose token no longer exists (or was re-created).
+
+    Returns True if any rows were removed (2026-10-25).
+    """
+    removed = False
     for r in _rows("SELECT token_name, token_id FROM ops_devices WHERE user_id=?", (uid,)):
         t = owned.get(r["token_name"])
         if t is None or (r["token_id"] is not None and t.get("id") is not None
                          and int(t["id"]) != int(r["token_id"])):
             forget(r["token_name"])
             log.info("ops_devices: %s removed (token revoked)", r["token_name"])
+            removed = True
+    if removed:
+        # Avvisa se l'utente è un owner senza più approvatori (2026-10-25)
+        _schedule_warning(uid, "token revocato")
+    return removed
 
 
 def _view(uid: str, owned: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
@@ -194,14 +262,19 @@ def _view(uid: str, owned: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
             item[role] = in_env or bool(row.get(_col(role)))
             item[f"{role}_source"] = "env" if in_env else ("ui" if row.get(_col(role)) else None)
         devices.append(item)
-    return {
+    is_owner = uid in _owners()
+    out = {
         "user_id": uid,
-        "can_request_ops": uid in _owners(),
+        "can_request_ops": is_owner,
         # Empty effective request list = every token of the owner may ask
         # (the historical default of OPS_TOKENS). The UI says so.
         "request_open": not names("request"),
         "devices": devices,
     }
+    # Avvisa la dashboard se un owner ha perso il suo approvatore (2026-10-25)
+    if is_owner:
+        out["no_approver"] = not bool(approvers(uid))
+    return out
 
 
 # ── API (dashboard, through /assist/v1/ops-devices) ─────────────────────────
@@ -255,6 +328,9 @@ async def put_device(name: str, req: DeviceIn, user_id: Optional[str] = Query(No
         cur = {}
     vals = {role: (getattr(req, role) if getattr(req, role) is not None else bool(cur.get(_col(role))))
             for role in ROLES}
+    # Check if approve role is being removed (2026-10-25)
+    had_approve = bool(cur.get("can_approve"))
+    will_have_approve = vals["approve"]
     if not any(vals.values()):
         forget(name)
     else:
@@ -266,6 +342,9 @@ async def put_device(name: str, req: DeviceIn, user_id: Optional[str] = Query(No
                 p.user_id))
     log.info("ops_devices: %s of %s -> request=%s approve=%s (by %s)", name, uid,
              vals["request"], vals["approve"], p.user_id)
+    # Warn if approve role was removed and user is now without approvers
+    if had_approve and not will_have_approve:
+        _schedule_warning(uid, "telefono approvatore rimosso")
     _prune(uid, owned)
     return _view(uid, owned)
 
@@ -277,5 +356,11 @@ async def delete_device(name: str, user_id: Optional[str] = Query(None),
     Removes only the stored roles; env entries stay (configuration)."""
     uid = await _target(p, user_id)
     name = (name or "").strip().lower()
+    # Check if this device had approve role before deletion
+    had_approve = bool((_rows("SELECT can_approve FROM ops_devices WHERE token_name=? AND user_id=?",
+                              (name, uid)) or [{}])[0].get("can_approve"))
     n = _write("DELETE FROM ops_devices WHERE token_name=? AND user_id=?", (name, uid))
+    # Warn if approve role was removed and user is now without approvers
+    if n > 0 and had_approve:
+        _schedule_warning(uid, "telefono approvatore cancellato")
     return {"removed": n > 0, "name": name}

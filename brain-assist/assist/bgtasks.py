@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from . import notify, prompt, unattended, workers
+from . import llm, notify, prompt, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -263,7 +263,10 @@ async def run_task(tid: str) -> Dict[str, Any]:
                                 progress=live.progress if live else None)
         else:
             work = _loop(p, row["goal"], cfg)
-        job = asyncio.ensure_future(work)
+        # 2026-10-25: background work takes the background LLM lane (§26.9);
+        # the task copies the context when it is created, so inside the block
+        with llm.background():
+            job = asyncio.ensure_future(work)
         if live is not None:
             live.run.task = job          # the chat's «Ferma» cancels it
         try:
@@ -300,7 +303,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
     result = result[:24_000 if deep else RESULT_CHARS]
     short_goal = row["goal"][:80]
     if status == "done" and extra.get("empty"):
-        payload = {"title": f"Nessuna fonte trovata: {short_goal}", "body": result}
+        head = "Fonti insufficienti" if extra.get("insufficient") else "Nessuna fonte trovata"
+        payload = {"title": f"{head}: {short_goal}", "body": result}
     elif status == "done":
         payload = {"title": f"Fatto: {short_goal}", "body": result}
     elif deep and friendly:

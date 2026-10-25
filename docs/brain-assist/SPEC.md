@@ -1906,6 +1906,23 @@ turns are intentionally forgotten, with or without the note.
 The transcript (ERI Chat) and the end-of-conversation memory (§14) now see
 the unexecuted request instead of it vanishing.
 
+#### 16.8.3 A failed turn keeps the message (2026-10-25)
+
+A turn that fails with an error (`llm.timeout`, `llm.busy`, any exception) used
+to lose the user's message: it was stored only with the answer. Now, for every
+client including `chat` and `api`, the message and its attachments are stored
+with `meta.turn_id`, closed by an assistant note («Il modello è occupato… Riprova
+tra poco.», `meta.error`). A re-send with the same `turn_id` (the phone's outbox)
+reuses that message instead of adding a second one. The stored turn status of a
+conversation is not overwritten by a Deep Research run (`research-*`) while the
+person's own turn is `streaming` or `error`.
+
+A step cut by `max_tokens` with no text and no tool call, when the one extra
+step of B1 is not available (last step, or already used), gets one step without
+tools on the default model (`TRUNCATED_SUMMARY_TOKENS`, default 1500) that sums
+up the tool results; if that fails too, the answer says why and lists the tools
+that ran, instead of «Scusa, non sono riuscito a formulare una risposta».
+
 ### 16.9 Offline turns from the phone (2026-10-07, branch `feat/eri-chat-offline`)
 
 When the server cannot be reached, ERI Chat answers on the phone with the local
@@ -2306,7 +2323,7 @@ the usual Approva/Nega card in the chat or pushed to the phone; only an approval
   from its list, an agent deleted or no longer usable refuses with `card.agent_not_allowed`);
   approvals must be configured.
   The person and the space are always the authenticated caller's, never the card's.
-- **Approval / execution**: the existing nonce, approver token, 2-minute expiry, single use,
+- **Approval / execution**: the existing nonce, approver token, expiry (15 minutes since §26.7), single use,
   limits (3 pending, 6 per 10 min) and dedup of identical pending requests. The executor
   rebuilds the principal (a work space's only while the person still belongs to it), re-checks
   the tool and the agent's permission again, runs it like a model call and notes the outcome in the conversation.
@@ -3830,6 +3847,10 @@ automatic turn never recursively starts another one. Since §45.2 the
 continuation answers the outcome entry itself (no second user message) and
 keeps the agent's own tool-server tools.
 
+Since §26.7 (2026-10-25) an `expired` or `cancelled` outcome never starts a
+turn, outcomes are coalesced per conversation and the continuations are
+rate-limited.
+
 ### 26.6 Background work is verifiable (2026-10-10)
 
 `delegate_task` returns the persistent task id and initial state, never a
@@ -3837,6 +3858,67 @@ success claim. `background_task_status(task_id)` exposes queued/running/done/
 failed plus the result or error to the originating user. Completion or failure
 is appended to the originating conversation and pushed; a worker failure is
 reported as an error, not «fatto».
+
+### 26.7 No approval loops, labels from the preview (2026-10-25, branch `fix/approvals-loop-turns`)
+
+Field report 2026-10-24: in one evening a chat created 29 approvals (26 expired)
+and 28 automatic turns for 3 user messages. Every expiry wrote an outcome entry
+and started a turn; the turn proposed the same actions again, which expired
+again. Several expiries in the same sweep started several turns, because a turn
+entered the running registry only at its first event.
+
+- **Expiry and cancellation are silent.** The card updates, the outcome is a
+  silent assistant note in the conversation (`kind: approval_outcome`,
+  `meta.silent`) and a note in the session context for the next turn. No turn.
+- **One continuation per conversation.** `executed`/`failed`/`denied` outcomes
+  wait `AUTORESUME_DEBOUNCE_S` (default 3 s) and are written as ONE user-side
+  entry (one line per approval, `meta.approvals` lists them); one turn answers it.
+- **Limits.** The continuation run is registered before its task starts; at most
+  `AUTORESUME_MAX_CONCURRENT` (default 1) continuations run in the process; at
+  most `AUTORESUME_MAX_CHAIN` (default 2) consecutive continuations without a
+  user message (then only the silent note). Continuations use the default model
+  and the background LLM lane (§26.9).
+- **No chained re-requests.** A request asked by an automatic continuation is
+  refused (`recently_refused`, nothing pushed) when the same action was denied or
+  expired in the last 30 minutes. «Same action» compares the tool, its arguments
+  without token keys and, for a confirm step, the preview it confirms.
+- **Expiry.** Default `OPS_APPROVAL_TTL_S` 900 s (max 3600; was 120/600). A
+  confirm step expires 30 s before its preview token. An ERI Code tool call keeps
+  2 minutes (its runner waits 150 s for the answer).
+- **Labels.** When a preview step succeeds the harness remembers, per owner and
+  server, its token with the preview tool and arguments, `da_confermare`/
+  `to_confirm`, `effetto`, `etichetta` and the token expiry. A confirm call
+  carrying a token is labelled from that entry, with no model (three previews in
+  parallel each get their own label); an unknown or expired token asks nothing
+  and tells the model to run the preview again. Only tools without a preview
+  get the model's sentence (`action_text`), with the template as fallback.
+- **No tokens in texts.** Keys named token/gettone/codice/code/nonce/secret/
+  password/api_key/otp (also `*_token`) never appear in a title, body, label,
+  card parameter or in the prompt of the label model; their values are scrubbed
+  from the label model's context and output. The frozen payload keeps them.
+
+### 26.8 Approver phones (2026-10-25)
+
+- A push registration supersedes the other registrations of the same person and
+  app made with the same token name on another device
+  (`superseded`, always `stale`): a reinstalled app no longer leaves its old
+  install as the target of approvals.
+- When an owner is left without an approver phone (a token pruned by
+  `ops_devices`, the role removed or the device deleted) the owner is notified,
+  at most once a day; `GET /v1/ops/devices` adds `no_approver`.
+- The Android apps ask to enable notifications once per profile after login and
+  show a banner while they are off.
+
+### 26.9 LLM admission lanes (2026-10-25)
+
+The model server serves two requests at a time; on 2026-10-24 seven were in
+flight and interactive turns timed out behind background work. `llm.chat` and
+`llm.chat_stream` go through an admission queue: `LLM_MAX_CONCURRENT` (default
+2, 0 = off) calls in flight, interactive calls first; background calls
+(continuations, Deep Research, approval labels, titles, scheduled jobs,
+end-of-conversation memory) share `LLM_BACKGROUND_SLOTS` (default 1). Waiting
+has its own limit (`LLM_QUEUE_TIMEOUT_S` 90, `LLM_BACKGROUND_MAX_WAIT_S` 300,
+then `503 llm.busy`), separate from the generation timeout.
 
 ## 27. ERI Code — host access: the server as a workspace (2026-10-09, decision reversal)
 
@@ -9215,6 +9297,14 @@ allowed, up to 6 of the caller's memories (the memory fast lane, the same scope 
   counts (found, generic, off-topic), the relevant but unread pages with their reason, and a
   suggestion. The push title is «Nessuna fonte trovata: …».
 - Both search backends down for every query → `failed`, `research.search_down`.
+- **Insufficient evidence** (2026-10-25): a report that cites no page read is flagged
+  `empty` like «no page read», and ends with «Fonti insufficienti: … Vuoi che riprovi…?».
+- **Without the model** (planner timed out): the fallback queries are the question's content
+  words (Italian/English fillers and stopwords removed: never the whole sentence) plus fixed
+  variants («recensioni», «opinioni»); without named subjects a result must contain at least
+  one content word of the question.
+- **Photos**: when the turn has images, one short vision call lists the names, brands,
+  products and readable text in them, added to the brief's request («Dalla foto: …»).
 
 ### 76.5 Live in the chat (2026-10-15, branch `feat/deep-research-live`)
 

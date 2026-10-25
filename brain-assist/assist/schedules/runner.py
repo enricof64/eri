@@ -240,7 +240,7 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     from ..bgtasks import BG_TOOLS
     from ..mcp_client import tools_for as mcp_tools_for
     from ..tools import REGISTRY, ToolContext, enabled, schemas, visible
-    from .. import brain, spaces, unattended
+    from .. import brain, spaces, unattended, llm
     await brain.registry()            # memberships: shared MCP servers
     builtin = [n for n in BG_TOOLS if n in REGISTRY and spaces.tool_allowed(p, n)]
     if agent.tools is not None:          # names or fnmatch patterns (SPEC §17.1)
@@ -265,7 +265,9 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     messages: List[dict] = [{"role": "system", "content": system},
                             {"role": "user", "content": "\n".join(parts)}]
     model = agent.model or c["model"]
-    text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000)
+    # Scheduled job LLM work goes through the background lane (2026-10-25).
+    with llm.background():
+        text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000)
     return text, steps, used, model
 
 

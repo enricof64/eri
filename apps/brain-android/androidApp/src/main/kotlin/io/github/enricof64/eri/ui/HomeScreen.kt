@@ -96,6 +96,9 @@ import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.sections.MoreScreen
 import io.github.enricof64.eri.ui.sections.SectionContent
+import androidx.compose.ui.platform.LocalContext
+import io.github.enricof64.eri.push.PushManager
+import io.github.enricof64.eri.ui.notifications.PushOffBanner
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -136,6 +139,10 @@ fun HomeScreen(
     LaunchedEffect(tabRequest) {
         tabRequest?.let { nav = ShellNav.fromTabRequest(nav, it.tab) }
     }
+    // Push notifications: banner (2026-10-25)
+    val context = LocalContext.current
+    val pushState by PushManager.state.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) { PushManager.refresh(context.applicationContext); onStopOrDispose { } }
     // P7: una sezione chiesta da fuori (deep link brain://calls, «Apri contatto», notifiche)
     val sectionReq by io.github.enricof64.eri.ui.sections.SectionNav.section.collectAsState()
     LaunchedEffect(sectionReq) {
@@ -191,8 +198,13 @@ fun HomeScreen(
         } else {
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = NAV_BAR_HEIGHT + navInset)) {
-                    ShellContent(nav, profile, todayVm, assistVm, visuals, tod, onProfileClick, openSection) { ShellNav.back(nav)?.let { nav = it } }
+                Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = NAV_BAR_HEIGHT + navInset)) {
+                    if (!pushState.enabled && profile != null) {
+                        PushOffBanner(onEnable = { PushManager.refresh(context.applicationContext) }, modifier = Modifier.fillMaxWidth())
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        ShellContent(nav, profile, todayVm, assistVm, visuals, tod, onProfileClick, openSection) { ShellNav.back(nav)?.let { nav = it } }
+                    }
                 }
                 val unread by Inbox.unread.collectAsState()
                 BrainNavBar(

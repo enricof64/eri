@@ -172,7 +172,7 @@ def test_tool_creates_request_notifies_and_executes_nothing(env):
     a = p["approval"]
     assert re.fullmatch(r"[0-9a-f]{32}", a["id"]) and re.fullmatch(r"[0-9a-f]{32}", a["nonce"])
     assert a["verb"] == "restart" and a["arg"] == "llama-swap" and "whatsapp" in a["requester"]
-    assert 100 <= a["expires"] - time.time() <= 121
+    assert 880 <= a["expires"] - time.time() <= 901           # 15 min (2026-10-25)
     # il modello non riceve NULLA con cui approvare
     assert a["nonce"] not in text and a["id"] not in text
     assert a["nonce"] not in p["body"] and a["nonce"] not in p["title"]

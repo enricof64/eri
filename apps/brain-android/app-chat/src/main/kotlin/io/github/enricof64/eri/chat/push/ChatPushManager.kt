@@ -201,4 +201,13 @@ object ChatPushManager {
 
     fun profileName(ctx: Context, instance: String): String? =
         ctx.chatContainer.profiles.state.value.profiles.firstOrNull { it.id == instance }?.name
+
+    /** Whether this profile has been prompted to enable push (2026-10-25). */
+    fun isPrompted(ctx: Context, profileId: String): Boolean =
+        prefs(ctx).getBoolean("push_prompted.$profileId", false)
+
+    /** Mark this profile as prompted (shown the first-time push enable dialog). */
+    fun markPrompted(ctx: Context, profileId: String) {
+        prefs(ctx).edit { putBoolean("push_prompted.$profileId", true) }
+    }
 }

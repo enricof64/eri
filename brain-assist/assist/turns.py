@@ -50,6 +50,8 @@ _PENDING_NOTIFY: "set[asyncio.Task]" = set()
 # conversation_id -> callbacks to start once its running turn ends (B5: an
 # approval outcome arriving during a turn continues the chat afterwards)
 _AFTER: Dict[str, List[Callable[[], Awaitable[Any]]]] = {}
+# conversation_id -> timestamp of last user turn (2026-10-25: chain limit)
+_USER_AT: Dict[str, float] = {}
 
 
 class TurnRun:
@@ -153,6 +155,9 @@ class TurnRun:
             return
         _RUNS[cid] = self
         history.set_turn_status(cid, self.user_id, self.turn_id, "streaming")
+        # Track last user turn for chain limit (2026-10-25): skip approval turns
+        if not self.turn_id.startswith("approval-"):
+            _USER_AT[cid] = time.time()
 
 
 # ── live clients (who is looking at what) ──────────────────────────────────
@@ -198,6 +203,24 @@ def viewers(user_id: str, conversation_id: Optional[str] = None,
 def running(cid: Optional[str]) -> Optional[TurnRun]:
     run = _RUNS.get(cid or "")
     return run if run is not None and not run.finished else None
+
+
+def last_user_turn(cid: str) -> float:
+    """When the last turn NOT started by an approval outcome began in `cid`
+    (0 = none since the process started): the chain limit of §26.7."""
+    return _USER_AT.get(cid, 0.0)
+
+
+def reserve(cid: str, run: "TurnRun") -> None:
+    """Synchronously register a TurnRun BEFORE starting its task (2026-10-25).
+
+    This makes `running(cid)` non-None at once, so the continuation is not
+    attempted concurrently by another path. The run's _register will be called
+    again when it emits turn_started, and will be a no-op then."""
+    run.conversation_id = cid
+    if run.background:
+        _RUNS[cid] = run
+        history.set_turn_status(cid, run.user_id, run.turn_id, "streaming")
 
 
 def state(cid: str) -> Dict[str, Any]:
@@ -406,3 +429,4 @@ def reset() -> None:
     _AFTER.clear()
     _PENDING_NOTIFY.clear()
     _CONNS.clear()
+    _USER_AT.clear()

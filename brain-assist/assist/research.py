@@ -56,6 +56,23 @@ SNIPPET_ONLY_HOSTS = ("x.com", "twitter.com")
 _STOP = {"srl", "s.r.l", "spa", "s.p.a", "snc", "sas", "inc", "ltd", "llc", "gmbh", "ag", "sa",
          "the", "di", "de", "del", "della", "la", "il", "lo", "le", "e", "and", "of", "group",
          "gruppo", "company", "co"}
+
+# 2026-10-25: fallback queries when the model planner times out or is not used.
+# Italian/English fillers, conversational words, and structural particles.
+_FILLERS = {
+    # Italian: verbi di ricerca, pronomi, articoli, aggettivi dimostrativi, particelle
+    "guarda", "guardami", "cerca", "cercami", "trova", "trovami", "dimmi", "sai", "sapere",
+    "vorrei", "voglio", "puoi", "potresti", "mi", "ti", "ci", "si", "ne", "un", "uno", "una",
+    "po", "poco", "online", "internet", "web", "rete", "che", "dice", "dicono", "cosa",
+    "come", "quale", "quali", "quanto", "qualcosa", "info", "informazioni", "notizie",
+    "per", "favore", "su", "sul", "sulla", "sui", "sugli", "sulle", "di", "del", "dello",
+    "della", "dei", "degli", "delle", "da", "dal", "dalla", "in", "nel", "nella", "con",
+    "tra", "fra", "a", "al", "alla", "e", "o", "ed", "il", "lo", "la", "i", "gli", "le",
+    "l", "è", "sono", "ho", "hai", "questo", "questa", "quello", "quella",
+    # English: common stopwords
+    "the", "a", "an", "of", "about", "what", "how", "please", "search", "look", "tell",
+    "me", "you", "is", "are", "be", "been", "am", "have", "has", "do", "does", "did",
+}
 _GENERIC_PATH = re.compile(
     r"(^/?([a-z]{2}(-[a-z]{2})?/?)?$)"                       # site root, /en/, /it-it/
     r"|(/(index|default|home)\.\w+$)"                          # .../index.htm (Glassdoor's directory)
@@ -86,6 +103,21 @@ def clean_topic(topic: str) -> str:
     """The question without the conversation block the Deep Search toggle
     used to append (SPEC §29.1): a search engine must never get it."""
     return " ".join((topic or "").split(_CONTEXT_MARK, 1)[0].split())
+
+
+def keywords(topic: str) -> List[str]:
+    """Lowercase words (\\w+, keep accented) of clean_topic, dropping Italian/English
+    stopwords, fillers, and conversational words. Dedup, keep order. 2026-10-25: for
+    deterministic fallback queries when the model planner times out."""
+    clean = clean_topic(topic)
+    words = [m.lower() for m in re.findall(r"\w+", clean) if m]
+    seen: set = set()
+    out: List[str] = []
+    for w in words:
+        if len(w) >= 3 and w not in _FILLERS and w not in _STOP and w not in seen:
+            seen.add(w)
+            out.append(w)
+    return out
 
 
 async def _complete(stage: str, messages: List[dict], model: str, max_tokens: int,
@@ -144,14 +176,24 @@ def _anchor(topic: str, entities: Sequence[str]) -> str:
 
 
 def fallback_queries(topic: str, entities: Sequence[str]) -> List[str]:
-    """Queries without a model: the question, then each subject alone."""
-    qs = [clean_topic(topic)[:200]] + list(entities[:2])
-    return list(dict.fromkeys(q for q in qs if q.strip()))[:3]
+    """Queries without a model: deterministic fallback when the planner times out.
+    2026-10-25: uses keywords() to build the core query."""
+    kw = keywords(topic)
+    core = " ".join(kw[:8]) if kw else clean_topic(topic)[:200]
+    if not core.strip():
+        core = clean_topic(topic)[:200]
+    queries = [core] + list(entities[:2]) + [f"{core} recensioni", f"{core} opinioni"]
+    return list(dict.fromkeys(q for q in queries if q.strip()))[:3]
 
 
 def wider_queries(topic: str, entities: Sequence[str]) -> List[str]:
-    """Other kinds of source when too little was read: Reddit, forums, news."""
-    a = _anchor(topic, entities)
+    """Other kinds of source when too little was read: Reddit, forums, news.
+    2026-10-25: uses keywords() when there are no entities, for robustness."""
+    if entities:
+        a = entities[0]
+    else:
+        kw = keywords(topic)
+        a = " ".join(kw[:8]) if kw else _anchor(topic, entities)
     return [f"{a} reddit", f"{a} forum", f"{a} notizie"]
 
 
@@ -261,17 +303,29 @@ def _tokens(entity: str) -> List[str]:
     return [t for t in re.findall(r"\w+", entity.lower()) if t not in _STOP and len(t) > 1]
 
 
-def mentions(item: Dict[str, Any], entities: Sequence[str], text: str = "") -> bool:
-    """The result names at least one subject (all of its words, or two of them)."""
-    if not entities:
+def mentions(item: Dict[str, Any], entities: Sequence[str], text: str = "", keywords: Sequence[str] = ()) -> bool:
+    """The result names at least one subject (all of its words, or two of them).
+    2026-10-25: when entities is empty and keywords is non-empty, require at least
+    one keyword of length >= 4 (or all keywords if all are shorter) to appear in
+    the normalised haystack."""
+    if not entities and not keywords:
         return True
     hay = " ".join(str(item.get(k) or "") for k in ("title", "content", "description", "url"))
     hay = re.sub(r"[-_/.+%]", " ", (hay + " " + text).lower())
-    for e in entities:
-        toks = _tokens(e)
-        if toks and sum(t in hay for t in toks) >= min(len(toks), 2):
-            return True
-    return False
+    # Check entities first (takes priority)
+    if entities:
+        for e in entities:
+            toks = _tokens(e)
+            if toks and sum(t in hay for t in toks) >= min(len(toks), 2):
+                return True
+        return False
+    # No entities, but we have keywords: require at least one keyword of length >= 4
+    # or all keywords if all are shorter
+    long_kw = [k for k in keywords if len(k) >= 4]
+    required_kw = long_kw if long_kw else keywords
+    if not required_kw:
+        return True
+    return any(k in hay for k in required_kw)
 
 
 def snippet_only(url: str) -> bool:
@@ -545,6 +599,12 @@ async def run(topic: str, model: str, out: dict | None = None, *,
                          "title": cite._title(x["title"]) or cite.domain_of(x["url"]),
                          "read": True})
     report, listed = cite.finalize(report[:3000], ts, keep_numbers=True)
+    # 2026-10-25: if no [n] citations appear in the report, mark as empty and append the retry offer
+    has_citations = bool(re.search(r"\[\d+\]", report or ""))
+    if read and not has_citations:
+        out["empty"] = out["insufficient"] = True
+        report = report.rstrip() + "\n\nFonti insufficienti: le pagine lette non rispondono davvero alla domanda. Vuoi che riprovi con parole diverse o con un sito preciso?"
+        listed = []  # discard sources that weren't cited
     # A deterministic bibliography remains available even if the model omits citations.
     bibliography = "\n".join(f"- [{i}] [{x['title']}]({x['url']}) — pagina letta"
                              for i, x in enumerate(read, 1))

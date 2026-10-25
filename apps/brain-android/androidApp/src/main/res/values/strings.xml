@@ -356,4 +356,6 @@
     <string name="work_close_pr_ok">Close with PR</string>
     <string name="work_close_pr_skip">Close without PR</string>
     <string name="work_close_pr_done">Ticket closed with its PR</string>
+    <string name="push_off_banner">Notifications off: background jobs, reminders and approvals won\'t arrive.</string>
+    <string name="push_off_enable">Enable</string>
 </resources>

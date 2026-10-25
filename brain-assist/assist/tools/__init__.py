@@ -33,6 +33,9 @@ class ToolContext:
     # nello STESSO turno: (etichetta, vision.TurnImage). L'orchestratore le
     # aggiunge come contenuto multimodale e poi svuota la lista. Solo memoria.
     images: List[Any] = field(default_factory=list)
+    # The image the PERSON sent with this turn (vision.TurnImage), for tools
+    # that work on it later (the Deep Research brief, 2026-10-25). Memory only.
+    user_image: Any = None
     # Richiesta di conferma preparata da uno strumento che scrive fuori dal
     # Brain (Condividi con ERI: paperless_upload/nextcloud_upload; mail_send):
     # `{id, tool, text}`. Esce nella risposta come `confirm`, cosi' l'app puo'

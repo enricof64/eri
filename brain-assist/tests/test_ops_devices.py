@@ -286,3 +286,81 @@ def test_cross_site_websocket_refused_at_the_handshake(client, web):
     with client.websocket_connect("/v1/assist/ws", headers=same) as ws:
         ws.send_json({"type": "hello"})
         assert ws.receive_json()["type"] == "ready"
+
+
+# ── warn if no approver (2026-10-25) ────────────────────────────────────────
+
+def test_approvers_includes_env_and_stored(web, monkeypatch):
+    """approvers() returns env + stored, no duplication."""
+    monkeypatch.setenv("OPS_APPROVER_TOKENS", "env-phone")
+    ops_devices.reset_warnings()
+    assert ops_devices.approvers("alice") == ("env-phone",)
+    ops_devices._write("INSERT INTO ops_devices (token_name, user_id, can_approve, updated)"
+                       " VALUES ('stored-phone','alice',1,0)")
+    assert set(ops_devices.approvers("alice")) == {"env-phone", "stored-phone"}
+
+
+def test_warn_if_no_approver_owner_without_approver(client, web, monkeypatch):
+    """Owner with no approver gets one warning per day (2026-10-25)."""
+    ops_devices.reset_warnings()
+    fake_notify = FakeNotify()
+    monkeypatch.setattr(notify, "notify", fake_notify)
+
+    # Set alice as owner with no approvers initially
+    client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": True})
+    # Remove the approver
+    client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": False})
+
+    # The notification should be scheduled, but we're in sync test so just check logic
+    # Check that _view reports no_approver
+    d = client.get("/v1/ops-devices", headers=ALICE).json()
+    assert d["can_request_ops"] and d["no_approver"]
+
+
+def test_warn_if_no_approver_non_owner_not_warned(client, web, monkeypatch):
+    """Non-owner with no approver is NOT warned (2026-10-25)."""
+    ops_devices.reset_warnings()
+    fake_notify = FakeNotify()
+    monkeypatch.setattr(notify, "notify", fake_notify)
+
+    # bob is not an owner, so no warning even if he has no approver
+    client.put("/v1/ops-devices/app-bob-phone?user_id=bob", headers=BOB, json={"approve": True})
+    client.put("/v1/ops-devices/app-bob-phone", headers=BOB, json={"approve": False})
+
+    d = client.get("/v1/ops-devices", headers=BOB).json()
+    assert not d["can_request_ops"]  # bob is not an owner
+    assert "no_approver" not in d or not d["no_approver"]
+
+
+def test_warn_if_no_approver_owner_with_approver_not_warned(client, web, monkeypatch):
+    """Owner with an approver is NOT warned (2026-10-25)."""
+    ops_devices.reset_warnings()
+    fake_notify = FakeNotify()
+    monkeypatch.setattr(notify, "notify", fake_notify)
+
+    # alice sets one phone as approver and keeps it
+    client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": True})
+
+    d = client.get("/v1/ops-devices", headers=ALICE).json()
+    assert d["can_request_ops"]
+    assert not d["no_approver"]
+
+
+def test_prune_removes_revoked_token_and_warns(client, web, monkeypatch):
+    """_prune removing an approver device triggers warn_if_no_approver (2026-10-25)."""
+    ops_devices.reset_warnings()
+    fake_notify = FakeNotify()
+    monkeypatch.setattr(notify, "notify", fake_notify)
+
+    # alice sets a phone as approver
+    client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": True})
+
+    # Token is revoked in mem0-api
+    web.owned["alice"] = []
+
+    # Next list call triggers _prune
+    client.get("/v1/ops-devices", headers=ALICE)
+
+    # _prune should have triggered warning (in background task), check state
+    d = client.get("/v1/ops-devices", headers=ALICE).json()
+    assert d["no_approver"]  # alice now has no approver

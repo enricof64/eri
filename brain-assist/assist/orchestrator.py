@@ -20,12 +20,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, llm, memory_end, project_folders, prompt, research_brief, steps, toollog, vision
+from . import agents, attachments, brain, llm, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -542,6 +543,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             if agent.model and not _explicit_model_ok(model, speaker):
                 model = agent.model
         model = _pick_model(model, r, speaker)
+        # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
+        # default model to avoid reasoning overruns (eri-high reasoned 250 s until
+        # max_tokens on 2026-10-24 with a deep response pending approval)
+        if (channel or {}).get("auto_resume"):
+            model = settings().model_default
         # MCP tools (SPEC §19): LAST, in a stable order, so the prefix up to them
         # (built-in + device tools) stays cached whatever the user connects.
         mcp_allowed = allowed_tools
@@ -589,6 +595,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         ctx = ToolContext(principal=p, session=sess, user_text=text,
                           turn_id=turn_id or "r" + uuid.uuid4().hex[:8], channel=dict(channel or {}),
                           extra_tools={t.name: t for t in mcp})
+        ctx.user_image = image
         if binding is not None and not binding.read_only:
             ctx.conversation = {"id": binding.conversation_id, "owner": binding.owner}
         ctx.emit = on_event
@@ -1090,11 +1097,16 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
 async def _run_guarded(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: StatusCb) -> TurnResult:
     """SPEC §16.8: an interrupted turn (barge-in, app closed, socket dropped)
     still records the request — the user message plus a short note — so the
-    next turn knows it was never executed. The cancel goes back up unchanged."""
+    next turn knows it was never executed. The cancel goes back up unchanged.
+    Other exceptions (e.g. llm.timeout, llm.unreachable) also record the user
+    message so the turn is not lost (2026-10-25, A1)."""
     try:
         return await _run(sess, st, on_delta, on_status)
     except asyncio.CancelledError:
         note_interrupted(st)
+        raise
+    except Exception as exc:
+        note_failed(st, exc)
         raise
 
 
@@ -1144,6 +1156,40 @@ def note_interrupted(st: Optional[TurnState], client: str = "",
         log.exception("turno %s: nota di interruzione fallita", getattr(st, "turn_id", ""))
 
 
+def note_failed(st: TurnState, exc: Exception) -> None:
+    """2026-10-25 (A1): an LLM error or other exception during a turn records
+    the user message (with turn_id) in the history, plus a note with the error.
+    Unlike note_interrupted, this records for ALL clients (chat, api, etc.),
+    because the user's message must never be lost. Idempotent, never raises."""
+    try:
+        if st.recorded or st.binding is None:
+            return
+        st.recorded = True
+        if isinstance(exc, ApiError):
+            error_code = exc.code
+            if error_code.startswith("llm."):
+                note_text = "Il modello è occupato e non ha risposto in tempo: la richiesta non è stata eseguita. Riprova tra poco."
+            else:
+                note_text = "Errore durante la risposta: la richiesta non è stata completata. Riprova."
+        else:
+            note_text = "Errore durante la risposta: la richiesta non è stata completata. Riprova."
+        done = sorted(st.executed)
+        if done:
+            note_text = f"Turno fallito: eseguite {', '.join(done)}; {note_text}"
+        binding, text, input_kind = st.binding, st.user_compact, st.input_kind
+        sess = st.ctx.session
+        turn = _close_dangling(_compact_turn(st, note_text))
+        error_str = f"{getattr(exc, 'code', '')}: {str(exc)[:100]}" if isinstance(exc, ApiError) else str(type(exc).__name__)
+        rec = history.record_interrupted(binding, sess, text, input_kind, note_text,
+                                        attachments=st.attachments_meta, turn_id=st.turn_id,
+                                        error=error_str)
+        if rec:
+            turn[0]["_mid"], turn[-1]["_mid"] = rec["user_id"], rec["note_id"]
+        sess.history += turn
+    except Exception:  # noqa: BLE001
+        log.exception("turno %s: nota di errore fallita", st.turn_id)
+
+
 def _close_dangling(turn: List[dict]) -> List[dict]:
     """SPEC §16.8.2: an interrupted turn may hold tool calls whose result
     never arrived (the phone action was still pending). The provider wants a
@@ -1164,6 +1210,46 @@ def _close_dangling(turn: List[dict]) -> List[dict]:
                     out.append({"role": "tool", "tool_call_id": tc.get("id"),
                                 "content": "Non eseguita: il turno è stato interrotto."})
     return out
+
+
+TRUNCATED_NOTE = ("Rispondi ora, senza strumenti e in breve, con quello che hai già: "
+                  "riassumi i risultati degli strumenti qui sopra e di' cosa manca.")
+
+
+def _truncated_text(st: TurnState) -> str:
+    """What the person reads when even the summary step gave nothing: the
+    real reason and the tools that ran (2026-10-25), never a bare «Scusa»."""
+    lines = [f"- {t.get('name') or t.get('tool') or '?'}: {'ok' if t.get('ok') else 'errore'}"
+             for t in st.timings.get("tools") or []]
+    tail = ("\n\nRisultati raccolti:\n" + "\n".join(lines)) if lines else ""
+    return ("Non sono riuscito a formulare una risposta: il modello ha esaurito lo spazio a "
+            "disposizione mentre ragionava." + tail)
+
+
+async def _summary_step(st: TurnState, on_delta: DeltaCb) -> str:
+    """2026-10-25: a step cut by max_tokens with no text and no call, when the
+    one extra step of B1 is used up (or it was the last step): one more call
+    on the default model, WITHOUT tools and with a small budget, that sums up
+    the tool results. On 2026-10-24 eri-high reasoned until max_tokens twice
+    and the turn ended with «non sono riuscito a formulare una risposta»."""
+    s = settings()
+    try:
+        budget_tokens = max(200, int(os.getenv("TRUNCATED_SUMMARY_TOKENS", "1500")))
+    except ValueError:
+        budget_tokens = 1500
+    messages = _for_llm(st.messages) + [{"role": "user", "content": TRUNCATED_NOTE}]
+    try:
+        res = await llm.chat(messages, None, s.model_default, budget_tokens, timeout=60)
+        content = thinking.strip_think(str((res.get("message") or {}).get("content") or "")).strip()
+    except ApiError as e:
+        log.warning("llm: passo di riepilogo dopo il troncamento non riuscito (%s)", e.code)
+        content = ""
+    st.timings["summary_step"] = "ok" if content else "failed"
+    if not content:
+        return _truncated_text(st)
+    if on_delta:
+        await on_delta(content)
+    return content
 
 
 async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: StatusCb) -> TurnResult:
@@ -1232,6 +1318,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.max_tokens_floor = max(st.max_tokens_floor, cur * 2, s.llm_max_tokens_retry_cap)
                 st.timings["length_retry"] = st.max_tokens_floor
                 continue
+            if truncated and not calls and not content:
+                # 2026-10-25: the extra step of B1 is not available (last step,
+                # or already used): a summary without tools, else the reason.
+                text = await _summary_step(st, on_delta)
+                break
             if not calls or last:
                 text = content
                 break
@@ -1336,7 +1427,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     finally:
         _keep_background(st.ctx)
     if not text and st.ctx.ask is None:
-        text = "Scusa, non sono riuscito a formulare una risposta."
+        text = (_truncated_text(st) if st.timings.get("truncated")
+                else "Scusa, non sono riuscito a formulare una risposta.")
     # SPEC §37.1: [n] markers renumbered, only sources a tool returned
     text, cited = sources.finalize(text, st.ctx.sources)
     turn = _compact_turn(st, text)
@@ -1351,7 +1443,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                               input_kind=st.input_kind, artifacts=st.ctx.artifacts,
                               citations=citations, ask=st.ctx.ask, ask_answer=st.ask_answer,
                               steps=st.steps.stored(), mode=st.mode, timers=st.ctx.timers,
-                              sources=cited)
+                              sources=cited, turn_id=st.turn_id)
     st.recorded = rec is not None
     if rec and turn:
         # stored ids (SPEC §34): where a later condensation's summary ends

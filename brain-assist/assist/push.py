@@ -348,9 +348,19 @@ async def _token_valid(reg: Dict[str, Any]) -> Optional[bool]:
 
 
 async def _refresh_stale(regs: List[Dict[str, Any]]) -> bool:
-    """Aggiorna `stale` sulle registrazioni date. True se qualcosa e' cambiato."""
+    """Aggiorna `stale` sulle registrazioni date. True se qualcosa e' cambiato.
+
+    Non cancella `stale` se una registrazione è superseded (2026-10-25): una volta
+    segnata come superseded non deve tornare sana per un token valido.
+    """
     changed = False
     for r in regs:
+        if r.get("superseded"):
+            # Registrazione superseded: rimane stale a prescindere dal token
+            if not r.get("stale"):
+                r["stale"] = True
+                changed = True
+            continue
         valid = await _token_valid(r)
         if valid is None:
             continue
@@ -555,7 +565,7 @@ def _token_hash(request: Request) -> Optional[str]:
 def _public(r: Dict[str, Any], caller_hash: Optional[str] = None,
             own_device: bool = False) -> Dict[str, Any]:
     ep = r.get("endpoint", "")
-    return {**_health(r, caller_hash, own_device), "app": app_of(r),
+    out = {**_health(r, caller_hash, own_device), "app": app_of(r),
             "device_id": r.get("device_id"), "instance": r.get("instance"),
             "profile_label": r.get("profile_label"),
             # l'endpoint e' una capability: se ne mostra solo l'inizio
@@ -564,6 +574,9 @@ def _public(r: Dict[str, Any], caller_hash: Optional[str] = None,
             "created": r.get("created"), "updated": r.get("updated"),
             "last_ok": r.get("last_ok"), "failures": r.get("failures", 0),
             "stale": bool(r.get("stale"))}
+    if r.get("superseded"):
+        out["superseded"] = True
+    return out
 
 
 @router.post("/register")
@@ -603,6 +616,27 @@ async def register(req: RegisterIn, request: Request,
                     and r.get("device_id") == req.device_id and app_of(r) == app]
         if replaced:
             regs = [r for r in regs if not any(r is x for x in replaced)]
+        # 2026-10-25: a reinstalled app registers as a new device with the SAME
+        # token; the old install stayed a valid target and got the approvals.
+        # Same person, app and token name elsewhere = superseded (always stale).
+        # Not by profile label: two phones of one person may share a label.
+        token_name = p.token_name or ""
+        superseded = []
+        if token_name:
+            for r in regs:
+                if (r is cur or r.get("user_id") != p.user_id or app_of(r) != app or
+                    r.get("device_id") == req.device_id):
+                    continue
+                r_token = r.get("token_name") or ""
+                if r_token == token_name:
+                    r["superseded"] = True
+                    r["stale"] = True
+                    r["superseded_at"] = now
+                    superseded.append((r.get("device_id"), r_token))
+        if superseded:
+            for device, token in superseded:
+                log.info("push: registrazione %s app %s superseded (stesso token '%s')",
+                         device, app, token)
         # Never downgrade an encrypted registration to plaintext in silence: a
         # re-registration without keys keeps the previous keys of this device
         # only if the endpoint is the same (the keys belong to that endpoint);
@@ -623,14 +657,15 @@ async def register(req: RegisterIn, request: Request,
             cur = {"user_id": p.user_id, "device_id": req.device_id, "instance": instance,
                    "app": app, "created": now, "failures": 0}
             regs.append(cur)
-        log.info("push: registrazione %s/%s app %s (token '%s', sostituite %d)", p.user_id,
-                 req.device_id, app, p.token_name or "-", len(replaced))
+        log.info("push: registrazione %s/%s app %s (token '%s', sostituite %d, supersede %d)",
+                 p.user_id, req.device_id, app, p.token_name or "-", len(replaced), len(superseded))
         cur.update({"app": app, "endpoint": endpoint, "updated": now, "token_name": p.token_name,
-                    "token_hash": th, "stale": False, "failures": 0,
+                    "token_hash": th, "stale": False, "superseded": False, "failures": 0,
                     "profile_label": (req.profile_label or req.profile or "")[:80],
                     "p256dh": p256dh, "auth": auth_secret})
         st.save(regs)
     return {"ok": True, "user_id": p.user_id, "replaced": len(replaced),
+            "superseded": len(superseded),
             "registration": _public(cur, th, own_device=True)}
 
 

@@ -563,6 +563,11 @@
     <string name="notif_settings_ok">Attive su questo telefono.</string>
     <string name="notif_settings_pending">Registrazione in corso…</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
+    <string name="push_off_banner">Notifiche spente: risposte e richieste di approvazione non arriveranno su questo telefono.</string>
+    <string name="push_off_enable">Attiva</string>
+    <string name="push_prompt_title">Attivare le notifiche?</string>
+    <string name="push_prompt_body">Risposte delle chat, ERI Code e richieste di approvazione arrivano su questo telefono. Senza notifiche potrebbero non arrivarti.</string>
+    <string name="push_prompt_later">Non ora</string>
     <string name="approval_card_label">Approvazione</string>
     <string name="approval_card_agent">Chiesta da %1$s</string>
     <string name="approval_card_expires">Scade fra %1$s</string>

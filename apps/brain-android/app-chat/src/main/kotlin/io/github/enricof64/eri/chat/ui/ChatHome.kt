@@ -3,9 +3,11 @@ package io.github.enricof64.eri.chat.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.chat.push.ChatPushManager
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -82,6 +85,7 @@ private sealed interface Dialog {
     /** The Studio's builder: an agent, or a new one ([draft] = pre-filled from a template or a tool source). */
     data class EditAgent(val existing: ChatAgent?, val draft: io.github.enricof64.eri.chat.agents.AgentForm? = null) : Dialog
     data class DeleteAgent(val agent: ChatAgent) : Dialog
+    data object PushPrompt : Dialog
 }
 
 /** The Agent Studio's own dialogs, over the builder too (export, import). */
@@ -183,6 +187,19 @@ fun ChatHome(
     val savedFileText = stringResource(R.string.pf_saved)
     var folderPick by remember { mutableStateOf<FolderPick?>(null) }
     val reindexStartedText = stringResource(R.string.pf_reindex_started)
+    // Push notifications: banner and first-time prompt (2026-10-25)
+    val pushState by ChatPushManager.state.collectAsStateWithLifecycle()
+    val profilesState by context.chatContainer.profiles.state.collectAsStateWithLifecycle()
+    val active = profilesState.active
+    LifecycleStartEffect(Unit) { ChatPushManager.refresh(context.applicationContext); onStopOrDispose { } }
+    LaunchedEffect(active?.id) {
+        val profileId = active?.id ?: return@LaunchedEffect
+        ChatPushManager.refresh(context.applicationContext)
+        if (!ChatPushManager.state.value.enabled && !ChatPushManager.isPrompted(context, profileId)) {
+            ChatPushManager.markPrompted(context, profileId)
+            dialog = Dialog.PushPrompt
+        }
+    }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
@@ -619,7 +636,11 @@ fun ChatHome(
     fun Pane(compact: Boolean, modifier: Modifier = Modifier) {
         val vm = code
         if (showCode && vm != null) { CodePane(vm, compact, modifier); return }
-        ConversationPane(
+        androidx.compose.foundation.layout.Column(modifier) {
+            if (!pushState.enabled && active != null) {
+                PushOffBanner(onEnable = { ChatPushManager.refresh(context.applicationContext) }, modifier = Modifier.fillMaxWidth())
+            }
+            ConversationPane(
             model = ConversationPaneModel(cs, attachments, editing, reasoning, conversation.reasoningModel, assistantName, online, project,
                 agents = ags.agents, agent = agent, folders = folders, draft = draft, modelChoice = modelChoice,
                 approvals = inlineApprovals,
@@ -691,8 +712,9 @@ fun ChatHome(
                     outputLevel = voiceChat::outputLevel,
                 ),
             ),
-            modifier = modifier,
+            modifier = Modifier.weight(1f),
         )
+        }
     }
 
     // Settings pages take the whole screen; back returns to the chat.
@@ -1053,6 +1075,10 @@ fun ChatHome(
             agents.delete(d.agent)
             if (cs.conversation == null && cs.newChatAgentId == d.agent.id) conversation.selectAgent(null)
         }
+        Dialog.PushPrompt -> PushPromptDialog(onDismiss = { dialog = null }, onEnable = {
+            dialog = null
+            ChatPushManager.refresh(context.applicationContext)
+        })
         null -> Unit
     }
 

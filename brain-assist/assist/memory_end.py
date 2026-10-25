@@ -590,8 +590,10 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         keys=("Chiavi gia' in uso: " + ", ".join(keys[:60]) + "\n") if keys else "",
         already=("Gia' salvati durante la conversazione (NON ripeterli): "
                  + "; ".join(remembered) + "\n") if remembered else "")
-    out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],
-                         max_tokens=cfg["max_tokens"])
+    # End-of-session memory extraction goes through the background lane (2026-10-25).
+    with llm.background():
+        out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],
+                             max_tokens=cfg["max_tokens"])
     data = clean(parse(_pick_content(out.get("message") or {}), cfg["max_facts"]), who, uid)
     if not data["summary"] and not data["facts"]:
         STATS["nothing_to_write"] += 1

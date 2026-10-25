@@ -101,6 +101,32 @@ def _parse(raw: str) -> Optional[Dict[str, Any]]:
     return d if isinstance(d, dict) else None
 
 
+async def describe_images(images: List[Any]) -> str:
+    """If there are images, call LLM with a user message asking to list proper names,
+    brands, products and readable texts in the photo. Returns
+    the cleaned first line (max 300 chars) or "" on any error/empty. 2026-10-25."""
+    if not images:
+        return ""
+    try:
+        # Build image content parts in the same format as the orchestrator
+        content: List[dict] = [
+            {"type": "text", "text": "Elenca in una sola riga i nomi propri, marchi, prodotti e testi leggibili nella foto, separati da virgole. Solo la riga, niente altro."}
+        ]
+        for _, img in images[:2]:  # max 2 images
+            content.append({"type": "image_url", "image_url": {"url": img.data_url()}})
+        r = await llm.chat(
+            [{"role": "user", "content": content}],
+            None, settings().model_default, 200, timeout=25)
+        msg = (r.get("message") or {}).get("content") or ""
+        if isinstance(msg, str):
+            lines = msg.strip().split("\n")
+            first = lines[0] if lines else ""
+            return first[:300].strip()
+    except Exception:  # noqa: BLE001 - memory is optional, images too
+        log.info("research brief describe_images failed", exc_info=False)
+    return ""
+
+
 async def _ask_model(request: str, hist: str, memory: List[str], pending: bool) -> Optional[Dict[str, Any]]:
     parts = [f"Richiesta di ricerca: {request}"]
     if pending:
@@ -142,6 +168,11 @@ async def resolve(ctx: Any, request: str, hist: Sequence[dict], *, memory_ok: bo
         last_user = next((_clean(m["content"]) for m in reversed(list(hist))
                           if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
         memory = await _memory(ctx, [f"{request} {last_user}"[:300]])
+    # 2026-10-25: describe turn images and add to the request
+    img = getattr(ctx, "user_image", None)
+    img_desc = await describe_images([("foto", img)] if img is not None else [])
+    if img_desc:
+        request = f"{request}\n(Dalla foto: {img_desc})"[:2000]
     d = await _ask_model(request, convo, memory, pending)
     looked_up = 0
     missing = _strings((d or {}).get("missing"), 2, 160)
