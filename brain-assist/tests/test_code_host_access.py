@@ -15,14 +15,6 @@ from conftest import bearer
 from test_code import APP, _create, code_env  # noqa: F401  (fixture)
 
 
-def _approve(client, aid):
-    """Approve an approval by its id (using the real approvals endpoint)."""
-    a = approvals.get(aid)
-    nonce = a["nonce"]
-    return client.post(f"/v1/app/approvals/{aid}", json={"decision": "approve", "nonce": nonce},
-                      headers=bearer("app-enrico"))
-
-
 def _wait(check, timeout=2):
     """Wait for a condition with a timeout."""
     import time
