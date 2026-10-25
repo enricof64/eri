@@ -11,7 +11,8 @@
  */
 import { escHtml, icon, toast } from '../ui.js';
 import { t, lang } from '../i18n.js';
-import { workSpace } from '../space-state.js';
+import { workSpace, spaces } from '../space-state.js';
+import { switchTo } from '../spaces.js';
 import { showTab } from '../app.js';
 import * as M from '../work/model.js';
 import * as W from '../work/api.js';
@@ -27,7 +28,8 @@ const TABS = ['panoramica', 'ticket', 'codice', 'architettura', 'note', 'documen
 
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
-  hub: null, ticketView: 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services' };
+  hub: null, ticketView: 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
+  all: [], multi: false };
 
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } },
@@ -40,26 +42,39 @@ export async function init(el) {
   root.oninput = onInput;
   const saved = store.get();
   const ws = workSpace();
-  S = { ...S, sid: ws ? ws.id : '', pid: saved.sid === (ws && ws.id) ? saved.pid || '' : '',
+  const savedSid = saved.sid === '' || (ws && ws.id === saved.sid) ? saved.sid : '';
+  S = { ...S, sid: ws ? ws.id : '', pid: savedSid === S.sid ? saved.pid || '' : '',
     tab: TABS.includes(saved.tab) ? saved.tab : 'panoramica' };
   await refresh();
 }
 
 export async function refresh() {
   const ws = workSpace();
-  if (!root || !ws) return;
-  if (ws.id !== S.sid) { S.sid = ws.id; S.pid = ''; }
+  if (!root) return;
+  if (ws && ws.id !== S.sid) { S.sid = ws.id; S.pid = ''; }
+  if (!ws) { S.sid = ''; S.pid = ''; }
   root.innerHTML = `<div class="wk-page">${loading()}</div>`;
-  const [projects, members, open] = await Promise.all([
-    W.projects(S.sid).catch(e => ({ error: e })),
-    W.members(S.sid).catch(() => []),
-    W.tickets(S.sid, { open: 'true', limit: 200 }).catch(() => null),
+  // SPEC §95.7: one project list, the projects of every work space of the
+  // person; inside a space its members and projects for the project page.
+  const work = spaces().filter(s => s && s.kind === 'work');
+  const [lists, members] = await Promise.all([
+    Promise.all(work.map(s => Promise.all([
+      W.projects(s.id).catch(e => ({ error: e })),
+      W.tickets(s.id, { open: 'true', limit: 200 }).catch(() => null),
+    ]).then(([projects, open]) => ({ space: s, projects, open })))),
+    ws ? W.members(S.sid).catch(() => []) : Promise.resolve([]),
   ]);
   if (!root.isConnected) return;
-  if (projects.error) { root.innerHTML = `<div class="wk-page">${failed(projects.error, t('tab.progetti.title'))}</div>`; return; }
-  S.projects = projects; S.members = members;
-  S.open = open ? M.openByProject(open.tickets) : null;
-  if (S.pid && !projects.some(p => p.id === S.pid)) S.pid = '';
+  const ok = lists.filter(x => !x.projects.error);
+  const mine = ws ? lists.find(x => x.space.id === ws.id) : null;
+  if (mine && mine.projects.error) { root.innerHTML = `<div class="wk-page">${failed(mine.projects.error, t('tab.progetti.title'))}</div>`; return; }
+  if (!ok.length && lists.length) { root.innerHTML = `<div class="wk-page">${failed(lists[0].projects.error, t('tab.progetti.title'))}</div>`; return; }
+  S.all = M.mergeProjects(ok);
+  S.multi = M.showSpaceLabel(ok);
+  S.open = Object.assign({}, ...ok.map(x => (x.open ? M.openByProject(x.open.tickets) : {})));
+  S.projects = mine ? mine.projects : [];
+  S.members = members;
+  if (S.pid && !S.projects.some(p => p.id === S.pid)) S.pid = '';
   if (S.pid) await renderProject(); else renderList();
 }
 
@@ -67,15 +82,17 @@ function save() { store.set({ sid: S.sid, pid: S.pid, tab: S.tab }); }
 
 // ── the list ────────────────────────────────────────────────────────────────
 function renderList() {
+  const list = S.all;
   const counts = { active: 0, paused: 0, archived: 0 };
-  for (const p of S.projects) counts[p.status] = (counts[p.status] || 0) + 1;
-  const shown = S.projects.filter(p => p.status === S.filter)
+  for (const p of list) counts[p.status] = (counts[p.status] || 0) + 1;
+  const shown = list.filter(p => p.status === S.filter)
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   const ws = workSpace();
-  const manage = ws && (ws.role === 'owner' || ws.role === 'admin');
+  const manage = ws && (ws.role === 'owner' || ws.role === 'admin') ||
+    (!ws && spaces().some(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin')));
   root.innerHTML = `<div class="wk-page">
     <header class="wk-hero wk-hero--row">
-      <div><div class="wk-kicker">${escHtml(t('tab.progetti.kicker', { count: S.projects.length }))}</div>
+      <div><div class="wk-kicker">${escHtml(t('tab.progetti.kicker', { count: list.length }))}</div>
         <h1 class="wk-hero-title">${escHtml(t('tab.progetti.title'))}</h1></div>
       ${manage ? `<button type="button" class="wk-btn wk-btn--primary" data-act="new-project">${icon('add', { size: 18 })} ${escHtml(t('tab.progetti.new'))}</button>` : ''}
     </header>
@@ -89,12 +106,13 @@ function projectCard(p) {
   const repo = r.primary ? `${M.repoLabel(r.primary.ref)}${r.mirrors.length ? ` ${t('tab.progetti.plus_mirror', { count: r.mirrors.length })}` : ''}`
     : t('tab.progetti.no_repo');
   const open = S.open ? S.open[p.id] || 0 : null;
-  return `<button type="button" class="wk-pcard" data-project="${escHtml(p.id)}">
+  return `<button type="button" class="wk-pcard" data-project="${escHtml(p.id)}" data-sid="${escHtml(p._sid || '')}">
       <span class="wk-pcard-top"><span class="wk-pbadge" aria-hidden="true">${escHtml(M.badge(p))}</span>
         <span class="wk-pcard-id"><span class="wk-pcard-name">${escHtml(p.name || p.slug)}</span>
           <span class="wk-row-meta">${escHtml(repo)}</span></span>
         ${icon('chevron_right', { size: 18, cls: 'wk-pcard-go' })}</span>
       <span class="wk-pcard-chips">
+        ${S.multi && p._space ? `<span class="wk-mini">${escHtml(p._space)}</span>` : ''}
         ${open !== null ? `<span class="wk-mini">${escHtml(t('tab.progetti.open_tickets', { count: open }))}</span>` : ''}
         ${M.trackers(p).length ? `<span class="wk-mini">${escHtml(t('tab.progetti.tracker'))}</span>` : ''}
         ${p.updated_at ? `<span class="wk-mini">${escHtml(ago(p.updated_at))}</span>` : ''}
@@ -574,7 +592,18 @@ async function tabMembers() {
 // ── actions ─────────────────────────────────────────────────────────────────
 async function onClick(e) {
   const open = e.target.closest('[data-project]');
-  if (open) { S.pid = open.dataset.project; S.tab = 'panoramica'; save(); return renderProject(); }
+  if (open) {
+    const sid = open.dataset.sid;
+    const pid = open.dataset.project;
+    const ws = workSpace();
+    if (sid && (!ws || ws.id !== sid)) {
+      // Opening a project from another space: switch first, then show it
+      store.set({ sid, pid, tab: 'panoramica' });
+      switchTo(sid, { quiet: true });
+      return;
+    }
+    S.pid = pid; S.tab = 'panoramica'; save(); return renderProject();
+  }
   const f = e.target.closest('[data-pfilter]');
   if (f) { S.filter = f.dataset.pfilter; return renderList(); }
   const tb = e.target.closest('[data-ptab]');
@@ -616,7 +645,7 @@ async function onClick(e) {
   const a = act.dataset.act;
   if (a === 'back') { S.pid = ''; save(); return renderList(); }
   if (a === 'new-ticket') return newTicket({ sid: S.sid, projects: S.projects, projectId: S.pid, members: S.members, onCreated: () => reloadTab() });
-  if (a === 'new-chat') return openInChat({ newChat: true });
+  if (a === 'new-chat') return openInChat({ newChat: true, brainProject: S.pid });
   if (a === 'new-session') return openInChat({ codeNew: true });
   if (a === 'new-project') return createProject();
   if (a === 'fork-clean') return cleanForks(act.dataset.fork);
@@ -637,9 +666,31 @@ async function openInChat(what) {
 async function createProject() {
   const name = (prompt(t('tab.progetti.new_prompt')) || '').trim();
   if (!name) return;
+
+  let sid = S.sid;
+  if (!sid) {
+    // In Personal: find a managed space
+    const managed = spaces().filter(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin'));
+    if (managed.length === 1) sid = managed[0].id;
+    if (!sid && managed.length > 1) {
+      toast(t('tab.progetti.pick_space_first'));
+      return;
+    }
+    if (!sid) {
+      toast(t('tab.progetti.no_managed_space'));
+      return;
+    }
+  }
+
   try {
-    const p = await W.createProject(S.sid, { name });
+    const p = await W.createProject(sid, { name });
     toast(t('tab.progetti.created', { name: p.name || name }));
+    if (sid !== S.sid) {
+      // created from the one list: open it, in its space (SPEC §95.7)
+      store.set({ sid, pid: p.id, tab: 'panoramica' });
+      switchTo(sid, { quiet: true });
+      return;
+    }
     S.pid = p.id; S.tab = 'panoramica'; save();
     await refresh();
   } catch (err) { toast(errText(err)); }

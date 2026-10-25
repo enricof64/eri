@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
 import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
-import { suspendSpace, workSpace, workScope, spaces as spaceList } from './space-state.js';
+import { suspendSpace, workSpace, workScope, hasWorkSpaces } from './space-state.js';
 import { initSpaces, spaceName, switchTo } from './spaces.js';
 import * as SM from './shell-model.js';
 import { takeGithubReturn } from './github-return.js';
@@ -206,7 +206,7 @@ export async function showTab(id) {
   id = SM.ALIASES[id] || id;
   // A section that does not exist in this space lands on its «Oggi» (Oggi
   // Lavoro in a work space): handoff §5, approved Lavoro shell.
-  if (!SM.tabAllowed(id, !!workSpace())) id = SM.landing(!!workSpace());
+  if (!SM.tabAllowed(id, !!workSpace(), hasWorkSpaces())) id = SM.landing(!!workSpace());
   // Le sezioni che non conoscono lo spazio (Sistema) parlano come la persona
   // in Personale: niente X-Brain-Space nelle loro chiamate.
   suspendSpace(!(tabDef(id) || {}).space);
@@ -281,7 +281,8 @@ async function onSpaceChange() {
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const work = !!workSpace();
-  document.getElementById('nav-desktop').innerHTML = SM.navGroups(work).map(g => `
+  const hw = hasWorkSpaces();
+  let html = SM.navGroups(work, hw).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -292,8 +293,14 @@ function renderNavs() {
           <span class="nav-badge" data-badge-tab="${escHtml(x.id)}" hidden></span>
         </button>`).join('')}
     </div>`).join('');
-  renderBottomNav();
-  renderSheet();
+  // In a work space, add a button to return to Personal at the bottom of the sidebar
+  if (work) {
+    html += `<div class="nav-group"><button type="button" data-action="space-personal" class="nav-item">
+      ${icon('logout', { cls: 'nav-icon' })}<span class="nav-label">${escHtml(t('app.space.back_personal'))}</span></button></div>`;
+  }
+  document.getElementById('nav-desktop').innerHTML = html;
+  renderBottomNav(hw);
+  renderSheet(hw);
   markActive(state.tab);
   mountOrbs();
 }
@@ -315,10 +322,10 @@ function mountOrbs() {
 // ── Mobile (PWA): the floating bottom bar and the «Altro» sheet ─────────────
 // The bar: two sections, the raised ERI orb, two more («Altro» opens the
 // sheet). Its items depend on the space (js/shell-model.js).
-function renderBottomNav() {
+function renderBottomNav(hasWork = false) {
   const el = document.getElementById('bottom-nav');
   if (!el) return;
-  el.innerHTML = SM.bottomItems(!!workSpace()).map(x => {
+  el.innerHTML = SM.bottomItems(!!workSpace(), hasWork).map(x => {
     if (x.action === 'eri')
       return `<button type="button" class="bn-orb" data-action="eri-mobile" aria-label="${escHtml(t('nav.talk_to_assistant'))}">
         <span class="bn-orb-mark" data-orb="nav" aria-hidden="true"></span></button>`;
@@ -333,11 +340,11 @@ function renderBottomNav() {
 
 // The sheet: the space it belongs to, the archive chips (they were in the old
 // mobile header), a 4-column grid of the other sections, the language.
-function renderSheet() {
+function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
   const ws = workSpace();
-  const tilesHtml = SM.sheetItems(!!ws).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(!!ws, hasWork).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -349,16 +356,6 @@ function renderSheet() {
     <div class="sheet-foot" id="lang-switch-m"></div>`;
   mountLanguagePicker(document.getElementById('lang-switch-m'));
   renderUserSwitch();
-}
-
-/** The mobile space pill: the next space of the list (wraps around). */
-function nextSpace() {
-  const list = spaceList();
-  if (list.length < 2) return;
-  const ws = workSpace();
-  const i = Math.max(0, list.findIndex(x => (ws ? x.id === ws.id : x.kind === 'personal')));
-  const next = list[(i + 1) % list.length];
-  switchTo(next.kind === 'work' ? next.id : '');
 }
 
 // A tile of the sheet: a section, a section of Lavoro's Altro, or «Torna a
@@ -405,19 +402,11 @@ function renderIdentity() {
   if (nm) nm.textContent = name;
 }
 
-// The space pill of the mobile header: dot and name of the active space; a tap
-// moves to the next space of the list (Personale ↔ Lavoro for most people).
+// The mobile space pill is no longer shown (SPEC §95.7): projects are the
+// entry point and the space pill provided context that is no longer needed.
 function renderSpacePill() {
   const el = document.getElementById('mh-space');
-  if (!el) return;
-  const sw = document.getElementById('space-switch');
-  const show = !!sw && !sw.hidden;
-  el.hidden = !show;
-  if (!show) return;
-  const ws = workSpace();
-  el.dataset.kind = ws ? 'work' : 'personal';
-  el.innerHTML = `<span class="space-dot" aria-hidden="true"></span><span>${escHtml(ws ? spaceName(ws) : t('app.space.personal'))}</span>`;
-  el.setAttribute('aria-label', t('app.space.switch_from', { name: ws ? spaceName(ws) : t('app.space.personal') }));
+  if (el) el.hidden = true;
 }
 
 // ── Topbar ───────────────────────────────────────────────────────────────────
@@ -565,15 +554,14 @@ document.addEventListener('click', e => {
     return import('./search-palette.js').then(m => m.openSearchPalette());
   if (e.target.closest('[data-action="theme-toggle"]'))
     return applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
-  if (e.target.closest('[data-action="space-next"]'))
-    return nextSpace();
   if (e.target.closest('[data-action="eri-mobile"]'))
     return showTab('eri');
   if (e.target.closest('[data-action="dock-toggle"]'))
     return import('./dock.js').then(m => m.toggleDock());
   if (e.target.closest('[data-action="space-personal"]')) {
     toggleMoreSheet(false);
-    return switchTo('');
+    state.tab = 'oggi';
+    return switchTo('', { quiet: true });
   }
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
@@ -658,7 +646,7 @@ loadUsers()
   // Gli spazi prima della prima scheda: lo spazio attivo decide le voci del
   // menu e l'archivio. Con gli spazi spenti non cambia nulla (SPEC §56).
   .then(() => initSpaces(() => onSpaceChange()))
-  .then(() => (workSpace() ? onSpaceChange() : showTab(state.tab || 'oggi')))
+  .then(() => { renderNavs(); return workSpace() ? onSpaceChange() : showTab(state.tab || 'oggi'); })
   .then(() => updateBadges())
   // Le due fetch condivise, dopo loadUsers perché /v1/stats è per utente. Sono
   // agganciate qui e non dentro showTab per la scheda che si apre per prima:

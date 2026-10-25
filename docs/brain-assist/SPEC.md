@@ -11273,5 +11273,52 @@ capabilities decide there.
 - A member who is not the server owner cannot start an ERI Code session on a full-access runner: the
   runner is full access for every session, so it refuses with the reason. Sessions without full access
   for members need a second runner, or full access per session (an owner decision).
-- Auto-linking a new chat for a person who reaches the whole space would need the number of the space's
-  projects in the space context; today the clients ask «A quale progetto?».
+- Auto-linking a new chat on the server for a person who reaches the whole space would need the number of
+  the space's projects in the space context; the clients do it instead (§95.8).
+
+### 95.7 No space selector: one project list, the space is where a project lives (#30, part 3)
+
+Owner decision: one project list everywhere, no Personale/Lavoro selector in any client. The separation of
+spaces stays on the server (memberships, permissions, sharing, §50–§54); a person's clients reach a work
+space by opening one of its projects.
+
+- **Dashboard.** The segmented switch (sidebar) and the mobile space pill are gone (`#space-switch`,
+  `#mh-space` stay in the markup, always hidden). With at least one work space:
+  - the personal sidebar starts with **Progetti** (`navGroups(work, hasWork)`, group `progetti`); on the
+    phone Progetti takes Cerca's place in the bottom bar, Cerca moves to «Altro»;
+  - Progetti lists the projects of **every** work space of the person (`mergeProjects`), with the space
+    only as a small label when there is more than one; the open-ticket counts come from each space;
+  - opening a project of a space that is not active enters that space silently (`switchTo(id, {quiet})`)
+    and shows the project page; inside, the Lavoro shell is the one of §56.2 (Oggi Lavoro, Progetti,
+    Ticket, Chat, Altro and the space's sections) plus **«Tutte le sezioni»**, which leaves the space and
+    lands on Oggi;
+  - the space's name stays visible as context (the LAVORO pill of the top bar, the sheet's header);
+  - `?space=<id>` deep links (work notifications, §54.6) work as before; the stored `sb-space` reopens
+    the last space entered.
+  - Sistema → Spazi (members, permissions, connections) is unchanged: it is where a space is managed.
+- **ERI Chat (Android).** No switcher anywhere (§78, and the «Tutti gli spazi» chips of «Recenti» went in
+  §95.5). Code's picker is the one project list (§95.4).
+
+### 95.8 A new chat and its project
+
+- A chat opened **from a project** is created in that project: the dashboard's project page «Nuova chat»
+  passes the project (`openLater({newChat, brainProject})`), and the chat starts in its chat folder
+  (created on first use, shared with the project).
+- «+ Nuova chat» **inside a work space** asks **«A quale progetto?»** (dashboard modal, ERI Chat
+  `NewWorkChatDialog`), the last project pre-selected. With **exactly one** project (not archived) the
+  question is skipped and the chat is linked to it (`autoProject`). «Senza progetto» gives a normal chat
+  (dashboard: in the space, flagged `needs_project`; ERI Chat: a personal chat).
+- In the personal space «+ Nuova chat» is a normal chat, as before.
+- Through its project a chat reaches the project's `code_path` folders, repositories, code graph, tickets
+  and ERI Code sessions (§61–§63, §95.2). Branches, forks and worktrees are shown **inside** the project
+  (Codice: branches, «Fork» and the fork graph of §86–§87; Code's picker folds forks under their project):
+  never one project per branch.
+
+### 95.9 «Prepara un piano» end to end
+
+`tests/test_ticket_plan_e2e.py` follows a ticket from «Prepara un piano» to the plan in the ticket: the
+session is opened in Plan mode with `owner` = the work scope and `actor` = the person; every ticket read and
+write is as the person (`via eri:code`); the ticket is assigned to ERI and keeps its status; the proposed
+plan is posted once as ERI's comment; a runner refusal reaches the client as `403 code.full_access_owner`
+with its reason, with no session linked and no comment written; a ticket ERI cannot work on answers with
+its `reason`.

@@ -12,6 +12,7 @@ import io.github.enricof64.eri.shared.history.CodeSpaceProject
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.spaces.Space
+import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -117,5 +118,21 @@ class SpacesChatTest {
         assertEquals(CodeErrorKind.PERSONAL_ONLY, CodeErrors.kindOf("code.personal_only"))
         assertEquals(CodeErrorKind.MANAGE_FORBIDDEN, CodeErrors.kindOf("code.manage_forbidden"))
         assertEquals(CodeErrorKind.WORK_ONLY, CodeErrors.kindOf("code.work_only"))
+    }
+
+    @Test fun autoProjectSelectsSingleNonArchivedOnly() {
+        // #30: exactly one project, not archived → return it
+        val acme = SpaceProject("pr_acme", "Acme Care")
+        assertEquals(acme, ChatSpaces.autoProject(listOf(acme)))
+        // zero projects → null
+        assertNull(ChatSpaces.autoProject(emptyList()))
+        // two non-archived → null (ask)
+        val alice = SpaceProject("pr_alice", "Alice")
+        assertNull(ChatSpaces.autoProject(listOf(acme, alice)))
+        // one non-archived, one archived → the non-archived (ignore archived)
+        val archived = SpaceProject("pr_archive", "Archive", status = "archived")
+        assertEquals(acme, ChatSpaces.autoProject(listOf(acme, archived)))
+        // all archived → null
+        assertNull(ChatSpaces.autoProject(listOf(archived)))
     }
 }

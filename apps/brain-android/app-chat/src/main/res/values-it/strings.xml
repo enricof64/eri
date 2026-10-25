@@ -724,7 +724,7 @@
     <string name="space_switcher_label">Spazio: %1$s. Tocca per cambiare.</string>
     <string name="space_needs_project">Senza progetto</string>
     <string name="space_chat_private_short">privata</string>
-    <string name="space_new_chat_title">Nuova chat in %1$s</string>
+    <string name="space_which_project">A quale progetto?</string>
     <string name="space_projects_failed">Impossibile caricare i progetti di questo spazio.</string>
     <string name="space_no_projects">Questo spazio non ha ancora progetti: creane uno in ERI Brain → Sistema → Spazi.</string>
     <string name="space_chat_private">Chat privata</string>
@@ -772,7 +772,6 @@
     <string name="steps_auto_readonly">auto (sola lettura): %1$s</string>
     <string name="steps_permission_mode">Modalità: %1$s</string>
     <!-- SPEC §78: every space at once, no switcher -->
-    <string name="space_filter_all">Tutti gli spazi</string>
     <string name="space_new_chat_in">Nuova chat in %1$s</string>
     <string name="space_new_project_in">Nuovo progetto in %1$s</string>
     <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>

@@ -34,8 +34,7 @@
       "link_unavailable": "That space is not available to you: staying where you are",
       "sheet_personal": "Personal space",
       "sheet_work": "{name} space",
-      "switch_from": "Space: {name}. Switch space",
-      "back_personal": "Back to Personal"
+      "back_personal": "All sections"
     }
   },
   "lang": {
@@ -90,7 +89,8 @@
       "persone": "People and places",
       "vita": "Life",
       "sistema": "Agents and system",
-      "lavoro": "Work"
+      "lavoro": "Work",
+      "progetti": "Projects"
     },
     "talk_to_assistant": "Talk to the assistant"
   },
@@ -3226,7 +3226,7 @@
         }
       },
       "space": {
-        "new_title": "New chat in {space}",
+        "new_title": "Which project? ({space})",
         "project": "Project",
         "visibility": "Who sees it",
         "vis_project": "Shared with the project",
@@ -3537,7 +3537,9 @@
           "no_graph": "There is no code graph for this repository yet.",
           "unavailable": "The code graph is not answering, try again shortly."
         }
-      }
+      },
+      "pick_space_first": "Too many work spaces: choose one first",
+      "no_managed_space": "You don't manage any work space: ask for access"
     },
     "ticket": {
       "title": "Tickets",

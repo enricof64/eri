@@ -1,18 +1,17 @@
 /**
- * The space switcher of the dashboard (SPEC §56, design spaces-and-work §7.1).
+ * Space management and the «LAVORO» pill (SPEC §56, design spaces-and-work §7.1).
  *
- * «Personale ↔ Lavoro» at the top of the sidebar (and in the mobile header).
- * It exists only when the server has spaces on and the person has at least
- * two spaces: everybody else sees exactly today's dashboard. The state and
- * the header live in space-state.js (a leaf); this module draws and switches.
+ * The switcher is no longer shown (SPEC §95.7): a work space becomes active by
+ * opening a Progetti project or via a deep link `?space=<id>` (the push of a
+ * work notification, SPEC §54.6). The state and the header live in
+ * space-state.js (a leaf); this module manages switches and renders the pill.
  *
  * Signal: in a work space the top bar carries an amber «LAVORO» pill with the
  * space's name (redesign 2026-10: no coloured frame around the page), and
  * `html[data-space="work"]` is set for the CSS.
  *
- * Deep links: `?space=<id>` (the push of a work notification, SPEC §54.6)
- * switches with a toast; a space the person does not have is refused with a
- * toast and the dashboard stays where it was.
+ * Deep links: `?space=<id>` switches with a toast; a space the person does not
+ * have is refused with a toast and the dashboard stays where it was.
  */
 import { api } from './api.js';
 import { escHtml, toast } from './ui.js';
@@ -58,40 +57,28 @@ export async function reloadSpaces() {
 }
 
 /** Switches to a space of the list ('' or a personal id = Personal). */
-export function switchTo(id) {
+export function switchTo(id, { quiet = false } = {}) {
   if (!SS.switcherVisible(last)) return;
   const chosen = SS.isWorkId(id) ? SS.pickActive(last, id, '') : null;
   const cur = SS.workSpace();
   if ((chosen ? chosen.id : '') === (cur ? cur.id : '')) return;
   SS.setSpaces(last, chosen);
   render();
-  toast(t('app.space.switched', { name: spaceName(chosen || SS.personalSpace()) }));
+  if (!quiet) toast(t('app.space.switched', { name: spaceName(chosen || SS.personalSpace()) }));
   onChange();
 }
 
 function render() {
-  const show = SS.switcherVisible(last);
   const active = SS.workSpace();
-  const list = show ? last.spaces : [];
-  let html = '';
-  // A segmented control (DESIGN.md §2): the active item is raised. The dot is
-  // the only colour: lilac for Personal, the space's own colour (amber when it
-  // has none) for a work space.
-  for (const s of list) {
-    const on = s.kind === 'work' ? !!active && active.id === s.id : !active;
-    const color = s.kind === 'work' ? SS.safeColor(s.color) : '';
-    const dot = '<span class="space-dot" aria-hidden="true"'
-      + (color ? ` style="background:${escHtml(color)}"` : '') + '></span>';
-    html += `<button type="button" class="seg-item${on ? ' active' : ''}" data-space-id="${escHtml(s.id)}"
-      data-space-kind="${escHtml(s.kind)}" aria-pressed="${on ? 'true' : 'false'}">` + dot
-      + `<span class="seg-label">${escHtml(spaceName(s))}</span></button>`;
-  }
+  // The switcher is no longer shown (SPEC §95.7): the segmented control,
+  // the mobile pill, and the click listener are all gone. Only the pill's
+  // context (the data-space attribute and --space-color) remains for CSS.
   for (const id of ['space-switch', 'space-switch-m']) {
     const el = document.getElementById(id);
     if (!el) continue;
-    el.innerHTML = html;
-    el.hidden = !show;
-    el.style.display = show ? '' : 'none';
+    el.innerHTML = '';
+    el.hidden = true;
+    el.style.display = 'none';
   }
   const root = document.documentElement;
   if (active) {
@@ -110,8 +97,3 @@ function render() {
     badge.title = active ? t('app.space.active', { name: spaceName(active) }) : '';
   }
 }
-
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-space-id]');
-  if (b) switchTo(b.dataset.spaceId);
-});

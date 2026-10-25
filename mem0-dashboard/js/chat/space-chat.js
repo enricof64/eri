@@ -63,3 +63,11 @@ export function convSpaceMeta(c) {
 export function spaceLabel(spaceName, projectName) {
   return [spaceName, projectName].filter(Boolean).join(' · ');
 }
+
+/**
+ * Pick the single project choice if there is exactly one, else null.
+ * Used to auto-select when there's no ambiguity.
+ */
+export function autoProject(choices) {
+  return Array.isArray(choices) && choices.length === 1 ? choices[0] : null;
+}

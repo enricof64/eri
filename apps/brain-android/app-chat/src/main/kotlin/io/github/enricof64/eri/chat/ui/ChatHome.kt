@@ -459,6 +459,7 @@ fun ChatHome(
     // project's (shared or private); a chat of another space opens in its space.
     var workStart by remember { mutableStateOf<HistoryProject?>(null) }
     var workProjectIn by remember { mutableStateOf<String?>(null) }
+    var askProject by remember { mutableStateOf<String?>(null) }
     val acrossSpaces = spaces?.hasWork == true
     fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
     fun newChatIn(pid: String?) {
@@ -470,7 +471,7 @@ fun ChatHome(
                 // a work project: shared or private, then the chat in its space
                 folder != null && fSpace != null && folder.brainProjectId != null -> { workStart = folder; return }
                 // anywhere else: Personale
-                folder == null && sp.active != null -> { sp.openIn(null, null); settings = null; scope.launch { drawer.close() }; return }
+                folder == null && sp.active != null -> { askProject = sp.active.id; return }
                 folder != null && fSpace == null && sp.active != null -> { sp.openProjectIn(null, folder.id); return }
             }
         }
@@ -492,6 +493,16 @@ fun ChatHome(
             },
             onDismiss = { workStart = null },
         ) else workStart = null
+    }
+    askProject?.let { _ ->
+        val sp = spaces
+        if (sp != null && sp.active != null) NewWorkChatDialog(
+            spaces = sp,
+            onStarted = { cid -> askProject = null; history.refresh(); conversation.open(cid); settings = null; scope.launch { drawer.close() } },
+            onNoProject = { askProject = null; sp.openIn(null, null); settings = null; scope.launch { drawer.close() } },
+            onError = { e -> toast(io.github.enricof64.eri.chat.describeError(context, e)) },
+            onDismiss = { askProject = null },
+        ) else askProject = null
     }
     workProjectIn?.let { sid ->
         val sp = spaces
