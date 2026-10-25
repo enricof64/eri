@@ -110,7 +110,7 @@ async def models(p: Principal = Depends(require_principal)):
     _caller(p)
     return {"object": "list", "data": [
         {"id": m.id, "object": "model", "owned_by": "eri", "name": m.label,
-         "context_window": m.context_window, "max_tokens": m.max_tokens, "paid": m.paid}
+         "context_window": m.context_window, "max_tokens": m.max_tokens, "paid": m.paid, "vision": m.vision}
         for m in _models(p)]}
 
 

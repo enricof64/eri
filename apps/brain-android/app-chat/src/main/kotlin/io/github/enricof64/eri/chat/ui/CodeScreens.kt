@@ -189,6 +189,7 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
     val compactBusy = stringResource(R.string.code_compact_busy)
     val compactEmpty = stringResource(R.string.code_compact_empty)
     val compactRefused = stringResource(R.string.code_compact_refused, "%s")
+    val hostRequested = stringResource(R.string.code_host_access_requested)
     val res = LocalContext.current.resources
     return { n ->
         when (n) {
@@ -210,6 +211,7 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
                 "compact.empty" -> compactEmpty
                 else -> compactRefused.replace("%s", n.code)
             }
+            CodeNotice.HostAccessRequested -> hostRequested
             is CodeNotice.ForksCleaned -> res.getString(R.string.code_forks_done, n.removed, n.skipped, n.errors)
         }
     }
@@ -944,10 +946,15 @@ private fun OutcomeLine(t: CodeTurn) {
         "cap" -> stringResource(R.string.code_outcome_cap)
         else -> stringResource(R.string.code_outcome_error)
     }
-    val color = if (o == "loop" || o == "budget" || o == "aborted" || o == "interrupted" || o == "cap") BrainColors.Amber else BrainColors.Rose
+    val color = when {
+        o == "aborted" -> BrainTheme.colors.t2
+        o == "loop" || o == "budget" || o == "interrupted" || o == "cap" -> BrainColors.Amber
+        else -> BrainColors.Rose
+    }
     // P3: a known `error_code` says what happened better than the outcome and the raw error
     val known = io.github.enricof64.eri.chat.code.CodeErrors.kindOf(t.errorCode)?.let { stringResource(codeErrorRes(it)) }
-    Text(known ?: listOfNotNull(text, t.error).joinToString(" — "), style = MaterialTheme.typography.labelMedium, color = color)
+    val errorText = if (o == "aborted") text else listOfNotNull(text, t.error).joinToString(" — ")
+    Text(known ?: errorText, style = MaterialTheme.typography.labelMedium, color = color)
 }
 
 /** The last bash outputs (terminal accent of SPEC §90.3), folded to one line by default. */

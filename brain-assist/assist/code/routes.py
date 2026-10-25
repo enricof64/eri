@@ -19,6 +19,7 @@ personal space; in a work space by space role, on the projects' primary repos
     GET    /v1/code/sessions/{id}/diff
     POST   /v1/code/sessions/{id}/check          run the session's check command (422 code.check_none)
     POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce} (same rules as §15)
+    POST   /v1/code/sessions/{id}/host-access    {enable, reason?} server access for this session; revoke needs no approval
     POST   /v1/code/sessions/{id}/finish         {action: keep|discard|pr|publish, connection_id?, remote?,
                                                   repo_name?, repo_owner?, private?}; pr/publish = phone approval
     (connections / capabilities: see forges.py)
@@ -510,6 +511,28 @@ async def compact(sid: str, p: Principal = Depends(require_principal)):
     return await svc.runner("POST", f"/sessions/{r['id']}/compact")
 
 
+@router.post("/v1/code/sessions/{sid}/host-access")
+async def host_access(sid: str, req: HostAccessIn, p: Principal = Depends(require_principal)):
+    """Enable or disable host access for a session. Revoke (enable=False) needs no
+    approval; enable=True requires phone approval after a dry run."""
+    from .. import spaces
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if r["status"] in svc.CLOSED:
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    if not req.enable:
+        return await svc.runner("POST", f"/sessions/{r['id']}/host-access",
+                               {"enable": False, "by": spaces.person(p)})
+    try:
+        return await svc.request_host_access(p, r, req.reason)
+    except svc.RunnerError as e:
+        if e.code == "host.forbidden":
+            raise ApiError(403, "code.host_forbidden", e.message)
+        if e.code == "host.approval":
+            raise ApiError(403, "code.host_approval", e.message)
+        raise
+
+
 @router.get("/v1/code/sessions/{sid}/diff")
 async def diff(sid: str, p: Principal = Depends(require_principal)):
     svc.require_code(p)
@@ -548,6 +571,11 @@ async def decide(sid: str, request_id: str, req: DecisionIn, p: Principal = Depe
     if not aid:
         raise ApiError(404, "approvals.not_found", "approval request not found")
     return await approvals.decide(p, aid, req.decision, req.nonce)
+
+
+class HostAccessIn(BaseModel):
+    enable: bool
+    reason: str = Field("", max_length=300)
 
 
 class FinishIn(BaseModel):

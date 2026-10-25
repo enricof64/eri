@@ -377,7 +377,8 @@
      "kind": "litellm",
      "label": "ERI (ragiona)",
      "paid": false,
-     "provider": "litellm"
+     "provider": "litellm",
+     "vision": false
     },
     {
      "available": true,
@@ -390,7 +391,8 @@
      "kind": "litellm",
      "label": "ERI",
      "paid": false,
-     "provider": "litellm"
+     "provider": "litellm",
+     "vision": false
     }
    ],
    "use": "code"
@@ -583,7 +585,8 @@
      {
       "context_window": 122880,
       "id": "eri-nothink",
-      "max_tokens": 16384
+      "max_tokens": 16384,
+      "vision": false
      }
     ],
     "openspec_init": false,
@@ -628,7 +631,8 @@
      {
       "context_window": 122880,
       "id": "eri-nothink",
-      "max_tokens": 16384
+      "max_tokens": 16384,
+      "vision": false
      }
     ],
     "openspec_init": false,

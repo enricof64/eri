@@ -111,6 +111,25 @@ class CodeSessionModeTest {
         assertEquals(CodeAutoView(200, 200, 20, 60, 1, 5, 14), v)
         assertNull(CodeAutoView.of("classic", CodeSession(id = "s1"), live))
     }
+
+    @Test fun hostAccessDecodesAndHasDefaults() {
+        val json = """{"id":"s1","host_access":{"state":"on","until":1700000000.5,"by":"phone"}}"""
+        val s = BrainJson.decodeFromString(CodeSession.serializer(), json)
+        assertEquals("on", s.hostAccess!!.state)
+        assertEquals(1700000000.5, s.hostAccess!!.until)
+        assertEquals("phone", s.hostAccess!!.by)
+        assertNull(s.hostAccess!!.why)
+
+        val noAccess = """{"id":"s1"}"""
+        val s2 = BrainJson.decodeFromString(CodeSession.serializer(), noAccess)
+        assertNull(s2.hostAccess)
+
+        val withDefaults = """{"id":"s1","host_access":{"state":"off"}}"""
+        val s3 = BrainJson.decodeFromString(CodeSession.serializer(), withDefaults)
+        assertEquals("off", s3.hostAccess!!.state)
+        assertNull(s3.hostAccess!!.until)
+        assertNull(s3.hostAccess!!.by)
+    }
 }
 
 class CodeModesReducerTest {

@@ -10,7 +10,8 @@ Events emitted (ERI step timeline format, SPEC §23 / §25):
   status {status, position?}           queued | running | waiting_approval | idle | ...
   user_message {text, delivery}
   text_delta {delta}
-  step {step: {id, kind: tool|text|loop_detected, ...}}
+  step {step: {id, kind: tool|text|loop_detected, ..., interrupted?, error?}}
+                                       `interrupted`: tool aborted by user (error omitted, failed action unchanged)
   terminal {tool_call_id, text}        tail of a running bash command
   file_changed {path, added, removed, status}
   approval_pending {request_id, reason, tool, args}
@@ -23,9 +24,11 @@ Events emitted (ERI step timeline format, SPEC §23 / §25):
   step {step: {kind: compaction, id, reason, status: running|ok|error, before?, after?,
                error?, error_code?}}  the engine condensed its context (manual|threshold|overflow)
   check {ok, rc, output}
-  done {status, text, files, usage, error?, error_code?, more?}
+  stopped {by: "user"}                 the session was stopped by the user (emitted before `done`)
+  done {status, text, files, usage, error?, error_code?, more?, stopped_by?}
                                        status: ok|aborted|timeout|stall|loop|budget|error|interrupted
                                        `more`: a queued follow-up runs next (same watcher)
+                                       `stopped_by: "user"`: user requested the stop (no error_code)
   finished {action, branch?, commit?, pr_url?}
   context {sessions, graph, lessons, doc, chars}   project context given at the first run (P3)
   workspace {state: parked|restored}               stale-worktree cleanup / restore (P3)
@@ -143,6 +146,8 @@ CONTEXT_TAIL = "\n[End of project context]\n\nTask:\n"
 OUTCOME_CODES = {"timeout": "budget.wall", "budget": "budget.calls", "stall": "stall", "loop": "loop",
                  "interrupted": "runner.restart", "cap": "auto.cap"}
 PLAN_TASKS_SHOWN = 200
+# SPEC §27.9: after this many refusals the agent may not ask for server access again
+HOST_ENABLE_MAX_DENIALS = 2
 # Pi's defaults (docs/compaction.md): auto-compaction once the context exceeds
 # window - reserveTokens; the window is the model's `context_window` we write
 # into models.json (engine.PiEngine.config_files, same default)
@@ -389,6 +394,10 @@ class Session:
     compaction_step: Optional[str] = field(default=None, repr=False)
     perm_options: List[str] = field(default_factory=list, repr=False)
     host_tools: bool = field(default=False, repr=False)
+    # SPEC §27.9: host tools by project (CODE_HOST_PROJECTS) vs on request;
+    # why they cannot be requested ('' = they can)
+    host_always: bool = field(default=False, repr=False)
+    host_request_why: str = field(default="", repr=False)
     full_access: bool = field(default=False, repr=False)
     # live activity (SPEC §90): what the agent does now; never persisted
     activity: Dict[str, Any] = field(default_factory=dict, repr=False)
@@ -436,7 +445,9 @@ class Session:
             d["auto"] = {"caps": dict(self.auto.get("caps") or {}), "used": dict(self.auto.get("used") or {})}
         d["permission_mode"] = modes.perm_of(self)
         d["permission_modes"] = list(self.perm_options or ("ask", "auto", "plan"))
-        d["host_tools"] = self.host_tools          # the clients say "server writes always ask"
+        grant = host_grant(self)
+        d["host_tools"] = self.host_always or grant is not None   # "server writes always ask"
+        d["host_access"] = host_access_public(self, grant)
         d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
         d["activity"] = activity_public(self.activity) if self.status in ACTIVE_STATES else None
         d.update({"mode": self.ws.mode, "path": os.path.basename(self.ws.path),
@@ -462,6 +473,28 @@ class Session:
         return d
 
 
+def host_grant(sess: Any) -> Optional[Dict[str, Any]]:
+    """The session's host-tools grant (SPEC §27.9) while it is valid, else None."""
+    g = (getattr(sess, "meta", None) or {}).get("host_grant")
+    if not isinstance(g, dict):
+        return None
+    try:
+        return g if float(g.get("until") or 0) > time.time() else None
+    except (TypeError, ValueError):
+        return None
+
+
+def host_access_public(sess: Any, grant: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """`host_access` of a session for the clients: always | on | off | unavailable."""
+    if getattr(sess, "host_always", False):
+        return {"state": "always"}
+    grant = grant if grant is not None else host_grant(sess)
+    if grant is not None:
+        return {"state": "on", "until": grant.get("until"), "by": grant.get("by")}
+    why = getattr(sess, "host_request_why", "")
+    return {"state": "unavailable", "why": why} if why else {"state": "off"}
+
+
 class Manager:
     def __init__(self, s: Optional[Settings] = None, engine_factory: Optional[Callable] = None,
                  policy: Optional[Policy] = None):
@@ -482,8 +515,7 @@ class Manager:
         self.llm_feed: Optional[Callable[[Session], AsyncIterator[Dict[str, Any]]]] = self._egress_feed
 
     def _register(self, sess: Session) -> None:
-        sess.perm_options = self.permission_options(sess)
-        sess.host_tools = self.host_allowed(sess)
+        self._refresh_host(sess)
         sess.full_access = bool(self.s.full_access)
         sess.cond = sess.cond or asyncio.Condition()
         sess.budget_limits = {"wall_s": self.s.wall_s, "max_llm_calls": self.s.max_llm_calls}
@@ -673,6 +705,9 @@ class Manager:
         if cur in STICKY_PHASES or (cur == "retrying" and phase in ("done", "error")):
             sess.activity = {**sess.activity, "llm": llm}
             await self._emit_activity(sess)
+            return
+        # don't report "model_error" if the error is from a user-initiated abort
+        if phase == "error" and sess.abort_requested:
             return
         mapped = {"done": "processing", "error": "model_error"}.get(phase, phase)
         since = None
@@ -947,6 +982,7 @@ class Manager:
             await self.emit(sess, {"type": "mode", "from": "auto", "to": "classic"})
         sess.permission_mode = new
         self._init_mode(sess)
+        self._refresh_host(sess)       # Bypass: server tools cannot be requested (§27.9)
         self.save(sess)
         await self.emit(sess, {"type": "permission_mode", "from": old, "to": new})
         await self.emit(sess, {"type": "step", "step": {
@@ -1089,6 +1125,14 @@ class Manager:
             raise PathError("code.file_missing", f"{n} is not in the session's .uploads")
         return p
 
+    def _model_sees(self, sess: Session) -> bool:
+        """Check if the current model (or the main model) can see images."""
+        model_id = sess.current_model or sess.model
+        for m in sess.models:
+            if m.get("id") == model_id:
+                return bool(m.get("vision"))
+        return False
+
     def _attachment_info(self, sess: Session, names: List[str]) -> List[Dict[str, Any]]:
         """The attachments of a message, checked against the session's .uploads."""
         if len(names) > self.MAX_ATTACHMENTS:
@@ -1106,10 +1150,16 @@ class Manager:
         return out
 
     @staticmethod
-    def _attachment_note(atts: List[Dict[str, Any]]) -> str:
+    def _attachment_note(atts: List[Dict[str, Any]], vision: bool = True) -> str:
         if not atts:
             return ""
         names = ", ".join(f"{workspace.UPLOAD_DIR}/{a['name']}" for a in atts)
+        # Check if there are any images and the model cannot see them
+        has_images = any(a.get("image") for a in atts)
+        if not vision and has_images:
+            return (f"[Files uploaded with this message, in the workspace: {names}. "
+                    f"The current model cannot see images: do not try OCR or install packages to read them; "
+                    f"tell the user to switch to a model that sees images, or ask them to paste the text.]")
         return (f"[Files uploaded with this message, in the workspace: {names}. "
                 f"Read them with your read tool — images reach the model.]")
 
@@ -1121,7 +1171,7 @@ class Manager:
         if sess.status in ("finished", "discarded"):
             raise RuntimeError("session is closed")
         atts = self._attachment_info(sess, attachments or [])
-        note = self._attachment_note(atts)
+        note = self._attachment_note(atts, vision=self._model_sees(sess))
         full = f"{text}\n{note}" if note else text
         if not sess.task:
             await self._first_message(sess, text, context, context_info)
@@ -1227,6 +1277,8 @@ class Manager:
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir,
                                    cls.command(model, sess.id, reply_language=self.s.reply_language,
                                                host_tools=self.host_allowed(sess),
+                                               host_request=(not self.host_allowed(sess)
+                                                             and not self.host_request_problem(sess)),
                                                skills_dir=(f"{sandbox.AGENT_DIR}/{engines.SKILLS_SUBDIR}"
                                                            if has_skills else ""),
                                                full_access=self.s.full_access,
@@ -1360,6 +1412,11 @@ class Manager:
             log.exception("session %s: run failed", sess.id)
             sess.error = f"{type(e).__name__}: {str(e)[:300]}"
             outcome = "error"
+        # check if this abort was user-initiated (not a timeout/stall), and clear error if so
+        by_user = outcome == "aborted" and sess.abort_requested
+        if by_user:
+            sess.error = None
+            sess.error_code = None
         sess.last_outcome = outcome
         elapsed = sess.elapsed()
         sess.prompt_t0 = None
@@ -1390,10 +1447,12 @@ class Manager:
             extra["plan"] = sess.plan_public(False)
         if modes.perm_of(sess) in modes.AUTO_PERMS:
             extra["auto"] = {"caps": dict(sess.auto.get("caps") or {}), "used": dict(sess.auto.get("used") or {})}
+        if by_user:
+            await self.emit(sess, {"type": "stopped", "by": "user"})
         await self.emit(sess, {"type": "done", "status": outcome, "text": sess.last_text[:4000],
                                "files": files, "usage": dict(sess.usage),
                                "usage_by_model": {k: dict(v) for k, v in sess.usage_by_model.items()},
-                               "elapsed_s": round(elapsed, 1), **extra})
+                               "elapsed_s": round(elapsed, 1), **({"stopped_by": "user", **extra} if by_user else extra)})
         await self.emit(sess, {"type": "status", "status": "idle"})
         await self.set_activity(sess, "idle")
         if more:
@@ -1768,17 +1827,25 @@ class Manager:
                 elif k == "tool_end":
                     args = sess.meta.get("args", {}).pop(ev["id"], {})
                     ms = round((time.monotonic() - starts.pop(ev["id"], time.monotonic())) * 1000)
+                    # interrupted: tool failed during an abort (by user or timeout/stall)
+                    interrupted = (not ev["ok"]) and (abort_sent_at is not None or sess.abort_requested)
                     step = {"id": ev["id"], "kind": "tool", "name": ev["name"],
                             "args": summarize_args(ev["name"], args),
                             "status": "ok" if ev["ok"] else "error", "ms": ms}
                     if not ev["ok"]:
-                        step["error"] = _clip(ev["text"], 120)
+                        if interrupted:
+                            step["interrupted"] = True
+                            step["error"] = "interrupted"
+                        else:
+                            step["error"] = _clip(ev["text"], 120)
                     await self.emit(sess, {"type": "step", "step": step})
                     if not starts:
                         await self.set_activity(sess, "requesting")    # the next model call
                     if modes.perm_of(sess) in modes.AUTO_PERMS and sess.auto.get("used") is not None:
                         used = sess.auto["used"]
-                        used["failures"] = 0 if ev["ok"] else int(used.get("failures") or 0) + 1
+                        # interrupted tools don't increment the failures counter
+                        if not interrupted:
+                            used["failures"] = 0 if ev["ok"] else int(used.get("failures") or 0) + 1
                         if outcome is None:
                             outcome = self._auto_cap(sess)
                     if ev["name"] == "bash":
@@ -1803,9 +1870,10 @@ class Manager:
                         sess.usage[key] += n
                         per[key] += n
                     if ev.get("error"):
-                        # the provider/model answered with an error (kept for the outcome)
-                        sess.error = _clip(ev["error"], 300)
-                        sess.error_code = "model.error"
+                        # the provider/model answered with an error; only report it if not caused by abort
+                        if abort_sent_at is None and not sess.abort_requested:
+                            sess.error = _clip(ev["error"], 300)
+                            sess.error_code = "model.error"
                     await self.emit(sess, {"type": "usage", **sess.usage,
                                            "prompt_llm_calls": calls_this_prompt,
                                            "prompt_elapsed_s": round(sess.elapsed(), 1),
@@ -2068,7 +2136,7 @@ class Manager:
             ok, why = modes.plan_decide(tool, args, sess.plan.get("change") if phase == "plan" else "")
             if not ok:
                 return {"allow": False, "reason": why + " Do not retry it."}
-        if perm == "plan" and not tool.startswith("host_"):
+        if perm == "plan" and not tool.startswith("host_") and tool != engines.HOST_ENABLE_TOOL:
             # permission Plan (SPEC §25.17): read-only; an OpenSpec planning phase
             # may still write its own change folder. host_* are gated in _host.
             change = sess.plan.get("change") if planned and phase == "plan" else ""
@@ -2200,10 +2268,16 @@ class Manager:
         return os.path.basename((getattr(ws, "repo", None) or getattr(ws, "path", "") or "").rstrip("/"))
 
     def host_allowed(self, sess: Any) -> bool:
-        """Host tools exist only in the projects of CODE_HOST_PROJECTS (default
-        `server`): a session on an ordinary repo, which may read untrusted
-        text (issues, READMEs, mail pasted in a prompt), cannot even ask for a
-        root command. Fail closed: no workspace = no host tools."""
+        """The session has the host tools now: by project (`host_always`) or
+        through a valid grant the owner approved on the phone (SPEC §27.9)."""
+        return self.host_always(sess) or host_grant(sess) is not None
+
+    def host_always(self, sess: Any) -> bool:
+        """Host tools by project: only the projects of CODE_HOST_PROJECTS
+        (default `server`). Every other session starts WITHOUT them: one on an
+        ordinary repo may read untrusted text (issues, READMEs, mail pasted in
+        a prompt), so a root command there needs the owner to turn the tools
+        on first (§27.9). Fail closed: no workspace = no host tools."""
         if (getattr(sess, "meta", None) or {}).get("space_id"):
             return False      # a work space's session never touches the host (SPEC §55)
         allowed = self.s.host_projects
@@ -2211,6 +2285,151 @@ class Manager:
             return True
         name = self.project_of(sess)
         return bool(name) and name in allowed
+
+    # ── host tools on request (SPEC §27.9) ──────────────────────────────────
+    @staticmethod
+    def host_person(sess: Any) -> str:
+        """The PERSON the session acts for: in a work space the viewer who
+        drives it (the row's owner is the work scope), else its owner."""
+        meta = getattr(sess, "meta", None) or {}
+        who = meta.get("viewer") if meta.get("space_id") else getattr(sess, "owner", "")
+        return str(who or "").strip().lower()
+
+    def host_request_problem(self, sess: Any, person: Optional[str] = None) -> str:
+        """Why the host tools cannot be turned on in this session ('' = they can)."""
+        if self.host_always(sess):
+            return ""
+        if not self.s.host_on_request:
+            return "server tools on request are disabled on this server (CODE_HOST_ON_REQUEST)"
+        if getattr(sess, "ws", None) is None:
+            return "the session has no workspace"
+        if getattr(sess, "status", "") in ("finished", "discarded"):
+            return "the session is closed"
+        who = (person if person is not None else self.host_person(sess)).strip().lower()
+        owners = self.s.host_owners
+        if (getattr(sess, "meta", None) or {}).get("space_id"):
+            if not who or who not in owners:
+                return "in a work space only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
+        elif owners and who not in owners:
+            return "only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
+        if modes.perm_of(sess) == "bypass":
+            return "never with Bypass: switch the permission mode to Ask or Auto first"
+        return ""
+
+    def _refresh_host(self, sess: Session) -> None:
+        sess.host_always = self.host_always(sess)
+        sess.host_tools = self.host_allowed(sess)
+        sess.host_request_why = "" if sess.host_tools else self.host_request_problem(sess)
+        sess.perm_options = self.permission_options(sess)
+
+    def _host_audit(self, sess: Session, rec: Dict[str, Any]) -> None:
+        """One JSON line per grant/revoke in `<state>/host-access.jsonl`,
+        flushed to disk. Raises OSError: a grant that cannot be audited is
+        not given (fail closed)."""
+        row = {"ts": round(time.time(), 3), "session": sess.id, "project": self.project_of(sess),
+               "owner": sess.owner, "space": (sess.meta or {}).get("space_id") or None, **rec}
+        path = os.path.join(self.s.state_dir, "host-access.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    async def grant_host(self, sess: Session, by: str, via: str, request_id: str,
+                         reason: str = "") -> Dict[str, Any]:
+        """Turn the host tools on for this session, AFTER the owner approved it
+        on the phone (`request_id`: the approval). Never called on the
+        model's word alone."""
+        if not request_id:
+            raise ModeError("host.approval", "turning the server tools on needs a phone approval", 403)
+        why = self.host_request_problem(sess, by)
+        if why:
+            raise ModeError("host.forbidden", why, 403)
+        until = time.time() + self.s.host_grant_hours * 3600
+        g = {"until": round(until, 3), "by": by.strip().lower(), "via": via, "request_id": request_id,
+             "at": round(time.time(), 3)}
+        self._host_audit(sess, {"event": "grant", **g, "reason": _clip(reason, 300)})
+        sess.meta["host_grant"] = g
+        sess.meta.pop("host_denied", None)
+        self._refresh_host(sess)
+        self.save(sess)
+        await self.emit(sess, {"type": "host_access", "state": "on", "until": g["until"], "by": g["by"]})
+        return host_access_public(sess)
+
+    async def revoke_host(self, sess: Session, by: str) -> Dict[str, Any]:
+        """Turn them off at once (no approval: it only takes power away).
+        Calls already running finish; every later host call is refused."""
+        had = sess.meta.pop("host_grant", None)
+        try:
+            self._host_audit(sess, {"event": "revoke", "by": by.strip().lower(), "had": had is not None})
+        except OSError:
+            log.exception("session %s: host access revoke not audited", sess.id)
+        self._refresh_host(sess)
+        self.save(sess)
+        await self.emit(sess, {"type": "host_access", **host_access_public(sess)})
+        return host_access_public(sess)
+
+    async def host_access(self, sid: str, enable: bool, by: str, approval_id: str = "",
+                          reason: str = "", dry_run: bool = False) -> Dict[str, Any]:
+        """`POST /sessions/{id}/host-access`: brain-assist after the owner's
+        phone approval (enable), the app's «Revoca» (disable), or a check
+        before asking the phone (`dry_run`)."""
+        sess = self.get(sid)
+        if not enable:
+            return {"host_access": await self.revoke_host(sess, by)}
+        if self.host_allowed(sess):
+            return {"host_access": host_access_public(sess)}
+        if dry_run:
+            why = self.host_request_problem(sess, by)
+            if why:
+                raise ModeError("host.forbidden", why, 403)
+            return {"host_access": host_access_public(sess), "ok": True}
+        return {"host_access": await self.grant_host(sess, by, "app", approval_id, reason)}
+
+    async def _host_enable(self, sess: Session, reason: str) -> Dict[str, Any]:
+        """The agent's `enable_host_tools`: a phone approval, never automatic
+        (not in Auto, not in Bypass). The agent may have read untrusted text
+        before asking, so only the person on the phone can say yes."""
+        activate = list(engines.HOST_TOOLS)
+        if self.host_allowed(sess):
+            return {"ok": True, "output": "The server tools are already on in this session.",
+                    "activate": activate}
+        why = self.host_request_problem(sess)
+        if why:
+            return {"ok": False, "error": f"cannot turn the server tools on: {why}. Do not retry; tell the owner."}
+        if int(sess.meta.get("host_denied") or 0) >= HOST_ENABLE_MAX_DENIALS:
+            return {"ok": False, "error": "the owner already refused server access in this session. Do not "
+                                          "ask again; continue without the server or stop and explain."}
+        why_text = " ".join(str(reason or "").split())[:300] or "(no reason given)"
+        project = self.project_of(sess) or "?"
+        hours = self.s.host_grant_hours
+        args = (f"Reason: {why_text}\n"
+                f"For this session only, {hours:g} h, revocable from the app.\n"
+                "Reads (files, logs, docker ps/inspect) then run without asking; every write and every "
+                "command that is not read-only still asks you, also in Auto.\n"
+                "The agent may have read untrusted text (issues, READMEs, web pages): approve only if you "
+                "want it to work on the server.")
+        approved, rid, _ = await self._ask_owner(
+            sess, engines.HOST_ENABLE_TOOL, _clip(f"ERI Code on {project} asks for access to the server: "
+                                                  f"{why_text}", 160), args)
+        if not approved:
+            sess.meta["host_denied"] = int(sess.meta.get("host_denied") or 0) + 1
+            self.save(sess)
+            return {"ok": False, "error": "Not approved by the owner. Do not retry; continue without the "
+                                          "server or stop and explain."}
+        try:
+            await self.grant_host(sess, self.host_person(sess), "agent", rid, why_text)
+        except OSError:
+            log.exception("session %s: host access grant not audited", sess.id)
+            return {"ok": False, "error": "server access refused: the audit log cannot be written (fail "
+                                          "closed). Tell the owner."}
+        except ModeError as e:
+            return {"ok": False, "error": f"cannot turn the server tools on: {e}. Do not retry."}
+        until = time.strftime("%H:%M UTC", time.gmtime(float(sess.meta["host_grant"]["until"])))
+        return {"ok": True, "activate": activate, "output": (
+            f"Server access approved for this session until {until}. host_ls, host_read, host_exec and "
+            "host_write are available (if they are not in your tool list yet, they will be from the next "
+            "message). Reads run at once; every write and every command that is not read-only still needs "
+            "the owner's approval, in every mode.")}
 
     async def _host_call(self, action: str, req: Dict[str, Any],
                          meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -2254,11 +2473,14 @@ class Manager:
         req = {k: v for k, v in (ev.get("req") or {}).items() if not str(k).startswith("_")}
         op = str(req.get("op") or "")
         project = self.project_of(sess)
+        if op == "enable":
+            return await self._host_enable(sess, str(req.get("reason") or ""))
         if not self.host_allowed(sess):
-            return {"ok": False, "error": f"host tools are disabled in project {project or '?'!r}: "
-                                          "server work happens in the `server` project "
-                                          f"(allowed: {', '.join(self.s.host_projects) or 'none'}). "
-                                          "Do not retry; tell the owner."}
+            hint = ("ask the owner with enable_host_tools" if not self.host_request_problem(sess)
+                    else "server work happens in the `server` project "
+                         f"(allowed: {', '.join(self.s.host_projects) or 'none'})")
+            return {"ok": False, "error": f"host tools are off in this session (project {project or '?'!r}): "
+                                          f"{hint}. Do not retry them; tell the owner."}
         meta = {"session": str(getattr(sess, "id", "") or ""), "project": project}
         perm = modes.perm_of(sess)
         if op in ("ls", "read"):
@@ -2287,6 +2509,9 @@ class Manager:
                                           "put it in the plan instead. Do not retry it."}
         if op not in ("write", "exec"):
             return await self._host_call("execute", req, meta)
+        if op == "exec" and hostops.forbidden_reason(str(req.get("command") or "")):
+            return {"ok": False, "error": f"refused: {hostops.forbidden_reason(str(req.get('command') or ''))}. "
+                                          "Do not retry it; tell the owner."}
         # the card shows what will change: a write's diff, an exec's whole command
         prev = await self._host_call("preview", req, meta)
         if "reason" not in prev:          # broker down / error: fail closed, no card

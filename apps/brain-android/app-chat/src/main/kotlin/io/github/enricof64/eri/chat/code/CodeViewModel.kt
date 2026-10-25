@@ -97,6 +97,8 @@ interface CodeSource {
         throw UnsupportedOperationException()
     /** Work sessions (SPEC §55.3): `project` | `private`; its author or a space owner/admin. */
     suspend fun setVisibility(id: String, visibility: String): CodeSession = throw UnsupportedOperationException()
+    /** Request or revoke server access (SPEC §27.9). */
+    suspend fun hostAccess(id: String, enable: Boolean, reason: String = ""): JsonObject = throw UnsupportedOperationException()
     /** SPEC §86: the local forks of a main project folder. */
     suspend fun forks(project: String, fresh: Boolean = false): CodeForkList = CodeForkList()
     /** SPEC §86: remove the merged, clean forks ([paths] empty = all of them). */
@@ -138,6 +140,7 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?) = api().setMode(id, sessionMode, openspecInit)
     override suspend fun setPermission(id: String, mode: String, confirmed: Boolean) = api().setPermission(id, mode, confirmed)
     override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
+    override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
     override suspend fun cleanForks(project: String, paths: List<String>) = api().cleanForks(project, paths)
 }
@@ -420,6 +423,8 @@ sealed interface CodeNotice {
     data object PlanRejected : CodeNotice
     /** «Compatta ora» refused (409): `session.busy` | `compact.empty` | another code. */
     data class CompactRefused(val code: String) : CodeNotice
+    /** Server access request sent to the phone for approval. */
+    data object HostAccessRequested : CodeNotice
     /** SPEC §86: what «Pulisci» did. */
     data class ForksCleaned(val removed: Int, val skipped: Int, val errors: Int) : CodeNotice
 }
@@ -845,6 +850,7 @@ class CodeViewModel(
             // the documents change with the plan: re-read them (the tab shows the live plan meanwhile)
             "plan" -> if (openOf(id)?.planDocs != null || openOf(id)?.tab == CodeTab.PLAN) loadPlan()
             "mode" -> refreshSession(id)
+            "host_access" -> refreshSession(id)
         }
     }
 
@@ -1107,6 +1113,43 @@ class CodeViewModel(
             } catch (e: Exception) {
                 _notices.tryEmit(if (e is BrainApiException && e.status == 409) CodeNotice.CompactRefused(e.code)
                     else CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun requestHostAccess() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(busy = "host_access") }
+        viewModelScope.launch {
+            try {
+                source.hostAccess(id, enable = true)
+                _notices.tryEmit(CodeNotice.HostAccessRequested)
+                ensureListening(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            } finally {
+                updateOpen(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    fun revokeHostAccess() {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        updateOpen(id) { it.copy(busy = "host_access") }
+        viewModelScope.launch {
+            try {
+                source.hostAccess(id, enable = false)
+                ensureListening(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
             } finally {
                 updateOpen(id) { it.copy(busy = null) }
             }

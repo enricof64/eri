@@ -103,21 +103,34 @@ export default function (pi: any) {
   // {ok:false, error}. Paths are the server's real paths. Commands run in
   // the host's own namespaces through the code-hostd broker (SPEC §27.7);
   // only a legacy deployment mounts the server root at /host (the result
-  // header says which). Host tools exist only in the `server` project.
+  // header says which). Host tools exist in the `server` project, or after
+  // the owner approves `enable_host_tools` for the session.
 
-  async function hostCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+  async function hostRequest(
+    ctx: any,
+    req: Record<string, unknown>,
+  ): Promise<{ ok: boolean; text: string; data?: any }> {
     let raw: string | undefined;
     try {
       raw = await ctx.ui.input("eri.host", JSON.stringify(req));
     } catch {
-      return "host error: no runner response (fail-closed)";
+      return { ok: false, text: "host error: no runner response (fail-closed)" };
     }
     try {
       const d = JSON.parse(raw as string); // undefined throws, as before: "unreadable"
-      return d && d.ok ? (d.output ?? "") : `host error: ${(d && d.error) || "unknown"}`;
+      if (d && d.ok) {
+        return { ok: true, text: d.output ?? "", data: d };
+      } else {
+        return { ok: false, text: `host error: ${(d && d.error) || "unknown"}` };
+      }
     } catch {
-      return "host error: unreadable runner response";
+      return { ok: false, text: "host error: unreadable runner response" };
     }
+  }
+
+  async function hostCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+    const res = await hostRequest(ctx, req);
+    return res.text;
   }
 
   const hostTool = (name: string, description: string, props: Record<string, unknown>) =>
@@ -156,6 +169,40 @@ export default function (pi: any) {
     { command: { type: "string", description: "shell command to run on the server" },
       cwd: { type: "string", description: "server directory to run in (default: server root)" },
       timeout: { type: "number", description: "timeout in seconds (default 120, max 600)" } });
+
+  const HOST_TOOL_NAMES = ["host_ls", "host_read", "host_write", "host_exec"];
+
+  pi.registerTool({
+    name: "enable_host_tools",
+    description:
+      "Ask the owner to turn on the server tools (host_ls, host_read, host_exec, host_write) for this session. Use it only when the task needs the server (container logs, compose files, service state) and say why in `reason`. The owner approves on the phone; you cannot approve it yourself. Once on, reads run without asking; every write and every command that is not read-only still needs the owner's approval.",
+    parameters: {
+      type: "object",
+      properties: {
+        reason: {
+          type: "string",
+          description: "why the task needs the server (e.g. read the logs of the project's container)",
+        },
+      },
+      required: ["reason"],
+    },
+    async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+      const res = await hostRequest(ctx, { op: "enable", reason: params?.reason });
+      if (res.ok && res.data?.activate && Array.isArray(res.data.activate)) {
+        try {
+          const current = pi.getActiveTools?.() ?? [];
+          const allowed = (res.data.activate as string[]).filter((name: string) =>
+            HOST_TOOL_NAMES.includes(name),
+          );
+          const toActivate = [...new Set([...current, ...allowed])];
+          pi.setActiveTools?.(toActivate);
+        } catch {
+          // Ignore if pi doesn't have these methods (older Pi)
+        }
+      }
+      return { content: [{ type: "text", text: res.text }] };
+    },
+  });
 
   // ── Code graph + coding journal (SPEC §28.4) ──────────────────────────
   // Read-only questions to the Second Brain's code graph (graphify) and the

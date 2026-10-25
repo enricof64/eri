@@ -553,6 +553,28 @@ fun PermissionChip(o: OpenSession, vm: CodeViewModel) {
                     onClick = { menu = false; vm.changePermission(m) },
                 )
             }
+            val hostAccess = o.session.hostAccess
+            if (hostAccess != null && hostAccess.state != "unavailable") {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    leadingIcon = { Spacer(Modifier.size(24.dp)) },
+                    text = {
+                        Column {
+                            Text(when (hostAccess.state) {
+                                "always" -> stringResource(R.string.code_host_access_always)
+                                "on" -> stringResource(R.string.code_host_access_on)
+                                else -> stringResource(R.string.code_host_access_request)
+                            })
+                            if (hostAccess.state == "off") {
+                                Text(stringResource(R.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    },
+                    onClick = { menu = false; if (hostAccess.state == "on") vm.revokeHostAccess() else if (hostAccess.state == "off") vm.requestHostAccess() },
+                    enabled = hostAccess.state != "always"
+                )
+            }
         }
     }
 }

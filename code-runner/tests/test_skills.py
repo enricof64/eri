@@ -32,13 +32,16 @@ def test_write_skills_hidden_with_index(tmp_path):
 def test_command_adds_skill_dir_and_one_fixed_line():
     plain = PiEngine.command("m", "a" * 32)
     assert "--skill" not in plain and "--no-skills" in plain
+    assert "--append-system-prompt" in plain  # VISION_NOTE is always appended
     d = "/home/agent/.pi/agent/eri-skills"
     argv = PiEngine.command("m", "a" * 32, reply_language="Italian", skills_dir=d)
     assert _pairs(argv, "--skill") == [d]
     notes = _pairs(argv, "--append-system-prompt")
-    assert notes[0] == engine.language_note("Italian") and notes[1] == engine.skills_note(d)
-    assert f"{d}/INDEX.md" in notes[1] and "explicitly asks" in notes[1]
-    assert argv[: len(plain)] == plain                 # appended after the usual flags
+    # Order: language note, VISION_NOTE, skills note
+    assert notes[0] == engine.language_note("Italian")
+    assert notes[1] == engine.VISION_NOTE
+    assert notes[2] == engine.skills_note(d)
+    assert f"{d}/INDEX.md" in notes[2] and "explicitly asks" in notes[2]
 
 
 def test_write_skills_by_mode(tmp_path):

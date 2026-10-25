@@ -30,9 +30,11 @@ def text(d):
     return {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": d}}
 
 
-def llm_end():
-    return {"type": "message_end", "message": {"role": "assistant",
-                                               "usage": {"input": 10, "output": 5, "cacheRead": 3}}}
+def llm_end(error=None):
+    msg = {"role": "assistant", "usage": {"input": 10, "output": 5, "cacheRead": 3}}
+    if error:
+        msg["errorMessage"] = error
+    return {"type": "message_end", "message": msg}
 
 
 def policy(i, tool, args):
@@ -304,6 +306,135 @@ def test_abort_running(env):
     sess = asyncio.run(go())
     assert [e for e in sess.events if e["type"] == "done"][0]["status"] == "aborted"
     assert {"id": "abort", "type": "abort"} in pipe.sent
+
+
+def test_stop_during_streaming_emits_stopped_event(env):
+    """Stop during streaming: after the abort, the script emits an llm_end
+    with errorMessage. The done event has status "aborted", no error_code,
+    no error, has stopped_by == "user", and a stopped event was emitted."""
+    # llm_end with error after abort is triggered by the test calling abort()
+    pipe = ScriptPipe([[text("streaming text")]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug="demo")
+        await until(sess, "text_delta")
+        await m.abort(sess.id)
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    done = [e for e in sess.events if e["type"] == "done"][0]
+    assert done["status"] == "aborted"
+    assert done.get("error_code") is None
+    assert done.get("error") is None
+    assert done.get("stopped_by") == "user"
+    assert sess.error_code is None
+    assert sess.error is None
+    stopped = [e for e in sess.events if e["type"] == "stopped"]
+    assert len(stopped) == 1
+    assert stopped[0]["by"] == "user"
+
+
+
+
+class AbortingPipe(ScriptPipe):
+    """What Pi really does on `abort`: the running bash fails, the streaming
+    call ends with «Request aborted», then the agent settles."""
+
+    async def send(self, obj):
+        if obj.get("type") == "abort":
+            self.sent.append(obj)
+            for ev in (tool_end("b1", "bash", "Command aborted", err=True), llm_end(error="Request aborted"),
+                       SETTLED):
+                self.q.put_nowait(json.dumps(ev).encode() + b"\n")
+            return
+        await super().send(obj)
+
+
+@pytest.mark.parametrize("perm", ["ask", "auto"])
+def test_stop_during_bash_is_not_a_model_error_nor_an_auto_failure(env, perm):
+    pipe = AbortingPipe([[text("installing"), tool_start("b1", "bash", {"command": "pip install x"})]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug="demo",
+                              permission_mode=perm)
+        for _ in range(500):
+            if any(e["type"] == "step" and e["step"].get("id") == "b1" for e in sess.events):
+                break
+            await asyncio.sleep(0.01)
+        await m.abort(sess.id)
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    done = [e for e in sess.events if e["type"] == "done"][0]
+    assert done["status"] == "aborted" and done.get("stopped_by") == "user"
+    assert "error_code" not in done and "error" not in done
+    assert sess.public()["error"] is None and sess.public()["resumable"]
+    ends = [e["step"] for e in sess.events if e["type"] == "step" and e["step"].get("id") == "b1"
+            and e["step"].get("status") != "running"]
+    assert ends and ends[-1]["interrupted"] is True and ends[-1]["error"] == "interrupted"
+    if perm == "auto":
+        assert int(sess.auto["used"]["failures"]) == 0
+
+
+def test_runner_timeout_keeps_its_code_despite_request_aborted(env, monkeypatch):
+    monkeypatch.setenv("CODE_WALL_S", "1")
+    config.reset()
+    pipe = AbortingPipe([[text("working"), tool_start("b1", "bash", {"command": "sleep 99"})]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug="demo")
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    config.reset()
+    done = [e for e in sess.events if e["type"] == "done"][0]
+    assert done["status"] == "timeout" and done.get("error_code") == "budget.wall"
+    assert "stopped_by" not in done
+
+
+def test_provider_error_without_stop_keeps_error_code(env):
+    """A provider error WITHOUT a stop (llm_end with errorMessage like
+    "500 Internal Server Error", then run_end without text) → outcome "error"
+    with error_code "model.error" (unchanged behaviour)."""
+    pipe = ScriptPipe([[llm_end(error="500 Internal Server Error"), SETTLED]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug="demo")
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    done = [e for e in sess.events if e["type"] == "done"][0]
+    assert done["status"] == "error"
+    assert done.get("error_code") == "model.error"
+    assert "500" in done.get("error", "")
+    assert done.get("stopped_by") is None
+
+
+def test_on_llm_abort_requested_doesnt_report_error_activity(env):
+    """_on_llm with abort_requested and phase "error" does not set activity
+    "model_error"."""
+    pipe = ScriptPipe([[text("work")]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-nothink", MODELS, slug="demo")
+        await until(sess, "text_delta")
+        await m.abort(sess.id)
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    activities = [e for e in sess.events if e["type"] == "activity"]
+    # should not have a "model_error" activity when abort is requested
+    assert not any(a.get("phase") == "model_error" for a in activities)
 
 
 def test_gpu_slot_queues_second_session(env):

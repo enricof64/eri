@@ -18,6 +18,7 @@
     POST /sessions/{id}/plan/review   {action: approve|revise|reject, feedback?}
     POST /sessions/{id}/mode          {session_mode, openspec_init?}: switch to a stricter mode
     POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?} (§25.17)
+    POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?} (§27.9)
     DELETE /sessions/{id}
     GET  /slots                       the GPU slot (running + queue)
     POST /selftest/egress             sandbox egress check (internet blocked, LLM reachable)
@@ -288,6 +289,7 @@ class ModelSpec(BaseModel):
     id: str = Field(min_length=1, max_length=120)
     context_window: int = 122880
     max_tokens: int = 16384
+    vision: bool = False
 
 
 class SkillSpec(BaseModel):
@@ -536,6 +538,21 @@ class PermissionIn(BaseModel):
 @app.post("/sessions/{sid}/permission", dependencies=[Depends(_auth)])
 async def set_permission(sid: str, req: PermissionIn):
     return await manager().set_permission(sid, req.permission_mode, req.confirmed)
+
+
+class HostAccessIn(BaseModel):
+    """SPEC §27.9. `enable`: brain-assist after the owner's phone approval
+    (`approval_id` required); `dry_run`: only check that it may be asked."""
+    enable: bool
+    by: str = Field(min_length=1, max_length=64)
+    approval_id: str = Field("", max_length=64)
+    reason: str = Field("", max_length=500)
+    dry_run: bool = False
+
+
+@app.post("/sessions/{sid}/host-access", dependencies=[Depends(_auth)])
+async def host_access(sid: str, req: HostAccessIn):
+    return await manager().host_access(sid, req.enable, req.by, req.approval_id, req.reason, req.dry_run)
 
 
 @app.delete("/sessions/{sid}", dependencies=[Depends(_auth)])
