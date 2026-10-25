@@ -33,7 +33,7 @@ class CodeCatalogAllTest {
             ],
              "spaces":[
               {"id":"w_team","name":"Team","kind":"work"},
-              {"id":"personal:enrico","name":"Personal","kind":"personal"}
+              {"id":"personal:alice","name":"Personal","kind":"personal"}
             ]
             }
         """.trimIndent()
