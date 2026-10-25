@@ -413,6 +413,8 @@
     <string name="code_pick_source">Da dove arriva il codice</string>
     <string name="code_badge_local">sul server</string>
     <string name="code_badge_graph">grafo del codice</string>
+    <string name="code_work_projects">Progetti</string>
+    <string name="code_unlinked_folders">Cartelle non collegate</string>
     <string name="code_other_sources">Altro</string>
     <string name="code_source">Sorgente</string>
     <string name="code_source_local">Locale · ramo da %1$s</string>
@@ -596,6 +598,10 @@
     <plurals name="code_openspec_uses">
         <item quantity="one">Il progetto usa OpenSpec: %1$d specifica</item>
         <item quantity="other">Il progetto usa OpenSpec: %1$d specifiche</item>
+    </plurals>
+    <plurals name="code_work_project_folders">
+        <item quantity="one">%1$d cartella</item>
+        <item quantity="other">%1$d cartelle</item>
     </plurals>
     <string name="code_auto_confirm_title">Avviare in modalità Auto?</string>
     <string name="code_auto_confirm_ok">Avvia in Auto</string>

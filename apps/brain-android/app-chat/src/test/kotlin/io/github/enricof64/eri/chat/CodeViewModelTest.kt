@@ -64,6 +64,8 @@ class FakeCode : CodeSource {
     var forges = mapOf<String, CodeForgeCaps>()
     /** null = the default (the plain folders of [projects]). */
     var catalog: io.github.enricof64.eri.shared.history.CodeCatalog? = null
+    /** null = no catalogAll (older server); otherwise the unified catalog. */
+    var catalogAll: io.github.enricof64.eri.shared.history.CodeCatalogAll? = null
 
     private fun guard() { if (forbidden) throw BrainApiException(403, "code.forbidden", "owner only") }
 
@@ -84,6 +86,7 @@ class FakeCode : CodeSource {
         mapOf("code_executor" to "local-coder"))
     override suspend fun capabilities() = CodeCapabilities(forges)
     override suspend fun catalog() = catalog ?: io.github.enricof64.eri.shared.history.CodeCatalog(projects = projects().results)
+    override suspend fun catalogAll() = catalogAll
     override suspend fun create(body: CodeCreateRequest): CodeSession { created += body; return session }
     override suspend fun snapshot(id: String, after: Int) = CodeEventsSnapshot(snapshot.size, snapshot)
     override fun events(id: String, after: Int): Flow<JsonObject?> { streamFrom += after; val ch = live; return ch.consumeAsFlow() }
@@ -360,5 +363,45 @@ class CodeViewModelTest {
         assertEquals(listOf(2, 2), f.streamFrom, "onForeground twice does not open a third stream")
 
         vm.home()
+    }
+
+    @Test fun catalogAllLoadsWorkProjectsAndFiltersPersonalFolders() = runTest {
+        val f = FakeCode()
+        f.catalogAll = io.github.enricof64.eri.shared.history.CodeCatalogAll(
+            projects = listOf(
+                io.github.enricof64.eri.shared.history.CodeUnifiedProject(
+                    id = "pr_acme", name = "Acme Web", slug = "acme-web", primary = "https://forge.example/acme/web",
+                    space = io.github.enricof64.eri.shared.history.CodeSpaceRef("w_team", "Team", "work"),
+                    codePaths = listOf("acme-web"),
+                    folders = listOf(
+                        io.github.enricof64.eri.shared.history.CodeFolderRow("demo-app", branch = "main", dirty = false, git = true, kind = "repo")
+                    )
+                )
+            ),
+            unlinked = listOf(
+                io.github.enricof64.eri.shared.history.CodeFolderRow("notes", branch = null, dirty = false, git = false, kind = "folder")
+            ),
+            spaces = listOf(
+                io.github.enricof64.eri.shared.history.CodeSpaceRef("w_team", "Team", "work")
+            )
+        )
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.newSession()
+        var form = vm.state.value.form!!
+        // unified catalog loaded: should show work projects
+        assertEquals(1, form.unified.size)
+        assertEquals("pr_acme", form.unified.single().id)
+        // personal projects filtered to only unlinked
+        assertEquals(listOf("notes"), form.projects.map { it.path })
+        vm.home()
+
+        // catalogAll null: behaves as before (older server)
+        val f2 = FakeCode().apply { catalogAll = null }
+        val vm2 = CodeViewModel(f2, { it.message ?: "?" })
+        vm2.newSession()
+        form = vm2.state.value.form!!
+        assertEquals(0, form.unified.size, "unified should be empty when catalogAll is null")
+        assertEquals(2, form.projects.size, "personal projects should not be filtered")
+        vm2.home()
     }
 }

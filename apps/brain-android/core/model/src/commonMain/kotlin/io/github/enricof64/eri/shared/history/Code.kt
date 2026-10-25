@@ -777,3 +777,50 @@ data class CodeModeResult(
     @SerialName("session_mode") val sessionMode: String? = null,
     val from: String? = null,
 )
+
+/** A space reference in the unified catalog. */
+@Serializable
+data class CodeSpaceRef(
+    val id: String,
+    val name: String = "",
+    val kind: String = "",
+)
+
+/** Last commit information of a folder. */
+@Serializable
+data class CodeLastCommit(
+    val sha: String? = null,
+    val subject: String? = null,
+    val date: String? = null,
+)
+
+/** A folder row in the unified catalog (unlinked or part of a project). */
+@Serializable
+data class CodeFolderRow(
+    val path: String,
+    val branch: String? = null,
+    val dirty: Boolean? = null,
+    val git: Boolean = true,
+    val kind: String = "folder",
+    @SerialName("last_commit") val lastCommit: CodeLastCommit? = null,
+)
+
+/** A unified project with its space and folders. */
+@Serializable
+data class CodeUnifiedProject(
+    val id: String,
+    val name: String = "",
+    val slug: String = "",
+    @Serializable(with = PrimaryUrl::class) val primary: String? = null,
+    val space: CodeSpaceRef? = null,
+    @SerialName("code_paths") val codePaths: List<String> = emptyList(),
+    val folders: List<CodeFolderRow> = emptyList(),
+)
+
+/** `GET /v1/code/catalog/all` (personal space only, ERI Code owner only): unified project list for the new-session picker. */
+@Serializable
+data class CodeCatalogAll(
+    val projects: List<CodeUnifiedProject> = emptyList(),
+    val unlinked: List<CodeFolderRow> = emptyList(),
+    val spaces: List<CodeSpaceRef> = emptyList(),
+)

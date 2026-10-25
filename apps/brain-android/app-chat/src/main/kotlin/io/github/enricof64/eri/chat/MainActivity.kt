@@ -498,6 +498,7 @@ private fun ChatApp(
                 spaceRequests.value = SpaceJump(sid ?: personal, conversationId = cid, newChat = cid == null)
             },
             startIn = { sid, pid, private -> spaceRequests.value = SpaceJump(sid, projectId = pid, private = private) },
+            startCodeIn = { sid, pid -> spaceRequests.value = SpaceJump(sid, codeProjectId = pid) },
             openProjectIn = { sid, fid -> spaceRequests.value = SpaceJump(sid ?: ("personal:" + (active.userId ?: "")), folderId = fid) },
             createWorkProject = { sid, name -> app.repository.spacesApi().createProject(sid, name) },
             pendingFolder = pendingFolder,
