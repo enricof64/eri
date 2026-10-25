@@ -224,6 +224,7 @@ app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)
 app.include_router(code_mod.forges.router)  # ERI Code: GitHub / Forgejo connections (SPEC §25.13)
 app.include_router(code_mod.repo_inventory.router)  # repos primary/mirror proposal (SPEC §52)
+app.include_router(code_mod.project_catalog.router)  # project catalog + link management (SPEC §55)
 
 
 @app.exception_handler(StarletteHTTPException)

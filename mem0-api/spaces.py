@@ -44,9 +44,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from brain_core.auth.actor import Actor
 from brain_core.scopes import ownership as own
 from brain_core.scopes import spaces as sp
 
@@ -1223,6 +1224,18 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
 
     # ── for brain-assist (SPEC §53): the space a turn runs in ─────────────────
     if require_service is not None:
+        @router.get("/v1/internal/spaces")
+        def internal_list_spaces(as_user: str = Query(...), _svc=Depends(require_service)):
+            """The person's spaces: personal + work spaces they are a member of.
+            Same shape as GET /v1/spaces."""
+            uid = _n(as_user)
+            d = users().get(uid) or {}
+            if not d.get("active") or _n(d.get("kind") or "human") != own.KIND_HUMAN:
+                raise _err(422, "space.bad_person", "as_user must be an active person")
+            act = Actor(user_id=uid, is_admin=False, via="service-as-user", scopes=[uid])
+            return {"spaces": my_spaces(act), "default_space": sp.personal_space_id(uid),
+                    "enabled": enabled()}
+
         @router.get("/v1/internal/spaces/{space_id}/context")
         def internal_space_context(space_id: str, as_user: str, _svc=Depends(require_service)):
             """What a turn needs to run in `space_id` as `as_user`: the scopes it

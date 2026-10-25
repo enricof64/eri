@@ -239,6 +239,84 @@ def test_internal_routes_need_the_service_and_a_member(client, internal_world):
                       headers=svc).status_code == 422            # not a person
 
 
+def test_internal_list_spaces(client, internal_world):
+    """GET /v1/internal/spaces?as_user= returns the person's spaces."""
+    svc = CALLERS["service-all"]
+    r = client.get("/v1/internal/spaces?as_user=alice", headers=svc)
+    assert r.status_code == 200
+    d = r.json()
+    assert "spaces" in d and "default_space" in d and "enabled" in d
+    # alice has personal space
+    spaces = d["spaces"]
+    assert any(s["kind"] == "personal" for s in spaces)
+
+
+def test_internal_list_spaces_needs_service_credential(client, internal_world):
+    """GET /v1/internal/spaces requires the service credential."""
+    for who in ("oidc-alice", "alice-token", "personal-all"):
+        r = client.get("/v1/internal/spaces?as_user=alice", headers=CALLERS[who])
+        assert r.status_code == 403, who
+
+
+def test_internal_list_spaces_bad_person(client, internal_world):
+    """GET /v1/internal/spaces with an invalid person returns 422."""
+    svc = CALLERS["service-all"]
+    # not a person (work scope)
+    r = client.get("/v1/internal/spaces?as_user=family", headers=svc)
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "space.bad_person"
+
+
+def test_internal_create_project(client, internal_world):
+    """POST /v1/internal/spaces/{space_id}/projects creates a project as the person."""
+    svc = CALLERS["service-all"]
+    body = {
+        "name": "Research",
+        "slug": "research",
+        "links": [
+            {
+                "kind": "journal_slug",
+                "ref": "research",
+                "meta": {},
+                "role": None,
+                "mirror_of": None,
+            }
+        ],
+    }
+    r = client.post("/v1/internal/spaces/personal:alice/projects?as_user=alice", headers=svc, json=body)
+    assert r.status_code == 201, r.text
+    project = r.json()
+    assert project["name"] == "Research"
+    assert project["slug"] == "research"
+    assert len(project["links"]) == 1
+    assert project["links"][0]["kind"] == "journal_slug"
+
+
+def test_internal_create_project_requires_capability(client, internal_world):
+    """POST /v1/internal/spaces/… respects project.write capability."""
+    patch_server = conftest.patch_server
+    # alice is in a personal space, so has projects.write
+    svc = CALLERS["service-all"]
+    body = {"name": "Todo"}
+    # this should work for alice (owner of personal space)
+    r = client.post("/v1/internal/spaces/personal:alice/projects?as_user=alice", headers=svc, json=body)
+    assert r.status_code == 201, r.text
+    # bob cannot create in alice's personal space (non-member)
+    r = client.post("/v1/internal/spaces/personal:alice/projects?as_user=bob", headers=svc, json=body)
+    assert r.status_code == 404
+
+
+def test_internal_create_project_needs_service_credential(client, internal_world):
+    """POST /v1/internal/spaces/…/projects requires the service credential."""
+    body = {"name": "Research"}
+    for who in ("oidc-alice", "alice-token", "personal-all"):
+        r = client.post(
+            "/v1/internal/spaces/personal:alice/projects?as_user=alice",
+            headers=CALLERS[who],
+            json=body,
+        )
+        assert r.status_code == 403, who
+
+
 def test_folder_links_are_normalised():
     """SPEC §62: an ERI Note folder and a Nextcloud folder of the space."""
     reg = hx.base_registry()

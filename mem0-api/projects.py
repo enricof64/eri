@@ -318,6 +318,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                                    _svc=Depends(require_service)):
             return list_projects(space_id, act=as_person(as_user))
 
+        @router.post("/v1/internal/spaces/{space_id}/projects", status_code=201)
+        def internal_create_project(space_id: str, req: ProjectCreate, as_user: str = Query(...),
+                                    _svc=Depends(require_service)):
+            return create_project(space_id, req, act=as_person(as_user))
+
         @router.post("/v1/internal/spaces/{space_id}/projects/{project_id}/links", status_code=201)
         def internal_set_link(space_id: str, project_id: str, req: LinkBody,
                               as_user: str = Query(...), _svc=Depends(require_service)):
