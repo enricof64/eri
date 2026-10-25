@@ -10,7 +10,7 @@
  * visibility, model, tools, starters, instructions (+ knowledge when set).
  */
 
-export const SUBVIEWS = ['agents', 'presets', 'sources', 'skills'];
+export const SUBVIEWS = ['agents', 'hub', 'presets', 'sources', 'skills'];
 export const PRESET_KEYS = ['name', 'emoji', 'color', 'description', 'visibility', 'model', 'tools',
   'starters', 'instructions'];
 export const PRESET_MAX_BYTES = 64000;

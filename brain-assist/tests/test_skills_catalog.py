@@ -573,7 +573,7 @@ def test_hub_skill_variant_sha_mismatch(client, multi):
     assert "hub_sha_mismatch" in s["notes"] and not s["selected"]
 
 
-def test_hub_agent_review_and_install(client, multi):
+def test_hub_agent_review_and_install(client, multi, monkeypatch):
     d = _pv(client, "it")
     a = d["hub"]["agent_list"][0]
     assert a["id"] == "tutor" and a["lang"] == "it" and a["languages"] == ["en", "it"] and a["error"] is None
@@ -588,7 +588,11 @@ def test_hub_agent_review_and_install(client, multi):
     assert ag["name"] == "Tutor" and ag["lang"] == "it" and sorted(ag["languages"]) == ["en", "it"]
     assert out["missing_tools"] == ["no_such_tool"] and out["unmapped_tools"] == ["no_such_tool"]
     assert client.post("/v1/agents/hub/install", headers=HA, json=body).status_code == 409   # once
-    # English for bob; then the reviewed sha no longer matches → refused
+    # English for bob; then the reviewed sha no longer matches → refused. A
+    # hub that is not configured is an administrator's choice (SPEC §42.12)
+    r = client.post("/v1/agents/hub/install", headers=HB, json={**body, "lang": "en"})
+    assert r.status_code == 403 and "hub.admin_only" in r.text
+    monkeypatch.setenv("SKILLS_HUB_URL", URL2)
     r = client.post("/v1/agents/hub/install", headers=HB, json={**body, "lang": "en"})
     assert r.status_code == 201 and r.json()["agent"]["lang"] == "en"
     assert client.post("/v1/agents/hub/install", headers=HB, json={**body, "sha256": "1" * 64}).status_code == 409

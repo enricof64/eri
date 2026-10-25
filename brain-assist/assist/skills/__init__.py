@@ -133,12 +133,20 @@ UPDATE skills SET target = 'code'
     OR lower(coalesce(collection, '')) LIKE '%ponytail%'
     OR lower(name) IN (""" + ", ".join(f"'{n}'" for n in CODE_SKILLS) + """);
 """),
+    # Hub (SPEC §42.12): where an installed skill came from and its base,
+    # for updates that keep local edits (a later PR). Additive only.
+    (5, "skills_hub", """
+ALTER TABLE skills ADD COLUMN hub_ref TEXT;      -- '<owner>/<repo>/<id>@<commit>' | '<host>/<id>'
+ALTER TABLE skills ADD COLUMN hub_version TEXT;
+ALTER TABLE skills ADD COLUMN base_sha256 TEXT;  -- sha256 of the body as installed (skills.sha256)
+ALTER TABLE skills ADD COLUMN base_body TEXT;    -- the installed text (3-way merge base, PR2)
+"""),
 ]
 
 # Columns read for listings and the prompt: everything but the body (a person's
 # catalog may hold hundreds of skills; bodies are read one by one, when needed).
 _LIGHT = ("id, owner, name, description, mode, source_url, licence, version, sha256, created_by, "
-          "created_at, updated_at, collection, target, length(body) AS chars")
+          "created_at, updated_at, collection, target, hub_ref, hub_version, base_sha256, length(body) AS chars")
 
 
 def _int_env(name: str, default: int) -> int:
@@ -262,6 +270,9 @@ class Skill:
     collection: str = ""
     target: str = TARGET_BOTH     # chat | code | both (§42.11)
     size: int = -1                # length of the body when it was not read (-1 = read)
+    hub_ref: str = ""             # '<where>/<id>@<commit>' | 'bundled/<id>' (SPEC §42.12)
+    hub_version: str = ""
+    base_sha256: str = ""
 
     @property
     def loaded(self) -> bool:
@@ -398,7 +409,9 @@ def _row_skill(r: Dict[str, Any]) -> Skill:
                  updated_at=r.get("updated_at") or 0.0, created_by=r.get("created_by") or "",
                  collection=r.get("collection") or "",
                  target=r.get("target") if r.get("target") in TARGETS else TARGET_BOTH,
-                 size=int(r.get("chars") or 0) if light else -1)
+                 size=int(r.get("chars") or 0) if light else -1,
+                 hub_ref=r.get("hub_ref") or "", hub_version=r.get("hub_version") or "",
+                 base_sha256=r.get("base_sha256") or "")
 
 
 def stored(sid: str) -> Optional[Skill]:
@@ -455,6 +468,14 @@ def update(sid: str, fields: Dict[str, Any]) -> Skill:
         store().exec(f"UPDATE skills SET {sets}, updated_at=? WHERE id=?",  # noqa: S608 - fixed keys
                      (*allowed.values(), time.time(), sid))
     return stored(sid)  # type: ignore[return-value]
+
+
+def set_hub(sid: str, ref: Optional[str], version: Optional[str], base_sha256: Optional[str],
+            base_body: Optional[str]) -> None:
+    """Sets hub metadata for a skill (SPEC §42.12). Not editable via PATCH."""
+    store().exec(
+        "UPDATE skills SET hub_ref=?, hub_version=?, base_sha256=?, base_body=? WHERE id=?",
+        (ref, version, base_sha256, base_body, sid))
 
 
 def delete(sid: str) -> None:
@@ -852,4 +873,7 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False) -> Dict[str, A
     }
     if body:
         out["body"] = with_body(s).body
+    # Hub metadata (SPEC §42.12): only present when hub_ref is set
+    if s.hub_ref:
+        out["hub"] = {"ref": s.hub_ref, "version": s.hub_version or None, "base_sha256": s.base_sha256 or None}
     return out

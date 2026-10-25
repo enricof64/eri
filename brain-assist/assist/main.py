@@ -39,6 +39,7 @@ from . import checkins, followups, mcp_client, schedules, timers, turns
 from . import chat_prefs
 from . import earcons
 from .skills.routes import router as skills_router
+from .hub.routes import router as hub_router
 from . import datadir
 from .agenda.routes import router as agenda_router
 from . import code as code_mod
@@ -188,6 +189,7 @@ app.include_router(notify.router)       # P9: preferenze dei canali di notifica
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)
+app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
 app.include_router(inbox.router)        # archivio delle notifiche (sezione «Notifiche»)
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato

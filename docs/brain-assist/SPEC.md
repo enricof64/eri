@@ -6793,6 +6793,123 @@ sessions) or `both`. It replaces "every enabled non-built-in skill goes to ERI C
 - **Env.** `SKILLS_HUB_URL` (empty = no hub in the catalog); a private hub needs
   `SKILLS_GITHUB_TOKEN`.
 
+### 42.12 One hub, with consent (2026-10-25, branch `feat/hub-27-mvp`)
+
+The first step of the agents and skills hub (design: ticket #27). One catalogue merges the
+**bundled** presets (the agents shipped in the image, §17.7, and the built-in skills) with the
+configured hubs (§42.9 indexes): `SKILLS_HUB_URL` and, new, `HUB_EXTRA_URLS`. Before anything is
+installed the person sees what it can do and ticks what it may use. Nothing in the hub ever runs:
+an agent is still a preset (instructions and an allowlist), a skill is still text.
+
+- **Who adds hubs.** Only the operator, through the environment (`SKILLS_HUB_URL`,
+  `HUB_EXTRA_URLS`, space or comma separated). A person cannot add a hub from the apps. The old
+  `POST /v1/agents/hub/install {url}` (§42.9.2) now answers 403 `hub.admin_only` for a URL that
+  is not one of the configured hubs, unless the caller is an administrator. The skills
+  collection import (§42.8) stays open to everyone: it is text only and reviewed skill by skill.
+- **The hub's name.** The official hub is `enricof64/eri-hub`. Its index still declares its
+  former name (`repo: EnricoFerrero64/second-brain-hub`, which GitHub redirects): ERI reads that
+  name as the official hub (`hub.catalog.canonical_repo`) for the name, the homepage and the
+  source key of installed agents (`hub:enricof64/eri-hub/<id>`; an agent installed under the
+  former key still counts as installed).
+
+#### 42.12.1 Permissions, recomputed locally
+
+`assist/hub/permissions.py` computes them from the item's own file (the `tools` of
+`agent.json` or of the bundled preset) and the caller's tool catalogue (`GET /v1/agents/tools`,
+§17.7). The index's `requires` adds only what cannot be computed: the tool servers' notes and
+the connectors. The index is never trusted for what a tool does.
+
+- Every entry of `tools` (a name or a pattern) becomes one row: `read`, `write`, `server`
+  (an MCP/OpenAPI server: `mcp__<slug>__…` / `oapi__<slug>__…`), `device` (`device:<action>` /
+  `device:*`) or `all` (`tools: null`, every tool of the role).
+- **Fail-closed.** A built-in tool that is not in the read-only list (`BUILTIN_READ`) writes,
+  and so does an unknown one. A server row writes when the server is not registered for this
+  person, when the pattern matches none of its tools yet, or when any matched tool has a risk
+  other than `read` (§19). A row also says whether its tools ask for approval and whether the
+  owner marked any of them `trusted`. The install **never changes** `trusted` or any setting of
+  a tool server: writes stay under the phone approval (§15, §19.3).
+- Summary keys: `tools_read`, `tools_write`, `device`, `tool_servers` (`{slug, present,
+  declared, template, protocol, note, self_hosted}`), `connectors`, `network` (`web` for
+  `web_search` / `read_url` / Deep Research, `tool_servers` for external servers), `memory_write`
+  (`remember`, `journal_note`), `all_tools`, `writes`, and `undeclared` (built-in tools the agent
+  uses but its `requires.eri_tools` does not list). A skill has none of them (`writes: false`)
+  and carries its review notes (§42.8).
+
+#### 42.12.2 Verified items and items that write
+
+- **Verified** today means **bundled** (in the image the CI built). Hub signatures (minisign over
+  `index.json`, keys in `HUB_TRUSTED_KEYS`, a «Verificato» badge derived from the signature and
+  a review record) come in a later PR. Until then the badges are «Incluso in ERI» (bundled),
+  «Hub ufficiale» and «Altro hub», and every hub item is «Non verificato».
+- An **unverified** item needs a second confirmation (`confirm_unverified: true`, otherwise 422
+  `hub.confirm_unverified`).
+- An unverified item whose **consented** tools write (a write row, a server row that writes, a
+  phone action, or every tool) is refused with 403 `hub.unverified_writes`, unless an
+  administrator set `HUB_ALLOW_UNVERIFIED_WRITES=1`. The person can untick the writing tools and
+  install the rest: the gate looks at what will be enabled, not at the whole item. A literal
+  built-in the person does not have is shown (as a write, fail-closed) but does not count: the
+  install drops it (`unmapped_tools`), so it can never run. A pattern that matches nothing yet
+  still counts. The legacy `POST /v1/agents/hub/install` applies the same rule.
+
+#### 42.12.3 API (`/v1/hub`, a person's own token)
+
+- `GET /v1/hub/catalog?kind=agent|skill&lang=` → `{hubs: [{id, name, url, official, verified,
+  error, count}], items: [{key, hub, kind, id, name, description, emoji, color, version, licence,
+  lang, languages, sha256, installed_id, verified, badge, missing_servers}],
+  unverified_writes_allowed}`. `hub` is `bundled`, `default` (`SKILLS_HUB_URL`) or `x<10 hex>`
+  (one of `HUB_EXTRA_URLS`). A hub that cannot be read gets `error` and the rest is still listed.
+  Bad `kind`: 422 `hub.kind`. `badge` is `bundled`, `official` or `other`. Whether a hub skill
+  is installed follows the language variant of `lang` (§42.9.1): clients always send it.
+- `GET /v1/hub/items/{hub}/{kind}/{id}/permissions?lang=&commit=` → `{item (with instructions,
+  starters, tools, or a skill's body), permissions, commit, sha256, verified, badge, blocked}`.
+  `commit` pins a GitHub hub at the commit the person reviewed; `blocked` is
+  `hub.unverified_writes` when the whole item could not be installed as it is.
+- `POST /v1/hub/install {hub, kind, id, sha256, commit?, lang?, owner?, tools, confirm_unverified?,
+  where?}` → 201.
+  - **Agents.** `tools` is the list of rows the person ticked (required: 422
+    `hub.consent_required`; a row the item does not have: 422 `hub.consent_unknown`). The agent
+    is installed with exactly those entries (`studio.import_preset`, private, once per owner: 409
+    `agents.preset_installed`); unticked tools are never enabled. `sha256` must still be the
+    reviewed one (409 `agents.hub_changed`). Answer: `{agent, consented, permissions,
+    missing_tools, unmapped_tools}`.
+  - **Skills.** As the one-tap install of §42.11 (the text checked against the index's sha256:
+    409 `skills.import_changed`), after the confirmation of an unverified item, then turned on
+    (for `where` as with `/state`). A bundled skill is already there (409
+    `skills.already_installed`). Answer: `{skill, hub_id}`.
+  - Without `sha256` for a hub item: 422 `hub.sha256_required`; an unknown hub or item: 404
+    `hub.not_found` / `hub.item_not_found`; a token that is not a person's: 403.
+- nginx forwards `hub/catalog`, `hub/install` and `hub/items/<hub>/<kind>/<id>/permissions`.
+- The legacy installs record the same data: `POST /v1/agents/presets/{id}/install` and
+  `POST /v1/agents/hub/install` accept an optional `tools` (absent = every tool listed, as the
+  reviewed card showed them), `POST /v1/skills/catalog/install` and hub collections set the
+  skill's hub fields.
+
+#### 42.12.4 What is stored (additive migrations)
+
+- `agents.sqlite` migration 5: `hub_ref` (`<owner>/<repo>/<id>@<commit>`, `<host>/<id>` for an
+  index URL, `bundled/<id>`), `hub_version`, `hub_sha256` (the reviewed `agent.json` bytes, or
+  the bundled preset's canonical JSON) and `hub_base` (the `agent_versions` number holding the
+  installed snapshot: the base of the three-way merge of a later PR). `meta.consent = {tools,
+  declined, version, at, by}`. The agent view adds `hub` and `consent`. `PATCH` cannot set them.
+- `skills.sqlite` migration 5: `hub_ref`, `hub_version`, `base_sha256`, `base_body` (the text as
+  installed). A skill view adds `hub: {ref, version, base_sha256}`. Editing the skill keeps them.
+
+#### 42.12.5 Clients
+
+- **Web** (Studio → «Hub»): the catalogue with a filter (all, agents, skills), the badges, and
+  «Vedi e installa»: the consent screen groups the rows (reads; writes, «ti chiederà sempre
+  l'approvazione»; tool servers present or missing, with a link to «Sorgenti di strumenti»;
+  phone actions; connectors; network; memory), one checkbox per row, the full instructions or
+  skill text (collapsed), and the confirmation of an unverified item. «Installa» stays disabled
+  while the selection would be refused.
+- **Android**: unchanged in this PR. The Studio still installs the bundled presets
+  (`/v1/agents/presets/{id}/install`, now recorded with their hub fields and a consent of every
+  listed tool); the hub view and its consent screen come later.
+- **Env**: `HUB_EXTRA_URLS`, `HUB_ALLOW_UNVERIFIED_WRITES` (`.env.example`, `docker-compose.yml`).
+
+Not in this PR: update checks and the three-way merge (PR 2), the bundled presets published as
+hub items and «Le mie aggiunte» (PR 3), signatures.
+
 ## 43. ERI Tarot — tarot readings through an existing Tarot server (2026-10-13, branch `feat/eri-tarot`)
 
 An agent that drives a **Tarot** install the person already runs (a separate project:
