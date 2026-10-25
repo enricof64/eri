@@ -91,6 +91,8 @@ class InstallIn(BaseModel):
     owner: Optional[str] = Field(None, max_length=64)
     # the caller's language (§17.8); absent = the preset's own language
     lang: Optional[str] = Field(None, max_length=16)
+    # SPEC §42.12: the preset's tools the person ticked (absent = every listed tool)
+    tools: Optional[List[str]] = Field(None, max_length=200)
 
 
 @router.post("/presets/{pid}/install", status_code=201)
@@ -104,8 +106,14 @@ async def install_preset(pid: str, req: InstallIn, p: Principal = Depends(requir
     key = studio.PRESET_SOURCE + pid
     if svc.store().by_source(owner, key) is not None:
         raise ApiError(409, "agents.preset_installed", "this preset is already installed")
+    from ..hub import catalog, permissions
     preset = {k: v for k, v in pr.items() if k != "id"}
-    return svc.public(studio.import_preset(preset, p, owner, source_key=key, origin=pid, lang=req.lang), acc)
+    perms = permissions.compute_agent(preset.get("tools"), {}, svc.catalogue(p), _servers_of(p))
+    final = preset.get("tools") if req.tools is None else permissions.consented_tools(perms, req.tools)
+    a = studio.import_preset({**preset, "tools": final}, p, owner, source_key=key, origin=pid, lang=req.lang)
+    a = catalog.finish_agent(a, perms, final, f"bundled/{pid}", pr.get("version"), catalog.preset_sha(pr),
+                             p.user_id)
+    return svc.public(a, acc)
 
 
 class ImportIn(BaseModel):
@@ -128,6 +136,8 @@ class HubInstallIn(BaseModel):
     sha256: str = Field(max_length=64)         # the agent.json sha256 the person reviewed
     owner: Optional[str] = Field(None, max_length=64)
     lang: Optional[str] = Field(None, max_length=16)
+    # SPEC §42.12: the tools the person ticked (absent = every tool the review listed)
+    tools: Optional[List[str]] = Field(None, max_length=200)
 
 
 @router.post("/hub/install", status_code=201)
@@ -137,19 +147,38 @@ async def install_from_hub(req: HubInstallIn, p: Principal = Depends(require_pri
     against the index's sha256, installed like a preset file (§17.8) in the
     caller's language. Once per owner and hub agent. Returns the agent and
     the `requires` the person still has to satisfy."""
+    from .. import authz
+    from ..hub import catalog, permissions
     from ..skills import collection
+    # SPEC §42.12: hubs are the operator's; any other URL only for an administrator
+    if not catalog.is_configured(req.url) and not await authz.is_admin(p):
+        raise ApiError(403, "hub.admin_only",
+                       "only an administrator installs agents from a hub that is not configured")
     owner, acc = await _owner(req.owner, p)
     r, a, preset = await collection.hub_agent(req.url, req.commit or "", req.id.strip(), req.lang)
     if a["sha256"] != req.sha256.strip().lower():
         raise ApiError(409, "agents.hub_changed", "the agent changed in the hub since the review: look again")
-    where = f"{r.owner}/{r.repo}" if r is not None else collection.urlsplit(req.url).netloc
+    where = catalog.where_of(r, req.url)
     key = f"hub:{where}/{a['id']}"
-    if svc.store().by_source(owner, key) is not None:
+    legacy = f"hub:{r.owner}/{r.repo}/{a['id']}" if r is not None else key
+    if svc.store().by_source(owner, key) is not None or svc.store().by_source(owner, legacy) is not None:
         raise ApiError(409, "agents.preset_installed", "this hub agent is already installed")
-    agent = studio.import_preset(preset, p, owner, source_key=key, origin=f"hub:{a['id']}", lang=req.lang)
+    perms = permissions.compute_agent(preset.get("tools"), a.get("requires"), svc.catalogue(p), _servers_of(p))
+    final = preset.get("tools") if req.tools is None else permissions.consented_tools(perms, req.tools)
+    # the review already showed the item: no second confirmation, but the same
+    # rule for writing tools of an unverified item as /v1/hub/install
+    if permissions.writes_of(perms, final) and not permissions.unverified_writes_allowed():
+        raise ApiError(403, "hub.unverified_writes",
+                       "this agent writes and is not verified: an administrator must allow unverified "
+                       "writing items (HUB_ALLOW_UNVERIFIED_WRITES), or untick its writing tools")
+    agent = studio.import_preset({**preset, "tools": final}, p, owner, source_key=key,
+                                 origin=f"hub:{a['id']}", lang=req.lang)
+    commit = req.commit or ""
+    agent = catalog.finish_agent(agent, perms, final, f"{where}/{a['id']}" + (f"@{commit}" if commit else ""),
+                                 a.get("version") or None, a["sha256"], p.user_id)
     known = svc.known_tools(p)
     req_ = a.get("requires") or {}
-    return {"agent": svc.public(agent, acc), "requires": req_,
+    return {"agent": svc.public(agent, acc), "requires": req_, "consented": final,
             "missing_tools": [t for t in req_.get("eri_tools", []) if t not in known],
             "unmapped_tools": (agent.get("meta") or {}).get("unmapped_tools") or []}
 

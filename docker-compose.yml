@@ -530,6 +530,9 @@ services:
       SKILLS_IMPORT_MAX_BYTES: ${SKILLS_IMPORT_MAX_BYTES:-131072}
       # SPEC §42.11: the skills hub shown as the apps' «Catalogo» (empty = none)
       SKILLS_HUB_URL: ${SKILLS_HUB_URL:-}
+      # SPEC §42.12: more hubs (admin only) and unverified items that write
+      HUB_EXTRA_URLS: ${HUB_EXTRA_URLS:-}
+      HUB_ALLOW_UNVERIFIED_WRITES: ${HUB_ALLOW_UNVERIFIED_WRITES:-}
       # Name the chat apps show for the assistant (`/v1/me` → assistant_name).
       ASSISTANT_NAME: ${ASSISTANT_NAME:-}
       # Server folders for chat projects (SPEC §21.10), off when empty:

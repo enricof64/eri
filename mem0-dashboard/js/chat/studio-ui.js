@@ -4,6 +4,9 @@
  * separate from the gallery where they pick who to talk to.
  *
  *   Agenti            mine / of my shared accounts / published by others
+ *   Hub               the bundled presets and the configured hubs in one
+ *                     catalogue, installed after a per-tool consent (§42.12,
+ *                     js/chat/hub-ui.js)
  *   Modelli e preset  instruction templates, packaged agents (ERI Chef…),
  *                     import a preset file
  *   Sorgenti          tool sources: MCP and OpenAPI servers, their tools and
@@ -29,6 +32,7 @@ import { renderMarkdown } from './markdown.js';
 import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
 import * as SX from './studio.js';
 import * as skillsUi from './skills-ui.js';
+import * as hubUi from './hub-ui.js';
 
 const enc = encodeURIComponent;
 // the color input needs a value; the theme accent when it is a plain #rrggbb
@@ -38,7 +42,7 @@ let host = null;       // the .chat-page element
 let root = null;       // our wrapper inside it (listeners live here)
 
 const ST = {
-  sub: 'agents',       // agents | presets | sources | skills
+  sub: 'agents',       // agents | hub | presets | sources | skills
   page: 'list',        // list | builder | source | add
   mcp: null,           // GET /v1/mcp (can_manage, approvals_available…)
   servers: null,
@@ -63,6 +67,7 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 export function configure(c) {
   ctx = c;
   skillsUi.configure({ render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
+  hubUi.configure({ render: () => { if (alive() && ST.sub === 'hub' && ST.page === 'list') render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 
 export function mount(el) {
@@ -91,10 +96,11 @@ export function refresh() {
   if (alive() && (ST.page === 'list' || ST.page === 'source')) render();
 }
 
-/** Opens a sub view (`agents`, `presets`, `sources`, `skills`) — e.g. from the account menu. */
+/** Opens a sub view (`agents`, `hub`, `presets`, `sources`, `skills`) — e.g. from the account menu. */
 export function show(sub) {
   if (SX.SUBVIEWS.includes(sub)) ST.sub = sub;
   skillsUi.reset();
+  hubUi.reset();
   leaveBuilder();
   ST.page = 'list';
   if (root) render();
@@ -155,6 +161,7 @@ function render() {
   if (ST.page === 'add') { root.innerHTML = headHtml() + addHtml(); root.querySelector('.st-add input:not([type=hidden])')?.focus(); return; }
   let body = '';
   if (ST.sub === 'agents') body = agentsHtml();
+  else if (ST.sub === 'hub') body = hubUi.html();
   else if (ST.sub === 'presets') body = presetsHtml();
   else if (ST.sub === 'skills') body = skillsUi.html();
   else body = sourcesHtml();
@@ -171,7 +178,7 @@ function headHtml() {
     </header>
     <p class="chat-auto-dim st-lead">${escHtml(t('tab.chat.studio.lead'))}</p>
     <nav class="st-tabs" role="tablist" aria-label="${escHtml(t('tab.chat.studio.title'))}">`
-    + tab('agents', t('tab.chat.studio.sub.agents')) + tab('presets', t('tab.chat.studio.sub.presets'))
+    + tab('agents', t('tab.chat.studio.sub.agents')) + tab('hub', t('tab.chat.studio.sub.hub')) + tab('presets', t('tab.chat.studio.sub.presets'))
     + tab('sources', t('tab.chat.studio.sub.sources')) + tab('skills', t('tab.chat.studio.sub.skills')) + `</nav>
     <input type="file" accept="application/json,.json" class="st-file" hidden>`;
 }
@@ -968,12 +975,14 @@ async function onClick(e) {
     const to = sub.dataset.stSub || sub.dataset.stSubGo;
     if (ST.page === 'builder' && sub.dataset.stSubGo && !confirm(t('tab.chat.studio.b.leave'))) return;
     show(to);
+    if (to === 'hub') hubUi.load();
     if (to === 'sources') loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); });
     if (to === 'presets') reloadPresets().then(() => { if (alive() && ST.sub === 'presets' && ST.page === 'list') render(); });
     if (to === 'skills') skillsUi.load();
     return;
   }
   if (ST.sub === 'skills' && skillsUi.onClick(e)) return;
+  if (ST.sub === 'hub' && hubUi.onClick(e)) return;
   const b = x.closest('[data-st]');
   if (!b) return;
   const id = b.dataset.id;
@@ -1071,6 +1080,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   if (ST.sub === 'skills' && skillsUi.onChange(e)) return;
+  if (ST.sub === 'hub' && hubUi.onChange(e)) return;
   const x = e.target;
   if (x.matches('.st-file')) { const f = x.files && x.files[0]; x.value = ''; importFile(f); return; }
   if (x.name === 'toolsMode' && ST.builder) {

@@ -361,9 +361,11 @@ def parse_index(text: str, lang: Optional[str] = None) -> Dict[str, Any]:
                        "version": str(a.get("version") or "")[:40],
                        "licence": str(a.get("licence") or a.get("license") or "")[:80],
                        "requires": _requires(a.get("requires"))})
-    return {"name": str(data.get("name") or data.get("repo") or "")[:80],
-            "homepage": str(data.get("homepage") or (f"https://github.com/{data['repo']}" if isinstance(
-                data.get("repo"), str) and data.get("repo") else ""))[:300],
+    # the official hub's index still declares its former name (SPEC §42.12)
+    from ..hub.catalog import canonical_repo
+    repo = canonical_repo(data["repo"]) if isinstance(data.get("repo"), str) and data.get("repo") else ""
+    return {"name": str(data.get("name") or repo or "")[:80],
+            "homepage": str(data.get("homepage") or (f"https://github.com/{repo}" if repo else ""))[:300],
             "skills": items, "agents": agents}
 
 

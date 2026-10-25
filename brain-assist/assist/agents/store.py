@@ -85,6 +85,14 @@ CREATE TABLE agent_versions (
 ALTER TABLE agents ADD COLUMN space_id TEXT;
 ALTER TABLE agents ADD COLUMN created_by TEXT;
 """),
+    # Hub (SPEC §42.12): where an installed hub/bundled agent came from and its base,
+    # for updates that keep local edits (a later PR). Additive only.
+    (5, "agent_hub", """
+ALTER TABLE agents ADD COLUMN hub_ref TEXT;      -- '<owner>/<repo>/<id>@<commit>' | '<host>/<id>' | 'bundled/<id>'
+ALTER TABLE agents ADD COLUMN hub_version TEXT;
+ALTER TABLE agents ADD COLUMN hub_sha256 TEXT;   -- sha256 of the installed base (hub: agent.json bytes; bundled: preset JSON)
+ALTER TABLE agents ADD COLUMN hub_base INTEGER;  -- agent_versions.n holding the base snapshot
+"""),
 ]
 
 MAX_VERSIONS = 30
@@ -262,6 +270,13 @@ class AgentStore:
                    "last_used_at=excluded.last_used_at, "
                    "last_conversation_id=COALESCE(excluded.last_conversation_id, last_conversation_id)",
                    (user_id, aid, at if at is not None else time.time(), conversation_id))
+
+    def set_hub(self, aid: str, ref: Optional[str], version: Optional[str],
+                sha256: Optional[str], base: Optional[int]) -> None:
+        """Sets hub metadata for an agent (not in UPDATABLE, only via this method)."""
+        self._rows(
+            "UPDATE agents SET hub_ref=?, hub_version=?, hub_sha256=?, hub_base=? WHERE id=?",
+            (ref, version, sha256, base, aid))
 
 
 def open_store(path: str) -> AgentStore:

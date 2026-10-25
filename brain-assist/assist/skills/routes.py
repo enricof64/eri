@@ -17,8 +17,8 @@ from . import collection as collection_mod
 from . import importer
 from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPES, SHARED, TARGET_BOTH, TARGET_CHAT, TARGET_CODE,
                TARGETS, Entry, builtins, catalog, count_owned, create, default_scope, delete, entries,
-               find, limits, owned_sources, resolve, set_default, set_default_scope, set_state, update,
-               view)
+               find, limits, owned_sources, resolve, set_default, set_default_scope, set_hub, set_state,
+               update, view)
 
 router = APIRouter(prefix="/v1/skills")
 
@@ -220,14 +220,10 @@ async def catalog_install(req: CatalogInstallIn, p: Principal = Depends(require_
     if h is None:
         raise ApiError(404, "skills.not_found", "no such skill in the hub")
     src = _hub_source(r, base, h["loc"])
-    mine = owned_sources(p.user_id)
-    sid = mine.get(src) or owned_sources(SHARED).get(src)
-    if sid is None:
+    it, label = None, ""
+    if not _installed(p, src):
         if not h["sha256"]:
             raise ApiError(422, "skills.hub_no_sha", "the hub index gives no sha256 for this skill")
-        if count_owned(p.user_id) + 1 > collection_mod.max_per_person():
-            raise ApiError(422, "skills.too_many",
-                           f"at most {collection_mod.max_per_person()} skills each: delete some first")
         label, keep, skipped = await collection_mod.fetch_selected(
             hub_url(), commit or "", "", {h["id"]: h["sha256"]}, "hub", lang)
         if not keep:
@@ -235,6 +231,28 @@ async def catalog_install(req: CatalogInstallIn, p: Principal = Depends(require_
             raise ApiError(409 if reason == "skills.import_changed" else 502, reason,
                            "the skill could not be installed from the hub")
         it = keep[0]
+    from ..hub.catalog import where_of
+    e = install_hub_skill(p, it, h, label, commit or "", src, req.where, where_of(r, hub_url()))
+    return {**_cat_item(e), "hub_id": h["id"]}
+
+
+def _installed(p: Principal, src: str) -> Optional[str]:
+    return owned_sources(p.user_id).get(src) or owned_sources(SHARED).get(src)
+
+
+def install_hub_skill(p: Principal, it: Optional[Dict[str, Any]], h: Dict[str, Any], label: str,
+                      commit: str, src: str, where: Optional[str], ref_where: str) -> Entry:
+    """The caller's own copy of a hub skill already fetched and checked
+    (`it`, from `fetch_selected`), turned on for `where`; an installed one
+    (same source) is only turned on. Records where it came from and its
+    base (SPEC §42.12). Shared by the one-tap catalog and `/v1/hub/install`."""
+    sid = _installed(p, src)
+    if sid is None:
+        if it is None:
+            raise ApiError(409, "skills.import_changed", "the skill could not be installed from the hub")
+        if count_owned(p.user_id) + 1 > collection_mod.max_per_person():
+            raise ApiError(422, "skills.too_many",
+                           f"at most {collection_mod.max_per_person()} skills each: delete some first")
         mode = it.get("suggested_mode") if it.get("suggested_mode") in ("always", "on_request") else "on_request"
         if mode == "always" and it["chars"] > limits()["always"]:
             mode = "on_request"
@@ -242,11 +260,12 @@ async def catalog_install(req: CatalogInstallIn, p: Principal = Depends(require_
                    source_url=it["source_url"], licence=it["licence"] or "",
                    version=it["version"] or (commit or "")[:12], collection=label,
                    target=it.get("target") or h["target"])
+        set_hub(s.id, f"{ref_where}/{h['id']}" + (f"@{commit}" if commit else ""),
+                it["version"] or h.get("version") or None, s.sha256, it["body"])
         sid = s.id
     e = next(x for x in entries(p.user_id) if x.skill.id == sid)
-    set_state(p.user_id, sid, **(_switch(e, req.where, True) if req.where else {"enabled": True}))
-    e = next(x for x in entries(p.user_id) if x.skill.id == sid)
-    return {**_cat_item(e), "hub_id": h["id"]}
+    set_state(p.user_id, sid, **(_switch(e, where, True) if where else {"enabled": True}))
+    return next(x for x in entries(p.user_id) if x.skill.id == sid)
 
 
 @router.get("/{sid}")
@@ -528,6 +547,10 @@ async def collection_import(req: CollectionIn, p: Principal = Depends(require_pr
         req.url, req.commit or "", req.folder, {i.path: i.sha256 for i in req.items}, req.kind,
         (req.lang or "")[:16] or None)
     have = owned_sources(owner)
+    hub_kind = req.kind == "hub" or collection_mod.is_index_url(req.url)
+    if hub_kind:
+        from ..hub.catalog import where_for_url
+        where = where_for_url(req.url)
     made = []
     for it in keep:
         mode = req.mode or it.get("suggested_mode") or "catalog"
@@ -541,6 +564,9 @@ async def collection_import(req: CollectionIn, p: Principal = Depends(require_pr
                    source_url=it["source_url"], licence=it["licence"] or "",
                    version=it["version"] or (req.commit or "")[:12], collection=label,
                    target=it.get("target") or TARGET_BOTH)
+        if hub_kind:      # SPEC §42.12: where it came from and its base
+            set_hub(s.id, f"{where}/{it['path']}" + (f"@{req.commit}" if req.commit else ""),
+                    it["version"] or None, s.sha256, it["body"])
         if req.shared:
             set_default(s.id, p.user_id, default_on=bool(req.default_on))
         else:

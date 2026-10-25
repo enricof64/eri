@@ -250,6 +250,12 @@ def public(a: Dict[str, Any], acc: Any = None,
     # §17.8: the language it is in and the ones it can switch to
     out["lang"] = meta.get("lang")
     out["languages"] = sorted(meta["i18n"]) if isinstance(meta.get("i18n"), dict) else []
+    # Hub metadata (SPEC §42.12): only present when hub_ref is set
+    if a.get("hub_ref"):
+        out["hub"] = {"ref": a.get("hub_ref"), "version": a.get("hub_version"),
+                      "sha256": a.get("hub_sha256"), "base": a.get("hub_base")}
+    if meta.get("consent"):
+        out["consent"] = meta["consent"]
     return out
 
 
