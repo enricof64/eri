@@ -25,6 +25,7 @@ import { assist } from '../chat/client.js';
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { reloadSpaces, spaceName } from '../spaces.js';
+import { showTab } from '../app.js';
 import * as M from './spazi-model.js';
 import * as GH from './github-connect-model.js';
 import * as PM from '../project-move.js';
@@ -144,7 +145,8 @@ async function renderDetail(el, space) {
       <button class="btn btn-sm" data-sp-act="rename">${escHtml(t('tab.sistema.spazi.rename'))}</button>
     </div>` : '';
   const readAll = note(t(space.admin_read_all ? 'tab.sistema.spazi.admin_reads_yes' : 'tab.sistema.spazi.admin_reads_no'));
-  el.innerHTML = sect(spaceName(space), name + readAll)
+  const spaceHeader = `<div class="settings-note">${escHtml(t('tab.sistema.spazi.space_header', { name: space.name || '' }))}</div>`;
+  el.innerHTML = sect(spaceName(space), spaceHeader + name + readAll)
     + sect(t('tab.sistema.spazi.members'), membersHtml(space, mem.members || [], projects, cand.people || []))
     + sect(t('tab.sistema.spazi.projects'), projectsHtml(space, projects))
     + '<div data-sp="forges"></div><div data-sp="github"></div>';
@@ -208,9 +210,12 @@ function membersHtml(space, members, projects, people) {
 function projectRow(space, p) {
   const move = PM.canMove(all, space.id) ? `<button class="btn btn-sm" data-sp-act="move" data-space="${escHtml(space.id)}"
       data-id="${escHtml(p.id)}" data-name="${escHtml(p.name || p.slug || '')}">${escHtml(t('tab.sistema.spazi.move.action'))}</button>` : '';
+  const linkFolder = M.canManage(space) ? `<button class="btn btn-sm" data-sp-act="folders" data-id="${escHtml(p.id)}"
+      data-space="${escHtml(space.id)}">${escHtml(t('tab.sistema.spazi.link_folder'))}</button>` : '';
   return `<div class="set-form-row"><span><b>${escHtml(p.name || p.slug)}</b>
       · <code class="settings-mono">${escHtml(p.slug || '')}</code>`
-    + (p.has_repo ? ` · ${escHtml(t('tab.sistema.spazi.has_repo'))}` : '') + '</span>' + move + '</div>';
+    + (p.has_repo ? ` · ${escHtml(t('tab.sistema.spazi.has_repo'))}` : '') + '</span>' + linkFolder + move + '</div>'
+    + `<div data-sp-folders="${escHtml(p.id)}"></div>`;
 }
 
 // «Progetti personali»: the person's own projects, to move into a work space
@@ -230,7 +235,11 @@ function projectsHtml(space, projects) {
         aria-label="${escHtml(t('tab.sistema.spazi.project_name'))}">
       <button class="btn btn-sm" data-sp-act="project-create">${escHtml(t('tab.sistema.spazi.project_create'))}</button>
     </div>` : '';
-  return (rows || note(t('tab.sistema.spazi.no_projects'))) + create + note(t('tab.sistema.spazi.projects_hint'));
+  const addFromRepo = M.canManage(space) ? `<div class="set-form-row">
+      <button class="btn btn-sm" data-sp-act="repo-list">${escHtml(t('tab.sistema.spazi.add_project_from_repo'))}</button>
+    </div>` : '';
+  return (rows || note(t('tab.sistema.spazi.no_projects'))) + create + addFromRepo
+    + note(t('tab.sistema.spazi.projects_hint')) + `<div data-sp="repos"></div><div data-sp="folders"></div>`;
 }
 
 async function renderForges(el, space) {
@@ -265,9 +274,11 @@ async function renderSpaceGithub(el, space) {
       t('tab.sistema.spazi.github_app'))}</span>${d.manage ? `<button class="btn btn-sm" data-sp-act="${escHtml(act)}"
       data-id="${escHtml(String(act === 'gh-link' ? i.id : i.installation_id))}">${escHtml(
         t(act === 'gh-link' ? 'tab.sistema.spazi.link' : 'tab.sistema.spazi.unlink'))}</button>` : ''}</div>`;
+  const noneBlock = d.linked.length ? '' : (`<div class="settings-note">${escHtml(t('tab.sistema.spazi.github_none'))}</div>`
+    + (d.manage ? `<button class="btn btn-sm" data-sp-act="github-configure">${escHtml(t('tab.sistema.spazi.github_configure'))}</button>` : ''));
   el.innerHTML = sect(t('tab.sistema.spazi.github'), note(t('tab.sistema.spazi.github_intro'))
-    + (d.linked.map(i => row(i, 'gh-unlink')).join('') || note(t('tab.sistema.spazi.github_none')))
-    + (d.manage ? (d.available.map(i => row(i, 'gh-link')).join('') || note(t('tab.sistema.spazi.github_connect_first'))) : ''));
+    + (d.linked.map(i => row(i, 'gh-unlink')).join('') || noneBlock)
+    + (d.manage ? (d.available.map(i => row(i, 'gh-link')).join('') || (d.linked.length ? note(t('tab.sistema.spazi.github_connect_first')) : '')) : ''));
 }
 
 // ── the person's preferences ────────────────────────────────────────────────
@@ -313,6 +324,58 @@ async function renderAdmin(el) {
         ${escHtml(t('tab.sistema.spazi.admin_read_all'))}</label>
       <span class="set-chip">${escHtml(t(s.source === 'stored' ? 'tab.sistema.spazi.admin_stored' : 'tab.sistema.spazi.admin_default'))}</span>
     </div>` + note(t('tab.sistema.spazi.admin_read_all_hint')));
+}
+
+// ── project management ──────────────────────────────────────────────────────
+async function renderRepoList(el, spaceId) {
+  if (!el) return;
+  el.innerHTML = note(t('tab.chat.loading'));
+  try {
+    const inv = await assist(`/v1/code/repo-inventory?space_id=${enc(spaceId)}`, { space: false });
+    const unattached = inv.unattached || [];
+    const errors = inv.errors || [];
+    const rows = unattached.map(r => `<div class="set-form-row">
+      <span>${escHtml(r.provider)} · <code class="settings-mono">${escHtml(r.url)}</code></span>
+      <button class="btn btn-sm" data-sp-act="repo-create" data-url="${escHtml(r.url)}">${escHtml(t('tab.sistema.spazi.create_project_from_repo'))}</button>
+    </div>`).join('');
+    el.innerHTML = (errors.length ? errors.map(e => `<div class="settings-note">${escHtml(e)}</div>`).join('') : '')
+      + (rows || `<div class="settings-note">${escHtml(t('tab.sistema.spazi.no_projects'))}</div>`);
+  } catch (e) {
+    if (e && (e.status === 403 || e.status === 404)) {
+      el.innerHTML = '';  // not the ERI Code owner: nothing to add from here
+    } else {
+      el.innerHTML = `<div class="settings-note">${escHtml(t('tab.sistema.spazi.repo_inventory_error', { message: errText(e) }))}</div>`;
+    }
+  }
+}
+
+async function renderFolders(el, projectId, spaceId) {
+  if (!el) return;
+  el.innerHTML = note(t('tab.chat.loading'));
+  try {
+    const resp = await assist(`/v1/code/projects/${enc(projectId)}/folders?space_id=${enc(spaceId)}`, { space: false });
+    const folders = resp.folders || [];
+    if (!folders.length) {
+      el.innerHTML = `<div class="settings-note">${escHtml(t('tab.sistema.spazi.no_folders'))}</div>`;
+      return;
+    }
+    const rows = folders.map(f => {
+      const sha = f.last_commit?.sha ? f.last_commit.sha.slice(0, 7) : '—';
+      const subject = f.last_commit?.subject ? f.last_commit.subject.slice(0, 60) : '—';
+      const commit = escHtml(sha) + ' ' + escHtml(subject);
+      const status = f.linked ? `<span class="settings-note">${escHtml(t('tab.sistema.spazi.folder_linked'))}</span>`
+        : (f.dirty ? `<span class="settings-note">${escHtml(t('tab.sistema.spazi.folder_dirty'))}</span>` : '');
+      const linkBtn = !f.linked ? `<button class="btn btn-sm" data-sp-act="folder-link" data-id="${escHtml(projectId)}"
+        data-path="${escHtml(f.path)}">${escHtml(t('common.link'))}</button>` : '';
+      return `<div class="set-form-row">
+        <span>${escHtml(f.path)} · ${escHtml(t('tab.sistema.spazi.folder_branch'))}: ${escHtml(f.branch || '—')} · ` + commit + `</span>
+        ` + status + linkBtn + `
+      </div>`;
+    }).join('');
+    el.innerHTML = rows;
+  } catch (e) {
+    el.innerHTML = `<div class="settings-note">${escHtml(t('tab.sistema.spazi.folder_inventory_error', { message: errText(e) }))}</div>`;
+  }
 }
 
 // ── actions ─────────────────────────────────────────────────────────────────
@@ -374,6 +437,22 @@ async function onClick(e) {
       if (!name) return;
       await api(`/v1/spaces/${enc(sid)}/projects`, { body: { name }, space: false });
       toast(t('tab.sistema.spazi.saved'));
+    } else if (act === 'repo-list') {
+      await renderRepoList(host.querySelector('[data-sp="repos"]'), sid);
+    } else if (act === 'repo-create') {
+      const url = b.dataset.url;
+      if (!url) return;
+      await assist('/v1/code/projects/from-repo', { body: { space_id: sid, url }, space: false });
+      toast(t('tab.sistema.spazi.saved'));
+      await rerender();
+    } else if (act === 'folders') {
+      await renderFolders(host.querySelector(`[data-sp-folders="${enc(b.dataset.id)}"]`), b.dataset.id, sid);
+    } else if (act === 'folder-link') {
+      const path = b.dataset.path;
+      if (!path) return;
+      await assist(`/v1/code/projects/${enc(b.dataset.id)}/folders`, { body: { space_id: sid, path }, space: false });
+      toast(t('tab.sistema.spazi.saved'));
+      await rerender();
     } else if (act === 'link') {
       await assist(`/v1/code/connections/${enc(b.dataset.id)}/spaces`, { body: { space_id: sid }, space: false });
       toast(t('tab.sistema.spazi.linked'));
@@ -386,6 +465,10 @@ async function onClick(e) {
     } else if (act === 'gh-unlink') {
       await assist(`/v1/github/spaces/${enc(sid)}/installations/${enc(b.dataset.id)}`, { method: 'DELETE', space: false });
       toast(t('tab.sistema.spazi.unlinked'));
+    } else if (act === 'github-configure') {
+      try { localStorage.setItem('sb-set-section', 'collegamenti'); } catch { /* private mode */ }
+      await showTab('sistema');
+      return;
     } else if (act === 'admin-read') {
       const want = b.checked;
       await api('/v1/admin/settings/spaces', { method: 'PATCH', body: { admin_read_all: want }, space: false });
