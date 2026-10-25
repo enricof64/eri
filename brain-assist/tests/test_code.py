@@ -185,6 +185,36 @@ def test_create_worktree_session(client, code_env):
     assert client.get(f"/v1/code/sessions/{d['id']}", headers=bearer("sbmcp_cleo")).status_code == 403
 
 
+def test_session_not_listed_when_conversation_trashed(client, code_env):
+    """SPEC §74: a session whose chat is in the trash is not listed until restored."""
+    # Create a session
+    r = _create(client, planner_model="eri-high")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    cid = d["conversation_id"]
+    sid = d["id"]
+
+    # Verify session is listed
+    lst = client.get("/v1/code/sessions", headers=APP).json()["results"]
+    assert [x["id"] for x in lst] == [sid]
+
+    # Trash the conversation using the history API
+    del_r = client.delete(f"/v1/history/conversations/{cid}", headers=APP)
+    assert del_r.status_code == 200
+
+    # Session should no longer be listed (conversation is in trash)
+    lst = client.get("/v1/code/sessions", headers=APP).json()["results"]
+    assert [x["id"] for x in lst] == []
+
+    # Restore the conversation
+    restore_r = client.post(f"/v1/history/trash/{cid}/restore", headers=APP)
+    assert restore_r.status_code == 200
+
+    # Session should be listed again
+    lst = client.get("/v1/code/sessions", headers=APP).json()["results"]
+    assert [x["id"] for x in lst] == [sid]
+
+
 @pytest.mark.parametrize("kw,code", [({"model": "gpt-4o"}, "code.model"),
                                      ({"mode": "new"}, "code.slug_required"),
                                      ({"mode": "worktree", "path": None}, "code.path_required")])

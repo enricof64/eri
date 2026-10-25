@@ -101,13 +101,32 @@ test('new work chat: the projects, the folder already made, the last one used', 
   assert.equal(SC.lastProjectKey(WS), `sb-chat-lastproj:${WS}`);
 });
 
-test('autoProject: single choice → return it, zero or many → null', () => {
-  const projects = [{ id: 'pr_a', name: 'Acme Care' }, { id: 'pr_b', name: 'Beta' }];
-  const single = [{ id: 'pr_a', name: 'Acme Care' }];
-  assert.deepEqual(SC.autoProject(single), single[0]);
-  assert.equal(SC.autoProject(projects), null);
-  assert.equal(SC.autoProject([]), null);
-  assert.equal(SC.autoProject(null), null);
+test('spaceLabelsShown: true only with 2+ distinct ws_ space_ids', () => {
+  // Single workspace
+  assert.equal(SC.spaceLabelsShown([{ space_id: WS }]), false);
+  // Two workspaces
+  assert.equal(SC.spaceLabelsShown([{ space_id: WS }, { space_id: WS2 }]), true);
+  // Same workspace twice (counts as one)
+  assert.equal(SC.spaceLabelsShown([{ space_id: WS }, { space_id: WS }]), false);
+  // Non-ws_ space_id ignored (personal)
+  assert.equal(SC.spaceLabelsShown([{ space_id: 'personal:alice' }]), false);
+  // Mixed: one personal, two workspaces
+  assert.equal(SC.spaceLabelsShown([{ space_id: 'personal:alice' }, { space_id: WS }, { space_id: WS2 }]), true);
+  // No space_id
+  assert.equal(SC.spaceLabelsShown([{ id: 'f1' }]), false);
+  // Null input
+  assert.equal(SC.spaceLabelsShown(null), false);
+  // Empty array
+  assert.equal(SC.spaceLabelsShown([]), false);
+});
+
+test('spaceLabel: with showSpace=false returns only project name', () => {
+  assert.equal(SC.spaceLabel('Lavoro', 'Acme Care', true), 'Lavoro · Acme Care');
+  assert.equal(SC.spaceLabel('Lavoro', 'Acme Care', false), 'Acme Care');
+  assert.equal(SC.spaceLabel('Lavoro', '', false), '');
+  assert.equal(SC.spaceLabel('Lavoro', '', true), 'Lavoro');
+  // Default is showSpace=true
+  assert.equal(SC.spaceLabel('Lavoro', 'Acme Care'), 'Lavoro · Acme Care');
 });
 
 test('visibility is sent for work chats only', () => {

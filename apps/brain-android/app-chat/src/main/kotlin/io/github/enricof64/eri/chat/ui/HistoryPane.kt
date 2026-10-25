@@ -202,6 +202,8 @@ fun HistoryPane(
     orbLink: ChatOrbLink = ChatOrbLink.SERVER,
     /** The space switcher (SPEC §56), under the header; null = one space only (nothing new is shown). */
     spaceBar: (@Composable () -> Unit)? = null,
+    /** #30: whether space labels are shown in project chips (multi-space installs only). */
+    showSpace: Boolean = false,
 ) {
     val f = state.filter
     val c = BrainTheme.colors
@@ -243,11 +245,11 @@ fun HistoryPane(
             }
             if (state.pinned.isNotEmpty() && !searching) {
                 item("pinned-head") { SectionLabel(stringResource(R.string.section_pinned)) }
-                items(state.pinned, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName) }
+                items(state.pinned, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
                 item("recent-label") { SectionLabel(stringResource(if (f.archived) R.string.section_archived else R.string.section_recent)) }
             }
             if (searching) item("results-head") { SectionLabel(stringResource(R.string.section_results)) }
-            items(state.items, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName) }
+            items(state.items, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
             when {
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error, actions.onRetry) }
@@ -448,6 +450,7 @@ fun ConversationRow(
     state: HistoryState,
     actions: HistoryPaneActions,
     agentName: (String?) -> String? = { null },
+    showSpace: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
     val p = BrainTheme.colors
@@ -500,7 +503,7 @@ fun ConversationRow(
                         // the project label as a small chip, the time beside it
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             // SPEC §78: «Recenti» mixes spaces: a work chat's chip says its space too, in the Lavoro tint
-                            Text(listOfNotNull(c.space?.name?.ifBlank { null }, c.project!!.name).joinToString(" · "),
+                            Text(listOfNotNull(c.space?.name?.ifBlank { null }?.takeIf { showSpace }, c.project!!.name).joinToString(" · "),
                                 style = BrainType.meta.copy(fontSize = 11.sp, lineHeight = 12.sp), color = if (c.spaceId != null) p.t1 else p.t2, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))

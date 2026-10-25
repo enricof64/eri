@@ -321,48 +321,73 @@ async function startWorkChat(choice, vis) {
   } catch (err) { toast(errorText(err)); }
 }
 
+/** #30 (SPEC §95.10): space names only when the person has two or more work spaces. */
+const spaceLabels = () => SC.spaceLabelsShown((allSpaces() || []).map(sp => ({ space_id: sp && sp.id })));
+
 /** «+ Nuova chat» in a work space: which project, shared or private (§7.3). */
 async function pickProjectForChat() {
   if (S.spaceProjects === null) await loadSpaceProjects();
   const ws = workSpace();
   const choices = workChoices();
-  // SPEC §95.8: one project, no question
-  const only = SC.autoProject(choices);
-  if (only) { await startWorkChat(only, 'project'); return; }
-  const sel = SC.preselect(choices, store.get(SC.lastProjectKey(ws.id), ''));
-  const opts = choices.map(c => `<option value="${escHtml(c.id)}"${c.id === sel ? ' selected' : ''}>${escHtml(c.name)}</option>`).join('');
-  const bk = modal(`
-    <h2 id="chat-wproj-h">${escHtml(t('tab.chat.space.new_title', { space: ws.name || '' }))}</h2>
-    <form class="chat-form" data-form="work-chat">
-      ${choices.length
-        ? `<label class="chat-field"><span>${escHtml(t('tab.chat.space.project'))}</span>
-            <select name="project">` + opts + `</select></label>
-          <fieldset class="chat-field"><legend>${escHtml(t('tab.chat.space.visibility'))}</legend>
-            <label class="chat-check"><input type="radio" name="vis" value="project" checked>
-              ${escHtml(t('tab.chat.space.vis_project'))}</label>
-            <label class="chat-check"><input type="radio" name="vis" value="private">
-              ${escHtml(t('tab.chat.space.vis_private'))}</label>
-          </fieldset>`
-        : `<p class="chat-muted">${escHtml(t('tab.chat.space.no_projects'))}</p>`}
-      <div class="chat-form-actions">
-        <button type="button" class="btn btn-link" data-no-project>${escHtml(t('tab.chat.space.no_project'))}</button>
-        <span class="chat-grow"></span>
-        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
-        ${choices.length ? `<button class="btn btn--primary">${escHtml(t('tab.chat.new'))}</button>` : ''}
-      </div>
-    </form>`);
+  // #30 (SPEC §95.8): «Nessun progetto» unless the open chat is in one of the projects
+  const curFolder = S.current?.conv?.project_id || '';
+  const sel = (curFolder && choices.find(c => c.folderId === curFolder)?.id) || '';
+  const showSpaceName = spaceLabels();
+  // Radio list: "No project" option + one per project choice
+  const noProjectChecked = !sel || !choices.some(c => c.id === sel);
+  const projectRadios = [
+    `<label class="chat-check"><input type="radio" name="project" value=""${noProjectChecked ? ' checked' : ''}>
+      ${escHtml(t('tab.chat.space.no_project_option'))}</label>`,
+    ...choices.map(c => {
+      const isSelected = c.id === sel;
+      return `<label class="chat-check"><input type="radio" name="project" value="${escHtml(c.id)}"${isSelected ? ' checked' : ''}>
+      ${escHtml(c.name)}</label>`;
+    }),
+  ].join('');
+  const spaceNameLine = showSpaceName ? `<p class="chat-muted chat-muted--s">${escHtml(ws.name || '')}</p>` : '';
+  const bk = modal(
+    '<h2 id="chat-wproj-h">' + escHtml(t('tab.chat.space.which_project')) + '</h2>'
+    + spaceNameLine
+    + '<form class="chat-form" data-form="work-chat">'
+    + '<fieldset class="chat-field"><legend>' + escHtml(t('tab.chat.space.project')) + '</legend>'
+    + projectRadios
+    + '</fieldset>'
+    + '<fieldset class="chat-field" id="chat-vis-fs" hidden><legend>' + escHtml(t('tab.chat.space.visibility')) + '</legend>'
+    + '<label class="chat-check"><input type="radio" name="vis" value="project" checked>'
+    + escHtml(t('tab.chat.space.vis_project')) + '</label>'
+    + '<label class="chat-check"><input type="radio" name="vis" value="private">'
+    + escHtml(t('tab.chat.space.vis_private')) + '</label>'
+    + '</fieldset>'
+    + '<div class="chat-form-actions"><span class="chat-grow"></span>'
+    + '<button type="button" class="btn" data-close>' + escHtml(t('common.cancel')) + '</button>'
+    + '<button class="btn btn--primary">' + escHtml(t('tab.chat.new')) + '</button>'
+    + '</div></form>');
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-wproj-h');
   bk.querySelector('[data-close]').onclick = () => bk.remove();
-  bk.querySelector('[data-no-project]').onclick = () => {
-    bk.remove();
-    S.pendingVisibility = '';
-    newChat(null, { noProject: true });
-  };
-  (bk.querySelector('select') || bk.querySelector('button')).focus();
+  const visFs = bk.querySelector('#chat-vis-fs');
+  const projectRadioInputs = bk.querySelectorAll('input[name="project"]');
+  projectRadioInputs.forEach(r => {
+    r.addEventListener('change', () => {
+      // Show visibility fieldset only when a project (non-empty value) is selected
+      visFs.hidden = !r.value || r.value === '';
+    });
+  });
+  // Initialize visibility fieldset visibility based on initial selection
+  const initialChecked = bk.querySelector('input[name="project"]:checked');
+  if (initialChecked) visFs.hidden = !initialChecked.value || initialChecked.value === '';
+  projectRadioInputs[0].focus();
   bk.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
-    const choice = choices.find(c => c.id === f.project?.value);
+    const projectId = f.querySelector('input[name="project"]:checked')?.value || '';
+    // If projectId is empty, submit as "no project"
+    if (!projectId) {
+      bk.remove();
+      S.pendingVisibility = '';
+      newChat(null, { noProject: true });
+      return;
+    }
+    const choice = choices.find(c => c.id === projectId);
     if (!choice) return;
     const vis = f.querySelector('input[name="vis"]:checked')?.value || 'project';
     bk.remove();
@@ -2468,7 +2493,8 @@ function renderComposer() {
   const model = reasoningModel();
   // «Lavoro · Acme Care»: in a work space the composer names the world (§7.1)
   const ws = workSpace();
-  const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '') : '';
+  const showSpace = ws ? spaceLabels() : false;
+  const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '', showSpace) : '';
   const ph = where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
     : t('tab.chat.placeholder', { name: speakerName() });
   form.innerHTML = `

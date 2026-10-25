@@ -81,9 +81,17 @@ class ChatSpaces(
     val onPendingDraftHandled: () -> Unit = {},
 ) {
     companion object {
-        /** #30: the project a new work chat goes in without asking: the only one not archived; null = ask. */
-        fun autoProject(projects: List<SpaceProject>): SpaceProject? =
-            projects.filter { it.status != "archived" }.singleOrNull()
+        /** #30: «no project» in «A quale progetto?»: a normal chat. */
+        const val NO_PROJECT = ""
+        /** #30: space names are shown only when the person's projects live in two or more work spaces. */
+        fun labelsShown(projectSpaceIds: Collection<String?>): Boolean =
+            projectSpaceIds.filter(SpaceRules::isWorkId).toSet().size > 1
+        /** #30: the dialog's first choice: the open chat's project when it is one of [projects], else no project. */
+        fun initialChoice(projects: List<SpaceProject>, current: String?): String =
+            current?.takeIf { id -> projects.any { it.id == id } } ?: NO_PROJECT
+        /** #30: the private switch's subtitle says the CURRENT state. */
+        fun visibilityHint(private: Boolean): Int =
+            if (private) R.string.space_chat_private_hint else R.string.space_chat_shared_hint
     }
 
     /** SPEC §78: ERI Chat never shows the switcher (the Second Brain app keeps it). */
@@ -114,7 +122,7 @@ class ChatSpaces(
 
 /** SPEC §78: a new chat in a work project asks one thing, shared with the project (default) or private. */
 @Composable
-fun WorkChatVisibilityDialog(projectName: String, spaceName: String, onStart: (private: Boolean) -> Unit, onDismiss: () -> Unit) {
+fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: Boolean, onStart: (private: Boolean) -> Unit, onDismiss: () -> Unit) {
     val c = BrainTheme.colors
     var private by remember { mutableStateOf(false) }
     AlertDialog(
@@ -122,11 +130,11 @@ fun WorkChatVisibilityDialog(projectName: String, spaceName: String, onStart: (p
         title = { Text(stringResource(R.string.space_new_chat_in, projectName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(spaceName, style = BrainType.meta, color = c.t3)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (showSpace) Text(spaceName, style = BrainType.meta, color = c.t3)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.space_chat_private), style = BrainType.body, color = c.t1)
-                        Text(stringResource(if (private) R.string.space_chat_private_hint else R.string.space_chat_shared_hint),
+                        Text(stringResource(ChatSpaces.visibilityHint(private)),
                             style = BrainType.meta, color = c.t3)
                     }
                     BrainSwitch(private, { private = it })
@@ -156,13 +164,15 @@ fun NewWorkProjectDialog(spaceName: String, onCreate: (String) -> Unit, onDismis
 
 /**
  * «+ Nuova chat» in a work space (design §7.3, owner decision 3): every work
- * chat lives in a project; asks «A quale progetto?», one project = linked automatically;
- * the last used is pre-selected otherwise; shared with the project by default,
- * «privata» on request (decision 9). «Senza progetto» is a small link, possible but not encouraged.
+ * chat asks «A quale progetto?» (#30, SPEC §95.8): the first choice is «Nessun progetto — chat
+ * normale» (a personal chat), selected unless the new chat starts from inside a project of the list.
+ * A project chat is shared with the project by default, «privata» on request (decision 9).
  */
 @Composable
 fun NewWorkChatDialog(
     spaces: ChatSpaces,
+    showSpace: Boolean,
+    currentProject: String?,
     onStarted: (conversationId: String) -> Unit,
     onNoProject: () -> Unit,
     onError: (Throwable) -> Unit,
@@ -181,63 +191,57 @@ fun NewWorkChatDialog(
             .onSuccess { list ->
                 val active = list.filter { it.status != "archived" }
                 projects = active
-                picked = spaces.lastProject()?.takeIf { id -> active.any { it.id == id } } ?: active.singleOrNull()?.id
-                // #30: auto-start if exactly one non-archived project
-                ChatSpaces.autoProject(active)?.let { auto ->
-                    busy = true
-                    scope.launch {
-                        runCatching { spaces.startWorkChat(auto, false) }
-                            .onSuccess(onStarted)
-                            .onFailure { busy = false; onError(it) }
-                    }
-                }
+                picked = ChatSpaces.initialChoice(active, currentProject)
             }
-            .onFailure { failed = it }
+            .onFailure { failed = it; picked = ChatSpaces.NO_PROJECT }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.space_which_project)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(space.name, style = BrainType.meta, color = c.t3)
+                if (showSpace) Text(space.name, style = BrainType.meta, color = c.t3)
                 val list = projects
-                when {
-                    failed != null -> Text(stringResource(R.string.space_projects_failed), style = BrainType.bodySmall, color = c.rose)
-                    list == null -> CircularProgressIndicator(Modifier.padding(8.dp))
-                    list.isEmpty() -> Text(stringResource(R.string.space_no_projects), style = BrainType.bodySmall, color = c.t2)
-                    else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                        list.forEach { p ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = p.id }.padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = picked == p.id, onClick = { picked = p.id })
-                                Text(p.name.ifBlank { p.slug ?: p.id }, style = BrainType.body, color = c.t1)
-                            }
+                if (failed != null) Text(stringResource(R.string.space_projects_failed), style = BrainType.bodySmall, color = c.rose)
+                if (list == null && failed == null) CircularProgressIndicator(Modifier.padding(8.dp))
+                else Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    // #30: the first choice is a normal chat, then the projects
+                    (listOf(ChatSpaces.NO_PROJECT to stringResource(R.string.space_no_project_option)) +
+                        list.orEmpty().map { p -> p.id to p.name.ifBlank { p.slug ?: p.id } }).forEach { (id, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = id }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = picked == id, onClick = { picked = id })
+                            Text(label, style = BrainType.body, color = c.t1)
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.space_chat_private), style = BrainType.body, color = c.t1)
-                        Text(stringResource(if (private) R.string.space_chat_private_hint else R.string.space_chat_shared_hint),
-                            style = BrainType.meta, color = c.t3)
+                if (picked != ChatSpaces.NO_PROJECT && picked != null) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.space_chat_private), style = BrainType.body, color = c.t1)
+                            Text(stringResource(ChatSpaces.visibilityHint(private)),
+                                style = BrainType.meta, color = c.t3)
+                        }
+                        BrainSwitch(private, { private = it })
                     }
-                    BrainSwitch(private, { private = it })
                 }
-                Text(stringResource(R.string.space_chat_no_project), style = BrainType.meta, color = c.t3,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onNoProject() }.padding(vertical = 6.dp))
             }
         },
         confirmButton = {
             val project = projects?.firstOrNull { it.id == picked }
-            TextButton(enabled = project != null && !busy, onClick = {
-                val pr = project ?: return@TextButton
-                busy = true
-                scope.launch {
-                    runCatching { spaces.startWorkChat(pr, private) }
-                        .onSuccess(onStarted)
-                        .onFailure { busy = false; onError(it) }
+            TextButton(enabled = picked != null && !busy, onClick = {
+                if (picked == ChatSpaces.NO_PROJECT) {
+                    onNoProject()
+                } else {
+                    val pr = project ?: return@TextButton
+                    busy = true
+                    scope.launch {
+                        runCatching { spaces.startWorkChat(pr, private) }
+                            .onSuccess(onStarted)
+                            .onFailure { busy = false; onError(it) }
+                    }
                 }
             }) { Text(stringResource(R.string.space_new_chat_start)) }
         },

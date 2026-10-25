@@ -3436,13 +3436,12 @@
         "empty": "Niente da mostrare."
       },
       "space": {
-        "new_title": "A quale progetto? ({space})",
+        "which_project": "A quale progetto?",
+        "no_project_option": "Nessun progetto — chat normale",
         "project": "Progetto",
         "visibility": "Chi la vede",
         "vis_project": "Condivisa con il progetto",
         "vis_private": "Privata: solo tu",
-        "no_project": "Senza progetto",
-        "no_projects": "Questo spazio non ha ancora progetti: creane uno, oppure inizia una chat senza progetto.",
         "project_hint": "Un progetto di {space}: le sue chat, e più avanti ticket e repository.",
         "no_chats_yet": "Ancora nessuna chat",
         "needs_project": "Senza progetto",

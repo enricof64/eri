@@ -59,15 +59,31 @@ export function convSpaceMeta(c) {
   };
 }
 
-/** «Lavoro · Acme Care»: the composer's placeholder names the world (§7.1). */
-export function spaceLabel(spaceName, projectName) {
-  return [spaceName, projectName].filter(Boolean).join(' · ');
+/**
+ * Show space labels only when there are 2+ work spaces. Count distinct non-empty
+ * space_id values starting with 'ws_' in the projects array.
+ * @param {Array} projects - array of chat folders/projects, each may have `space_id`
+ * @returns {boolean} true only when 2+ distinct workspaces exist
+ */
+export function spaceLabelsShown(projects) {
+  if (!Array.isArray(projects)) return false;
+  const spaces = new Set();
+  for (const p of projects) {
+    if (p?.space_id && typeof p.space_id === 'string' && p.space_id.startsWith('ws_')) {
+      spaces.add(p.space_id);
+    }
+  }
+  return spaces.size >= 2;
 }
 
 /**
- * Pick the single project choice if there is exactly one, else null.
- * Used to auto-select when there's no ambiguity.
+ * «Lavoro · Acme Care»: the composer's placeholder names the world (§7.1).
+ * @param {string} spaceName - name of the work space
+ * @param {string} projectName - name of the project
+ * @param {boolean} [showSpace=true] - if false, return only the project name
+ * @returns {string} formatted label
  */
-export function autoProject(choices) {
-  return Array.isArray(choices) && choices.length === 1 ? choices[0] : null;
+export function spaceLabel(spaceName, projectName, showSpace = true) {
+  if (!showSpace) return projectName || '';
+  return [spaceName, projectName].filter(Boolean).join(' · ');
 }

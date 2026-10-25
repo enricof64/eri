@@ -120,19 +120,32 @@ class SpacesChatTest {
         assertEquals(CodeErrorKind.WORK_ONLY, CodeErrors.kindOf("code.work_only"))
     }
 
-    @Test fun autoProjectSelectsSingleNonArchivedOnly() {
-        // #30: exactly one project, not archived → return it
+    @Test fun labelsShownOnlyWithMultipleWorkSpaces() {
+        // #30: space names shown only with 2+ work spaces
+        assertFalse(ChatSpaces.labelsShown(emptyList()))
+        assertFalse(ChatSpaces.labelsShown(listOf(null, "personal:alice", work)))
+        assertFalse(ChatSpaces.labelsShown(listOf(work, work)))
+        assertTrue(ChatSpaces.labelsShown(listOf(work, "ws_01HZY3K4M5N6P7Q8R9S0T1V2W4")))
+    }
+
+    @Test fun initialChoiceUsesCurrentOrNoProject() {
+        // #30: pre-selection logic for the dialog
         val acme = SpaceProject("pr_acme", "Acme Care")
-        assertEquals(acme, ChatSpaces.autoProject(listOf(acme)))
-        // zero projects → null
-        assertNull(ChatSpaces.autoProject(emptyList()))
-        // two non-archived → null (ask)
         val alice = SpaceProject("pr_alice", "Alice")
-        assertNull(ChatSpaces.autoProject(listOf(acme, alice)))
-        // one non-archived, one archived → the non-archived (ignore archived)
-        val archived = SpaceProject("pr_archive", "Archive", status = "archived")
-        assertEquals(acme, ChatSpaces.autoProject(listOf(acme, archived)))
-        // all archived → null
-        assertNull(ChatSpaces.autoProject(listOf(archived)))
+        val projects = listOf(acme, alice)
+        // current project in list → use it
+        assertEquals("pr_acme", ChatSpaces.initialChoice(projects, "pr_acme"))
+        // current project not in list → NO_PROJECT
+        assertEquals(ChatSpaces.NO_PROJECT, ChatSpaces.initialChoice(projects, "pr_9"))
+        // no current → NO_PROJECT
+        assertEquals(ChatSpaces.NO_PROJECT, ChatSpaces.initialChoice(projects, null))
+        // empty list → NO_PROJECT
+        assertEquals(ChatSpaces.NO_PROJECT, ChatSpaces.initialChoice(emptyList(), null))
+    }
+
+    @Test fun visibilityHintMapsBoolean() {
+        // #30: the subtitle text for the private switch
+        assertEquals(R.string.space_chat_private_hint, ChatSpaces.visibilityHint(true))
+        assertEquals(R.string.space_chat_shared_hint, ChatSpaces.visibilityHint(false))
     }
 }
