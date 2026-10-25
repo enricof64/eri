@@ -58,6 +58,7 @@ class Live:
         self.run.notify_detached = False            # bgtasks sends the push
         self.run.live = self                        # for cancel_from
         self.log = steps_mod.StepLog(self.turn_id, emit=self.run.emit)
+        self._round = (1, 1)                         # (round, rounds) of research.run
         self._q = 0
         self._reads: Dict[str, str] = {}
         self._t: Dict[str, float] = {}
@@ -86,10 +87,17 @@ class Live:
     async def _status(self, text: str) -> None:
         await self.run.emit({"type": "status", "turn_id": self.turn_id, "text": text})
 
+    def _where(self) -> str:
+        """«Giro 2/3 · » while a multi-round research runs (SPEC §76.6)."""
+        return f"Giro {self._round[0]}/{self._round[1]} · " if self._round[1] > 1 else ""
+
     async def progress(self, ev: Dict[str, Any]) -> None:
         """The sink of `research.run`."""
         phase = ev.get("phase")
-        if phase in PHASES:
+        if phase == "round":
+            self._round = (int(ev.get("round") or 1), int(ev.get("rounds") or 1))
+            await self._status(f"{self._where()}{int(ev.get('read') or 0)} fonti lette")
+        elif phase in PHASES:
             await self._status(PHASES[phase] if phase != "write" else
                                f"Scrivo il rapporto ({ev.get('read', 0)} pagine lette)…")
         elif phase == "search" and "found" not in ev:
@@ -97,7 +105,7 @@ class Live:
             sid = f"q{self._q}"
             self._t[sid] = time.monotonic()
             await self.log.tool_start(sid, "web_search", {"query": ev.get("query")})
-            await self._status(f"Cerco: {ev.get('query')}")
+            await self._status(f"{self._where()}Cerco: {ev.get('query')}")
         elif phase == "search":
             sid = f"q{self._q}"
             await self.log.tool_end(sid, "web_search", {"query": ev.get("query")}, True,
@@ -114,8 +122,8 @@ class Live:
                 ok = ev.get("status") == "ok"
                 await self.log.tool_end(sid, "read_url", args, ok, self._ms(sid),
                                         error=None if ok else str(ev.get("reason") or "non letta"))
-                await self._status(f"Leggo le fonti · {ev.get('read', 0)} lette su "
-                                   f"{ev.get('total', 0)}")
+                await self._status(f"{self._where()}Leggo le fonti · {ev.get('read', 0)} "
+                                   f"lette su {ev.get('total', 0)}")
 
     def _ms(self, sid: str) -> Optional[float]:
         t = self._t.pop(sid, None)

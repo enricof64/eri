@@ -42,12 +42,13 @@ def test_research_plans_reads_follows_up_and_reports(fake):
     routes(fake)
     fake.llm_reply('["energie rinnovabili costi", "energie rinnovabili limiti"]')
     fake.llm_reply('["energie rinnovabili dati primari"]')
+    fake.llm_reply('{"answered": true, "gaps": [], "queries": []}')   # round 2: done
     fake.llm_reply("Conclusioni basate sulle prove [Uno](https://one.example/article).")
     report, steps = asyncio.run(research.run("confronta energie rinnovabili", "eri-high"))
     assert "Conclusioni" in report and "2 pagine lette" in report
     assert len([x for x in fake.calls if x.url.path == "/search"]) == 3
     assert fake.paths().count("POST firecrawl/v1/scrape") == 2
-    assert steps == 6
+    assert steps == 7                    # plan, 2 searches, gaps, 1 search, gaps, report
     assert "Evidence from page" in fake.llm_requests[-1]["messages"][-1]["content"]
 
 
@@ -205,7 +206,7 @@ def test_planner_without_any_answer_never_searches_the_conversation_block(fake):
     # 2026-10-25: fallback_queries uses keywords, not the full sentence
     # keywords("che si dice di Acme Robotics...") extracts ["acme", "robotics"]
     assert searched[0] == "acme robotics"
-    assert "Acme Robotics" in searched[:2]
+    assert "Acme Robotics" in searched[:4]   # v2: general, sub-question, then the subject
     assert not any("privata" in q or "Contesto" in q for q in searched)
 
 

@@ -440,6 +440,18 @@ Total variables: **291** (100 active lines, 191 commented examples).
 | `BG_MODEL` | no | `eri-high` | Model for background jobs (research) |
 | `BG_BUDGET_S` | no | `600` | Time budget of a background job (seconds) |
 | `RESEARCH_LIVE` | no | `1` | 0 = report only, no live steps in the chat |
+| `RESEARCH_PRESET` | no | `deep` | deep or standard; every limit below uses preset values when not overridden (SPEC §76.6) |
+| `RESEARCH_ROUNDS` | no | `3` (deep) | Up to N rounds, with gap-driven re-planning between them |
+| `RESEARCH_MAX_SOURCES` | no | `30` (deep) | Sources kept (read or snippet-only) |
+| `RESEARCH_READ_PER_QUERY` | no | `4` (deep) | Pages actually read per query |
+| `RESEARCH_PAGE_CHARS` | no | `12000` (deep) | Characters kept per page (relevant sections, not truncation) |
+| `RESEARCH_SEARCH_RESULTS` | no | `20` (deep) | Results asked of the search engine per query |
+| `RESEARCH_PER_DOMAIN` | no | `2` (deep) | Sources kept from the same registrable domain |
+| `RESEARCH_EXTRACT` | no | `1` (deep) | 1 = cheap-model notes on pages ≥ extract_min_chars; 0 = off |
+| `RESEARCH_EXTRACT_MODEL` | no | (empty) | Model for cheap-model notes; empty = the instance default model |
+| `RESEARCH_BUDGET_S` | no | `1200` (deep) | Wall-clock budget of the whole research (seconds) |
+| `RESEARCH_READER_URL` | no | (empty) | Optional reader service URL template with {url}; empty = direct fetch + Firecrawl only. Privacy note: sends URLs to the reader. |
+| Other `RESEARCH_*` env | no | — | Individual overrides: `RESEARCH_QUERIES_PER_ROUND`, `RESEARCH_MAX_QUERIES`, `RESEARCH_TRY_PER_QUERY`, `RESEARCH_EXTRACT_MIN_CHARS`, `RESEARCH_NOTE_CHARS`, `RESEARCH_REPORT_CHARS`, etc. (see SPEC §76.6) |
 
 ## Agent memory (agentmemory behind agentmemory-gateway)
 

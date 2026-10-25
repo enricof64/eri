@@ -89,7 +89,7 @@ def test_a_viewer_sees_brief_searches_reads_and_the_report(client, fake, pushes)
     assert sorted(s["status"] for s in reads.values()) == ["error", "ok"]
     assert any(s.get("error") == "accesso negato dal sito" for s in reads.values())
     statuses = [m["text"] for m in sent if m["type"] == "status"]
-    assert statuses[0] == "Pianifico le ricerche…" and any(t.startswith("Leggo le fonti · 1 lette") for t in statuses)
+    assert statuses[0] == "Pianifico le ricerche…" and any("Leggo le fonti · 1 lette" in t for t in statuses)
     assert any(t.startswith("Scrivo il rapporto (1 pagine lette)") for t in statuses)
     final = [m for m in sent if m["type"] == "done"][-1]
     assert final["turn_id"] == tid and final["message_id"] and final["sources"][0]["n"] == 1

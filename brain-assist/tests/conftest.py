@@ -248,6 +248,16 @@ def _fresh_registry_cache():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_reader_backoff(monkeypatch):
+    """Research readers retry with a backoff (SPEC §76.6): no real sleeping in tests."""
+    from assist import research_read
+
+    async def _now(_s):
+        return None
+    monkeypatch.setattr(research_read, "_sleep", _now)
+
+
 @pytest.fixture
 def fake():
     f = Fake()

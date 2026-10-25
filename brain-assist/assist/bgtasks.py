@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from . import llm, notify, prompt, unattended, workers
+from . import llm, notify, prompt, research_limits, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -59,6 +59,10 @@ def _cfg() -> Dict[str, Any]:
     return {"store": e.get("BG_STORE", "/data/bg_tasks.sqlite"),
             "model": e.get("BG_MODEL", "") or settings().model_deep,
             "budget": float(e.get("BG_BUDGET_S", "600")),
+            # SPEC §76.6: a deep research runs 5–15 minutes; its own budget
+            # (RESEARCH_BUDGET_S) plus a margin for the report, never less.
+            "research_budget": max(float(e.get("BG_BUDGET_S", "600")),
+                                   research_limits.limits().budget_s + 120),
             "steps": int(e.get("BG_MAX_STEPS", "12")),
             "enabled": e.get("BG_TASKS_ENABLED", "1") not in ("0", "false", "no")}
 
@@ -250,6 +254,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
     friendly = ""
     extra: Dict[str, Any] = {}          # Deep Search: sources + note (SPEC §37.1)
     deep = row.get("origin") == "deep_research"
+    budget = cfg["research_budget"] if deep else cfg["budget"]
     live = None                          # SPEC §76.5: the research shown live in its chat
     stopped = False
     try:
@@ -270,7 +275,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         if live is not None:
             live.run.task = job          # the chat's «Ferma» cancels it
         try:
-            finished, _ = await asyncio.wait({job}, timeout=cfg["budget"])
+            finished, _ = await asyncio.wait({job}, timeout=budget)
         except asyncio.CancelledError:   # the worker itself is stopping
             job.cancel()
             raise
@@ -285,8 +290,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
         if not result:
             status, error = "failed", "il modello non ha prodotto un resoconto"
     except asyncio.TimeoutError:
-        status, error = "failed", f"tempo scaduto ({cfg['budget']:.0f} s)"
-        friendly = (f"La ricerca ha superato il tempo massimo ({cfg['budget']:.0f} s) ed è stata "
+        status, error = "failed", f"tempo scaduto ({budget:.0f} s)"
+        friendly = (f"La ricerca ha superato il tempo massimo ({budget:.0f} s) ed è stata "
                     "interrotta. Riprova con una domanda più circoscritta.")
     except ApiError as e:
         status, error, friendly = "failed", f"{e.code}: {e.message}", e.message
@@ -426,7 +431,7 @@ def start_worker() -> None:
         return
     _WAKE = asyncio.Event()
     # a job may run up to BG_BUDGET_S without a heartbeat in between
-    _WORKER = workers.supervise("bgtasks", _worker, stale_after=_cfg()["budget"] + 180)
+    _WORKER = workers.supervise("bgtasks", _worker, stale_after=_cfg()["research_budget"] + 180)
 
 
 async def stop_worker() -> None:
