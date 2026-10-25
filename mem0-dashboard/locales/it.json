@@ -66,6 +66,7 @@
       "sessioni": "Sessioni",
       "wiki": "Wiki",
       "task": "Task",
+      "news": "Notizie",
       "crm": "Contatti",
       "mappa": "Mappa",
       "agentmem": "AgentMem",
@@ -1316,6 +1317,78 @@
       "quick_placeholder": "Aggiungi un task: «chiamare il commercialista domani alle 15 #lavoro !»",
       "all_lists": "Tutti",
       "complete_named": "Completa «{title}»"
+    },
+    "news": {
+      "title": "Notizie",
+      "refresh": "Aggiorna il feed",
+      "show_discarded": "Mostra scartate",
+      "show_hidden": "Mostra nascoste",
+      "newsletter_preview": "Anteprima newsletter",
+      "empty": "Nessuna storia corrisponde alle tue preferenze.",
+      "error": "Errore: {message}",
+      "not_linked": "Nessuna connessione FreshRSS. Collegala in Impostazioni → Connettori.",
+      "action_error": "Errore: {message}",
+      "refreshed": "{new} nuovo, {classified} classificato",
+      "refresh_rate_limited": "Attendi 60 secondi prima di aggiornare di nuovo",
+      "refresh_error": "Errore: {message}",
+      "settings_title": "Preferenze notizie",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "prefs_saved": "Preferenze salvate",
+      "prefs_error": "Errore: {message}",
+      "validation_error": "Non valido: {field}",
+      "time": {
+        "now": "adesso",
+        "minutes": "{n} minuti fa",
+        "hours": "{n} ore fa",
+        "days": "{n} giorni fa"
+      },
+      "settings": {
+        "enabled": "Abilita feed notizie",
+        "sections": "Sezioni (una per riga)",
+        "priority_sections": "Sezioni prioritarie (una per riga)",
+        "filters": "Filtri",
+        "filters_example": "Calcio: solo risultati, niente mercato",
+        "filters_help": "Max 2000 caratteri",
+        "include_topics": "Includi argomenti (uno per riga)",
+        "exclude_topics": "Escludi argomenti (uno per riga)",
+        "min_score": "Punteggio minimo",
+        "per_source_cap": "Max storie per fonte (1-50)",
+        "digest_max": "Max storie per digest (3-15)",
+        "editions": "Edizioni della newsletter",
+        "edition_morning": "Edizione mattutina",
+        "edition_evening": "Edizione serale"
+      },
+      "thumbs_up": "Segna come interessante",
+      "thumbs_down": "Non interessante",
+      "less_like_this": "Meno di questo",
+      "hide": "Nascondi",
+      "unhide": "Mostra",
+      "mark_read": "Segna come letto",
+      "mark_unread": "Segna come non letto",
+      "digest_error": "Errore: {message}",
+      "digest_sent": "Newsletter inviata",
+      "digest_send_error": "Errore nell'invio: {message}",
+      "send_now": "Invia ora",
+      "close": "Chiudi",
+      "kicker": "FreshRSS, filtrato per te",
+      "off": "ERI News è spento: accendilo nelle impostazioni per ricevere la newsletter.",
+      "last_error": "Ultima lettura non riuscita: {message}",
+      "other": "Altro",
+      "sources_more": "{first} e altre {n}",
+      "also_on": "Anche su:",
+      "less_short": "Meno così",
+      "learned": "Ricevuto: il filtro impara da qui",
+      "digest_empty": "Non ci sono ancora abbastanza notizie nuove per un'edizione.",
+      "digest_posted": "Newsletter pubblicata in «ERI News» (notifica non consegnata)",
+      "field": {
+        "sections": "sezioni",
+        "filters": "filtri",
+        "min_score": "punteggio minimo",
+        "per_source_cap": "notizie per fonte",
+        "digest_max": "notizie per newsletter",
+        "time": "orario dell'edizione"
+      }
     },
     "calendario": {
       "region": "Agenda della settimana",
@@ -3874,6 +3947,9 @@
     },
     "tasks": {
       "unlocks": "Task e promemoria: ERI Task, gli strumenti dei task in chat e il briefing del mattino."
+    },
+    "freshrss": {
+      "unlocks": "ERI News: il flusso di notizie filtrate e la newsletter curata."
     }
   },
   "common": {
@@ -3945,6 +4021,10 @@
       "subtitle_count_one": "{value} aperto · le tue liste",
       "subtitle_count_many": "{value} aperti · le tue liste",
       "subtitle_count_other": "{value} aperti · le tue liste"
+    },
+    "news": {
+      "title": "Notizie",
+      "subtitle": "Feed personalizzato da FreshRSS"
     },
     "crm": {
       "title": "Contatti",

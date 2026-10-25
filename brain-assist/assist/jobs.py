@@ -477,10 +477,24 @@ def _briefing_detail(v: Dict[str, Any]) -> str:
 
 from .mail_autoreply import job_mail_autoreply  # noqa: E402  (P9 posta: risposta automatica)
 
+async def job_news_poll(params: Dict[str, Any]) -> Dict[str, Any]:
+    """ERI News (SPEC §96): read, group and classify the FreshRSS feeds."""
+    from .news.poll import job_news_poll as run_poll
+    return await run_poll(params)
+
+
+async def job_news_digest(params: Dict[str, Any]) -> Dict[str, Any]:
+    """ERI News (SPEC §96): the morning / evening newsletter."""
+    from .news.digest import job_news_digest as run_digest
+    return await run_digest(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
+    "news-poll": job_news_poll,
+    "news-digest": job_news_digest,
     # nome storico del job, prima del cambio di nome del progetto: il cron di
     # un impianto esistente lo chiama ancora cosi'
     "mail-jarvis": job_mail_autoreply,

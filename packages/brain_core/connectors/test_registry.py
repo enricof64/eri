@@ -52,7 +52,9 @@ TOOL_KEYS = {"mealie",
              # SPEC §32.4: the caller's own mailboxes (multi-account)
              "email",
              # SPEC §36: where the caller's tasks live (CalDAV / Vikunja)
-             "tasks"}
+             "tasks",
+             # SPEC §96: the caller's FreshRSS feeds for ERI News
+             "freshrss"}
 
 # Tutto ciò che il catalogo storico non ha.
 NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS
@@ -511,6 +513,28 @@ class TestNewConnectors(unittest.TestCase):
                               config={"highlights": value})
             self.assertEqual(karakeep._flag(conn, "highlights"), expected, value)
             self.assertEqual(registry.validate("karakeep", {"highlights": value}), [])
+
+
+class TestFreshRSS(unittest.TestCase):
+    """FreshRSS: per-user RSS feed reader for ERI News (SPEC §96)."""
+
+    def test_catalog_contains_freshrss(self):
+        self.assertIn("freshrss", registry.CONNECTORS)
+
+    def test_freshrss_scope_and_consumers(self):
+        meta = registry.CONNECTORS["freshrss"]
+        self.assertEqual(meta["scope"], registry.SCOPE_PER_USER)
+        self.assertEqual(meta["consumers"], ["brain-assist"])
+
+    def test_freshrss_api_password_is_secret(self):
+        self.assertTrue(registry.is_secret("freshrss", "api_password"))
+        fake = "-".join(["fake", "api", "password"])
+        masked = registry.mask("freshrss", {"api_password": fake})
+        self.assertNotEqual(masked["api_password"], fake)
+
+    def test_freshrss_required_fields(self):
+        missing = registry.missing_required("freshrss", {})
+        self.assertEqual(set(missing), {"Instance URL", "User", "API password"})
 
 
 class TestEveryConnectorIsExplained(unittest.TestCase):

@@ -1,0 +1,162 @@
+"""The `news-poll` job: read the person's FreshRSS, group duplicates, classify.
+
+Per person who turned ERI News on and linked FreshRSS:
+1. new items since the cursor (first run: the latest page plus the newest
+   unread, at most `NEWS_FIRST_RUN`), older than `NEWS_MAX_AGE_H` dropped;
+2. the read state from FreshRSS (`unread_item_ids`): read there = read here;
+3. the unclassified items (at most `NEWS_CLASSIFY_MAX` per run) go to the
+   cheap model, then each joins an existing story or starts one.
+
+A FreshRSS failure is recorded on the cursor (`last_error`, shown by
+`/v1/news/status`) and does not stop the other people.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import time
+from typing import Any, Dict, List, Optional
+
+from .. import brain
+from ..errors import ApiError
+from . import fever, prefs, rank, store
+
+log = logging.getLogger("brain-assist.news")
+
+INTERESTS_QUERY = "interessi, passioni, lavoro, temi seguiti, notizie che interessano"
+
+
+def _env_i(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "") or default)
+    except ValueError:
+        return default
+
+
+def _item(raw: Dict[str, Any], feeds: Dict[int, str], read: bool) -> Optional[Dict[str, Any]]:
+    from ..tools.web import html_to_text
+    try:
+        iid = int(raw["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    url = str(raw.get("url") or "")
+    if not url.startswith(("http://", "https://")):
+        url = ""
+    _t, text = html_to_text(str(raw.get("html") or ""))
+    fid = int(raw["feed_id"]) if str(raw.get("feed_id") or "").isdigit() else None
+    return {"item_id": iid, "feed_id": fid, "feed": feeds.get(fid, "") if fid is not None else "",
+            "title": " ".join(str(raw.get("title") or "").split())[:300],
+            "url": url, "url_key": rank.url_key(url), "excerpt": " ".join(text.split())[:600],
+            "published": int(raw.get("created_on_time") or 0) or None, "read": read}
+
+
+async def _context(uid: str) -> Dict[str, Any]:
+    """Name, memories about interests and recent feedback (all best effort)."""
+    reg = await brain.registry()
+    name = ((reg.get("users") or {}).get(uid) or {}).get("display_name") or uid.capitalize()
+    try:
+        mems = await brain.search_memories(INTERESTS_QUERY, uid, limit=8)
+    except ApiError:
+        mems = []
+    interests = [str(m.get("memory") or m.get("text") or "")[:200] for m in mems if isinstance(m, dict)]
+    fb = store.feedback_since(uid, time.time() - 30 * 86400)
+    liked = [f"{f['section'] or ''}: {f['title']}" for f in fb if f["action"] == "up"][:12]
+    disliked = [f"{f['section'] or ''}: {f['title']}" for f in fb if f["action"] in ("down", "less")][:12]
+    return {"name": name, "interests": [i for i in interests if i], "liked": liked, "disliked": disliked}
+
+
+async def _group(uid: str, items: List[Dict[str, Any]]) -> None:
+    """Attach each newly classified item to a recent story or start one."""
+    stories = store.recent_stories(uid, time.time() - _env_i("NEWS_DEDUP_HOURS", 48) * 3600)
+    vecs = await rank.embed([it["title"] or "" for it in items])
+    for it, vec in zip(items, vecs):
+        toks = rank.tokens(it.get("title") or "")
+        hit = next((s for s in stories
+                    if rank.same_story(it.get("url_key") or "", toks, vec, s, rank.url_key(s.get("url") or ""))),
+                   None)
+        if hit is not None:
+            store.attach(uid, it["item_id"], hit["id"])
+            store.refresh_story(uid, hit["id"])
+            hit["tokens"] = set(hit["tokens"]) | toks
+            continue
+        sid = store.new_story(uid, it, toks, vec)
+        stories.append({"id": sid, "url": it.get("url"), "tokens": toks, "embedding": vec})
+
+
+async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
+    todo = store.unclassified(uid, _env_i("NEWS_CLASSIFY_MAX", 200))
+    if not todo:
+        return 0
+    ctx = await _context(uid)
+    got = await rank.classify(todo, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),
+                              interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"])
+    done = []
+    for it in todo:
+        c = got.get(it["item_id"])
+        if c is None:
+            continue
+        store.set_class(uid, it["item_id"], c["section"], c["score"], c["why"], c["summary"], c["junk"])
+        done.append({**it, **c})
+    await _group(uid, done)
+    return len(done)
+
+
+async def poll_user(uid: str) -> Dict[str, Any]:
+    p = prefs.get(uid)
+    c = await fever.conf(uid)
+    if c is None:
+        return {"skipped": "no FreshRSS connector"}
+    cur = store.cursor(uid)
+    since = int(cur.get("since_id") or 0)
+    try:
+        feeds = await fever.feeds(c)
+        unread = set(await fever.unread_ids(c))
+        if since == 0:
+            first = (await fever.call(c, "&items")).get("items") or []
+            newest = sorted(unread)[-_env_i("NEWS_FIRST_RUN", 200):]
+            known = {int(i.get("id") or 0) for i in first if isinstance(i, dict)}
+            raw = [i for i in first if isinstance(i, dict)] + \
+                await fever.items_by_ids(c, [i for i in newest if i not in known])
+        else:
+            raw = await fever.items_since(c, since, _env_i("NEWS_POLL_MAX", 500))
+    except fever.FeverError as e:
+        store.set_cursor(uid, since, str(e)[:200])
+        return {"error": str(e)[:200]}
+    cutoff = time.time() - _env_i("NEWS_MAX_AGE_H", 36) * 3600
+    new = 0
+    top = since
+    for r in raw:
+        it = _item(r, feeds, read=int(r.get("id") or 0) not in unread)
+        if it is None:
+            continue
+        top = max(top, it["item_id"])
+        if (it["published"] or time.time()) < cutoff or not it["title"]:
+            continue
+        if store.add_item(uid, it):
+            new += 1
+    synced = store.sync_read(uid, unread, 3 * 86400)
+    classified = await classify_pending(uid, p)
+    store.set_cursor(uid, top, None)
+    return {"new": new, "classified": classified, "read_synced": synced}
+
+
+async def job_news_poll(params: Dict[str, Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"status": "ok", "delivered": 0, "users": {}}
+    users = params["users"] if isinstance(params.get("users"), list) else prefs.candidates()
+    errors = 0
+    for uid in users:
+        uid = str(uid).strip().lower()
+        try:
+            r = await poll_user(uid)
+        except ApiError as e:
+            r = {"error": f"{e.code}: {e.message}"}
+        out["users"][uid] = r
+        if r.get("error"):
+            errors += 1
+    store.prune(_env_i("NEWS_KEEP_DAYS", 14) * 86400)
+    if errors:
+        out["status"] = "error"
+    out["detail"] = ", ".join(
+        f"{u}: {v.get('error') or v.get('skipped') or str(v.get('new', 0)) + ' nuovi'}"
+        for u, v in out["users"].items()) or "nessun destinatario"
+    return out
