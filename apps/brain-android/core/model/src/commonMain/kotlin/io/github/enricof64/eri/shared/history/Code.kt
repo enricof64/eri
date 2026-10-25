@@ -2,6 +2,8 @@ package io.github.enricof64.eri.shared.history
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -360,7 +362,23 @@ object CodeForks {
 
 /** The brain project of a work-space catalog row. */
 @Serializable
-data class CodeProjectRef(val id: String, val name: String = "", val slug: String? = null, val primary: String? = null)
+data class CodeProjectRef(
+    val id: String,
+    val name: String = "",
+    val slug: String? = null,
+    @Serializable(with = PrimaryUrl::class) val primary: String? = null,
+)
+
+/**
+ * `primary` of a catalog project: the server sends `{url, provider, owner, repo,
+ * confirmed}` (work.public, SPEC §55); older builds sent the bare URL. Both read
+ * as the URL, so one shape never breaks the whole catalog.
+ */
+object PrimaryUrl : JsonTransformingSerializer<String>(String.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonObject) (element["url"] as? JsonPrimitive)?.takeIf { it.isString } ?: JsonPrimitive("")
+        else element
+}
 
 @Serializable
 data class CodeProjectList(val root: String? = null, val results: List<CodeProject> = emptyList())
@@ -413,7 +431,7 @@ data class CodeSpaceProject(
     val name: String = "",
     val slug: String? = null,
     /** The primary repository's URL, when the project has one. */
-    val primary: String? = null,
+    @Serializable(with = PrimaryUrl::class) val primary: String? = null,
     /** A local folder holds the primary: a `worktree` session on it. */
     val local: Boolean = false,
     /** It can be cloned through a connection of the space. */
