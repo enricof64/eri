@@ -57,7 +57,9 @@ import java.time.LocalTime
  * Dark and light themes via ColorProvider. Uses NewsDesign layout and token helpers.
  */
 class NewsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
+    // Exact: LocalSize is the widget's real size (Responsive would report the nearest
+    // declared bucket, e.g. 250 dp on a full-width page), so the chip row uses the real width.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repo = newsRepository(context)
@@ -451,7 +453,9 @@ private fun LargeLayout(
                     selected = filter,
                     widthDp = LocalSize.current.width.value - 32f,
                     forYouLabel = context.getString(R.string.news_for_you),
-                    moreLabel = context.getString(R.string.news_more_sections)
+                    moreLabel = context.getString(R.string.news_more_sections),
+                    maxRows = 1,
+                    maxPerRow = 8,
                 )
                 Column(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
                     rows.rows.forEach { row ->
