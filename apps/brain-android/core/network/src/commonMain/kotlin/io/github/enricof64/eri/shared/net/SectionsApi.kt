@@ -384,6 +384,11 @@ class SectionsApi(
     suspend fun newsRefresh(): NewsRefreshResult =
         send("/v1/news/refresh", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), NewsRefreshResult.serializer())
 
+    /** The story's image through the server (SPEC §100): the phone never contacts the image's site. */
+    suspend fun newsImage(id: Long): ByteArray = call {
+        http.get("$baseUrl/v1/news/image/$id") { auth() }
+    }.readRawBytes()
+
     // ── Approvazioni delle azioni sul server (P9 ops) ───────────────────────
 
     /** Richieste del proprietario; `status = "pending"` per quelle da decidere. 403/503 se il profilo non approva. */

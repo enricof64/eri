@@ -9,6 +9,8 @@ curated morning/evening newsletter.
 - `rank.py`    — duplicate detection, the cheap-model classification, the
                  feedback weights and the ranking;
 - `poll.py`    — the `news-poll` job: read, group, classify;
+- `images.py`  — the article's image when the feed has none, and the proxy
+                 that serves every image to the clients (SPEC §100);
 - `digest.py`  — the `news-digest` job: the newsletter, posted in «ERI News»
                  and announced by one push notification;
 - `routes.py`  — `/v1/news` for the dashboard and the apps (the caller only).

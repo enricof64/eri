@@ -168,7 +168,9 @@ def test_poll_groups_duplicates_and_classifies(users):
     _link(fake)
     _classify_reply(fake)
     r = asyncio.run(_poll())
-    assert r == {"new": 4, "classified": 4, "pending": 0, "read_synced": 0}
+    # the article pages resolve to a TEST-NET address: refused, marked as tried
+    assert r == {"new": 4, "classified": 4, "pending": 0, "read_synced": 0,
+                 "images": {"tried": 2, "found": 0}}
     p = prefs.get("alice")
     v = stream.build("alice", p, include_low=True)
     titles = [s["title"] for s in v["stories"]]

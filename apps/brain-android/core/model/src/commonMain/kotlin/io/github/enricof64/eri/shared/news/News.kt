@@ -30,6 +30,8 @@ data class NewsStory(
     val priority: Boolean = false,
     val low: Boolean = false,
     val image: String? = null,
+    @SerialName("image_url")
+    val imageUrl: String? = null,
     val topic: String? = null,
 )
 

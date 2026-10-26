@@ -17,6 +17,10 @@ const S = { status: {}, prefs: {}, stories: [], sections: [], low: 0, hidden: 0,
   showLow: false, showHidden: false, panel: '', filter: '', loadedAt: 0 };
 const ACTS = ['up', 'down', 'less', 'hide', 'unhide', 'read', 'unread'];
 
+function onImageError(e) {
+  if (e.target instanceof HTMLImageElement && e.target.closest('.news-thumb, .news-feat-img')) e.target.remove();
+}
+
 export async function init(el) {
   root = el;
   S.panel = '';
@@ -31,6 +35,8 @@ export async function init(el) {
     const article = e.target.closest('[data-story]');
     if (article) { e.preventDefault(); openMenu(article, { x: e.clientX, y: e.clientY }); }
   };
+  // a failed image leaves the placeholder (same function: init twice = one listener)
+  root.addEventListener('error', onImageError, true);
   root.innerHTML = `<div class="wk-page news-page">
     <header class="news-top"></header>
     <div data-panel></div>
@@ -185,9 +191,11 @@ function renderFeatured(s) {
   const badgeHtml = feedLabel ? `<span class="news-badge">${escHtml(NM.badge(feedLabel))}</span>` : '';
   const summaryHtml = s.summary || s.why ? `<p class="news-feat-sum">${escHtml(s.summary || s.why)}</p>` : '';
   const kickerPrefixHtml = !S.filter && s.section ? escHtml(s.section.toUpperCase()) + ' · ' : '';
+  const imgSrc = NM.imageSrc(s);
+  const imgHtml = imgSrc ? `<img src="${escHtml(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 
   return `<article class="news-feat${s.state === 'read' ? ' news-item--read' : ''}" data-story="${escHtml(id)}">
-    <div class="news-feat-img" aria-hidden="true"></div>
+    <div class="news-feat-img" aria-hidden="true">${imgHtml}</div>
     <div class="news-feat-body">
       <div class="news-kicker">${kickerPrefixHtml}${escHtml(t('tab.news.featured'))}</div>
       <h2 class="news-feat-title">${titleHtml}</h2>
@@ -213,6 +221,8 @@ function renderItem(s, label) {
   const meta = metaItems.join(' · ');
 
   const labelHtml = label ? `<div class="news-label tone-${String(NM.sectionTone(label))}">${escHtml(label)}</div>` : '';
+  const imgSrc = NM.imageSrc(s);
+  const imgHtml = imgSrc ? `<img src="${escHtml(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 
   return `<article class="news-item${s.state === 'read' ? ' news-item--read' : ''}" data-story="${escHtml(id)}">
     ${labelHtml}
@@ -221,7 +231,7 @@ function renderItem(s, label) {
         <div class="news-title">${titleHtml}</div>
         <div class="news-meta"><span class="news-meta-text">${escHtml(meta)}</span><button type="button" class="news-more" data-act="menu" data-id="${escHtml(id)}" aria-haspopup="menu" aria-label="${escHtml(t('tab.news.more_actions'))}">${icon('more_horiz', { size: 20 })}</button></div>
       </div>
-      <div class="news-thumb" aria-hidden="true"></div>
+      <div class="news-thumb" aria-hidden="true">${imgHtml}</div>
     </div>
   </article>`;
 }

@@ -43,7 +43,8 @@ _SCHEMA = [
   last_error TEXT)""",
 ]
 # Columns added after the first release, for older files: (table, column, type).
-_MIGRATIONS = [("items", "image", "TEXT"), ("items", "topic", "TEXT"), ("stories", "topic", "TEXT")]
+_MIGRATIONS = [("items", "image", "TEXT"), ("items", "topic", "TEXT"), ("stories", "topic", "TEXT"),
+               ("items", "image_checked", "REAL"), ("items", "image_tries", "INTEGER NOT NULL DEFAULT 0")]
 _LOCK = threading.Lock()
 _READY: set = set()
 
@@ -152,6 +153,36 @@ def sync_read(uid: str, unread: set, horizon_s: float) -> int:
         if left and left[0]["n"] == 0:
             x("UPDATE stories SET state='read' WHERE user_id=? AND id=? AND state='new'", (uid, sid))
     return len(gone)
+
+
+# ── article images (§100) ───────────────────────────────────────────────────
+
+def image_todo(uid: str, limit: int, retry_after_s: float, max_tries: int,
+               since: float = 0.0) -> List[Dict[str, Any]]:
+    """Fetched after `since`, grouped, non-junk items with an article URL and no image, whose story
+    has no image from any item: never looked at, or looked at more than
+    `retry_after_s` ago fewer than `max_tries` times. The newest such item
+    of each story, newest stories first."""
+    # one item per story and run (SQLite takes `url` from the MAX row)
+    return q("SELECT MAX(i.item_id) AS item_id, i.story_id, i.url FROM items i WHERE i.user_id=? AND i.image IS NULL "
+             "AND i.url LIKE 'http%' AND i.story_id IS NOT NULL AND i.junk=0 AND i.fetched>=? "
+             "AND (i.image_checked IS NULL OR (i.image_tries<? AND i.image_checked<?)) "
+             "AND NOT EXISTS (SELECT 1 FROM items j WHERE j.user_id=i.user_id AND j.story_id=i.story_id "
+             "AND j.image IS NOT NULL) GROUP BY i.story_id ORDER BY item_id DESC LIMIT ?",
+             (uid, since, int(max_tries), time.time() - retry_after_s, int(limit)))
+
+
+def set_image_checked(uid: str, item_id: int, image: Optional[str]) -> None:
+    """One look at the article: the image found (if any) and the attempt."""
+    x("UPDATE items SET image=COALESCE(?, image), image_checked=?, image_tries=image_tries+1 "
+      "WHERE user_id=? AND item_id=?", (image, time.time(), uid, item_id))
+
+
+def story_image(uid: str, sid: int) -> Optional[Dict[str, Any]]:
+    """`{image, url}`: the story's first image and the article it came with."""
+    r = q("SELECT image, url FROM items WHERE user_id=? AND story_id=? AND image IS NOT NULL "
+          "ORDER BY published LIMIT 1", (uid, sid))
+    return r[0] if r else None
 
 
 # ── stories ─────────────────────────────────────────────────────────────────
