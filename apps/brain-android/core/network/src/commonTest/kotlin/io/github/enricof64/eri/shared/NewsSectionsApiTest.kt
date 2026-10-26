@@ -104,6 +104,15 @@ class NewsSectionsApiTest {
         assertEquals(0, result.readSynced)
     }
 
+    @Test fun newsSetSubtopics() = runTest {
+        val prefs = api(body = """{"enabled":true,"sections":["Mondo","Tech"],"priority_sections":[],"editions":[],"subtopics":{"Tech":["AI","Blockchain"]}}""")
+            .newsSetSubtopics(mapOf("Tech" to listOf("AI", "Blockchain")))
+        assertEquals(true, prefs.enabled)
+        assertEquals(mapOf("Tech" to listOf("AI", "Blockchain")), prefs.subtopics)
+        val url = seen[0]
+        assertEquals("/v1/news/prefs", url.substringBefore("?"))
+    }
+
     @Test fun newsItemsQueryParameters() = runTest {
         api(body = """{"stories":[],"sections":[],"priority_sections":[]}""")
             .newsItems(section = "Tech", limit = 20)

@@ -62,6 +62,9 @@ class ApiNewsRemote(private val app: AppContainer) : NewsRemote {
     override suspend fun feedback(storyId: Long, action: String) {
         app.sections.api().newsFeedback(storyId, action)
     }
+
+    override suspend fun setSubtopics(subtopics: Map<String, List<String>>) =
+        app.sections.api().newsSetSubtopics(subtopics)
 }
 
 /**

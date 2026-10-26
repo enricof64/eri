@@ -65,8 +65,9 @@ test('formFromPrefs: defaults match the server (min score 2, 08:30 / 19:00)', ()
 });
 
 test('bodyFromPrefsForm: round trip from prefs', () => {
-  const r = NM.bodyFromPrefsForm(NM.formFromPrefs(PREFS));
-  assert.deepEqual(r.body, PREFS);
+  const prefsWithSubtopics = { ...PREFS, subtopics: {} };
+  const r = NM.bodyFromPrefsForm(NM.formFromPrefs(prefsWithSubtopics));
+  assert.deepEqual(r.body, prefsWithSubtopics);
 });
 
 test('bodyFromPrefsForm: lists split on commas and lines, trimmed and deduplicated', () => {
@@ -288,4 +289,207 @@ test('footerCount: clamps digestMax and min(count, clamped)', () => {
   assert.equal(NM.footerCount(stories, 2), 3); // clamped to min 3
   assert.equal(NM.footerCount(stories, 20), 10); // clamped to max 15, but limited by count
   assert.equal(NM.footerCount(Array(5).fill({ id: 1 }), 8), 5);
+});
+
+test('parseSubtopics: valid format "Section: topic1, topic2"', () => {
+  const sections = ['Sport', 'Tech'];
+  const r = NM.parseSubtopics('Sport: Team A, Team B', sections);
+  assert.deepEqual(r.value, { Sport: ['Team A', 'Team B'] });
+});
+
+test('parseSubtopics: case-insensitive section matching', () => {
+  const sections = ['Sport', 'Tech'];
+  const r = NM.parseSubtopics('SPORT: Team A, Team B', sections);
+  assert.deepEqual(r.value, { Sport: ['Team A', 'Team B'] });
+});
+
+test('parseSubtopics: skips empty lines', () => {
+  const sections = ['Sport', 'Tech'];
+  const r = NM.parseSubtopics('Sport: Team A\n\n\nTech: Python, Go', sections);
+  assert.deepEqual(r.value, { Sport: ['Team A'], Tech: ['Python', 'Go'] });
+});
+
+test('parseSubtopics: error on unknown section', () => {
+  const sections = ['Sport'];
+  const r = NM.parseSubtopics('Unknown: topic', sections);
+  assert.equal(r.error, 'subtopics');
+});
+
+test('parseSubtopics: error on missing colon', () => {
+  const sections = ['Sport'];
+  const r = NM.parseSubtopics('Sport topic', sections);
+  assert.equal(r.error, 'subtopics');
+});
+
+test('parseSubtopics: error on empty section name', () => {
+  const sections = ['Sport'];
+  const r = NM.parseSubtopics(': topic', sections);
+  assert.equal(r.error, 'subtopics');
+});
+
+test('parseSubtopics: error on >10 topics', () => {
+  const sections = ['Sport'];
+  const topics = Array.from({ length: 11 }, (_, i) => `Topic${i + 1}`).join(', ');
+  const text = `Sport: ${topics}`;
+  const r = NM.parseSubtopics(text, sections);
+  assert.equal(r.error, 'subtopics');
+});
+
+test('parseSubtopics: merges duplicate sections (deduped)', () => {
+  const sections = ['Sport'];
+  const r = NM.parseSubtopics('Sport: Team A, Team B\nSport: Team C, Team A', sections);
+  assert.deepEqual(r.value, { Sport: ['Team A', 'Team B', 'Team C'] });
+});
+
+test('topicsFor: case-insensitive section lookup', () => {
+  const subtopics = { Sport: ['Team A', 'Team B'] };
+  assert.deepEqual(NM.topicsFor(subtopics, 'Sport'), ['Team A', 'Team B']);
+  assert.deepEqual(NM.topicsFor(subtopics, 'SPORT'), ['Team A', 'Team B']);
+  assert.deepEqual(NM.topicsFor(subtopics, 'sport'), ['Team A', 'Team B']);
+});
+
+test('topicsFor: returns empty array for unknown section', () => {
+  const subtopics = { Sport: ['Team A'] };
+  assert.deepEqual(NM.topicsFor(subtopics, 'Tech'), []);
+});
+
+test('topicsFor: handles null/undefined subtopics', () => {
+  assert.deepEqual(NM.topicsFor(null, 'Sport'), []);
+  assert.deepEqual(NM.topicsFor(undefined, 'Sport'), []);
+});
+
+test('topicGroups: groups stories by configured topics in order', () => {
+  const stories = [
+    { id: 1, topic: 'Team A', title: 'Story 1' },
+    { id: 2, topic: 'Team B', title: 'Story 2' },
+    { id: 3, topic: 'Team A', title: 'Story 3' },
+  ];
+  const topics = ['Team A', 'Team B'];
+  const groups = NM.topicGroups(stories, topics);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].topic, 'Team A');
+  assert.equal(groups[0].stories.length, 2);
+  assert.equal(groups[1].topic, 'Team B');
+  assert.equal(groups[1].stories.length, 1);
+});
+
+test('topicGroups: case-insensitive topic matching', () => {
+  const stories = [
+    { id: 1, topic: 'TEAM A', title: 'Story 1' },
+    { id: 2, topic: 'team b', title: 'Story 2' },
+  ];
+  const topics = ['Team A', 'Team B'];
+  const groups = NM.topicGroups(stories, topics);
+  assert.equal(groups[0].topic, 'Team A');
+  assert.equal(groups[1].topic, 'Team B');
+});
+
+test('topicGroups: rest group with topic: null when unmatched stories exist', () => {
+  const stories = [
+    { id: 1, topic: 'Team A', title: 'Story 1' },
+    { id: 2, topic: 'Other', title: 'Story 2' },
+    { id: 3, topic: null, title: 'Story 3' },
+  ];
+  const topics = ['Team A'];
+  const groups = NM.topicGroups(stories, topics);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].topic, 'Team A');
+  assert.equal(groups[1].topic, null);
+  assert.equal(groups[1].stories.length, 2);
+});
+
+test('topicGroups: no topics provided returns single group with topic: null', () => {
+  const stories = [
+    { id: 1, topic: 'Team A' },
+    { id: 2, topic: 'Team B' },
+  ];
+  const groups = NM.topicGroups(stories, []);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].topic, null);
+  assert.equal(groups[0].stories.length, 2);
+});
+
+test('topicGroups: empty stories returns empty array', () => {
+  const groups = NM.topicGroups([], ['Team A']);
+  assert.deepEqual(groups, []);
+});
+
+test('chipSections: priority first, then sections, distinct case-insensitive', () => {
+  const prefs = {
+    priority_sections: ['Tech', 'Politics'],
+    sections: ['Sport', 'tech', 'Business']
+  };
+  const result = NM.chipSections(prefs);
+  assert.deepEqual(result, ['Tech', 'Politics', 'Sport', 'Business']);
+});
+
+test('chipSections: drops blanks', () => {
+  const prefs = {
+    priority_sections: ['Tech', ''],
+    sections: ['', 'Sport']
+  };
+  const result = NM.chipSections(prefs);
+  assert.deepEqual(result, ['Tech', 'Sport']);
+});
+
+test('chipSections: handles missing prefs', () => {
+  assert.deepEqual(NM.chipSections(null), []);
+  assert.deepEqual(NM.chipSections({}), []);
+});
+
+test('bodyFromPrefsForm: includes subtopics and validates', () => {
+  const form = {
+    enabled: true,
+    sections: 'Sport',
+    priority_sections: '',
+    filters: '',
+    include_topics: '',
+    exclude_topics: '',
+    subtopics: 'Sport: Team A, Team B',
+    min_score: 2,
+    per_source_cap: 8,
+    digest_max: 8,
+    editions: []
+  };
+  const r = NM.bodyFromPrefsForm(form);
+  assert.ok(r.body);
+  assert.deepEqual(r.body.subtopics, { Sport: ['Team A', 'Team B'] });
+});
+
+test('bodyFromPrefsForm: propagates subtopics error', () => {
+  const form = {
+    enabled: true,
+    sections: 'Sport',
+    priority_sections: '',
+    filters: '',
+    include_topics: '',
+    exclude_topics: '',
+    subtopics: 'Unknown: topic',
+    min_score: 2,
+    per_source_cap: 8,
+    digest_max: 8,
+    editions: []
+  };
+  const r = NM.bodyFromPrefsForm(form);
+  assert.equal(r.error, 'subtopics');
+});
+
+test('formFromPrefs: round trip with subtopics', () => {
+  const prefs = {
+    enabled: true,
+    sections: ['Sport', 'Tech'],
+    priority_sections: [],
+    filters: '',
+    include_topics: [],
+    exclude_topics: [],
+    subtopics: { Sport: ['Team A', 'Team B'], Tech: ['Python', 'JavaScript'] },
+    min_score: 2,
+    per_source_cap: 8,
+    digest_max: 8,
+    editions: []
+  };
+  const form = NM.formFromPrefs(prefs);
+  assert.equal(form.subtopics, 'Sport: Team A, Team B\nTech: Python, JavaScript');
+  const body = NM.bodyFromPrefsForm(form);
+  assert.deepEqual(body.body.subtopics, prefs.subtopics);
 });

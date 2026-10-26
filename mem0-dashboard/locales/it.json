@@ -1351,6 +1351,8 @@
         "filters_help": "Max 2000 caratteri",
         "include_topics": "Includi argomenti (uno per riga)",
         "exclude_topics": "Escludi argomenti (uno per riga)",
+        "subtopics": "Argomenti nelle sezioni",
+        "subtopics_example": "Sport: Squadra A, Squadra B",
         "min_score": "Punteggio minimo",
         "per_source_cap": "Max storie per fonte (1-50)",
         "digest_max": "Max storie per digest (3-15)",
@@ -1378,6 +1380,7 @@
       "field": {
         "sections": "sezioni",
         "filters": "filtri",
+        "subtopics": "argomenti",
         "min_score": "punteggio minimo",
         "per_source_cap": "notizie per fonte",
         "digest_max": "notizie per newsletter",
@@ -1394,7 +1397,8 @@
       "more_actions": "Altre azioni",
       "footer_ready": "La newsletter della sera è pronta · {n} notizie",
       "footer_ready_morning": "La newsletter del mattino è pronta · {n} notizie",
-      "read_newsletter": "Leggi"
+      "read_newsletter": "Leggi",
+      "other_in_section": "Altro in {section}"
     },
     "calendario": {
       "region": "Agenda della settimana",

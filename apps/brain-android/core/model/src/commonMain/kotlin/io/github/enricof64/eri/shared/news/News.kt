@@ -30,6 +30,7 @@ data class NewsStory(
     val priority: Boolean = false,
     val low: Boolean = false,
     val image: String? = null,
+    val topic: String? = null,
 )
 
 /** News page response with grouped stories */
@@ -43,6 +44,7 @@ data class NewsPage(
     val lowCount: Int = 0,
     @SerialName("hidden_count")
     val hiddenCount: Int = 0,
+    val subtopics: Map<String, List<String>> = emptyMap(),
 )
 
 /** News status (linked, enabled, etc.) */
@@ -80,6 +82,7 @@ data class NewsPrefs(
     @SerialName("digest_max") val digestMax: Int = 8,
     /** The «ERI News» conversation holding the newsletters (null until the first one). */
     @SerialName("conversation_id") val conversationId: String? = null,
+    val subtopics: Map<String, List<String>> = emptyMap(),
 )
 
 /** `POST /v1/news/items/{id}/feedback` answer. */
@@ -97,3 +100,7 @@ data class NewsRefreshResult(
     val pending: Int = 0,
     @SerialName("read_synced") val readSynced: Int = 0,
 )
+
+/** Request body for `PUT /v1/news/prefs` with subtopics. */
+@Serializable
+data class NewsSubtopicsUpdate(val subtopics: Map<String, List<String>>)

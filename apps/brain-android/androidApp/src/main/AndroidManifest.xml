@@ -366,6 +366,10 @@
         <activity android:name=".news.NewsItemActionsActivity" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" android:theme="@style/Theme.Brain.Translucent" />
 
+        <!-- ERI News: bottom sheet for section picker. -->
+        <activity android:name=".news.NewsSectionPickerActivity" android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@style/Theme.Brain.Translucent" />
+
         <!-- P3: file temporanei delle foto scattate (cache/photos) per l'app fotocamera. -->
         <provider
             android:name="androidx.core.content.FileProvider"

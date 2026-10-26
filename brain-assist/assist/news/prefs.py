@@ -8,6 +8,7 @@
 - `filters`: rules in words («Calcio: solo risultati, niente mercato»),
   read by the classifier as the person's instructions about THEIR feeds;
 - `include_topics` / `exclude_topics`: short lists, same use;
+- `subtopics`: {section: [topic, …]} sub-topics inside a section (at most 10 each); the classifier tags a story with one, the section view groups them first;
 - `min_score`: the stream shows stories scored at least this (0-3);
 - `per_source_cap`: at most this many visible stories per feed and day;
 - `digest_max`: stories in a newsletter edition;
@@ -29,6 +30,7 @@ _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MAX_FILTERS = 2000
 MAX_LIST = 30
 MAX_ITEM = 60
+MAX_SUBTOPICS = 10
 
 
 def _default_time(edition: str) -> str:
@@ -89,11 +91,32 @@ def get(user_id: str) -> Dict[str, Any]:
         v = raw.get(k)
         return v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else default
 
+    sections = lst("sections", DEFAULT_SECTIONS) or list(DEFAULT_SECTIONS)
+    section_lower = {s.lower(): s for s in sections}
+
+    # Process subtopics: keep only valid sections (case-insensitive match)
+    raw_subtopics = raw.get("subtopics")
+    subtopics: Dict[str, List[str]] = {}
+    if isinstance(raw_subtopics, dict):
+        for k, v in raw_subtopics.items():
+            k_lower = k.lower()
+            canonical_section = section_lower.get(k_lower)
+            if canonical_section and isinstance(v, list):
+                topics = []
+                for topic in v:
+                    if isinstance(topic, str):
+                        t = " ".join(topic.split())[:MAX_ITEM]
+                        if t and t.lower() not in (x.lower() for x in topics):
+                            topics.append(t)
+                if topics:
+                    subtopics[canonical_section] = topics
+
     return {"enabled": raw.get("enabled") is True,
-            "sections": lst("sections", DEFAULT_SECTIONS) or list(DEFAULT_SECTIONS),
+            "sections": sections,
             "priority_sections": lst("priority_sections"),
             "filters": raw.get("filters") if isinstance(raw.get("filters"), str) else "",
             "include_topics": lst("include_topics"), "exclude_topics": lst("exclude_topics"),
+            "subtopics": subtopics,
             "min_score": num("min_score", 2, 0, 3), "per_source_cap": num("per_source_cap", 8, 1, 50),
             "digest_max": num("digest_max", 8, 3, 15), "editions": editions,
             "default_sections": list(DEFAULT_SECTIONS),
@@ -114,6 +137,34 @@ async def put(user_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(f, str) or len(f) > MAX_FILTERS:
             raise ApiError(422, "news.filters", f"filters: text of at most {MAX_FILTERS} characters")
         block["filters"] = f.strip()
+
+    # Handle subtopics
+    if body.get("subtopics") is not None:
+        subtopics_in = body["subtopics"]
+        if not isinstance(subtopics_in, dict):
+            raise ApiError(422, "news.subtopics", "subtopics: an object {section: [topics]}")
+
+        # Get target sections (either from the updated body or from current prefs)
+        target_sections = block["sections"] if "sections" in block else get(user_id)["sections"]
+        target_lower = {s.lower(): s for s in target_sections}
+
+        subtopics_out: Dict[str, List[str]] = {}
+        for key, value in subtopics_in.items():
+            key_norm = " ".join(key.split())
+            key_lower = key_norm.lower()
+            canonical = target_lower.get(key_lower)
+            if not canonical:
+                raise ApiError(422, "news.subtopics", f"subtopics: «{key}» is not one of the sections")
+
+            topics = _strs(value, "subtopics")
+            if len(topics) > MAX_SUBTOPICS:
+                raise ApiError(422, "news.subtopics", f"subtopics: at most {MAX_SUBTOPICS} per section")
+
+            if topics:
+                subtopics_out[canonical] = topics
+
+        block["subtopics"] = subtopics_out
+
     for k, lo, hi in (("min_score", 0, 3), ("per_source_cap", 1, 50), ("digest_max", 3, 15)):
         if body.get(k) is not None:
             block[k] = _int(body[k], k, lo, hi)

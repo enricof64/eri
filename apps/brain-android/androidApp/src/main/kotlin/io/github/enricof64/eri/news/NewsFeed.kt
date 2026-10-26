@@ -74,6 +74,7 @@ data class NewsSnapshot(
     val failed: Boolean = false,             // last refresh did not reach the server
     val noProfile: Boolean = false,
     val notLinked: Boolean = false,          // server answered 409 news.not_linked or status says not linked
+    val subtopics: Map<String, List<String>> = emptyMap(),
 )
 
 @Serializable
@@ -93,6 +94,11 @@ interface NewsRemote {
      * throws on network/server errors.
      */
     suspend fun feedback(storyId: Long, action: String)
+
+    /**
+     * Sets the subtopics configuration for a section.
+     */
+    suspend fun setSubtopics(subtopics: Map<String, List<String>>): NewsPrefs
 }
 
 object NewsView {
@@ -146,9 +152,24 @@ object NewsView {
     }
 
     /**
-     * Filter choices: section names in grouped order.
+     * Filter choices: every configured section (prioritySections + sections) non-blank, distinct case-insensitively,
+     * followed by any section present in visible stories (blank → "Altro") not already listed.
      */
-    fun filterChoices(s: NewsSnapshot): List<String> = grouped(s, null).map { it.section }
+    fun filterChoices(s: NewsSnapshot): List<String> {
+        val configured = (s.prioritySections + s.sections)
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+        val byLower = configured.associateBy { it.lowercase() }
+        val configuredList = byLower.values.toList()
+
+        // Add sections from visible stories not already listed
+        val vis = visible(s, null)
+        val visibleSections = vis.map { if (it.section.isBlank()) "Altro" else it.section }
+            .distinct()
+            .filter { it.lowercase() !in byLower }
+
+        return configuredList + visibleSections
+    }
 
     /**
      * Next filter in the cycle null → choices[0] → … → last → null.
@@ -230,6 +251,53 @@ object NewsView {
      * True iff the URL starts with http:// or https://.
      */
     fun isWebUrl(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://")
+
+    /**
+     * Topics configured for a section (case-insensitive key lookup); null section → empty.
+     */
+    fun topicsOf(s: NewsSnapshot, section: String?): List<String> {
+        if (section == null) return emptyList()
+        val lower = section.lowercase()
+        return s.subtopics.entries.firstOrNull { it.key.lowercase() == lower }?.value.orEmpty()
+    }
+
+    /**
+     * Groups stories by configured topic with rest group at the end.
+     * One group per configured topic having ≥1 story (story.topic equalsIgnoreCase),
+     * in configured order, then TopicGroup(null, rest) if rest non-empty.
+     * If no topic group has stories: a single TopicGroup(null, stories) (or empty list when stories empty).
+     */
+    data class TopicGroup(val topic: String?, val stories: List<NewsStory>)
+
+    fun topicGroups(stories: List<NewsStory>, topics: List<String>): List<TopicGroup> {
+        if (stories.isEmpty()) return emptyList()
+
+        val lower = topics.map { it.lowercase() }
+        val groups = mutableListOf<TopicGroup>()
+        val used = mutableSetOf<Long>()
+
+        // Add groups for each configured topic
+        for ((idx, topic) in topics.withIndex()) {
+            val group = stories.filter { it.topic?.lowercase() == lower[idx] }
+            if (group.isNotEmpty()) {
+                groups.add(TopicGroup(topic, group))
+                used.addAll(group.map { it.id })
+            }
+        }
+
+        // Add rest group if there are remaining stories
+        val rest = stories.filter { it.id !in used }
+        if (rest.isNotEmpty()) {
+            groups.add(TopicGroup(null, rest))
+        }
+
+        // If no topic groups: single group with all stories
+        if (groups.isEmpty()) {
+            return listOf(TopicGroup(null, stories))
+        }
+
+        return groups
+    }
 }
 
 class NewsFeedRepository(
@@ -270,7 +338,7 @@ class NewsFeedRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Reuse cached sections/editions/conversationId
+                // Reuse cached sections/editions/conversationId/subtopics
                 NewsPrefs(
                     enabled = true,
                     sections = c?.sections.orEmpty(),
@@ -278,6 +346,7 @@ class NewsFeedRepository(
                     editions = c?.editions.orEmpty(),
                     conversationId = c?.conversationId,
                     digestMax = c?.digestMax ?: 8,
+                    subtopics = c?.subtopics.orEmpty(),
                 )
             }
 
@@ -296,6 +365,7 @@ class NewsFeedRepository(
                 digestMax = prefs.digestMax,
                 updatedAt = t,
                 failed = false,
+                subtopics = prefs.subtopics,
             )
             kv.put(KEY, json.encodeToString(NewsSnapshot.serializer(), result))
             result
@@ -355,6 +425,38 @@ class NewsFeedRepository(
 
     fun setFilter(section: String?) {
         kv.put(FILTER, section)
+    }
+
+    /**
+     * Save subtopics for a section: builds the new map from cached subtopics (replacing that section's entry
+     * case-insensitively; empty topics → entry removed; topics trimmed, blank dropped, case-insensitive dedupe),
+     * calls remote.setSubtopics(map), stores the snapshot, and returns it.
+     * Rethrows exceptions (caller shows an error).
+     */
+    suspend fun saveSubtopics(section: String, topics: List<String>): NewsSnapshot? {
+        val pid = remote.profileId() ?: return null
+        val current = cached()?.subtopics.orEmpty().toMutableMap()
+
+        // Find and remove the old entry (case-insensitive)
+        val oldKey = current.keys.firstOrNull { it.lowercase() == section.lowercase() }
+        if (oldKey != null) current.remove(oldKey)
+
+        // Add the new entry if topics is non-empty
+        val cleaned = topics
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+        if (cleaned.isNotEmpty()) {
+            current[section] = cleaned
+        }
+
+        // Call the API
+        val prefs = remote.setSubtopics(current)
+
+        // Update and return the snapshot
+        val updated = cached()?.copy(subtopics = prefs.subtopics)
+        updated?.let { kv.put(KEY, json.encodeToString(NewsSnapshot.serializer(), it)) }
+        return updated
     }
 
     companion object {

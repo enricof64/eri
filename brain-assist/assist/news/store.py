@@ -24,6 +24,7 @@ _SCHEMA = [
   url TEXT, url_key TEXT, excerpt TEXT, published INTEGER, fetched REAL NOT NULL,
   classified INTEGER NOT NULL DEFAULT 0, section TEXT, score INTEGER, why TEXT, summary TEXT,
   junk INTEGER NOT NULL DEFAULT 0, story_id INTEGER, read INTEGER NOT NULL DEFAULT 0, image TEXT,
+  topic TEXT,
   PRIMARY KEY (user_id, item_id))""",
     "CREATE INDEX IF NOT EXISTS items_story ON items (user_id, story_id)",
     "CREATE INDEX IF NOT EXISTS items_todo ON items (user_id, classified)",
@@ -31,7 +32,7 @@ _SCHEMA = [
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT, url TEXT,
   tokens TEXT, embedding TEXT, section TEXT, score INTEGER, why TEXT, summary TEXT,
   junk INTEGER NOT NULL DEFAULT 0, published INTEGER, first_seen REAL NOT NULL,
-  state TEXT NOT NULL DEFAULT 'new', feedback TEXT, digested TEXT)""",
+  state TEXT NOT NULL DEFAULT 'new', feedback TEXT, digested TEXT, topic TEXT)""",
     "CREATE INDEX IF NOT EXISTS stories_user ON stories (user_id, first_seen)",
     """CREATE TABLE IF NOT EXISTS feedback (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, story_id INTEGER, action TEXT,
@@ -42,7 +43,7 @@ _SCHEMA = [
   last_error TEXT)""",
 ]
 # Columns added after the first release, for older files: (table, column, type).
-_MIGRATIONS = [("items", "image", "TEXT")]
+_MIGRATIONS = [("items", "image", "TEXT"), ("items", "topic", "TEXT"), ("stories", "topic", "TEXT")]
 _LOCK = threading.Lock()
 _READY: set = set()
 
@@ -122,9 +123,9 @@ def unclassified(uid: str, limit: int) -> List[Dict[str, Any]]:
 
 
 def set_class(uid: str, item_id: int, section: str, score: int, why: str, summary: str,
-              junk: bool) -> None:
-    x("UPDATE items SET classified=1, section=?, score=?, why=?, summary=?, junk=? "
-      "WHERE user_id=? AND item_id=?", (section, score, why, summary, 1 if junk else 0, uid, item_id))
+              junk: bool, topic: Optional[str] = None) -> None:
+    x("UPDATE items SET classified=1, section=?, score=?, why=?, summary=?, junk=?, topic=? "
+      "WHERE user_id=? AND item_id=?", (section, score, why, summary, 1 if junk else 0, topic, uid, item_id))
 
 
 def items_of(uid: str, story_ids: List[int]) -> Dict[int, List[Dict[str, Any]]]:
@@ -165,11 +166,11 @@ def recent_stories(uid: str, since: float) -> List[Dict[str, Any]]:
 
 def new_story(uid: str, item: Dict[str, Any], tokens: set, embedding: Optional[List[float]]) -> int:
     sid = x("INSERT INTO stories(user_id, title, url, tokens, embedding, section, score, why, summary, "
-            "junk, published, first_seen) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "junk, published, first_seen, topic) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (uid, item.get("title"), item.get("url"), json.dumps(sorted(tokens)),
              json.dumps(embedding) if embedding else None, item.get("section"), item.get("score"),
              item.get("why"), item.get("summary"), 1 if item.get("junk") else 0,
-             item.get("published"), time.time()))
+             item.get("published"), time.time(), item.get("topic")))
     attach(uid, item["item_id"], sid)
     return sid
 
@@ -185,9 +186,9 @@ def refresh_story(uid: str, sid: int) -> None:
     if not rows:
         return
     b = rows[0]
-    x("UPDATE stories SET section=?, score=?, why=?, summary=?, junk=?, "
+    x("UPDATE stories SET section=?, score=?, why=?, summary=?, junk=?, topic=?, "
       "published=MIN(COALESCE(published, ?), ?) WHERE user_id=? AND id=?",
-      (b["section"], b["score"], b["why"], b["summary"], b["junk"], b["published"], b["published"],
+      (b["section"], b["score"], b["why"], b["summary"], b["junk"], b.get("topic"), b["published"], b["published"],
        uid, sid))
 
 

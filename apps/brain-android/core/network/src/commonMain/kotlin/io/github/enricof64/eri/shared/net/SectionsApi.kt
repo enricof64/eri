@@ -50,6 +50,7 @@ import io.github.enricof64.eri.shared.news.NewsPrefs
 import io.github.enricof64.eri.shared.news.NewsRefreshResult
 import io.github.enricof64.eri.shared.news.NewsStatus
 import io.github.enricof64.eri.shared.news.NewsStory
+import io.github.enricof64.eri.shared.news.NewsSubtopicsUpdate
 import kotlinx.serialization.Serializable
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
@@ -376,6 +377,9 @@ class SectionsApi(
     }
 
     suspend fun newsPrefs(): NewsPrefs = getJson("/v1/news/prefs", NewsPrefs.serializer())
+
+    suspend fun newsSetSubtopics(subtopics: Map<String, List<String>>): NewsPrefs =
+        send("/v1/news/prefs", Verb.PUT, NewsSubtopicsUpdate(subtopics), NewsSubtopicsUpdate.serializer(), NewsPrefs.serializer())
 
     suspend fun newsRefresh(): NewsRefreshResult =
         send("/v1/news/refresh", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), NewsRefreshResult.serializer())

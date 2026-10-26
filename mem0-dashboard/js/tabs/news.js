@@ -103,7 +103,8 @@ function renderHeader() {
 
 function renderChips() {
   const el = root.querySelector('[data-chips]');
-  const sectionNames = (S.prefs.sections || S.sections || []);
+  const fromPrefs = NM.chipSections(S.prefs);
+  const sectionNames = fromPrefs.length ? fromPrefs : (S.sections || []);
   const isForYou = !S.filter;
   const chips = [
     `<button type="button" class="news-chip${isForYou ? ' is-on' : ''}" role="tab" aria-selected="${String(isForYou)}" data-act="filter" data-section="">${escHtml(t('tab.news.for_you'))}</button>`
@@ -134,14 +135,27 @@ function renderList() {
 
   const html = [];
 
-  if (featured) {
-    html.push(renderFeatured(featured));
-  }
-
-  const labels = NM.sectionLabels(featured, rest, S.filter);
-  for (let i = 0; i < rest.length; i++) {
-    const label = labels[i];
-    html.push(renderItem(rest[i], label));
+  // A section with sub-topics: its topic stories first, one sub-heading per topic
+  // (the featured story included), then «More in <section>».
+  const topics = S.filter ? NM.topicsFor(S.prefs.subtopics || {}, S.filter) : [];
+  const groups = topics.length ? NM.topicGroups([featured, ...rest].filter(Boolean), topics) : [];
+  if (groups.some(g => g.topic !== null)) {
+    let first = true;
+    for (const group of groups) {
+      const head = group.topic !== null ? group.topic : t('tab.news.other_in_section', { section: S.filter });
+      html.push(`<h3 class="news-subhead">${escHtml(head)}</h3>`);
+      for (const story of group.stories) {
+        html.push(first ? renderFeatured(story) : renderItem(story, null));
+        first = false;
+      }
+    }
+  } else {
+    if (featured) html.push(renderFeatured(featured));
+    // Normal rendering with section labels
+    const labels = NM.sectionLabels(featured, rest, S.filter);
+    for (let i = 0; i < rest.length; i++) {
+      html.push(renderItem(rest[i], labels[i]));
+    }
   }
 
   // the edition covers every section, whatever the chip
@@ -292,7 +306,7 @@ function settingsHtml() {
   const edsHtml = f.editions.map(e => `<label class="news-field news-field--num"><span><input type="checkbox" name="ed-on-${escHtml(e.key)}"${e.enabled ? ' checked' : ''}> ${escHtml(t(`tab.news.settings.edition_${e.key}`))}</span>
     <input type="time" name="ed-time-${escHtml(e.key)}" value="${escHtml(e.time)}"></label>`).join('');
   const filtersHtml = area('filters', f.filters, t('tab.news.settings.filters_example'));
-  const listsHtml = ['sections', 'priority_sections', 'include_topics', 'exclude_topics'].map(k => area(k, f[k])).join('');
+  const listsHtml = ['sections', 'priority_sections', 'include_topics', 'exclude_topics', 'subtopics'].map(k => area(k, f[k], k === 'subtopics' ? t('tab.news.settings.subtopics_example') : '')).join('');
   const numsHtml = num('min_score', f.min_score, 0, 3) + num('per_source_cap', f.per_source_cap, 1, 50) +
     num('digest_max', f.digest_max, 3, 15);
   return `<section class="wk-card news-panel" data-form>
@@ -315,7 +329,7 @@ async function savePrefs() {
   const r = NM.bodyFromPrefsForm({
     enabled: v('enabled').checked, filters: v('filters').value, sections: v('sections').value,
     priority_sections: v('priority_sections').value, include_topics: v('include_topics').value,
-    exclude_topics: v('exclude_topics').value, min_score: v('min_score').value,
+    exclude_topics: v('exclude_topics').value, subtopics: v('subtopics').value, min_score: v('min_score').value,
     per_source_cap: v('per_source_cap').value, digest_max: v('digest_max').value,
     editions: NM.formFromPrefs(S.prefs).editions.map(e => ({
       key: e.key, enabled: v(`ed-on-${e.key}`).checked, time: v(`ed-time-${e.key}`).value })),

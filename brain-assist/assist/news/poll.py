@@ -6,9 +6,13 @@ Per person who turned ERI News on and linked FreshRSS:
 2. the read state from FreshRSS (`unread_item_ids`): read there = read here;
 3. the unclassified items go to the cheap model, oldest first, then each
    joins an existing story or starts one. A run is bounded: at most
-   `NEWS_POLL_MAX_ITEMS` (80) items and `NEWS_POLL_BUDGET_S` (90) seconds of
+   `NEWS_POLL_MAX_ITEMS` (120) items and `NEWS_POLL_BUDGET_S` (120) seconds of
    classification; the rest waits for the next run (`pending` in the result),
    so a job stays well under the host's job timeout.
+
+Sizing for the hourly cron: 120 items are 4-8 hours of a usual inflow
+(15-30 per hour), and 120 s plus the last batch stay under the 240 s of
+`run-job.sh`.
 
 A FreshRSS failure is recorded on the cursor (`last_error`, shown by
 `/v1/news/status`) and does not stop the other people.
@@ -100,7 +104,7 @@ async def _group(uid: str, items: List[Dict[str, Any]]) -> None:
 
 def max_items() -> int:
     """Items classified per run and person (`NEWS_CLASSIFY_MAX` is the old name)."""
-    return max(1, _env_i("NEWS_POLL_MAX_ITEMS", _env_i("NEWS_CLASSIFY_MAX", 80)))
+    return max(1, _env_i("NEWS_POLL_MAX_ITEMS", _env_i("NEWS_CLASSIFY_MAX", 120)))
 
 
 async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
@@ -110,7 +114,7 @@ async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
     if not todo:
         return 0
     ctx = await _context(uid)
-    deadline = time.monotonic() + _env_i("NEWS_POLL_BUDGET_S", 90)
+    deadline = time.monotonic() + _env_i("NEWS_POLL_BUDGET_S", 120)
     size = rank._batch()
     done = []
     for k in range(0, len(todo), size):
@@ -119,12 +123,14 @@ async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
             break
         chunk = todo[k:k + size]
         got = await rank.classify(chunk, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),
-                                  interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"])
+                                  interests=ctx["interests"], liked=ctx["liked"], disliked=ctx["disliked"],
+                                  subtopics=p.get("subtopics"))
         for it in chunk:
             c = got.get(it["item_id"])
             if c is None:
                 continue
-            store.set_class(uid, it["item_id"], c["section"], c["score"], c["why"], c["summary"], c["junk"])
+            store.set_class(uid, it["item_id"], c["section"], c["score"], c["why"], c["summary"], c["junk"],
+                           topic=c.get("topic"))
             done.append({**it, **c})
         if not got:
             break   # the model is failing: the rest at the next run
