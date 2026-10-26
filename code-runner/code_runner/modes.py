@@ -1,23 +1,38 @@
-"""Session modes of ERI Code (SPEC §25.16): classic, plan, task, auto.
+"""The four modes of ERI Code (SPEC §25.22, ticket #42): Classic, Plan,
+Semi-auto, Full-auto. One choice, switchable mid-session, instead of the old
+`session_mode` (classic/plan/task/auto) × `permission_mode` (ask/auto/plan/
+bypass) matrix.
 
-- `classic` — today's behaviour: the agent works directly, `ask` actions go to
-  the owner's phone.
-- `plan` — OpenSpec planning first: the agent explores READ-ONLY and writes an
-  OpenSpec change (proposal, specs, design, tasks); the owner reviews it
-  (approve / ask for changes / reject); on approval the runner feeds the
-  tasks one by one, ticks them off, verifies (check command + `openspec
-  validate` + an agent review) and archives the change.
-- `task` — the same pipeline without the approval stop: a light proposal +
-  tasks.md, then sequential execution with a checkpoint commit after every
-  task; the first failure stops the run and asks the owner.
-- `auto` — classic, but `ask` actions whose scope is the sandbox/workspace
-  are approved by the runner; push/PR/publish, deletes outside the workspace
-  and the deny list are unchanged. Hard caps per session (wall time, LLM
-  calls, consecutive failed tool calls) stop the run.
+- `classic` — the agent works; risky actions go to the owner's phone (server
+  writes and commands, push, merge, network after a private read). Never for
+  reads, `git fetch`/`pull`, read-only sandbox commands.
+- `plan` — read-only, then an OpenSpec change the owner approves (proposal,
+  specs, design, tasks); on approval the runner feeds the tasks one by one,
+  verifies and archives. The option «run the tasks one by one» (`plan_tasks`,
+  the old Task mode) skips the approval stop and commits after each task.
+  Without a git workspace / OpenSpec, Plan is the read-only flavour: explore
+  and answer with a plan, nothing is changed.
+- `semi_auto` — asks only for the high-impact subset: a push to the default
+  branch or a force push, a merge into the default branch, destructive /
+  unreadable server commands, `/boot`, protected server paths, data towards
+  an unknown host after a private read, ERI Code's own services.
+- `full_auto` — asks nothing but data towards an unknown host after a private
+  read; never stops / recreates / deletes ERI Code's own services (it proposes
+  them). Operator opt-in (CODE_PERMISSION_BYPASS), never in a work space or on
+  a direct folder; entering it needs one phone approval.
 
-This module is pure (no I/O except reading files given to it): mode ranks,
-the plan state machine, tasks.md parsing/ticking, the read-only policy of the
-planning phases, the agent prompts and the specs context block.
+Classic, Semi-auto and Full-auto have the SAME capabilities (server tools on
+from the start, network, installs, MCP, push, PR, merge): only the ask list
+differs (`asklist.py`). The automatic safety nets run in every mode: a
+snapshot of the worktree before a history rewrite, a backup ref + tag before
+a force push, `.bak` + same inode for server config files, the audit and the
+end-of-run summary of the risky actions (`done.risky`). No time / LLM-call cap
+in Semi-auto and Full-auto; N failed tool calls in a row pause the session.
+
+This module is pure (no I/O except reading files given to it): the modes and
+their migration, the plan state machine, tasks.md parsing/ticking, the
+read-only policy of the planning phases, the agent prompts and the specs
+context block.
 """
 from __future__ import annotations
 
@@ -28,59 +43,80 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import readonly
 
-SESSION_MODES = ("classic", "plan", "task", "auto")
+CODE_MODES = ("classic", "plan", "semi_auto", "full_auto")
+DEFAULT_CODE_MODE = "classic"
+AUTO_MODES = ("semi_auto", "full_auto")       # no session caps by default, auto approvals
+CODE_MODE_LABELS = {"classic": "Classic", "plan": "Plan", "semi_auto": "Semi-auto", "full_auto": "Full-auto"}
+# the workflow under Plan (internal): an OpenSpec pipeline, with or without
+# the approval stop; `classic` = no pipeline
+SESSION_MODES = ("classic", "plan", "task")
 DEFAULT_MODE = "classic"
-PLANNED = ("plan", "task")          # modes driven by an OpenSpec change
-# A session may switch only to a STRICTER mode (more checks before acting).
-STRICTNESS = {"auto": 0, "classic": 1, "task": 1, "plan": 2}
+PLANNED = ("plan", "task")          # workflows driven by an OpenSpec change
+
+# ── the pre-#42 values, still accepted by the API (and in old session files) ──
+LEGACY_SESSION_MODES = ("classic", "plan", "task", "auto")
+LEGACY_PERMISSION_MODES = ("ask", "auto", "plan", "bypass")
+PERMISSION_TO_CODE = {"ask": "classic", "auto": "semi_auto", "plan": "plan", "bypass": "full_auto"}
+# what an old client reads in `permission_mode`
+CODE_TO_PERMISSION = {"classic": "ask", "plan": "plan", "semi_auto": "auto", "full_auto": "bypass"}
 
 
-def can_switch(old: str, new: str) -> bool:
-    return new in STRICTNESS and old in STRICTNESS and STRICTNESS[new] > STRICTNESS[old]
+def migrate(session_mode: Optional[str], permission_mode: Optional[str]) -> Tuple[str, str]:
+    """(code mode, workflow) of an old (session_mode, permission_mode) pair:
+    plan/task → Plan (the workflow kept), bypass → Full-auto, auto (either
+    axis) → Semi-auto, permission plan → Plan (read-only flavour), else Classic."""
+    sm, pm = str(session_mode or ""), str(permission_mode or "")
+    if sm in PLANNED:
+        return "plan", sm
+    if pm == "bypass":
+        return "full_auto", "classic"
+    if pm == "auto" or (sm == "auto" and pm in ("", "auto")):
+        return "semi_auto", "classic"
+    if pm == "plan":
+        return "plan", "classic"
+    return "classic", "classic"
 
 
-# ── permission modes (SPEC §25.17) ─────────────────────────────────────────
-# Orthogonal to the workflow above: they decide which tool calls need the
-# owner's tap, and the owner may switch them at any time from the chat
-# (effective from the next tool call). The agent cannot: there is no tool.
-#   ask    (Chiedi)  every `ask` → phone, except provably read-only commands
-#   auto   (Auto)    + workspace-only actions approved by the runner; phone for
-#                    external (push, PR, publish, deletes outside the workspace),
-#                    destructive git (reset --hard, clean -f, rebase…) and ANY
-#                    host write / non-read-only host command
-#   plan   (Plan)    read-only: no edits, no writing commands (denied, not asked)
-#   bypass (Bypass)  every sandbox `ask` approved by the runner; never with host
-#                    tools, never on a direct folder or in a work space, only
-#                    when the operator enables it (CODE_PERMISSION_BYPASS)
-# The deny list, the loop guard, the Auto caps and the session-level approvals
-# (direct start, draft PR, publish) apply in every mode.
-PERMISSION_MODES = ("ask", "auto", "plan", "bypass")
-AUTO_PERMS = ("auto", "bypass")          # the Auto caps apply
-PERM_STRICTNESS = {"bypass": 0, "auto": 1, "ask": 2, "plan": 3}
-PERM_LABELS = {"ask": "Ask", "auto": "Auto", "plan": "Plan", "bypass": "Bypass"}
+def code_mode_of(sess: Any) -> str:
+    """The mode of a session (also of a test double with only the old fields)."""
+    m = str(getattr(sess, "code_mode", "") or "")
+    if m in CODE_MODES:
+        return m
+    return migrate(getattr(sess, "session_mode", ""), getattr(sess, "permission_mode", ""))[0]
+
+
+# ── the approvals regime the policy applies (internal) ─────────────────────
+# ask        Classic, and Plan while the OpenSpec pipeline applies its tasks
+# plan       Plan without a pipeline: read-only (edits/commands denied)
+# auto       Semi-auto
+# full_auto  Full-auto
+PERMISSION_MODES = ("ask", "auto", "plan", "full_auto")
+AUTO_PERMS = ("auto", "full_auto")          # the session counters (and caps, when set) apply
+PERM_LABELS = {"ask": "Classic", "auto": "Semi-auto", "plan": "Plan", "full_auto": "Full-auto"}
 PLAN_PERM_REASON = ("Plan mode: read-only. Explore and propose a plan; the owner switches the mode "
                     "before anything is changed.")
 PERM_NOTES = {
-    "ask": "[Permission mode: Ask. You may change files in the workspace; actions outside it need the "
+    "ask": "[Mode: Classic. You may change files in the workspace; actions outside it need the "
            "owner's approval.]",
-    "auto": "[Permission mode: Auto. Workspace actions are approved automatically; changes on the server, "
-            "pushes and destructive git commands still need the owner's approval.]",
-    "plan": "[Permission mode: Plan (read-only). Explore with read-only tools and answer with a concrete "
+    "auto": "[Mode: Semi-auto. Most actions are approved automatically; a push to the default branch, a "
+            "force push, a merge into the default branch and destructive server commands still need the "
+            "owner's approval.]",
+    "plan": "[Mode: Plan (read-only). Explore with read-only tools and answer with a concrete "
             "plan: files, changes, commands. Do not edit files or run commands that change anything: they "
             "are refused. The owner switches the mode when the plan is approved.]",
-    "bypass": "[Permission mode: Bypass. Actions inside the sandbox are not asked; the deny list still "
-              "applies.]",
+    "full_auto": "[Mode: Full-auto. Work to the end without waiting for the owner: nothing needs approval "
+                 "(snapshots, backups and the audit are automatic). Never stop, recreate or delete the "
+                 "services ERI Code runs on: propose that to the owner. The deny list still applies.]",
 }
 
 
 def perm_of(sess: Any) -> str:
-    """The effective permission mode of a session (also of a test double).
-    `session_mode: auto` (SPEC §25.16) is the older spelling of
-    `classic` + permission `auto`."""
-    p = str(getattr(sess, "permission_mode", "") or "")
-    if p in PERMISSION_MODES:
-        return p
-    return "auto" if getattr(sess, "session_mode", "") == "auto" else "ask"
+    """The approvals regime of a session: Plan is read-only unless its OpenSpec
+    pipeline drives it (the pipeline keeps its own read-only phases)."""
+    m = code_mode_of(sess)
+    if m == "plan":
+        return "ask" if getattr(sess, "session_mode", "") in PLANNED else "plan"
+    return {"classic": "ask", "semi_auto": "auto", "full_auto": "full_auto"}[m]
 
 
 # ── plan state machine ──────────────────────────────────────────────────────

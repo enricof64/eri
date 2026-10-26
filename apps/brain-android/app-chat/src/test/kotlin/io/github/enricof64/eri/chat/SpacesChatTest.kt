@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chat
 import io.github.enricof64.eri.chat.code.CodeErrorKind
 import io.github.enricof64.eri.chat.code.CodeErrors
 import io.github.enricof64.eri.chat.code.CodeMode
+import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeText
 import io.github.enricof64.eri.chat.code.NewSessionForm
 import io.github.enricof64.eri.chat.ui.ChatSpaces
@@ -96,7 +97,7 @@ class SpacesChatTest {
         assertEquals("pr_1", r.projectId); assertEquals("project", r.visibility)
         assertEquals("private", f.copy(private = true).request().visibility)
         val clone = NewSessionForm(spaceProjects = listOf(CodeSpaceProject("pr_2", "Acme Web", primary = "https://forge.example/acme/web.git", clone = true)),
-            mode = CodeMode.CLONE, workProject = "pr_2", loading = false)
+            mode = CodeSessionSource.CLONE, workProject = "pr_2", loading = false)
         assertEquals("pr_2", clone.request().projectId)
         // personal: nothing new is sent (SPEC §55.8, golden)
         val personalForm = NewSessionForm(projects = listOf(CodeProject("demo-app", git = true)), project = "demo-app", loading = false)

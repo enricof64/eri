@@ -175,6 +175,8 @@ def _manager(env_extra, monkeypatch):
 
 
 def test_host_tools_only_in_allowed_projects(env, host, monkeypatch):
+    # the §27.9 by-project rule; SPEC §25.22 turns them on everywhere by default
+    monkeypatch.setenv("CODE_HOST_DEFAULT_ON", "0")
     m, _ = _manager({}, monkeypatch)
     assert m.s.host_projects == ("server",)
     res = asyncio.run(m._host(sess_in("some-repo"), {"req": {"op": "read", "path": "/etc/hosts"}}))

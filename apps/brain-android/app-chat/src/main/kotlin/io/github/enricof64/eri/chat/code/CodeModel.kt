@@ -12,6 +12,7 @@ import io.github.enricof64.eri.shared.history.CodeBudget
 import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.history.CodePlanTask
 import io.github.enricof64.eri.shared.history.CodeMemory
+import io.github.enricof64.eri.shared.history.CodeRiskyItem
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeUsage
@@ -48,6 +49,8 @@ data class CodeTurn(
     val error: String? = null,
     /** `done.error_code` (P3, see [CodeErrors]); null = none or an older server. */
     val errorCode: String? = null,
+    /** Ticket #42: the risky actions of this run (`done.risky`); empty = none or an older server. */
+    val risky: List<CodeRiskyItem> = emptyList(),
 )
 
 /** The output of one bash call (tail), for the terminal pane. */
@@ -78,15 +81,17 @@ data class CodeLive(
     val workspace: String? = null,
     /** The plan as the stream last told it (`plan` event, `done.plan`); null = use the session's. */
     val plan: CodePlan? = null,
-    /** The session mode after a `mode` event; null = use the session's. */
+    /** The unified code mode after a `mode` event (SPEC §25); null = use the session's. */
+    val codeMode: String? = null,
+    /** The workflow session mode after a `mode` event (classic|plan|task); null = use the session's. */
     val sessionMode: String? = null,
     /** Task mode: the commits after each task (`checkpoint` events). */
     val checkpoints: List<CodeCheckpoint> = emptyList(),
-    /** Auto mode: caps and usage from `done.auto`. */
+    /** Semi-auto/Full-auto mode: caps and usage from `done.auto`. */
     val auto: CodeAuto? = null,
     /** The agent's context window in use (`context_usage` event); null = use the session's. */
     val contextUsage: CodeContextUsage? = null,
-    /** The permission mode after a `permission_mode` event (SPEC §25.17); null = use the session's. */
+    /** The permission mode after a `permission_mode` event (SPEC §25.17, legacy); null = use the session's. */
     val permissionMode: String? = null,
     /** What the agent does right now (`activity` event, SPEC §90); null = nothing (or an older server). */
     val activity: CodeActivity? = null,
@@ -102,6 +107,8 @@ data class CodeCheckpoint(val task: String?, val commit: String?, val error: Str
 /** Pure reducer of the Code event stream: unit-tested without Android. */
 object CodeReducer {
     const val MAX_TERMINALS = 30
+    /** Older servers (SPEC §25.17, superseded by the unified `code_mode`, ticket #42): the only valid values. */
+    private val LEGACY_PERMISSION_MODES = setOf("ask", "auto", "plan", "bypass")
     /** Outcome of a turn that went on in the next one (steer, follow-up). */
     const val CONTINUED = "continued"
     /** The phone's clock for [CodeActivity.receivedAt] (tests pin it). */
@@ -176,12 +183,13 @@ object CodeReducer {
         "done" -> {
             val files = (ev["files"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::fileStat) }
             val outcome = ev.str("status") ?: "error"
+            val risky = (ev["risky"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::decodeRisky) } ?: emptyList()
             withLast(s) { t ->
                 val final = ev.str("text")?.takeIf { it.isNotBlank() }
                 // the final answer replaces the streamed one; a text step equal to it is not shown twice
                 val steps = if (final != null) t.steps.filterNot { it.kind == ChatStep.TEXT && it.text?.trim() == final.trim() } else t.steps
                 t.copy(outcome = outcome, text = final ?: t.text, steps = steps, error = ev.str("error"),
-                    errorCode = ev.str("error_code")?.takeIf { it.isNotBlank() })
+                    errorCode = ev.str("error_code")?.takeIf { it.isNotBlank() }, risky = risky)
             }.copy(
                 pending = emptyList(),
                 files = if (files != null) files.associateBy { it.path } else s.files,
@@ -204,8 +212,11 @@ object CodeReducer {
         "context_usage" -> runCatching { BrainJson.decodeFromJsonElement(CodeContextUsage.serializer(), ev) }.getOrNull()
             ?.let { s.copy(contextUsage = it) } ?: s
         "plan" -> decodePlan(ev["plan"])?.let { s.copy(plan = CodePlans.merge(s.plan, it)) } ?: s
-        "mode" -> s.copy(sessionMode = ev.str("to") ?: s.sessionMode)
-        "permission_mode" -> ev.str("to")?.takeIf { it in CodePermission.ALL }?.let { s.copy(permissionMode = it) } ?: s
+        "mode" -> s.copy(
+            codeMode = ev.str("code_mode")?.takeIf { it in CodeMode.ALL } ?: s.codeMode,
+            sessionMode = ev.str("session_mode") ?: ev.str("to") ?: s.sessionMode
+        )
+        "permission_mode" -> ev.str("to")?.takeIf { it in LEGACY_PERMISSION_MODES }?.let { s.copy(permissionMode = it) } ?: s
         "checkpoint" -> s.copy(checkpoints = s.checkpoints.filterNot { it.task != null && it.task == ev.str("task") } +
             CodeCheckpoint(ev.str("task"), ev.str("commit"), ev.str("error")))
         else -> s
@@ -218,6 +229,9 @@ object CodeReducer {
     private fun decodeAuto(e: kotlinx.serialization.json.JsonElement?): CodeAuto? = (e as? JsonObject)?.let {
         runCatching { BrainJson.decodeFromJsonElement(CodeAuto.serializer(), it) }.getOrNull()
     }
+
+    private fun decodeRisky(o: JsonObject): CodeRiskyItem? =
+        runCatching { BrainJson.decodeFromJsonElement(CodeRiskyItem.serializer(), o) }.getOrNull()
 
     private fun withLast(s: CodeLive, f: (CodeTurn) -> CodeTurn): CodeLive {
         val turns = if (s.turns.isEmpty()) listOf(CodeTurn()) else s.turns
@@ -401,6 +415,8 @@ enum class CodeErrorKind {
     BUDGET_CALLS, BUDGET_WALL, STALL, LOOP, MODEL_ERROR,
     // session modes (SPEC §25.16)
     AUTO_CAP_WALL, AUTO_CAP_CALLS, AUTO_CAP_FAILURES, AUTO_CONFIRM, MODE_WORKSPACE, OPENSPEC_CONSENT,
+    /** Ticket #42: `done.status == "paused"` — resumed by any message or «Riprendi». */
+    AUTO_PAUSED_FAILURES,
     MODE_NOT_STRICTER, MODE_BUSY, PLAN_NONE, PLAN_FEEDBACK, PLAN_STATE, PLAN_BUSY,
     // work spaces (SPEC §55)
     SPACE_FORBIDDEN, PROJECT_REQUIRED, NOT_PRIMARY, MODE_WORK, PERSONAL_ONLY, MANAGE_FORBIDDEN, WORK_ONLY,
@@ -430,6 +446,7 @@ object CodeErrors {
         "auto.cap_wall" to CodeErrorKind.AUTO_CAP_WALL,
         "auto.cap_calls" to CodeErrorKind.AUTO_CAP_CALLS,
         "auto.cap_failures" to CodeErrorKind.AUTO_CAP_FAILURES,
+        "auto.paused_failures" to CodeErrorKind.AUTO_PAUSED_FAILURES,
         "code.auto_confirm" to CodeErrorKind.AUTO_CONFIRM,
         "code.mode_workspace" to CodeErrorKind.MODE_WORKSPACE,
         "code.openspec_consent" to CodeErrorKind.OPENSPEC_CONSENT,
@@ -467,7 +484,8 @@ object CodeErrors {
         val code = failed?.errorCode ?: session.lastError?.code?.ifBlank { null }
         val message = failed?.error ?: session.lastError?.message.orEmpty()
         if (code == null && message.isBlank()) return null
-        val resumable = session.resumable || (failed != null && (failed.outcome == "interrupted" || code == "runner.restart"))
+        val resumable = session.resumable ||
+            (failed != null && (failed.outcome == "interrupted" || failed.outcome == "paused" || code == "runner.restart"))
         return Shown(kindOf(code), code, message, resumable)
     }
 }
@@ -581,71 +599,62 @@ object PaidModels {
     fun isPaid(rows: List<CodeModelInfo>, id: String?): Boolean = id != null && rows.any { it.id == id && it.paid }
 }
 
-// ── session modes (SPEC §25.16) ─────────────────────────────────────────────
-
-/** `classic` · `plan` · `task` · `auto` and how strict each one is. */
-object CodeSessionMode {
-    const val CLASSIC = "classic"
-    const val PLAN = "plan"
-    const val TASK = "task"
-    const val AUTO = "auto"
-
-    /** In the order the picker shows them. */
-    val ALL = listOf(CLASSIC, PLAN, TASK, AUTO)
-
-    /** auto(0) < classic(1) = task(1) < plan(2); unknown = classic. */
-    fun strictness(mode: String?): Int = when (mode) {
-        AUTO -> 0
-        PLAN -> 2
-        else -> 1
-    }
-
-    /** The modes a running session in [from] may switch to: only strictly stricter ones. */
-    fun targets(from: String?): List<String> = ALL.filter { it != from && strictness(it) > strictness(from) }
-
-    /** Plan and Task build an OpenSpec change: they need a git workspace (not `direct`). */
-    fun planned(mode: String?): Boolean = mode == PLAN || mode == TASK
-
-    fun of(raw: String?): String = raw?.takeIf { it in ALL } ?: CLASSIC
-}
+// ── session modes (SPEC §25.16, superseded by the unified code_mode below) ─
 
 /**
- * Permission modes (SPEC §25.17), switchable at any time from the composer chip
- * (Claude Code's Shift+Tab): who approves the agent's actions.
+ * Unified code execution mode (SPEC §25): replaces the two-axis (sessionMode, permissionMode) system.
+ * One of: `classic` · `plan` · `semi_auto` · `full_auto`.
+ *
+ * The app shows ONE picker (not session mode + permission mode). Internally:
+ * - `session_mode` (classic | plan | task | auto) is now just the workflow workflow (classic|plan|task, never auto)
+ * - `permission_mode` (ask|auto|plan|bypass) maps to auto/full_auto + strictness
+ * - The unified `code_mode` encompasses both dimensions
  */
-object CodePermission {
-    const val ASK = "ask"
-    const val AUTO = "auto"
+object CodeMode {
+    const val CLASSIC = "classic"
     const val PLAN = "plan"
-    const val BYPASS = "bypass"
-    val ALL = listOf(ASK, AUTO, PLAN, BYPASS)
-    private val DEFAULT_OPTIONS = listOf(ASK, AUTO, PLAN)
+    const val SEMI_AUTO = "semi_auto"
+    const val FULL_AUTO = "full_auto"
 
-    /** bypass(0) < auto(1) < ask(2) < plan(3). */
-    fun strictness(m: String?): Int = when (m) { BYPASS -> 0; AUTO -> 1; PLAN -> 3; else -> 2 }
+    /** In the order the picker shows them. */
+    val ALL = listOf(CLASSIC, PLAN, SEMI_AUTO, FULL_AUTO)
 
-    /** The live event wins; an older `session_mode: auto` is Auto; otherwise Ask. */
-    fun of(session: io.github.enricof64.eri.shared.history.CodeSession, live: CodeLive, sessionMode: String): String =
-        live.permissionMode?.takeIf { it in ALL }
-            ?: session.permissionMode?.takeIf { it in ALL }
-            ?: if (sessionMode == CodeSessionMode.AUTO) AUTO else ASK
+    /** The modes where the agent acts without asking (except for server writes, merge, push to main). */
+    val AUTO = setOf(SEMI_AUTO, FULL_AUTO)
 
-    /** What the server offers this session (Bypass only where it is allowed). */
-    fun options(session: io.github.enricof64.eri.shared.history.CodeSession): List<String> =
-        session.permissionModes.filter { it in ALL }.ifEmpty { DEFAULT_OPTIONS }
+    /**
+     * Unify the old (sessionMode, permissionMode) pair into ONE code_mode.
+     * Fallback order: codeMode if valid; else map old fields; else classic.
+     *
+     * Mapping rules (contract ticket #42):
+     * - permission_mode: ask→classic, auto→semi_auto, plan→plan, bypass→full_auto
+     * - session_mode + permission_mode: plan/task → plan; bypass → full_auto; auto (either) → semi_auto; else classic
+     */
+    fun of(liveCm: String?, sessionCm: String?, sessionSm: String?, permissionPm: String?): String {
+        // Live mode event wins if valid
+        if (liveCm != null && liveCm in ALL) return liveCm
+        // Session code_mode (from runner) wins if valid
+        if (sessionCm != null && sessionCm in ALL) return sessionCm
 
-    /** A looser Auto / Bypass needs the person's confirmation. */
-    fun needsConfirm(from: String, to: String): Boolean = (to == AUTO || to == BYPASS) && strictness(to) < strictness(from)
+        // Map legacy fields
+        val perm = permissionPm?.takeIf { it != "ask" }  // plan, auto, bypass, or null
+        val sess = sessionSm?.takeIf { it in listOf("plan", "task", "auto") }  // plan, task, auto, or null
 
-    /** The next mode on a long press of the chip: ask → auto → plan → ask (never into Bypass). */
-    fun next(current: String, options: List<String>): String {
-        val cycle = DEFAULT_OPTIONS.filter { it in options }
-        val i = cycle.indexOf(current)
-        return cycle.getOrElse((i + 1) % cycle.size.coerceAtLeast(1)) { ASK }
+        return when {
+            // Full-auto: only from permission bypass
+            perm == "bypass" -> FULL_AUTO
+            // Plan: permission plan, or session plan/task
+            perm == "plan" || sess in listOf("plan", "task") -> PLAN
+            // Semi-auto: permission auto (either field)
+            perm == "auto" || sess == "auto" -> SEMI_AUTO
+            // Default
+            else -> CLASSIC
+        }
     }
 
-    /** The Auto caps apply. */
-    fun capped(m: String): Boolean = m == AUTO || m == BYPASS
+    /** Confirm needed when switching to a LOOSER mode: to auto and from not in auto, or to full_auto and from != full_auto. */
+    fun needsConfirm(from: String, to: String): Boolean =
+        (to in AUTO && from !in AUTO) || (to == FULL_AUTO && from != FULL_AUTO)
 }
 
 /** Plan states and the plan helpers of the «Piano» tab. */
@@ -687,7 +696,7 @@ object CodePlans {
     }
 
     /** Approve / revise / reject are possible: Plan mode, plan proposed, nothing in flight. */
-    fun canReview(sessionMode: String?, plan: CodePlan?): Boolean = sessionMode == CodeSessionMode.PLAN && plan?.state == PROPOSED
+    fun canReview(codeMode: String?, plan: CodePlan?): Boolean = codeMode == CodeMode.PLAN && plan?.state == PROPOSED
 
     /** The review request; null when invalid (revise needs feedback). */
     fun review(action: String, feedback: String): io.github.enricof64.eri.shared.history.CodePlanReviewRequest? = when (action) {
@@ -708,9 +717,9 @@ data class CodeAutoView(
     val autoApproved: Int,
 ) {
     companion object {
-        /** The live `done.auto` wins over the session's; null outside Auto mode. */
-        fun of(sessionMode: String?, session: CodeSession, live: CodeLive): CodeAutoView? {
-            if (sessionMode != CodeSessionMode.AUTO) return null
+        /** The live `done.auto` wins over the session's; null outside Auto mode (semi_auto/full_auto). */
+        fun of(codeMode: String?, session: CodeSession, live: CodeLive): CodeAutoView? {
+            if (codeMode !in CodeMode.AUTO) return null
             val a = live.auto ?: session.auto ?: return null
             return CodeAutoView(
                 a.used.llmCalls, a.caps.llmCalls,

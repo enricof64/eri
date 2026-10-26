@@ -104,11 +104,15 @@ def test_verdict_and_blocked():
     assert modes.blocked_reason("Done: added clamp") is None
 
 
-def test_mode_switch_only_stricter():
-    assert modes.can_switch("auto", "classic") and modes.can_switch("auto", "plan")
-    assert modes.can_switch("classic", "plan") and modes.can_switch("task", "plan")
-    assert not modes.can_switch("classic", "auto") and not modes.can_switch("plan", "classic")
-    assert not modes.can_switch("classic", "task") and not modes.can_switch("plan", "plan")
+def test_mode_switch_allowed_in_any_direction():
+    """Switching between code modes is allowed in any direction (no 'stricter only' rule).
+    The new modes (classic, plan, semi_auto, full_auto) replace the old 2D matrix."""
+    # All modes can be switched to each other (no DirectedError), with specific constraints:
+    # - Full-auto entry requires approval_id and availability check
+    # - Semi-auto entry from non-auto modes requires confirmed=True
+    # - Plan entry/exit from pipeline needs idle session
+    # These are checked in set_mode(), not a can_switch() function.
+    assert modes.CODE_MODES == ("classic", "plan", "semi_auto", "full_auto")
 
 
 def test_plan_state_machine():
@@ -445,43 +449,35 @@ def test_verify_failure_then_fix(env, monkeypatch):
 
 
 @pipeline
-def test_auto_mode_approves_workspace_actions_only(env):
-    pipe = ScriptPipe([
-        [policy("q1", "bash", {"command": "pip install requests"})],
-        [policy("q2", "bash", {"command": "git commit -am wip"})],
-        [policy("q3", "bash", {"command": "git push origin main"})],
-        [policy("q4", "bash", {"command": "docker ps"})],
-        [text("ok"), SETTLED],
-    ])
-    m = manager_with([pipe])
+def test_semi_auto_mode_migrated_from_auto_session_mode(env):
+    """Session mode 'auto' (legacy) migrates to code_mode='semi_auto'."""
+    m = manager_with([])
 
     async def go():
-        sess = await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="demo", session_mode="auto")
-        pend = await until(sess, "approval_pending")
-        assert pend["reason"] == "git remote operation"                 # push: still the phone
-        await m.resolve_approval(sess.id, pend["request_id"], False)
-        await finished_run(sess)
+        sess = await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="demo", session_mode="auto",
+                              start=False)
+        # session_mode="auto" migrates to code_mode="semi_auto"
+        assert sess.code_mode == "semi_auto"
+        assert sess.session_mode == "classic"  # the workflow
+        # In semi_auto, the auto dict is initialized with caps
+        assert sess.auto is not None
         return sess
 
     sess = asyncio.run(go())
-    # pip install is auto-approved; git commit is a plain allow (no tap);
-    # push is rejected by the user; docker is denied
-    assert [a["allow"] for a in pipe.answers] == [True, True, False, False]
-    autos = [e for e in sess.events if e["type"] == "approval_resolved" and e.get("auto")]
-    assert [a["reason"] for a in autos] == ["package install"]
-    assert [s["step"]["kind"] for s in sess.events if s["type"] == "step"].count("auto_approved") == 1
-    assert sess.auto["used"]["auto_approved"] == 1
-    assert sess.public()["auto"]["caps"]["llm_calls"] == 500
+    assert sess.code_mode == "semi_auto" and sess.public()["code_mode"] == "semi_auto"
+    # Default caps: 0 = no cap for auto modes
+    assert sess.public()["auto"]["caps"]["llm_calls"] == 0
 
 
 @pipeline
-@pytest.mark.parametrize("cap,segs,code", [
-    ("CODE_AUTO_MAX_LLM_CALLS", [[llm_end(), llm_end(), llm_end(), text("x")]], "auto.cap_calls"),
+@pytest.mark.parametrize("cap,segs,status,code", [
+    ("CODE_AUTO_MAX_LLM_CALLS", [[llm_end(), llm_end(), llm_end(), text("x")]], "cap", "auto.cap_calls"),
     ("CODE_AUTO_MAX_FAILURES", [[tool_start("c1", "bash", {"command": "pytest"}), tool_end("c1", "bash", "E", True),
                                  tool_start("c2", "bash", {"command": "pytest"}), tool_end("c2", "bash", "E", True),
-                                 text("x")]], "auto.cap_failures"),
+                                 text("x")]], "paused", "auto.paused_failures"),
 ])
-def test_auto_caps_stop_the_run(env, monkeypatch, cap, segs, code):
+def test_auto_caps_stop_the_run(env, monkeypatch, cap, segs, status, code):
+    """When caps are set, LLM call cap stops with status='cap', failure cap pauses with status='paused'."""
     monkeypatch.setenv(cap, "2")
     config.reset()
     pipe = ScriptPipe(segs)
@@ -494,7 +490,7 @@ def test_auto_caps_stop_the_run(env, monkeypatch, cap, segs, code):
 
     sess = asyncio.run(go())
     done = [e for e in sess.events if e["type"] == "done"][0]
-    assert done["status"] == "cap" and done["error_code"] == code and done["auto"]["used"]
+    assert done["status"] == status and done["error_code"] == code and done["auto"]["used"]
     assert any(o["type"] == "abort" for o in pipe.sent)
 
 
@@ -517,24 +513,51 @@ def test_auto_wall_cap(env, monkeypatch):
 
 @pipeline
 def test_mode_switch(env):
+    """Mode switching in any direction: semi_auto→classic→plan."""
     m = manager_with([])
     fake_openspec(m)
 
     async def go():
+        # Create with legacy session_mode="auto" (migrates to code_mode="semi_auto")
         sess = await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="demo", session_mode="auto",
                               start=False)
+        assert sess.code_mode == "semi_auto"
+
+        # Switch to classic: any direction allowed, no confirmation needed
         await m.set_mode(sess.id, "classic")
         assert sess.session_mode == "classic" and sess.auto == {}
+        assert sess.code_mode == "classic"
+
+        # Switch back to semi_auto: requires confirmation (from non-auto to auto)
         with pytest.raises(ModeError) as e:
-            await m.set_mode(sess.id, "auto")
-        assert e.value.code == "mode.not_stricter" and e.value.status == 409
-        with pytest.raises(ModeError) as e:
-            await m.set_mode(sess.id, "plan")
-        assert e.value.code == "openspec.consent"
+            await m.set_mode(sess.id, "semi_auto")
+        assert e.value.code == "mode.confirm"
+        await m.set_mode(sess.id, "semi_auto", confirmed=True)
+        assert sess.code_mode == "semi_auto"
+
+        # Switch to classic again
+        await m.set_mode(sess.id, "classic")
+
+        # Switch to plan: without OpenSpec, it uses the read-only flavour (session_mode stays "classic")
+        await m.set_mode(sess.id, "plan")
+        assert sess.code_mode == "plan"
+        assert sess.session_mode == "classic"  # no pipeline without OpenSpec
+
+        # Switch back to classic
+        await m.set_mode(sess.id, "classic")
+
+        # Switch to plan with OpenSpec init: now it creates the pipeline (session_mode="plan")
         await m.set_mode(sess.id, "plan", openspec_init=True)
+        assert sess.code_mode == "plan"
         assert sess.session_mode == "plan" and sess.plan["init"] is True
+
         ev = [x for x in sess.events if x["type"] == "mode"]
-        assert [(x["from"], x["to"]) for x in ev] == [("auto", "classic"), ("classic", "plan")]
+        # Events: semi_auto→classic, classic→semi_auto, semi_auto→classic, classic→plan, plan→classic, classic→plan
+        assert [(x["from"], x["to"]) for x in ev] == [("semi_auto", "classic"), ("classic", "semi_auto"),
+                                                        ("semi_auto", "classic"), ("classic", "plan"),
+                                                        ("plan", "classic"), ("classic", "plan")]
+
+        # "task" is not a code_mode (it's a session_mode value within plan)
         with pytest.raises(ModeError):
             await m.set_mode(sess.id, "task")
 

@@ -6,10 +6,9 @@ import io.github.enricof64.eri.chat.code.CodeErrors
 import io.github.enricof64.eri.chat.code.CodeLive
 import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodeNotice
-import io.github.enricof64.eri.chat.code.CodePermission
 import io.github.enricof64.eri.chat.code.CodePlans
 import io.github.enricof64.eri.chat.code.CodeReducer
-import io.github.enricof64.eri.chat.code.CodeSessionMode
+import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeTab
 import io.github.enricof64.eri.chat.code.CodeViewModel
 import io.github.enricof64.eri.chat.code.NewSessionForm
@@ -20,6 +19,7 @@ import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.shared.history.CodeAuto
 import io.github.enricof64.eri.shared.history.CodeAutoCaps
 import io.github.enricof64.eri.shared.history.CodeAutoUsed
+import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.history.CodePlanDocs
 import io.github.enricof64.eri.shared.history.CodePlanResponse
@@ -71,17 +71,6 @@ class CodePrTest {
 }
 
 class CodeSessionModeTest {
-    @Test fun onlyStricterTargets() {
-        assertEquals(listOf("classic", "plan", "task"), CodeSessionMode.targets("auto"))
-        assertEquals(listOf("plan"), CodeSessionMode.targets("classic"))
-        assertEquals(listOf("plan"), CodeSessionMode.targets("task"))
-        assertEquals(emptyList(), CodeSessionMode.targets("plan"))
-        // an older server sends no mode: it is classic
-        assertEquals(listOf("plan"), CodeSessionMode.targets(null))
-        assertTrue(CodeSessionMode.strictness("auto") < CodeSessionMode.strictness("classic"))
-        assertEquals(CodeSessionMode.strictness("classic"), CodeSessionMode.strictness("task"))
-    }
-
     @Test fun planHelpers() {
         val tasks = listOf(
             CodePlanTask("1.1", "Add slugify()", true, "1. Helper"),
@@ -96,9 +85,9 @@ class CodeSessionModeTest {
         // without counters: counted from the tasks
         assertEquals(0.25f, CodePlans.progress(CodePlan(state = "applying", tasks = tasks)))
         assertEquals(0f, CodePlans.progress(null))
-        assertTrue(CodePlans.canReview("plan", CodePlan(state = "proposed")))
-        assertFalse(CodePlans.canReview("task", CodePlan(state = "proposed")))
-        assertFalse(CodePlans.canReview("plan", CodePlan(state = "applying")))
+        assertTrue(CodePlans.canReview(CodeMode.PLAN, CodePlan(state = "proposed")))
+        assertFalse(CodePlans.canReview(CodeMode.CLASSIC, CodePlan(state = "proposed")))
+        assertFalse(CodePlans.canReview(CodeMode.PLAN, CodePlan(state = "applying")))
         assertNull(CodePlans.review("revise", "   "))
         assertEquals("Keep the old API", CodePlans.review("revise", " Keep the old API ")!!.feedback)
         assertEquals("", CodePlans.review("approve", "ignored")!!.feedback)
@@ -113,6 +102,7 @@ class CodeSessionModeTest {
         assertEquals(CodeErrorKind.AUTO_CAP_WALL, CodeErrors.kindOf("auto.cap_wall"))
         assertEquals(CodeErrorKind.AUTO_CAP_CALLS, CodeErrors.kindOf("auto.cap_calls"))
         assertEquals(CodeErrorKind.AUTO_CAP_FAILURES, CodeErrors.kindOf("auto.cap_failures"))
+        assertEquals(CodeErrorKind.AUTO_PAUSED_FAILURES, CodeErrors.kindOf("auto.paused_failures"))
         assertEquals(CodeErrorKind.OPENSPEC_CONSENT, CodeErrors.kindOf("code.openspec_consent"))
         assertEquals(CodeErrorKind.MODE_NOT_STRICTER, CodeErrors.kindOf("code.mode_not_stricter"))
         assertEquals(CodeErrorKind.PLAN_FEEDBACK, CodeErrors.kindOf("code.plan_feedback"))
@@ -128,9 +118,24 @@ class CodeSessionModeTest {
         assertEquals("cap", live.turns.single().outcome)
         val shown = CodeErrors.shown(CodeSession(id = "s1", sessionMode = "auto"), live, active = false)!!
         assertEquals(CodeErrorKind.AUTO_CAP_CALLS, shown.kind)
-        val v = CodeAutoView.of("auto", CodeSession(id = "s1"), live)!!
+        val v = CodeAutoView.of(CodeMode.SEMI_AUTO, CodeSession(id = "s1"), live)!!
         assertEquals(CodeAutoView(200, 200, 20, 60, 1, 5, 14), v)
-        assertNull(CodeAutoView.of("classic", CodeSession(id = "s1"), live))
+        assertNull(CodeAutoView.of(CodeMode.CLASSIC, CodeSession(id = "s1"), live))
+    }
+
+    /** Ticket #42: `done.status == "paused"` is resumed by any message or «Riprendi», in every mode. */
+    @Test fun pausedOutcomeIsAKnownResumableError() {
+        val live = CodeReducer.applyAll(CodeLive(), listOf(
+            ev("""{"seq":1,"type":"user_message","text":"Fai 10 cose rischiose"}"""),
+            ev("""{"seq":2,"type":"done","status":"paused","error_code":"auto.paused_failures",
+                "error":"Paused: 6 failed tool calls in a row"}"""),
+        ))
+        assertEquals("paused", live.turns.single().outcome)
+        val shown = CodeErrors.shown(CodeSession(id = "s1", status = "idle"), live, active = false)!!
+        assertEquals(CodeErrorKind.AUTO_PAUSED_FAILURES, shown.kind)
+        assertTrue(shown.resumable)
+        // the running session itself is not shown as a failure
+        assertNull(CodeErrors.shown(CodeSession(id = "s1"), live, active = true))
     }
 
     @Test fun hostAccessDecodesAndHasDefaults() {
@@ -150,6 +155,97 @@ class CodeSessionModeTest {
         assertEquals("off", s3.hostAccess!!.state)
         assertNull(s3.hostAccess!!.until)
         assertNull(s3.hostAccess!!.by)
+    }
+}
+
+/** Ticket #42: the unified code_mode of the 4 modes — mapping, wire decoding, confirmations. */
+class CodeModeUnifiedTest {
+    @Test fun pickerOffersExactlyTheFourModes() {
+        assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), CodeMode.ALL)
+    }
+
+    @Test fun explicitLiveCodeModeWinsOverEverythingElse() {
+        assertEquals("full_auto", CodeMode.of("full_auto", "classic", "classic", "ask"))
+    }
+
+    @Test fun explicitSessionCodeModeWinsOverLegacyFields() {
+        assertEquals("plan", CodeMode.of(null, "plan", "classic", "ask"))
+    }
+
+    @Test fun legacyPermissionAskMapsToClassic() {
+        assertEquals("classic", CodeMode.of(null, null, "classic", "ask"))
+        assertEquals("classic", CodeMode.of(null, null, null, null))
+    }
+
+    @Test fun legacyPermissionAutoMapsToSemiAuto() {
+        assertEquals("semi_auto", CodeMode.of(null, null, "classic", "auto"))
+    }
+
+    @Test fun legacySessionAutoMapsToSemiAuto() {
+        assertEquals("semi_auto", CodeMode.of(null, null, "auto", "ask"))
+    }
+
+    /** Session plan/task wins into Plan EVEN when the (older) permission field says auto. */
+    @Test fun legacySessionPlanOrTaskMapsToPlanEvenWithPermissionAuto() {
+        assertEquals("plan", CodeMode.of(null, null, "plan", "auto"))
+        assertEquals("plan", CodeMode.of(null, null, "task", "auto"))
+    }
+
+    @Test fun legacyPermissionPlanMapsToPlan() {
+        assertEquals("plan", CodeMode.of(null, null, "classic", "plan"))
+    }
+
+    @Test fun legacyBypassMapsToFullAuto() {
+        assertEquals("full_auto", CodeMode.of(null, null, "classic", "bypass"))
+    }
+
+    @Test fun needsConfirmOnlyIntoLooserModes() {
+        assertTrue(CodeMode.needsConfirm("classic", "semi_auto"))
+        assertTrue(CodeMode.needsConfirm("classic", "full_auto"))
+        assertTrue(CodeMode.needsConfirm("plan", "full_auto"))
+        assertFalse(CodeMode.needsConfirm("semi_auto", "classic"))
+        assertFalse(CodeMode.needsConfirm("classic", "plan"))
+        assertFalse(CodeMode.needsConfirm("full_auto", "semi_auto"))
+    }
+
+    @Test fun sessionDecodesUnifiedFields() {
+        val json = """{"id":"s1","code_mode":"semi_auto","code_modes":["classic","plan","semi_auto","full_auto"],"plan_tasks":true}"""
+        val s = BrainJson.decodeFromString(CodeSession.serializer(), json)
+        assertEquals("semi_auto", s.codeMode)
+        assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), s.codeModes)
+        assertTrue(s.planTasks)
+    }
+
+    @Test fun sessionDecodesFullAutoApproval() {
+        val pending = BrainJson.decodeFromString(CodeSession.serializer(),
+            """{"id":"s1","full_auto":{"status":"approval_pending","approval_id":"ap1"}}""")
+        assertEquals("approval_pending", pending.fullAuto?.status)
+        assertEquals("ap1", pending.fullAuto?.approvalId)
+        val unavailable = BrainJson.decodeFromString(CodeSession.serializer(),
+            """{"id":"s1","full_auto":{"status":"unavailable","reason":"operator gate off"}}""")
+        assertEquals("unavailable", unavailable.fullAuto?.status)
+        assertEquals("operator gate off", unavailable.fullAuto?.reason)
+        // an older server: no full_auto field at all
+        val old = BrainJson.decodeFromString(CodeSession.serializer(), """{"id":"s1"}""")
+        assertNull(old.fullAuto)
+    }
+
+    /** `POST .../mode` answers either the plain switch shape, or the Full-auto approval shape. */
+    @Test fun modeResultDecodesBothResponseShapes() {
+        val switched = BrainJson.decodeFromString(CodeModeResult.serializer(),
+            """{"code_mode":"plan","from":"classic","changed":true,"session_mode":"plan",
+                "code_modes":["classic","plan","semi_auto","full_auto"]}""")
+        assertEquals("plan", switched.codeMode)
+        assertEquals("classic", switched.from)
+        assertTrue(switched.changed)
+        assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), switched.codeModes)
+        assertNull(switched.status)
+
+        val pending = BrainJson.decodeFromString(CodeModeResult.serializer(),
+            """{"status":"approval_pending","approval_id":"ap1"}""")
+        assertEquals("approval_pending", pending.status)
+        assertEquals("ap1", pending.approvalId)
+        assertNull(pending.codeMode)
     }
 }
 
@@ -199,6 +295,32 @@ class CodeModesReducerTest {
         assertNull(p.verify!!.review!!.ok)
     }
 
+    /** Ticket #42 (SPEC update 26/10): `done.risky` — automatic safety, every mode. */
+    @Test fun doneDecodesTheRiskyActionsOfTheRun() {
+        val s = CodeReducer.applyAll(CodeLive(), listOf(
+            ev("""{"seq":1,"type":"user_message","text":"Riavvia caddy e aggiorna il ramo principale"}"""),
+            ev("""{"seq":2,"type":"done","status":"ok","risky":[
+                {"at":"2026-10-26T10:00:00Z","category":"host_exec","tool":"bash","what":"restart caddy","how":"auto",
+                 "safety":{"ref":"refs/eri-snapshots/caddy-a1b2","sha":"a1b2c3d"}},
+                {"category":"push_default","tool":"git","what":"push to main","how":"approved",
+                 "safety":{"backup_tag":"backup/before-push-def456"}}
+            ]}"""),
+        ))
+        val t = s.turns.single()
+        assertEquals("ok", t.outcome)
+        assertEquals(2, t.risky.size)
+        assertEquals("host_exec", t.risky[0].category)
+        assertEquals("restart caddy", t.risky[0].what)
+        assertEquals("refs/eri-snapshots/caddy-a1b2", t.risky[0].safety?.ref)
+        assertEquals("approved", t.risky[1].how)
+        assertEquals("backup/before-push-def456", t.risky[1].safety?.backupTag)
+    }
+
+    @Test fun doneWithoutRiskyKeepsItEmpty() {
+        val s = CodeReducer.apply(CodeLive(), ev("""{"seq":1,"type":"done","status":"ok"}"""))
+        assertEquals(emptyList<io.github.enricof64.eri.shared.history.CodeRiskyItem>(), s.turns.single().risky)
+    }
+
     @Test fun timelineRowsForTaskAndAutoApproved() {
         val rows = StepTimeline.rows(listOf(
             ChatStep(id = "task-1.1", kind = ChatStep.TASK, name = "1.1", text = "Add slugify()", status = "error", error = "tests fail"),
@@ -215,6 +337,17 @@ class CodeModesReducerTest {
         // unknown kinds are still dropped
         assertEquals(emptyList(), StepTimeline.apply(emptyList(), ChatStep(id = "x", kind = "mystery")))
     }
+
+    /** The timeline step's `mode` now carries the unified code mode value (ticket #42). */
+    @Test fun readOnlyAndModeStepsHaveTheirRows() {
+        val steps = listOf(
+            ChatStep(id = "auto-1", kind = "auto_approved", name = "host_exec", args = "ls /etc", text = "read-only", readonly = true, status = "ok"),
+            ChatStep(id = "perm-1", kind = "permission_mode", mode = "plan", text = "Plan", status = "ok"),
+        ).fold(emptyList<ChatStep>()) { acc, st -> StepTimeline.apply(acc, st) }
+        val rows = StepTimeline.rows(steps)
+        assertEquals(TimelineRow.AutoApproved("auto-1", "host_exec", "ls /etc", "read-only", readonly = true), rows[0])
+        assertEquals(TimelineRow.PermissionMode("perm-1", "plan"), rows[1])
+    }
 }
 
 class NewSessionFormModesTest {
@@ -226,15 +359,16 @@ class NewSessionFormModesTest {
         executor = "local-coder")
 
     @Test fun classicIsTheDefaultAndSentExplicitly() {
-        assertEquals(CodeSessionMode.CLASSIC, base.sessionMode)
+        assertEquals(CodeMode.CLASSIC, base.codeMode)
         val r = base.request()
-        assertEquals("classic", r.sessionMode)
+        assertEquals("classic", r.codeMode)
+        assertNull(r.planTasks)
         assertNull(r.openspecInit)
         assertNull(r.autoConfirmed)
     }
 
     @Test fun planNeedsConsentOnlyWithoutOpenspec() {
-        val onSpec = base.copy(sessionMode = CodeSessionMode.PLAN)
+        val onSpec = base.copy(codeMode = CodeMode.PLAN)
         assertFalse(onSpec.needsOpenspecConsent)
         assertEquals(3, onSpec.projectOpenspecSpecs)
         assertTrue(onSpec.canCreate)
@@ -245,26 +379,51 @@ class NewSessionFormModesTest {
         assertTrue(ok.canCreate)
         assertEquals(true, ok.request().openspecInit)
         // a new project always asks
-        val fresh = base.copy(mode = CodeMode.NEW, slug = "demo-new", sessionMode = CodeSessionMode.TASK)
+        val fresh = base.copy(mode = CodeSessionSource.NEW, slug = "demo-new", codeMode = CodeMode.PLAN)
         assertTrue(fresh.needsOpenspecConsent)
         assertNull(fresh.projectOpenspecSpecs)
     }
 
-    @Test fun planAndTaskAreNotAllowedDirectly() {
-        val f = base.copy(mode = CodeMode.DIRECT)
-        assertFalse(f.sessionModeAllowed(CodeSessionMode.PLAN))
-        assertFalse(f.sessionModeAllowed(CodeSessionMode.TASK))
-        assertTrue(f.sessionModeAllowed(CodeSessionMode.AUTO))
-        // switching to direct with Plan chosen falls back to Classic
-        assertEquals(CodeSessionMode.CLASSIC, base.copy(sessionMode = CodeSessionMode.PLAN, mode = CodeMode.DIRECT).normalized().sessionMode)
+    /** `plan_tasks` is only meaningful (and only ever sent) for Plan mode. */
+    @Test fun planTasksOnlyForPlanMode() {
+        val plan = base.copy(codeMode = CodeMode.PLAN, planTasks = true, openspecConsent = false)
+        assertEquals(true, plan.request().planTasks)
+        val semi = base.copy(codeMode = CodeMode.SEMI_AUTO, planTasks = true)
+        assertNull(semi.request().planTasks)
+        val full = base.copy(codeMode = CodeMode.FULL_AUTO, planTasks = true)
+        assertNull(full.request().planTasks)
     }
 
-    @Test fun autoConfirmedOnlyAfterTheConfirmStep() {
-        val f = base.copy(sessionMode = CodeSessionMode.AUTO)
-        assertNull(f.request().autoConfirmed)
-        assertEquals(true, f.request(autoConfirmed = true).autoConfirmed)
-        // the flag never leaks into another mode
+    @Test fun planIsNotAllowedDirectlyButSemiAndFullAutoAre() {
+        val f = base.copy(mode = CodeSessionSource.DIRECT)
+        assertFalse(f.codeModeAllowed(CodeMode.PLAN))
+        assertTrue(f.codeModeAllowed(CodeMode.CLASSIC))
+        assertTrue(f.codeModeAllowed(CodeMode.SEMI_AUTO))
+        assertTrue(f.codeModeAllowed(CodeMode.FULL_AUTO))
+        // switching to direct with Plan chosen falls back to Classic
+        assertEquals(CodeMode.CLASSIC, base.copy(codeMode = CodeMode.PLAN, mode = CodeSessionSource.DIRECT).normalized().codeMode)
+    }
+
+    /** `auto_confirmed` is sent for Semi-auto AND Full-auto, only after the confirm step, never for other modes. */
+    @Test fun autoConfirmedOnlyAfterTheConfirmStepForSemiAndFullAuto() {
+        val semi = base.copy(codeMode = CodeMode.SEMI_AUTO)
+        assertNull(semi.request().autoConfirmed)
+        assertEquals(true, semi.request(autoConfirmed = true).autoConfirmed)
+        val full = base.copy(codeMode = CodeMode.FULL_AUTO)
+        assertNull(full.request().autoConfirmed)
+        assertEquals(true, full.request(autoConfirmed = true).autoConfirmed)
+        // the flag never leaks into Classic or Plan
         assertNull(base.request(autoConfirmed = true).autoConfirmed)
+        assertNull(base.copy(codeMode = CodeMode.PLAN).request(autoConfirmed = true).autoConfirmed)
+    }
+
+    /** The create request is the unified code_mode shape only: never the old session_mode/permission_mode fields. */
+    @Test fun createRequestNeverCarriesLegacyModeFields() {
+        CodeMode.ALL.forEach { m ->
+            val f = base.copy(codeMode = m, openspecConsent = true)
+            assertEquals(m, f.request().codeMode)
+            assertNull(f.request().sessionMode)
+        }
     }
 }
 
@@ -273,11 +432,11 @@ class CodeModesViewModelTest {
     @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
-    @Test fun autoAsksAConfirmBeforeCreating() = runTest {
+    @Test fun semiAutoAsksAConfirmBeforeCreating() = runTest {
         val f = FakeCode()
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.newSession()
-        vm.editForm { it.copy(sessionMode = CodeSessionMode.AUTO, task = "Refactor the router") }
+        vm.editForm { it.copy(codeMode = io.github.enricof64.eri.chat.code.CodeMode.SEMI_AUTO, task = "Refactor the router") }
         vm.create()
         assertTrue(f.created.isEmpty())
         assertTrue(vm.state.value.form!!.confirmAuto)
@@ -287,8 +446,24 @@ class CodeModesViewModelTest {
         vm.create()
         vm.confirmAuto()
         val sent = f.created.single()
-        assertEquals("auto", sent.sessionMode)
+        assertEquals("semi_auto", sent.codeMode)
         assertEquals(true, sent.autoConfirmed)
+        vm.home()
+    }
+
+    @Test fun fullAutoCreateNoticesApprovalPending() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(fullAuto = io.github.enricof64.eri.shared.history.CodeFullAutoApproval(status = "approval_pending", approvalId = "ap1"))
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.newSession()
+        vm.editForm { it.copy(codeMode = CodeMode.FULL_AUTO, task = "Deploy it all") }
+        vm.create()
+        vm.confirmAuto()
+        assertEquals("full_auto", f.created.single().codeMode)
+        assertTrue(CodeNotice.FullAutoApprovalPending in notices)
+        job.cancel()
         vm.home()
     }
 
@@ -296,11 +471,11 @@ class CodeModesViewModelTest {
         val f = FakeCode()
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.newSession()
-        vm.editForm { it.copy(sessionMode = CodeSessionMode.PLAN) }
+        vm.editForm { it.copy(codeMode = CodeMode.PLAN) }
         // "notes" is a plain folder: direct mode, so Plan is not possible
         vm.pickProject("notes")
-        assertEquals(CodeMode.DIRECT, vm.state.value.form!!.mode)
-        assertEquals(CodeSessionMode.CLASSIC, vm.state.value.form!!.sessionMode)
+        assertEquals(CodeSessionSource.DIRECT, vm.state.value.form!!.mode)
+        assertEquals(CodeMode.CLASSIC, vm.state.value.form!!.codeMode)
         vm.home()
     }
 
@@ -308,7 +483,7 @@ class CodeModesViewModelTest {
         val f = FakeCode()
         val proposed = CodePlan(state = "proposed", change = "add-slugify", revision = 1, total = 2,
             tasks = listOf(CodePlanTask("1.1", "Add slugify()"), CodePlanTask("1.2", "Unit tests")))
-        f.session = f.session.copy(status = "idle", sessionMode = "plan", plan = proposed)
+        f.session = f.session.copy(status = "idle", codeMode = "plan", codeModes = listOf("classic", "plan", "semi_auto", "full_auto"), plan = proposed)
         f.planResponse = CodePlanResponse(proposed, "plan", CodePlanDocs(change = "add-slugify", proposal = "## Why\nSlugs.", tasks = "- [ ] 1.1 Add slugify()"))
         f.reviewAnswer = ev("""{"plan":{"state":"approved","change":"add-slugify","revision":1,"total":2,"done":0},"started":true}""")
         val vm = CodeViewModel(f, { it.message ?: "?" })
@@ -320,7 +495,7 @@ class CodeModesViewModelTest {
         assertEquals(listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES), o.tabs)
         assertEquals("## Why\nSlugs.", o.planDocs!!.docs!!.proposal)
         assertTrue(o.canReview)
-        assertEquals(listOf<String>(), o.modeTargets)
+        assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), o.codeModes)
 
         // revise without feedback: nothing is sent
         vm.reviewPlan("revise", "  ")
@@ -344,7 +519,7 @@ class CodeModesViewModelTest {
 
     @Test fun reviseSendsTheFeedback() = runTest {
         val f = FakeCode()
-        f.session = f.session.copy(status = "idle", sessionMode = "plan", plan = CodePlan(state = "proposed", change = "add-slugify"))
+        f.session = f.session.copy(status = "idle", codeMode = "plan", plan = CodePlan(state = "proposed", change = "add-slugify"))
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.open("s1")
         vm.reviewPlan("revise", " Keep the old helper too ")
@@ -354,7 +529,8 @@ class CodeModesViewModelTest {
 
     @Test fun noPlanYetIsNotAnError() = runTest {
         val f = FakeCode()
-        f.session = f.session.copy(status = "idle", sessionMode = "task")
+        // Plan mode, nothing sent yet: the «Piano» tab is shown but empty, not an error
+        f.session = f.session.copy(status = "idle", codeMode = "plan")
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.open("s1")
         val d = vm.state.value.open!!.planDocs!!
@@ -364,98 +540,91 @@ class CodeModesViewModelTest {
         vm.home()
     }
 
+    /** classic → plan on a project without OpenSpec: 422, ask, then retry with `openspec_init`. */
     @Test fun changeModeAsksConsentAndRetries() = runTest {
         val f = FakeCode().apply { modeNeedsConsent = true }
-        f.session = f.session.copy(status = "idle", sessionMode = "auto", auto = CodeAuto(CodeAutoCaps(3600.0, 200, 5), CodeAutoUsed(60.0, 12, 0, 3)))
+        f.session = f.session.copy(status = "idle", codeMode = "semi_auto",
+            codeModes = listOf("classic", "plan", "semi_auto", "full_auto"),
+            auto = CodeAuto(CodeAutoCaps(3600.0, 200, 5), CodeAutoUsed(60.0, 12, 0, 3)))
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.open("s1")
         var o: OpenSession = vm.state.value.open!!
-        assertEquals(listOf("classic", "plan", "task"), o.modeTargets)
         assertEquals(CodeAutoView(12, 200, 1, 60, 0, 5, 3), o.autoView)
-        // not stricter: refused before calling the server
-        vm.changeMode("auto")
+        // already in this mode: refused before calling the server
+        vm.changeMode("semi_auto")
         assertTrue(f.modeCalls.isEmpty())
         vm.changeMode("plan")
         o = vm.state.value.open!!
         assertEquals("plan", o.modeConsent)
-        assertEquals("auto", o.sessionMode)
         vm.confirmModeConsent()
         assertEquals(listOf("plan" to null, "plan" to true), f.modeCalls)
         o = vm.state.value.open!!
         assertNull(o.modeConsent)
-        assertEquals("plan", o.sessionMode)
+        assertEquals("plan", o.codeMode)
         assertTrue(o.hasPlan)
         assertNull(o.autoView)
         vm.home()
     }
 
+    /** Semi-auto/Full-auto need the chip's confirm step: [CodeViewModel.changeMode] carries it through as `confirmed`. */
+    @Test fun changeModeToFullAutoWaitsForPhoneApproval() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(status = "idle", codeMode = "classic",
+            codeModes = listOf("classic", "plan", "semi_auto", "full_auto"))
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        vm.changeMode("full_auto", confirmed = true)
+        assertEquals(listOf<Pair<String, Boolean?>>("full_auto" to null), f.modeCalls)
+        // the session itself did NOT switch yet: it stays on classic until the phone approves
+        assertEquals("classic", vm.state.value.open!!.codeMode)
+        assertTrue(CodeNotice.FullAutoApprovalPending in notices)
+        job.cancel()
+        vm.home()
+    }
+
+    @Test fun changeModeToFullAutoRefusedShowsTheReason() = runTest {
+        val f = FakeCode().apply { modeFullAutoRefused = true }
+        f.session = f.session.copy(status = "idle", codeMode = "classic",
+            codeModes = listOf("classic", "plan", "semi_auto", "full_auto"))
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        vm.changeMode("full_auto", confirmed = true)
+        assertTrue(notices.any { it is CodeNotice.FullAutoUnavailable })
+        assertEquals("classic", vm.state.value.open!!.codeMode)
+        job.cancel()
+        vm.home()
+    }
+
     @Test fun modeEventUpdatesTheBadge() = runTest {
         val f = FakeCode()
-        f.session = f.session.copy(sessionMode = "classic")
+        f.session = f.session.copy(codeMode = "classic")
         val vm = CodeViewModel(f, { it.message ?: "?" })
         vm.open("s1")
         assertFalse(vm.state.value.open!!.hasPlan)
-        f.live.send(ev("""{"seq":1,"type":"mode","from":"classic","to":"plan"}"""))
+        f.live.send(ev("""{"seq":1,"type":"mode","from":"classic","to":"plan","code_mode":"plan"}"""))
         runCurrent()
         val o = vm.state.value.open!!
-        assertEquals("plan", o.sessionMode)
+        assertEquals("plan", o.codeMode)
         assertTrue(o.hasPlan)
         vm.home()
     }
 
-    // ── permission modes (SPEC §25.17) ────────────────────────────────────
-
-    @Test fun permissionHelpers() {
-        val s = CodeSession(id = "s1")
-        assertEquals("ask", CodePermission.of(s, CodeLive(), "classic"))
-        assertEquals("auto", CodePermission.of(s, CodeLive(), "auto"))                 // the older spelling
-        assertEquals("plan", CodePermission.of(s.copy(permissionMode = "plan"), CodeLive(), "classic"))
-        val live = CodeReducer.apply(CodeLive(), ev("""{"seq":3,"type":"permission_mode","from":"ask","to":"auto"}"""))
-        assertEquals("auto", CodePermission.of(s.copy(permissionMode = "ask"), live, "classic"))
-        assertEquals(CodeLive(seq = 4), CodeReducer.apply(CodeLive(), ev("""{"seq":4,"type":"permission_mode","to":"yolo"}""")))
-        assertEquals(listOf("ask", "auto", "plan"), CodePermission.options(s))
-        assertEquals(listOf("ask", "auto", "plan", "bypass"), CodePermission.options(s.copy(permissionModes = listOf("ask", "auto", "plan", "bypass", "x"))))
-        assertTrue(CodePermission.needsConfirm("ask", "auto"))
-        assertTrue(CodePermission.needsConfirm("auto", "bypass"))
-        assertFalse(CodePermission.needsConfirm("bypass", "auto"))
-        assertFalse(CodePermission.needsConfirm("plan", "ask"))
-        assertEquals("auto", CodePermission.next("ask", listOf("ask", "auto", "plan", "bypass")))
-        assertEquals("ask", CodePermission.next("plan", listOf("ask", "auto", "plan")))
-        assertEquals("ask", CodePermission.next("bypass", listOf("ask", "auto", "plan", "bypass")))
-    }
-
-    @Test fun readOnlyAndModeStepsHaveTheirRows() {
-        val steps = listOf(
-            ChatStep(id = "auto-1", kind = "auto_approved", name = "host_exec", args = "ls /etc", text = "read-only", readonly = true, status = "ok"),
-            ChatStep(id = "perm-1", kind = "permission_mode", mode = "plan", text = "Plan", status = "ok"),
-        ).fold(emptyList<ChatStep>()) { acc, st -> StepTimeline.apply(acc, st) }
-        val rows = StepTimeline.rows(steps)
-        assertEquals(TimelineRow.AutoApproved("auto-1", "host_exec", "ls /etc", "read-only", readonly = true), rows[0])
-        assertEquals(TimelineRow.PermissionMode("perm-1", "plan"), rows[1])
-    }
-
-    @Test fun changePermissionConfirmsLooserModes() = runTest {
+    /** A `risky_action` event (Full-auto, a destructive server command ran without a tap) is a snackbar. */
+    @Test fun riskyActionEventIsASnackbar() = runTest {
         val f = FakeCode()
-        f.session = f.session.copy(status = "running", hostTools = true)
         val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
         vm.open("s1")
-        assertEquals("ask", vm.state.value.open!!.permissionMode)
-        vm.changePermission("plan")                                       // stricter: at once, mid-run
-        assertEquals(listOf("plan" to false), f.permCalls)
-        assertEquals("plan", vm.state.value.open!!.permissionMode)
-        vm.changePermission("auto")                                       // looser Auto: the dialog first
-        assertEquals("auto", vm.state.value.open!!.permConfirm)
-        assertEquals(1, f.permCalls.size)
-        vm.cancelPermission()
-        assertNull(vm.state.value.open!!.permConfirm)
-        vm.changePermission("auto")
-        vm.confirmPermission()
-        assertEquals("auto" to true, f.permCalls.last())
-        val o = vm.state.value.open!!
-        assertEquals("auto", o.permissionMode)
-        assertNull(o.permConfirm)
-        vm.changePermission("bypass")                                     // not offered: nothing happens
-        assertEquals(2, f.permCalls.size)
+        f.live.send(ev("""{"seq":1,"type":"risky_action","category":"host_exec","tool":"bash","what":"restart caddy","why":"certificate renewal"}"""))
+        runCurrent()
+        val n = notices.filterIsInstance<CodeNotice.RiskyAction>().single()
+        assertEquals("restart caddy", n.what)
+        job.cancel()
         vm.home()
     }
 }

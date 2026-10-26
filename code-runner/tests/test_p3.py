@@ -75,11 +75,11 @@ def test_usage_carries_budget_and_per_model_split(env):
 
     sess = asyncio.run(go())
     u = [e for e in sess.events if e["type"] == "usage"][-1]
-    assert u["prompt_llm_calls"] == 2 and u["budget"] == {"wall_s": 60.0, "max_llm_calls": 150}
+    assert u["prompt_llm_calls"] == 2 and u["budget"] == {"wall_s": 60.0, "max_llm_calls": 100000}
     assert "prompt_elapsed_s" in u
     assert sess.usage_by_model == {"eri-nothink": {"llm_calls": 2, "input": 20, "output": 10, "cache_read": 6}}
     pub = sess.public()
-    assert pub["budget"]["max_llm_calls"] == 150 and pub["budget"]["prompt_llm_calls"] == 2
+    assert pub["budget"]["max_llm_calls"] == 100000 and pub["budget"]["prompt_llm_calls"] == 2
     assert pub["error"] is None and pub["resumable"] is False
 
 
@@ -188,8 +188,8 @@ def test_restart_detects_a_missing_workspace(env):
 def test_queue_positions_and_fair_follow_ups(env):
     """A follow-up queued while A waits for an approval does not jump the
     queue: B (waiting for the slot) runs first, then A's follow-up."""
-    pa1 = ScriptPipe([[policy("q1", "bash", {"command": "curl https://example.com"})],
-                      [tool_start("c1", "bash", {"command": "curl https://example.com"}),
+    pa1 = ScriptPipe([[policy("q1", "bash", {"command": "npm publish"})],
+                      [tool_start("c1", "bash", {"command": "npm publish"}),
                        tool_end("c1", "bash"), llm_end(), text("a1"), SETTLED]])
     pb = ScriptPipe([[text("b"), llm_end(), SETTLED]])
     pa2 = ScriptPipe([[text("a2"), llm_end(), SETTLED]])

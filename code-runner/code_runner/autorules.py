@@ -17,12 +17,19 @@ the CLI:
   worktree session: no approval. Never the default branch, never a force
   push, never another branch or refspec.
 
+- in every mode, the agent's `read` of a file of the sandbox outside /work
+  (`/usr/lib/python3/…`, `/tmp/x`): the sandbox's own files, no tap (SPEC
+  §25.22: Classic never asks for reads). Never /proc, /sys, /dev, /run (the
+  process environment holds the session's egress token) nor the agent dir
+  (denied earlier by `policy.py`).
+
 None of them applies to a decision marked `no_auto` (the exfiltration guard
 after a private read, SPEC §83.2): those keep asking.
 """
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shlex
 from dataclasses import dataclass
@@ -326,3 +333,12 @@ def git_commit_request(cmd: str, workspace: str = "/work") -> Tuple[Optional[Com
     if message is None:
         return CommitRequest("add", stage=stage or "all", paths=tuple(paths)), ""
     return CommitRequest("commit", message=message, stage=stage or "default", paths=tuple(paths)), ""
+_SANDBOX_READ_DENY = ("/proc", "/sys", "/dev", "/run", "/home/agent", "/root")
+
+
+def sandbox_read_ok(path: str) -> bool:
+    """A `read` outside /work that only reads the sandbox's own files."""
+    p = posixpath.normpath(str(path or ""))
+    if not p.startswith("/") or "\x00" in p:
+        return False
+    return not any(p == d or p.startswith(d + "/") for d in _SANDBOX_READ_DENY)

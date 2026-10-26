@@ -29,9 +29,9 @@ def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     out = _ok(client.post(_url(), headers=H("bob")))
     assert out["started"] is True
 
-    # Check the runner call: session_mode == "plan", owner == space scope, actor == "bob"
+    # Check the runner call: code_mode == "plan", owner == space scope, actor == "bob"
     create = world["runner"].of("POST", "/sessions")[-1][2]
-    assert create["session_mode"] == "plan"
+    assert create["code_mode"] == "plan"
     assert create["openspec_init"] is True
     assert create["owner"] == "w-7k2m9q4z"  # the work space's scope_id
     assert create["actor"] == "bob"

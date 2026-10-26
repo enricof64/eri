@@ -14,9 +14,10 @@ import io.github.enricof64.eri.shared.history.CodeFinishRequest
 import io.github.enricof64.eri.shared.history.CodeFinishResult
 import io.github.enricof64.eri.shared.history.CodeMessageRequest
 import io.github.enricof64.eri.shared.history.CodeModeRequest
+import io.github.enricof64.eri.shared.history.CodeModeResult
+import io.github.enricof64.eri.shared.history.CodeSessionModeRequest
 import io.github.enricof64.eri.shared.history.CodePermissionRequest
 import io.github.enricof64.eri.shared.history.CodePermissionResult
-import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.shared.history.CodePlanResponse
 import io.github.enricof64.eri.shared.history.CodePlanReviewRequest
@@ -250,12 +251,18 @@ class CodeApi(
         post("/v1/code/sessions/${seg(id)}/plan/review",
             BrainJson.encodeToString(CodePlanReviewRequest.serializer(), CodePlanReviewRequest(action, feedback)), JsonObject.serializer())
 
-    /** Switch a running session to a STRICTER mode; 422 `code.openspec_consent` asks for [openspecInit]. */
+    /** Switch a running session to a different code mode (unified execution mode, SPEC §25). */
+    suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean? = null, openspecInit: Boolean? = null, confirmed: Boolean? = null, approvalId: String? = null): CodeModeResult =
+        post("/v1/code/sessions/${seg(id)}/mode",
+            BrainJson.encodeToString(CodeModeRequest.serializer(), CodeModeRequest(codeMode, planTasks, openspecInit, confirmed, approvalId)),
+            CodeModeResult.serializer())
+
+    /** Switch a running session to a STRICTER session mode (legacy; use setCodeMode for new code_mode). */
     suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean? = null): CodeModeResult =
         post("/v1/code/sessions/${seg(id)}/mode",
-            BrainJson.encodeToString(CodeModeRequest.serializer(), CodeModeRequest(sessionMode, openspecInit)), CodeModeResult.serializer())
+            BrainJson.encodeToString(CodeSessionModeRequest.serializer(), CodeSessionModeRequest(sessionMode, openspecInit)), CodeModeResult.serializer())
 
-    /** Switch the permission mode (SPEC §25.17) at any time; 422 `code.permission_confirm` without [confirmed]. */
+    /** Switch the permission mode (SPEC §25.17) at any time; 422 `code.permission_confirm` without [confirmed] (legacy; use setCodeMode for new code_mode). */
     suspend fun setPermission(id: String, mode: String, confirmed: Boolean): CodePermissionResult =
         post("/v1/code/sessions/${seg(id)}/mode",
             BrainJson.encodeToString(CodePermissionRequest.serializer(), CodePermissionRequest(mode, if (confirmed) true else null)),

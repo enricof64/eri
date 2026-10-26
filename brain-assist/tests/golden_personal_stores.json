@@ -265,6 +265,7 @@
    "approvals": {},
    "awaiting_first_message": false,
    "branch": null,
+   "code_mode": "classic",
    "conversation_id": "<id5>",
    "cost": null,
    "created": "<ts>",

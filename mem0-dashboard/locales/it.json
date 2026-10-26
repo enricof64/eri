@@ -2552,7 +2552,34 @@
           "new_help": "Un nuovo repository vuoto nella cartella dei progetti.",
           "direct": "Direttamente nella cartella",
           "direct_help": "Modifica la cartella stessa. Serve la tua approvazione sul telefono, e prima viene fatta un'istantanea per poter tornare indietro.",
-          "needs_git": "Per un ramo serve un repository git: scegli un altro progetto o lavora direttamente nella cartella."
+          "needs_git": "Per un ramo serve un repository git: scegli un altro progetto o lavora direttamente nella cartella.",
+          "classic": "Classic",
+          "classic_help": "Chiede ogni azione rischiosa (server, push, merge, cancellazioni); mai letture e lavoro locale.",
+          "plan": "Plan",
+          "plan_help": "Sola lettura, poi un piano da approvare.",
+          "semi_auto": "Semi-auto",
+          "semi_auto_help": "Chiede solo push su main o forzati, merge nel ramo principale e comandi distruttivi sul server.",
+          "full_auto": "Full-auto",
+          "full_auto_help": "Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code.",
+          "plan_tasks": "Esegui i compiti uno per uno",
+          "auto_warning": "Questa modalità esegue senza approvazione per la maggior parte delle operazioni.",
+          "full_auto_text": "Serve la tua approvazione sul telefono: finché non approvi lavora in Semi-auto.",
+          "semi_auto_confirm_title": "Modalità Semi-auto",
+          "semi_auto_warning": "Semi-auto approva il lavoro nel workspace da solo.",
+          "semi_auto_confirm_body": "Ti verrà chiesto solo per scritture sul server, push su main e merge.",
+          "full_auto_confirm_title": "Modalità Full-auto",
+          "full_auto_warning": "Full-auto lavora da solo fino alla fine.",
+          "full_auto_confirm_body": "Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code. È richiesta l'approvazione sul telefono.",
+          "confirm_ok": "OK",
+          "full_auto_pending": "Approvazione in sospeso sul telefono per passare a Full-auto.",
+          "openspec_consent": "Crea directory openspec/ in questo progetto.",
+          "openspec_note": "Questo progetto usa già OpenSpec con {n} specifiche.",
+          "switch_confirm": {
+            "semi_auto": "Passare a modalità Semi-auto? Ti verrà chiesto solo per scritture sul server, push su main e merge.",
+            "full_auto": "Passare a modalità Full-auto? Richiede approvazione sul telefono."
+          },
+          "start_auto": "Avvia (con Semi-auto)",
+          "full_auto_unavailable": "Full-auto non disponibile: {reason}"
         },
         "slug": "Nome del progetto",
         "slug_help": "Lettere minuscole, cifre e trattini.",
@@ -2591,7 +2618,8 @@
           "budget": "Esaurite le chiamate disponibili",
           "interrupted": "Interrotta da un riavvio del server",
           "error": "Non riuscita",
-          "cap": "Auto fermato"
+          "cap": "Auto fermato",
+          "paused": "In pausa"
         },
         "terminal_show": "Mostra output",
         "terminal_hide": "Nascondi output",
@@ -2975,7 +3003,45 @@
         "merge": "Mergia",
         "extend": "+1 h",
         "extend_hint": "Un'ora (e altre chiamate) in più per questa sessione",
-        "extended": "Limiti estesi di un'ora"
+        "extended": "Limiti estesi di un'ora",
+        "modechip": {
+          "label": "Modalità codice",
+          "hint": "Clicca per cambiare modalità codice"
+        },
+        "workspace": {
+          "label": "Workspace"
+        },
+        "paused": "In pausa: {error}",
+        "risky": {
+          "label": "Azioni rischiose ({count})",
+          "category": {
+            "local": "Locale",
+            "sandbox-risky": "Sandbox rischioso",
+            "child-agent": "Agente figlio",
+            "mcp-write": "Scrittura MCP",
+            "delete-outside": "Cancella fuori",
+            "git-rewrite": "Riscrittura Git",
+            "push-branch": "Push branch",
+            "push-default": "Push default",
+            "force-push": "Force push",
+            "merge-default": "Merge default",
+            "merge-other": "Merge altro",
+            "host-write": "Scrittura host",
+            "host-exec": "Esecuzione host",
+            "host-destructive": "Distruttivo host",
+            "host-unchecked": "Host non controllato",
+            "host-boot": "Boot host",
+            "host-protected-read": "Lettura protetta host",
+            "exfil-known": "Exfil noto",
+            "exfil-unknown": "Exfil sconosciuto",
+            "dependency": "Dipendenza"
+          },
+          "action_executed": "ERI Code ha eseguito: {what}"
+        },
+        "codemode": {
+          "label": "Modalità",
+          "needs_git": "Questa modalità richiede un workspace git."
+        }
       },
       "ask": {
         "label": "Domande dell'assistente",
@@ -3022,7 +3088,8 @@
         },
         "auto_approved": "Approvato in automatico: {what}",
         "auto_readonly": "auto (sola lettura): {what}",
-        "permission": "Modalità: {mode}"
+        "permission": "Modalità: {mode}",
+        "mode": "Modalità: {mode}"
       },
       "models": {
         "label": "Modello",

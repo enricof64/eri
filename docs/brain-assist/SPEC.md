@@ -3583,6 +3583,8 @@ model selector, Code executor/planner picker) by a user of `MODEL_PAID_USERS` (d
 
 
 ### 25.16 Session modes: Classic, Plan, Task, Auto (2026-10-09, branch `feat/code-modes`)
+> Superseded by §25.22 (four modes): Task is an option of Plan, Auto is Semi-auto; the pipeline below is unchanged.
+
 Claude-Code-style modes, chosen in «New session» (`session_mode`, default `classic`); the planning modes use
 **OpenSpec** (`@fission-ai/openspec`, MIT, pinned 1.14.1 in `code-sandbox`; workflow propose → apply → verify →
 archive). Logic: `code-runner/code_runner/modes.py` (pure), `openspec.py`, `sessions.py`; prompts in
@@ -3663,6 +3665,8 @@ archive). Logic: `code-runner/code_runner/modes.py` (pure), `openspec.py`, `sess
   docker proxy needs no change (the OpenSpec container is a check-like `--network none` sandbox).
 
 ### 25.17 Permission modes: Chiedi, Auto, Plan, Bypass, switchable mid-session (2026-10-15, branch `feat/code-approval-modes`)
+> Superseded by §25.22: the permission axis is merged into one mode (Ask → Classic, Auto → Semi-auto, Plan → Plan, Bypass → Full-auto); one capability set, a per-mode ask list.
+
 
 The owner asked for Claude Code's Shift+Tab: switch who approves the agent's actions from the chat, while the
 session is open (also while the agent works), on the web and on Android. `session_mode` (§25.16) stays the
@@ -3787,6 +3791,105 @@ The `vision` flag tells Pi which models can ingest images:
   - `CODE_EGRESS_MAX_IMAGES` (default 20): max number of image URLs in `messages[*].content[*].image_url` (list parts only).
   - On violation: HTTP 413 `egress.image_too_big` with a reason string ("image too large (X MB > Y MB): resize it before sending" or "too many images in one request (N > M)").
 - **Fallback not yet implemented**: a non-vision session that receives an image cannot yet fall back to describing it with another model. The note tells the user to switch models or paste the text.
+
+### 25.22 Four modes: Classic, Plan, Semi-auto, Full-auto — one capability set, a per-mode ask list (2026-10-26, branch `fix/code-fewer-asks`, ticket #42)
+
+The owner: «in Auto there should be no limits, and approvals none or very few», then (26/10) «I want to be able to do
+everything in ERI Code, like with Pi, in an intelligent way»: Classic, Semi-auto and Full-auto have **exactly the same
+capabilities**; the only difference is which actions wait for a tap. The two axes of §25.16 (`session_mode`) and §25.17
+(`permission_mode`) become one choice, `code_mode`, switchable mid-session. Logic: code-runner `modes.py` (`CODE_MODES`,
+`migrate`, `code_mode_of`, `perm_of`), `asklist.py` (new: the categories and the ask lists), `fullauto.py` (new: the
+category of a server command), `autorules.py`, `workspace.py` (`snapshot`, `push_to`), `hostops.py` (`.bak` of config
+files), `hostd.py`, `sessions.py` (`set_mode`, `set_legacy_mode`, `_initial_mode`, `_decide`, `_category`, `_execute`,
+`_risky`, `_host`, `_forge`, `_runner_push`, `_auto_cap`), `config.py`, `api.py`; brain-assist `code/routes.py`,
+`code/service.py`, `code/texts.py`, `tickets/eri_work.py`; dashboard `js/chat/code.js`, `code-ui.js`; Android `core:model`,
+`core:network`, `app-chat`.
+
+**One capability set** (every mode but Plan's read-only phase): the server tools are on from the start in every personal
+session of a person who may use them (§27.9's on-request rules; never in a work space, §55) — no «turn server access on»
+step; network, installs, MCP tools, child agents; push of any branch, PR and merge (performed by the runner with its
+credential, §83.3).
+
+**The ask lists** (`asklist.verdict(mode, category)`): every action that is not plainly free (reads, local work, provably
+read-only commands, `git fetch`/`pull`) gets a category:
+
+| Category | Classic | Semi-auto | Full-auto |
+|---|---|---|---|
+| `local` (workspace-scoped rule, default regime) | – | – | – |
+| `sandbox_risky` (installs, network, inline code, forge CLI, publish, unknown tool, sandbox reads of /proc · /run) · `child_agent` · `mcp_write` · `delete_outside` (rm outside /work) · `git_rewrite` (reset --hard, clean -f, rebase…) | ask | – | – |
+| `push_branch` (any branch but the default) · `merge_other` · `host_write` · `host_exec` · `exfil_known` (after a private read, to a forge, a registry, a remote of the repo or `CODE_KNOWN_HOSTS`) | ask | – | – |
+| `push_default` (main/master/the default; a push the runner cannot parse) · `force_push` · `merge_default` · `host_destructive` · `host_unchecked` · `host_boot` · `host_protected_read` | ask | ask | – |
+| `exfil_unknown` (after a private read, to any other host, or a request whose destination cannot be read: inline code) | ask | ask | ask |
+| `dependency` (stop / restart / recreate / delete one of `CODE_PROTECTED_CONTAINERS`: code-runner, code-hostd, code-egress, code-docker-proxy, brain-assist, llama-swap, litellm by default — add the Second Brain's database there) | ask | ask | **refused**: «propose it instead» |
+
+Plan: read-only until the plan is approved (§25.16), then its tasks run with Classic's list; without a git workspace /
+OpenSpec (and no consent to create it) the read-only flavour. Option `plan_tasks` «run the tasks one by one» = the old
+Task mode. Server-command categories (`fullauto.host_exec_class`): `host_destructive` = `rm`/`rmdir`/`unlink`/`shred`/
+`truncate`, `find -delete/-exec`, `dd`/`mkfs`/partitioning, `reboot`/`shutdown`/`systemctl reboot`, `git clean|reset
+--hard|push…` on the server, `docker`/`podman`/`docker-compose` `rm`/`rmi`/`down`/`prune`, a redirection to a device;
+`host_unchecked` = what the check cannot see through (substitutions, `$VAR`, here-documents, `eval`/`xargs`, inline
+interpreter code, a shell reading a pipe); `host_boot` = anything under `/boot`; `host_protected_read` = the secrets
+denylist. A guard against mistakes and obvious injections, not a sandbox. code-hostd checks every approval id the mode
+gives by itself (`semiauto:…`, `fullauto:…`) against the same list (defence in depth).
+
+**Automatic safety, in every mode** (instead of approvals):
+- before a history rewrite in the workspace (`git_rewrite`): a snapshot of the whole working tree (tracked, changed and
+  untracked, not ignored) as a commit under `refs/eri/snapshots/<time>-<sha>` (private index, nothing touched); if it
+  fails, an automatic approval falls back to the phone;
+- a force push first fetches the remote branch into `refs/eri/backups/<branch>/<time>`, pushes it as the tag
+  `eri-backup/<branch>/<time>`, then pushes with a lease on exactly that commit; the agent is told where the backup is;
+- `host_write`: `.bak-<date>` and the same inode for compose files and every config file (`hostops.CONFIG_RX`: yaml,
+  json, toml, ini, conf, env, xml, service…, Caddyfile, Dockerfile);
+- the audit: every action approved by the mode is an `auto_approved` step (with the snapshot ref), every risky action
+  that ran is logged and listed in `done.risky [{at, category, tool, what, how: auto|approved|rule, safety}]` — the
+  end-of-run summary (brain-assist adds it to the conversation); a destructive server command that ran without a tap
+  emits `risky_action {category, tool, what, why}` and brain-assist pushes it at once; every merge is in `merges.log`.
+- the fixed protections stay in every mode: the sandbox deny list (`docker`, `sudo`, `ssh`…), no credential in the
+  sandbox, push only through the runner, the privacy guard on every pushed commit and PR text, no `docker … prune` /
+  mount from the server tools.
+
+**Full-auto availability**: the operator's opt-in `CODE_PERMISSION_BYPASS=1` (the old Bypass gate), never on a `direct`
+folder, never in a work space (409 `code.mode_full_auto`); server tools allowed. **Entering it needs one phone
+approval** for the session: brain-assist runs a `dry_run`, asks the phone (approval `code`/`full_auto`), answers
+`{status: approval_pending, approval_id}`, and on «Approva» switches the runner with `approval_id` (403
+`mode.full_auto_approval` without one; recorded in `meta.full_auto`). Creating a session in Full-auto creates it in
+Semi-auto and asks the same approval (`full_auto: {status, approval_id | reason}`).
+
+**Switching** (`POST /v1/code/sessions/{id}/mode {code_mode, plan_tasks?, openspec_init?, confirmed?}`; runner `POST
+/sessions/{id}/mode {code_mode, plan_tasks?, openspec_init?, confirmed?, approval_id?, dry_run?, by?}`): any direction,
+any time the session is not closed, effective from the next tool call; entering or leaving the OpenSpec pipeline needs an
+idle session (409 `code.mode_busy`); Semi-auto from Classic/Plan needs `confirmed` (422 `code.mode_confirm`); leaving
+Full-auto is free. Events `mode {from, to, code_mode, session_mode}` and the timeline step `permission_mode {mode, text}`;
+the agent learns the mode from a note in front of its next prompt.
+
+**Limits**: `CODE_AUTO_MAX_WALL_S` / `CODE_AUTO_MAX_LLM_CALLS` default **0 = no cap** (an operator may set one: `done
+{status: cap}`; «+1 h» never turns «no cap» into a cap); per prompt `CODE_WALL_S` 86400 (a 24 h safety net) and
+`CODE_MAX_LLM_CALLS` 100000. `CODE_AUTO_MAX_FAILURES` (6 failed tool calls in a row) **pauses**: `done {status: paused,
+error_code: auto.paused_failures, error}`, the session is idle, the counter restarts with the next message; clients show
+«In pausa dopo 6 errori di fila» + «Riprendi»; brain-assist always pushes it.
+
+**Migration and compatibility**: session files and rows saved before #42 are read with `migrate(session_mode,
+permission_mode)`: plan/task → Plan (workflow kept), bypass → Full-auto, auto (either axis) → Semi-auto, permission plan
+→ Plan (read-only flavour), else Classic. The APIs still accept the old values (runner `POST /sessions {session_mode,
+permission_mode}`, `/mode {session_mode}`, `/permission {permission_mode}`; brain-assist the same bodies, `bypass` → the
+Full-auto approval flow); session JSON keeps `session_mode` (now the workflow `classic|plan|task`) and `permission_mode` /
+`permission_modes` (old names) next to `code_mode`, `code_modes`, `plan_tasks`.
+
+**Configuration** (runner): `CODE_KNOWN_HOSTS` (comma list, suffix match), `CODE_PROTECTED_CONTAINERS`,
+`CODE_PERMISSION_BYPASS`, `CODE_AUTO_MAX_WALL_S` (0), `CODE_AUTO_MAX_LLM_CALLS` (0), `CODE_AUTO_MAX_FAILURES` (6),
+`CODE_WALL_S` (86400), `CODE_MAX_LLM_CALLS` (100000); code-hostd reads `CODE_PROTECTED_CONTAINERS` too.
+
+**Not in this PR (follow-ups)**: direct `git commit`/`git` in the sandbox with a writable git dir and short-lived,
+repo-scoped credentials through a runner credential helper (today the runner performs push/PR/merge with its own
+credential, so the capability is there without a credential in the sandbox; the in-sandbox commit path is being changed
+by the open PR #19 and must be designed with it); a backup of a Docker volume / folder before a destructive server
+command (today: the audit + the immediate notification).
+
+**Tests**: code-runner `test_code_modes_matrix.py` (the table mode × rule → decision in the sandbox, the exfiltration
+guard by destination, the snapshot before `reset --hard`, the force-push backup on a real bare remote, merge by mode, the
+server tools by mode incl. the refused dependency, code-hostd's re-check, no caps, the pause, the migration of old session
+files, switching with the confirmation and the approval), `test_policy.py` / `golden.jsonl` (fetch after a private read,
+also in the CLI port); brain-assist `test_code_modes.py`; dashboard `code-modes.test.mjs`; Android `CodeModesTest`.
 
 ## 26. Notifications per app and approvals in context (2026-10-08, branch `feat/notifications-per-app`)
 
@@ -11609,12 +11712,18 @@ Everything else keeps asking (`docker restart`, `cat f > g`, pipes into writers,
 | push to the default branch, force push, merge of a PR, any server write | phone | phone (unchanged) |
 
 A URL, `host:path`, `ext::`, `--upload-pack`, `-c`, shell syntax or chaining keeps the old answer. After the
-session read private data (§83.2) every one of them asks again (the exfiltration guard wins).
+session read private data (§83.2) every one of them asks again (the exfiltration guard wins) — **except a plain
+`git fetch`/`git pull`** (#42, `policy._exfil_guard`): it only downloads from a named remote and cannot carry the
+session's data out, so it keeps its normal decision (free); a URL, `git remote add`, a substitution still ask.
+Since #42 the modes and their ask lists are those of §25.22.
 
 ### 97.3 Limits: higher, extensible, announced
 
 - Defaults: one prompt `CODE_WALL_S=2700` (45 min, was 20) and `CODE_MAX_LLM_CALLS=150` (was 60); Auto per
   session `CODE_AUTO_MAX_WALL_S=10800` (3 h, was 1 h) and `CODE_AUTO_MAX_LLM_CALLS=500` (was 200).
+  **Since #42 (§25.22)**: Semi-auto/Full-auto have no session cap (`CODE_AUTO_MAX_WALL_S=0`,
+  `CODE_AUTO_MAX_LLM_CALLS=0`), the per prompt limits are a 24 h / 100000-call safety net, and the consecutive
+  failures pause the session instead of stopping it. «+1 h» still extends a cap an operator set.
 - «+1 h»: `POST /sessions/{id}/extend {by}` (brain-assist `POST /v1/code/sessions/{id}/extend`, owner or
   can-act member, no phone: it is the owner's own tap). It adds `CODE_EXTEND_S` (3600) and
   `CODE_EXTEND_LLM_CALLS` (150) to the Auto caps and to every prompt of the session, the running one
@@ -11636,7 +11745,7 @@ session read private data (§83.2) every one of them asks again (the exfiltratio
   it ready first, then requires `clean`). The compact status is kept in the session (`pr`, event `pr_status`).
 - Agent tools (eri-pi `gate.ts`, `eri.forge`): `pr_status` (read-only, the failed checks with their summary
   and link: the agent fixes on the same branch and pushes, §97.2) and `merge_pr` — **always** a phone
-  approval in every permission mode, Bypass included, never «for the session»; the card shows the PR title,
+  approval per the mode's ask list (§25.22: Classic always, Semi-auto into the default branch, Full-auto never), never «for the session»; the card shows the PR title,
   the branch, the checks and the changed files. The model cannot approve it.
 - «Mergia» in the app and the dashboard: brain-assist `POST /v1/code/sessions/{id}/merge {method?}` → fresh
   status → `409 code.merge_not_ready` with the blockers, else a phone approval (kind `code`, action `merge`)

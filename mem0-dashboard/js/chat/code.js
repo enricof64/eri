@@ -30,10 +30,9 @@ export function newLive() {
     context: null, workspace: null,
     // the engine's context window in use (`context_usage`, the ring in the headline)
     contextUsage: null,
-    // session modes (§25.16): the live plan, the mode after a switch, Auto's caps, Task-mode commits
-    plan: null, sessionMode: null, auto: null, checkpoints: [], review: null,
-    // permission mode (§25.17) after a switch (`permission_mode` event)
-    permissionMode: null,
+    // code mode (§25.16): the mode after a switch, auto caps, plan
+    codeMode: null, auto: null, checkpoints: [], review: null,
+    plan: null,
     // what the agent does right now (`activity`, SPEC §90); `receivedAt` = this browser's clock
     activity: null,
   };
@@ -149,6 +148,8 @@ function apply(s, ev) {
         steps: final ? t.steps.filter(x => !(x.kind === 'text' && String(x.text || '').trim() === final.trim())) : t.steps,
         error: str(ev.error),
         errorCode: str(ev.error_code),
+        // SPEC §25.22: the risky actions that ran in this turn (the end-of-run summary)
+        risky: Array.isArray(ev.risky) ? ev.risky.filter(x => x && typeof x === 'object') : [],
       }));
       const files = Array.isArray(ev.files) ? Object.fromEntries(ev.files.map(fileStat).filter(Boolean).map(f => [f.path, f])) : s.files;
       const status = ['waiting_approval', 'running', 'queued'].includes(s.status) ? 'idle' : s.status;
@@ -169,10 +170,10 @@ function apply(s, ev) {
       };
     case 'plan':
       return ev.plan && typeof ev.plan === 'object' ? { ...s, plan: ev.plan } : s;
-    case 'mode':
-      return SESSION_MODES.includes(ev.to) ? { ...s, sessionMode: ev.to } : s;
-    case 'permission_mode':
-      return PERMISSION_MODES.includes(ev.to) ? { ...s, permissionMode: ev.to } : s;
+    case 'mode': {
+      const cm = ev.code_mode || ev.to;
+      return CODE_MODES.includes(cm) ? { ...s, codeMode: cm } : s;
+    }
     case 'plan_review':
       return { ...s, review: { action: str(ev.action), feedback: str(ev.feedback) } };
     case 'auto':
@@ -572,129 +573,105 @@ export function parseDiff(text) {
   return out;
 }
 
-// ── session modes (SPEC §25.16): classic · plan · task · auto ───────────────
+// ── code modes (SPEC §25.16): classic · plan · semi_auto · full_auto ────────
 
-export const SESSION_MODES = ['classic', 'plan', 'task', 'auto'];
+/** The four code modes, replacing session_mode and permission_mode. */
+export const CODE_MODES = ['classic', 'plan', 'semi_auto', 'full_auto'];
+/** Auto modes that need a cap and approval flow. */
+export const AUTO_MODES = new Set(['semi_auto', 'full_auto']);
 /** Modes driven by an OpenSpec change (they need a git workspace). */
-export const PLANNED = new Set(['plan', 'task']);
-/** auto(0) < classic(1) = task(1) < plan(2): a running session may only get stricter. */
-export const STRICTNESS = { auto: 0, classic: 1, task: 1, plan: 2 };
+export const PLANNED = new Set(['plan']);
 
 export const PLAN_STATES = ['exploring', 'proposed', 'revising', 'approved', 'applying', 'blocked', 'verifying',
   'archived', 'failed', 'rejected'];
 const PLAN_TONE = { exploring: 'run', proposed: 'wait', revising: 'run', approved: 'run', applying: 'run',
   blocked: 'wait', verifying: 'run', archived: 'done', failed: 'bad', rejected: 'bad' };
 
-export function normMode(m) {
-  return SESSION_MODES.includes(m) ? m : 'classic';
+/** The code mode of a session (live wins over session); maps old fields. */
+export function codeModeOf(session, live) {
+  const lm = live && live.codeMode;
+  if (CODE_MODES.includes(lm)) return lm;
+  const sm = session && session.code_mode;
+  if (CODE_MODES.includes(sm)) return sm;
+  // Map old fields: session_mode plan/task → plan; permission_mode bypass → full_auto;
+  // auto (either field) → semi_auto; permission plan → plan; else classic
+  const sess = session || {};
+  const perm = sess.permission_mode;
+  if (perm === 'bypass') return 'full_auto';
+  if (perm === 'plan') return 'plan';
+  if (perm === 'auto' || sess.session_mode === 'auto') return 'semi_auto';
+  if (sess.session_mode === 'plan' || sess.session_mode === 'task') return 'plan';
+  return 'classic';
 }
 
-/** The session mode now: the live `mode` event wins over the session object. */
+/** The modes a session offers (e.g. ['classic','plan','semi_auto'] or + 'full_auto'). */
+export function codeModeOptions(session) {
+  const o = session && Array.isArray(session.code_modes) ? session.code_modes : null;
+  const list = (o || ['classic', 'plan', 'semi_auto']).filter(m => CODE_MODES.includes(m));
+  return list.length ? list : ['classic', 'plan', 'semi_auto'];
+}
+
+/** A switch to semi_auto (from not in AUTO_MODES) or to full_auto (from anything else) needs confirmation. */
+export function modeNeedsConfirm(from, to) {
+  if (to === 'full_auto' && from !== 'full_auto') return true;
+  if (to === 'semi_auto' && !AUTO_MODES.has(from)) return true;
+  return false;
+}
+
+/** The body of POST /v1/code/sessions/{id}/mode for a code mode switch. */
+export function modeSwitchBody(to, { planTasks, openspecInit, confirmed } = {}) {
+  const out = { code_mode: to };
+  if (to === 'plan' && planTasks) out.plan_tasks = true;
+  if (openspecInit) out.openspec_init = true;
+  if (confirmed) out.confirmed = true;
+  return out;
+}
+
+/** Legacy: the session mode is still stored as `session_mode` in old format. Maps to code_mode. */
 export function sessionModeOf(session, live) {
-  return normMode((live && live.sessionMode) || (session && session.session_mode));
+  return codeModeOf(session, live);
 }
 
-/** The modes a session in `from` may switch to (strictly stricter), in display order. */
-export function allowedModeTargets(from) {
-  const f = STRICTNESS[normMode(from)];
-  return SESSION_MODES.filter(m => STRICTNESS[m] > f);
-}
-
-/** Plan / Task need a git workspace: not with workspace mode `direct`. */
-export function modeAvailable(sessionMode, workspaceMode) {
-  return !(PLANNED.has(sessionMode) && workspaceMode === 'direct');
+/** Plan mode needs a git workspace: not available with workspace mode `direct`. */
+export function modeAvailable(codeMode, workspaceMode) {
+  return !(codeMode === 'plan' && workspaceMode === 'direct');
 }
 
 /**
- * Consent to create `openspec/` is needed for plan/task when the project does
+ * Consent to create `openspec/` is needed for plan when the project does
  * not use OpenSpec yet (or is unknown), and always for a new project.
  */
-export function openspecConsentNeeded(sessionMode, workspaceMode, project) {
-  if (!PLANNED.has(sessionMode)) return false;
+export function openspecConsentNeeded(codeMode, workspaceMode, project) {
+  if (codeMode !== 'plan') return false;
   if (workspaceMode === 'new') return true;
   return !(project && project.openspec === true);
 }
 
-/** `{specs}` when the chosen project already uses OpenSpec, else null. */
-export function openspecNote(sessionMode, workspaceMode, project) {
-  if (!PLANNED.has(sessionMode) || workspaceMode === 'new' || !project || project.openspec !== true) return null;
+/** `{specs}` when plan mode and the project already uses OpenSpec, else null. */
+export function openspecNote(codeMode, workspaceMode, project) {
+  if (codeMode !== 'plan' || workspaceMode === 'new' || !project || project.openspec !== true) return null;
   return { specs: num(project.openspec_specs) };
 }
 
-/** The mode part of a new session is complete (Auto's confirm is a separate step). */
+/** The mode part of a new session is complete. */
 export function modeReady(form, project) {
-  const sm = normMode(form && form.sessionMode);
-  if (!modeAvailable(sm, form && form.mode)) return false;
-  if (openspecConsentNeeded(sm, form && form.mode, project) && !(form && form.openspecInit)) return false;
+  const cm = form && form.codeMode;
+  if (!CODE_MODES.includes(cm)) return false;
+  if (!modeAvailable(cm, form && form.mode)) return false;
+  if (openspecConsentNeeded(cm, form && form.mode, project) && !(form && form.openspecInit)) return false;
   return true;
 }
 
-/** The session-mode fields of POST /v1/code/sessions. `confirmed`: the Auto dialog was accepted. */
+/** The code-mode fields of POST /v1/code/sessions. */
 export function modeFields(form, project, confirmed) {
-  const sm = normMode(form && form.sessionMode);
-  const out = { session_mode: sm };
-  if (openspecConsentNeeded(sm, form && form.mode, project) && form && form.openspecInit) out.openspec_init = true;
-  if (sm === 'auto') out.auto_confirmed = confirmed === true;
+  const cm = form && form.codeMode;
+  const out = { code_mode: cm || 'classic' };
+  if (cm === 'plan' && form && form.planTasks) out.plan_tasks = true;
+  if (openspecConsentNeeded(cm, form && form.mode, project) && form && form.openspecInit) out.openspec_init = true;
+  if (AUTO_MODES.has(cm)) out.auto_confirmed = confirmed === true;
   return out;
 }
 
-/** The body of POST …/mode (null when `target` is not allowed from `from`). */
-export function modeBody(from, target, consent) {
-  if (!allowedModeTargets(from).includes(target)) return null;
-  const out = { session_mode: target };
-  if (consent) out.openspec_init = true;
-  return out;
-}
-
-// ── permission modes (SPEC §25.17): Chiedi · Auto · Plan · Bypass ───────────
-
-export const PERMISSION_MODES = ['ask', 'auto', 'plan', 'bypass'];
-/** The Auto caps apply to these. */
-export const AUTO_PERMS = new Set(['auto', 'bypass']);
-/** bypass(0) < auto(1) < ask(2) < plan(3): a looser Auto/Bypass needs a confirmation. */
-export const PERM_STRICTNESS = { bypass: 0, auto: 1, ask: 2, plan: 3 };
-
-/**
- * The permission mode now: the live `permission_mode` event wins; an older
- * session in `session_mode: auto` is Auto; otherwise Ask.
- */
-export function permOf(session, live) {
-  const l = live && live.permissionMode;
-  if (PERMISSION_MODES.includes(l)) return l;
-  const p = session && session.permission_mode;
-  if (PERMISSION_MODES.includes(p)) return p;
-  return sessionModeOf(session, live) === 'auto' ? 'auto' : 'ask';
-}
-
-/** The modes the runner offers this session (Bypass only where it is allowed). */
-export function permOptions(session) {
-  const o = session && Array.isArray(session.permission_modes) ? session.permission_modes : null;
-  const list = (o || ['ask', 'auto', 'plan']).filter(m => PERMISSION_MODES.includes(m));
-  return list.length ? list : ['ask', 'auto', 'plan'];
-}
-
-/** The next mode of the chip (Claude Code's Shift+Tab): ask → auto → plan → ask; never into Bypass. */
-export function nextPerm(current, options) {
-  const cycle = ['ask', 'auto', 'plan'].filter(m => (options || ['ask', 'auto', 'plan']).includes(m));
-  const i = cycle.indexOf(current);
-  return cycle[(i + 1) % cycle.length] || 'ask';
-}
-
-/** A switch to a looser Auto / Bypass needs the person's confirmation. */
-export function permNeedsConfirm(from, to) {
-  return AUTO_PERMS.has(to) && (PERM_STRICTNESS[to] ?? 9) < (PERM_STRICTNESS[from] ?? 2);
-}
-
-/** The body of POST …/mode for a permission switch (null when not offered). */
-export function permBody(from, to, options, confirmed) {
-  if (!PERMISSION_MODES.includes(to) || to === from || !permOptions({ permission_modes: options }).includes(to)) return null;
-  const out = { permission_mode: to };
-  if (permNeedsConfirm(from, to)) {
-    if (confirmed !== true) return null;
-    out.confirmed = true;
-  }
-  return out;
-}
 
 /** The body of POST …/plan/review, or null (revise needs feedback). */
 export function reviewBody(action, feedback) {
@@ -808,10 +785,10 @@ Object.assign(ERROR_KEYS, {
   'auto.cap_wall': 'tab.chat.code.err.cap_wall',
   'auto.cap_calls': 'tab.chat.code.err.cap_calls',
   'auto.cap_failures': 'tab.chat.code.err.cap_failures',
+  'auto.paused_failures': 'tab.chat.code.err.paused',
   'code.auto_confirm': 'tab.chat.code.err.auto_confirm',
-  'code.mode_workspace': 'tab.chat.code.err.mode_workspace',
+  'code.mode_full_auto': 'tab.chat.code.err.mode_full_auto',
   'code.openspec_consent': 'tab.chat.code.err.openspec_consent',
-  'code.mode_not_stricter': 'tab.chat.code.err.mode_not_stricter',
   'code.mode_busy': 'tab.chat.code.err.mode_busy',
   'code.plan_feedback': 'tab.chat.code.err.plan_feedback',
   'code.plan_state': 'tab.chat.code.err.plan_state',
@@ -1028,7 +1005,7 @@ export function canMerge(session) {
  * @returns {boolean}
  */
 export function canExtend(session, live) {
-  return AUTO_PERMS.has(permOf(session, live)) || !!(live && live.budgetWarned);
+  return AUTO_MODES.has(codeModeOf(session, live)) || !!(live && live.budgetWarned);
 }
 
 /**
@@ -1052,4 +1029,28 @@ export function budgetWarningText(ev) {
     params = { remaining };
   }
   return key ? { key, params } : null;
+}
+
+/**
+ * Format a risky action for display: category + what + safety ref if available.
+ * Returns array of strings: [categoryLabel, what, safetyRef] (filtered for non-empty).
+ */
+export function riskyActionDisplay(action) {
+  if (!action || typeof action !== 'object') return [];
+  const parts = [];
+  if (action.category) parts.push(`tab.chat.code.risky.category.${String(action.category).replace(/_/g, '-')}`);
+  if (action.what) parts.push(String(action.what));
+  if (action.safety && (action.safety.ref || action.safety.sha)) {
+    parts.push(`${action.safety.ref || action.safety.sha.slice(0, 7)}${action.safety.backup_tag ? ` [${action.safety.backup_tag}]` : ''}`);
+  }
+  return parts.filter(Boolean);
+}
+
+/**
+ * Risky actions summary: returns {count, rows} where rows are riskyActionDisplay results.
+ */
+export function riskySummary(risky) {
+  if (!Array.isArray(risky)) return null;
+  const rows = risky.map(riskyActionDisplay).filter(r => r.length > 0);
+  return rows.length > 0 ? { count: risky.length, rows } : null;
 }

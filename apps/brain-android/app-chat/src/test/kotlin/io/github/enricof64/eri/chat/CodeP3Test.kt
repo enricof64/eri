@@ -104,6 +104,8 @@ class CodeP3ErrorsTest {
             // session modes (SPEC §25.16)
             "auto.cap_wall" to CodeErrorKind.AUTO_CAP_WALL, "auto.cap_calls" to CodeErrorKind.AUTO_CAP_CALLS,
             "auto.cap_failures" to CodeErrorKind.AUTO_CAP_FAILURES,
+            // ticket #42: done.status == "paused" (resumed by any message or «Riprendi»)
+            "auto.paused_failures" to CodeErrorKind.AUTO_PAUSED_FAILURES,
         )
         val modes = mapOf(
             "code.auto_confirm" to CodeErrorKind.AUTO_CONFIRM, "code.mode_workspace" to CodeErrorKind.MODE_WORKSPACE,

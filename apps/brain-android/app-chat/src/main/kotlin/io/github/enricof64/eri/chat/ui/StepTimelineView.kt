@@ -154,7 +154,8 @@ private fun StepRow(r: TimelineRow) {
         }
         is TimelineRow.Compaction -> CompactionDivider(r)
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
-            stringResource(R.string.steps_permission_mode, permissionModeLabel(r.mode)), tint = c.t2)
+            // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
+            stringResource(R.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
         is TimelineRow.Tool -> {
             val asks = r.name == StepTimeline.ASK_USER
             val name = toolLabel(r.name)

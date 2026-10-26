@@ -65,6 +65,7 @@ fun codeErrorRes(kind: CodeErrorKind): Int = when (kind) {
     CodeErrorKind.AUTO_CAP_WALL -> R.string.code_err_auto_cap_wall
     CodeErrorKind.AUTO_CAP_CALLS -> R.string.code_err_auto_cap_calls
     CodeErrorKind.AUTO_CAP_FAILURES -> R.string.code_err_auto_cap_failures
+    CodeErrorKind.AUTO_PAUSED_FAILURES -> R.string.code_err_auto_paused_failures
     CodeErrorKind.AUTO_CONFIRM -> R.string.code_err_auto_confirm
     CodeErrorKind.MODE_WORKSPACE -> R.string.code_err_mode_workspace
     CodeErrorKind.OPENSPEC_CONSENT -> R.string.code_err_openspec_consent
