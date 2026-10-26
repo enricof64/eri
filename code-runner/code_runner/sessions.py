@@ -2448,10 +2448,13 @@ class Manager:
         if op == "status":
             st = await self._pr_status(sess, number)
             return {"ok": True, "output": pr_text(st)}
-        if op != "merge":
+        if op not in ("merge", "open"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":
-            return {"ok": False, "error": modes.PLAN_PERM_REASON + " merge_pr is refused. Do not retry it."}
+            return {"ok": False, "error": modes.PLAN_PERM_REASON + f" {'open' if op == 'open' else 'merge'}_pr "
+                                          "is refused. Do not retry it."}
+        if op == "open":
+            return await self._open_pr(sess, req)
         method = str(req.get("method") or "")
         if method and method not in ("squash", "merge", "rebase"):
             return {"ok": False, "error": "method must be squash, merge or rebase"}
@@ -2481,6 +2484,65 @@ class Manager:
             + (f" ({local['reason']})" if local.get("reason") else "")
             + ". Deployment is not part of the merge.")}
 
+    async def _open_pr(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """The open_pr tool: push the session branch, then open its PR — or
+        update the title/body of the one already open — with the AGENT's title
+        and description (privacy-checked). Approval like the runner's push: the
+        phone in Ask; none in Auto for the session branch (not after a private
+        read: the title/body could carry it) nor in Bypass."""
+        ws = sess.ws
+        if ws.mode != "worktree" or not ws.branch:
+            return {"ok": False, "error": "pull requests exist for worktree sessions only"}
+        title = " ".join(str(req.get("title") or "").split())[:200]
+        body = str(req.get("body") or "").strip()[:6000]
+        draft = req.get("draft") is not False
+        if not title:
+            return {"ok": False, "error": "a title is required: a clear, conventional subject"}
+        try:
+            await asyncio.to_thread(workspace.privacy_check_text, ws, title, body)
+        except workspace.GitError as e:
+            return {"ok": False, "error": f"{str(e)[:400]} Rewrite the title/body without it."}
+        try:
+            f = await self._session_forge(sess)
+        except (LookupError, ValueError, forges.ForgeError) as e:
+            return {"ok": False, "error": f"no forge for this repository: {str(e)[:300]}"}
+        base = str(ws.extra.get("base_branch") or "main")
+        perm = modes.perm_of(sess)
+        card = (f"{'draft ' if draft else ''}PR on {f.owner}/{f.repo}: {ws.branch} → {base}\n{title}\n\n"
+                + _clip(body, 600))
+        why = "push the session branch and open its pull request"
+        free = perm == "bypass" or (perm == "auto" and not sess.meta.get("private_read")
+                                    and autorules.session_push_only("git push", ws.branch, base))
+        if free:
+            used = sess.auto.setdefault("used", {})
+            used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+            await self._auto_approved(sess, "open_pr", card, "pull request of the session branch")
+        else:
+            approved, _rid, _ = await self._ask_owner(sess, "open_pr", why, card)
+            if not approved:
+                return {"ok": False, "error": f"Not approved by the owner ({why}). Do not retry; tell the owner "
+                                              "the work is ready for review."}
+        try:
+            sha = await self._push_session(sess, f)
+            pr = await forges.find_pr(f, ws.branch)
+            if pr and pr.get("state") == "open" and not pr.get("merged"):
+                url = await forges.update_pr(f, int(pr["number"]), title, body, draft=draft)
+                if not draft and pr.get("draft") and f.provider == "github":
+                    await forges.mark_ready(f, pr.get("node_id") or "")
+                verb = f"updated pull request #{pr['number']}"
+            else:
+                url = await forges.open_pr(f, ws.branch, base, title, body, draft=draft)
+                verb = "opened the pull request"
+        except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
+            return {"ok": False, "error": "The runner could not open the PR: "
+                                          f"{forges.redact(str(e), self.s.github_token, f.token)[:300]}. "
+                                          "Do not retry; stop and explain."}
+        if url:
+            sess.pr_url = url
+        self.save(sess)
+        return {"ok": True, "output": (f"Done by the runner: {self._wip_note(sha)}pushed {ws.branch} and {verb}: "
+                                       f"{url or '(no URL returned)'}. Follow its CI with pr_status.")}
+
     async def _decide(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
         tool, args = q.get("tool") or "", q.get("args") or {}
         phase = sess.meta.get("phase")
@@ -2489,7 +2551,17 @@ class Manager:
         if phase == "plan" and not planned and tool in ("write", "edit"):
             return {"allow": False, "reason": "Planning phase: do not modify files yet."}
         d = self.policy.decide(tool, args, private_read=bool(sess.meta.get("private_read")))
-        if d.action == "deny":
+        # `git add` / `git commit` of a worktree session: performed by the runner
+        # (the sandbox cannot write the main repository's git dir). The command
+        # never runs, so the deny patterns, which guard what runs, do not apply
+        # to it: a message may well say «docker» or «ssh».
+        commit_req, commit_err = (autorules.git_commit_request(str(args.get("command") or ""))
+                                  if tool == "bash" and sess.ws.mode == "worktree" else (None, ""))
+        committing = commit_req is not None or bool(commit_err)
+        if committing and (perm == "plan" or (planned and (
+                phase in ("plan", "verify") or sess.plan.get("state") in modes.READONLY_STATES))):
+            return {"allow": False, "reason": modes.PLAN_PERM_REASON + " Do not commit now; do not retry it."}
+        if d.action == "deny" and not committing:
             return {"allow": False, "reason": f"Blocked by policy ({d.reason}). Do not retry it."}
         if planned and (phase in ("plan", "verify") or sess.plan.get("state") in modes.READONLY_STATES):
             # Plan/Task before execution: READ-ONLY (+ the plan files while planning)
@@ -2512,6 +2584,10 @@ class Manager:
             await self.emit(sess, {"type": "step", "step": {
                 "id": f"loop-{tool}", "kind": "loop_detected", "tool": tool, "count": lg["count"]}})
             return {"allow": False, "reason": lg["reason"], "terminate": lg["action"] == "stop"}
+        if commit_err:
+            return {"allow": False, "reason": f"Not committed: {commit_err}."}
+        if commit_req is not None:
+            return await self._runner_commit(sess, commit_req, summarize_args(tool, args))
         if d.action == "allow":
             self._note_private(sess, tool, args)
             return {"allow": True}
@@ -2583,6 +2659,63 @@ class Manager:
             sess.meta["private_read"] = True
             self.save(sess)
 
+    async def _runner_commit(self, sess: Session, req: "autorules.CommitRequest",
+                             summary: str) -> Dict[str, Any]:
+        """The agent's `git add` / `git commit` in a worktree session, performed
+        HERE (SPEC §83.3): local, on the session branch only, with the agent's
+        message, so no approval in any mode but Plan. A lone `git add` only
+        records what the next commit stages. The agent's command does not run
+        (the answer is a block whose reason reports the outcome)."""
+        if req.kind == "add":
+            pend = sess.meta.get("pending_add") or {"stage": "", "paths": []}
+            if req.stage == "all" or pend["stage"] == "all":
+                pend = {"stage": "all", "paths": []}
+            elif req.stage == "update" and pend["stage"] in ("", "update"):
+                pend = {"stage": "update", "paths": []}
+            else:
+                pend = {"stage": "paths", "paths": list(dict.fromkeys(pend["paths"] + list(req.paths)))}
+            sess.meta["pending_add"] = pend
+            self.save(sess)
+            return {"allow": False, "reason": (
+                "Noted by the runner: the sandbox cannot write this worktree's git index, so these files "
+                "are staged when you run `git commit -m \"<subject>\"` (the runner performs the commit). "
+                "Nothing else to do for `git add`.")}
+        stage, paths = req.stage, list(req.paths)
+        if stage == "default":
+            pend = sess.meta.get("pending_add") or {}
+            stage, paths = (pend.get("stage") or "all"), list(pend.get("paths") or [])
+        try:
+            sha, n = await asyncio.to_thread(workspace.commit_staged, sess.ws, req.message, stage, paths, self.s)
+        except Exception as e:  # noqa: BLE001 - reported to the agent
+            return {"allow": False, "reason": f"The runner could not commit: {str(e)[:400]}. Nothing was "
+                                              "committed; fix the cause (or the message) and commit again."}
+        sess.meta.pop("pending_add", None)
+        self.save(sess)
+        if not sha:
+            return {"allow": False, "reason": "Nothing to commit: no changes to stage. Do not retry."}
+        await self._auto_approved(sess, "bash", summary, "git commit (performed by the runner)")
+        return {"allow": False, "reason": (
+            f"Done by the runner: committed {sha[:7]} \"{_clip(req.subject, 100)}\" ({n} file"
+            f"{'' if n == 1 else 's'}) on branch {sess.ws.branch}. Do not run this commit again.")}
+
+    async def _push_session(self, sess: Session, f: "forges.Forge") -> Optional[str]:
+        """Push the session branch. A worktree still holding uncommitted changes
+        is committed first as `WIP: <session title>` (a fallback: the agent
+        should have committed with its own message). The WIP sha, or None."""
+        sha = None
+        if sess.ws.mode == "worktree":
+            title = " ".join(str(getattr(sess, "title", "") or "").split())[:66]
+            msg = "WIP: " + (title or "ERI Code session")
+            await asyncio.to_thread(workspace.privacy_check_text, sess.ws, msg, "")
+            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, msg, self.s)
+        await asyncio.to_thread(workspace.push_branch, sess.ws, f)
+        return sha
+
+    @staticmethod
+    def _wip_note(sha: Optional[str]) -> str:
+        return (f"the changes you had not committed were committed as {sha[:7]} \"WIP: …\" (next time "
+                "commit them yourself first with `git commit -m \"<clear subject>\"`), then " if sha else "")
+
     async def _runner_push(self, sess: Session) -> Dict[str, Any]:
         """An approved `git push` of a full-access session, performed HERE
         with the runner's GitHub token (SPEC §83.3): the sandbox never holds
@@ -2592,15 +2725,15 @@ class Manager:
         f = None
         try:
             f = await self._github_forge(sess)
-            await asyncio.to_thread(workspace.push_branch, sess.ws, f)
+            sha = await self._push_session(sess, f)
         except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
             msg = forges.redact(str(e), self.s.github_token, f.token if f else "")[:300]
             return {"allow": False, "reason": f"The runner could not push: {msg}. Do not retry; "
                                               "stop and explain."}
         return {"allow": False, "reason": (
-            f"Done by the runner, not in the sandbox: pushed HEAD to {f.owner}/{f.repo} branch "
-            f"{sess.ws.branch} (the sandbox holds no GitHub credential; only the session branch can "
-            "be pushed). Do not run git push again unless you make new commits.")}
+            f"Done by the runner, not in the sandbox: {self._wip_note(sha)}pushed HEAD to {f.owner}/{f.repo} "
+            f"branch {sess.ws.branch} (the sandbox holds no GitHub credential; only the session "
+            "branch can be pushed). Do not run git push again unless you make new changes.")}
 
     async def _auto_approved(self, sess: Any, tool: str, args: str, reason: str,
                              read_only: bool = False, note: str = "") -> None:

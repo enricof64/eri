@@ -41,6 +41,7 @@ describe("runner gate", () => {
     const pi = fakePi();
     gate(pi.api);
     assert.ok(pi.tools.includes("pr_status"));
+    assert.ok(pi.tools.includes("open_pr"));
     assert.ok(pi.tools.includes("merge_pr"));
   });
 
@@ -303,5 +304,29 @@ describe("pr_status and merge_pr", () => {
     const result = await tool.execute("", { method: "rebase", number: 55 }, undefined, undefined, ctx);
     assert.equal(result.content[0].text, "Merged with rebase");
     assert.deepEqual(JSON.parse(asked[0][1]), { op: "merge", method: "rebase", number: 55 });
+  });
+
+  it("open_pr sends op:open with title, body and draft", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"PR #42 opened"}', asked);
+    const tool = tools.get("open_pr");
+    const result = await tool.execute("", { title: "fix(x): y", body: "what changed", draft: false }, undefined, undefined, ctx);
+    assert.equal(result.content[0].text, "PR #42 opened");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { title: "fix(x): y", body: "what changed", draft: false, op: "open" });
+  });
+
+  it("open_pr cannot override op", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"PR #42 opened"}', asked);
+    const tool = tools.get("open_pr");
+    await tool.execute("", { title: "t", body: "b", op: "merge" }, undefined, undefined, ctx);
+    assert.equal(JSON.parse(asked[0][1]).op, "open");
   });
 });

@@ -29,7 +29,7 @@ import re
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import gitsafe, paths
 from .config import Settings, settings
@@ -321,6 +321,48 @@ def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None) -> Opt
     return sha
 
 
+def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequence[str] = (),
+                  s: Optional[Settings] = None) -> Tuple[Optional[str], int]:
+    """The agent's `git commit` of a worktree session, performed by the runner
+    (the sandbox cannot write the main repository's git dir, SPEC §83.3):
+    stage `all` (-A), `update` (-u) or `paths`, never `.uploads/`, then
+    privacy-guard on the staged diff and the message, then commit on the
+    session branch with the runner's identity. Hooks never run (gitsafe).
+    Returns (new sha, files committed); (None, 0) when nothing was staged."""
+    s = s or settings()
+    if ws.mode != "worktree" or not ws.branch:
+        raise GitError("the runner commits for worktree sessions only")
+    if not (ws.admin_dir and ws.repo and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+        raise GitError("commit refused: the worktree's git admin dir no longer points at its repository")
+    own = _owner_dir(ws)
+    head = git(ws, "symbolic-ref", "-q", "HEAD", as_owner_of=own, readonly=True, check=False).stdout.strip()
+    if head != f"refs/heads/{ws.branch}":
+        raise GitError(f"commit refused: HEAD is not the session branch {ws.branch} "
+                       "(commits go on the session branch only)")
+    git(ws, "reset", "-q", as_owner_of=own, check=False)            # only what THIS commit stages
+    if stage == "update":
+        git(ws, "add", "-u", as_owner_of=own)
+    elif stage == "paths" and paths:
+        git(ws, "add", "--", *paths, as_owner_of=own)
+    else:
+        git(ws, "add", "-A", as_owner_of=own)
+    git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
+    names = [x for x in git(ws, "diff", "--cached", "--name-only", "-z", as_owner_of=own,
+                            readonly=True).stdout.split("\0") if x]
+    if not names:
+        return None, 0
+    try:
+        privacy_check_commit(ws, message)
+        git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s))
+    except Exception:
+        git(ws, "reset", "-q", as_owner_of=own, check=False)
+        raise
+    sha = git(ws, "rev-parse", "HEAD", as_owner_of=own, readonly=True).stdout.strip()
+    if ws.admin_dir:
+        chown_tree(ws.admin_dir, s)
+    return sha, len(names)
+
+
 def remove_worktree(ws: Workspace, delete_branch: bool) -> None:
     if ws.mode != "worktree" or not ws.repo:
         return
@@ -447,6 +489,22 @@ def privacy_check_text(ws: Workspace, title: str, body: str) -> None:
         privacy.check_text("(pull request body)", body or "", cfg)
     except privacy.PrivacyBlocked as e:
         raise GitError(str(e)) from None
+
+
+def privacy_check_commit(ws: Workspace, message: str) -> None:
+    """privacy-guard on a commit the runner is about to make: the staged diff
+    (contents, file names) and the message (GitError if blocked)."""
+    from . import privacy
+    cfg = privacy_config(ws)
+    try:
+        r = git(ws, "diff", "--cached", *privacy.engine().DIFF_OPTS, as_owner_of=_owner_dir(ws),
+                readonly=True, timeout=180)
+        privacy.check_patch(r.stdout, cfg, what="commit")
+        privacy.check_text("(commit message)", message or "", cfg, what="commit")
+    except privacy.PrivacyBlocked as e:
+        raise GitError(str(e)) from None
+    except subprocess.TimeoutExpired:
+        raise GitError("commit refused: privacy-guard could not read the staged changes in time") from None
 
 
 def push_branch(ws: Workspace, forge: Any) -> None:

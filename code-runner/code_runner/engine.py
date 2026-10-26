@@ -41,9 +41,11 @@ PI_TOOLS = "read,bash,edit,write,grep,find,ls,host_ls,host_read,host_write,host_
 GRAPH_TOOLS = ("graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report",
                "graph_repos", "coding_sessions", "graph_architecture")
 PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
-# The session's pull request (SPEC §97): status is read-only; merge always asks
-# the owner's phone (answered by the runner, which holds the forge credential)
-FORGE_TOOLS = ("pr_status", "merge_pr")
+# The session's pull request (SPEC §97): status is read-only; open_pr pushes and
+# opens/updates the PR with the agent's title and body (approval like a push);
+# merge always asks the owner's phone (all answered by the runner, which holds
+# the forge credential)
+FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr")
 PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
@@ -119,7 +121,10 @@ def language_note(language: str) -> str:
 
 VISION_NOTE = "Images: when the user shares a screenshot or a photo (files under .uploads/), open it with your read tool and look at it; the image reaches you when this model sees images. Never install OCR packages (tesseract, rapidocr...) or other tools to read an image: if you cannot see it, say so and ask the user to switch to a model that sees images or to paste the text."
 
-FULL_ACCESS_NOTE = "To publish your work run `git push` normally: the runner asks the owner's approval and pushes with the owner's credentials. Never look for credentials and never hand-craft patches to work around a missing token."
+FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clear conventional subject such as `fix(api): ...`, plus `-m \"<body>\"` when the why is not obvious), optionally preceded by `git add <paths> &&`: the runner performs the commit on the session branch. "
+                    "Publish with `git push` and open the pull request with open_pr(title, body): the runner asks the owner's approval when needed. "
+                    "PR body: what changed / why / how tested / risks, in English unless the repository uses another language. "
+                    "Never look for credentials and never hand-craft patches to work around a missing token.")
 
 SKILLS_SUBDIR = "eri-skills"
 SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)

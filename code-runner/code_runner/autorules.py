@@ -22,9 +22,11 @@ after a private read, SPEC §83.2): those keep asking.
 """
 from __future__ import annotations
 
+import os
 import re
 import shlex
-from typing import List, Optional
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
 
 # options of fetch/pull that only change WHAT is fetched or how it is merged
 _FETCH_OPTS = {
@@ -123,3 +125,204 @@ def auto_sandbox_ok(reason: str, registries: bool) -> bool:
     """An `ask` decision Auto may approve by itself in the sandbox, also in
     full access (where policy.py scopes it `external`)."""
     return reason in AUTO_SANDBOX_REASONS or (registries and reason in REGISTRY_REASONS)
+
+
+# ── git add / git commit, performed by the runner (SPEC §83.3) ─────────────
+# In a worktree session the sandbox cannot commit: the worktree's git dir is
+# inside the main repository, outside the sandbox, on purpose (write access
+# there would let it change the owner's hooks, config and refs). The runner
+# performs the agent's commit instead, with the agent's message, on the session
+# branch. The command itself never runs, so only a narrow grammar is accepted:
+#
+#     [git add <paths>|-A|-u && ...] git commit [-a] [-q] -m <subject> [-m <body>]
+#
+# Anything else that touches `git add` / `git commit` is refused with the
+# reason, never run in the sandbox (where it would fail anyway).
+
+@dataclass(frozen=True)
+class CommitRequest:
+    kind: str                   # "add" (stage only) | "commit"
+    message: str = ""
+    stage: str = "default"      # all | update | paths | default (the runner decides)
+    paths: Tuple[str, ...] = ()
+
+    @property
+    def subject(self) -> str:
+        return self.message.split("\n", 1)[0].strip()
+
+
+COMMIT_FORM = ("use `git commit -m \"<subject>\" [-m \"<body>\"]`, optionally preceded by "
+               "`git add <paths> &&` or `git add -A &&`")
+_GIT_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+                          "--config-env", "--super-prefix"}
+_ADD_OPTS = {"-A": "all", "--all": "all", "-u": "update", "--update": "update"}
+_MAX_MESSAGE = 20000
+_GIT_SUBCOMMANDS = ("add", "commit")
+
+
+def _segments(cmd: str) -> Optional[List[List[str]]]:
+    """The command's words, split on unquoted shell operators (each operator is
+    its own segment, e.g. ["&&"]). None when the quoting is broken."""
+    try:
+        lx = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lx.whitespace_split = True
+        lx.commenters = ""
+        toks = list(lx)
+    except ValueError:
+        return None
+    out: List[List[str]] = [[]]
+    for t in toks:
+        if t and all(ch in "();<>|&" for ch in t):
+            out += [[t], []]
+        else:
+            out[-1].append(t)
+    return [s for s in out if s]
+
+
+def _git_sub(seg: List[str]) -> Tuple[str, int]:
+    """(subcommand, its index) of a `git ...` segment; ("", -1) otherwise."""
+    if not seg or seg[0] != "git":
+        return "", -1
+    i = 1
+    while i < len(seg) and seg[i].startswith("-"):
+        i += 2 if seg[i] in _GIT_GLOBAL_WITH_VALUE else 1
+    return (seg[i], i) if i < len(seg) else ("", -1)
+
+
+def _add_paths(args: List[str], workspace: str) -> Tuple[str, List[str], str]:
+    """(stage, paths, error) of `git add` arguments."""
+    stage, paths = "", []
+    for a in args:
+        if a == "--":
+            continue
+        if a.startswith("-"):
+            if a not in _ADD_OPTS:
+                return "", [], (f"`git add {a}` is not accepted (only paths, -A/--all and -u/--update; "
+                                "never --force)")
+            if stage != "all":
+                stage = _ADD_OPTS[a]
+            continue
+        if a.startswith(":") or "\0" in a or "\n" in a:
+            return "", [], f"`git add {a}`: pathspec magic is not accepted, name the files"
+        p = a
+        if p.startswith("/"):
+            root = workspace.rstrip("/")
+            if p != root and not p.startswith(root + "/"):
+                return "", [], f"`git add {a}`: only files of the workspace ({root}) can be committed"
+            p = os.path.relpath(p, root)
+        p = os.path.normpath(p)
+        if p == ".." or p.startswith("../"):
+            return "", [], f"`git add {a}`: only files of the workspace can be committed"
+        paths.append(p)
+    if stage == "all" or not paths:
+        return stage or "all", [], ""
+    return "paths", paths, ""
+
+
+def _commit_message(args: List[str]) -> Tuple[List[str], bool, str]:
+    """(message parts, -a given, error) of `git commit` arguments."""
+    parts: List[str] = []
+    tracked = False
+    refused = ("only -m/--message, -a/--all and -q are accepted (no --amend, --no-verify, --fixup, "
+               "--author, -F, -C, pathspecs…): " + COMMIT_FORM)
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-m", "--message"):
+            if i + 1 >= len(args):
+                return [], False, "`-m` needs a message: " + COMMIT_FORM
+            parts.append(args[i + 1])
+            i += 2
+            continue
+        if a.startswith("--message="):
+            parts.append(a[len("--message="):])
+        elif a in ("--all",):
+            tracked = True
+        elif a in ("--quiet",):
+            pass
+        elif a.startswith("-") and not a.startswith("--") and len(a) > 1:
+            j = 1
+            while j < len(a):
+                ch = a[j]
+                if ch == "a":
+                    tracked = True
+                elif ch == "q":
+                    pass
+                elif ch == "m":
+                    rest = a[j + 1:]
+                    if rest:
+                        parts.append(rest)
+                    elif i + 1 < len(args):
+                        i += 1
+                        parts.append(args[i])
+                    else:
+                        return [], False, "`-m` needs a message: " + COMMIT_FORM
+                    break
+                else:
+                    return [], False, f"`git commit {a}`: " + refused
+                j += 1
+        else:
+            return [], False, f"`git commit {a}`: " + refused
+        i += 1
+    return parts, tracked, ""
+
+
+def git_commit_request(cmd: str, workspace: str = "/work") -> Tuple[Optional[CommitRequest], str]:
+    """The agent's `git add` / `git commit` as the runner performs it.
+
+    (None, "")   the command does not stage or commit: the normal policy applies;
+    (None, why)  it does, in a form the runner refuses (the reason is for the agent);
+    (req, "")    the runner stages (and commits) as `req` says."""
+    segs = _segments(cmd or "")
+    if segs is None:
+        if re.search(r"\bgit\b[^\n]*\b(add|commit)\b", cmd or ""):
+            return None, "the command's quoting could not be read: " + COMMIT_FORM
+        return None, ""
+    subs = [_git_sub(s) for s in segs]
+    if "commit" not in [sub for sub, _ in subs] and not all(
+            sub == "add" or seg == ["&&"] for seg, (sub, _) in zip(segs, subs)):
+        # no commit, and not only `git add`s (`git add -A && git push`): the
+        # normal policy (and the push's own answer) applies
+        return None, ""
+    # words and operators alternate, and the only operator is `&&`
+    if len(segs) % 2 == 0 or any(seg != ["&&"] for seg in segs[1::2]):
+        return None, "chain the commands only with &&: " + COMMIT_FORM
+    stage, paths, message = "", [], None
+    words = list(zip(segs[0::2], subs[0::2]))
+    for n, (seg, (sub, at)) in enumerate(words):
+        if sub not in _GIT_SUBCOMMANDS:
+            return None, ("the runner performs `git add` / `git commit` in this worktree: run them as a "
+                          "command of their own (chained only with &&, no other commands): " + COMMIT_FORM)
+        if at != 1:
+            return None, "no git global options (-C, -c, --git-dir…) on add/commit: " + COMMIT_FORM
+        if any(t == "git" for t in seg[1:]):
+            return None, "one git command per line, chained with &&: " + COMMIT_FORM
+        if sub == "add":
+            st, ps, err = _add_paths(seg[2:], workspace)
+            if err:
+                return None, err
+            if st == "all" or stage == "all":
+                stage, paths = "all", []
+            elif st == "update" and stage in ("", "update"):
+                stage = "update"
+            else:
+                stage, paths = "paths", paths + [p for p in ps if p not in paths]
+            continue
+        if n != len(words) - 1:
+            return None, "`git commit` must be the last command and appear once: " + COMMIT_FORM
+        parts, tracked, err = _commit_message(seg[2:])
+        if err:
+            return None, err
+        if not "".join(parts).strip():
+            return None, "a commit message is required: " + COMMIT_FORM
+        if any("$(" in p or "`" in p for p in parts):
+            return None, ("write the message literally with -m (no command substitution, no heredoc): "
+                          + COMMIT_FORM)
+        message = "\n\n".join(p.strip() for p in parts if p.strip())
+        if len(message) > _MAX_MESSAGE:
+            return None, f"the commit message is longer than {_MAX_MESSAGE} characters"
+        if tracked and not stage:
+            stage = "update"
+    if message is None:
+        return CommitRequest("add", stage=stage or "all", paths=tuple(paths)), ""
+    return CommitRequest("commit", message=message, stage=stage or "default", paths=tuple(paths)), ""
