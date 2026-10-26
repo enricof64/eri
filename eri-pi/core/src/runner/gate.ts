@@ -302,6 +302,13 @@ export default function (pi: any) {
     "Status of this session's pull request (GitHub or Forgejo): number, draft, mergeability (clean, blocked, dirty…) and CI checks (passed / failed / pending, with the names and summaries of the failed ones). Read-only, no approval. Use it after pushing the session branch to follow the CI; when a check failed, read its summary, fix the cause on the same branch and push again.",
     { number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
 
+  forgeTool("open_pr", "open",
+    "Open (or update) this session's pull request with YOUR title and description. The runner first pushes the session branch (committing anything still uncommitted as a WIP commit — commit with `git commit -m` first), then creates the PR on GitHub or Forgejo, or updates the title/body of the PR already open for this branch. Approval: like `git push` (the owner's phone in Ask; free for the session branch in Auto). Title: a clear conventional subject (e.g. `fix(code): ...`). Body: what changed / why / how tested / risks, in English unless the repository uses another language. Never put personal data, hostnames or credentials in it.",
+    { title: { type: "string", description: "PR title (a clear, conventional subject)" },
+      body: { type: "string", description: "PR description in Markdown: what changed / why / how tested / risks" },
+      draft: { type: "boolean", description: "open as a draft (default: true)" } },
+    ["title", "body"]);
+
   forgeTool("merge_pr", "merge",
     "Merge this session's pull request (squash by default, or the repository's method). Only when the CI is green and the PR is mergeable. ALWAYS asks the owner on the phone, in every permission mode: you cannot approve it yourself. After the merge the runner deletes the remote branch and updates the local default branch when it is safe; deployment is never part of it.",
     { method: { type: "string", enum: ["squash", "merge", "rebase"], description: "merge method (default: squash)" },

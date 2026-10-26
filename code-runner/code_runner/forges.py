@@ -615,17 +615,39 @@ async def delete_branch(f: Forge, branch: str, client: Any = None) -> bool:
         return False
 
 
-async def open_pr(f: Forge, head: str, base: str, title: str, body: str, client: Any = None) -> str:
-    """Draft PR on GitHub, `WIP:` PR on Forgejo. Returns its web URL."""
+async def open_pr(f: Forge, head: str, base: str, title: str, body: str, client: Any = None, draft: bool = True) -> str:
+    """Draft PR on GitHub, `WIP:` PR on Forgejo (draft=False: a ready PR). Returns its web URL."""
     title = (title or "").strip()[:200] or head
     payload: Dict[str, Any] = {"head": head, "base": base, "body": (body or "")[:6000]}
     if f.provider == "github":
-        payload.update(title=title, draft=True)
+        payload.update(title=title, draft=bool(draft))
     else:
-        payload["title"] = title if title.upper().startswith("WIP") else WIP_PREFIX + title
+        if draft:
+            payload["title"] = title if title.upper().startswith("WIP") else WIP_PREFIX + title
+        else:
+            payload["title"] = strip_wip(title)
     st, data = await _post(f, f"/repos/{f.owner}/{f.repo}/pulls", payload, client)
     if st >= 300:
         raise ForgeError(f.redact(f"{f.provider} PR creation failed: HTTP {st} {_api_message(data)}".strip()))
+    return str((data or {}).get("html_url") or "")
+
+
+async def update_pr(f: Forge, number: int, title: str, body: str, draft: bool = True,
+                    client: Any = None) -> str:
+    """Retitle / rewrite the body of an existing PR (GitHub and Forgejo:
+    PATCH /repos/{owner}/{repo}/pulls/{number}). On Forgejo the `WIP:` prefix
+    follows `draft`; GitHub's draft flag is not changed here (that is
+    `mark_ready`). Returns the PR's web URL."""
+    title = (title or "").strip()[:200]
+    payload: Dict[str, Any] = {"body": (body or "")[:6000]}
+    if title:
+        if f.provider == "github":
+            payload["title"] = title
+        else:
+            payload["title"] = (title if title.upper().startswith("WIP") else WIP_PREFIX + title) if draft else strip_wip(title)
+    st, data = await _request(f, "PATCH", f"/repos/{f.owner}/{f.repo}/pulls/{int(number)}", body=payload, client=client)
+    if st >= 300:
+        raise ForgeError(f.redact(f"{f.provider} PR update failed: HTTP {st} {_api_message(data)}".strip()))
     return str((data or {}).get("html_url") or "")
 
 

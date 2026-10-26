@@ -120,6 +120,54 @@ def test_pr_error_is_redacted():
     assert TOKEN not in str(e.value) and "HTTP 403" in str(e.value)
 
 
+def test_github_ready_pr_when_not_draft():
+    api = FakeApi()
+    asyncio.run(forges.open_pr(gh(), "eri/code/x", "main", "Add clamp", "body", api.client(), draft=False))
+    req = api.requests[0]
+    body = json.loads(req.content)
+    assert body["draft"] is False
+
+
+def test_forgejo_ready_pr_has_no_wip():
+    api = FakeApi()
+    asyncio.run(forges.open_pr(fj(), "eri/code/x", "main", "WIP: Add clamp", "", api.client(), draft=False))
+    req = api.requests[0]
+    body = json.loads(req.content)
+    assert body["title"] == "Add clamp"
+
+
+def test_update_pr_patches_title_and_body():
+    api = FakeApi(status=200, body={"html_url": "https://forge.example.org/alice/app/pull/3"})
+    url = asyncio.run(forges.update_pr(gh(), 3, "New title", "New body", client=api.client()))
+    req = api.requests[0]
+    assert req.method == "PATCH"
+    assert req.url == "https://api.github.com/repos/alice/app/pulls/3"
+    body = json.loads(req.content)
+    assert body == {"title": "New title", "body": "New body"}
+    assert url.endswith("/pull/3")
+
+
+def test_update_pr_forgejo_keeps_wip_for_drafts():
+    api = FakeApi(status=200, body={"html_url": "https://forge.example.org/alice/app/pulls/3"})
+    asyncio.run(forges.update_pr(fj(), 3, "Fix", "b", draft=True, client=api.client()))
+    req = api.requests[0]
+    body = json.loads(req.content)
+    assert body["title"] == "WIP: Fix"
+
+    api = FakeApi(status=200, body={"html_url": "https://forge.example.org/alice/app/pulls/3"})
+    asyncio.run(forges.update_pr(fj(), 3, "WIP: Fix", "b", draft=False, client=api.client()))
+    req = api.requests[0]
+    body = json.loads(req.content)
+    assert body["title"] == "Fix"
+
+
+def test_update_pr_error_is_redacted():
+    api = FakeApi(status=422, body={"message": f"nope {TOKEN}"})
+    with pytest.raises(forges.ForgeError) as e:
+        asyncio.run(forges.update_pr(gh(), 3, "New title", "b", client=api.client()))
+    assert TOKEN not in str(e.value) and "HTTP 422" in str(e.value)
+
+
 @pytest.mark.parametrize("owner,path", [("alice", "/api/v1/user/repos"), ("team", "/api/v1/orgs/team/repos")])
 def test_create_repo_user_or_org(owner, path):
     api = FakeApi(body={"full_name": f"{owner}/app", "html_url": f"https://forge.example.org/{owner}/app",

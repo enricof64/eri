@@ -902,9 +902,9 @@ def test_full_access_git_push_runs_in_runner(full_env, monkeypatch):
 
 @requires_git
 def test_full_access_push_commits_pending_changes_first(full_env, monkeypatch):
-    """The sandbox cannot commit in a worktree (its git dir is in the main
-    repository): an approved `git push` first commits the pending changes on the
-    session branch, so the pushed branch carries the session's work."""
+    """The fallback: changes the agent did not commit (the runner commits on
+    its behalf, `git commit -m`) are committed as `WIP: <title>` before an
+    approved `git push`, and the agent is told to commit first next time."""
     from code_runner import workspace as W
     import subprocess
     make_repo(full_env["root"] / "repo")
@@ -932,8 +932,8 @@ def test_full_access_push_commits_pending_changes_first(full_env, monkeypatch):
         return sess
 
     asyncio.run(go())
-    assert pushed and pushed[0] == ("Fix the network error message", "")
-    assert "committed the pending changes" in pipe.answers[0]["reason"]
+    assert pushed and pushed[0] == ("WIP: Fix the network error message", "")
+    assert "WIP" in pipe.answers[0]["reason"] and "git commit -m" in pipe.answers[0]["reason"]
 
 
 @requires_git
