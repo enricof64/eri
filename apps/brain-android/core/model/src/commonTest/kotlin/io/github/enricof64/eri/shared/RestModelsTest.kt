@@ -175,4 +175,12 @@ class RestModelsTest {
         val legacy = BrainJson.decodeFromString(Me.serializer(), """{"user_id":"alice"}""")
         assertEquals(null, legacy.assistantName)
     }
+
+    @Test fun meSpaceAndPersonName() {
+        val withSpace = BrainJson.decodeFromString(Me.serializer(), """{"user_id":"alice","display_name":"Alice Rossi","space":{"id":"ws_01JABCDEFGHJKMNPQRSTVWXYZ0","name":"Acme"}}""")
+        assertEquals("Alice Rossi", withSpace.personName())
+        assertEquals("Acme", withSpace.space?.name)
+        val blankDisplay = BrainJson.decodeFromString(Me.serializer(), """{"user_id":"bob","display_name":"   "}""")
+        assertNull(blankDisplay.personName())
+    }
 }

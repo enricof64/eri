@@ -38,7 +38,7 @@ class ChatContainer(private val context: Context) {
     /** Sees every authenticated response: a 401 to the active token shows the "change token" banner. */
     val session = SessionWatch(profiles) { System.currentTimeMillis() }
     /** The active space per profile on this device (SPEC §56): every request of a work space carries it. */
-    val spaces = SpaceStore(PrefsKeyValueStorage(context), profiles)
+    val spaces = SpaceStore(PrefsKeyValueStorage(context), profiles, rememberActive = false)
     val http = brainHttpClient(observer = session::observe, spaces = spaces::headerFor)
     val repository = BrainRepository(profiles, http, spaces)
     /** Change token, log out, switch/remove profiles (core:network, shared with ERI Note). */

@@ -738,12 +738,9 @@
     <string name="space_switcher_label">Space: %1$s. Tap to switch.</string>
     <string name="space_needs_project">No project yet</string>
     <string name="space_chat_private_short">private</string>
-    <string name="space_which_project">Which project?</string>
-    <string name="space_projects_failed">Could not load the projects of this space.</string>
     <string name="space_chat_private">Private chat</string>
     <string name="space_chat_private_hint">On: only you see it.</string>
     <string name="space_chat_shared_hint">Off: everyone in the project can read and continue it.</string>
-    <string name="space_no_project_option">No project — normal chat</string>
     <string name="space_new_chat_start">Start</string>
     <string name="code_err_space_forbidden">You do not have ERI Code in this space: an owner or admin can enable it for you.</string>
     <string name="code_err_project_required">Pick a project of this space: this folder holds no project\'s primary repository.</string>
