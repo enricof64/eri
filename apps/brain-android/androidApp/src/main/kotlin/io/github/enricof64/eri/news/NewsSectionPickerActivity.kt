@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import io.github.enricof64.eri.R
 import kotlinx.coroutines.launch
@@ -97,7 +96,7 @@ private fun NewsSectionPickerSheet(activity: NewsSectionPickerActivity) {
                         onClick = {
                             repo.setFilter(null)
                             activity.lifecycleScope.launch {
-                                NewsWidget().updateAll(activity)
+                                NewsWidget.reload(activity)
                                 activity.finish()
                             }
                         },
@@ -113,7 +112,7 @@ private fun NewsSectionPickerSheet(activity: NewsSectionPickerActivity) {
                         onClick = {
                             repo.setFilter(choice)
                             activity.lifecycleScope.launch {
-                                NewsWidget().updateAll(activity)
+                                NewsWidget.reload(activity)
                                 activity.finish()
                             }
                         },

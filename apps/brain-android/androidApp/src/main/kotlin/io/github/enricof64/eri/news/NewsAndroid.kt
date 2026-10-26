@@ -7,7 +7,6 @@ import android.util.Log
 import androidx.core.content.edit
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
-import androidx.glance.appwidget.updateAll
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -269,7 +268,7 @@ object NewsWork {
     fun redrawWidgets(context: Context) {
         context.container.appScope.launch {
             try {
-                NewsWidget().updateAll(context.applicationContext)
+                NewsWidget.reload(context.applicationContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
