@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +52,8 @@ import androidx.glance.text.TextStyle
 import androidx.compose.ui.graphics.Color
 import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.news.NewsStory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 
@@ -62,10 +67,32 @@ class NewsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val first = loadState(context)
+        provideContent {
+            // update()/updateAll() only recompose a running session: anything read before
+            // provideContent stays frozen. Re-read the feed whenever reload() bumps the version.
+            val version by reloads.collectAsState()
+            val state by produceState(first, version) {
+                if (version != first.version) value = loadState(context)
+            }
+            NewsContent(state.snap, state.filter, state.page, state.hero, state.thumbs)
+        }
+    }
+
+    private class WidgetState(
+        val version: Int,
+        val snap: NewsSnapshot?,
+        val filter: String?,
+        val page: NewsDesign.Page?,
+        val hero: Bitmap?,
+        val thumbs: Map<Long, Bitmap>,
+    )
+
+    private suspend fun loadState(context: Context): WidgetState {
+        val version = reloads.value
         val repo = newsRepository(context)
         val snap = withTimeoutOrNull(LOAD_TIMEOUT_MS) { repo.load() } ?: repo.cached()
         val filter = repo.filter()
-
         val page = snap?.let { NewsDesign.page(it, filter) }
 
         // Load wide thumbnail for featured story
@@ -81,10 +108,7 @@ class NewsWidget : GlanceAppWidget() {
             }
             ?.toMap()
             .orEmpty()
-
-        provideContent {
-            NewsContent(snap, filter, page, hero, thumbs)
-        }
+        return WidgetState(version, snap, filter, page, hero, thumbs)
     }
 
     companion object {
@@ -93,6 +117,14 @@ class NewsWidget : GlanceAppWidget() {
         val LARGE = DpSize(NewsLayout.LARGE_W.dp, NewsLayout.LARGE_H.dp)
         const val LOAD_TIMEOUT_MS = 15_000L
         const val MAX_ROWS = 60
+
+        private val reloads = MutableStateFlow(0)
+
+        /** Re-read feed and filter, then redraw every instance (running sessions included). */
+        suspend fun reload(context: Context) {
+            reloads.update { it + 1 }
+            NewsWidget().updateAll(context)
+        }
     }
 }
 
@@ -112,7 +144,7 @@ class RefreshNewsAction : ActionCallback {
         withTimeoutOrNull(NewsWidget.LOAD_TIMEOUT_MS) {
             NewsWork.refreshNow(context, force = true, refreshServer = true)
         }
-        NewsWidget().update(context, glanceId)
+        NewsWidget.reload(context)
     }
 }
 
@@ -122,7 +154,7 @@ class SetNewsFilterAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val section = parameters[NEWS_FILTER]?.ifBlank { null }
         newsRepository(context).setFilter(section)
-        NewsWidget().updateAll(context)
+        NewsWidget.reload(context)
     }
 }
 
