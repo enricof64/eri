@@ -1295,7 +1295,6 @@
       "complete_named": "Complete «{title}»"
     },
     "news": {
-      "title": "News",
       "refresh": "Refresh the feed",
       "show_discarded": "Show discarded",
       "show_hidden": "Show hidden",
@@ -1347,13 +1346,8 @@
       "digest_send_error": "Error sending: {message}",
       "send_now": "Send now",
       "close": "Close",
-      "kicker": "FreshRSS, filtered for you",
       "off": "ERI News is off: turn it on in the settings to get the newsletter.",
       "last_error": "Last read failed: {message}",
-      "other": "Other",
-      "sources_more": "{first} + {n} more",
-      "also_on": "Also on:",
-      "less_short": "Less",
       "learned": "Got it: the filter learns from this",
       "digest_empty": "Not enough new stories for an edition yet.",
       "digest_posted": "Newsletter posted in «ERI News» (notification not delivered)",
@@ -1364,7 +1358,19 @@
         "per_source_cap": "stories per source",
         "digest_max": "stories per newsletter",
         "time": "edition time"
-      }
+      },
+      "brand": "ERI News",
+      "edition_morning": "Morning edition",
+      "edition_evening": "Evening edition",
+      "updated": "updated {n} min ago",
+      "updated_now": "updated just now",
+      "for_you": "For you",
+      "featured": "TOP STORY",
+      "n_sources": "{n} sources",
+      "more_actions": "More actions",
+      "footer_ready": "The evening newsletter is ready · {n} stories",
+      "footer_ready_morning": "The morning newsletter is ready · {n} stories",
+      "read_newsletter": "Read"
     },
     "calendario": {
       "region": "Weekly agenda",
