@@ -111,6 +111,26 @@ def test_listing(env):
     assert "wt-code-repo1-abc" in {r["path"] for r in paths.listing(include_worktrees=True)}
 
 
+@requires_git
+def test_listing_expands_project_groups(env):
+    """A folder with a `.projects-group` marker is not a project: its content
+    is listed in its place (`acme/app`, `acme/wt/…`), up to the depth cap."""
+    g = env["root"] / "acme"
+    g.mkdir()
+    (g / ".projects-group").write_text("")
+    make_repo(g / "app")
+    (g / "wt").mkdir()
+    (g / "wt" / ".projects-group").write_text("")
+    (g / "wt" / "feature-x").mkdir()
+    (g / "notes").mkdir()
+    make_repo(env["root"] / "solo")
+    rows = {r["path"]: r for r in paths.listing()}
+    assert {"acme/app", "acme/wt/feature-x", "acme/notes", "solo"} <= set(rows)
+    assert "acme" not in rows and "acme/wt" not in rows
+    assert rows["acme/app"]["kind"] == "repo"
+    assert paths.resolve("acme/app").endswith("/acme/app")
+
+
 def test_root_problem_generic_has_no_unraid_rule(monkeypatch):
     monkeypatch.setenv("CODE_ROOT", "/mnt/user/projects")
     monkeypatch.setenv("CODE_HOST_ROOT", "")
