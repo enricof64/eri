@@ -27,11 +27,11 @@ class ConvertAndArchitectureTest {
     @Test
     fun historyProjectParsesManaged() {
         val proj = BrainJson.decodeFromString(HistoryProject.serializer(),
-            """{"id":"$fid","name":"Chat","owner":"enrico","managed":true}""")
+            """{"id":"$fid","name":"Chat","owner":"alice","managed":true}""")
         assertTrue(proj.managed)
 
         val projNoManaged = BrainJson.decodeFromString(HistoryProject.serializer(),
-            """{"id":"$fid","name":"Chat","owner":"enrico"}""")
+            """{"id":"$fid","name":"Chat","owner":"alice"}""")
         assertFalse(projNoManaged.managed)
     }
 
