@@ -264,4 +264,55 @@ class HistoryViewModelTest {
         assertNull(v.state.value.convert?.preview, "no preview when errored")
         assertFalse(v.state.value.convert?.done ?: true, "dialog stays open")
     }
+
+    @Test fun mergePreviewsAndCommitsWithPlanId() = runTest {
+        val p = io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder")
+        val targets = listOf(
+            io.github.enricof64.eri.shared.history.HistoryProject("wf1", "WorkFolder1", managed = true, spaceId = "ws1", brainProjectId = "bp1"),
+            io.github.enricof64.eri.shared.history.HistoryProject("wf2", "WorkFolder2", managed = true, spaceId = "ws2", brainProjectId = "bp2"),
+        )
+        val v = vm()
+        v.startMerge(p, targets)
+        assertNull(v.state.value.merge?.preview, "two targets: nothing previewed before a choice")
+        assertTrue(history.merges.isEmpty())
+
+        v.setMergeTarget("wf1")
+        assertEquals(1, history.merges.size)
+        assertTrue(history.merges.last().second.dryRun, "the preview is a dry run")
+        assertEquals("plan-merge-1", v.state.value.merge?.preview?.planId)
+
+        v.setMergeShare(true)
+        assertEquals(2, history.merges.size)
+        assertTrue(history.merges.last().second.shareChats)
+
+        v.confirmMerge()
+        val commit = history.merges.last()
+        assertFalse(commit.second.dryRun, "the commit is not a dry run")
+        assertEquals("plan-merge-1", commit.second.planId, "the commit carries the preview's plan id")
+        assertEquals("ws1", commit.second.targetSpaceId)
+        assertEquals("bp1", commit.second.targetProjectId, "the target is the ERI Work project, not its chat folder")
+        assertNull(v.state.value.merge, "the dialog closes after the merge")
+    }
+
+    @Test fun mergeWithOneTargetPreviewsAtOnce() = runTest {
+        val v = vm()
+        v.startMerge(io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder"),
+            listOf(io.github.enricof64.eri.shared.history.HistoryProject("wf1", "WorkFolder", managed = true, spaceId = "ws1")))
+        assertEquals(1, history.merges.size)
+        assertEquals("wf1", v.state.value.merge?.targetId)
+        v.cancelMerge()
+        assertNull(v.state.value.merge)
+    }
+
+    @Test fun mergeErrorKeepsDialogAndMessage() = runTest {
+        history.offline = true
+        val p = io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder")
+        val targets = listOf(io.github.enricof64.eri.shared.history.HistoryProject("wf1", "WorkFolder", managed = true, spaceId = "ws1"))
+        val v = vm()
+        v.startMerge(p, targets)
+        v.setMergeTarget("wf1")
+        assertFalse(v.state.value.merge?.error.isNullOrEmpty(), "error shows when offline")
+        assertNull(v.state.value.merge?.preview, "no preview when errored")
+        assertFalse(v.state.value.merge == null, "dialog stays open")
+    }
 }

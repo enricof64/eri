@@ -149,6 +149,18 @@ test('activity lines say what changed, never the text', () => {
   assert.equal(M.badge({ name: 'Sito vetrina' }), 'SV');
 });
 
+test('project colors: valid hex, lowercased, empty when missing or invalid', () => {
+  assert.equal(M.projectColor({ color: '#FF5733' }), '#ff5733');
+  assert.equal(M.projectColor({ color: '#ff5733' }), '#ff5733');
+  assert.equal(M.projectColor({ color: null }), '');
+  assert.equal(M.projectColor({ color: '' }), '');
+  assert.equal(M.projectColor({ color: '#fff' }), '');
+  assert.equal(M.projectColor({ color: '#FF57330' }), '');
+  assert.equal(M.projectColor({ color: 'red' }), '');
+  assert.equal(M.projectColor({}), '');
+  assert.equal(M.projectColor(null), '');
+});
+
 test('my work of one space out of GET /v1/me/work', () => {
   const w = { spaces: [{ space: { id: 'ws_a' }, counts: { assigned: 1 } }, { space: { id: 'ws_b' } }] };
   assert.equal(M.workOf(w, 'ws_b').space.id, 'ws_b');

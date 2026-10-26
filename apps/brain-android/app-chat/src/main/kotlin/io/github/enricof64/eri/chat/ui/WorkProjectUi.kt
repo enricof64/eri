@@ -34,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +61,7 @@ data class WorkProjectActions(
     val onMerge: (String) -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onNewChat: () -> Unit,
+    val onColor: (String?) -> Unit = {},
 )
 
 /**
@@ -82,6 +86,7 @@ fun WorkProjectPage(
             WorkTab.ARCHITECTURE to stringResource(R.string.work_project_tab_architecture),
             WorkTab.TICKETS to stringResource(R.string.work_project_tab_tickets),
             WorkTab.FOLDERS to stringResource(R.string.work_project_tab_folders),
+            WorkTab.SETTINGS to stringResource(R.string.work_project_tab_settings),
         )
         ScrollableTabRow(
             selectedTabIndex = tabs.indexOfFirst { it.first == ui.tab }.coerceAtLeast(0),
@@ -109,6 +114,7 @@ fun WorkProjectPage(
                 WorkTab.ARCHITECTURE -> architectureItems(ui, actions)
                 WorkTab.TICKETS -> ticketItems(ui, actions)
                 WorkTab.FOLDERS -> folderItems(p, ui, actions)
+                WorkTab.SETTINGS -> settingsItems(ui, actions)
             }
         }
     }
@@ -227,6 +233,57 @@ private fun LazyListScope.ticketItems(ui: WorkProjectUi, actions: WorkProjectAct
             Line(Icons.Rounded.Description, listOf(tk.key, tk.title).filter { it.isNotBlank() }.joinToString(" "), tk.status)
         }
     }
+}
+
+private fun LazyListScope.settingsItems(ui: WorkProjectUi, actions: WorkProjectActions) {
+    item("color-section") {
+        WpSection(stringResource(R.string.work_project_color))
+    }
+    item("color-swatches") {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val currentColor = ui.hub.value?.project?.color
+            WorkProjectModel.PROJECT_COLORS.forEach { hex ->
+                ColorSwatch(hex, hex == currentColor, ui.savingColor) {
+                    actions.onColor(hex)
+                }
+            }
+        }
+    }
+    item("color-clear") {
+        BrainButton(
+            stringResource(R.string.work_project_color_none),
+            onClick = { actions.onColor(null) },
+            filled = false,
+            height = 36.dp,
+            enabled = !ui.savingColor
+        )
+    }
+    item("color-note") {
+        Muted(stringResource(R.string.work_project_color_note))
+    }
+}
+
+@Composable
+private fun ColorSwatch(hex: String, selected: Boolean, saving: Boolean, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val color = runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex)) }
+        .getOrDefault(androidx.compose.ui.graphics.Color.Gray)
+    val shape = RoundedCornerShape(16.dp)
+    val ring = if (selected) Modifier.border(3.dp, c.t1, shape) else Modifier
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(shape)
+            .background(color)
+            .then(ring)
+            .clickable(enabled = !saving) { onClick() }
+            .semantics { contentDescription = hex; this.selected = selected },
+        contentAlignment = Alignment.Center,
+    ) {}
 }
 
 private fun LazyListScope.folderItems(p: HistoryProject, ui: WorkProjectUi, actions: WorkProjectActions) {

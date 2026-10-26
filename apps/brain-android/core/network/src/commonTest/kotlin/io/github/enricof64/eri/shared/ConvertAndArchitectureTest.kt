@@ -2,11 +2,14 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.history.ConvertRequest
 import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.MergeRequest
+import io.github.enricof64.eri.shared.history.MergeResult
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.net.HistoryApi
 import io.github.enricof64.eri.shared.net.WorkApi
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.shared.work.ArchitectureView
+import io.github.enricof64.eri.shared.work.HubProject
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -76,6 +79,93 @@ class ConvertAndArchitectureTest {
         assertEquals(fid, result.folderId)
         assertEquals(pid, result.brainProjectId)
         assertEquals(ws, result.spaceId)
+    }
+
+    @Test
+    fun mergeProjectDryRunAndCommit() = runTest {
+        var callCount = 0
+        val engine = MockEngine { req ->
+            callCount++
+            if (callCount == 1) {
+                respond(
+                    """{"dry_run":true,"folder":{"id":"$fid","name":"MyFolder"},"target":{"id":"wf1","name":"WorkFolder"},"project":{"id":"$pid","name":"Project"},"chat_folder_id":"cf1","counts":{"chats":2},"blockers":{},"adds":{"instructions":true,"links":[],"skipped":[]},"options":{},"plan_id":"mg_abc123"}""",
+                    HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    """{"dry_run":false,"merged":true,"folder_id":"$fid","brain_project_id":"$pid","space_id":"$ws","archived_folder_id":"af1","counts":{"chats":2},"blockers":{}}""",
+                    HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+        val api = HistoryApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine))
+
+        val dryResult = api.mergeProject(fid, MergeRequest(
+            targetSpaceId = ws,
+            targetProjectId = pid,
+            dryRun = true,
+            shareChats = false,
+            planId = null
+        ))
+        assertTrue(dryResult.dryRun)
+        assertEquals(2, dryResult.chats)
+        assertEquals("mg_abc123", dryResult.planId)
+        assertTrue(dryResult.adds.instructions)
+
+        val result = api.mergeProject(fid, MergeRequest(
+            targetSpaceId = ws,
+            targetProjectId = pid,
+            dryRun = false,
+            shareChats = true,
+            planId = "mg_abc123"
+        ))
+        assertFalse(result.dryRun)
+        assertTrue(result.merged)
+        assertEquals(fid, result.folderId)
+        assertEquals(pid, result.brainProjectId)
+        assertEquals(ws, result.spaceId)
+        assertEquals("af1", result.archivedFolderId)
+    }
+
+    @Test
+    fun mergeRequestEncodesSnakeCase() {
+        val req = MergeRequest(
+            targetSpaceId = "ws1",
+            targetProjectId = "wf1",
+            dryRun = true,
+            shareChats = false,
+            planId = "mg_1"
+        )
+        val json = BrainJson.encodeToString(MergeRequest.serializer(), req)
+        assertTrue(json.contains("target_space_id"))
+        assertTrue(json.contains("target_project_id"))
+        assertTrue(json.contains("dry_run"))
+        assertTrue(json.contains("share_chats"))
+        assertTrue(json.contains("plan_id"))
+    }
+
+    @Test
+    fun mergeResultDecodesWithDefaults() {
+        val minimal = BrainJson.decodeFromString(MergeResult.serializer(),
+            """{"dry_run":true,"counts":{"chats":1},"blockers":{}}""")
+        assertTrue(minimal.dryRun)
+        assertEquals(1, minimal.chats)
+        assertTrue(minimal.adds.instructions == false)
+        assertEquals(emptyList(), minimal.adds.links)
+        assertEquals(emptyList(), minimal.adds.skipped)
+    }
+
+    @Test
+    fun hubProjectDecodesColor() {
+        val withColor = BrainJson.decodeFromString(HubProject.serializer(),
+            """{"id":"p1","name":"Project 1","color":"#e5484d"}""")
+        assertEquals("p1", withColor.id)
+        assertEquals("#e5484d", withColor.color)
+
+        val withoutColor = BrainJson.decodeFromString(HubProject.serializer(),
+            """{"id":"p2","name":"Project 2"}""")
+        assertEquals("p2", withoutColor.id)
+        assertTrue(withoutColor.color == null)
     }
 
     @Test

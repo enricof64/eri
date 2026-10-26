@@ -293,7 +293,6 @@ def test_internal_create_project(client, internal_world):
 
 def test_internal_create_project_requires_capability(client, internal_world):
     """POST /v1/internal/spaces/… respects project.write capability."""
-    patch_server = conftest.patch_server
     # alice is in a personal space, so has projects.write
     svc = CALLERS["service-all"]
     body = {"name": "Todo"}
@@ -335,4 +334,120 @@ def test_folder_links_are_normalised():
     for bad in ({"kind": "note_folder", "ref": "/"}, {"kind": "nextcloud_folder", "ref": "a/../b"}):
         r = c.post(url, headers=hx.H("bob"), json=bad)
         assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_link"
+
+
+# ── Project color (migration 0012) ────────────────────────────────────────
+
+def test_project_color_create_and_view(monkeypatch):
+    """Create a project with color and verify it is stored and returned."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    r = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+               json={"name": "Garden", "color": "#ff6b6b"})
+    assert r.status_code == 201
+    p = r.json()
+    assert p["color"] == "#ff6b6b"
+    # verify it's returned on GET
+    assert c.get(f"/v1/spaces/personal:alice/projects/{p['id']}", headers=hx.H("alice")).json()["color"] == "#ff6b6b"
+
+
+def test_project_color_case_insensitive(monkeypatch):
+    """Color input is normalized to lowercase."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    r = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+               json={"name": "x", "color": "#FF6B6B"})
+    assert r.status_code == 201
+    assert r.json()["color"] == "#ff6b6b"
+
+
+def test_project_color_validation(monkeypatch):
+    """Invalid color format is rejected with 422 project.bad_color."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    for bad_color in ("red", "#FF6B", "#FF6B6B6B", "#GGGGGG", "ff6b6b"):
+        r = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+                   json={"name": "x", "color": bad_color})
+        assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_color", bad_color
+
+
+def test_project_color_unavailable_when_disabled(monkeypatch):
+    """When color feature is disabled, 503 project.color_unavailable is returned."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": False})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    r = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+               json={"name": "x", "color": "#ff6b6b"})
+    assert r.status_code == 503 and r.headers["X-Error-Code"] == "project.color_unavailable"
+
+
+def test_project_color_patch(monkeypatch):
+    """PATCH can set, change, or clear project color."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    p = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+               json={"name": "x"}).json()
+    pid = p["id"]
+    # set color
+    r = c.patch(f"/v1/spaces/personal:alice/projects/{pid}", headers=hx.H("alice"),
+                json={"color": "#ff6b6b"})
+    assert r.status_code == 200 and r.json()["color"] == "#ff6b6b"
+    # change color
+    r = c.patch(f"/v1/spaces/personal:alice/projects/{pid}", headers=hx.H("alice"),
+                json={"color": "#4ecdc4"})
+    assert r.status_code == 200 and r.json()["color"] == "#4ecdc4"
+    # clear color with empty string
+    r = c.patch(f"/v1/spaces/personal:alice/projects/{pid}", headers=hx.H("alice"),
+                json={"color": ""})
+    assert r.status_code == 200 and r.json()["color"] is None
+
+
+def test_project_color_patch_validation(monkeypatch):
+    """PATCH color validation works the same as create."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    reg = hx.base_registry()
+    store = hx.MemorySpaceStore(reg)
+    store.ensure_personal("alice")
+    c = hx.build_client(store, lambda: reg)
+    p = c.post("/v1/spaces/personal:alice/projects", headers=hx.H("alice"),
+               json={"name": "x"}).json()
+    pid = p["id"]
+    r = c.patch(f"/v1/spaces/personal:alice/projects/{pid}", headers=hx.H("alice"),
+                json={"color": "notacolor"})
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_color"
+
+
+def test_internal_patch_project_with_color(client, internal_world, monkeypatch):
+    """Internal PATCH route works as the person and supports color."""
+    import spaces as _sp_api
+    monkeypatch.setattr(_sp_api, "PROJECT_COLOR", {"on": True})
+    svc = CALLERS["service-all"]
+    r = client.patch("/v1/internal/spaces/personal:alice/projects/pr_care?as_user=alice",
+                    headers=svc, json={"color": "#5c7cfa"})
+    assert r.status_code == 200
+    assert r.json()["color"] == "#5c7cfa"
+    # non-member gets 404
+    r = client.patch("/v1/internal/spaces/personal:alice/projects/pr_care?as_user=bob",
+                    headers=svc, json={"color": "#5c7cfa"})
+    assert r.status_code == 404
 

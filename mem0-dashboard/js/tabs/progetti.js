@@ -46,6 +46,7 @@ export async function init(el) {
   root = el;
   root.onclick = onClick;
   root.oninput = onInput;
+  root.onchange = onChange;
   const saved = store.get();
   const ws = workSpace();
   const savedSid = saved.sid === '' || (ws && ws.id === saved.sid) ? saved.sid : '';
@@ -112,8 +113,10 @@ function projectCard(p) {
   const repo = r.primary ? `${M.repoLabel(r.primary.ref)}${r.mirrors.length ? ` ${t('tab.progetti.plus_mirror', { count: r.mirrors.length })}` : ''}`
     : t('tab.progetti.no_repo');
   const open = S.open ? S.open[p.id] || 0 : null;
+  const col = M.projectColor(p);
+  const colStyleHtml = col ? ` style="--wk-pcolor: ${escHtml(col)}"` : '';
   return `<button type="button" class="wk-pcard" data-project="${escHtml(p.id)}" data-sid="${escHtml(p._sid || '')}">
-      <span class="wk-pcard-top"><span class="wk-pbadge" aria-hidden="true">${escHtml(M.badge(p))}</span>
+      <span class="wk-pcard-top"><span class="wk-pbadge"${colStyleHtml} aria-hidden="true">${escHtml(M.badge(p))}</span>
         <span class="wk-pcard-id"><span class="wk-pcard-name">${escHtml(p.name || p.slug)}</span>
           <span class="wk-row-meta">${escHtml(repo)}</span></span>
         ${icon('chevron_right', { size: 18, cls: 'wk-pcard-go' })}</span>
@@ -131,12 +134,19 @@ function project() { return S.projects.find(p => p.id === S.pid) || null; }
 async function renderProject() {
   const p = project();
   if (!p) { S.pid = ''; save(); renderList(); return; }
+  const ws = workSpace();
+  const manage = ws && (ws.role === 'owner' || ws.role === 'admin') ||
+    (!ws && spaces().some(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin')));
+  const col = M.projectColor(p);
+  const colStyleHtml = col ? ` style="--wk-pcolor: ${escHtml(col)}"` : '';
+  const colorHtml = manage ? colorControlHtml(col) : '';
   root.innerHTML = `<div class="wk-page">
     <header class="wk-phead">
       <button type="button" class="icon-btn" data-act="back" aria-label="${escHtml(t('tab.progetti.back'))}">${icon('arrow_back', { size: 18 })}</button>
-      <span class="wk-pbadge" aria-hidden="true">${escHtml(M.badge(p))}</span>
+      <span class="wk-pbadge"${colStyleHtml} aria-hidden="true">${escHtml(M.badge(p))}</span>
       <div class="wk-phead-id"><div class="wk-kicker">${escHtml(t('tab.progetti.project'))}${p.key ? ` · ${escHtml(p.key)}` : ''}</div>
         <h1 class="wk-hero-title">${escHtml(p.name || p.slug)}</h1></div>
+      ${colorHtml}
       ${p.status !== 'active' ? badge(t(`tab.progetti.pstatus.${p.status}`), 'amber') : ''}
     </header>
     ${tabs('ptab', TABS.map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
@@ -648,6 +658,32 @@ async function refetchGraph() {
   paintGraph();
 }
 
+// SPEC §98.10: the project's colour (its ERI Chat folder follows it)
+function colorControlHtml(col) {
+  const label = escHtml(t('tab.progetti.color'));
+  const value = col ? ' value="' + escHtml(col) + '"' : '';
+  const clear = col ? '<button type="button" class="icon-btn" data-act="color-clear" aria-label="' +
+    escHtml(t('tab.progetti.color_clear')) + '">' + icon('close', { size: 18 }) + '</button>' : '';
+  return '<label class="wk-pcolor" title="' + escHtml(t('tab.progetti.color_hint')) + '">' +
+    '<input type="color" data-act-color' + value + ' aria-label="' + label + '"></label>' + clear;
+}
+
+async function setColor(color) {
+  try {
+    await W.patchProject(S.sid, S.pid, { color });
+    toast(t('work.saved'));
+    S.projects = await W.projects(S.sid);
+    await renderProject();
+  } catch (err) {
+    toast(err.code === 'project.color_unavailable' ? t('tab.progetti.color_unavailable') : errText(err));
+  }
+}
+
+function onChange(e) {
+  const c = e.target.closest && e.target.closest('[data-act-color]');
+  if (c) setColor(c.value);
+}
+
 function onInput(e) {
   const q = e.target.closest && e.target.closest('[data-fg-search]');
   if (!q) return;
@@ -877,6 +913,7 @@ async function onClick(e) {
   if (a === 'new-chat') return openInChat({ newChat: true, brainProject: S.pid });
   if (a === 'new-session') return openInChat({ codeNew: true });
   if (a === 'new-project') return createProject();
+  if (a === 'color-clear') return setColor('');
   if (a === 'fork-clean') return cleanForks(act.dataset.fork);
   if (a === 'fork-view') { S.forkView = act.dataset.view === 'graph' ? 'graph' : 'list'; return reloadTab(); }
   if (a === 'fg-more') { const G = graphState(); G.limit = Math.min(2000, G.limit + 300); return refetchGraph(); }

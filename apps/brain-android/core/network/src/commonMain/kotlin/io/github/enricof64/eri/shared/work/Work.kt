@@ -195,6 +195,7 @@ data class HubProject(
     val status: String = "active",
     @SerialName("has_repo") val hasRepo: Boolean = false,
     val links: List<ProjectLink> = emptyList(),
+    val color: String? = null,
 )
 
 @Serializable

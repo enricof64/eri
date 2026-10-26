@@ -27,11 +27,13 @@ data class WorkProjectUi(
     val architecture: Loadable<ArchitectureView>? = null,
     val architectureHtml: Loadable<String>? = null,
     val merging: Set<String> = emptySet(),
+    val savingColor: Boolean = false,
 )
 
 sealed interface WorkProjectEvent {
     data class MergeRequested(val sessionId: String) : WorkProjectEvent
     data class Failed(val message: String) : WorkProjectEvent
+    data class ColorChanged(val color: String?) : WorkProjectEvent
 }
 
 /**
@@ -102,7 +104,7 @@ class WorkProjectViewModel(
 
         val s = _state.value
         when (tab) {
-            WorkTab.CHAT, WorkTab.FOLDERS -> {
+            WorkTab.CHAT, WorkTab.FOLDERS, WorkTab.SETTINGS -> {
                 // No additional data loading needed
             }
             WorkTab.CODE -> {
@@ -201,6 +203,33 @@ class WorkProjectViewModel(
                 throw e
             } catch (e: Exception) {
                 _state.update { it.copy(merging = it.merging - sessionId) }
+                fail(e)
+            }
+        }
+    }
+
+    /** Set the project color: updates the hub with the returned colour and emits ColorChanged on success. */
+    fun setColor(color: String?) {
+        _state.update { it.copy(savingColor = true) }
+        viewModelScope.launch {
+            try {
+                val s = _state.value
+                val result = source.setColor(s.spaceId, s.projectId, color)
+                _state.update { st ->
+                    if (st.spaceId == s.spaceId && st.projectId == s.projectId) {
+                        st.copy(
+                            hub = st.hub.copy(value = st.hub.value?.copy(project = result)),
+                            savingColor = false
+                        )
+                    } else {
+                        st
+                    }
+                }
+                _events.tryEmit(WorkProjectEvent.ColorChanged(color))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(savingColor = false) }
                 fail(e)
             }
         }

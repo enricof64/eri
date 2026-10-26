@@ -69,6 +69,7 @@ export const spaceInfo = sid => mem(sid, S(sid));
 export const projects = sid => mem(sid, `${S(sid)}/projects`).then(d => d.projects || []);
 export const project = (sid, pid) => mem(sid, `${S(sid)}/projects/${enc(pid)}`);
 export const createProject = (sid, body) => mem(sid, `${S(sid)}/projects`, { body });
+export const patchProject = (sid, pid, body) => mem(sid, `${S(sid)}/projects/${enc(pid)}`, { method: 'PATCH', body });
 export const addLink = (sid, pid, link) => mem(sid, `${S(sid)}/projects/${enc(pid)}/links`, { body: link });
 export const removeLink = (sid, pid, kind, ref) =>
   mem(sid, `${S(sid)}/projects/${enc(pid)}/links${qs({ kind, ref })}`, { method: 'DELETE' });

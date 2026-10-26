@@ -11,7 +11,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.boolean
 
-enum class WorkTab { CHAT, CODE, ARCHITECTURE, TICKETS, FOLDERS }
+enum class WorkTab { CHAT, CODE, ARCHITECTURE, TICKETS, FOLDERS, SETTINGS }
 
 data class Loadable<T>(val loading: Boolean = true, val value: T? = null, val error: String? = null)
 
@@ -34,6 +34,24 @@ data class FolderLinkRow(
 )
 
 object WorkProjectModel {
+    val PROJECT_COLORS = listOf(
+        "#e5484d",  // rose
+        "#f76b15",  // orange
+        "#ffc53d",  // amber
+        "#30a46c",  // aqua
+        "#12a594",  // teal
+        "#0090ff",  // blue
+        "#6e56cf",  // purple
+        "#d6409f",  // magenta
+    )
+
+    fun isColor(s: String?): Boolean {
+        if (s == null || s.isEmpty()) return false
+        if (!s.startsWith("#")) return false
+        if (s.length != 7) return false
+        return runCatching { Integer.parseUnsignedInt(s.substring(1), 16); true }.getOrDefault(false)
+    }
+
     /**
      * PR rows: CI from the matching session's pr (same number), else the latest
      * forge run on the PR's head branch (conclusion success→success,
@@ -155,5 +173,14 @@ object WorkProjectModel {
      */
     fun convertTargets(spaces: List<Space>): List<Space> {
         return spaces.filter { it.isWork && it.canManage }
+    }
+
+    /**
+     * Managed folders to merge into: folders where the person is admin,
+     * not archived, in work spaces the person can manage.
+     */
+    fun mergeTargets(folders: List<HistoryProject>, adminSpaces: List<Space>): List<HistoryProject> {
+        val adminSpaceIds = adminSpaces.map { it.id }.toSet()
+        return folders.filter { it.managed && !it.archived && !it.brainProjectId.isNullOrBlank() && it.spaceId in adminSpaceIds }.sortedBy { it.name.lowercase() }
     }
 }

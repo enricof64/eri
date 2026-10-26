@@ -7,7 +7,7 @@ folder was created on first use (§95.8); now it is kept aligned with the
 project:
 
 * **sync** (`sync_space`): every project the person reads gets its folder;
-  the folder's name follows the project's, and so does its archived state
+  the folder's name, colour and archived state follow the project's
   (`status == "archived"`); a folder whose project is gone (deleted, or moved
   to another space without its folder) is archived — never deleted, its chats
   stay. Only a person who reads the WHOLE space (project scope `all`) can
@@ -91,6 +91,7 @@ class Counts:
     renamed: int = 0
     archived: int = 0
     unarchived: int = 0
+    recolored: int = 0
     unchanged: int = 0
 
     def add(self, o: "Counts") -> None:
@@ -98,7 +99,7 @@ class Counts:
             setattr(self, k, getattr(self, k) + v)
 
     def changed(self) -> bool:
-        return bool(self.created or self.renamed or self.archived or self.unarchived)
+        return bool(self.created or self.renamed or self.archived or self.unarchived or self.recolored)
 
 
 def plan(folders: List[Dict[str, Any]], projects: List[Dict[str, Any]],
@@ -119,13 +120,30 @@ def plan(folders: List[Dict[str, Any]], projects: List[Dict[str, Any]],
         archived = 1 if p.get("status") == "archived" else 0
         f = by_project.get(pid)
         if f is None:
-            out.append(("create", p, {"name": name, "archived": archived}))
+            fields = {"name": name, "archived": archived}
+            # include colour if the project has the key and a valid #rrggbb value
+            if "color" in p:
+                color = p.get("color")
+                if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                    fields["color"] = color
+                else:
+                    fields["color"] = None
+            out.append(("create", p, fields))
             continue
         fields: Dict[str, Any] = {}
         if f.get("name") != name:
             fields["name"] = name
         if int(bool(f.get("archived"))) != archived:
             fields["archived"] = archived
+        # handle colour: only if the project dict has the key
+        if "color" in p:
+            new_color = p.get("color")
+            if isinstance(new_color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", new_color):
+                new_color_val = new_color
+            else:
+                new_color_val = None
+            if (f.get("color") or None) != new_color_val:
+                fields["color"] = new_color_val
         out.append(("update", f, fields))
     if whole_space:
         for pid, f in by_project.items():
@@ -150,7 +168,8 @@ def apply(st: Any, scope: str, space_id: str,
                 continue
             try:
                 pr = st.create_project(scope, fields["name"], space_id=space_id,
-                                       brain_project_id=target["id"])
+                                       brain_project_id=target["id"],
+                                       color=fields.get("color"))
             except sqlite3.IntegrityError:         # created meanwhile (unique per owner)
                 c.created -= 1
                 c.unchanged += 1
@@ -169,6 +188,8 @@ def apply(st: Any, scope: str, space_id: str,
                 c.archived += 1
             else:
                 c.unarchived += 1
+        if "color" in fields:
+            c.recolored += 1
         if not dry_run:
             st.update_project(target["id"], fields)
     return c
@@ -204,9 +225,9 @@ async def sync_space(space_id: str, scope: str, person: str, whole_space: bool, 
             _recent[key] = time.time() + ttl_s()
         if c.changed():
             # ids and counts only: never a project or chat name in the log
-            log.info("work folders%s: space=%s by=%s created=%d renamed=%d archived=%d unarchived=%d",
+            log.info("work folders%s: space=%s by=%s created=%d renamed=%d archived=%d unarchived=%d recolored=%d",
                      " (dry run)" if dry_run else "", space_id, person, c.created, c.renamed,
-                     c.archived, c.unarchived)
+                     c.archived, c.unarchived, c.recolored)
         return c
 
 
@@ -264,9 +285,9 @@ async def reconcile_all(dry_run: bool = False) -> Dict[str, Any]:
     out = {"dry_run": dry_run, "people": len(people), "spaces": len(spaces_seen),
            "unreachable": failed, **asdict(total)}
     log.info("work folders reconciliation%s: people=%d spaces=%d created=%d renamed=%d "
-             "archived=%d unarchived=%d unchanged=%d", " (dry run)" if dry_run else "",
+             "archived=%d unarchived=%d recolored=%d unchanged=%d", " (dry run)" if dry_run else "",
              out["people"], out["spaces"], total.created, total.renamed, total.archived,
-             total.unarchived, total.unchanged)
+             total.unarchived, total.recolored, total.unchanged)
     return out
 
 

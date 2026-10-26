@@ -218,12 +218,16 @@ fun ChatHome(
                 when (e) {
                     is io.github.enricof64.eri.chat.projects.WorkProjectEvent.MergeRequested -> toast(mergeSentText)
                     is io.github.enricof64.eri.chat.projects.WorkProjectEvent.Failed -> toast(e.message)
+                    is io.github.enricof64.eri.chat.projects.WorkProjectEvent.ColorChanged -> history.refresh()
                 }
             }
         }
     }
     hs.convert?.let { c ->
         ConvertDialog(c, history::setConvertTarget, history::setConvertShare, history::confirmConvert, history::cancelConvert)
+    }
+    hs.merge?.let { m ->
+        MergeDialog(m, history::setMergeTarget, history::setMergeShare, history::confirmMerge, history::cancelMerge)
     }
 
     // The in-chat voice mode (hands-free, like the Assist pill): one per conversation view model.
@@ -848,6 +852,7 @@ fun ChatHome(
                                 runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                             },
                             onNewChat = { hs.filter.projectId?.let { newChatIn(it) } },
+                            onColor = { color -> vm.setColor(color) },
                         )
                     },
                     onOpenWork = { p ->
@@ -858,6 +863,12 @@ fun ChatHome(
                     onConvert = spaces?.let { sp ->
                         WorkProjectModel.convertTargets(sp.workSpaces).takeIf { it.isNotEmpty() }?.let { targets ->
                             { p: HistoryProject -> history.startConvert(p, targets) }
+                        }
+                    },
+                    onMerge = spaces?.let { sp ->
+                        val adminSpaces = WorkProjectModel.convertTargets(sp.workSpaces)
+                        WorkProjectModel.mergeTargets(hs.projects, adminSpaces).takeIf { it.isNotEmpty() }?.let { targets ->
+                            { p: HistoryProject -> history.startMerge(p, targets) }
                         }
                     },
                 ),

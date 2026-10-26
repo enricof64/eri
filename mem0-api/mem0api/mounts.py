@@ -148,6 +148,11 @@ except Exception as _e:
     print(f"token binding schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
+    _spaces_api.PROJECT_COLOR["on"] = _spaces_api.ensure_project_color(get_pg_conn) in ("present", "applied")
+except Exception as _e:
+    print(f"project color schema init failed (will be retried at next start): {type(_e).__name__}")
+
+try:
     _tickets_api.ensure_tickets_tables(get_pg_conn)
 except Exception as _e:
     print(f"tickets schema init failed (will be retried at next start): {type(_e).__name__}")

@@ -13,7 +13,10 @@ What lives here:
   prefix) and its citations;
 - the `project_files` tool (read-only), which prefers the text the Second
   Brain already extracted (RAG, OCR included) when it is up to date (§21.9);
-- «save this answer as a file» and the on-demand index refresh.
+- «save this answer as a file» and the on-demand index refresh;
+- work project folder links (SPEC §98.8): a managed chat folder's project
+  may link to Nextcloud folders and code paths; they are searched alongside
+  the chat folder's own folders.
 
 Paths are always relative to the account's root as the connector sees it
 (`NextcloudConf.root` included by `conf.dav`), written `/A/B`. A project path
@@ -53,6 +56,9 @@ API_LIST_MAX = 500
 SEARCH_LEVELS, SEARCH_LISTINGS, SEARCH_RESULTS = 4, 60, 30
 HREF_TTL_S = 600.0
 
+# Work project folder links cache: (space_id, person) -> (expiry, List[links])
+_WORK_LINKS_CACHE: Dict[Tuple[str, str], Tuple[float, Optional[List[Dict[str, Any]]]]] = {}
+
 TEXT_EXT = {"txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "xml", "html", "htm",
             "log", "ini", "toml", "rst", "tex", "py", "js", "ts", "kt", "java", "c", "h",
             "cpp", "go", "rs", "sh", "sql", "css", "srt", "vtt", "ics", "vcf", "eml"}
@@ -86,6 +92,68 @@ def cfg() -> Dict[str, Any]:
         "reindex_bytes": int(_n("PROJECT_REINDEX_MAX_BYTES", 20 * 1024 * 1024)),
         "pipeline": (os.getenv("RAG_PIPELINE_VERSION") or "v1").strip() or "v1",
     }
+
+
+# ── work project folder links (SPEC §98.8) ─────────────────────────────────
+
+def _work_links_ttl_s() -> float:
+    try:
+        return max(0.0, float(os.getenv("WORK_LINKS_TTL_S", "") or 60))
+    except ValueError:
+        return 60.0
+
+
+async def work_links(space_id: str, brain_project_id: str, person: str) -> List[Dict[str, Any]]:
+    """The links of a work project (nextcloud_folder, code_path, etc.),
+    read from mem0-api and cached 60s. Returns [] on error or if the project
+    is not found."""
+    key = (space_id, person)
+    hit = _WORK_LINKS_CACHE.get(key)
+    if hit and hit[0] > time.time():
+        projects = hit[1]
+    else:
+        try:
+            projects = await brain.space_projects(space_id, person)
+        except ApiError:
+            projects = None
+        _WORK_LINKS_CACHE[key] = (time.time() + _work_links_ttl_s(), projects)
+    if projects is None:
+        return []
+    for p in projects:
+        if str((p or {}).get("id") or "") == brain_project_id:
+            return list((p or {}).get("links") or [])
+    return []
+
+
+def reset_work_links_cache() -> None:
+    """Clear the work links cache (for tests)."""
+    _WORK_LINKS_CACHE.clear()
+
+
+def work_folders_of(links: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """A work project's links as turn folders (SPEC §98.8): `nextcloud_folder`
+    (the space's account) and `code_path` (`/<code root>/<name>`, see
+    `project_local.code_path_folder`); other kinds ignored, deduplicated."""
+    out: List[Dict[str, str]] = []
+    for lk in links or []:
+        if not isinstance(lk, dict):
+            continue
+        kind, ref = lk.get("kind"), str(lk.get("ref") or "").strip()
+        f: Optional[Dict[str, str]] = None
+        if kind == "nextcloud_folder" and ref:
+            try:
+                path = normalize_path(ref)
+            except ApiError:
+                continue
+            if path != "/":
+                f = {"provider": PROVIDER, "path": path, "origin": "work"}
+        elif kind == "code_path" and ref:
+            path = local.code_path_folder(ref)
+            if path:
+                f = {"provider": LOCAL, "path": path, "origin": "work"}
+        if f and not any((x["provider"], x["path"]) == (f["provider"], f["path"]) for x in out):
+            out.append(f)
+    return out
 
 
 # ── the field ───────────────────────────────────────────────────────────────
@@ -284,6 +352,7 @@ def reset_cache() -> None:
     REINDEX.clear()
     _LISTS.clear()
     _TEXTS.clear()
+    _WORK_LINKS_CACHE.clear()
 
 
 def link(conf: NextcloudConf, path: str, is_dir: bool = False) -> Optional[str]:
@@ -694,7 +763,9 @@ def conversation_scope(conversation: Dict[str, Any],
 async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
                    conversation_id: Optional[str] = None, person: Optional[str] = None,
                    space_scope: Optional[str] = None) -> Optional[TurnFolders]:
-    """Folders of a turn: its project's and its conversation's (SPEC §21.11)."""
+    """Folders of a turn: its project's and its conversation's (SPEC §21.11),
+    plus a managed chat folder's work project's linked folders (SPEC §98.8)."""
+    from . import work_folders as wf
     from .history import service as history
     pr = history.store().get_project(project_id) if project_id else None
     conv = history.store().get_conversation(conversation_id) if conversation_id else None
@@ -707,13 +778,32 @@ async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
     else:
         return None
     folders = [f for f in folders_of(scope) if usable(scope, f, viewer, person, space_scope)]
-    if not folders:
+    space_conf: Optional[NextcloudConf] = None
+    if wf.managed(pr) and person and space_scope:
+        # SPEC §98.8: the ERI Work project's own folders come first
+        extra = work_folders_of(await work_links(pr["space_id"], pr["brain_project_id"], person))
+        if any(f["provider"] == PROVIDER for f in extra):
+            space_conf = await docstores.nextcloud_conf(space_scope)
+            if space_conf is None or space_conf.root:      # no account of the space's own (§62)
+                space_conf = None
+                extra = [f for f in extra if f["provider"] != PROVIDER]
+        extra = [f for f in extra if usable(scope, f, viewer, person, space_scope)]
+        if space_conf is not None:
+            # one Nextcloud account per turn: the person's folders are left out
+            dropped = sum(1 for f in folders if f["provider"] == PROVIDER)
+            folders = [f for f in folders if f["provider"] != PROVIDER]
+            if dropped:
+                log.debug("project folders: %d personal Nextcloud folder(s) left out of a work turn", dropped)
+        seen = {(f["provider"], f["path"]) for f in extra}
+        folders = extra + [f for f in folders if (f["provider"], f["path"]) not in seen]
+    all_folders = folders
+    if not all_folders:
         return None
     src = source_owner(scope.get("owner"), person, space_scope)
-    conf = (await conf_for(src)
-            if any(f["provider"] == PROVIDER for f in folders) else None)
+    conf = space_conf or (await conf_for(src)
+                          if any(f["provider"] == PROVIDER for f in all_folders) else None)
     return TurnFolders((pr or {}).get("id") or scope["id"], scope["owner"],
-                       (pr or {}).get("name") or "", folders, conf)
+                       (pr or {}).get("name") or "", all_folders, conf)
 
 
 def tool_allowed(ctx: ToolContext) -> bool:

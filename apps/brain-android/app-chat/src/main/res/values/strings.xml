@@ -848,4 +848,17 @@
     <string name="work_project_folder_server">Server folder</string>
     <string name="work_project_folder_chat">Chat folder</string>
     <string name="work_project_retry">Retry</string>
+    <string name="work_project_tab_settings">Settings</string>
+    <string name="work_project_color">Project colour</string>
+    <string name="work_project_color_none">No colour</string>
+    <string name="work_project_color_note">The project\'s chat folder takes this colour too</string>
+    <string name="merge_into_project">Merge into a project</string>
+    <string name="merge_title">Merge into a project</string>
+    <string name="merge_pick_project">Work project</string>
+    <string name="merge_chats">Chats to move: %1$d</string>
+    <string name="merge_instructions_added">Folder instructions are added to the project</string>
+    <string name="merge_links_added">Linked folders added to the project</string>
+    <string name="merge_skipped">Not linked: %1$s</string>
+    <string name="merge_confirm">Merge</string>
+    <string name="merge_folder_archived_note">The personal folder is archived; no chats are deleted</string>
 </resources>

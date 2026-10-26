@@ -5,15 +5,11 @@ Fictional people: alice (owner), bob (all), carol (selected P1), dave (not membe
 """
 import asyncio
 import json
-import os
-from pathlib import Path
-from typing import Any, Dict, List
 
 import httpx
 import pytest
 
-from test_spaces_stores import (WS, SC, P1, P2, PROJECTS, MEMBERS, H, _ok, _folder,
-                                _project_chat, world)
+from test_spaces_stores import (WS, SC, P1, P2, PROJECTS, MEMBERS, H, _ok, _folder, world)  # noqa: F401
 
 from assist import brain, work_folders
 from assist.history import service as history
@@ -95,6 +91,84 @@ def test_plan_gone_project_whole_space():
     action, target, fields = actions[0]
     assert action == "update"
     assert fields == {"archived": 1, "_gone": True}
+
+
+def test_plan_create_with_colour():
+    """Missing folder with a valid colour: create includes the colour."""
+    folders = []
+    projects = [{"id": P1, "slug": "acme", "name": "Acme", "color": "#ff5733"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "create"
+    assert fields == {"name": "Acme", "archived": 0, "color": "#ff5733"}
+
+
+def test_plan_create_with_invalid_colour():
+    """Missing folder with invalid colour: create with colour=None."""
+    folders = []
+    projects = [{"id": P1, "slug": "acme", "name": "Acme", "color": "red"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "create"
+    assert fields == {"name": "Acme", "archived": 0, "color": None}
+
+
+def test_plan_create_no_colour_key():
+    """Missing folder with no colour key: create without colour field."""
+    folders = []
+    projects = [{"id": P1, "slug": "acme", "name": "Acme"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "create"
+    assert fields == {"name": "Acme", "archived": 0}
+    assert "color" not in fields
+
+
+def test_plan_recolour_update():
+    """Project colour changed: update includes colour field."""
+    folders = [{"id": "f1", "name": "Acme", "brain_project_id": P1, "color": "#112233"}]
+    projects = [{"id": P1, "slug": "acme", "name": "Acme", "color": "#ff5733"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "update"
+    assert fields == {"color": "#ff5733"}
+
+
+def test_plan_clear_colour():
+    """Project colour cleared to None: update includes colour=None."""
+    folders = [{"id": "f1", "name": "Acme", "brain_project_id": P1, "color": "#112233"}]
+    projects = [{"id": P1, "slug": "acme", "name": "Acme", "color": None}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "update"
+    assert fields == {"color": None}
+
+
+def test_plan_colour_unchanged():
+    """Project colour unchanged: no update field."""
+    folders = [{"id": "f1", "name": "Acme", "brain_project_id": P1, "color": "#ff5733"}]
+    projects = [{"id": P1, "slug": "acme", "name": "Acme", "color": "#ff5733"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "update"
+    assert fields == {}
+
+
+def test_plan_colour_key_absent():
+    """Project without colour key: never touch folder's colour."""
+    folders = [{"id": "f1", "name": "Acme", "brain_project_id": P1, "color": "#112233"}]
+    projects = [{"id": P1, "slug": "acme", "name": "Acme"}]
+    actions = work_folders.plan(folders, projects, whole_space=False)
+    assert len(actions) == 1
+    action, target, fields = actions[0]
+    assert action == "update"
+    assert "color" not in fields
 
 
 # ── Integration: GET /v1/history/spaces/projects ────────────────────────────────

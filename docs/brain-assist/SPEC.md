@@ -11838,8 +11838,9 @@ with it; its links are ERI Work's. Personal chat folders stay ERI Chat's, and on
   space; at most once per `WORK_FOLDERS_SYNC_TTL_S` (default 30 s) per (space, person). `POST`/`PATCH
   /v1/app/spaces/{id}/projects` drop the throttle, so a project created in ERI Work shows its folder at the next
   listing. mem0-api unreachable: the listing answers as before.
-- Projects have no colour, so the folder's colour is not synced.
-- Log line `work folders: space=… by=… created=… renamed=… archived=… unarchived=…` (ids and counts, never names).
+- The folder's colour follows the project's (§98.10); a server whose projects have no `color` key leaves it alone.
+- Log line `work folders: space=… by=… created=… renamed=… recolored=… archived=… unarchived=…` (ids and counts,
+  never names).
 
 ### 98.2 The one-time reconciliation
 
@@ -11913,10 +11914,9 @@ a person in the personal context.
 
 ### 98.6 Not in this change
 
-- **«Unisci a un progetto»** (a personal folder's chats into an existing project's folder) needs an owner decision:
-  what happens to the personal folder's instructions and folders, and the blockers of chats moving one by one.
-- A work project's `nextcloud_folder` link (the space's account, §62) is not fed to the turn's folder retrieval,
-  which reads the chat folder's `knowledge_folders` with the person's account (§95.2).
+- ~~«Unisci a un progetto»~~ and ~~the work project's folders in the turn's retrieval~~: done in §98.8–§98.9
+  (owner decisions of 2026-10-26, «ok consigli»).
+- The duplicate row left in the legacy registry after «Trasforma» (§98.4, side effect) stays as it is (owner decision).
 
 ### 98.7 Tests
 
@@ -11928,3 +11928,76 @@ private to the author, stale plan, slug retry, member/stranger/other person/syst
 Android: `core:network` `ConvertAndArchitectureTest`; `app-chat` `WorkProjectModelTest` (PR CI and «Mergia»,
 folders, the two sections, convert targets), `WorkProjectViewModelTest` (lazy tabs, merge outcome, project switch),
 `HistoryViewModelTest` (convert preview, commit with the plan id, error).
+
+### 98.8 A chat of a work project searches the project's folders (2026-10-26, branch `feat/projects-43-followup`)
+
+Owner decision 2: when ERI searches files in a chat of an ERI Work project, it uses the project's linked folders.
+
+- `project_folders.for_turn`: for a managed chat folder (§98.3) the project's links are read as the person
+  (`brain.space_projects`, cached `WORK_LINKS_TTL_S`, default 60 s, per space and person; mem0-api unreachable →
+  the folder's own folders as before):
+  - `nextcloud_folder` → a Nextcloud folder of the turn, read with the **space's** Nextcloud account (its scope's
+    connector, no fallback root — the rule of §62); a space without its own account drops them;
+  - `code_path` → the server folder `/<root>/<name>`, where `<root>` is `PROJECT_FOLDER_CODE_ROOT` (default
+    `projects`), one of `PROJECT_FOLDER_LOCAL_ROOTS`; still only for the people of `PROJECT_FOLDER_LOCAL_USERS`
+    (§21.10).
+- The project's folders come first, then the chat folder's and the conversation's own (§21.11). A turn reads ONE
+  Nextcloud account: when the project's Nextcloud folders are used, the chat folder's and the conversation's
+  Nextcloud folders (the person's account) are left out of that turn.
+- Personal folders and work folders without links: unchanged.
+
+### 98.9 «Unisci a un progetto» (2026-10-26, branch `feat/projects-43-followup`)
+
+Owner decision 1. Module `brain-assist/assist/work_merge.py`.
+`POST /v1/history/projects/{id}/merge` `{target_space_id, target_project_id, dry_run = true, share_chats = false,
+plan_id?}`: one of the person's personal folders goes into an existing ERI Work project.
+
+- Same checks and error codes as «Trasforma» (§98.4: personal context, a person, own personal user folder, a work
+  space the person administers); plus `404 project.not_found` (not a project the person reads there), `409
+  merge.project_archived`, `409 merge.no_folder` (the project's chat folder could not be ensured, §98.1).
+- **What moves** into the project's managed chat folder: the folder's chats (private to their author unless
+  `share_chats`), their ERI Code sessions (filed under the project), artifacts, ended follow-ups, the schedules
+  writing into them (principal rebuilt for the space); their open end-of-conversation episodes are closed
+  (`moved`) — the row rules of §57. The personal folder is then **archived** (never deleted; no chat is deleted).
+- **What is added to the project, never overwritten**: the folder's instructions, appended to the project's under a
+  heading `## <folder name>` (skipped when the project already has that block: a re-run adds nothing; over 8000
+  characters → blocker `instructions_too_long`); its linked folders as project links — a Nextcloud folder as
+  `nextcloud_folder` (same path, read with the space's account, §98.8), a server folder `/<code root>/<name>` as
+  `code_path`; an existing link is skipped (`already_linked`), another server folder too (`not_a_code_folder`).
+  The preview lists them all.
+- **Preview first**: the dry run answers `{folder, target, project, chat_folder_id, counts, blockers, adds
+  {instructions, links, skipped}, options, plan_id: "mg_…"}` and writes nothing. The commit needs that `plan_id`
+  (`409 merge.plan_changed` with the fresh preview in `merge`); blockers (an open ERI Code session, a turn being
+  answered, a pending approval, an active follow-up or schedule run, a memory being distilled,
+  `instructions_too_long`) → `409 move.blocked` with the preview, nothing written.
+- Commit order: instructions, links (mem0-api as the person, `PATCH`/`POST /v1/internal/spaces/{id}/projects/{pid}…`;
+  a refusal stops before any chat moves), then the SQLite rows, then the throttle of §98.1 is dropped.
+- Clients: ERI Chat (Android) — «Unisci a un progetto» on a personal folder's page, a dialog listing the work
+  projects of the spaces the person administers, the share switch, the preview (chats, instructions, links,
+  skipped, blockers), then the commit. The dashboard has no «Trasforma» action, so no «Unisci» either.
+
+### 98.10 Project colour (2026-10-26, branch `feat/projects-43-followup`)
+
+Owner decision 3. ERI Work projects have a colour, chosen in ERI Work; the chat folder follows it.
+
+- mem0-api migration `0012_project_color` (one nullable `brain_projects.color text`, metadata-only, idempotent;
+  rollback `rollback/0012_project_color.sql`), applied at startup like `0009`/`0011` (read-only probe first).
+- `POST`/`PATCH /v1/spaces/{id}/projects[/{pid}]` take `color` (`#rrggbb`, stored lowercase; `""` clears it on
+  PATCH; `422 project.bad_color`; `503 project.color_unavailable` while the column is missing); the project JSON
+  carries `color`. New internal route `PATCH /v1/internal/spaces/{id}/projects/{pid}?as_user=` (the same rules, as
+  the person; used by §98.9).
+- The sync of §98.1 sets the managed folder's colour from the project (create and update, `recolored` in the
+  counts); the folder's colour stays read-only in ERI Chat (§98.3).
+- Clients: dashboard Progetti — a colour control in the project page header for whoever may manage projects, and
+  the project badge in that colour; ERI Chat (Android) — a «Impostazioni» tab on a work project's page with a
+  palette and «Nessun colore» (`PATCH /v1/app/spaces/{id}/projects/{pid}`), then the folder list is reloaded.
+
+### 98.11 Tests of §98.8–§98.10
+
+brain-assist `tests/test_project_folders_work_links.py` (space account, no space account, `code_path` for an
+allowed person only, personal folder untouched, mem0-api down, cache), `tests/test_work_merge.py` (dry run, commit,
+instructions appended once, links added/skipped, stale plan, blockers, permissions) and the colour cases of
+`tests/test_work_folders.py`; mem0-api colour and internal PATCH tests; `packages/brain_core/db/
+test_project_color_migration.py`; dashboard `projectColor`; Android `HistoryViewModelTest` (merge),
+`WorkProjectModelTest` (merge targets, colours), `WorkProjectViewModelTest` (colour), `ConvertAndArchitectureTest`
+(merge JSON, `HubProject.color`).

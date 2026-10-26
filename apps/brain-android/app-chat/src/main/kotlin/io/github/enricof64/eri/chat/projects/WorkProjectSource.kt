@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chat.projects
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.ForkGraph
 import io.github.enricof64.eri.shared.work.ArchitectureView
+import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.Ticket
 import kotlinx.serialization.json.JsonObject
@@ -14,6 +15,7 @@ interface WorkProjectSource {
     suspend fun architecture(spaceId: String, projectId: String): ArchitectureView
     suspend fun architectureHtml(spaceId: String, projectId: String, dark: Boolean, lang: String): String
     suspend fun merge(spaceId: String, sessionId: String)
+    suspend fun setColor(spaceId: String, projectId: String, color: String?): HubProject
 }
 
 class ApiWorkProjectSource(private val repository: BrainRepository) : WorkProjectSource {
@@ -37,4 +39,7 @@ class ApiWorkProjectSource(private val repository: BrainRepository) : WorkProjec
     override suspend fun merge(spaceId: String, sessionId: String) {
         repository.workApi(spaceId).mergeSession(sessionId)
     }
+
+    override suspend fun setColor(spaceId: String, projectId: String, color: String?): HubProject =
+        repository.workApi(spaceId).setProjectColor(projectId, color)
 }
