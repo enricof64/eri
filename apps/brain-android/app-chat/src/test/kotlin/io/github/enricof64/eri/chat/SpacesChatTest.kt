@@ -149,4 +149,15 @@ class SpacesChatTest {
         assertEquals(R.string.space_chat_private_hint, ChatSpaces.visibilityHint(true))
         assertEquals(R.string.space_chat_shared_hint, ChatSpaces.visibilityHint(false))
     }
+
+    @Test fun newChatRouteDecision() {
+        // SPEC §78: after visiting a work chat (activeSpace = a ws id), a new chat with no folder → PERSONAL
+        assertEquals(ChatSpaces.NewChatRoute.PERSONAL, ChatSpaces.newChatRoute(work, null, false, false))
+        // a personal folder → PERSONAL
+        assertEquals(ChatSpaces.NewChatRoute.PERSONAL, ChatSpaces.newChatRoute(work, null, false, true))
+        // a work-project folder → WORK_PROJECT
+        assertEquals(ChatSpaces.NewChatRoute.WORK_PROJECT, ChatSpaces.newChatRoute(work, work, true, true))
+        // personal active, no folder → HERE
+        assertEquals(ChatSpaces.NewChatRoute.HERE, ChatSpaces.newChatRoute(null, null, false, false))
+    }
 }

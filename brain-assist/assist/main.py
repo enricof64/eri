@@ -278,14 +278,28 @@ async def broker_jwks():
 
 @app.get("/v1/me")
 async def me(p: Principal = Depends(require_principal)):
+    # /v1/me is the PERSON, never the work space the request was made in
+    # (SPEC §53): a space principal carries the space's scope and name, so the
+    # person's name comes from the registry and the space goes in `space`.
+    from . import brain, spaces
+    from .config import assistant_name
+
+    who = spaces.person(p)
     persona = await prompt.persona_text(p)
-    out = {"user_id": p.user_id, "scope": list(p.scopes), "declared_scope": p.declared_scope,
-           "token_name": p.token_name, "display_name": p.display_name,
+    display_name = p.display_name
+    if getattr(p, "space", None) is not None:
+        reg = await brain.registry()
+        display_name = ((reg.get("users") or {}).get(who) or {}).get("display_name") or who.capitalize()
+
+    out = {"user_id": who, "scope": list(p.scopes), "declared_scope": p.declared_scope,
+           "token_name": p.token_name, "display_name": display_name,
            "persona": persona[:600], "server_version": __version__}
+    space_info = spaces.notify_space(p)
+    if space_info is not None:
+        out["space"] = space_info
     # Name the client apps show for the assistant (SPEC 1.2): an instance
     # setting (ASSISTANT_NAME, or Sistema → Istanza), never a name baked into
     # a client.
-    from .config import assistant_name
     out["assistant_name"] = assistant_name()
     return out
 

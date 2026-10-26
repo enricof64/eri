@@ -1,28 +1,20 @@
 package io.github.enricof64.eri.chat.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,11 +28,8 @@ import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
 import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.SpaceOption
-import io.github.enricof64.eri.ui.components.BrainChip
-import io.github.enricof64.eri.ui.components.spaceTint
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import kotlinx.coroutines.launch
 
 /**
  * What ERI Chat knows of the person's spaces (SPEC §56, §78). ERI Chat has no
@@ -80,6 +69,8 @@ class ChatSpaces(
     val pendingDraft: Pair<String, String>? = null,
     val onPendingDraftHandled: () -> Unit = {},
 ) {
+    enum class NewChatRoute { HERE, WORK_PROJECT, PERSONAL }
+
     companion object {
         /** #30: «no project» in «A quale progetto?»: a normal chat. */
         const val NO_PROJECT = ""
@@ -92,6 +83,14 @@ class ChatSpaces(
         /** #30: the private switch's subtitle says the CURRENT state. */
         fun visibilityHint(private: Boolean): Int =
             if (private) R.string.space_chat_private_hint else R.string.space_chat_shared_hint
+
+        /** Where a new chat goes (SPEC §78, ticket: the person is always the person): a work project's chat in its space; anything else is personal, never the space of the chat opened last. */
+        fun newChatRoute(activeSpace: String?, folderSpace: String?, folderIsWorkProject: Boolean, hasFolder: Boolean): NewChatRoute =
+            when {
+                hasFolder && folderSpace != null && folderIsWorkProject -> NewChatRoute.WORK_PROJECT
+                activeSpace != null -> NewChatRoute.PERSONAL
+                else -> NewChatRoute.HERE
+            }
     }
 
     /** SPEC §78: ERI Chat never shows the switcher (the Second Brain app keeps it). */
@@ -162,89 +161,3 @@ fun NewWorkProjectDialog(spaceName: String, onCreate: (String) -> Unit, onDismis
     )
 }
 
-/**
- * «+ Nuova chat» in a work space (design §7.3, owner decision 3): every work
- * chat asks «A quale progetto?» (#30, SPEC §95.8): the first choice is «Nessun progetto — chat
- * normale» (a personal chat), selected unless the new chat starts from inside a project of the list.
- * A project chat is shared with the project by default, «privata» on request (decision 9).
- */
-@Composable
-fun NewWorkChatDialog(
-    spaces: ChatSpaces,
-    showSpace: Boolean,
-    currentProject: String?,
-    onStarted: (conversationId: String) -> Unit,
-    onNoProject: () -> Unit,
-    onError: (Throwable) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val space = spaces.active ?: return
-    val c = BrainTheme.colors
-    val scope = rememberCoroutineScope()
-    var projects by remember { mutableStateOf<List<SpaceProject>?>(null) }
-    var failed by remember { mutableStateOf<Throwable?>(null) }
-    var picked by remember { mutableStateOf<String?>(null) }
-    var private by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(space.id) {
-        runCatching { spaces.projects(space.id) }
-            .onSuccess { list ->
-                val active = list.filter { it.status != "archived" }
-                projects = active
-                picked = ChatSpaces.initialChoice(active, currentProject)
-            }
-            .onFailure { failed = it; picked = ChatSpaces.NO_PROJECT }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.space_which_project)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showSpace) Text(space.name, style = BrainType.meta, color = c.t3)
-                val list = projects
-                if (failed != null) Text(stringResource(R.string.space_projects_failed), style = BrainType.bodySmall, color = c.rose)
-                if (list == null && failed == null) CircularProgressIndicator(Modifier.padding(8.dp))
-                else Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    // #30: the first choice is a normal chat, then the projects
-                    (listOf(ChatSpaces.NO_PROJECT to stringResource(R.string.space_no_project_option)) +
-                        list.orEmpty().map { p -> p.id to p.name.ifBlank { p.slug ?: p.id } }).forEach { (id, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = id }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = picked == id, onClick = { picked = id })
-                            Text(label, style = BrainType.body, color = c.t1)
-                        }
-                    }
-                }
-                if (picked != ChatSpaces.NO_PROJECT && picked != null) {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.space_chat_private), style = BrainType.body, color = c.t1)
-                            Text(stringResource(ChatSpaces.visibilityHint(private)),
-                                style = BrainType.meta, color = c.t3)
-                        }
-                        BrainSwitch(private, { private = it })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            val project = projects?.firstOrNull { it.id == picked }
-            TextButton(enabled = picked != null && !busy, onClick = {
-                if (picked == ChatSpaces.NO_PROJECT) {
-                    onNoProject()
-                } else {
-                    val pr = project ?: return@TextButton
-                    busy = true
-                    scope.launch {
-                        runCatching { spaces.startWorkChat(pr, private) }
-                            .onSuccess(onStarted)
-                            .onFailure { busy = false; onError(it) }
-                    }
-                }
-            }) { Text(stringResource(R.string.space_new_chat_start)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}

@@ -86,6 +86,7 @@ class SpacesTest {
         assertFalse(SpaceRules.sendsHeader("/v1/app/push/register"))
         assertFalse(SpaceRules.sendsHeader("/v1/code/connections/c1/spaces"))
         assertFalse(SpaceRules.sendsHeader("/v1/code/connections/c1/spaces/$work"))
+        assertFalse(SpaceRules.sendsHeader("/v1/me"))
     }
 
     @Test fun secondBrainSwitchesOnlyItsSpaceAwareSections() {
@@ -116,6 +117,22 @@ class SpacesTest {
         assertEquals(work, reloaded.activeWork("p1")?.id)
         assertNull(reloaded.select("p1", "personal:alice"))
         assertNull(reloaded.activeWork("p1"))
+    }
+
+    @Test fun chatNeverRemembersAWorkSpaceAcrossRuns() = runTest {
+        val (profiles, _, kv) = stores()
+        // ERI Chat: the space follows the open chat in memory, the next run starts personal
+        val chat = SpaceStore(kv, profiles, rememberActive = false)
+        chat.update("p1", twoSpaces)
+        assertEquals(lavoro, chat.select("p1", work))
+        assertEquals(work, chat.activeWork("p1")?.id)
+        assertNull(SpaceStore(kv, profiles, rememberActive = false).activeWork("p1"))
+        assertNull(SpaceStore(kv, profiles).activeWork("p1"))                  // nothing written
+        // migration: a work space persisted by an older build is dropped on load
+        val old = SpaceStore(kv, profiles)
+        old.update("p1", twoSpaces)
+        old.select("p1", work)
+        assertNull(SpaceStore(kv, profiles, rememberActive = false).activeWork("p1"))
     }
 
     @Test fun unknownSpaceCannotBeSelected() = runTest {

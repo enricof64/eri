@@ -728,12 +728,9 @@
     <string name="space_switcher_label">Spazio: %1$s. Tocca per cambiare.</string>
     <string name="space_needs_project">Senza progetto</string>
     <string name="space_chat_private_short">privata</string>
-    <string name="space_which_project">A quale progetto?</string>
-    <string name="space_projects_failed">Impossibile caricare i progetti di questo spazio.</string>
     <string name="space_chat_private">Chat privata</string>
     <string name="space_chat_private_hint">Attiva: la vedi solo tu.</string>
     <string name="space_chat_shared_hint">Disattivata: tutti nel progetto possono leggerla e continuarla.</string>
-    <string name="space_no_project_option">Nessun progetto — chat normale</string>
     <string name="space_new_chat_start">Inizia</string>
     <string name="code_err_space_forbidden">Non hai ERI Code in questo spazio: un proprietario o un amministratore può abilitartelo.</string>
     <string name="code_err_project_required">Scegli un progetto dello spazio: questa cartella non contiene il repository principale di nessun progetto.</string>

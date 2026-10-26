@@ -33,6 +33,8 @@ data class Me(
      * to its own configured name — never to a name baked into the code.
      */
     @SerialName("assistant_name") val assistantName: String? = null,
+    /** The work space a request was made in; never part of the person's name. */
+    val space: MeSpace? = null,
 ) {
     /** Lo scope sempre come lista di utenti, il primo è il principale (SPEC §1.1). */
     val scopeUsers: List<String>
@@ -41,7 +43,13 @@ data class Me(
             is JsonArray -> s.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             else -> listOf(userId)
         }.ifEmpty { listOf(userId) }
+
+    /** The person's name (server: `/v1/me` is the person, the space is in `space`). */
+    fun personName(): String? = displayName?.trim()?.takeIf { it.isNotEmpty() }
 }
+
+@Serializable
+data class MeSpace(val id: String, val name: String? = null)
 
 // ── Assist (percorso REST) ──────────────────────────────────────────────────
 

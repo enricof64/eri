@@ -421,7 +421,7 @@ private fun ChatApp(
     LaunchedEffect(active.id) {
         val me = runCatching { app.repository.api().me() }.getOrNull()
         me?.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let { assistantName = it }
-        me?.displayName?.trim()?.takeIf { it.isNotEmpty() }?.let { userName = it; userDisplayName = it }
+        me?.personName()?.let { personName -> userName = personName; userDisplayName = personName }
     }
     // Shared accounts this profile can write to (family projects): the scope minus the user.
     val sharedAccounts = if (workSpace != null) emptyList() else active.scope.filter { it != (active.userId ?: active.scope.firstOrNull()) }

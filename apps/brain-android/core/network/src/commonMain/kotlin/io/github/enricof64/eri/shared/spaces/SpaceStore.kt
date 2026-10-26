@@ -75,6 +75,8 @@ object SpaceRules {
     private val NO_HEADER = listOf(
         "/v1/app/spaces", "/v1/app/admin", "/v1/agenda/prefs", "/v1/skills/settings",
         "/v1/app/pair", "/v1/app/push", "/health",
+        // /v1/me describes the person, never a space.
+        "/v1/me",
         // SPEC §78: the lists of every space are the person's own view, never one space's
         "/v1/history/spaces",
     )
@@ -104,6 +106,7 @@ data class SpaceSnapshot(
 class SpaceStore(
     private val kv: KeyValueStorage,
     private val profiles: ProfileStore,
+    private val rememberActive: Boolean = true,
 ) {
     private val mutex = Mutex()
     private val ser = MapSerializer(String.serializer(), SpaceSnapshot.serializer())
@@ -111,11 +114,17 @@ class SpaceStore(
     val state: StateFlow<Map<String, SpaceSnapshot>> = _state.asStateFlow()
     private val tokenProfile = HashMap<String, String>()
 
-    private fun load(): Map<String, SpaceSnapshot> =
-        kv.getString(KEY)?.let { runCatching { BrainJson.decodeFromString(ser, it) }.getOrNull() }.orEmpty()
+    private fun load(): Map<String, SpaceSnapshot> {
+        val m = kv.getString(KEY)?.let { runCatching { BrainJson.decodeFromString(ser, it) }.getOrNull() }.orEmpty()
+        // ERI Chat passes rememberActive=false (SPEC §78: the space follows the open chat;
+        // the app always starts personal); Second Brain keeps true.
+        return if (rememberActive) m else m.mapValues { (_, v) -> v.copy(active = null) }
+    }
 
     private fun persist(m: Map<String, SpaceSnapshot>) {
-        kv.putString(KEY, BrainJson.encodeToString(ser, m))
+        // the choice stays in memory only: this run follows it, the next one starts personal
+        val toWrite = if (rememberActive) m else m.mapValues { (_, v) -> v.copy(active = null) }
+        kv.putString(KEY, BrainJson.encodeToString(ser, toWrite))
         _state.value = m
     }
 
