@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.news.NewsAction
 import io.github.enricof64.eri.news.NewsActions
@@ -160,6 +163,26 @@ class NewsViewModel(app: AppContainer, private val context: android.content.Cont
                     NewsAction.READ -> null
                 }
             )
+        }
+    }
+
+    fun saveTopics(section: String, text: String) {
+        viewModelScope.launch {
+            try {
+                val topics = text.split(',', '\n')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                val updated = feed.saveSubtopics(section, topics)
+                _state.update {
+                    it.copy(snapshot = updated ?: it.snapshot)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update {
+                    it.copy(message = context.getString(R.string.news_topics_error))
+                }
+            }
         }
     }
 
@@ -263,6 +286,14 @@ fun NewsScreen() {
                                 tk = tk
                             )
                         }
+                        // Edit subtopics chip (only when a filter is selected)
+                        ui.filter?.let { section ->
+                            EditSubtopicsChip(
+                                section = section,
+                                vm = vm,
+                                tk = tk
+                            )
+                        }
                     }
                 }
 
@@ -275,6 +306,7 @@ fun NewsScreen() {
                     ) {
                         val page = NewsDesign.page(s, ui.filter)
                         val labels = NewsDesign.sectionLabels(page.featured, page.rest, ui.filter)
+                        val topicLabels = NewsDesign.topicLabels(s, ui.filter, listOfNotNull(page.featured) + page.rest)
                         val now = System.currentTimeMillis()
 
                         if (page.featured == null && page.rest.isEmpty()) {
@@ -307,22 +339,39 @@ fun NewsScreen() {
                                             onOpen = { vm.open(page.featured) },
                                             onFeedback = { vm.feedback(page.featured, it) },
                                             showLabel = ui.filter == null && page.featured.section.isNotBlank(),
+                                            topicLabel = topicLabels.firstOrNull(),
                                             tk = tk
                                         )
                                     }
                                 }
 
-                                // List items
-                                items(page.rest, key = { it.id }) { story ->
-                                    val label = labels[page.rest.indexOf(story)]
-                                    NewsListItem(
-                                        story = story,
-                                        label = label,
-                                        now = now,
-                                        onOpen = { vm.open(story) },
-                                        onFeedback = { vm.feedback(story, it) },
-                                        tk = tk
-                                    )
+                                // List items with topic labels
+                                page.rest.forEachIndexed { idx, story ->
+                                    val sectionLabel = labels[idx]
+                                    val topicLabel = if (topicLabels.size > idx + 1) topicLabels[idx + 1] else null
+                                    if (topicLabel != null) item(key = "topic-${story.id}") {
+                                            Text(
+                                                topicLabel,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 0.08.em,
+                                                color = c(tk.accent),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .widthIn(max = 688.dp)
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                            )
+                                    }
+                                    item(key = story.id) {
+                                        NewsListItem(
+                                            story = story,
+                                            label = sectionLabel,
+                                            now = now,
+                                            onOpen = { vm.open(story) },
+                                            onFeedback = { vm.feedback(story, it) },
+                                            tk = tk
+                                        )
+                                    }
                                 }
 
                                 // Footer
@@ -376,6 +425,94 @@ private fun FilterChipContent(
     }
 }
 
+@Composable
+private fun EditSubtopicsChip(
+    section: String,
+    vm: NewsViewModel,
+    tk: NewsTokens
+) {
+    val context = LocalContext.current
+    var dialogOpen by remember { mutableStateOf(false) }
+
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable { dialogOpen = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .border(1.dp, c(tk.chipBorder), RoundedCornerShape(17.dp))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    stringResource(R.string.news_topics_edit),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c(tk.chipText)
+                )
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = c(tk.chipText),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+
+    if (dialogOpen) {
+        val repo = newsRepository(context)
+        val snapshot = repo.cached()
+        val currentTopics = if (snapshot != null) NewsView.topicsOf(snapshot, section) else emptyList()
+        var topicsText by remember { mutableStateOf(currentTopics.joinToString(", ")) }
+
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dialogOpen = false },
+            title = {
+                Text(stringResource(R.string.news_topics_title, section))
+            },
+            text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = topicsText,
+                        onValueChange = { topicsText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = {
+                            Text(stringResource(R.string.news_topics_hint), fontSize = 12.sp)
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        vm.saveTopics(section, topicsText)
+                        dialogOpen = false
+                    }
+                ) {
+                    Text(stringResource(R.string.news_save))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { dialogOpen = false }
+                ) {
+                    Text(stringResource(R.string.news_cancel))
+                }
+            }
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeaturedNewsCard(
@@ -384,6 +521,7 @@ private fun FeaturedNewsCard(
     onOpen: () -> Unit,
     onFeedback: (NewsAction) -> Unit,
     showLabel: Boolean,
+    topicLabel: String? = null,
     tk: NewsTokens
 ) {
     val context = LocalContext.current
@@ -430,7 +568,18 @@ private fun FeaturedNewsCard(
                 Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Label
+                // Topic label
+                if (topicLabel != null) {
+                    Text(
+                        topicLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.08.em,
+                        color = c(tk.accent)
+                    )
+                }
+
+                // Section label
                 val label = if (showLabel && story.section.isNotBlank()) {
                     "${story.section.uppercase()} · IN PRIMO PIANO"
                 } else {

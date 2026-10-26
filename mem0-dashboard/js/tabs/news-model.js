@@ -53,6 +53,9 @@ export function formFromPrefs(prefs) {
   const p = prefs || {};
   const lines = v => (Array.isArray(v) ? v : []).join('\n');
   const num = (v, d) => (Number.isInteger(v) ? v : d);
+  const subtopicsStr = p.subtopics ? Object.entries(p.subtopics)
+    .map(([sec, topics]) => `${sec}: ${topics.join(', ')}`)
+    .join('\n') : '';
   return {
     enabled: p.enabled === true,
     sections: lines(p.sections),
@@ -60,6 +63,7 @@ export function formFromPrefs(prefs) {
     filters: typeof p.filters === 'string' ? p.filters : '',
     include_topics: lines(p.include_topics),
     exclude_topics: lines(p.exclude_topics),
+    subtopics: subtopicsStr,
     min_score: num(p.min_score, 2),
     per_source_cap: num(p.per_source_cap, 8),
     digest_max: num(p.digest_max, 8),
@@ -82,8 +86,150 @@ export function parseList(s) {
 }
 
 /**
+ * Parse subtopics text "Section: topic1, topic2\n..." into a map.
+ * Each non-empty line must be "<section>: <topic>, <topic>".
+ * Section names are matched case-insensitively against `sections` and rewritten to their spelling.
+ * @param {string} text - Subtopics text (one section per line)
+ * @param {Array} sections - Known section names for case-insensitive matching
+ * @returns {Object} {value: {Section: [topics]}} on success, or {error: 'subtopics'} on failure
+ */
+export function parseSubtopics(text, sections = []) {
+  const result = {};
+  const sectionMap = new Map();
+  // Build case-insensitive map of sections
+  for (const sec of sections) {
+    sectionMap.set(sec.toLowerCase(), sec);
+  }
+
+  const lines = String(text || '').split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue; // Skip empty lines
+
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx === -1) return { error: 'subtopics' }; // No colon
+
+    const sectionName = trimmed.slice(0, colonIdx).trim();
+    const topicsStr = trimmed.slice(colonIdx + 1).trim();
+
+    if (!sectionName) return { error: 'subtopics' }; // Empty section name
+
+    // Match section case-insensitively
+    const normalizedSection = sectionMap.get(sectionName.toLowerCase());
+    if (!normalizedSection) return { error: 'subtopics' }; // Unknown section
+
+    // Parse topics
+    const topics = parseList(topicsStr);
+    if (!topics.length) continue; // Skip if no topics
+
+    if (topics.length > 10) return { error: 'subtopics' }; // Too many topics
+
+    // Merge with existing topics if section already present (dedupe)
+    if (normalizedSection in result) {
+      for (const topic of topics) {
+        if (!result[normalizedSection].some(t => t.toLowerCase() === topic.toLowerCase())) {
+          result[normalizedSection].push(topic);
+        }
+      }
+    } else {
+      result[normalizedSection] = topics;
+    }
+  }
+
+  return { value: result };
+}
+
+/**
+ * Get the configured topics for a section (case-insensitive lookup).
+ * @param {Object} subtopics - Map {section: [topics]}
+ * @param {string} section - Section name to look up
+ * @returns {Array} Topics for that section, or empty array if none
+ */
+export function topicsFor(subtopics, section) {
+  const sectionLower = String(section).toLowerCase();
+  for (const [sec, topics] of Object.entries(subtopics || {})) {
+    if (sec.toLowerCase() === sectionLower) {
+      return Array.isArray(topics) ? topics : [];
+    }
+  }
+  return [];
+}
+
+/**
+ * Group stories by topic and return groups in configured order.
+ * @param {Array} stories - Stories with optional {topic} field
+ * @param {Array} topics - Configured topic names in priority order
+ * @returns {Array} [{topic: string|null, stories: [...]}]
+ *   - One group per configured topic that has ≥1 matching story (case-insensitive match)
+ *   - Then a {topic: null, stories: rest} group if rest non-empty
+ *   - If no topics or no matching stories: single {topic: null, stories}
+ */
+export function topicGroups(stories, topics = []) {
+  if (!Array.isArray(stories)) stories = [];
+  if (!Array.isArray(topics) || topics.length === 0) {
+    return stories.length ? [{ topic: null, stories }] : [];
+  }
+
+  const byTopic = {};
+  const rest = [];
+
+  for (const story of stories) {
+    const storyTopic = String(story.topic || '').trim();
+    if (!storyTopic) {
+      rest.push(story);
+      continue;
+    }
+
+    // Case-insensitive match against configured topics
+    let matched = false;
+    for (const configTopic of topics) {
+      if (configTopic.toLowerCase() === storyTopic.toLowerCase()) {
+        if (!byTopic[configTopic]) byTopic[configTopic] = [];
+        byTopic[configTopic].push(story);
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) rest.push(story);
+  }
+
+  const result = [];
+  for (const topic of topics) {
+    if (byTopic[topic] && byTopic[topic].length > 0) {
+      result.push({ topic, stories: byTopic[topic] });
+    }
+  }
+  if (rest.length > 0) {
+    result.push({ topic: null, stories: rest });
+  }
+
+  return result;
+}
+
+/**
+ * Distinct section names for the chips row: priority_sections first, then sections.
+ * Case-insensitive deduplication, blanks dropped.
+ * @param {Object} prefs - Preferences object with priority_sections and sections
+ * @returns {Array} Section names in display order
+ */
+export function chipSections(prefs) {
+  const seen = new Set();
+  const result = [];
+  const add = (sec) => {
+    const key = String(sec).toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    result.push(sec);
+  };
+
+  for (const sec of prefs?.priority_sections || []) add(sec);
+  for (const sec of prefs?.sections || []) add(sec);
+  return result;
+}
+
+/**
  * Form values -> `{ body }` for PUT /v1/news/prefs, or `{ error }` naming the
- * faulty field: sections, filters, min_score, per_source_cap, digest_max, time.
+ * faulty field: sections, filters, subtopics, min_score, per_source_cap, digest_max, time.
  * Every field is always sent, so clearing one really clears it.
  */
 export function bodyFromPrefsForm(form) {
@@ -92,6 +238,12 @@ export function bodyFromPrefsForm(form) {
   if (!sections.length) return { error: 'sections' };
   const filters = String(f.filters || '').trim();
   if (filters.length > 2000) return { error: 'filters' };
+
+  // Parse subtopics against the known sections
+  const subtopicsResult = parseSubtopics(f.subtopics || '', sections);
+  if (subtopicsResult.error) return { error: 'subtopics' };
+  const subtopics = subtopicsResult.value;
+
   const int = v => (String(v ?? '').trim() === '' ? NaN : Number(v));
   const min_score = int(f.min_score);
   if (!Number.isInteger(min_score) || min_score < 0 || min_score > 3) return { error: 'min_score' };
@@ -107,7 +259,7 @@ export function bodyFromPrefsForm(form) {
   }
   return { body: { enabled: !!f.enabled, sections, priority_sections: parseList(f.priority_sections), filters,
     include_topics: parseList(f.include_topics), exclude_topics: parseList(f.exclude_topics),
-    min_score, per_source_cap, digest_max, editions } };
+    subtopics, min_score, per_source_cap, digest_max, editions } };
 }
 
 /** The edition a preview should show at this hour: morning before 14:00. */

@@ -152,7 +152,7 @@ def test_title_tokens_match_rewordings():
 def test_parse_answer_is_lenient_and_bounded():
     txt = 'Ecco: [{"i": 0, "section": "tecnologia", "score": 9, "summary": "x", "why": "y"}, {"i": 7}, "z"]'
     got = rank.parse_answer(txt, 2, ["Tecnologia"])
-    assert got == {0: {"section": "Tecnologia", "score": 3, "summary": "x", "why": "y", "junk": False}}
+    assert got == {0: {"section": "Tecnologia", "score": 3, "summary": "x", "why": "y", "junk": False, "topic": None}}
     assert rank.parse_answer("nessun json", 2, ["A"]) == {}
 
 
@@ -833,10 +833,10 @@ def test_poll_classifies_at_most_max_items_per_run(users, monkeypatch):
     assert store.count_unclassified("alice") == 0
 
 
-def test_poll_default_cap_is_80(monkeypatch):
+def test_poll_default_cap_is_120(monkeypatch):
     monkeypatch.delenv("NEWS_POLL_MAX_ITEMS", raising=False)
     monkeypatch.delenv("NEWS_CLASSIFY_MAX", raising=False)
-    assert poll.max_items() == 80
+    assert poll.max_items() == 120
     monkeypatch.setenv("NEWS_CLASSIFY_MAX", "50")      # the old name still works
     assert poll.max_items() == 50
     monkeypatch.setenv("NEWS_POLL_MAX_ITEMS", "30")
@@ -883,3 +883,200 @@ def test_store_adds_the_image_column_to_an_older_file(tmp_path, monkeypatch):
     monkeypatch.setenv("NEWS_STORE", str(path))
     assert store.add_item("alice", {"item_id": 1, "title": "t", "image": "https://img.example.com/a.jpg"})
     assert store.q("SELECT image FROM items WHERE item_id=1")[0]["image"] == "https://img.example.com/a.jpg"
+
+
+# ── subtopics tests ────────────────────────────────────────────────────────────
+
+def test_prefs_subtopics_round_trip(client, fake, users):
+    h = _tok(fake)
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport", "Tecnologia"],
+        "subtopics": {"Sport": ["Team A", "Team B"], "Tecnologia": ["Robotica"]}
+    })
+    assert r.status_code == 200
+    d = r.json()
+    assert d["subtopics"] == {"Sport": ["Team A", "Team B"], "Tecnologia": ["Robotica"]}
+
+    # Verify round-trip
+    r = client.get("/v1/news/prefs", headers=h)
+    assert r.json()["subtopics"] == {"Sport": ["Team A", "Team B"], "Tecnologia": ["Robotica"]}
+
+
+def test_prefs_subtopics_case_normalization(client, fake, users):
+    h = _tok(fake)
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport"],
+        "subtopics": {"sport": ["team a", "team b"]}  # lowercase section and topics
+    })
+    assert r.status_code == 200
+    d = r.json()
+    # Section key normalized to configured spelling, topics deduplicated case-insensitively
+    assert d["subtopics"] == {"Sport": ["team a", "team b"]}
+
+
+def test_prefs_subtopics_unknown_section_error(client, fake, users):
+    h = _tok(fake)
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport"],
+        "subtopics": {"Unknown": ["topic"]}
+    })
+    assert r.status_code == 422
+
+
+def test_prefs_subtopics_too_many_error(client, fake, users):
+    h = _tok(fake)
+    topics = [f"Topic {i}" for i in range(11)]  # 11 > MAX_SUBTOPICS
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport"],
+        "subtopics": {"Sport": topics}
+    })
+    assert r.status_code == 422
+
+
+def test_prefs_subtopics_not_dict_error(client, fake, users):
+    h = _tok(fake)
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "subtopics": ["Sport", "Tecnologia"]  # list instead of dict
+    })
+    assert r.status_code == 422
+
+
+def test_prefs_subtopics_cleared_by_empty_dict(client, fake, users):
+    h = _tok(fake)
+    # Set some subtopics
+    client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport"],
+        "subtopics": {"Sport": ["Team A"]}
+    })
+    # Clear with empty dict
+    r = client.put("/v1/news/prefs", headers=h, json={"subtopics": {}})
+    assert r.status_code == 200
+    assert r.json()["subtopics"] == {}
+
+
+def test_prefs_subtopics_removed_section_drops_topics(client, fake, users):
+    h = _tok(fake)
+    # Set subtopics
+    client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport", "Tecnologia"],
+        "subtopics": {"Sport": ["Team A"], "Tecnologia": ["Robotica"]}
+    })
+    # Remove the Sport section
+    r = client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Tecnologia"]
+    })
+    assert r.status_code == 200
+    d = r.json()
+    # Sport subtopics should be gone
+    assert d["subtopics"] == {"Tecnologia": ["Robotica"]}
+
+
+def test_parse_answer_with_topic(users, fake):
+    # Test valid topic
+    txt = json.dumps([{"i": 0, "section": "Sport", "score": 2, "summary": "Match", "why": "Interest", "topic": "Team A"}])
+    got = rank.parse_answer(txt, 1, ["Sport"], subtopics={"Sport": ["Team A", "Team B"]})
+    assert got[0]["topic"] == "Team A"
+
+    # Test topic case-insensitive match
+    txt = json.dumps([{"i": 0, "section": "Sport", "score": 2, "summary": "Match", "why": "Interest", "topic": "team a"}])
+    got = rank.parse_answer(txt, 1, ["Sport"], subtopics={"Sport": ["Team A", "Team B"]})
+    assert got[0]["topic"] == "Team A"
+
+    # Test unknown topic
+    txt = json.dumps([{"i": 0, "section": "Sport", "score": 2, "summary": "Match", "why": "Interest", "topic": "Unknown"}])
+    got = rank.parse_answer(txt, 1, ["Sport"], subtopics={"Sport": ["Team A"]})
+    assert got[0]["topic"] is None
+
+    # Test Altro section (no topics)
+    txt = json.dumps([{"i": 0, "section": "Altro", "score": 2, "summary": "s", "why": "w", "topic": "Team A"}])
+    got = rank.parse_answer(txt, 1, ["Altro"], subtopics={"Sport": ["Team A"]})
+    assert got[0]["topic"] is None
+
+
+def test_classify_system_prompt_includes_topics_hint(users, fake):
+    items = [{"item_id": 101, "feed": "Feed", "title": "Title", "excerpt": "Excerpt"}]
+    async def run():
+        await rank.classify(items, name="Alice", sections=["Sport"], rules=None,
+                          interests=[], liked=[], disliked=[],
+                          subtopics={"Sport": ["Team A", "Team B"]})
+
+    fake.llm_reply(json.dumps([{"i": 0, "section": "Sport", "score": 2, "summary": "s", "why": "w", "topic": "Team A"}]))
+    asyncio.run(run())
+
+    body = fake.llm_requests[-1]
+    system_msg = body["messages"][0]["content"]
+    assert "Argomenti facoltativi" in system_msg
+    assert "Sport: Team A, Team B" in system_msg
+
+
+def test_classify_system_prompt_without_subtopics(users, fake):
+    items = [{"item_id": 101, "feed": "Feed", "title": "Title", "excerpt": "Excerpt"}]
+    async def run():
+        await rank.classify(items, name="Alice", sections=["Sport"], rules=None,
+                          interests=[], liked=[], disliked=[],
+                          subtopics=None)
+
+    fake.llm_reply(json.dumps([{"i": 0, "section": "Sport", "score": 2, "summary": "s", "why": "w"}]))
+    asyncio.run(run())
+
+    body = fake.llm_requests[-1]
+    system_msg = body["messages"][0]["content"]
+    assert "Argomenti facoltativi" not in system_msg
+
+
+def test_group_topics_reorders_by_configured_order(users, fake):
+    stories = [
+        {"id": 1, "topic": "Team B", "rank": 1.0},
+        {"id": 2, "topic": "Team A", "rank": 2.0},
+        {"id": 3, "topic": None, "rank": 3.0},
+    ]
+    got = rank.group_topics(stories, ["Team A", "Team B"])
+    assert [s["id"] for s in got] == [2, 1, 3]  # Team A, Team B, None
+
+
+def test_group_topics_empty_topics(users, fake):
+    stories = [{"id": 1, "topic": "Team A"}]
+    got = rank.group_topics(stories, [])
+    assert got == stories
+
+
+def test_stream_build_with_section_includes_subtopics(client, fake, users):
+    # Test that subtopics are included in the stream response
+    h = _tok(fake)
+    client.put("/v1/news/prefs", headers=h, json={
+        "sections": ["Sport"],
+        "subtopics": {"Sport": ["Team A", "Team B"]}
+    })
+
+    # Build stream with section filter
+    with_section = stream.build("alice", prefs.get("alice"), section="Sport")
+    # Should have subtopics in the response
+    assert with_section["subtopics"] == {"Sport": ["Team A", "Team B"]}
+
+
+def test_store_migration_adds_topic_columns(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.sqlite"
+    c = sqlite3.connect(path)
+    # Create old schema without topic columns
+    c.execute("CREATE TABLE items (user_id TEXT NOT NULL, item_id INTEGER NOT NULL, feed_id INTEGER, feed TEXT, "
+              "title TEXT, url TEXT, url_key TEXT, excerpt TEXT, published INTEGER, fetched REAL NOT NULL, "
+              "classified INTEGER NOT NULL DEFAULT 0, section TEXT, score INTEGER, why TEXT, summary TEXT, "
+              "junk INTEGER NOT NULL DEFAULT 0, story_id INTEGER, read INTEGER NOT NULL DEFAULT 0, image TEXT, "
+              "PRIMARY KEY (user_id, item_id))")
+    c.execute("CREATE TABLE stories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, "
+              "title TEXT, url TEXT, tokens TEXT, embedding TEXT, section TEXT, score INTEGER, "
+              "why TEXT, summary TEXT, junk INTEGER NOT NULL DEFAULT 0, published INTEGER, "
+              "first_seen REAL NOT NULL, state TEXT NOT NULL DEFAULT 'new', feedback TEXT, digested TEXT)")
+    c.commit()
+    c.close()
+    monkeypatch.setenv("NEWS_STORE", str(path))
+
+    # Access the store to trigger migration
+    store.add_item("alice", {"item_id": 1, "title": "t"})
+
+    # Verify columns were added
+    cols = {r["name"] for r in store.q("PRAGMA table_info(items)")}
+    assert "topic" in cols
+    cols = {r["name"] for r in store.q("PRAGMA table_info(stories)")}
+    assert "topic" in cols

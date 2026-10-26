@@ -1327,6 +1327,8 @@
         "filters_help": "2000 characters max",
         "include_topics": "Include topics (one per line)",
         "exclude_topics": "Exclude topics (one per line)",
+        "subtopics": "Sub-topics in sections",
+        "subtopics_example": "Sport: Team A, Team B",
         "min_score": "Minimum score",
         "per_source_cap": "Max stories per source (1-50)",
         "digest_max": "Max stories per digest (3-15)",
@@ -1354,6 +1356,7 @@
       "field": {
         "sections": "sections",
         "filters": "filters",
+        "subtopics": "sub-topics",
         "min_score": "minimum score",
         "per_source_cap": "stories per source",
         "digest_max": "stories per newsletter",
@@ -1370,7 +1373,8 @@
       "more_actions": "More actions",
       "footer_ready": "The evening newsletter is ready · {n} stories",
       "footer_ready_morning": "The morning newsletter is ready · {n} stories",
-      "read_newsletter": "Read"
+      "read_newsletter": "Read",
+      "other_in_section": "More in {section}"
     },
     "calendario": {
       "region": "Weekly agenda",

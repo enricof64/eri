@@ -6,6 +6,7 @@ import io.github.enricof64.eri.shared.news.NewsStory
 import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -91,6 +92,114 @@ class NewsDesignTest {
         listOf("", "World", "Tech", "Economia", "Sport").forEach {
             assertTrue(NewsDesign.sectionTone(it) in 0..3)
         }
+    }
+
+    @Test
+    fun topicLabelsAllNullWhenFilterIsNull() {
+        val stories = listOf(story(1, "World"), story(2, "World"))
+        val labels = NewsDesign.topicLabels(snap, null, stories)
+        assertEquals(listOf(null, null), labels)
+    }
+
+    @Test
+    fun topicLabelsAllNullWhenNoTopics() {
+        val stories = listOf(story(1, "World"), story(2, "World"))
+        val labels = NewsDesign.topicLabels(snap, "World", stories)
+        assertEquals(listOf(null, null), labels)
+    }
+
+    @Test
+    fun topicLabelsShowsTopicAndRest() {
+        val snapWithTopics = snap.copy(subtopics = mapOf("Tech" to listOf("AI", "Security")))
+        val stories = listOf(
+            story(1, "Tech").copy(topic = "AI"),
+            story(2, "Tech").copy(topic = "AI"),
+            story(3, "Tech").copy(topic = "Security"),
+            story(4, "Tech"),
+        )
+        val labels = NewsDesign.topicLabels(snapWithTopics, "Tech", stories)
+        assertEquals(listOf("AI", null, "SECURITY", "ALTRO IN TECH"), labels)
+    }
+
+    @Test
+    fun chipWidthDpFormula() {
+        assertEquals(28f, NewsDesign.chipWidthDp(""))
+        assertEquals(28f + 7.2f * 4, NewsDesign.chipWidthDp("Tech"))
+        assertEquals(28f + 7.2f * 5, NewsDesign.chipWidthDp("World"))
+    }
+
+    @Test
+    fun chipRowsEverythingFitsNoOverflow() {
+        val choices = listOf("Tech", "World", "Sport")
+        val result = NewsDesign.chipRows(choices, null, 300f, maxRows = 2)
+        assertFalse(result.overflow)
+        assertEquals(1, result.rows.size)
+    }
+
+    @Test
+    fun chipRowsOverflowWith9ChipsAt300dp() {
+        val choices = listOf("Tech", "World", "Sport", "Economia", "USA", "Italia", "Francia", "Germania", "Spagna")
+        val result = NewsDesign.chipRows(choices, null, 300f, maxRows = 2, maxPerRow = 5)
+        assertTrue(result.overflow)
+        assertTrue(result.rows.size <= 2)
+        result.rows.forEach { row ->
+            assertTrue(row.size <= 5)
+            val width = row.sumOf { chip ->
+                val label = when (chip) { NewsDesign.FOR_YOU_CHIP -> "Per te"; NewsDesign.MORE_CHIP -> "Altre ▾"; else -> chip }
+                NewsDesign.chipWidthDp(label).toDouble()
+            } + (row.size - 1) * 8.0
+            assertTrue(width <= 300.0, "Row width $width exceeds 300dp")
+        }
+        assertTrue(result.rows.last().contains(NewsDesign.MORE_CHIP))
+    }
+
+    @Test
+    fun chipRowsSelectedHiddenSectionForcedVisible() {
+        val choices = listOf("Tech", "World")
+        val result = NewsDesign.chipRows(choices, "Sport", 150f, maxRows = 1, maxPerRow = 3)
+        assertTrue(result.overflow)
+        val allChips = result.rows.flatten()
+        assertTrue(allChips.contains("Sport"), "Selected section 'Sport' should be visible")
+        assertTrue(allChips.contains(NewsDesign.MORE_CHIP), "MORE_CHIP should be present")
+    }
+
+    @Test
+    fun chipRowsKeepsHiddenSelectedOnTheLastRowBeforeMore() {
+        val choices = listOf("Mondo", "Italia", "Economia", "Tecnologia", "Scienza", "Sport", "Cultura", "Salute")
+        val r = NewsDesign.chipRows(choices, "Salute", 300f)
+        assertTrue(r.overflow)
+        assertEquals(2, r.rows.size)
+        val last = r.rows.last()
+        assertEquals(NewsDesign.MORE_CHIP, last.last())
+        assertEquals("Salute", last[last.size - 2])
+        assertEquals(NewsDesign.FOR_YOU_CHIP, r.rows.first().first())
+        val none = NewsDesign.chipRows(choices, null, 300f)
+        assertFalse(none.rows.flatten().contains("Salute"))
+    }
+
+    @Test
+    fun chipRowsMaxPerRowRespected() {
+        val choices = listOf("Tech", "World", "Sport", "Economia", "USA")
+        val result = NewsDesign.chipRows(choices, null, 1000f, maxRows = 5, maxPerRow = 2)
+        result.rows.forEach { row ->
+            assertTrue(row.size <= 2, "Row size ${row.size} exceeds maxPerRow=2")
+        }
+    }
+
+    @Test
+    fun pageReordersUnderFilterWithTopics() {
+        val snapWithTopics = snap.copy(
+            subtopics = mapOf("Tech" to listOf("AI", "Security")),
+            stories = snap.stories + listOf(
+                story(5, "Tech").copy(topic = "AI"),
+                story(6, "Tech").copy(topic = "Security"),
+            ),
+        )
+        val p = NewsDesign.page(snapWithTopics, "Tech")
+        assertEquals(5L, p.featured?.id)
+        assertEquals(listOf(6L, 3L, 4L), p.rest.map { it.id })
+        // «Per te» keeps the server order
+        assertEquals(listOf(2L, 3L, 4L, 5L, 6L), NewsDesign.page(snapWithTopics, null).rest.map { it.id })
     }
 
     /** WCAG relative luminance of an opaque ARGB colour. */

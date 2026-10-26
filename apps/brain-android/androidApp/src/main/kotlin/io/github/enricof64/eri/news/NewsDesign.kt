@@ -73,7 +73,15 @@ object NewsDesign {
     data class Page(val featured: NewsStory?, val rest: List<NewsStory>)
 
     fun page(s: NewsSnapshot, filter: String?): Page {
-        val all = NewsView.grouped(s, filter).flatMap { it.stories }
+        val grouped = NewsView.grouped(s, filter)
+        val all = if (filter != null && NewsView.topicsOf(s, filter).isNotEmpty()) {
+            // Re-order by topic groups when filter has topics
+            val topics = NewsView.topicsOf(s, filter)
+            val stories = grouped.flatMap { it.stories }
+            NewsView.topicGroups(stories, topics).flatMap { it.stories }
+        } else {
+            grouped.flatMap { it.stories }
+        }
         return Page(all.firstOrNull(), all.drop(1))
     }
 
@@ -176,4 +184,105 @@ object NewsDesign {
     /** A stable index into [NewsTokens.tones] for a section name. */
     fun sectionTone(section: String): Int =
         Math.floorMod(section.lowercase().fold(0) { h, c -> h * 31 + c.code }, 4)
+
+    /**
+     * Labels for stories in page order: returns a list of the same size as stories.
+     * All null when filter == null, or the section has no topics, or no story has a configured topic.
+     * Otherwise: the label at the first story of each group (topic UPPERCASED for topic groups,
+     * and "ALTRO IN ${filter.uppercase()}" for rest group when a topic group precedes it); null elsewhere.
+     */
+    fun topicLabels(s: NewsSnapshot, filter: String?, stories: List<NewsStory>): List<String?> {
+        if (filter == null) return stories.map { null }
+        val topics = NewsView.topicsOf(s, filter)
+        if (topics.isEmpty()) return stories.map { null }
+        if (stories.isEmpty()) return emptyList()
+
+        val groups = NewsView.topicGroups(stories, topics)
+        val result = mutableListOf<String?>()
+        for ((i, group) in groups.withIndex()) {
+            for ((j, story) in group.stories.withIndex()) {
+                val label = if (j == 0) {
+                    if (group.topic != null) group.topic.uppercase()
+                    else if (i > 0) "ALTRO IN ${filter.uppercase()}" else null
+                } else null
+                result.add(label)
+            }
+        }
+        return result
+    }
+
+    // ── Chip layout for the Glance widget ────────────────────────────────────
+    const val MORE_CHIP = "\u0000more"
+    const val FOR_YOU_CHIP = ""
+
+    data class ChipRows(val rows: List<List<String>>, val overflow: Boolean)
+
+    fun chipWidthDp(label: String): Float = 28f + 7.2f * label.length
+
+    /**
+     * Greedy fill rows left to right: a chip goes on the current row if the row has < maxPerRow chips
+     * and (sum of widths + gaps) ≤ widthDp, else a new row.
+     * If everything fits in ≤ maxRows rows → overflow=false.
+     * Otherwise: keep the first maxRows rows, remove chips from the end of the last row to make room
+     * for MORE_CHIP, and if `selected` is not null and not among kept chips, replace the last
+     * non-FOR_YOU chip of the last row with `selected` (removing more chips if needed).
+     */
+    fun chipRows(
+        choices: List<String>,
+        selected: String? = null,
+        widthDp: Float,
+        forYouLabel: String = "Per te",
+        moreLabel: String = "Altre ▾",
+        maxRows: Int = 2,
+        maxPerRow: Int = 5,
+        gapDp: Float = 8f,
+    ): ChipRows {
+        fun labelFor(chip: String): String = when (chip) {
+            FOR_YOU_CHIP -> forYouLabel
+            MORE_CHIP -> moreLabel
+            else -> chip
+        }
+
+        val items = listOf(FOR_YOU_CHIP) + choices
+        val widths = mutableMapOf<String, Float>()
+        for (item in items) {
+            widths[item] = chipWidthDp(labelFor(item))
+        }
+        if (selected != null) {
+            widths[selected] = chipWidthDp(selected)
+        }
+        widths[MORE_CHIP] = chipWidthDp(moreLabel)
+
+        fun rowWidth(r: List<String>): Float =
+            r.fold(0f) { acc, c -> acc + widths.getValue(c) } + gapDp * (r.size - 1).coerceAtLeast(0)
+
+        // Greedy fill
+        val rows = mutableListOf<MutableList<String>>()
+        var currentRow = mutableListOf<String>()
+        for (chip in items) {
+            if (currentRow.isEmpty() || (currentRow.size < maxPerRow && rowWidth(currentRow + chip) <= widthDp)) {
+                currentRow.add(chip)
+            } else {
+                rows.add(currentRow)
+                currentRow = mutableListOf(chip)
+            }
+        }
+        if (currentRow.isNotEmpty()) rows.add(currentRow)
+
+        if (rows.size <= maxRows) return ChipRows(rows.map { it.toList() }, false)
+
+        // Overflow: the first maxRows rows; the last one makes room for the selected
+        // section (when it would be hidden) and for MORE_CHIP.
+        val kept = rows.take(maxRows).map { it.toMutableList() }
+        val lastRow = kept.last()
+        val sel = selected?.takeIf { s -> kept.none { s in it } }
+        val tail = listOfNotNull(sel) + MORE_CHIP
+        while (lastRow.isNotEmpty() &&
+            (lastRow.size + tail.size > maxPerRow || rowWidth(lastRow + tail) > widthDp)
+        ) {
+            lastRow.removeAt(lastRow.lastIndex)
+        }
+        lastRow.addAll(tail)
+        return ChipRows(kept.map { it.toList() }, true)
+    }
 }

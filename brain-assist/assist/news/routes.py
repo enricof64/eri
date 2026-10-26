@@ -111,6 +111,7 @@ class PrefsIn(BaseModel):
     filters: Optional[str] = Field(None, max_length=prefs.MAX_FILTERS)
     include_topics: Optional[List[str]] = Field(None, max_length=30)
     exclude_topics: Optional[List[str]] = Field(None, max_length=30)
+    subtopics: Optional[Dict[str, List[str]]] = None
     min_score: Optional[int] = None
     per_source_cap: Optional[int] = None
     digest_max: Optional[int] = None

@@ -1,0 +1,159 @@
+package io.github.enricof64.eri.news
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.lifecycleScope
+import io.github.enricof64.eri.R
+import kotlinx.coroutines.launch
+
+/**
+ * The widget's «Altre ▾» chip: every section in a bottom sheet; the chosen one becomes the widget's filter.
+ * Shown on a translucent scrim; tapping outside the dialog closes it.
+ */
+class NewsSectionPickerActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            NewsSectionPickerSheet(this)
+        }
+    }
+
+    companion object {
+        fun intent(context: Context): Intent =
+            Intent(context, NewsSectionPickerActivity::class.java)
+                .setIdentifier("news-sections")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    }
+}
+
+@Composable
+private fun NewsSectionPickerSheet(activity: NewsSectionPickerActivity) {
+    val tokens = NewsPalette.of(androidx.compose.foundation.isSystemInDarkTheme())
+    val repo = newsRepository(activity)
+    val snapshot = repo.cached()
+    val currentFilter = repo.filter()
+    val choices = if (snapshot != null) NewsView.filterChoices(snapshot) else emptyList()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable { activity.finish() },
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    color = Color(tokens.ground),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                )
+                .clickable(interactionSource = null, indication = null) {}
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+        ) {
+            Text(
+                text = activity.getString(R.string.news_sections_title),
+                fontSize = 16.sp,
+                color = Color(tokens.text),
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+
+            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                // "Per te" section
+                item {
+                    SectionPickerItem(
+                        label = activity.getString(R.string.news_for_you),
+                        isSelected = currentFilter == null,
+                        tokens = tokens,
+                        onClick = {
+                            repo.setFilter(null)
+                            activity.lifecycleScope.launch {
+                                NewsWidget().updateAll(activity)
+                                activity.finish()
+                            }
+                        },
+                    )
+                }
+
+                // Section choices
+                items(choices) { choice ->
+                    SectionPickerItem(
+                        label = choice,
+                        isSelected = choice.equals(currentFilter, ignoreCase = true),
+                        tokens = tokens,
+                        onClick = {
+                            repo.setFilter(choice)
+                            activity.lifecycleScope.launch {
+                                NewsWidget().updateAll(activity)
+                                activity.finish()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionPickerItem(
+    label: String,
+    isSelected: Boolean,
+    tokens: NewsTokens,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 16.sp,
+            color = Color(tokens.text),
+            modifier = Modifier
+                .padding(vertical = 12.dp)
+                .weight(1f),
+        )
+
+        if (isSelected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = Color(tokens.accent),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}

@@ -9,6 +9,14 @@
     <string name="news_refresh">Refresh</string>
     <string name="news_read">Read</string>
     <string name="news_more_actions">More actions</string>
+    <string name="news_more_sections">More ▾</string>
+    <string name="news_sections_title">Sections</string>
+    <string name="news_topics_edit">Sub-topics…</string>
+    <string name="news_topics_title">Sub-topics in %1$s</string>
+    <string name="news_topics_hint">Comma separated, e.g. Team A, Team B</string>
+    <string name="news_topics_error">Could not save the sub-topics</string>
+    <string name="news_save">Save</string>
+    <string name="news_cancel">Cancel</string>
 
     <!-- States -->
     <string name="news_loading">Loading news…</string>

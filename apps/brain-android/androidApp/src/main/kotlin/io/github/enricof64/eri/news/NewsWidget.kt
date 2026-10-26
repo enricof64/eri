@@ -443,40 +443,61 @@ private fun LargeLayout(
         Spacer(GlanceModifier.height(14.dp))
 
         LazyColumn(GlanceModifier.fillMaxSize()) {
-            // Chips row
+            // Chips rows
             item {
-                Row(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    val choices = NewsView.filterChoices(snap)
-                    // at most 5 pills + 4 gaps: a Glance Row takes 10 children
-                    val maxChips = ((LocalSize.current.width.value - 32f) / 92f).toInt().coerceIn(1, 5)
-                    val chips = listOf("") + choices.take(maxChips - 1)
-
-                    chips.forEachIndexed { i, section ->
-                        if (i > 0) Spacer(GlanceModifier.width(8.dp))
-                        val isSelected = if (section.isEmpty()) filter == null else section == filter
-                        Box(
-                            GlanceModifier
-                                .height(34.dp)
-                                .cornerRadius(17.dp)
-                                .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
-                                .padding(horizontal = 14.dp)
-                                .clickable(
-                                    actionRunCallback<SetNewsFilterAction>(
-                                        actionParametersOf(NEWS_FILTER to section)
+                val choices = NewsView.filterChoices(snap)
+                val rows = NewsDesign.chipRows(
+                    choices,
+                    selected = filter,
+                    widthDp = LocalSize.current.width.value - 32f,
+                    forYouLabel = context.getString(R.string.news_for_you),
+                    moreLabel = context.getString(R.string.news_more_sections)
+                )
+                Column(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    rows.rows.forEach { row ->
+                        Row(GlanceModifier.fillMaxWidth()) {
+                            row.forEachIndexed { i, chip ->
+                                if (i > 0) Spacer(GlanceModifier.width(8.dp))
+                                val isSelected = when (chip) {
+                                    NewsDesign.FOR_YOU_CHIP -> filter == null
+                                    NewsDesign.MORE_CHIP -> false
+                                    else -> chip.equals(filter, ignoreCase = true)
+                                }
+                                val label = when (chip) {
+                                    NewsDesign.FOR_YOU_CHIP -> context.getString(R.string.news_for_you)
+                                    NewsDesign.MORE_CHIP -> context.getString(R.string.news_more_sections)
+                                    else -> chip
+                                }
+                                Box(
+                                    GlanceModifier
+                                        .height(32.dp)
+                                        .cornerRadius(16.dp)
+                                        .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
+                                        .padding(horizontal = 12.dp)
+                                        .clickable(
+                                            if (chip == NewsDesign.MORE_CHIP) {
+                                                actionStartActivity(NewsSectionPickerActivity.intent(context))
+                                            } else {
+                                                actionRunCallback<SetNewsFilterAction>(
+                                                    actionParametersOf(NEWS_FILTER to (if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
+                                                )
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        label,
+                                        maxLines = 1,
+                                        style = TextStyle(
+                                            color = if (isSelected) cp { it.chipSelectedText } else cp { it.chipText },
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        ),
                                     )
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                if (section.isEmpty()) context.getString(R.string.news_for_you) else section,
-                                maxLines = 1,
-                                style = TextStyle(
-                                    color = if (isSelected) cp { it.chipSelectedText } else cp { it.chipText },
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                            )
+                                }
+                            }
                         }
+                        if (row != rows.rows.last()) Spacer(GlanceModifier.height(8.dp))
                     }
                 }
             }
@@ -490,6 +511,11 @@ private fun LargeLayout(
                     )
                 }
             }
+
+            // Compute topic labels
+            val topicLabels = page?.let { p ->
+                NewsDesign.topicLabels(snap, filter, listOfNotNull(p.featured) + p.rest)
+            } ?: emptyList()
 
             // Featured card
             page.featured?.let { featured ->
@@ -528,6 +554,13 @@ private fun LargeLayout(
                         }
 
                         Column(GlanceModifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            val topicLabel = topicLabels.firstOrNull()
+                            if (topicLabel != null) {
+                                Text(
+                                    topicLabel,
+                                    style = TextStyle(color = cp { it.accent }, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                )
+                            }
                             val sectionLabel = if (filter == null && featured.section.isNotBlank())
                                 "${featured.section.uppercase()} · IN PRIMO PIANO"
                             else
@@ -604,9 +637,11 @@ private fun LargeLayout(
 
             // List items
             val rest = page.rest.take(NewsWidget.MAX_ROWS)
-            val labels = NewsDesign.sectionLabels(page.featured, rest, filter).zip(rest).associate { (l, st) -> st.id to l }
+            val sectionLabels = NewsDesign.sectionLabels(page.featured, rest, filter).zip(rest).associate { (l, st) -> st.id to l }
             items(rest, itemId = { it.id }) { story ->
-                val sectionLabel = labels[story.id]
+                val sectionLabel = sectionLabels[story.id]
+                val restIndex = page.rest.indexOf(story)
+                val topicLabel = if (restIndex >= 0 && topicLabels.size > restIndex + 1) topicLabels[restIndex + 1] else null
 
                 Column(
                     GlanceModifier
@@ -628,6 +663,16 @@ private fun LargeLayout(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(GlanceModifier.defaultWeight()) {
+                            topicLabel?.let {
+                                Text(
+                                    it,
+                                    style = TextStyle(
+                                        color = cp { it.accent },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
                             sectionLabel?.let {
                                 Text(
                                     it,

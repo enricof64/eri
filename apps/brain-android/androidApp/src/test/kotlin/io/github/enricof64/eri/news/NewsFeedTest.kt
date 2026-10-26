@@ -9,6 +9,7 @@ import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -32,6 +33,7 @@ class NewsFeedTest {
         var shouldThrow: Exception? = null
         var feedbackThrow: Exception? = null
         var itemsCallCount = 0
+        var setSubtopicsCall: Map<String, List<String>>? = null
 
         override fun profileId(): String? = currentProfileId
 
@@ -54,6 +56,11 @@ class NewsFeedTest {
         override suspend fun feedback(storyId: Long, action: String) {
             feedbackThrow?.let { throw it }
             feedbackCalls.add(storyId to action)
+        }
+
+        override suspend fun setSubtopics(subtopics: Map<String, List<String>>): io.github.enricof64.eri.shared.news.NewsPrefs {
+            setSubtopicsCall = subtopics
+            return prefsResult.copy(subtopics = subtopics)
         }
     }
 
@@ -346,5 +353,150 @@ class NewsFeedTest {
         assertTrue(NewsView.isWebUrl("http://example.com"))
         assertFalse(NewsView.isWebUrl("ftp://example.com"))
         assertFalse(NewsView.isWebUrl("example.com"))
+    }
+
+    @Test
+    fun filterChoicesIncludesConfiguredSectionsAndNewSectionsFromStories() {
+        val s = NewsSnapshot(
+            sections = listOf("Tech", "World"),
+            prioritySections = listOf("World"),
+            stories = listOf(
+                story(1, section = "Tech"),
+                story(2, section = "World"),
+                story(3, section = "Sport"),
+                story(4, section = ""),
+            ),
+        )
+        val choices = NewsView.filterChoices(s)
+        assertEquals(listOf("World", "Tech", "Sport", "Altro"), choices)
+    }
+
+    @Test
+    fun filterChoicesDedupesCaseInsensitively() {
+        val s = NewsSnapshot(
+            sections = listOf("Tech", "tech"),
+            prioritySections = listOf("TECH"),
+            stories = listOf(
+                story(1, section = "Tech"),
+                story(2, section = "WORLD"),
+            ),
+        )
+        val choices = NewsView.filterChoices(s)
+        assertEquals(listOf("TECH", "WORLD"), choices)
+    }
+
+    @Test
+    fun topicsOf() {
+        val s = NewsSnapshot(
+            subtopics = mapOf(
+                "Tech" to listOf("AI", "Blockchain"),
+                "World" to listOf("Europe"),
+            ),
+        )
+        assertEquals(listOf("AI", "Blockchain"), NewsView.topicsOf(s, "Tech"))
+        assertEquals(listOf("AI", "Blockchain"), NewsView.topicsOf(s, "tech"))
+        assertEquals(listOf("Europe"), NewsView.topicsOf(s, "World"))
+        assertEquals(emptyList(), NewsView.topicsOf(s, "Sport"))
+        assertEquals(emptyList(), NewsView.topicsOf(s, null))
+    }
+
+    @Test
+    fun topicGroupsGroupsByConfiguredTopic() {
+        val stories = listOf(
+            story(1, section = "Tech", state = "new").copy(topic = "AI"),
+            story(2, section = "Tech").copy(topic = "Blockchain"),
+            story(3, section = "Tech").copy(topic = "AI"),
+            story(4, section = "Tech"),
+        )
+        val topics = listOf("AI", "Blockchain")
+        val groups = NewsView.topicGroups(stories, topics)
+
+        assertEquals(3, groups.size)
+        assertEquals("AI", groups[0].topic)
+        assertEquals(2, groups[0].stories.size)
+        assertEquals(listOf(1L, 3L), groups[0].stories.map { it.id })
+
+        assertEquals("Blockchain", groups[1].topic)
+        assertEquals(1, groups[1].stories.size)
+        assertEquals(2L, groups[1].stories[0].id)
+
+        assertEquals(null, groups[2].topic)
+        assertEquals(1, groups[2].stories.size)
+        assertEquals(4L, groups[2].stories[0].id)
+    }
+
+    @Test
+    fun topicGroupsCaseInsensitive() {
+        val stories = listOf(
+            story(1).copy(topic = "AI"),
+            story(2).copy(topic = "ai"),
+        )
+        val groups = NewsView.topicGroups(stories, listOf("AI"))
+        assertEquals(1, groups.size)
+        assertEquals("AI", groups[0].topic)
+        assertEquals(2, groups[0].stories.size)
+    }
+
+    @Test
+    fun topicGroupsEmptyWhenNoMatchingTopics() {
+        val stories = listOf(
+            story(1).copy(topic = "Sport"),
+        )
+        val groups = NewsView.topicGroups(stories, listOf("AI"))
+        assertEquals(1, groups.size)
+        assertEquals(null, groups[0].topic)
+        assertEquals(1, groups[0].stories.size)
+    }
+
+    @Test
+    fun topicGroupsEmptyListWhenNoStories() {
+        val groups = NewsView.topicGroups(emptyList(), listOf("AI"))
+        assertEquals(0, groups.size)
+    }
+
+    @Test
+    fun saveSubtopicsUpdatesAndSyncs() = runTest {
+        val fake = FakeRemote()
+        fake.currentProfileId = "profile1"
+        fake.itemsResult = NewsPage(sections = listOf("Tech"), stories = listOf(story(1)))
+        fake.prefsResult = NewsPrefs(enabled = true, sections = listOf("Tech"), subtopics = mapOf("Tech" to listOf("AI")))
+        val repo = NewsFeedRepository(fake, MapKv())
+
+        repo.load()
+        val result = repo.saveSubtopics("Tech", listOf("AI", "Blockchain"))
+
+        assertNotNull(result)
+        assertEquals(mapOf("Tech" to listOf("AI", "Blockchain")), fake.setSubtopicsCall)
+        assertEquals(mapOf("Tech" to listOf("AI", "Blockchain")), result.subtopics)
+    }
+
+    @Test
+    fun saveSubtopicsRemovesEmptyTopics() = runTest {
+        val fake = FakeRemote()
+        fake.currentProfileId = "profile1"
+        fake.itemsResult = NewsPage(sections = listOf("Tech"), stories = listOf(story(1)))
+        fake.prefsResult = NewsPrefs(enabled = true, sections = listOf("Tech"), subtopics = mapOf())
+        val repo = NewsFeedRepository(fake, MapKv())
+
+        repo.load()
+        repo.saveSubtopics("Tech", emptyList())
+
+        assertEquals(mapOf<String, List<String>>(), fake.setSubtopicsCall)
+    }
+
+    @Test
+    fun loadCopiesSubtopicsFromPrefs() = runTest {
+        val fake = FakeRemote()
+        fake.currentProfileId = "profile1"
+        fake.itemsResult = NewsPage(sections = listOf("Tech"), stories = listOf(story(1)))
+        fake.prefsResult = NewsPrefs(
+            enabled = true,
+            sections = listOf("Tech"),
+            subtopics = mapOf("Tech" to listOf("AI", "ML")),
+        )
+        val repo = NewsFeedRepository(fake, MapKv())
+
+        val snapshot = repo.load()
+        assertEquals(mapOf("Tech" to listOf("AI", "ML")), snapshot.subtopics)
     }
 }
