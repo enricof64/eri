@@ -36,6 +36,8 @@ def view(s: Dict[str, Any], items: List[Dict[str, Any]], priority: List[str]) ->
             "priority": (s.get("section") or "").lower() in {x.lower() for x in priority},
             "low": bool(s.get("low")),
             "image": next((it["image"] for it in items if it.get("image")), None),
+            # the same image through this server (§100): what the clients load
+            "image_url": f"/v1/news/image/{s['id']}" if any(it.get("image") for it in items) else None,
             "topic": s.get("topic") or None}
 
 

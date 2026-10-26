@@ -27,8 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
@@ -81,7 +79,7 @@ fun newsRepository(context: Context): NewsFeedRepository =
 object NewsThumbs {
     const val MAX = 24
     const val PX = 160
-    const val MAX_BYTES = 768 * 1024
+    const val MAX_BYTES = 3 * 1024 * 1024
     const val WIDE_W = 640
     const val WIDE_H = 320
 
@@ -105,13 +103,14 @@ object NewsThumbs {
         if (f.exists()) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
 
     /**
-     * Ensure thumbnails are synced to disk: download wanted images, resize to PX×PX,
-     * and delete files for stories no longer present. Always runs on Dispatchers.IO.
+     * Ensure thumbnails are synced to disk: fetch wanted images through the server,
+     * resize to PX×PX, and delete files for stories no longer present. Always runs on Dispatchers.IO.
      * Swallows exceptions per image but rethrows CancellationException.
+     * Images come through the server's /v1/news/image route with the profile's token.
      */
     suspend fun sync(context: Context, s: NewsSnapshot) = withContext(Dispatchers.IO) {
         val wanted = NewsView.visible(s, null)
-            .filter { it.image?.startsWith("https://") == true }
+            .filter { it.imageUrl != null }
             .take(MAX)
 
         File(context.filesDir, "news-thumbs").mkdirs()
@@ -120,7 +119,8 @@ object NewsThumbs {
             val w = wideFile(context, story.id)
             if (f.exists() && w.exists()) return@forEach
             try {
-                val bytes = download(story.image ?: return@forEach) ?: return@forEach
+                val bytes = context.container.sections.api().newsImage(story.id)
+                if (bytes.size > MAX_BYTES) return@forEach
                 if (!f.exists()) save(cropped(bytes, PX, PX) ?: return@forEach, f)
                 if (!w.exists()) cropped(bytes, WIDE_W, WIDE_H)?.let { save(it, w) }
             } catch (e: CancellationException) {
@@ -137,31 +137,6 @@ object NewsThumbs {
             val storyId = f.nameWithoutExtension.substringBefore('-').toLongOrNull()
             if (storyId != null && storyId !in wantedIds) f.delete()
         }
-    }
-}
-
-/** The image's bytes, null when not 200 or larger than [NewsThumbs.MAX_BYTES]. */
-private fun download(url: String): ByteArray? {
-    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 8_000
-        readTimeout = 8_000
-        instanceFollowRedirects = true
-    }
-    try {
-        if (conn.responseCode != 200) return null
-        conn.inputStream.use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                if (out.size() + n > NewsThumbs.MAX_BYTES) return null
-                out.write(buf, 0, n)
-            }
-            return out.toByteArray()
-        }
-    } finally {
-        conn.disconnect()
     }
 }
 

@@ -7,6 +7,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
@@ -53,6 +54,25 @@ async def items(include_low: bool = False, include_hidden: bool = False,
     uid = _person(p)
     return stream.build(uid, prefs.get(uid), include_low=include_low, include_hidden=include_hidden,
                         section=section, limit=limit)
+
+
+@router.get("/image/{story_id}")
+async def image(story_id: int, p: Principal = Depends(require_principal)):
+    """The story's image through this server (§100): only the caller's own
+    stories; the clients never contact the image's site."""
+    from . import images
+    uid = _person(p)
+    row = store.story_image(uid, story_id)
+    if row is None:
+        raise ApiError(404, "news.no_image", "no image for this story")
+    try:
+        data, ctype = await images.image(story_id, row["image"], row.get("url"))
+    except images.Refused:
+        raise ApiError(404, "news.no_image", "the image cannot be fetched")
+    return Response(content=data, media_type=ctype, headers={
+        "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": "inline",
+        "Referrer-Policy": "no-referrer"})
 
 
 class FeedbackIn(BaseModel):

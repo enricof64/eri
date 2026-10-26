@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -60,10 +61,23 @@ class NewsSectionsApiTest {
     }
 
     @Test fun newsItemsWithImage() = runTest {
-        val resp = api(body = """{"sections":[],"priority_sections":[],"stories":[{"id":1,"title":"Breve","image":"https://news.example.com/a.jpg"}],"low_count":0,"hidden_count":0}""")
+        val resp = api(body = """{"sections":[],"priority_sections":[],"stories":[{"id":1,"title":"Breve","image":"https://news.example.com/a.jpg","image_url":"/v1/news/image/1"}],"low_count":0,"hidden_count":0}""")
             .newsItems()
         assertEquals(1, resp.stories.size)
         assertEquals("https://news.example.com/a.jpg", resp.stories[0].image)
+        assertEquals("/v1/news/image/1", resp.stories[0].imageUrl)
+    }
+
+    @Test fun newsImageReturnsBytes() = runTest {
+        val imageBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+        val a = SectionsApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req ->
+            seen += req.url.encodedPath + "?" + req.url.encodedQuery
+            assertEquals("/v1/news/image/1", req.url.encodedPath)
+            assertTrue(req.headers["Authorization"]?.startsWith("Bearer ") ?: false)
+            respond(imageBytes, headers = headersOf(HttpHeaders.ContentType, "image/jpeg"))
+        }))
+        val result = a.newsImage(1)
+        assertContentEquals(imageBytes, result)
     }
 
     @Test fun newsFeedbackAction() = runTest {

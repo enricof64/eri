@@ -431,3 +431,15 @@ export function footerCount(stories, digestMax) {
   const clamped = Math.max(3, Math.min(15, max));
   return Math.min(count, clamped);
 }
+
+/**
+ * The story's image through brain-assist (SPEC §100), or '' when it has none.
+ * Only the server's own route is accepted: never a third-party URL.
+ * @param {Object} story - Story object with optional image_url field
+ * @param {string} base - Base URL prefix (default: '/assist')
+ * @returns {string} Full image URL or empty string
+ */
+export function imageSrc(story, base = '/assist') {
+  const u = story && story.image_url;
+  return typeof u === 'string' && /^\/v1\/news\/image\/\d+$/.test(u) ? base + u : '';
+}

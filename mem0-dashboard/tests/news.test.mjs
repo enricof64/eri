@@ -493,3 +493,36 @@ test('formFromPrefs: round trip with subtopics', () => {
   const body = NM.bodyFromPrefsForm(form);
   assert.deepEqual(body.body.subtopics, prefs.subtopics);
 });
+
+test('imageSrc: valid image URL returns full URL with base prefix', () => {
+  const story = { image_url: '/v1/news/image/12' };
+  const result = NM.imageSrc(story);
+  assert.equal(result, '/assist/v1/news/image/12');
+});
+
+test('imageSrc: null or absent image_url returns empty string', () => {
+  assert.equal(NM.imageSrc({ image_url: null }), '');
+  assert.equal(NM.imageSrc({}), '');
+  assert.equal(NM.imageSrc(null), '');
+});
+
+test('imageSrc: invalid format (third-party URL) returns empty string', () => {
+  const story = { image_url: 'https://evil.example.com/a.jpg' };
+  assert.equal(NM.imageSrc(story), '');
+});
+
+test('imageSrc: invalid format (query params) returns empty string', () => {
+  const story = { image_url: '/v1/news/image/12?x=1' };
+  assert.equal(NM.imageSrc(story), '');
+});
+
+test('imageSrc: invalid format (path traversal) returns empty string', () => {
+  const story = { image_url: '/v1/news/image/../x' };
+  assert.equal(NM.imageSrc(story), '');
+});
+
+test('imageSrc: custom base prefix is applied', () => {
+  const story = { image_url: '/v1/news/image/456' };
+  const result = NM.imageSrc(story, '/custom');
+  assert.equal(result, '/custom/v1/news/image/456');
+});

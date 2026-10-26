@@ -174,8 +174,20 @@ async def poll_user(uid: str) -> Dict[str, Any]:
     synced = store.sync_read(uid, unread, 3 * 86400)
     classified = await classify_pending(uid, p)
     store.set_cursor(uid, top, None)
+    imgs = await _images(uid)
     return {"new": new, "classified": classified, "pending": store.count_unclassified(uid),
-            "read_synced": synced}
+            "read_synced": synced, "images": imgs}
+
+
+async def _images(uid: str) -> Dict[str, int]:
+    """Article images (§100), after classification and the cursor: a
+    failure here never costs the run its classification."""
+    from . import images
+    try:
+        return await images.fill_missing(uid)
+    except Exception as e:  # noqa: BLE001 — best effort, logged without data
+        log.warning("news image: run failed for one person (%s)", type(e).__name__)
+        return {"tried": 0, "found": 0}
 
 
 async def job_news_poll(params: Dict[str, Any]) -> Dict[str, Any]:
