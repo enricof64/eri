@@ -102,6 +102,34 @@ def head_branch(path: str) -> Optional[str]:
     return head[len("ref: refs/heads/"):] if head.startswith("ref: refs/heads/") else None
 
 
+GROUP_MARKER = ".projects-group"
+GROUP_DEPTH = 3
+
+
+def _entries(root: str, rel: str = "", depth: int = 0) -> List[str]:
+    """The picker's candidate folders, relative to the root: the top level, and
+    the content of any folder holding a `.projects-group` marker (e.g.
+    `eri/` with `eri/eri`, `eri/wt/…`), listed in its place, up to
+    GROUP_DEPTH levels. A group folder itself is never a project."""
+    base = os.path.join(root, rel) if rel else root
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return []
+    out: List[str] = []
+    for n in names:
+        if n.startswith("."):
+            continue
+        r = f"{rel}/{n}" if rel else n
+        p = os.path.join(root, r)
+        if os.path.isdir(p) and not os.path.islink(p) and depth < GROUP_DEPTH \
+                and os.path.isfile(os.path.join(p, GROUP_MARKER)):
+            out.extend(_entries(root, r, depth + 1))
+        else:
+            out.append(r)
+    return out
+
+
 def listing(include_worktrees: bool = False, details: bool = False,
             s: Optional[Settings] = None, group_forks: bool = True) -> List[Dict[str, Any]]:
     """Top-level folders of the root for the picker: git/non-git, branch and
@@ -113,9 +141,8 @@ def listing(include_worktrees: bool = False, details: bool = False,
     s = s or settings()
     root = _real_root(s)
     out: List[Dict[str, Any]] = []
-    try:
-        names = sorted(os.listdir(root))
-    except OSError:
+    names = _entries(root)
+    if not names:
         return out
     hidden: set = set()
     counts: Dict[str, int] = {}
@@ -128,7 +155,7 @@ def listing(include_worktrees: bool = False, details: bool = False,
         if include_worktrees:
             hidden = set()
     for name in names:
-        if name.startswith("."):
+        if os.path.basename(name).startswith("."):
             continue
         p = os.path.join(root, name)
         if os.path.islink(p) or not os.path.isdir(p):
@@ -136,7 +163,7 @@ def listing(include_worktrees: bool = False, details: bool = False,
         kind = git_kind(p)
         if kind == "worktree" and not include_worktrees:
             continue
-        if name.startswith(s.worktree_prefix) and not include_worktrees:
+        if os.path.basename(name).startswith(s.worktree_prefix) and not include_worktrees:
             continue
         real = os.path.realpath(p)
         if real in hidden:
