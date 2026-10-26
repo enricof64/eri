@@ -396,16 +396,17 @@ ARCH_LEVELS = ("services", "modules", "files")
 ARCH_TTL_S = 60.0
 _ARCH_CACHE: Dict[Tuple[str, str, str], Tuple[float, Dict[str, Any]]] = {}
 _ARCH_FIELDS = ("repo", "level", "scope", "available", "reason", "mermaid", "details", "version",
-                "generated_at", "source", "stats")
+                "generated_at", "source", "stats", "fallback")
 _ARCH_SCOPE = r"^[A-Za-z0-9_.@+/-]{0,300}$"
 
 
 async def _architecture(p: Principal, pid: str, project: Dict[str, Any], level: str,
                         scope: str = "") -> Dict[str, Any]:
     """`{repo, level, scope?, available, mermaid, details, version,
-    generated_at, source, stats}`, or `{available: false, reason}`: `no_repo`,
+    generated_at, source, stats, fallback?}`, or `{available: false, reason}`: `no_repo`,
     `no_code_permission`, `not_configured`, `unavailable` (the code graph did
-    not answer), `no_compose`, `no_graph`, `empty_scope`."""
+    not answer), `no_graph`, `empty_scope`. `fallback: code_graph` at services
+    level when there is no compose model but a code graph is available."""
     from .code import graph, work
     d = work.describe(project)
     gid = graph.slug(d["graph_repo"] or (d["primary"] or {}).get("repo") or "")

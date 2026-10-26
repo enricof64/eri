@@ -112,11 +112,8 @@ class ProjectsPageActions(
     /** Work projects with no chat yet (space id → (project id, name)); a tap starts their first chat. */
     val workProjectsWithoutChats: Map<String, List<Pair<String, String>>> = emptyMap(),
     val onStartWorkProject: (spaceId: String, projectId: String, name: String) -> Unit = { _, _, _ -> },
-    /** Work Project UI state and actions (SPEC §98); null = work projects not offered. */
-    val work: io.github.enricof64.eri.chat.projects.WorkProjectUi? = null,
+    /** Work Project actions (SPEC §98); null = work projects not offered. */
     val workActions: io.github.enricof64.eri.chat.ui.WorkProjectActions? = null,
-    /** Called when a work project is opened so the host can set up the work VM. */
-    val onOpenWork: ((HistoryProject) -> Unit)? = null,
     /** Convert folder to work project; null = not offered. */
     val onConvert: ((HistoryProject) -> Unit)? = null,
     /** Merge folder into a work project; null = not offered. */
@@ -241,9 +238,8 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
         } else {
             // Show work project or personal folder detail
             val isWorkProject = open.managed || (open.spaceId != null && open.brainProjectId != null)
-            if (isWorkProject && actions.work != null && actions.workActions != null) {
-                androidx.compose.runtime.LaunchedEffect(open.id) { actions.onOpenWork?.invoke(open) }
-                WorkProjectPage(open, actions.work, actions.workActions) {
+            if (isWorkProject && actions.workActions != null) {
+                WorkProjectPage(open, actions.workActions) {
                     val rows = state.pinned + state.items
                     items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
                     if (state.loading) item("loading") { Loading() }

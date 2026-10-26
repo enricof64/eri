@@ -3826,12 +3826,13 @@
         "open_full": "Apri a tutta pagina",
         "frame_title": "Diagramma di architettura",
         "nightly": "Il grafo si aggiorna di notte.",
+        "fallback_code_graph": "Questo repository non ha file docker-compose: il diagramma mostra i moduli del codice.",
         "reason": {
           "no_repo": "Questo progetto non ha un repository collegato: collegane uno per vederne l’architettura.",
           "no_code_permission": "Per vedere l’architettura serve il permesso codice su questo progetto.",
           "not_configured": "Il grafo del codice non è configurato su questo server.",
-          "no_compose": "Nessun file docker-compose nel repository. Prova la vista Moduli.",
-          "no_graph": "Il grafo del codice di questo repository non c’è ancora.",
+          "no_compose": "Il grafo del codice di questo progetto non è ancora pronto: si aggiorna stanotte.",
+          "no_graph": "Il grafo del codice di questo progetto non è ancora pronto: si aggiorna stanotte.",
           "unavailable": "Il grafo del codice non risponde, riprova tra poco.",
           "empty_scope": "Questa cartella non ha codice nel grafo.",
           "bad_scope": "Il percorso della cartella non è valido."

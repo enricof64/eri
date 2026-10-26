@@ -137,6 +137,7 @@
     <string name="work_ptab_overview">Panoramica</string>
     <string name="work_ptab_tickets">Ticket</string>
     <string name="work_ptab_code">Codice</string>
+    <string name="work_ptab_architecture">Architettura</string>
     <string name="work_ptab_notes">Note</string>
     <string name="work_ptab_docs">Documenti</string>
     <string name="work_ptab_chat">Chat</string>
@@ -361,4 +362,16 @@
     <string name="work_close_pr_done">Ticket chiuso con la sua PR</string>
     <string name="push_off_banner">Notifiche spente: lavori in background, promemoria e approvazioni non arriveranno.</string>
     <string name="push_off_enable">Attiva</string>
+    <string name="work_merge_button">Mergia</string>
+    <string name="work_merge_requested">Richiesta di merge inviata: approvala sul telefono.</string>
+    <string name="work_local_folder">Cartella locale</string>
+    <string name="work_open">Apri</string>
+    <string name="work_retry">Riprova</string>
+    <string name="work_arch_not_ready">Il grafo del codice di questo progetto non è ancora pronto: si aggiorna stanotte.</string>
+    <string name="work_arch_no_repo">Questo progetto non ha un repository collegato.</string>
+    <string name="work_arch_no_permission">Non hai il permesso sul codice di questo progetto.</string>
+    <string name="work_arch_not_configured">Il grafo del codice non è configurato su questo server.</string>
+    <string name="work_arch_empty_scope">Niente da mostrare in questa cartella.</string>
+    <string name="work_arch_unavailable">Il diagramma non è disponibile adesso: riprova più tardi.</string>
+    <string name="work_arch_fallback_code_graph">Questo repository non ha file docker-compose: il diagramma mostra i moduli del codice.</string>
 </resources>

@@ -67,6 +67,9 @@ import io.github.enricof64.eri.ui.theme.BrainType
 /** A ticket asked from outside (a notification's `brain://work/…/tickets/<id>`); `nonce` = twice counts twice. */
 data class WorkTicketRequest(val ticketId: String, val nonce: Long = System.nanoTime())
 
+/** A project asked from outside (a deep link `brain://work/…/projects/<id>`); `nonce` = twice counts twice. */
+data class WorkProjectRequest(val projectId: String, val nonce: Long = System.nanoTime())
+
 private val WorkSaver = listSaver<WorkState, String>(save = { WorkNav.save(it) }, restore = { WorkNav.restore(it) })
 
 /** Height of the glass nav bar (as the personal shell). */
@@ -86,6 +89,7 @@ fun WorkShell(
     profile: Profile?,
     onProfileClick: () -> Unit,
     ticketRequest: WorkTicketRequest? = null,
+    projectRequest: WorkProjectRequest? = null,
     orb: @Composable (onTap: () -> Unit) -> Unit,
 ) {
     val app = LocalContext.current.container
@@ -95,6 +99,7 @@ fun WorkShell(
     val ui by vm.state.collectAsStateWithLifecycle()
     var nav by rememberSaveable(space.id, stateSaver = WorkSaver) { mutableStateOf(WorkState()) }
     LaunchedEffect(ticketRequest) { ticketRequest?.let { nav = WorkNav.openTicket(nav, it.ticketId) } }
+    LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId) } }
     LaunchedEffect(space.id) { vm.refreshToday() }
     BackHandler(enabled = WorkNav.back(nav) != null) { WorkNav.back(nav)?.let { nav = it } }
     SnackMessage(ui.message, vm::consumeMessage)

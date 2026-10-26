@@ -44,6 +44,11 @@ sealed interface BrainRoute {
      * `brain://work/tickets/<id>?space=<space>`; opened by the Lavoro shell.
      */
     data class WorkTicket(val spaceId: String?, val ticketId: String) : BrainRoute
+    /**
+     * A work project (SPEC §62): `brain://work/<space>/projects/<id>`, or
+     * `brain://work/projects/<id>?space=<space>`; opened by the Lavoro shell.
+     */
+    data class WorkProject(val spaceId: String?, val projectId: String) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
     data class Unknown(val raw: String) : BrainRoute
 
@@ -51,6 +56,7 @@ sealed interface BrainRoute {
         const val SCHEME = "brain"
 
         private val TICKET_ID = Regex("^tk_[0-9A-HJKMNP-TV-Z]{26}$")
+        private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
         private val WORK_ID = Regex("^ws_[0-9A-HJKMNP-TV-Z]{26}$")
 
         private fun workTicket(seg: List<String>, spaceQ: String?): WorkTicket? {
@@ -58,6 +64,13 @@ sealed interface BrainRoute {
             val (space, rest) = if (s.firstOrNull()?.let(WORK_ID::matches) == true) s.first() to s.drop(1) else spaceQ to s
             if (rest.size != 2 || rest[0] != "tickets" || !TICKET_ID.matches(rest[1])) return null
             return WorkTicket(space?.takeIf(WORK_ID::matches), rest[1])
+        }
+
+        private fun workProject(seg: List<String>, spaceQ: String?): WorkProject? {
+            val s = seg.filter { it.isNotBlank() }
+            val (space, rest) = if (s.firstOrNull()?.let(WORK_ID::matches) == true) s.first() to s.drop(1) else spaceQ to s
+            if (rest.size != 2 || rest[0] != "projects" || !PROJECT_ID.matches(rest[1])) return null
+            return WorkProject(space?.takeIf(WORK_ID::matches), rest[1])
         }
 
         /** `null` se non è un link `brain://`. */
@@ -89,7 +102,7 @@ sealed interface BrainRoute {
                     (u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
                         ?.takeIf(ChatLink::isValidId),
                 )
-                "work", "lavoro" -> workTicket(u.pathSegments, u.query["space"]) ?: Unknown(raw)
+                "work", "lavoro" -> workTicket(u.pathSegments, u.query["space"]) ?: workProject(u.pathSegments, u.query["space"]) ?: Unknown(raw)
                 "add-profile" -> AddProfile(ProfileInvites.parse(raw))
                 else -> Unknown(raw)
             }

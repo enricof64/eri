@@ -439,13 +439,13 @@ def arch(fake, world, monkeypatch):
     from assist.code import graph
     work_hub._ARCH_CACHE.clear()
     monkeypatch.setenv("CODE_GRAPH_MCP_URL", "http://graph.example/mcp")
-    box = {"calls": [], "fail": False}
+    box = {"calls": [], "fail": False, "extra": {}}
 
     async def call(tool, args, timeout=None):
         box["calls"].append((tool, args))
         if box["fail"]:
             raise graph.GraphError("code graph unreachable (ConnectError)")
-        return json.dumps({"repo": args["repo"], "level": args["level"], "available": True,
+        return json.dumps({**box["extra"], "repo": args["repo"], "level": args["level"], "available": True,
                            "mermaid": MMD, "generated_at": "2026-10-21T06:10:00Z",
                            "source": {"kind": "compose", "files": ["docker-compose.yml"],
                                       "updated_at": "2026-10-21T06:00:00Z"},
@@ -490,6 +490,13 @@ def test_architecture_layers_scope_details_and_version(client, arch):
     assert client.get(url + "?level=files&scope=web/../etc", headers=H).json()["reason"] == "bad_scope"
     assert client.get(url + "?level=files&scope=a%20b", headers=H).status_code == 422
     assert len(arch["calls"]) == n
+
+
+def test_architecture_without_compose_comes_from_the_code_graph(client, arch):
+    # a repo without docker-compose: the services view is the code graph's modules
+    arch["extra"] = {"fallback": "code_graph"}
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/architecture", headers=H).json()
+    assert d["available"] is True and d["level"] == "services" and d["fallback"] == "code_graph"
 
 
 def test_architecture_unavailable_reasons(client, fake, arch):

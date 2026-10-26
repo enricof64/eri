@@ -185,6 +185,10 @@ async def _handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
             else:
                 result_lines.append(f"  - {label}: level={drill_level}")
 
+    # Note if diagram is from code graph fallback
+    if raw.get("fallback") == "code_graph":
+        result_lines.append("\n(No docker-compose files found; diagram shows the code modules instead.)")
+
     # Note if truncated
     if stats.get("truncated"):
         result_lines.append(f"\n(diagram truncated: {stats.get('nodes', 0)} of {stats.get('total_nodes', 0)} nodes)")

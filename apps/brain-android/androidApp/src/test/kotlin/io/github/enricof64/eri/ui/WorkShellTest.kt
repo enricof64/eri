@@ -52,6 +52,21 @@ class WorkShellTest {
         assertEquals(WorkState(), WorkNav.restore(listOf("nope")))
     }
 
+    @Test fun projectPageHasEveryDashboardSection() {
+        assertEquals(
+            listOf(ProjectTab.PANORAMICA, ProjectTab.TICKET, ProjectTab.CODICE, ProjectTab.ARCHITETTURA, ProjectTab.NOTE, ProjectTab.DOCUMENTI, ProjectTab.CHAT, ProjectTab.MEMBRI),
+            ProjectTab.entries
+        )
+    }
+
+    @Test fun projectTabRestoration() {
+        val s0 = WorkState()
+        val arch = WorkNav.openProject(s0, "pr_1", ProjectTab.ARCHITETTURA)
+        assertEquals(ProjectTab.ARCHITETTURA, arch.projectTab)
+        // save and restore
+        assertEquals(arch, WorkNav.restore(WorkNav.save(arch)))
+    }
+
     @Test fun launcherOpensTheLastWorkSpace() {
         val three = two + Space(other, "work", "Cliente")
         assertEquals(other, WorkLauncher.pick(other, SpaceSnapshot(true, three, null)))

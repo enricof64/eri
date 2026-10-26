@@ -157,6 +157,7 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
                 ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
                 ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
+                ProjectTab.ARCHITETTURA -> ProjectArchitectureTab(vm, ui, pid)
                 ProjectTab.NOTE -> ProjectFolderTab(vm, ui, space, pid, "note_folder")
                 ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
                 ProjectTab.CHAT -> ProjectChats(ui, space, pid)
@@ -172,6 +173,7 @@ private fun projectTabLabel(t: ProjectTab): String = stringResource(
         ProjectTab.PANORAMICA -> R.string.work_ptab_overview
         ProjectTab.TICKET -> R.string.work_ptab_tickets
         ProjectTab.CODICE -> R.string.work_ptab_code
+        ProjectTab.ARCHITETTURA -> R.string.work_ptab_architecture
         ProjectTab.NOTE -> R.string.work_ptab_notes
         ProjectTab.DOCUMENTI -> R.string.work_ptab_docs
         ProjectTab.CHAT -> R.string.work_ptab_chat

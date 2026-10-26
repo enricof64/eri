@@ -4,6 +4,7 @@ import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
 import { suspendSpace, workSpace, workScope, hasWorkSpaces } from './space-state.js';
 import { initSpaces, spaceName, switchTo } from './spaces.js';
 import * as SM from './shell-model.js';
+import * as M from './work/model.js';
 import { takeGithubReturn } from './github-return.js';
 // Registers <eri-orb> (DESIGN.md §3). A side-effect import: no exports.
 import './orb.js';
@@ -645,6 +646,22 @@ import('./assistant.js').then(m => m.assistantName()).then(name => {
 loadUsers()
   // Gli spazi prima della prima scheda: lo spazio attivo decide le voci del
   // menu e l'archivio. Con gli spazi spenti non cambia nulla (SPEC §56).
+  .then(() => {
+    // Il link a un progetto (`?space=…&project=…`, da ERI Chat) si legge prima
+    // di initSpaces, che consuma `space`: si apre Progetti su quel progetto.
+    const link = M.projectLink(location.search);
+    if (link) {
+      try {
+        localStorage.setItem('sb-work-project', JSON.stringify({ sid: link.sid, pid: link.pid, tab: 'panoramica' }));
+        state.tab = 'progetti';
+        localStorage.setItem('sb-tab', 'progetti');
+        // Rimuovi il parametro project dall'URL, tieni space per initSpaces
+        const url = new URL(location);
+        url.searchParams.delete('project');
+        window.history.replaceState(null, '', url);
+      } catch { /* private mode */ }
+    }
+  })
   .then(() => initSpaces(() => onSpaceChange()))
   .then(() => { renderNavs(); return workSpace() ? onSpaceChange() : showTab(state.tab || 'oggi'); })
   .then(() => updateBadges())

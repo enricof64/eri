@@ -134,6 +134,8 @@ fun HomeScreen(
     initialTab: ShellTab = ShellTab.OGGI,
     /** A work ticket asked from outside (SPEC §77): opened by the Lavoro shell. */
     workTicket: io.github.enricof64.eri.ui.work.WorkTicketRequest? = null,
+    /** A work project asked from outside (SPEC §77): opened by the Lavoro shell. */
+    workProject: io.github.enricof64.eri.ui.work.WorkProjectRequest? = null,
 ) {
     var nav by rememberSaveable(stateSaver = ShellSaver) { mutableStateOf(ShellState(tab = initialTab)) }
     LaunchedEffect(tabRequest) {
@@ -166,7 +168,7 @@ fun HomeScreen(
     val talk: () -> Unit = { nav = ShellNav.go(nav, ShellTab.ERI); assistVm.requestListen() }
 
     if (workSpace != null) {
-        io.github.enricof64.eri.ui.work.WorkShell(workSpace, profile, onProfileClick, workTicket) { onTap ->
+        io.github.enricof64.eri.ui.work.WorkShell(workSpace, profile, onProfileClick, workTicket, workProject) { onTap ->
             NavOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap)
         }
         return
