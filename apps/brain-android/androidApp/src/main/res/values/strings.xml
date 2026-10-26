@@ -141,6 +141,7 @@
     <string name="work_ptab_overview">Overview</string>
     <string name="work_ptab_tickets">Tickets</string>
     <string name="work_ptab_code">Code</string>
+    <string name="work_ptab_architecture">Architecture</string>
     <string name="work_ptab_notes">Notes</string>
     <string name="work_ptab_docs">Documents</string>
     <string name="work_ptab_chat">Chat</string>
@@ -365,4 +366,16 @@
     <string name="work_close_pr_done">Ticket closed with its PR</string>
     <string name="push_off_banner">Notifications off: background jobs, reminders and approvals won\'t arrive.</string>
     <string name="push_off_enable">Enable</string>
+    <string name="work_merge_button">Merge</string>
+    <string name="work_merge_requested">Merge requested: approve it on your phone.</string>
+    <string name="work_local_folder">Local folder</string>
+    <string name="work_open">Open</string>
+    <string name="work_retry">Retry</string>
+    <string name="work_arch_not_ready">This project\'s code graph is not ready yet: it is updated tonight.</string>
+    <string name="work_arch_no_repo">This project does not have a linked repository.</string>
+    <string name="work_arch_no_permission">You do not have permission on this project\'s code.</string>
+    <string name="work_arch_not_configured">The code graph is not configured on this server.</string>
+    <string name="work_arch_empty_scope">Nothing to show in this folder.</string>
+    <string name="work_arch_unavailable">The diagram is not available right now: try again later.</string>
+    <string name="work_arch_fallback_code_graph">This repository has no docker-compose file: the diagram shows the code modules.</string>
 </resources>

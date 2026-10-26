@@ -112,6 +112,25 @@ class WorkTest {
     }
 
     @Test
+    fun workProjectLinks() {
+        val pr = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA"
+        assertEquals(BrainRoute.WorkProject(ws, pr), BrainRoute.parse("brain://work/$ws/projects/$pr"))
+        assertEquals(BrainRoute.WorkProject(ws, pr), BrainRoute.parse("brain://work/projects/$pr?space=$ws"))
+        assertEquals(BrainRoute.WorkProject(null, pr), BrainRoute.parse("brain://work/projects/$pr"))
+        assertTrue(BrainRoute.parse("brain://work/projects/../x") is BrainRoute.Unknown)
+    }
+
+    @Test
+    fun workProjectInvalidIds() {
+        // Invalid project ID format
+        assertTrue(BrainRoute.parse("brain://work/projects/invalid_id") is BrainRoute.Unknown)
+        // A malformed space segment is not a link of ours (as for tickets); a malformed ?space= is dropped
+        val pr = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA"
+        assertTrue(BrainRoute.parse("brain://work/invalid_space/projects/$pr") is BrainRoute.Unknown)
+        assertEquals(BrainRoute.WorkProject(null, pr), BrainRoute.parse("brain://work/projects/$pr?space=invalid_space"))
+    }
+
+    @Test
     fun clientSendsTheSpaceOnlyWhereTheHubWantsIt() = runTest {
         val seen = mutableListOf<Triple<String, String?, String?>>()
         val bodies = mutableListOf<String>()

@@ -3740,12 +3740,13 @@
         "open_full": "Open full page",
         "frame_title": "Architecture diagram",
         "nightly": "The graph is updated every night.",
+        "fallback_code_graph": "This repository has no docker-compose files: the diagram shows the code modules.",
         "reason": {
           "no_repo": "This project has no linked repository: link one to see its architecture.",
           "no_code_permission": "You need the code permission on this project to see its architecture.",
           "not_configured": "The code graph is not configured on this server.",
-          "no_compose": "No docker-compose file in the repository. Try the Modules view.",
-          "no_graph": "There is no code graph for this repository yet.",
+          "no_compose": "This project's code graph is not ready yet: it is updated tonight.",
+          "no_graph": "This project's code graph is not ready yet: it is updated tonight.",
           "unavailable": "The code graph is not answering, try again shortly.",
           "empty_scope": "This folder has no code in the graph.",
           "bad_scope": "The folder path is invalid."

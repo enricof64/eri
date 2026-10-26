@@ -147,8 +147,9 @@ def test_unavailable_reasons(tmp_path):
     (tmp_path / "graphs").mkdir()
     (tmp_path / "repos" / "empty").mkdir(parents=True)
     A._CACHE.clear()
+    # No compose and no graph: return no_graph
     assert _diag(tmp_path, "services", "empty") == {"repo": "empty", "level": "services",
-                                                    "available": False, "reason": "no_compose"}
+                                                    "available": False, "reason": "no_graph"}
     assert _diag(tmp_path, "modules", "empty")["reason"] == "no_graph"
     with pytest.raises(ValueError):
         _diag(tmp_path, "everything", "empty")
@@ -343,3 +344,39 @@ def test_tool_files_level_with_scope(coding, repo, tmp_path, monkeypatch):
                                                                                 "f_web_lib_cache_py"}
     with pytest.raises(ValueError):
         asyncio.run(coding.architecture_diagram(repo="acme-shop", level="files", scope="../x"))
+
+
+def test_services_level_fallback_to_code_graph(tmp_path):
+    """When there is no compose model but a code graph exists, level=services
+    falls back to showing modules from the code graph with fallback flag."""
+    (tmp_path / "graphs").mkdir()
+    (tmp_path / "repos" / "no-compose").mkdir(parents=True)
+    # Create a code graph with modules
+    files = ["api/server.py", "web/main.js", "worker/task.py"]
+    g = _graph(files, [(0, 1, "calls"), (2, 0, "imports")])
+    (tmp_path / "graphs" / "no-compose.json").write_text(json.dumps(g))
+    A._CACHE.clear()
+    d = _diag(tmp_path, "services", "no-compose")
+    assert d["available"] and d["level"] == "services"
+    assert d["fallback"] == "code_graph"
+    assert d["source"]["kind"] == "graphify"
+    assert "api" in d["mermaid"] and "web" in d["mermaid"]
+    assert "m_api" in d["mermaid"]  # modules prefix
+
+
+def test_services_fallback_no_compose_no_graph(tmp_path):
+    """No compose and no graph → available False with reason no_graph."""
+    (tmp_path / "graphs").mkdir()
+    (tmp_path / "repos" / "nothing").mkdir(parents=True)
+    A._CACHE.clear()
+    d = _diag(tmp_path, "services", "nothing")
+    assert not d["available"] and d["reason"] == "no_graph"
+    assert "fallback" not in d
+
+
+def test_services_with_compose_no_fallback(repo, tmp_path):
+    """When compose exists, no fallback key is present."""
+    d = _diag(tmp_path, "services")
+    assert d["available"] and d["level"] == "services"
+    assert "fallback" not in d
+    assert d["source"]["kind"] == "compose"

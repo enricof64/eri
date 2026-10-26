@@ -646,8 +646,12 @@ def diagram(repo: str, level: str, graphs_dir: str, repos_dir: str, scope: str =
     """Il diagramma `level` del repository `repo` (slug già validato), per
     tutto il repo o per la cartella `scope` (moduli e file):
     `{repo, level, scope, available, mermaid, details, version, generated_at,
-    source, stats}` oppure `{available: false, reason}` (`no_graph`,
-    `no_compose`, `empty_scope`).
+    source, stats, fallback?}` oppure `{available: false, reason}` (`no_graph`,
+    `empty_scope`).
+
+    A livello `services`: con file compose → diagramma dei servizi; senza
+    compose ma con il grafo del codice → diagramma dei moduli con `fallback:
+    code_graph`; senza grafo → `available: false, reason: no_graph`.
 
     `details`: id Mermaid del nodo → `{kind: service|module|file|other, label,
     path, …, drill?: {level, scope}}`, per il pannello che si apre col clic e
@@ -691,6 +695,7 @@ def _build(repo: str, level: str, scope: str, inputs: List[str], graphs_dir: str
            repos_dir: str) -> Dict[str, Any]:
     gpath = inputs[-1]
     details: Dict[str, Any] = {}
+    fallback = None
     if level != "services":
         g = _load_graph(gpath)
         if g is None:
@@ -720,24 +725,37 @@ def _build(repo: str, level: str, scope: str, inputs: List[str], graphs_dir: str
         else:
             model = None
         if not model or not any(model.get("stacks", {}).values()):
-            return _unavailable(repo, level, "no_compose")
-        text, stats = services_mermaid(model, details)
-        g = _load_graph(gpath)
-        code = _Code(g) if g else None
-        for d in details.values():
-            if code is not None and d.get("path") and code.has(d["path"]):
-                d["drill"] = {"level": "modules", "scope": d["path"]}
-                desc = code.describe(list(code.under(d["path"]).values()))
-                if desc:
-                    d["description"] = desc
-        if code is not None:
-            present = present + [gpath]
+            # No compose model: try to fall back to code graph
+            g = _load_graph(gpath)
+            if g is None or not _Code(g).paths:
+                return _unavailable(repo, level, "no_graph")
+            code = _Code(g)
+            text, stats = modules_mermaid(g, "", details, code)
+            if not text:
+                return _unavailable(repo, level, "no_graph")
+            source = {"kind": "graphify", "files": [os.path.basename(gpath)]}
+            present = [gpath]
+            fallback = "code_graph"
+        else:
+            text, stats = services_mermaid(model, details)
+            g = _load_graph(gpath)
+            code = _Code(g) if g else None
+            for d in details.values():
+                if code is not None and d.get("path") and code.has(d["path"]):
+                    d["drill"] = {"level": "modules", "scope": d["path"]}
+                    desc = code.describe(list(code.under(d["path"]).values()))
+                    if desc:
+                        d["description"] = desc
+            if code is not None:
+                present = present + [gpath]
     source["updated_at"] = _iso(max(os.path.getmtime(p) for p in present))
     out = {"repo": repo, "level": level, "available": True, "mermaid": text, "details": details,
            "version": _version(text, details), "generated_at": _iso(time.time()),
            "source": source, "stats": stats}
     if scope:
         out["scope"] = scope
+    if fallback:
+        out["fallback"] = fallback
     return out
 
 

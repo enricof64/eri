@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
                     val showOnboarding = profiles.profiles.isEmpty() || adding
                     var tabRequest by remember { mutableStateOf<TabRequest?>(null) }
                     var workTicket by remember { mutableStateOf<io.github.enricof64.eri.ui.work.WorkTicketRequest?>(null) }
+                    var workProject by remember { mutableStateOf<io.github.enricof64.eri.ui.work.WorkProjectRequest?>(null) }
                     val launched by launcherEntry.collectAsStateWithLifecycle()
                     LaunchedEffect(launched, profiles.active?.id) {
                         val pid = profiles.active?.id ?: return@LaunchedEffect
@@ -210,6 +211,16 @@ class MainActivity : ComponentActivity() {
                                     io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
                                 }
                                 workTicket = io.github.enricof64.eri.ui.work.WorkTicketRequest(r.ticketId)
+                            }
+                            // A work project from a deep link opens in the Lavoro shell of its space
+                            is BrainRoute.WorkProject -> {
+                                sheet = false
+                                val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
+                                if (pid != null && target != null && target != app.spaces.activeWork(pid)?.id) {
+                                    if (app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
+                                    io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
+                                }
+                                workProject = io.github.enricof64.eri.ui.work.WorkProjectRequest(r.projectId)
                             }
                             // ERI Code lives in the chat app («Code»): the end-of-run notification lands there
                             is BrainRoute.Code -> if (!io.github.enricof64.eri.chat.ChatHandoff.openCode(this@MainActivity, r.sessionId, n.space)) {
@@ -307,6 +318,7 @@ class MainActivity : ComponentActivity() {
                                 onProfileClick = { sheet = true },
                                 tabRequest = tabRequest,
                                 workTicket = workTicket,
+                                workProject = workProject,
                             )
                         }
                     }

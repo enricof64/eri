@@ -521,6 +521,7 @@ async function tabArchitecture() {
   };
   const legend = legends[level] || legends.modules;
   const cutHtml = st.truncated ? note(t('tab.progetti.arch.truncated', { shown: st.nodes || 0, total: st.total_nodes || 0 })) : '';
+  const fallbackHtml = (d.available && d.fallback === 'code_graph') ? note(t('tab.progetti.arch.fallback_code_graph')) : '';
   const fullUrl = M.archRenderUrl(S.sid, S.pid, level, { theme, lang, scope });
   const fullHtml = `<a class="wk-btn wk-btn--ghost" href="${escHtml(fullUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(t('tab.progetti.arch.open_full'))}">${icon('open_in_new', { size: 16 })}<span class="wk-arch-full">${escHtml(t('tab.progetti.arch.open_full'))}</span></a>`;
   const bodyHtml = `<div class="wk-arch-body">
@@ -534,6 +535,7 @@ async function tabArchitecture() {
         <h2 class="wk-card-title">${escHtml(t('tab.progetti.arch.title'))}</h2>
         <span class="wk-meta">${escHtml(d.repo || '')}</span>${fullHtml}</header>
       <p class="wk-row-meta wk-arch-meta">${escHtml(meta)}</p>
+      ${fallbackHtml}
       ${bodyHtml}
       <p class="wk-row-meta wk-arch-legend">${escHtml(legend)}</p>${cutHtml}
     </section>`;

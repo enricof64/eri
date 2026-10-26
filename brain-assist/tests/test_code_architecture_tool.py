@@ -444,3 +444,40 @@ def test_truncated_diagram_noted(monkeypatch):
 
     assert "truncated" in result.lower()
     assert "50" in result and "150" in result
+
+
+def test_fallback_to_code_graph_noted(monkeypatch):
+    """When fallback=code_graph, a note explains the diagram is from code modules."""
+    from assist.code import graph, work
+    from assist import spaces
+
+    async def fake_projects(p):
+        return [{"id": "pr", "name": "P", "slug": "p", "primary": {"repo": "r"},
+                 "code_paths": [], "graph_repo": ""}]
+    monkeypatch.setattr(work, "projects", fake_projects)
+
+    async def fake_call(tool, args, timeout=None):
+        return json.dumps({
+            "available": True, "mermaid": "flowchart LR\n  m_api[\"api\"]\n  m_web[\"web\"]\n",
+            "details": {
+                "m_api": {"kind": "module", "label": "api", "path": "api"},
+                "m_web": {"kind": "module", "label": "web", "path": "web"}
+            },
+            "stats": {"nodes": 2},
+            "fallback": "code_graph"
+        })
+    monkeypatch.setattr(graph, "call", fake_call)
+
+    space = spaces.SpaceContext(
+        id="ws", scope_id="sp", agent_scope="", code=True
+    )
+    principal = Principal(
+        user_id="u", scopes=("s",), token_name="t", declared_scope="s", space=space
+    )
+    ctx = ToolContext(principal=principal, conversation={"id": "c", "owner": "u"})
+    tool = REGISTRY["code_architecture"]
+
+    result = run(tool.handler(ctx, {"project": "P"}))
+
+    assert "docker-compose" in result.lower()
+    assert "code modules" in result.lower()

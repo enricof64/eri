@@ -75,6 +75,12 @@ data class WorkUi(
     val webhooks: Map<String, WebhookStatus> = emptyMap(),
     val folders: Map<String, LinkCheck> = emptyMap(),
     val connections: List<CodeForgeConnection>? = null,
+    /** Architecture diagrams per project (server decides availability and fallback reason). */
+    val architecture: Map<String, Part<io.github.enricof64.eri.shared.work.ArchitectureView>> = emptyMap(),
+    /** HTML diagram per project (loaded separately based on dark/lang, cached). */
+    val architectureHtml: Map<String, Part<String>> = emptyMap(),
+    /** ERI Code sessions whose «Mergia» is in flight (their button waits). */
+    val merging: Set<String> = emptySet(),
     /** A one-shot message (saved, refused…), already in words. */
     val message: String? = null,
     /** Set after a successful save: the sheet closes. */
@@ -276,6 +282,32 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
         if (_state.value.members.isNotEmpty()) return@launchSafe
         val m = app.repository.spacesApi().members(spaceId).members
         _state.update { it.copy(members = m) }
+    }
+
+    /** «Architettura» (SPEC §98): the view, then — when there is a diagram — the viewer page in this look. */
+    fun loadArchitecture(pid: String, dark: Boolean, lang: String) {
+        _state.update { it.copy(architecture = it.architecture + (pid to (it.architecture[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(architecture = it.architecture + (pid to Part(it.architecture[pid]?.data, error = e))) } }) {
+            val view = api().architecture(pid)
+            _state.update { it.copy(architecture = it.architecture + (pid to Part(view))) }
+            if (view.available) {
+                launchSafe({ e -> _state.update { it.copy(architectureHtml = it.architectureHtml + (pid to Part(it.architectureHtml[pid]?.data, error = e))) } }) {
+                    val html = api().architectureHtml(pid, dark = dark, lang = lang)
+                    _state.update { it.copy(architectureHtml = it.architectureHtml + (pid to Part(html))) }
+                }
+            }
+        }
+    }
+
+    /** «Mergia» of a PR opened by an ERI Code session: the server asks for the approval on the phone. */
+    fun merge(pid: String, sessionId: String, sent: String) {
+        if (sessionId in _state.value.merging) return
+        _state.update { it.copy(merging = it.merging + sessionId) }
+        launchSafe({ e -> _state.update { it.copy(merging = it.merging - sessionId) }; say(e) }) {
+            api().mergeSession(sessionId)
+            _state.update { it.copy(merging = it.merging - sessionId, message = sent) }
+            openProject(pid)
+        }
     }
 
     // ── tickets ──────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.ui.work
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,12 +19,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -184,11 +188,56 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                 }
             }
         }
-        val pulls = code?.forge?.pulls.orEmpty()
+        val localFolders = io.github.enricof64.eri.shared.work.WorkProjectRules.localFolders(h.project.links)
+        if (localFolders.isNotEmpty()) item {
+            LabeledCard(stringResource(R.string.work_local_folder)) {
+                localFolders.forEach { path ->
+                    Text(path, style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
+        }
+        val pulls = io.github.enricof64.eri.shared.work.WorkProjectRules.prRows(code)
         if (pulls.isNotEmpty()) item {
+            val mergeSent = stringResource(R.string.work_merge_requested)
             LabeledCard(stringResource(R.string.work_pulls)) {
                 pulls.forEach { pr ->
-                    LinkRow("#${pr.number} ${pr.title}", listOfNotNull(pr.author, if (pr.draft) stringResource(R.string.work_draft) else null).joinToString(" · "), c.lilac) { openWeb(ctx, pr.url) }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("#${pr.number} ${pr.title}", style = BrainType.body, color = c.t1)
+                            val ciColor = when (pr.ci) {
+                                "success" -> c.aqua
+                                "failure" -> c.rose
+                                "pending" -> c.amber
+                                else -> c.t3
+                            }
+                            val ciLabel = when (pr.ci) {
+                                "success" -> stringResource(R.string.work_ci_green)
+                                "failure" -> stringResource(R.string.work_ci_red)
+                                "pending" -> stringResource(R.string.work_ci_running)
+                                else -> null
+                            }
+                            val meta = listOfNotNull(
+                                pr.head,
+                                ciLabel,
+                                if (pr.draft) stringResource(R.string.work_draft) else null,
+                            ).joinToString(" · ")
+                            Text(meta, style = BrainType.meta, color = ciColor)
+                        }
+                        pr.url?.let {
+                            BrainButton(stringResource(R.string.work_open), { openWeb(ctx, it) }, filled = false, height = 32.dp)
+                        }
+                        val session = pr.sessionId
+                        if (pr.mergeReady && session != null) {
+                            val enabled = session !in ui.merging
+                            BrainButton(
+                                stringResource(R.string.work_merge_button),
+                                { vm.merge(pid, session, mergeSent) },
+                                filled = false,
+                                height = 32.dp,
+                                enabled = enabled,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -520,3 +569,71 @@ fun roleName(role: String): String = stringResource(
         else -> R.string.work_role_member
     },
 )
+
+/**
+ * «Architettura» (SPEC §98): the server's diagram in a locked viewer. Without a
+ * docker-compose the diagram comes from the code graph (a note says so); with
+ * no diagram, a sentence in words — never the server's internal reason code.
+ */
+@Composable
+fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
+    val c = BrainTheme.colors
+    val dark = isSystemInDarkTheme()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "it"
+    LaunchedEffect(pid, dark, lang) { vm.loadArchitecture(pid, dark, lang) }
+    val view = ui.architecture[pid]
+    val html = ui.architectureHtml[pid]
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 4.dp, bottom = Gap.xxl),
+        verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
+    ) {
+        val v = view?.data
+        val page = html?.data
+        when {
+            v == null && view?.error != null -> item {
+                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                    Text(describeWorkError(LocalContext.current, view.error), style = BrainType.bodySmall, color = c.t2)
+                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(R.string.work_retry)) }
+                }
+            }
+            v == null -> item { BrainCard { SkeletonLine(0.7f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.5f) } }
+            !v.available -> item {
+                val text = stringResource(
+                    when (io.github.enricof64.eri.shared.work.WorkProjectRules.archNotice(v.reason)) {
+                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_READY -> R.string.work_arch_not_ready
+                        io.github.enricof64.eri.shared.work.ArchNotice.NO_REPO -> R.string.work_arch_no_repo
+                        io.github.enricof64.eri.shared.work.ArchNotice.NO_PERMISSION -> R.string.work_arch_no_permission
+                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_CONFIGURED -> R.string.work_arch_not_configured
+                        io.github.enricof64.eri.shared.work.ArchNotice.EMPTY_SCOPE -> R.string.work_arch_empty_scope
+                        io.github.enricof64.eri.shared.work.ArchNotice.UNAVAILABLE -> R.string.work_arch_unavailable
+                    },
+                )
+                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                    Text(text, style = BrainType.body, color = c.t1)
+                }
+            }
+            page != null -> {
+                if (v.fallback == "code_graph") item {
+                    Text(stringResource(R.string.work_arch_fallback_code_graph), style = BrainType.meta, color = c.t3)
+                }
+                item {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxWidth().height(480.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                    ) {
+                        ArchitectureWebView(page, key = "$pid-$dark-$lang", modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+            html?.error != null -> item {
+                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                    Text(describeWorkError(LocalContext.current, html.error), style = BrainType.bodySmall, color = c.t2)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(R.string.work_retry)) }
+                }
+            }
+            else -> item { BrainCard { SkeletonLine(0.7f) } }
+        }
+    }
+}

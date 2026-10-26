@@ -16,8 +16,8 @@ enum class ShellKind {
 /** The five slots of the Lavoro bar: Oggi · Progetti · [ERI orb] · Ticket · Altro. */
 enum class WorkTab { OGGI, PROGETTI, ERI, TICKET, ALTRO }
 
-/** The tabs of a project page (mockup «Lavoro»). */
-enum class ProjectTab { PANORAMICA, TICKET, CODICE, NOTE, DOCUMENTI, CHAT, MEMBRI }
+/** The tabs of a project page (mockup «Lavoro»): Panoramica · Ticket · Codice · Architettura · Note · Documenti · Chat · Membri. */
+enum class ProjectTab { PANORAMICA, TICKET, CODICE, ARCHITETTURA, NOTE, DOCUMENTI, CHAT, MEMBRI }
 
 /** Where the Lavoro shell is: a tab, an open project (and its tab), an open ticket. */
 data class WorkState(

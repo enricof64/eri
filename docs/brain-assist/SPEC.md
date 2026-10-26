@@ -11900,14 +11900,9 @@ a person in the personal context.
   - «Progetti» has two sections, «Progetti di lavoro» (managed folders, plus — on an older server — work projects
     without a folder yet) and «Cartelle mie» (personal folders, system ones last). No space is shown, except as a
     small label when the person's projects live in two or more work spaces (§95.10).
-  - Opening a work project shows the dashboard's sections as tabs (`WorkProjectPage`, `WorkProjectViewModel`):
-    **Chat** (its chats and «Nuova chat»); **Codice** (primary repository, open PRs with the CI of their head —
-    from the ERI Code session that opened the PR, else the forge's latest run on the branch — and **«Mergia»**
-    when that session's PR is `merge_ready`, i.e. `POST /v1/code/sessions/{id}/merge` and its phone approval,
-    §97.4; branches, the local `code_path` folders, the fork graph's latest rows, §87); **Architettura** (the
-    sandboxed diagram of `…/architecture/render` in the artifact WebView); **Ticket** (open tickets); **Cartelle**
-    (Nextcloud and ERI Note folders of the project, its server folders, the chat folder's folders), read-only
-    with «I collegamenti si cambiano in ERI Work». No edit button on a work project.
+  - Opening a work project shows **only «Chat» and «Impostazioni»** (§98.12; ERI Chat stays a chat): Chat (its
+    chats and «Nuova chat»); Impostazioni (name and colour, read-only, and «Apri in ERI Work»). Codice,
+    Architettura, Ticket and Cartelle live in ERI Work: the ERI Brain app's Lavoro shell and the dashboard.
   - A personal folder keeps its page (edit, Nextcloud/server folders) plus «Trasforma in progetto ERI Work»:
     a dialog (target space only when there are two or more the person administers; «Condividi le chat con il
     progetto»; the dry run's chat count and blockers), then the commit with the preview's `plan_id`.
@@ -11989,8 +11984,8 @@ Owner decision 3. ERI Work projects have a colour, chosen in ERI Work; the chat 
 - The sync of §98.1 sets the managed folder's colour from the project (create and update, `recolored` in the
   counts); the folder's colour stays read-only in ERI Chat (§98.3).
 - Clients: dashboard Progetti — a colour control in the project page header for whoever may manage projects, and
-  the project badge in that colour; ERI Chat (Android) — a «Impostazioni» tab on a work project's page with a
-  palette and «Nessun colore» (`PATCH /v1/app/spaces/{id}/projects/{pid}`), then the folder list is reloaded.
+  the project badge in that colour; ERI Chat (Android) — the colour is shown read-only in the «Impostazioni» tab
+  (§98.12); it is chosen in ERI Work.
 
 ### 98.11 Tests of §98.8–§98.10
 
@@ -12001,3 +11996,28 @@ instructions appended once, links added/skipped, stale plan, blockers, permissio
 test_project_color_migration.py`; dashboard `projectColor`; Android `HistoryViewModelTest` (merge),
 `WorkProjectModelTest` (merge targets, colours), `WorkProjectViewModelTest` (colour), `ConvertAndArchitectureTest`
 (merge JSON, `HubProject.color`).
+
+### 98.12 ERI Chat stays a chat; the project page lives in ERI Work (2026-10-26, branch `fix/chat-only-work-in-brain`)
+
+Owner correction on ticket #43: the project page of §98.5 does not belong in ERI Chat.
+
+- **ERI Chat** (`app-chat`): a work project's page has exactly two tabs, «Chat» and «Impostazioni». Impostazioni
+  shows name and colour read-only and «Apri in ERI Work», which opens `brain://work/<space>/projects/<project>`
+  in the ERI Brain app (`BrainRoute.WorkProject`) or, without it, the dashboard at
+  `<server>/?space=<space>&project=<project>`. `WorkProjectViewModel`/`WorkProjectSource` and the Codice,
+  Architettura, Ticket and Cartelle tabs are removed. Personal folders are unchanged («Trasforma», «Unisci»,
+  Nextcloud/server folders).
+- **ERI Work** — ERI Brain's Lavoro project page: Panoramica · Ticket · Codice · Architettura · Note · Documenti ·
+  Chat · Membri, as the dashboard. Codice adds per-PR CI and «Mergia» (`POST /v1/code/sessions/{id}/merge`,
+  approval on the phone, §97.4) and the local `code_path` folders; Architettura shows the sandboxed viewer of
+  `…/architecture/render` in a locked WebView. The pure rules (`PrRow`, `prRows`, `localFolders`, `folderRows`,
+  colours, `archNotice`, the links) are in `core:network` `WorkProjectRules`.
+- The dashboard opens `?space=<ws>&project=<pr>` on that project's page.
+- **Architettura without docker-compose**: at level `services` the generator (`eri-coding-mcp/architecture.py`)
+  falls back to the code graph's modules with `fallback: "code_graph"` (passed through by brain-assist); with no
+  graph either the reason is `no_graph`. Clients never show a reason code: «Il grafo del codice di questo progetto
+  non è ancora pronto: si aggiorna stanotte.» and the other friendly sentences.
+- Tests: `tests/test_architecture_diagram.py` (fallback, no graph, compose without fallback), brain-assist
+  `test_work_hub.py` and `test_code_architecture_tool.py` (fallback passed through and noted); `core:network`
+  `WorkProjectRulesTest`, `WorkTest` (`BrainRoute.WorkProject`); `app-chat` `WorkProjectModelTest` (only Chat and
+  Impostazioni, `workRef`); `androidApp` `WorkShellTest` (every dashboard section); dashboard `projectLink`.

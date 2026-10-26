@@ -369,4 +369,5 @@ data class ArchitectureView(
     val level: String? = null,
     val repo: String? = null,
     val mermaid: String? = null,
+    val fallback: String? = null,
 )

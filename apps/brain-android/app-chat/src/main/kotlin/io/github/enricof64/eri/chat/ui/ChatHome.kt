@@ -56,7 +56,6 @@ import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.history.HistoryViewModel
 import io.github.enricof64.eri.chat.projects.WorkProjectModel
-import io.github.enricof64.eri.chat.projects.WorkProjectViewModel
 import io.github.enricof64.eri.chat.projects.ProjectFoldersEvent
 import io.github.enricof64.eri.chat.projects.ProjectFoldersState
 import io.github.enricof64.eri.chat.projects.ProjectFoldersViewModel
@@ -145,13 +144,10 @@ fun ChatHome(
     studio: io.github.enricof64.eri.chat.studio.StudioViewModel? = null,
     /** The person's spaces and the active one (SPEC §56); null or not [ChatSpaces.visible] = as before. */
     spaces: ChatSpaces? = null,
-    /** Work Project view model (SPEC §98); null = not offered. */
-    workProjects: WorkProjectViewModel? = null,
 ) {
     val context = LocalContext.current
     val localRes = LocalResources.current
     val hs by history.state.collectAsStateWithLifecycle()
-    val wpui = workProjects?.state?.collectAsStateWithLifecycle()?.value
     val cs by conversation.state.collectAsStateWithLifecycle()
     val attachments by conversation.attachments.collectAsStateWithLifecycle()
     val editing by conversation.editing.collectAsStateWithLifecycle()
@@ -207,22 +203,9 @@ fun ChatHome(
     }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    // SPEC §98: the work project page — its look for the architecture viewer, its outcomes as toasts
-    val mergeSentText = stringResource(R.string.convert_merge_request_sent)
-    val darkLook = androidx.compose.foundation.isSystemInDarkTheme()
-    val langLook = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "it"
-    if (workProjects != null) {
-        LaunchedEffect(workProjects, darkLook, langLook) { workProjects.setLook(darkLook, langLook) }
-        LaunchedEffect(workProjects) {
-            workProjects.events.collect { e ->
-                when (e) {
-                    is io.github.enricof64.eri.chat.projects.WorkProjectEvent.MergeRequested -> toast(mergeSentText)
-                    is io.github.enricof64.eri.chat.projects.WorkProjectEvent.Failed -> toast(e.message)
-                    is io.github.enricof64.eri.chat.projects.WorkProjectEvent.ColorChanged -> history.refresh()
-                }
-            }
-        }
-    }
+    // SPEC §98: a work project's «Apri in ERI Work» (ERI Brain, else the dashboard)
+    val notLinkedText = stringResource(R.string.work_project_not_linked)
+    val brainMissingText = stringResource(R.string.work_project_brain_missing)
     hs.convert?.let { c ->
         ConvertDialog(c, history::setConvertTarget, history::setConvertShare, history::confirmConvert, history::cancelConvert)
     }
@@ -841,24 +824,36 @@ fun ChatHome(
                             onAll = { p, i -> vm.openFiles(p, i) },
                         )
                     },
-                    work = wpui,
-                    workActions = workProjects?.let { vm ->
+                    workActions = run {
+                        val serverUrl = active?.serverUrl
                         WorkProjectActions(
                             onBack = { history.setProject(null) },
-                            onSelect = vm::select,
-                            onRefresh = vm::refresh,
-                            onMerge = vm::merge,
-                            onOpenUrl = { url ->
-                                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                            },
                             onNewChat = { hs.filter.projectId?.let { newChatIn(it) } },
-                            onColor = { color -> vm.setColor(color) },
+                            onOpenInWork = { p ->
+                                val ref = WorkProjectModel.workRef(p)
+                                if (ref == null) {
+                                    toast(notLinkedText)
+                                } else {
+                                    val (sid, pid) = ref
+                                    val uri = io.github.enricof64.eri.shared.work.WorkProjectRules.workProjectUri(sid, pid)
+                                    val opened = runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                                                .setPackage(io.github.enricof64.eri.chat.BuildConfig.SECOND_BRAIN_PACKAGE)
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }.isSuccess
+                                    if (!opened) {
+                                        if (serverUrl != null) {
+                                            val webUrl = io.github.enricof64.eri.shared.work.WorkProjectRules.webUrl(serverUrl, sid, pid)
+                                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(webUrl))) }
+                                        } else {
+                                            toast(brainMissingText)
+                                        }
+                                    }
+                                }
+                            },
                         )
-                    },
-                    onOpenWork = { p ->
-                        val sid = p.spaceId ?: p.space?.id
-                        val bp = p.brainProjectId
-                        if (workProjects != null && sid != null && bp != null) workProjects.open(sid, bp)
                     },
                     onConvert = spaces?.let { sp ->
                         WorkProjectModel.convertTargets(sp.workSpaces).takeIf { it.isNotEmpty() }?.let { targets ->

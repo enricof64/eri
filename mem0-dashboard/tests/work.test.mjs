@@ -373,6 +373,40 @@ test('multi-space projects: merge from multiple spaces, tag with space, sort by 
   assert.equal(M.showSpaceLabel([]), false);
 });
 
+test('deep link to a project: valid and invalid ids', () => {
+  // Valid: ws_<26 base32 chars> and pr_<26 base32 chars> (Crockford: 0-9A-HJKMNP-TV-Z, case-insensitive)
+  // Valid 26-char IDs: 0123456789ABCDEFGHJKMNPQRS (0-9 = 10, A-H = 8, J-K = 2, M-N = 2, P-S = 4 → 26 total)
+  const valid = '?space=ws_0123456789ABCDEFGHJKMNPQRS&project=pr_0123456789ABCDEFGHJKMNPQRS';
+  const link = M.projectLink(valid);
+  assert.deepEqual(link, {
+    sid: 'ws_0123456789ABCDEFGHJKMNPQRS',
+    pid: 'pr_0123456789ABCDEFGHJKMNPQRS'
+  });
+  // Invalid: missing params
+  assert.equal(M.projectLink(''), null);
+  assert.equal(M.projectLink(null), null);
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQRS'), null);
+  assert.equal(M.projectLink('?project=pr_0123456789ABCDEFGHJKMNPQRS'), null);
+  // Invalid: wrong prefixes
+  assert.equal(M.projectLink('?space=ss_0123456789ABCDEFGHJKMNPQRS&project=pr_0123456789ABCDEFGHJKMNPQRS'), null);
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQRS&project=pp_0123456789ABCDEFGHJKMNPQRS'), null);
+  // Invalid: wrong length (needs exactly 26 chars)
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQ&project=pr_0123456789ABCDEFGHJKMNPQRS'), null);
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQRS&project=pr_0123456789ABCDEFGHJKMNPQ'), null);
+  // Invalid: non-Crockford chars (I, L, O, U excluded; 'c' also invalid since base32 is case-insensitive in our regex)
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQRI&project=pr_0123456789ABCDEFGHJKMNPQRS'), null);
+  assert.equal(M.projectLink('?space=ws_0123456789ABCDEFGHJKMNPQRS&project=pr_0123456789ABCDEFGHJKMNPQRU'), null);
+});
+
+test('fallback_code_graph key exists in both locales', () => {
+  const it = JSON.parse(readFileSync(new URL('../locales/it.json', import.meta.url), 'utf8'));
+  const en = JSON.parse(readFileSync(new URL('../locales/en.json', import.meta.url), 'utf8'));
+  assert.ok(it?.tab?.progetti?.arch?.fallback_code_graph, 'fallback_code_graph missing from it.json');
+  assert.ok(en?.tab?.progetti?.arch?.fallback_code_graph, 'fallback_code_graph missing from en.json');
+  assert.equal(typeof it.tab.progetti.arch.fallback_code_graph, 'string');
+  assert.equal(typeof en.tab.progetti.arch.fallback_code_graph, 'string');
+});
+
 test('source assertions: progetti.js uses brainProject and switchTo', () => {
   const progetti = readFileSync(new URL('../js/tabs/progetti.js', import.meta.url), 'utf8');
   assert.match(progetti, /brainProject: S\.pid/);

@@ -552,3 +552,20 @@ export function mergeProjects(lists) {
 export function showSpaceLabel(lists) {
   return Array.isArray(lists) && lists.length > 1;
 }
+
+/**
+ * Parse a deep link to a project from location.search.
+ * Returns {sid, pid} when both space and project params are valid Crockford base32 ids,
+ * else null. IDs must be prefixed with 'ws_' and 'pr_' respectively and contain 26 base32 chars.
+ */
+export function projectLink(search) {
+  if (!search || typeof search !== 'string') return null;
+  const params = new URLSearchParams(search);
+  const space = params.get('space') || '';
+  const project = params.get('project') || '';
+  // Validate Crockford base32: [0-9A-HJKMNP-TV-Z]
+  const base32Re = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+  if (!space.startsWith('ws_') || !base32Re.test(space.slice(3))) return null;
+  if (!project.startsWith('pr_') || !base32Re.test(project.slice(3))) return null;
+  return { sid: space, pid: project };
+}
