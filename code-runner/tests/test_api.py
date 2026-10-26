@@ -203,19 +203,28 @@ def test_modes_api(client, env):
     assert r.status_code == 422
     r = client.post("/sessions", headers=H, json={**base, "mode": "worktree", "path": "repo", "session_mode": "auto"})
     sid = r.json()["id"]
-    assert r.json()["session_mode"] == "auto" and r.json()["auto"]["caps"]["wall_s"] == 10800
+    # the old `session_mode: auto` is Semi-auto (SPEC §25.22): no session cap by default
+    assert r.json()["code_mode"] == "semi_auto" and r.json()["session_mode"] == "classic"
+    assert r.json()["auto"]["caps"]["wall_s"] == 0
     assert r.json()["plan"] is None
     assert client.get(f"/sessions/{sid}/plan", headers=H).json()["error"]["code"] == "plan.none"
     r = client.post(f"/sessions/{sid}/plan/review", headers=H, json={"action": "approve"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "plan.none"
     r = client.post(f"/sessions/{sid}/mode", headers=H, json={"session_mode": "plan", "openspec_init": True})
-    assert r.json() == {"session_mode": "plan", "from": "auto"}
+    assert r.json()["code_mode"] == "plan" and r.json()["session_mode"] == "plan" and r.json()["from"] == "semi_auto"
     p = client.get(f"/sessions/{sid}/plan", headers=H).json()
     assert p["plan"]["state"] is None and p["docs"]["proposal"] is None and p["session_mode"] == "plan"
     r = client.post(f"/sessions/{sid}/plan/review", headers=H, json={"action": "approve"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "plan.state"
-    r = client.post(f"/sessions/{sid}/mode", headers=H, json={"session_mode": "classic"})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "mode.not_stricter"
+    # any direction now (SPEC §25.22); Semi-auto needs the confirmation, Full-auto the phone
+    r = client.post(f"/sessions/{sid}/mode", headers=H, json={"code_mode": "semi_auto"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "mode.confirm"
+    r = client.post(f"/sessions/{sid}/mode", headers=H, json={"code_mode": "full_auto"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "mode.full_auto"
+    r = client.post(f"/sessions/{sid}/mode", headers=H, json={"code_mode": "classic"})
+    assert r.json()["code_mode"] == "classic" and r.json()["session_mode"] == "classic"
+    r = client.post(f"/sessions/{sid}/permission", headers=H, json={"permission_mode": "auto", "confirmed": True})
+    assert r.json()["code_mode"] == "semi_auto" and r.json()["permission_mode"] == "auto"
     rows = client.get("/projects?details=true", headers=H).json()["results"]
     assert rows[0]["openspec"] is False
 

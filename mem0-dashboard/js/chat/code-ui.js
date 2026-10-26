@@ -249,10 +249,9 @@ async function loadWorkNames() {
 
 /** The session-mode badge (§25.16); `quiet`: nothing for classic (the list). */
 function modeChip(mode, quiet) {
-  const m = C.normMode(mode);
-  if (quiet && m === 'classic') return '';
-  return `<span class="code-chip code-chip--mode code-chip--mode-${escHtml(m)}" title="${escHtml(t('tab.chat.code.smode.label'))}">${escHtml(
-    t(SMODE_SHORT[m]))}</span>`;
+  if (quiet && mode === 'classic') return '';
+  return `<span class="code-chip code-chip--mode code-chip--mode-${escHtml(mode)}" title="${escHtml(t('tab.chat.code.modechip.label'))}">${escHtml(
+    t(CODE_MODE_TITLE[mode]))}</span>`;
 }
 
 function planChip(state) {
@@ -267,12 +266,10 @@ function prChipHtml(chip) {
     labels.join(' · '))}</a>`;
 }
 
-const SMODE_SHORT = { classic: 'tab.chat.code.smode.classic', plan: 'tab.chat.code.smode.plan', task: 'tab.chat.code.smode.task',
-  auto: 'tab.chat.code.smode.auto_short' };
-const SMODE_TITLE = { classic: 'tab.chat.code.smode.classic', plan: 'tab.chat.code.smode.plan', task: 'tab.chat.code.smode.task',
-  auto: 'tab.chat.code.smode.auto' };
-const SMODE_HELP = { classic: 'tab.chat.code.smode.classic_help', plan: 'tab.chat.code.smode.plan_help',
-  task: 'tab.chat.code.smode.task_help', auto: 'tab.chat.code.smode.auto_help' };
+const CODE_MODE_TITLE = { classic: 'tab.chat.code.mode.classic', plan: 'tab.chat.code.mode.plan',
+  semi_auto: 'tab.chat.code.mode.semi_auto', full_auto: 'tab.chat.code.mode.full_auto' };
+const CODE_MODE_HELP = { classic: 'tab.chat.code.mode.classic_help', plan: 'tab.chat.code.mode.plan_help',
+  semi_auto: 'tab.chat.code.mode.semi_auto_help', full_auto: 'tab.chat.code.mode.full_auto_help' };
 
 const paidChip = () => `<span class="code-chip code-chip--paid">${escHtml(t('tab.chat.code.paid'))}</span>`;
 
@@ -362,7 +359,7 @@ function maintHtml() {
 function newForm() {
   return { loading: true, error: '', projects: [], models: [], mode: 'worktree', project: null, slug: '', visibility: 'project',
     executor: null, planner: '', task: '', check: '', creating: false,
-    sessionMode: 'classic', openspecInit: false, confirmAuto: false };
+    codeMode: 'classic', planTasks: false, openspecInit: false, confirmMode: false };
 }
 
 /** «Nuova sessione» on [project], branching from [base] (a fork's branch, SPEC §87). */
@@ -408,34 +405,49 @@ function formValid(f) {
   return !!p && (f.mode !== 'worktree' || p.git);
 }
 
-/** Session mode picker + Auto warning + OpenSpec consent / note (§25.16). */
-function sessionModeHtml(f) {
+/** Code mode picker + warnings + OpenSpec consent / note (§25.16). */
+function codeModeHtml(f) {
   const sel = formProject(f);
-  let html = `<fieldset class="code-fs code-smodes"><legend>${escHtml(t('tab.chat.code.smode.label'))}</legend>`
-    + C.SESSION_MODES.map(m => {
+  let html = `<fieldset class="code-fs code-modes"><legend>${escHtml(t('tab.chat.code.codemode.label'))}</legend>`
+    + C.CODE_MODES.map(m => {
       const ok = C.modeAvailable(m, f.mode);
-      const help = ok ? t(SMODE_HELP[m]) : t('tab.chat.code.smode.needs_git');
-      return radio('smode', m, f.sessionMode === m, t(SMODE_TITLE[m]), help, ok ? '' : 'disabled')
+      const help = ok ? t(CODE_MODE_HELP[m]) : t('tab.chat.code.codemode.needs_git');
+      return radio('codemode', m, f.codeMode === m, t(CODE_MODE_TITLE[m]), help, ok ? '' : 'disabled')
         .replace('class="code-choice', `class="code-choice code-choice--${m}${ok ? '' : ' code-choice--off'}`);
     }).join('');
-  if (f.sessionMode === 'auto') html += `<p class="code-callout code-callout--warn" role="note">${escHtml(t('tab.chat.code.smode.auto_warning'))}</p>`;
-  if (C.openspecConsentNeeded(f.sessionMode, f.mode, sel)) {
-    html += `<label class="code-consent"><input type="checkbox" name="openspec_init"${f.openspecInit ? ' checked' : ''}>
-      <span>${escHtml(t('tab.chat.code.smode.openspec_consent'))}</span></label>`;
+  // Plan mode: show checkbox for plan_tasks, show OpenSpec consent/note
+  if (f.codeMode === 'plan') {
+    html += `<label class="code-consent"><input type="checkbox" name="plan_tasks"${f.planTasks ? ' checked' : ''}>
+      <span>${escHtml(t('tab.chat.code.mode.plan_tasks'))}</span></label>`;
+    if (C.openspecConsentNeeded(f.codeMode, f.mode, sel)) {
+      html += `<label class="code-consent"><input type="checkbox" name="openspec_init"${f.openspecInit ? ' checked' : ''}>
+        <span>${escHtml(t('tab.chat.code.mode.openspec_consent'))}</span></label>`;
+    }
+    const note = C.openspecNote(f.codeMode, f.mode, sel);
+    if (note) html += `<p class="code-muted">${escHtml(t('tab.chat.code.mode.openspec_note', { n: note.specs }))}</p>`;
   }
-  const note = C.openspecNote(f.sessionMode, f.mode, sel);
-  if (note) html += `<p class="code-muted">${escHtml(t('tab.chat.code.smode.openspec_note', { n: note.specs }))}</p>`;
+  // Semi-auto and full-auto: show warning
+  if (C.AUTO_MODES.has(f.codeMode)) {
+    html += `<p class="code-callout code-callout--warn" role="note">${escHtml(t('tab.chat.code.mode.auto_warning'))}</p>`;
+    if (f.codeMode === 'full_auto') {
+      html += `<p class="code-callout code-callout--warn" role="note">${escHtml(t('tab.chat.code.mode.full_auto_text'))}</p>`;
+    }
+  }
   return html + '</fieldset>';
 }
 
-/** The confirm step Auto needs before the session is created. */
-function autoDialogHtml() {
-  return `<div class="code-dialog-back"><div class="code-dialog" role="alertdialog" aria-modal="true" aria-labelledby="code-auto-title" aria-describedby="code-auto-desc">
-    <h3 id="code-auto-title">${escHtml(t('tab.chat.code.smode.auto_confirm_title'))}</h3>
-    <p id="code-auto-desc">${escHtml(t('tab.chat.code.smode.auto_warning'))}</p>
-    <p class="code-muted">${escHtml(t('tab.chat.code.smode.auto_confirm_body'))}</p>
-    <div class="code-finish-row"><button type="button" class="btn" data-code-act="auto-cancel">${escHtml(t('common.cancel'))}</button>
-      <button type="button" class="btn btn--primary code-btn-warn" data-code-act="auto-confirm">${escHtml(t('tab.chat.code.smode.auto_confirm'))}</button></div>
+/** The confirm step semi_auto/full_auto need before the session is created. */
+function modeConfirmDialogHtml(mode) {
+  const isFullAuto = mode === 'full_auto';
+  const titleKey = isFullAuto ? 'tab.chat.code.mode.full_auto_confirm_title' : 'tab.chat.code.mode.semi_auto_confirm_title';
+  const descKey = isFullAuto ? 'tab.chat.code.mode.full_auto_warning' : 'tab.chat.code.mode.semi_auto_warning';
+  const bodyKey = isFullAuto ? 'tab.chat.code.mode.full_auto_confirm_body' : 'tab.chat.code.mode.semi_auto_confirm_body';
+  return `<div class="code-dialog-back"><div class="code-dialog" role="alertdialog" aria-modal="true" aria-labelledby="code-mode-confirm-title" aria-describedby="code-mode-confirm-desc">
+    <h3 id="code-mode-confirm-title">${escHtml(t(titleKey))}</h3>
+    <p id="code-mode-confirm-desc">${escHtml(t(descKey))}</p>
+    <p class="code-muted">${escHtml(t(bodyKey))}</p>
+    <div class="code-finish-row"><button type="button" class="btn" data-code-act="mode-confirm-cancel">${escHtml(t('common.cancel'))}</button>
+      <button type="button" class="btn btn--primary code-btn-warn" data-code-act="mode-confirm-ok">${escHtml(t('tab.chat.code.mode.confirm_ok'))}</button></div>
   </div></div>`;
 }
 
@@ -483,9 +495,9 @@ function renderNew() {
     .map(m => `<p class="code-warn">${escHtml(m.cost_note || t('tab.chat.code.paid_note'))}</p>`).join('');
   host.innerHTML = head + `<form class="code-form" data-code-form="new">`
     + (f.error ? `<p class="code-err">${escHtml(f.error)}</p>` : '')
-    + sessionModeHtml(f)
-    + `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.code.mode.label'))}</legend>`
-    + modes.map(([v, k, h]) => radio('mode', v, f.mode === v, t(k), t(h))).join('') + '</fieldset>'
+    + codeModeHtml(f)
+    + `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.code.workspace.label'))}</legend>`
+    + modes.map(([v, k, h]) => radio('workspace', v, f.mode === v, t(k), t(h))).join('') + '</fieldset>'
     + projects
     + (inWork() ? `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.space.visibility'))}</legend>`
       + radio('visibility', 'project', f.visibility !== 'private', t('tab.chat.space.vis_project'), t('tab.chat.code.vis_project_help'))
@@ -505,11 +517,11 @@ function renderNew() {
         <input type="text" name="check" value="${escHtml(f.check)}" class="code-mono" autocomplete="off" placeholder="pytest -q">
         <small>${escHtml(t('tab.chat.code.check_cmd_help'))}</small></label>
       <div class="code-actions"><button class="btn btn--primary" type="submit"${valid ? '' : ' disabled'}>${escHtml(
-        t(f.creating ? 'tab.chat.loading' : f.sessionMode === 'auto' ? 'tab.chat.code.smode.start_auto'
+        t(f.creating ? 'tab.chat.loading' : C.AUTO_MODES.has(f.codeMode) ? 'tab.chat.code.mode.start_auto'
           : f.mode === 'direct' ? 'tab.chat.code.start_direct'
             : f.task.trim() ? 'tab.chat.code.start' : 'tab.chat.code.open_session'))}</button></div>
-    </form>` + (f.confirmAuto ? autoDialogHtml() : '');
-  if (f.confirmAuto) host.querySelector('[data-code-act="auto-cancel"]')?.focus();
+    </form>` + (f.confirmMode ? modeConfirmDialogHtml(f.codeMode) : '');
+  if (f.confirmMode) host.querySelector('[data-code-act="mode-confirm-cancel"]')?.focus();
 }
 
 // ── local forks of a project (SPEC §86) ─────────────────────────────────────
@@ -562,9 +574,9 @@ async function cleanForks(path, fork) {
 async function create(confirmed = false) {
   const f = M.form;
   if (!f || !formValid(f)) return;
-  // Auto: a confirm step first; `auto_confirmed` is sent only after it
-  if (f.sessionMode === 'auto' && !confirmed) { f.confirmAuto = true; render(); return; }
-  f.confirmAuto = false;
+  // Auto modes: a confirm step first; `confirmed` is sent only after it
+  if (C.AUTO_MODES.has(f.codeMode) && !confirmed) { f.confirmMode = true; render(); return; }
+  f.confirmMode = false;
   f.creating = true; f.error = ''; render();
   const body = { mode: f.mode, task: f.task.trim(), model: f.executor || undefined, planner_model: f.planner || undefined,
     check: f.check.trim() || undefined, ...C.modeFields(f, formProject(f), confirmed) };
@@ -581,6 +593,11 @@ async function create(confirmed = false) {
     M.form = null;
     M.sessions = [s].concat(M.sessions.filter(x => x.id !== s.id));
     openInChat(s.id, s);
+    // Full-auto starts in Semi-auto until the phone approval (SPEC §25.22)
+    if (s.full_auto && s.full_auto.status === 'approval_pending') cfg.toast(t('tab.chat.code.mode.full_auto_pending'));
+    else if (s.full_auto && s.full_auto.status === 'unavailable') {
+      cfg.toast(t('tab.chat.code.mode.full_auto_unavailable', { reason: String(s.full_auto.reason || '') }));
+    }
   } catch (e) {
     if (M.form) { M.form.creating = false; M.form.error = codeErr(e); }
     render();
@@ -594,7 +611,7 @@ export async function openSession(id, known) {
   M.page = 'session';
   M.open = { session: known || M.sessions.find(s => s.id === id) || { id }, live: C.newLive(), loading: true, connected: false,
     tab: 'activity', diff: null, approvals: {}, caps: null, busy: '', checking: false, prPending: false, finishKey: '', termOpen: false,
-    side: '', sideUser: false, modeMenu: false, permMenu: false, plan: null, reviseOpen: false, reviseText: '', ctxOpen: false };
+    side: '', sideUser: false, codeModeMenu: false, plan: null, reviseOpen: false, reviseText: '', ctxOpen: false };
   render();
   try {
     // a runner that does not answer must not leave the screen on «loading» forever
@@ -709,7 +726,7 @@ export function embedView() {
 
 /** Under the chat's head: the session's headline (status, mode, project · model, ring) and its menus. */
 export function embedHeadHtml() {
-  return '<div class="code-headline"></div><div class="code-modemenu-host"></div>';
+  return '<div class="code-headline"></div>';
 }
 
 /** Between the messages and the composer: the live status line (SPEC §90), the terminal, the permission menu. */
@@ -740,7 +757,7 @@ export function embedFootHtml(m) {
   if (m.streaming && !String(tn.text || '').trim() && !o.live.activity) {
     return `<div class="chat-step chat-step--running" role="status">${escHtml(t('tab.chat.steps.thinking'))}</div>`;
   }
-  return outcomeHtml(tn);
+  return outcomeHtml(tn) + riskyHtml(tn);
 }
 
 /** After the messages: approvals, errors, the end of the session. */
@@ -835,15 +852,21 @@ function onEvent(id, ev) {
   const before = C.sessionModeOf(M.open.session, M.open.live);
   M.open.live = C.reduce(M.open.live, ev);
   if (ev.type === 'plan' || (ev.type === 'done' && ev.plan)) { schedulePlan(id); renderPlan(); }
-  if (ev.type === 'mode' && C.sessionModeOf(M.open.session, M.open.live) !== before) {
-    M.open.session = { ...M.open.session, session_mode: M.open.live.sessionMode };
+  if (ev.type === 'mode' && C.codeModeOf(M.open.session, M.open.live) !== before) {
+    M.open.session = { ...M.open.session, code_mode: M.open.live.codeMode,
+      ...(ev.session_mode ? { session_mode: ev.session_mode } : {}),
+      ...(Array.isArray(ev.code_modes) ? { code_modes: ev.code_modes } : {}) };
     refreshSession(id);
     renderSession();
-    if (C.PLANNED.has(M.open.live.sessionMode)) loadPlan(id);
+    renderCodeModeChip();
+    if (C.codeModeOf(M.open.session, M.open.live) === 'plan') loadPlan(id);
   }
-  if (ev.type === 'permission_mode') renderPermChip();
   if (ev.type === 'approval_pending' || ev.type === 'approval_resolved') refreshApprovals(id);
   if (ev.type === 'done') { refreshSession(id); if (M.open.diff) loadDiff(); }
+  if (ev.type === 'risky_action') {
+    const what = String(ev.what || '');
+    cfg.toast(t('tab.chat.code.risky.action_executed', { what }));
+  }
   if (ev.type === 'finished') { M.open.prPending = false; refreshSession(id); }
   if (ev.type === 'budget_warning') {
     const msg = C.budgetWarningText(ev);
@@ -905,7 +928,7 @@ async function refreshApprovals(id, attempt = 0) {
 }
 
 function renderSession() {
-  if (embed) { renderHeadline(); renderModeMenu(); renderPermChip(); renderLive(); renderTerminal(); repaint(); return; }
+  if (embed) { renderHeadline(); renderCodeModeChip(); renderLive(); renderTerminal(); repaint(); return; }
   const o = M.open;
   const s = o.session;
   const wide = host.clientWidth >= 1100;
@@ -928,7 +951,7 @@ function renderSession() {
       t(s.visibility === 'private' ? 'tab.chat.space.make_shared' : 'tab.chat.space.make_private'))}</button>` : '')
     + (!s.space_id || s.can_manage ? `<button type="button" class="btn chat-page-btn" data-code-act="delete">${escHtml(t('tab.chat.code.delete'))}</button>` : ''))
     + (s.space_id ? '<p class="code-muted">' + workChips(s) + '</p>' : '')
-    + '<div class="code-headline"></div><div class="code-modemenu-host"></div>'
+    + '<div class="code-headline"></div>'
     + tabs
     // `data-pane`, never `data-tab`: app.js turns a click inside any [data-tab] into a page switch
     + `<div class="code-sess${wide ? ' code-sess--wide' : ''}" data-pane="${escHtml(o.tab)}" data-side="${escHtml(o.side)}">
@@ -936,9 +959,10 @@ function renderSession() {
           <div class="code-live" hidden></div>
           <div class="code-term"></div>
           <p class="code-callout code-ready" role="status" hidden></p>
-          <div class="code-permmenu-host"></div>
+          <p class="code-callout code-callout--warn code-paused" role="status" hidden></p>
+          <div class="code-modechip-menu-host"></div>
           <form class="code-composer" data-code-form="message" autocomplete="off">
-            <button type="button" class="code-permchip" data-code-act="perm-menu" aria-haspopup="menu" aria-expanded="false"></button>
+            <button type="button" class="code-modechip" data-code-act="codemode-menu" aria-haspopup="menu" aria-expanded="false"></button>
             <textarea name="text" rows="1" aria-label="${escHtml(t('tab.chat.code.message_hint'))}"></textarea>
             <button type="button" class="btn" data-code-act="resume" hidden>${escHtml(t('tab.chat.code.resume'))}</button>
             <button type="button" class="btn code-stop" data-code-act="abort" hidden>${escHtml(t('tab.chat.code.stop'))}</button>
@@ -948,85 +972,64 @@ function renderSession() {
   const ta = host.querySelector('.code-composer textarea');
   if (ta && draft) ta.value = draft;
   if (wide && !o.diff && o.side === 'changes') loadDiff();
-  renderHeadline(); renderModeMenu(); renderPermChip(); renderActivity(); renderComposerState(); renderChanges(); renderPlan(); renderLive();
+  renderHeadline(); renderCodeModeChip(); renderActivity(); renderComposerState(); renderChanges(); renderPlan(); renderLive();
 }
 
-// ── permission mode chip in the composer (SPEC §25.17) ─────────────────────
-const PERM_HELP = { ask: 'tab.chat.code.perm.ask_help', auto: 'tab.chat.code.perm.auto_help',
-  plan: 'tab.chat.code.perm.plan_help', bypass: 'tab.chat.code.perm.bypass_help' };
+// ── code mode chip in the composer (§25.16) ─────────────────────────────────
 
-function renderPermChip() {
+function renderCodeModeChip() {
   if (!alive() || !M.open) return;
   const o = M.open;
-  const chip = host.querySelector('.code-permchip');
-  const menu = host.querySelector('.code-permmenu-host');
+  const chip = host.querySelector('.code-modechip');
+  const menu = host.querySelector('.code-modechip-menu-host');
   if (!chip || !menu) return;
-  const perm = C.permOf(o.session, o.live);
-  chip.className = `code-permchip code-permchip--${perm}`;
-  chip.title = t('tab.chat.code.perm.chip_hint');
-  chip.setAttribute('aria-expanded', String(!!o.permMenu));
-  chip.setAttribute('aria-label', `${t('tab.chat.code.perm.label')}: ${t(`tab.chat.code.perm.${perm}`)}`);
-  chip.textContent = t(`tab.chat.code.perm.${perm}`);
-  if (!o.permMenu) { menu.innerHTML = ''; return; }
-  const server = !!o.session.host_tools;
-  menu.innerHTML = `<div class="code-modemenu code-permmenu" role="menu" aria-label="${escHtml(t('tab.chat.code.perm.label'))}">`
-    + C.permOptions(o.session).map(m => `<button type="button" role="menuitemradio" aria-checked="${String(m === perm)}" class="code-modemenu-item" data-code-act="perm-set" data-perm="${escHtml(m)}">`
-      + `<strong>${escHtml(t(`tab.chat.code.perm.${m}`))}</strong><small>${escHtml(t(PERM_HELP[m]))}`
-      + (m === 'auto' && server ? ' ' + escHtml(t('tab.chat.code.perm.auto_server')) : '') + '</small></button>').join('')
+  const cm = C.codeModeOf(o.session, o.live);
+  const label = t(CODE_MODE_TITLE[cm] || 'tab.chat.code.mode.classic');
+  chip.className = `code-modechip code-modechip--${cm}`;
+  chip.title = t('tab.chat.code.modechip.hint');
+  chip.setAttribute('aria-expanded', String(!!o.codeModeMenu));
+  chip.setAttribute('aria-label', `${t('tab.chat.code.modechip.label')}: ${label}`);
+  chip.textContent = label;
+  if (!o.codeModeMenu) { menu.innerHTML = ''; return; }
+  const options = C.codeModeOptions(o.session);
+  menu.innerHTML = `<div class="code-modemenu" role="menu" aria-label="${escHtml(t('tab.chat.code.modechip.label'))}">`
+    + options.map(m => `<button type="button" role="menuitemradio" aria-checked="${String(m === cm)}" class="code-modemenu-item" data-code-act="codemode-set" data-codemode="${escHtml(m)}">`
+      + `<strong>${escHtml(t(CODE_MODE_TITLE[m]))}</strong><small>${escHtml(t(CODE_MODE_HELP[m]))}</small></button>`).join('')
     + '</div>';
 }
 
-/** The person switches the permission mode; it applies from the agent's next action. */
-function switchPerm(target) {
+/** The person switches the code mode; it applies from the agent's next action. */
+function switchCodeMode(target) {
   const o = M.open;
   if (!o) return;
-  const from = C.permOf(o.session, o.live);
-  o.permMenu = false; renderPermChip();
+  const from = C.codeModeOf(o.session, o.live);
+  o.codeModeMenu = false; renderCodeModeChip();
   if (target === from) return;
   let confirmed = false;
-  if (C.permNeedsConfirm(from, target)) {
-    const msg = t(target === 'bypass' ? 'tab.chat.code.perm.confirm_bypass' : 'tab.chat.code.perm.confirm_auto')
-      + (o.session.host_tools ? '\n\n' + t('tab.chat.code.perm.auto_server') : '');
+  if (C.modeNeedsConfirm(from, target)) {
+    const msg = t(`tab.chat.code.mode.switch_confirm.${target}`);
     if (!window.confirm(msg)) return;
     confirmed = true;
   }
-  const body = C.permBody(from, target, C.permOptions(o.session), confirmed);
+  const body = C.modeSwitchBody(target, { confirmed });
   if (!body) return;
-  act('perm', async id => {
+  act('codemode', async id => {
     const r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/mode`, { body });
     if (!isOpen(id)) return;
-    const to = (r && r.permission_mode) || target;
-    M.open.live = { ...M.open.live, permissionMode: to };
-    M.open.session = { ...M.open.session, permission_mode: to,
-      ...(r && Array.isArray(r.permission_modes) ? { permission_modes: r.permission_modes } : {}) };
-    cfg.toast(t('tab.chat.code.perm.switched', { mode: t(`tab.chat.code.perm.${to}`) }));
-    renderPermChip(); renderHeadline();
+    const cm = (r && r.code_mode) || target;
+    if (r && r.full_auto && r.full_auto.status === 'approval_pending') {
+      cfg.toast(t('tab.chat.code.mode.full_auto_pending'));
+    }
+    M.open.live = { ...M.open.live, codeMode: cm };
+    M.open.session = { ...M.open.session, code_mode: cm,
+      ...(r && Array.isArray(r.code_modes) ? { code_modes: r.code_modes } : {}),
+      ...(r && r.session_mode ? { session_mode: r.session_mode } : {}) };
+    renderCodeModeChip(); renderHeadline();
   });
 }
 
-/** The session has (or will have) a plan: Plan / Task mode, or a plan object. */
-const hasPlanTab = o => C.PLANNED.has(C.sessionModeOf(o.session, o.live)) || !!C.planOf(o.session, o.live);
-
-/** «Cambia modalità» targets: only stricter modes, not on a closed session. */
-function modeTargets(o) {
-  const st = C.effectiveStatus(o.session, o.live);
-  if (C.CLOSED.has(st) || st === 'pending_approval' || st === 'error') return [];
-  return C.allowedModeTargets(C.sessionModeOf(o.session, o.live));
-}
-
-function renderModeMenu() {
-  if (!alive() || !M.open) return;
-  const el = host.querySelector('.code-modemenu-host');
-  if (!el) return;
-  const o = M.open;
-  const targets = modeTargets(o);
-  if (!o.modeMenu || !targets.length) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="code-modemenu" role="menu" aria-label="${escHtml(t('tab.chat.code.smode.change'))}">`
-    + `<p class="code-muted">${escHtml(t('tab.chat.code.smode.change_hint'))}</p>`
-    + targets.map(m => `<button type="button" role="menuitem" class="code-modemenu-item" data-code-act="mode-set" data-smode="${escHtml(m)}">`
-      + `<strong>${escHtml(t(SMODE_TITLE[m]))}</strong><small>${escHtml(t(SMODE_HELP[m]))}</small></button>`).join('')
-    + '</div>';
-}
+/** The session has (or will have) a plan: plan mode, or a plan object. */
+const hasPlanTab = o => C.codeModeOf(o.session, o.live) === 'plan' || !!C.planOf(o.session, o.live);
 
 function renderHeadline() {
   if (!alive() || !M.open) return;
@@ -1040,14 +1043,11 @@ function renderHeadline() {
   const b = C.isActive(s, o.live) ? C.budgetView(s, o.live) : null;
   const cost = C.costText(s, lang());
   const ctx = C.contextParts(o.live.context || s.memory).map(x => t(x.key, x.params));
-  const sm = C.sessionModeOf(s, o.live);
+  const sm = C.codeModeOf(s, o.live);
   const plan = C.planOf(s, o.live);
-  const av = C.AUTO_PERMS.has(C.permOf(s, o.live)) ? C.autoView(s, o.live) : null;
-  const targets = modeTargets(o);
+  const av = C.AUTO_MODES.has(sm) ? C.autoView(s, o.live) : null;
   const pr = C.prChip(s);
   el.innerHTML = statusChip(st) + modeChip(sm, false)
-    + (targets.length ? `<button type="button" class="code-modebtn" data-code-act="mode-menu" aria-haspopup="true" aria-expanded="${escHtml(String(o.modeMenu))}">${escHtml(
-      t('tab.chat.code.smode.change'))} <span aria-hidden="true">▾</span></button>` : '')
     + (plan && plan.state ? planChip(plan.state) : '')
     + prChipHtml(pr)
     // SPEC §97: «Mergia» (a phone approval follows) and «+1 h», next to the PR / the Auto caps
@@ -1101,7 +1101,7 @@ function compactNow() {
 const OUTCOME_KEYS = {
   aborted: 'tab.chat.code.outcome.aborted', timeout: 'tab.chat.code.outcome.timeout', stall: 'tab.chat.code.outcome.stall',
   loop: 'tab.chat.code.outcome.loop', budget: 'tab.chat.code.outcome.budget', interrupted: 'tab.chat.code.outcome.interrupted',
-  cap: 'tab.chat.code.outcome.cap',
+  cap: 'tab.chat.code.outcome.cap', paused: 'tab.chat.code.outcome.paused',
 };
 
 function renderActivity() {
@@ -1135,7 +1135,7 @@ function renderActivity() {
     if (tn.outcome === null && i === o.live.turns.length - 1 && active && !tn.text.trim() && !o.live.activity) {
       html += `<div class="chat-step chat-step--running" role="status">${escHtml(t('tab.chat.steps.thinking'))}</div>`;
     }
-    html += outcomeHtml(tn);
+    html += outcomeHtml(tn) + riskyHtml(tn);
     html += '</div>';
   });
   html += tailHtml(o);
@@ -1144,10 +1144,19 @@ function renderActivity() {
   renderTerminal();
 }
 
+/** The risky actions a turn ran (SPEC §25.22): a collapsed «Azioni rischiose (N)». */
+function riskyHtml(tn) {
+  const sum = C.riskySummary(tn.risky);
+  if (!sum) return '';
+  const rows = sum.rows.map(([cat, ...rest]) => `<li>${escHtml([t(cat), ...rest].join(' — '))}</li>`).join('');
+  return `<details class="code-summary code-risky"><summary>${escHtml(t('tab.chat.code.risky.label', { count: sum.count }))}`
+    + '</summary><ul>' + rows + '</ul></details>';
+}
+
 /** How a turn ended, when it is worth a line (SPEC §25). */
 function outcomeHtml(tn) {
   if (!C.outcomeShown(tn.outcome)) return '';
-  const soft = ['loop', 'budget', 'aborted', 'interrupted', 'cap'].includes(tn.outcome);
+  const soft = ['loop', 'budget', 'aborted', 'interrupted', 'cap', 'paused'].includes(tn.outcome);
   const why = tn.errorCode && C.errorKey(tn.errorCode) ? t(C.errorKey(tn.errorCode)) : tn.error || '';
   return `<div class="code-outcome code-outcome--${soft ? 'warn' : 'bad'}">${escHtml(
     [t(OUTCOME_KEYS[tn.outcome] || 'tab.chat.code.outcome.error'), why].filter(Boolean).join(' — '))}</div>`;
@@ -1194,7 +1203,7 @@ function bannerHtml(o) {
     + `<div class="code-banner-body"><div class="code-banner-head"><strong>ERI Code</strong><span>${escHtml(t('tab.chat.code.banner.hello'))}</span></div>`
     + line('project', f.project)
     + line('model', [f.model, f.planner ? t('tab.chat.code.banner.planner', { model: f.planner }) : null].filter(Boolean).join(' · '))
-    + line('mode', `${t(SMODE_SHORT[C.normMode(sm)])} · ${t(`tab.chat.code.perm.${perm}`)}`)
+    + line('mode', t(CODE_MODE_TITLE[sm]))
     + line('access', access, f.fullAccess || f.hostTools ? 'warn' : 'ok')
     + '</div></section>';
 }
@@ -1327,6 +1336,18 @@ function renderComposerState() {
   if (note) {
     note.hidden = !ready;
     note.textContent = ready ? t('tab.chat.code.ready', { where: [o.session.repo || o.session.path, o.session.branch].filter(Boolean).join(' · ') }) : '';
+  }
+  // Paused banner: show when status is paused or last turn outcome is paused
+  const pausedEl = host.querySelector('.code-paused');
+  const isPaused = o.live.status === 'paused' || (o.live.turns[o.live.turns.length - 1]?.outcome === 'paused');
+  if (pausedEl) {
+    pausedEl.hidden = !isPaused;
+    if (isPaused) {
+      const lastTurn = o.live.turns[o.live.turns.length - 1] || {};
+      const errorMsg = lastTurn.error || 'Paused';
+      pausedEl.innerHTML = `<strong>${escHtml(t('tab.chat.code.paused', { error: errorMsg }))}</strong>
+        <button type="button" class="btn btn-sm" data-code-act="resume">${escHtml(t('tab.chat.code.resume'))}</button>`;
+    }
   }
   ta.placeholder = t(ready ? 'tab.chat.code.first_message_hint' : active ? 'tab.chat.code.steer_hint'
     : plan && plan.state === 'proposed' ? 'tab.chat.code.plan.message_proposed'
@@ -1569,33 +1590,6 @@ function review(action) {
   });
 }
 
-/** «Cambia modalità»: stricter only; a missing OpenSpec consent is asked and the call retried. */
-function switchMode(target) {
-  const o = M.open;
-  if (!o) return;
-  const from = C.sessionModeOf(o.session, o.live);
-  if (!C.modeBody(from, target, false)) return;
-  o.modeMenu = false; renderHeadline(); renderModeMenu();
-  act('mode', async id => {
-    let r;
-    try {
-      r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/mode`, { body: C.modeBody(from, target, false) });
-    } catch (e) {
-      if (!(e && e.code === 'code.openspec_consent')) throw e;
-      if (!window.confirm(t('tab.chat.code.smode.openspec_ask'))) return;
-      r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/mode`, { body: C.modeBody(from, target, true) });
-    }
-    if (!isOpen(id)) return;
-    const to = C.normMode((r && r.session_mode) || target);
-    M.open.live = { ...M.open.live, sessionMode: to };
-    M.open.session = { ...M.open.session, session_mode: to };
-    cfg.toast(t('tab.chat.code.smode.switched', { mode: t(SMODE_TITLE[to]) }));
-    renderSession();
-    if (C.PLANNED.has(to)) loadPlan(id);
-    refreshSession(id);
-  });
-}
-
 const forgeName = id => (id === 'github' ? 'GitHub' : id === 'forgejo' ? 'Forgejo' : id);
 
 // ── actions ─────────────────────────────────────────────────────────────────
@@ -1690,16 +1684,14 @@ function onClick(e) {
     case 'fork-clean': cleanForks(b.dataset.project, b.dataset.fork); break;
     case 'fork-clean-all': cleanForks(b.dataset.project, null); break;
     case 'new': startNew(); break;
-    case 'auto-cancel': if (M.form) { M.form.confirmAuto = false; render(); } break;
-    case 'auto-confirm': create(true); break;
-    case 'mode-menu':
-      M.open.modeMenu = !M.open.modeMenu;
-      renderHeadline(); renderModeMenu();
+    case 'mode-confirm-cancel': if (M.form) { M.form.confirmMode = false; render(); } break;
+    case 'mode-confirm-ok': create(true); break;
+    case 'codemode-menu':
+      M.open.codeModeMenu = !M.open.codeModeMenu;
+      renderCodeModeChip();
       host.querySelector('.code-modemenu-item')?.focus();
       break;
-    case 'mode-set': switchMode(b.dataset.smode); break;
-    case 'perm-menu': M.open.permMenu = !M.open.permMenu; renderPermChip(); break;
-    case 'perm-set': switchPerm(b.dataset.perm); break;
+    case 'codemode-set': switchCodeMode(b.dataset.codemode); break;
     case 'ctx-ring':
       M.open.ctxOpen = !M.open.ctxOpen;
       renderHeadline();
@@ -1811,9 +1803,10 @@ function onChange(e) {
     return;
   }
   if (f && el.name === 'openspec_init') { f.openspecInit = el.checked; render(); return; }
+  if (f && el.name === 'plan_tasks') { f.planTasks = el.checked; render(); return; }
   if (!f || el.type !== 'radio') return;
-  if (el.name === 'smode') { f.sessionMode = C.normMode(el.value); f.confirmAuto = false; }
-  else if (el.name === 'mode') f.mode = el.value;
+  if (el.name === 'codemode') { f.codeMode = C.CODE_MODES.includes(el.value) ? el.value : 'classic'; f.confirmMode = false; }
+  else if (el.name === 'workspace') f.mode = el.value;
   else if (el.name === 'project') {
     f.project = el.value;
     const p = f.projects.find(x => x.path === el.value);
@@ -1823,7 +1816,7 @@ function onChange(e) {
   else if (el.name === 'executor') f.executor = el.value;
   else if (el.name === 'planner') f.planner = el.value;
   else return;
-  if (!C.modeAvailable(f.sessionMode, f.mode)) f.sessionMode = 'classic';
+  if (!C.modeAvailable(f.codeMode, f.mode)) f.codeMode = 'classic';
   render();
 }
 
@@ -1872,3 +1865,4 @@ function onToggle(e) {
   if (!M.open || !M.open.diff || !d.matches || !d.matches('[data-code-file]')) return;
   M.open.diff.open = { ...(M.open.diff.open || {}), [d.dataset.codeFile]: d.open };
 }
+

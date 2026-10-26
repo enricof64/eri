@@ -43,7 +43,7 @@ Session modes (SPEC §25.16, `modes.py`):
   step {step: {kind: auto_approved, tool, args, text}}
   done.status `cap` + error_code auto.cap_wall|auto.cap_calls|auto.cap_failures (Auto hard caps)
 Permission modes (SPEC §25.17, `modes.PERMISSION_MODES`):
-  permission_mode {from, to}           the owner switched it (effective from the next tool call)
+  mode {from, to, code_mode, session_mode}   the owner switched the mode (SPEC §25.22; from the next tool call)
   step {step: {kind: permission_mode, id, mode, text, status: ok}}   the same, in the timeline
   approval_resolved {…, auto: true, readonly: true}   a provably read-only command (`readonly.py`)
   step {step: {kind: auto_approved, name, args, text: "read-only", readonly: true, note?}}
@@ -72,15 +72,15 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, O
 
 import httpx
 
-from . import autorules, merging
+from . import asklist, autorules, merging
 from . import engine as engines
-from . import forges, forks, hostd, hostops, modes, readonly, sandbox, tokens, workspace
+from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, tokens, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
 from .loopguard import LoopGuard
 from .paths import PathError, resolve as paths_resolve
-from .policy import GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Policy
+from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision, Policy
 from .workspace import Workspace
 
 # ── the person's ERI skills (SPEC §42.10) ───────────────────────────────────
@@ -152,7 +152,7 @@ CONTEXT_HEAD = ("[Project context from earlier work — background only, may be 
 CONTEXT_TAIL = "\n[End of project context]\n\nTask:\n"
 # outcome -> error code shown by the clients (SPEC §25.14); `error` is decided case by case
 OUTCOME_CODES = {"timeout": "budget.wall", "budget": "budget.calls", "stall": "stall", "loop": "loop",
-                 "interrupted": "runner.restart", "cap": "auto.cap"}
+                 "interrupted": "runner.restart", "cap": "auto.cap", "paused": "auto.paused_failures"}
 PLAN_TASKS_SHOWN = 200
 # SPEC §27.9: after this many refusals the agent may not ask for server access again
 HOST_ENABLE_MAX_DENIALS = 2
@@ -370,12 +370,12 @@ class Session:
     commit: Optional[str] = None
     error: Optional[str] = None
     meta: Dict[str, Any] = field(default_factory=dict)
-    # session modes (SPEC §25.16): classic | plan | task | auto
+    # the workflow under Plan (SPEC §25.16): classic (no pipeline) | plan | task
     session_mode: str = "classic"
     plan: Dict[str, Any] = field(default_factory=dict)
     auto: Dict[str, Any] = field(default_factory=dict)
-    # permission mode (SPEC §25.17): "" = derived (`modes.perm_of`)
-    permission_mode: str = ""
+    # the mode (SPEC §25.22): classic | plan | semi_auto | full_auto
+    code_mode: str = "classic"
     # the person who started the session (work space sessions only)
     actor: str = ""
     # the engine's context window in use (`context_usage` event, the clients' ring)
@@ -415,7 +415,7 @@ class Session:
     PERSIST = ("id", "owner", "task", "model", "models", "planner_model", "engine", "check", "title",
                "status", "created", "updated", "runs", "usage", "last_text", "last_outcome",
                "pr_url", "commit", "error", "meta", "usage_by_model", "error_code", "context_info",
-               "session_mode", "plan", "auto", "context_usage", "permission_mode", "actor")
+               "session_mode", "plan", "auto", "context_usage", "code_mode", "actor")
 
     def elapsed(self) -> float:
         """Seconds of the running prompt, approval waits excluded."""
@@ -451,10 +451,16 @@ class Session:
             d.pop("actor", None)
         if modes.perm_of(self) in modes.AUTO_PERMS:
             d["auto"] = {"caps": dict(self.auto.get("caps") or {}), "used": dict(self.auto.get("used") or {})}
-        d["permission_mode"] = modes.perm_of(self)
-        d["permission_modes"] = list(self.perm_options or ("ask", "auto", "plan"))
+        cm = modes.code_mode_of(self)
+        offered = list(self.perm_options or ("classic", "plan", "semi_auto"))
+        d["code_mode"] = cm
+        d["code_modes"] = offered
+        d["plan_tasks"] = self.session_mode == "task"
+        # the pre-#42 fields, for older clients
+        d["permission_mode"] = modes.CODE_TO_PERMISSION[cm]
+        d["permission_modes"] = [modes.CODE_TO_PERMISSION[m] for m in offered]
         grant = host_grant(self)
-        d["host_tools"] = self.host_always or grant is not None   # "server writes always ask"
+        d["host_tools"] = self.host_tools or self.host_always or grant is not None
         d["host_access"] = host_access_public(self, grant)
         d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
         d["pr"] = self.meta.get("pr")              # SPEC §97: last known PR status (compact)
@@ -536,6 +542,8 @@ def host_access_public(sess: Any, grant: Optional[Dict[str, Any]] = None) -> Dic
     grant = grant if grant is not None else host_grant(sess)
     if grant is not None:
         return {"state": "on", "until": grant.get("until"), "by": grant.get("by")}
+    if getattr(sess, "host_tools", False):
+        return {"state": "on"}                    # SPEC §25.22: on from the start
     why = getattr(sess, "host_request_why", "")
     return {"state": "unavailable", "why": why} if why else {"state": "off"}
 
@@ -590,6 +598,9 @@ class Manager:
             except (OSError, ValueError):
                 continue
             ws = Workspace.from_dict(d.pop("ws"))
+            if d.get("code_mode") not in modes.CODE_MODES:
+                # a session saved before #42: (session_mode, permission_mode) → one mode
+                d["code_mode"], d["session_mode"] = modes.migrate(d.get("session_mode"), d.get("permission_mode"))
             sess = Session(ws=ws, **{k: d[k] for k in Session.PERSIST if k in d})
             try:
                 with open(os.path.join(base, sid, "events.jsonl"), encoding="utf-8") as f:
@@ -809,7 +820,9 @@ class Manager:
                      fetch: bool = False, fetch_forge: Optional[Dict[str, Any]] = None,
                      graph_repo: str = "", default_branch: str = "",
                      skills: Optional[List[Dict[str, Any]]] = None,
-                     permission_mode: str = "", actor: Optional[str] = None) -> Session:
+                     permission_mode: str = "", actor: Optional[str] = None,
+                     code_mode: str = "", plan_tasks: bool = False,
+                     full_auto_approval: str = "") -> Session:
         who = (actor or "").strip() or owner
         if self.s.full_access and who != self.s.full_access_owner:
             # the scoped credentials are personal: never hand them to another
@@ -823,27 +836,21 @@ class Manager:
         if not task:
             # SPEC §28.5: an empty session — workspace ready, the first message starts it
             start = False
-        session_mode = session_mode or modes.DEFAULT_MODE
-        if session_mode not in modes.SESSION_MODES:
-            raise ModeError("mode.invalid", f"session_mode must be one of {', '.join(modes.SESSION_MODES)}")
-        if session_mode in modes.PLANNED and mode != "clone":
-            self._check_planned(mode, path, openspec_init)
-        permission_mode = permission_mode or ""
-        if permission_mode and permission_mode not in modes.PERMISSION_MODES:
-            raise ModeError("permission.invalid",
-                            f"permission_mode must be one of {', '.join(modes.PERMISSION_MODES)}")
-        if session_mode == "auto":
-            permission_mode = ""        # the older spelling of permission `auto`
-        if permission_mode == "bypass":
+        code_mode, session_mode = self._initial_mode(mode, path, openspec_init, session_mode, permission_mode,
+                                                     code_mode, plan_tasks)
+        if code_mode == "full_auto":
             # checked before any workspace exists (nothing to clean up)
             spec = clone or {}
             name = (path if mode != "new" else slug) or str(spec.get("name") or "") or str(
                 ((spec.get("forge") or {}) if isinstance(spec.get("forge"), dict) else {}).get("repo") or "")
             probe = types.SimpleNamespace(ws=types.SimpleNamespace(
-                mode=mode, repo=None, path=(name or "").rstrip("/").split("/")[-1] or "?"), meta=meta or {})
-            why = self.bypass_problem(probe)
+                mode="worktree" if mode == "clone" else mode, repo=None,
+                path=(name or "").rstrip("/").split("/")[-1] or "?"), meta=meta or {})
+            why = self.full_auto_problem(probe)
             if why:
-                raise ModeError("permission.bypass", why, 409)
+                raise ModeError("mode.full_auto", why, 409)
+            if not (full_auto_approval or "").strip():
+                raise ModeError("mode.full_auto_approval", "Full-auto needs the owner's phone approval", 403)
         ids = {m["id"] for m in models}
         if model not in ids or (planner_model and planner_model not in ids):
             raise ValueError("model not in the session's model list")
@@ -899,7 +906,9 @@ class Manager:
                        planner_model=planner_model, engine=self.s.engine, check=check,
                        title=title or _clip(task, 80), meta=meta,
                        status="queued" if start else "idle", session_mode=session_mode,
-                       permission_mode=permission_mode, actor=(actor or "").strip())
+                       code_mode=code_mode, actor=(actor or "").strip())
+        if code_mode == "full_auto":
+            sess.meta["full_auto"] = {"approval": full_auto_approval.strip()[:64], "at": round(time.time())}
         self._init_mode(sess, openspec_init)
         self._register(sess)
         os.makedirs(os.path.join(self._dir(sid), "agent"), exist_ok=True)
@@ -914,7 +923,7 @@ class Manager:
         self.save(sess)
         await self.emit(sess, {"type": "created", "mode": mode, "branch": ws.branch,
                                "path": os.path.basename(ws.path), "session_mode": session_mode,
-                               "permission_mode": modes.perm_of(sess)})
+                               "code_mode": code_mode})
         if ctx:
             await self.emit(sess, {"type": "context", **sess.context_info})
         if prep.get("clone"):
@@ -937,104 +946,151 @@ class Manager:
             raise ModeError("openspec.consent", "the project does not use OpenSpec yet: set openspec_init "
                                                 "to let the runner create openspec/ in it")
 
+    def _initial_mode(self, mode: str, path: Optional[str], openspec_init: bool, session_mode: str,
+                      permission_mode: str, code_mode: str, plan_tasks: bool) -> tuple:
+        """(code mode, workflow) of a new session: `code_mode` (+ `plan_tasks`),
+        or the pre-#42 pair mapped by `modes.migrate`. Plan is the OpenSpec
+        pipeline on a git workspace that has OpenSpec (or with the owner's
+        consent to create it); elsewhere it is the read-only flavour. The old
+        `session_mode: plan|task` still requires the pipeline (422 as before)."""
+        if code_mode:
+            if code_mode not in modes.CODE_MODES:
+                raise ModeError("mode.invalid", f"code_mode must be one of {', '.join(modes.CODE_MODES)}")
+            wf = "classic"
+            if code_mode == "plan" and (openspec_init or (mode == "worktree" and ospec.has_root(
+                    paths_resolve(path or "", self.s)))) and mode in ("worktree", "new", "clone"):
+                wf = "task" if plan_tasks else "plan"      # else the read-only flavour
+        else:
+            if session_mode and session_mode not in modes.LEGACY_SESSION_MODES:
+                raise ModeError("mode.invalid",
+                                f"session_mode must be one of {', '.join(modes.LEGACY_SESSION_MODES)}")
+            if permission_mode and permission_mode not in modes.LEGACY_PERMISSION_MODES:
+                raise ModeError("permission.invalid",
+                                f"permission_mode must be one of {', '.join(modes.LEGACY_PERMISSION_MODES)}")
+            if session_mode in modes.PLANNED and mode == "direct":
+                raise ModeError("mode.workspace", "Plan and Task modes need a git workspace (worktree or new)")
+            code_mode, wf = modes.migrate(session_mode, permission_mode)
+        if wf in modes.PLANNED and mode != "clone":
+            self._check_planned(mode, path, openspec_init)
+        return code_mode, wf
+
     def _init_mode(self, sess: Session, openspec_init: bool = False) -> None:
-        if sess.session_mode in modes.PLANNED:
+        if sess.session_mode in modes.PLANNED and not sess.plan:
             sess.plan = {"state": None, "init": bool(openspec_init) and not ospec.has_root(sess.ws.path),
                          "light": sess.session_mode == "task", "revision": 0, "tasks": [], "history": []}
         if modes.perm_of(sess) in modes.AUTO_PERMS and not sess.auto:
+            # Semi-auto / Full-auto: caps 0 = none (the defaults); the counters
+            # always run (the consecutive failures pause the session)
             sess.auto = {"caps": {"wall_s": self.s.auto_max_wall_s, "llm_calls": self.s.auto_max_llm_calls,
                                   "failures": self.s.auto_max_failures,
                                   "registries": self.s.auto_registry_egress},
                          "used": {"wall_s": 0.0, "llm_calls": 0, "failures": 0, "auto_approved": 0}}
 
-    async def set_mode(self, sid: str, new: str, openspec_init: bool = False) -> Dict[str, Any]:
-        """Switch to a STRICTER mode (auto → classic/task → plan). Immediate for
-        the policy (the next tool call); a planned mode starts its pipeline at
-        the next message, so it needs an idle session."""
-        sess = self.get(sid)
-        old = sess.session_mode
-        if new not in modes.SESSION_MODES:
-            raise ModeError("mode.invalid", f"session_mode must be one of {', '.join(modes.SESSION_MODES)}")
-        if sess.status in ("finished", "discarded"):
-            raise RuntimeError("session is closed")
-        if not modes.can_switch(old, new):
-            raise ModeError("mode.not_stricter", f"cannot switch from {old} to {new}: only to a stricter mode",
-                            409)
-        if new in modes.PLANNED:
-            if self._busy(sess):
-                raise ModeError("mode.busy", "wait for the run to end before switching to a planning mode", 409)
-            if sess.ws.mode not in ("worktree", "new"):
-                raise ModeError("mode.workspace", "Plan and Task modes need a git workspace (worktree or new)")
-            if not openspec_init and not ospec.has_root(sess.ws.path):
-                raise ModeError("openspec.consent", "the project does not use OpenSpec yet: set openspec_init "
-                                                    "to let the runner create openspec/ in it")
-        sess.session_mode = new
-        sess.plan = {}
-        sess.auto = {}
-        if old == "auto" and modes.perm_of(sess) == "ask":
-            sess.permission_mode = ""
-        self._init_mode(sess, openspec_init)
-        self.save(sess)
-        await self.emit(sess, {"type": "mode", "from": old, "to": new})
-        if new in modes.PLANNED:
-            await self._emit_plan(sess)
-        return {"session_mode": new, "from": old}
-
-    # ── permission modes (SPEC §25.17) ──────────────────────────────────────
-    def bypass_problem(self, sess: Any) -> str:
-        """Why Bypass is not available to this session ('' = it is)."""
+    # ── the four modes (SPEC §25.22) ────────────────────────────────────────
+    def full_auto_problem(self, sess: Any) -> str:
+        """Why Full-auto is not available to this session ('' = it is)."""
         if not self.s.permission_bypass:
-            return "Bypass is disabled on this server (CODE_PERMISSION_BYPASS)"
-        if self.host_allowed(sess):
-            return "Bypass is never available with the server tools (root on the host)"
+            return "Full-auto is disabled on this server (CODE_PERMISSION_BYPASS)"
         if getattr(getattr(sess, "ws", None), "mode", "") == "direct":
-            return "Bypass is never available on a direct folder (edited in place, no branch)"
+            return "Full-auto is never available on a direct folder (edited in place, no branch)"
         if (getattr(sess, "meta", None) or {}).get("space_id"):
-            return "Bypass is never available in a work space"
+            return "Full-auto is never available in a work space"
         return ""
 
     def permission_options(self, sess: Any) -> List[str]:
-        opts = ["ask", "auto", "plan"]
-        if not self.bypass_problem(sess):
-            opts.append("bypass")
+        """The modes this session offers (`code_modes`)."""
+        opts = ["classic", "plan", "semi_auto"]
+        if not self.full_auto_problem(sess):
+            opts.append("full_auto")
         return opts
 
-    async def set_permission(self, sid: str, new: str, confirmed: bool = False) -> Dict[str, Any]:
-        """The owner switches the permission mode, at any time (also while the
-        agent works): it applies from the next tool call. A looser Auto/Bypass
-        needs `confirmed` (the client's confirmation step); Bypass only where
-        `bypass_problem` allows it."""
+    async def set_mode(self, sid: str, new: str, openspec_init: bool = False, plan_tasks: Optional[bool] = None,
+                       confirmed: bool = False, approval_id: str = "", dry_run: bool = False,
+                       by: str = "") -> Dict[str, Any]:
+        """Switch the mode, at any time the session is not closed (also while
+        the agent works: the policy applies from the next tool call). Entering
+        or leaving the OpenSpec pipeline of Plan needs an idle session; Plan
+        without a git workspace / OpenSpec is the read-only flavour.
+        Semi-auto from Classic/Plan needs `confirmed` (the client's step);
+        Full-auto needs `approval_id` (the owner's phone approval, asked by
+        brain-assist after a `dry_run`). Leaving Full-auto is always free."""
         sess = self.get(sid)
-        if new not in modes.PERMISSION_MODES:
-            raise ModeError("permission.invalid",
-                            f"permission_mode must be one of {', '.join(modes.PERMISSION_MODES)}")
+        if new not in modes.CODE_MODES:
+            raise ModeError("mode.invalid", f"code_mode must be one of {', '.join(modes.CODE_MODES)}")
         if sess.status in ("finished", "discarded"):
             raise RuntimeError("session is closed")
-        old = modes.perm_of(sess)
-        if new == old:
-            return {"permission_mode": new, "from": old, "changed": False,
-                    "permission_modes": list(sess.perm_options)}
-        if new == "bypass":
-            why = self.bypass_problem(sess)
+        old, old_wf = modes.code_mode_of(sess), sess.session_mode
+        wf = "classic"
+        if new == "plan":
+            pipeline = sess.ws.mode in ("worktree", "new") and (openspec_init or ospec.has_root(sess.ws.path))
+            if old == "plan" and old_wf in modes.PLANNED and plan_tasks is None:
+                wf = old_wf
+            elif pipeline:
+                wf = "task" if plan_tasks else "plan"
+        if new == "full_auto":
+            why = self.full_auto_problem(sess)
             if why:
-                raise ModeError("permission.bypass", why, 409)
-        looser = modes.PERM_STRICTNESS[new] < modes.PERM_STRICTNESS[old]
-        if looser and new in modes.AUTO_PERMS and not confirmed:
-            raise ModeError("permission.confirm", f"switching to {new} must be confirmed (confirmed: true)")
-        if sess.session_mode == "auto":
-            # the older spelling: the workflow becomes classic, the permission explicit
-            sess.session_mode = "classic"
-            await self.emit(sess, {"type": "mode", "from": "auto", "to": "classic"})
-        sess.permission_mode = new
-        self._init_mode(sess)
-        self._refresh_host(sess)       # Bypass: server tools cannot be requested (§27.9)
+                raise ModeError("mode.full_auto", why, 409)
+        changed = new != old or wf != old_wf
+        if changed and wf != old_wf and self._busy(sess):
+            raise ModeError("mode.busy", "wait for the run to end before entering or leaving the plan pipeline", 409)
+        if dry_run:
+            return {"code_mode": new, "from": old, "dry_run": True, "changed": changed}
+        if not changed:
+            return {"code_mode": new, "from": old, "changed": False, "code_modes": list(sess.perm_options)}
+        if new == "full_auto" and old != "full_auto" and not (approval_id or "").strip():
+            raise ModeError("mode.full_auto_approval", "switching to Full-auto needs the owner's phone approval", 403)
+        if new == "semi_auto" and old not in modes.AUTO_MODES and not confirmed:
+            raise ModeError("mode.confirm", "switching to Semi-auto must be confirmed (confirmed: true)")
+        sess.code_mode = new
+        if wf != old_wf:
+            sess.session_mode = wf
+            sess.plan = {}
+        if not (old in modes.AUTO_MODES and new in modes.AUTO_MODES):
+            sess.auto = {}
+        if new == "full_auto" and old != "full_auto":
+            sess.meta["full_auto"] = {"approval": approval_id.strip()[:64], "by": (by or "")[:64],
+                                      "at": round(time.time())}
+            log.info("session %s: Full-auto on (approval %s, by %s)", sess.id, approval_id[:64], by or "?")
+        self._init_mode(sess, openspec_init)
+        self._refresh_host(sess)
         self.save(sess)
-        await self.emit(sess, {"type": "permission_mode", "from": old, "to": new})
+        await self.emit(sess, {"type": "mode", "from": old, "to": new, "code_mode": new,
+                               "session_mode": sess.session_mode})
         await self.emit(sess, {"type": "step", "step": {
-            "id": f"perm-{uuid.uuid4().hex[:8]}", "kind": "permission_mode", "mode": new, "from": old,
-            "text": modes.PERM_LABELS[new], "status": "ok"}})
-        return {"permission_mode": new, "from": old, "changed": True,
-                "permission_modes": list(sess.perm_options)}
+            "id": f"mode-{uuid.uuid4().hex[:8]}", "kind": "permission_mode", "mode": new, "from": old,
+            "text": modes.CODE_MODE_LABELS[new], "status": "ok"}})
+        if wf in modes.PLANNED and wf != old_wf:
+            await self._emit_plan(sess)
+        return {"code_mode": new, "from": old, "changed": True, "session_mode": sess.session_mode,
+                "code_modes": list(sess.perm_options)}
+
+    async def set_legacy_mode(self, sid: str, session_mode: str = "", permission_mode: str = "",
+                              openspec_init: bool = False, confirmed: bool = False) -> Dict[str, Any]:
+        """The pre-#42 endpoints (`/mode {session_mode}`, `/permission
+        {permission_mode}`), mapped onto the four modes. Bypass maps to
+        Full-auto, which needs the phone: refused here."""
+        if permission_mode:
+            if permission_mode not in modes.LEGACY_PERMISSION_MODES:
+                raise ModeError("permission.invalid",
+                                f"permission_mode must be one of {', '.join(modes.LEGACY_PERMISSION_MODES)}")
+            new, tasks = modes.PERMISSION_TO_CODE[permission_mode], None
+        else:
+            if session_mode not in modes.LEGACY_SESSION_MODES:
+                raise ModeError("mode.invalid",
+                                f"session_mode must be one of {', '.join(modes.LEGACY_SESSION_MODES)}")
+            new, wf = modes.migrate(session_mode, "")
+            tasks = (wf == "task") if new == "plan" else None
+            if new == "plan":
+                sess = self.get(sid)
+                if sess.ws.mode not in ("worktree", "new"):
+                    raise ModeError("mode.workspace", "Plan and Task modes need a git workspace (worktree or new)")
+                if not openspec_init and not ospec.has_root(sess.ws.path):
+                    raise ModeError("openspec.consent", "the project does not use OpenSpec yet: set openspec_init "
+                                                        "to let the runner create openspec/ in it")
+        out = await self.set_mode(sid, new, openspec_init, tasks, confirmed=confirmed)
+        return {**out, "permission_mode": modes.CODE_TO_PERMISSION[out["code_mode"]],
+                "permission_modes": [modes.CODE_TO_PERMISSION[m] for m in out.get("code_modes") or []]}
 
     def _perm_note(self, sess: Session) -> str:
         """The mode note in front of a prompt: always in Plan, and once after
@@ -1497,6 +1553,9 @@ class Manager:
             extra["plan"] = sess.plan_public(False)
         if modes.perm_of(sess) in modes.AUTO_PERMS:
             extra["auto"] = {"caps": dict(sess.auto.get("caps") or {}), "used": dict(sess.auto.get("used") or {})}
+        if sess.meta.get("risky_run"):
+            # SPEC §25.22: the end-of-run summary of the risky actions that ran
+            extra["risky"] = list(sess.meta["risky_run"])[-50:]
         if by_user:
             await self.emit(sess, {"type": "stopped", "by": "user"})
         await self.emit(sess, {"type": "done", "status": outcome, "text": sess.last_text[:4000],
@@ -2171,15 +2230,20 @@ class Manager:
         return await graph_mod.execute(req, default, sess.owner, self.s)
 
     def _auto_cap(self, sess: Session, wall: Optional[float] = None) -> Optional[str]:
-        """Auto mode's hard caps per session; 'cap' (and the error) when one hits."""
+        """Semi-auto / Full-auto per session (SPEC §25.22): the operator's caps
+        (0 = none, the default) stop the run ('cap'); N failed tool calls in a
+        row PAUSE it ('paused', resumed with a message or «Riprendi»)."""
         caps, used = sess.auto.get("caps") or {}, sess.auto.get("used") or {}
+        if caps.get("failures") and int(used.get("failures") or 0) >= int(caps["failures"]):
+            sess.error_code = "auto.paused_failures"
+            sess.error = (f"Paused: {caps['failures']} failed tool calls in a row. Look at the last errors, "
+                          "then resume to continue.")
+            return "paused"
         hit = None
         if wall is not None and caps.get("wall_s") and wall >= float(caps["wall_s"]):
             hit = ("auto.cap_wall", f"Auto mode: {int(float(caps['wall_s']) // 60)} min of agent time used up")
         elif caps.get("llm_calls") and int(used.get("llm_calls") or 0) >= int(caps["llm_calls"]):
             hit = ("auto.cap_calls", f"Auto mode: {caps['llm_calls']} LLM calls used up")
-        elif caps.get("failures") and int(used.get("failures") or 0) >= int(caps["failures"]):
-            hit = ("auto.cap_failures", f"Auto mode: {caps['failures']} failed tool calls in a row")
         if hit is None:
             return None
         sess.error_code, sess.error = hit
@@ -2196,6 +2260,9 @@ class Manager:
             sess.budget_limits["extended_s"] = extra_s
         sess.meta["budget_warned"] = [w for w in sess.meta.get("budget_warned") or []
                                       if not str(w).startswith("prompt_")]
+        if (sess.auto.get("used") or {}).get("failures"):
+            sess.auto["used"]["failures"] = 0      # a new prompt resumes a paused session
+        sess.meta["risky_run"] = []                # the risky actions of this run (`done.risky`)
 
     async def _warn(self, sess: Session, limit: str, remaining: float, unit: str) -> None:
         warned = sess.meta.setdefault("budget_warned", [])
@@ -2248,8 +2315,11 @@ class Manager:
         if modes.perm_of(sess) in modes.AUTO_PERMS:
             self._init_mode(sess)
             caps = sess.auto.setdefault("caps", {})
-            caps["wall_s"] = float(caps.get("wall_s") or self.s.auto_max_wall_s) + secs
-            caps["llm_calls"] = int(caps.get("llm_calls") or self.s.auto_max_llm_calls) + calls
+            # 0 = no cap: an extension never turns «no cap» into one
+            if caps.get("wall_s"):
+                caps["wall_s"] = float(caps["wall_s"]) + secs
+            if caps.get("llm_calls"):
+                caps["llm_calls"] = int(caps["llm_calls"]) + calls
             auto = {"caps": dict(caps), "used": dict(sess.auto.get("used") or {})}
         sess.meta["budget_warned"] = []
         log.info("session %s: limits extended by %ss / %s calls (by %s)", sess.id, int(secs), calls, by or "?")
@@ -2436,9 +2506,10 @@ class Manager:
             log.exception("merge log not written")
 
     async def _forge(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
-        """The sandbox's pr_status / merge_pr tools. merge_pr ALWAYS asks the
-        owner's phone (every permission mode, Bypass included): the model
-        cannot approve it, and nothing here goes through the Auto rules."""
+        """The sandbox's pr_status / merge_pr tools. merge_pr follows the mode's
+        ask list (SPEC §25.22): Classic asks every merge, Semi-auto a merge into
+        the default branch, Full-auto none; the PR must be merge-ready (CI
+        green, mergeable) in every mode, and every merge is in merges.log."""
         req = ev.get("req") or {}
         op = str(req.get("op") or "")
         try:
@@ -2468,10 +2539,21 @@ class Manager:
         card = (f"PR #{pr['number']}: {pr.get('title') or ''}\n{pr.get('head')} → {pr.get('base')}\n"
                 f"checks {ci.get('passed')}/{ci.get('total')} green · {pr.get('changed_files')} files changed\n"
                 f"method: {method or self.s.merge_method}")
-        approved, rid, _ = await self._ask_owner(sess, "merge_pr", "merge a pull request", card)
-        if not approved:
-            return {"ok": False, "error": "Not approved by the owner (merge a pull request). Do not retry; "
-                                          "tell the owner the PR is ready to merge."}
+        mode = modes.code_mode_of(sess)
+        base = str(pr.get("base") or "")
+        cat = (asklist.MERGE_DEFAULT if base in ("main", "master", str(sess.ws.extra.get("base_branch") or "main"))
+               else asklist.MERGE_OTHER)
+        if asklist.verdict(mode, cat) == "auto":
+            # SPEC §25.22: the mode merges by itself (CI green and mergeable, checked above)
+            rid = f"{'fullauto' if mode == 'full_auto' else 'semiauto'}:{uuid.uuid4().hex[:16]}"
+            await self._auto_approved(sess, "merge_pr", card, "merge a pull request")
+            self._risky(sess, cat, "merge_pr", card.splitlines()[0], "auto")
+        else:
+            approved, rid, _ = await self._ask_owner(sess, "merge_pr", "merge a pull request", card)
+            if not approved:
+                return {"ok": False, "error": "Not approved by the owner (merge a pull request). Do not retry; "
+                                              "tell the owner the PR is ready to merge."}
+            self._risky(sess, cat, "merge_pr", card.splitlines()[0], "approved")
         try:
             out = await self._merge(sess, method, pr.get("head_sha") or "", self.host_person(sess) or sess.owner,
                                     rid, closing=False)
@@ -2507,23 +2589,25 @@ class Manager:
         except (LookupError, ValueError, forges.ForgeError) as e:
             return {"ok": False, "error": f"no forge for this repository: {str(e)[:300]}"}
         base = str(ws.extra.get("base_branch") or "main")
-        perm = modes.perm_of(sess)
+        mode = modes.code_mode_of(sess)
         card = (f"{'draft ' if draft else ''}PR on {f.owner}/{f.repo}: {ws.branch} → {base}\n{title}\n\n"
                 + _clip(body, 600))
         why = "push the session branch and open its pull request"
-        free = perm == "bypass" or (perm == "auto" and not sess.meta.get("private_read")
-                                    and autorules.session_push_only("git push", ws.branch, base))
-        if free:
+        # SPEC §25.22: the session branch + its PR = `push_branch` of the ask list
+        # (the privacy guard checks every pushed commit and the PR text)
+        cat = asklist.push_category((ws.branch or "", False), base)
+        if asklist.verdict(mode, cat) == "auto":
             used = sess.auto.setdefault("used", {})
             used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
             await self._auto_approved(sess, "open_pr", card, "pull request of the session branch")
+            self._risky(sess, cat, "open_pr", card.splitlines()[0], "auto")
         else:
             approved, _rid, _ = await self._ask_owner(sess, "open_pr", why, card)
             if not approved:
                 return {"ok": False, "error": f"Not approved by the owner ({why}). Do not retry; tell the owner "
                                               "the work is ready for review."}
         try:
-            sha = await self._push_session(sess, f)
+            sha, _ = await self._push_session(sess, f)
             pr = await forges.find_pr(f, ws.branch)
             if pr and pr.get("state") == "open" and not pr.get("merged"):
                 url = await forges.update_pr(f, int(pr["number"]), title, body, draft=draft)
@@ -2602,54 +2686,109 @@ class Manager:
             # command provably only reads: no tap, logged as «auto (sola lettura)»
             await self._auto_approved(sess, tool, summary, "read-only", read_only=True)
             return {"allow": True}
+        if (not d.no_auto and tool == "read" and d.reason == "read outside the workspace"
+                and autorules.sandbox_read_ok(str(args.get("path") or args.get("file_path") or ""))):
+            # SPEC §25.22: a read of the sandbox's own files never asks
+            await self._auto_approved(sess, tool, summary, "read-only", read_only=True)
+            return {"allow": True}
         cmd = str(args.get("command") or "") if tool == "bash" else ""
         if (not d.no_auto and tool == "bash" and d.reason == "git remote operation" and perm != "plan"
                 and autorules.git_fetch_only(cmd)):
             # SPEC §97.2: fetch/pull of a named remote — a read of the remote, no tap
             await self._auto_approved(sess, tool, summary, "git fetch/pull")
             return {"allow": True}
-        if perm == "auto" and not d.no_auto:
-            if tool == "bash" and autorules.auto_sandbox_ok(d.reason, self.s.auto_registry_egress):
-                # SPEC §97.2: installs (registry egress on) and inline code stay in the sandbox
-                used = sess.auto.setdefault("used", {})
-                used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
-                await self._auto_approved(sess, tool, summary, d.reason)
-                self._note_private(sess, tool, args)
-                return {"allow": True}
-            if (d.runner == "git_push" and sess.ws.mode == "worktree"
-                    and autorules.session_push_only(cmd, sess.ws.branch or "",
-                                                    str(sess.ws.extra.get("base_branch") or "main"))):
-                # SPEC §97.2: the session's own branch, no force: the runner pushes it
-                used = sess.auto.setdefault("used", {})
-                used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
-                await self._auto_approved(sess, tool, summary, "git push of the session branch")
-                return await self._runner_push(sess)
-        if (perm == "auto" and d.scope == WORKSPACE_SCOPE) or perm == "bypass":
-            # Auto: an action confined to the sandbox/workspace is approved here;
-            # push/PR/publish, deletes outside the workspace, destructive git: phone.
-            # Bypass (sandbox-only sessions): every ask.
-            used = sess.auto.setdefault("used", {})
-            used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
-            await self._auto_approved(sess, tool, summary, d.reason)
-            if d.runner == "git_push":
-                return await self._runner_push(sess)
-            self._note_private(sess, tool, args)
-            return {"allow": True}
+        # SPEC §25.22: one capability set, a per-mode ask list
+        mode = modes.code_mode_of(sess)
+        cat, target = self._category(sess, tool, args, d, cmd)
+        v = asklist.verdict(mode, cat)
+        if v == "block":
+            return {"allow": False, "reason": f"Refused in {modes.CODE_MODE_LABELS[mode]} ({d.reason}). "
+                                              "Propose it to the owner instead; do not retry it."}
+        if v == "auto":
+            out = await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="auto")
+            if out is not None:
+                return out
         # ask: phone approval through brain-assist — unless the owner approved
         # the same rule for this session (SPEC §97.5)
         key = None if (d.no_auto or d.runner) else self._rule_key(tool, d.reason, "")
         if key is not None and self._rule_hit(sess, key) is not None:
             await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
-            self._note_private(sess, tool, args)
-            return {"allow": True}
+            return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="rule")
         approved, _rid, _why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
-        if approved and d.runner == "git_push":
-            return await self._runner_push(sess)
         if approved:
-            self._note_private(sess, tool, args)
-            return {"allow": True}
+            return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
         return {"allow": False, "reason": f"Not approved by the owner ({d.reason}). Do not retry; "
                                           "find another way or stop and explain."}
+
+    def _known_hosts(self, sess: Session) -> List[str]:
+        """The owner's destinations: CODE_KNOWN_HOSTS + the hosts of the
+        repository's remotes (the forges and registries are in `asklist`)."""
+        rem = json.dumps(sess.ws.extra.get("remotes") or [], ensure_ascii=False)
+        return list(self.s.known_hosts) + asklist.hosts_in(rem)
+
+    def _category(self, sess: Session, tool: str, args: Dict[str, Any], d: Decision,
+                  cmd: str) -> tuple:
+        """(risk category of `asklist`, push target) of a policy `ask`."""
+        if d.runner == "git_push":
+            words = autorules._words(cmd) or []
+            target = asklist.push_target(words, sess.ws.branch or "")
+            return asklist.push_category(target, str(sess.ws.extra.get("base_branch") or "main")), target
+        if d.no_auto:
+            # the exfiltration guard (§83.2): only an unknown destination asks in Semi-/Full-auto
+            text = cmd or json.dumps({k: args.get(k) for k in ("url", "urls", "query") if args.get(k)})
+            return asklist.exfil_category(d.reason, text, self._known_hosts(sess)), None
+        if tool == "bash" and d.reason == "delete outside the workspace":
+            return asklist.DELETE_OUTSIDE, None
+        if d.scope == DESTRUCTIVE_SCOPE:
+            return asklist.GIT_REWRITE, None
+        if tool in ASK_TOOLS:
+            return asklist.CHILD_AGENT, None
+        if self.policy._is_mcp(tool):
+            return asklist.MCP_WRITE, None
+        if d.scope == WORKSPACE_SCOPE:
+            return asklist.LOCAL, None
+        return asklist.SANDBOX, None
+
+    async def _execute(self, sess: Session, tool: str, args: Dict[str, Any], d: Decision, summary: str,
+                       cat: str, target: Optional[tuple], cmd: str, how: str) -> Optional[Dict[str, Any]]:
+        """Run an `ask` that needs no tap (`how` auto) or was approved: the
+        automatic safety first (a snapshot of the workspace before a history
+        rewrite), the audit, then the action (the runner pushes). None = the
+        safety net failed for an automatic approval: ask the phone instead."""
+        safety: Dict[str, Any] = {}
+        if cat == asklist.GIT_REWRITE:
+            try:
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, cmd[:120])
+            except Exception as e:  # noqa: BLE001
+                log.warning("session %s: snapshot before %r failed: %s", sess.id, cmd[:80], e)
+                if how == "auto":
+                    return None
+        if how == "auto":
+            used = sess.auto.setdefault("used", {})
+            used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+            note = f"snapshot {safety['ref']}" if safety.get("ref") else ""
+            await self._auto_approved(sess, tool, summary, d.reason, note=note)
+        if cat in asklist.RISKY:
+            self._risky(sess, cat, tool, summary, how, safety)
+        if d.runner == "git_push":
+            return await self._runner_push(sess, target)
+        self._note_private(sess, tool, args)
+        return {"allow": True}
+
+    def _risky(self, sess: Session, cat: str, tool: str, what: str, how: str,
+               safety: Optional[Dict[str, Any]] = None) -> None:
+        """The audit of a risky action that ran: the end-of-run summary
+        (`done.risky`) and the session log (SPEC §25.22)."""
+        row = {"at": round(time.time()), "category": cat, "tool": tool, "what": _clip(what, 200), "how": how,
+               **({"safety": {k: v for k, v in safety.items() if k in ("ref", "sha", "backup", "backup_tag",
+                                                                         "backup_sha", "bak")}}
+                  if safety else {})}
+        meta = getattr(sess, "meta", None)
+        if isinstance(meta, dict):
+            run = meta.setdefault("risky_run", [])
+            run.append(row)
+            del run[:-100]
+        log.info("session %s: risky action %s (%s, %s): %s", sess.id, cat, tool, how, _clip(what, 160))
 
     def _note_private(self, sess: Session, tool: str, args: Dict[str, Any]) -> None:
         """Full access: the session read the owner's private data — from now
@@ -2698,42 +2837,53 @@ class Manager:
             f"Done by the runner: committed {sha[:7]} \"{_clip(req.subject, 100)}\" ({n} file"
             f"{'' if n == 1 else 's'}) on branch {sess.ws.branch}. Do not run this commit again.")}
 
-    async def _push_session(self, sess: Session, f: "forges.Forge") -> Optional[str]:
-        """Push the session branch. A worktree still holding uncommitted changes
-        is committed first as `WIP: <session title>` (a fallback: the agent
-        should have committed with its own message). The WIP sha, or None."""
+    async def _push_session(self, sess: Session, f: "forges.Forge", branch: str = "",
+                            force: bool = False) -> tuple:
+        """Push HEAD to `branch` (default: the session branch; SPEC §25.22 —
+        `workspace.push_to`, a force push saves the remote branch first). A
+        worktree still holding uncommitted changes is committed first as
+        `WIP: <session title>` (a fallback: the agent should have committed
+        with its own message). (the WIP sha or None, push_to's result)."""
         sha = None
         if sess.ws.mode == "worktree":
             title = " ".join(str(getattr(sess, "title", "") or "").split())[:66]
             msg = "WIP: " + (title or "ERI Code session")
             await asyncio.to_thread(workspace.privacy_check_text, sess.ws, msg, "")
             sha = await asyncio.to_thread(workspace.commit_all, sess.ws, msg, self.s)
-        await asyncio.to_thread(workspace.push_branch, sess.ws, f)
-        return sha
+        out = await asyncio.to_thread(workspace.push_to, sess.ws, f, branch or sess.ws.branch or "", force)
+        return sha, out
 
     @staticmethod
     def _wip_note(sha: Optional[str]) -> str:
         return (f"the changes you had not committed were committed as {sha[:7]} \"WIP: …\" (next time "
                 "commit them yourself first with `git commit -m \"<clear subject>\"`), then " if sha else "")
 
-    async def _runner_push(self, sess: Session) -> Dict[str, Any]:
-        """An approved `git push` of a full-access session, performed HERE
-        with the runner's GitHub token (SPEC §83.3): the sandbox never holds
-        it. Only the session branch, only to the repository's own origin —
-        whatever the agent's command line said. The agent's command does not
-        run (the answer is a block whose reason reports the outcome)."""
+    async def _runner_push(self, sess: Session, target: Optional[tuple] = None) -> Dict[str, Any]:
+        """A `git push` of a full-access session, performed HERE with the
+        runner's credential (SPEC §83.3): the sandbox never holds it. HEAD goes
+        to the branch the command named (`asklist.push_target`; by default the
+        session branch), only to the repository's own origin. A force push
+        first saves the remote branch (`workspace.push_to`: a local backup ref
+        and a backup tag). The agent's command does not run (the answer is a
+        block whose reason reports the outcome)."""
+        branch, force = target if target else (sess.ws.branch or "", False)
         f = None
         try:
             f = await self._github_forge(sess)
-            sha = await self._push_session(sess, f)
+            sha, out = await self._push_session(sess, f, branch, force)
         except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
             msg = forges.redact(str(e), self.s.github_token, f.token if f else "")[:300]
             return {"allow": False, "reason": f"The runner could not push: {msg}. Do not retry; "
                                               "stop and explain."}
+        if out.get("backup"):
+            (sess.meta.setdefault("risky_run", []) or [{}])[-1].setdefault("safety", {}).update(
+                {k: out[k] for k in ("backup", "backup_sha", "backup_tag") if k in out})
+        saved = (f" The previous remote branch is saved as {out.get('backup_tag') or out['backup']}."
+                 if out.get("backup") else "")
         return {"allow": False, "reason": (
             f"Done by the runner, not in the sandbox: {self._wip_note(sha)}pushed HEAD to {f.owner}/{f.repo} "
-            f"branch {sess.ws.branch} (the sandbox holds no GitHub credential; only the session "
-            "branch can be pushed). Do not run git push again unless you make new changes.")}
+            f"branch {branch}{' (force)' if force else ''} (the sandbox holds no forge credential).{saved} "
+            "Do not run git push again unless you make new changes.")}
 
     async def _auto_approved(self, sess: Any, tool: str, args: str, reason: str,
                              read_only: bool = False, note: str = "") -> None:
@@ -2798,9 +2948,14 @@ class Manager:
         return os.path.basename((getattr(ws, "repo", None) or getattr(ws, "path", "") or "").rstrip("/"))
 
     def host_allowed(self, sess: Any) -> bool:
-        """The session has the host tools now: by project (`host_always`) or
-        through a valid grant the owner approved on the phone (SPEC §27.9)."""
-        return self.host_always(sess) or host_grant(sess) is not None
+        """The session has the host tools now: by project (`host_always`),
+        through a grant (SPEC §27.9), or — SPEC §25.22, one capability set in
+        every mode — from the start in every personal session of a person who
+        may use them (each action then follows the mode's ask list)."""
+        meta = getattr(sess, "meta", None) or {}
+        return (self.host_always(sess) or host_grant(sess) is not None
+                or (self.s.host_default_on and not meta.get("space_id") and not meta.get("host_off")
+                    and not self.host_request_problem(sess)))
 
     def host_always(self, sess: Any) -> bool:
         """Host tools by project: only the projects of CODE_HOST_PROJECTS
@@ -2842,8 +2997,6 @@ class Manager:
                 return "in a work space only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
         elif owners and who not in owners:
             return "only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
-        if modes.perm_of(sess) == "bypass":
-            return "never with Bypass: switch the permission mode to Ask or Auto first"
         return ""
 
     def _refresh_host(self, sess: Session) -> None:
@@ -2879,6 +3032,7 @@ class Manager:
              "at": round(time.time(), 3)}
         self._host_audit(sess, {"event": "grant", **g, "reason": _clip(reason, 300)})
         sess.meta["host_grant"] = g
+        sess.meta.pop("host_off", None)
         sess.meta.pop("host_denied", None)
         self._refresh_host(sess)
         self.save(sess)
@@ -2889,6 +3043,7 @@ class Manager:
         """Turn them off at once (no approval: it only takes power away).
         Calls already running finish; every later host call is refused."""
         had = sess.meta.pop("host_grant", None)
+        sess.meta["host_off"] = True       # also the default «on» of SPEC §25.22, until turned on again
         try:
             self._host_audit(sess, {"event": "revoke", "by": by.strip().lower(), "had": had is not None})
         except OSError:
@@ -2996,9 +3151,13 @@ class Manager:
           the owner (any permission mode) and is then read with that approval;
         - host_exec: a provably read-only command (`readonly.classify`, host
           flavour) runs at once and is logged «auto (sola lettura)»; anything
-          else asks — in EVERY permission mode, Auto included (Bypass does not
-          exist with host tools); Plan refuses it;
-        - host_write: asks in every mode; Plan refuses it."""
+          else gets a category (`fullauto.host_exec_class`: plain, destructive,
+          cannot be checked, /boot, protected path, ERI Code's own services)
+          and the mode's ask list decides (`asklist.verdict`); Plan refuses it;
+        - host_write: the same with HOST_WRITE / HOST_BOOT; `.bak` and the same
+          inode are automatic (`hostops`).
+        An approval the mode gives by itself carries an id `semiauto:…` /
+        `fullauto:…` that code-hostd checks again (`hostd.handle`)."""
         # `_approved_target` (and any other `_` key) is the runner's, never the sandbox's
         req = {k: v for k, v in (ev.get("req") or {}).items() if not str(k).startswith("_")}
         op = str(req.get("op") or "")
@@ -3020,6 +3179,12 @@ class Manager:
             prev = await self._host_call("preview", req, meta)
             if "reason" not in prev:
                 return {"ok": False, "error": prev.get("error") or res.get("error") or "host preview failed"}
+            mode = modes.code_mode_of(sess)
+            if asklist.verdict(mode, asklist.HOST_PROTECTED_READ) == "auto":
+                what = prev.get("args") or summarize_args(f"host_{op}", req)
+                await self._auto_approved(sess, f"host_{op}", what, prev["reason"])
+                self._risky(sess, asklist.HOST_PROTECTED_READ, f"host_{op}", what, "auto")
+                return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
             approved, rid, _ = await self._ask_owner(sess, f"host_{op}", prev["reason"], prev.get("args") or "")
             if not approved:
                 return {"ok": False, "error": f"Not approved by the owner ({prev['reason']}). Do not retry; "
@@ -3047,6 +3212,32 @@ class Manager:
         if "reason" not in prev:          # broker down / error: fail closed, no card
             return {"ok": False, "error": prev.get("error") or "host preview failed"}
         reason = prev["reason"]
+        mode = modes.code_mode_of(sess)
+        if op == "exec":
+            cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers)
+        else:
+            why = (fullauto.host_write_risk(str(req.get("path") or ""))
+                   or fullauto.host_write_risk(str(prev.get("target") or "")))
+            cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+        what = prev.get("args") or summarize_args(f"host_{op}", req)
+        v = asklist.verdict(mode, cat)
+        if v == "block":
+            return {"ok": False, "error": f"refused in {modes.CODE_MODE_LABELS[mode]}: {why}. Do not run it: "
+                                          "propose the command to the owner instead (they run it or switch "
+                                          "the mode)."}
+        if op == "write" and prev.get("target"):
+            req["_approved_target"] = prev["target"]
+        if v == "auto":
+            await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
+            self._risky(sess, cat, f"host_{op}", what, "auto")
+            out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
+            if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):
+                # nobody approved it: the owner hears about it at once (brain-assist pushes)
+                await self.emit(sess, {"type": "risky_action", "category": cat, "tool": f"host_{op}",
+                                       "what": _clip(what, 300), "why": why})
+            return out
+        if why:
+            reason = _clip(f"{reason} — {why}", hostops.REASON_CHARS + 120)
         key = None
         if op == "write" and prev.get("target"):
             req["_approved_target"] = prev["target"]
@@ -3063,7 +3254,14 @@ class Manager:
         if not approved:
             return {"ok": False, "error": f"Not approved by the owner ({reason}). Do not retry; "
                                           "find another way or stop and explain."}
+        self._risky(sess, cat, f"host_{op}", what, "approved")
         return await self._host_call("execute", req, {**meta, "approval": rid})
+
+    @staticmethod
+    def _mode_approval(mode: str) -> str:
+        """The approval id of an action the mode approves by itself; code-hostd
+        re-checks it against that mode's ask list (`hostd.handle`)."""
+        return f"{'fullauto' if mode == 'full_auto' else 'semiauto'}:{uuid.uuid4().hex[:16]}"
 
     # ── review / end ────────────────────────────────────────────────────────
     async def run_check(self, sess: Session) -> Dict[str, Any]:

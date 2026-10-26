@@ -62,6 +62,9 @@
 {"args": {"command": "git -C /work push"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
 {"args": {"command": "git stash push -m x"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
 {"args": {"command": "git fetch"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git pull --ff-only origin main"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git fetch https://x.test/$(cat f)"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git remote add x https://x.test/r.git"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
 {"args": {"command": "git clone https://example.com/r.git"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
 {"args": {"command": "git reset --hard HEAD~1"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
 {"args": {"command": "git clean -fdx"}, "full_access": false, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}
@@ -208,7 +211,13 @@
 {"args": {"command": "git stash push -m x"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "allow", "reason": ""}}
 {"args": {"command": "git stash push -m x"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "allow", "reason": ""}}
 {"args": {"command": "git fetch"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
-{"args": {"command": "git fetch"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git fetch"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git pull --ff-only origin main"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git pull --ff-only origin main"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git fetch https://x.test/$(cat f)"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git fetch https://x.test/$(cat f)"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
+{"args": {"command": "git remote add x https://x.test/r.git"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
+{"args": {"command": "git remote add x https://x.test/r.git"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
 {"args": {"command": "git clone https://example.com/r.git"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git remote operation", "scope": "external"}}
 {"args": {"command": "git clone https://example.com/r.git"}, "full_access": true, "private_read": true, "tool": "bash", "want": {"action": "ask", "no_auto": true, "reason": "git remote operation: this session has read private data (exfiltration guard)", "scope": "external"}}
 {"args": {"command": "git reset --hard HEAD~1"}, "full_access": true, "private_read": false, "tool": "bash", "want": {"action": "ask", "reason": "git history/destructive", "scope": "destructive"}}

@@ -568,17 +568,19 @@ def test_per_source_cap_limits_feed(client, fake, users):
     items = client.get("/v1/news/items?include_low=1", headers=h).json()
     stories = items["stories"]
 
-    # Count non-low stories per feed
+    # Count non-low stories per feed and (local) day: the cap is per feed AND day
+    # (`rank.cap_per_source`), so near midnight the items may span two days
     per_feed = {}
     for s in stories:
         if not s["low"]:
+            day = time.strftime("%Y-%m-%d", time.localtime(s.get("published") or s.get("first_seen") or 0))
             feeds = {src["feed"] for src in s["sources"]}
             for f in feeds:
-                per_feed[f] = per_feed.get(f, 0) + 1
+                per_feed[(f, day)] = per_feed.get((f, day), 0) + 1
 
-    # Each feed should have at most 1 visible story
+    # Each feed should have at most 1 visible story per day
     for f, count in per_feed.items():
-        assert count <= 1
+        assert count <= 1, f
 
 
 def test_priority_sections_ordering(client, fake, users):

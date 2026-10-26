@@ -21,7 +21,6 @@ import io.github.enricof64.eri.shared.history.CodeFinishResult
 import io.github.enricof64.eri.shared.history.CodeForkCleanup
 import io.github.enricof64.eri.shared.history.CodeForkList
 import io.github.enricof64.eri.shared.history.CodeModeResult
-import io.github.enricof64.eri.shared.history.CodePermissionResult
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.history.CodePlanDocs
@@ -93,10 +92,11 @@ interface CodeSource {
     suspend fun plan(id: String): CodePlanResponse
     /** `approve` | `revise` | `reject`; the server's answer (`plan`, `started`). */
     suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject
-    suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?): CodeModeResult
-    /** SPEC §25.17: the permission mode, at any time. */
-    suspend fun setPermission(id: String, mode: String, confirmed: Boolean): CodePermissionResult =
-        throw UnsupportedOperationException()
+    /**
+     * Ticket #42: the unified code mode, at any time from the composer chip (the one switch).
+     * `full_auto` answers `{status: "approval_pending", approval_id}` instead of switching at once.
+     */
+    suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?): CodeModeResult
     /** Work sessions (SPEC §55.3): `project` | `private`; its author or a space owner/admin. */
     suspend fun setVisibility(id: String, visibility: String): CodeSession = throw UnsupportedOperationException()
     /** Request or revoke server access (SPEC §27.9). */
@@ -141,8 +141,8 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun extend(sessionId: String) = api().extend(sessionId)
     override suspend fun plan(id: String) = api().plan(id)
     override suspend fun reviewPlan(id: String, action: String, feedback: String) = api().reviewPlan(id, action, feedback)
-    override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?) = api().setMode(id, sessionMode, openspecInit)
-    override suspend fun setPermission(id: String, mode: String, confirmed: Boolean) = api().setPermission(id, mode, confirmed)
+    override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?) =
+        api().setCodeMode(id, codeMode, planTasks, openspecInit, confirmed)
     override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
     override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
@@ -156,7 +156,7 @@ enum class CodeAccess { UNKNOWN, OK, FORBIDDEN, NOT_CONFIGURED }
 
 enum class CodeTab { ACTIVITY, PLAN, CHANGES }
 
-object CodeMode {
+object CodeSessionSource {
     const val WORKTREE = "worktree"
     const val NEW = "new"
     const val DIRECT = "direct"
@@ -201,7 +201,7 @@ data class NewSessionForm(
     val models: List<CodeModelInfo> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
-    val mode: String = CodeMode.WORKTREE,
+    val mode: String = CodeSessionSource.WORKTREE,
     val project: String? = null,
     val slug: String = "",
     val executor: String? = null,
@@ -210,11 +210,13 @@ data class NewSessionForm(
     val task: String = "",
     val check: String = "",
     val creating: Boolean = false,
-    /** `classic` | `plan` | `task` | `auto` (SPEC §25.16). */
-    val sessionMode: String = CodeSessionMode.CLASSIC,
+    /** Unified execution mode: `classic` | `plan` | `semi_auto` | `full_auto` (SPEC §25). */
+    val codeMode: String = CodeMode.CLASSIC,
+    /** Plan mode: run tasks one by one (plan_tasks). */
+    val planTasks: Boolean = false,
     /** «Inizializza OpenSpec nel progetto» is ticked. */
     val openspecConsent: Boolean = false,
-    /** Auto: the confirm dialog is open (create was asked once). */
+    /** Semi-auto/Full-auto: the confirm dialog is open (create was asked once). */
     val confirmAuto: Boolean = false,
     /** Forge connections to clone from (catalog, SPEC §28.1). */
     val connections: List<CodeForgeConnection> = emptyList(),
@@ -253,44 +255,46 @@ data class NewSessionForm(
     val executors: List<CodeModelInfo> get() = PaidModels.forRole(models, "executor")
     val planners: List<CodeModelInfo> get() = PaidModels.forRole(models, "planner")
     /** A worktree needs a git repository. */
-    val modeAllowed: Boolean get() = mode != CodeMode.WORKTREE || selectedProject?.git != false
-    /** Plan and Task need a git workspace: not available «directly in the folder». */
-    fun sessionModeAllowed(m: String): Boolean = !(CodeSessionMode.planned(m) && mode == CodeMode.DIRECT)
-    /** Plan/Task on a project without OpenSpec (or a new one): the consent checkbox must be ticked. */
-    val needsOpenspecConsent: Boolean get() = CodeSessionMode.planned(sessionMode) &&
-        (mode == CodeMode.NEW || mode == CodeMode.CLONE || selectedProject?.openspec != true)
+    val modeAllowed: Boolean get() = mode != CodeSessionSource.WORKTREE || selectedProject?.git != false
+    /** Plan mode needs a git workspace: not available «directly in the folder». */
+    fun codeModeAllowed(m: String): Boolean = !(m == CodeMode.PLAN && mode == CodeSessionSource.DIRECT)
+    /** Plan on a project without OpenSpec (or a new one): the consent checkbox must be ticked. */
+    val needsOpenspecConsent: Boolean get() = codeMode == CodeMode.PLAN &&
+        (mode == CodeSessionSource.NEW || mode == CodeSessionSource.CLONE || selectedProject?.openspec != true)
     /** The project already uses OpenSpec: «Il progetto usa OpenSpec: N specifiche». */
-    val projectOpenspecSpecs: Int? get() = selectedProject?.takeIf { it.openspec && mode != CodeMode.NEW && mode != CodeMode.CLONE }?.openspecSpecs
+    val projectOpenspecSpecs: Int? get() = selectedProject?.takeIf { it.openspec && mode != CodeSessionSource.NEW && mode != CodeSessionSource.CLONE }?.openspecSpecs
     /** No task needed: the session opens empty and the first message is written in it (SPEC §28.5). */
-    val canCreate: Boolean get() = !creating && sessionModeAllowed(sessionMode) &&
+    val canCreate: Boolean get() = !creating && codeModeAllowed(codeMode) &&
         (!needsOpenspecConsent || openspecConsent) && when (mode) {
-            CodeMode.NEW -> CodeText.validSlug(slug)
-            CodeMode.CLONE -> cloneValid
+            CodeSessionSource.NEW -> CodeText.validSlug(slug)
+            CodeSessionSource.CLONE -> cloneValid
             else -> project != null && modeAllowed && (source != CodeSourceKind.REMOTE || remoteTarget != null)
         }
 
-    /** A Plan/Task choice that the workspace mode no longer allows falls back to Classic. */
-    fun normalized(): NewSessionForm = if (sessionModeAllowed(sessionMode)) this else copy(sessionMode = CodeSessionMode.CLASSIC)
+    /** A Plan choice that the workspace mode no longer allows falls back to Classic. */
+    fun normalized(): NewSessionForm = if (codeModeAllowed(codeMode)) this else copy(codeMode = CodeMode.CLASSIC)
 
     /** The body of `POST /v1/code/sessions`; [autoConfirmed] only after the Auto confirm step. */
     fun request(autoConfirmed: Boolean = false): CodeCreateRequest = CodeCreateRequest(
         mode = mode, task = task.trim(),
-        path = if (mode == CodeMode.NEW || mode == CodeMode.CLONE) null else project,
-        slug = if (mode == CodeMode.NEW) slug else null,
+        path = if (mode == CodeSessionSource.NEW || mode == CodeSessionSource.CLONE) null else project,
+        slug = if (mode == CodeSessionSource.NEW) slug else null,
         connectionId = when {
-            mode == CodeMode.CLONE -> cloneConnection
-            source == CodeSourceKind.REMOTE && mode == CodeMode.WORKTREE -> remoteTarget?.connectionId
+            mode == CodeSessionSource.CLONE -> cloneConnection
+            source == CodeSourceKind.REMOTE && mode == CodeSessionSource.WORKTREE -> remoteTarget?.connectionId
             else -> null
         },
-        repoOwner = if (mode == CodeMode.CLONE) cloneOwner.trim() else null,
-        repoName = if (mode == CodeMode.CLONE) cloneRepo.trim().removeSuffix(".git") else null,
-        fetch = if (source == CodeSourceKind.REMOTE && mode == CodeMode.WORKTREE) true else null,
+        repoOwner = if (mode == CodeSessionSource.CLONE) cloneOwner.trim() else null,
+        repoName = if (mode == CodeSessionSource.CLONE) cloneRepo.trim().removeSuffix(".git") else null,
+        fetch = if (source == CodeSourceKind.REMOTE && mode == CodeSessionSource.WORKTREE) true else null,
         model = executor, plannerModel = planner,
         check = check.trim().ifBlank { null },
-        sessionMode = sessionMode,
+        // New unified execution mode (SPEC §25)
+        codeMode = codeMode,
+        planTasks = if (codeMode == CodeMode.PLAN) planTasks else null,
         openspecInit = if (needsOpenspecConsent && openspecConsent) true else null,
-        autoConfirmed = if (sessionMode == CodeSessionMode.AUTO && autoConfirmed) true else null,
-        projectId = if (!work) null else if (mode == CodeMode.CLONE) workProject else selectedProject?.projectId,
+        autoConfirmed = if (codeMode in CodeMode.AUTO && autoConfirmed) true else null,
+        projectId = if (!work) null else if (mode == CodeSessionSource.CLONE) workProject else selectedProject?.projectId,
         visibility = if (!work) null else if (private) "private" else "project",
     )
     /** Paid models chosen: the note to show (cost is billed by the provider). */
@@ -344,23 +348,19 @@ data class OpenSession(
     val planDocs: PlanDocsState? = null,
     /** «Cambia modalità» to this mode needs the OpenSpec consent (422 `code.openspec_consent`). */
     val modeConsent: String? = null,
-    /** A switch to this looser permission mode waits for the confirmation dialog. */
-    val permConfirm: String? = null,
 ) {
-    /** The permission mode now (SPEC §25.17). */
-    val permissionMode: String get() = CodePermission.of(session, live, sessionMode)
-    val permissionOptions: List<String> get() = CodePermission.options(session)
-    /** The live mode (a `mode` event) wins over the session's. */
-    val sessionMode: String get() = live.sessionMode ?: session.sessionMode
+    /** The unified code mode now (SPEC §25); the live mode event wins. */
+    val codeMode: String get() = CodeMode.of(live.codeMode, session.codeMode, session.sessionMode, session.permissionMode)
+    /** The modes this session may switch to. */
+    val codeModes: List<String> get() = session.codeModes.filter { it in CodeMode.ALL }.ifEmpty { CodeMode.ALL }
     /** The live plan (a `plan` event) wins over the session's. */
     val plan: CodePlan? get() = live.plan?.let { CodePlans.merge(session.plan, it) } ?: session.plan
     /** The «Piano» tab is shown: Plan/Task mode, or a plan exists. */
-    val hasPlan: Boolean get() = CodeSessionMode.planned(sessionMode) || plan?.state != null
-    /** «Cambia modalità»: only stricter modes, and not on a closed session. */
-    val modeTargets: List<String> get() = if (closed) emptyList() else CodeSessionMode.targets(sessionMode)
-    val canReview: Boolean get() = busy == null && CodePlans.canReview(sessionMode, plan)
+    val hasPlan: Boolean get() = codeMode == CodeMode.PLAN || plan?.state != null
+    /** Mode targets: only strictly stricter modes, and not on a closed session. */
+    val canReview: Boolean get() = busy == null && codeMode == CodeMode.PLAN && plan?.state == CodePlans.PROPOSED
     val autoView: CodeAutoView? get() =
-        CodeAutoView.of(if (CodePermission.capped(permissionMode)) CodeSessionMode.AUTO else sessionMode, session, live)
+        CodeAutoView.of(codeMode, session, live)
     /** The tabs of a phone-sized screen, in order. */
     val tabs: List<CodeTab> get() = if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES) else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES)
 
@@ -390,8 +390,8 @@ data class OpenSession(
     fun targets(action: String) = capabilities?.targets(action).orEmpty()
     /** The forge action of this session's mode: `pr` (branch) or `publish` (new project); null = none. */
     val forgeAction: String? get() = when (session.mode) {
-        CodeMode.WORKTREE -> CodeApprovals.PR
-        CodeMode.NEW -> CodeApprovals.PUBLISH
+        CodeSessionSource.WORKTREE -> CodeApprovals.PR
+        CodeSessionSource.NEW -> CodeApprovals.PUBLISH
         else -> null
     }
 
@@ -425,7 +425,12 @@ sealed interface CodeNotice {
     /** The session did not load in [CodeViewModel.OPEN_TIMEOUT_MS] (the runner is not answering). */
     data object LoadTimeout : CodeNotice
     data class ModeChanged(val mode: String) : CodeNotice
-    data class PermissionChanged(val mode: String) : CodeNotice
+    /** Ticket #42: switching into Full-auto (create or a mode switch) waits for a phone approval. */
+    data object FullAutoApprovalPending : CodeNotice
+    /** Ticket #42: Full-auto was asked but the server refused it (`full_auto.status == "unavailable"`). */
+    data class FullAutoUnavailable(val reason: String) : CodeNotice
+    /** Ticket #42: a `risky_action` event — a destructive server command ran without a tap (Full-auto). */
+    data class RiskyAction(val what: String) : CodeNotice
     data object PlanApproved : CodeNotice
     data object PlanRevising : CodeNotice
     data object PlanRejected : CodeNotice
@@ -619,7 +624,7 @@ class CodeViewModel(
                         connections = catalog.connections,
                         spaceProjects = catalog.spaceProjects,
                         project = f.project ?: first?.path,
-                        mode = if (first != null && !first.git) CodeMode.DIRECT else f.mode,
+                        mode = if (first != null && !first.git) CodeSessionSource.DIRECT else f.mode,
                         executor = f.executor ?: models.defaults["code_executor"]
                             ?: models.results.firstOrNull { "executor" in it.codeRoles && it.available }?.id,
                         unified = unified,
@@ -695,13 +700,13 @@ class CodeViewModel(
         val p = f.projects.firstOrNull { it.path == path }
         val direct = p != null && !p.git
         f.copy(project = path, step = NewSessionStep.SOURCE,
-            mode = if (direct) CodeMode.DIRECT else CodeMode.WORKTREE,
+            mode = if (direct) CodeSessionSource.DIRECT else CodeSessionSource.WORKTREE,
             source = if (direct) CodeSourceKind.DIRECT else CodeSourceKind.LOCAL, remoteConnection = null)
     }
 
     /** Step 1 → 2 for a repository that is not on the server yet: clone it from a forge. */
     fun pickClone() = editForm { f ->
-        f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.CLONE, source = CodeSourceKind.CLONE,
+        f.copy(step = NewSessionStep.SOURCE, mode = CodeSessionSource.CLONE, source = CodeSourceKind.CLONE,
             cloneConnection = f.cloneConnection ?: f.connections.firstOrNull()?.id)
     }
 
@@ -712,19 +717,19 @@ class CodeViewModel(
     fun pickWorkClone(projectId: String) = editForm { f ->
         val sp = f.spaceProjects.firstOrNull { it.id == projectId }
         val (owner, repo) = CodeText.ownerRepo(sp?.primary)
-        f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.CLONE, source = CodeSourceKind.CLONE, workProject = projectId,
+        f.copy(step = NewSessionStep.SOURCE, mode = CodeSessionSource.CLONE, source = CodeSourceKind.CLONE, workProject = projectId,
             cloneConnection = f.cloneConnection ?: f.connections.firstOrNull()?.id, cloneOwner = owner, cloneRepo = repo)
     }
 
     /** Step 1 → 2 for an empty new project. */
-    fun pickNewProject() = editForm { f -> f.copy(step = NewSessionStep.SOURCE, mode = CodeMode.NEW, source = CodeSourceKind.NEW) }
+    fun pickNewProject() = editForm { f -> f.copy(step = NewSessionStep.SOURCE, mode = CodeSessionSource.NEW, source = CodeSourceKind.NEW) }
 
     /** Step 2: where the code comes from ([CodeSourceKind]); [connectionId] for a forge remote. */
     fun pickSource(kind: String, connectionId: String? = null) = editForm { f ->
         when (kind) {
-            CodeSourceKind.REMOTE -> f.copy(source = kind, mode = CodeMode.WORKTREE, remoteConnection = connectionId)
-            CodeSourceKind.DIRECT -> f.copy(source = kind, mode = CodeMode.DIRECT, remoteConnection = null)
-            else -> f.copy(source = CodeSourceKind.LOCAL, mode = if (f.selectedProject?.git == false) CodeMode.DIRECT else CodeMode.WORKTREE,
+            CodeSourceKind.REMOTE -> f.copy(source = kind, mode = CodeSessionSource.WORKTREE, remoteConnection = connectionId)
+            CodeSourceKind.DIRECT -> f.copy(source = kind, mode = CodeSessionSource.DIRECT, remoteConnection = null)
+            else -> f.copy(source = CodeSourceKind.LOCAL, mode = if (f.selectedProject?.git == false) CodeSessionSource.DIRECT else CodeSessionSource.WORKTREE,
                 remoteConnection = null)
         }
     }
@@ -734,22 +739,22 @@ class CodeViewModel(
 
     fun toggleSettings() = editForm { it.copy(showSettings = !it.showSettings) }
 
-    /** Auto mode asks a confirm step first ([confirmAuto]); the others create right away. */
+    /** Semi-auto/Full-auto modes ask a confirm step first ([confirmAuto]); the others create right away. */
     fun create() {
         val f = _state.value.form ?: return
         if (!f.canCreate) return
-        if (f.sessionMode == CodeSessionMode.AUTO) {
+        if (f.codeMode in CodeMode.AUTO) {
             editForm { it.copy(confirmAuto = true) }
             return
         }
         doCreate(f, autoConfirmed = false)
     }
 
-    /** The owner confirmed Auto mode's warning: create with `auto_confirmed: true`. */
+    /** The owner confirmed Semi-auto/Full-auto mode's warning: create with `auto_confirmed: true`. */
     fun confirmAuto() {
         val f = _state.value.form ?: return
         editForm { it.copy(confirmAuto = false) }
-        if (!f.canCreate || f.sessionMode != CodeSessionMode.AUTO) return
+        if (!f.canCreate || f.codeMode !in CodeMode.AUTO) return
         doCreate(f, autoConfirmed = true)
     }
 
@@ -761,6 +766,11 @@ class CodeViewModel(
             try {
                 val s = source.create(f.request(autoConfirmed))
                 _state.update { it.copy(form = null, sessions = listOf(s) + it.sessions.filterNot { x -> x.id == s.id }) }
+                when (s.fullAuto?.status) {
+                    "approval_pending" -> _notices.tryEmit(CodeNotice.FullAutoApprovalPending)
+                    "unavailable" -> _notices.tryEmit(CodeNotice.FullAutoUnavailable(s.fullAuto?.reason.orEmpty()))
+                    else -> Unit
+                }
                 open(s.id, s)
             } catch (e: CancellationException) {
                 throw e
@@ -867,6 +877,10 @@ class CodeViewModel(
                                  else CodeNotice.BudgetWarning(calls = remaining))
             }
             "pr_status", "merged", "extended" -> refreshSession(id)
+            "risky_action" -> {
+                val what = (ev["what"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                if (what != null) _notices.tryEmit(CodeNotice.RiskyAction(what))
+            }
         }
     }
 
@@ -985,28 +999,44 @@ class CodeViewModel(
     }
 
     /**
-     * «Cambia modalità» to a stricter [target]. A project without OpenSpec answers
-     * 422 `code.openspec_consent`: the screen asks, then [confirmModeConsent] retries.
+     * Switch to [target] code mode (SPEC §25, ticket #42): the composer chip is the ONE switch.
+     * A project without OpenSpec answers 422 `code.openspec_consent`: the screen asks, then
+     * [confirmModeConsent] retries. Semi-auto/Full-auto need [confirmed] (the chip's confirm step).
+     * Full-auto never switches at once: the answer carries `status: "approval_pending"` and the
+     * session stays in Semi-auto until the phone approves it (a later `mode` event moves it on).
      */
-    fun changeMode(target: String, openspecInit: Boolean = false) {
+    fun changeMode(target: String, openspecInit: Boolean = false, confirmed: Boolean = false) {
         val o = _state.value.open ?: return
-        if (target !in o.modeTargets) return
+        if (target == o.codeMode) return  // Already in this mode
         val id = o.session.id
         if (openOf(id)?.busy != null) return
         updateOpen(id) { it.copy(busy = "mode", modeConsent = null) }
         viewModelScope.launch {
             try {
-                val r = source.setMode(id, target, if (openspecInit) true else null)
-                val now = r.sessionMode ?: target
-                updateOpen(id) { it.copy(session = it.session.copy(sessionMode = now), live = it.live.copy(sessionMode = now)) }
-                _notices.tryEmit(CodeNotice.ModeChanged(now))
-                refreshSession(id)
-                if (CodeSessionMode.planned(now)) loadPlan()
+                val r = source.setCodeMode(id, target, planTasks = null,
+                    openspecInit = if (openspecInit) true else null, confirmed = if (confirmed) true else null)
+                if (r.status == "approval_pending") {
+                    _notices.tryEmit(CodeNotice.FullAutoApprovalPending)
+                    refreshSession(id)
+                } else {
+                    // Update session with the response, which carries code_mode and code_modes
+                    updateOpen(id) {
+                        it.copy(session = it.session.copy(
+                            codeMode = r.codeMode ?: target,
+                            codeModes = r.codeModes.ifEmpty { it.session.codeModes }),
+                            live = it.live.copy(codeMode = r.codeMode ?: target))
+                    }
+                    _notices.tryEmit(CodeNotice.ModeChanged(target))
+                    refreshSession(id)
+                    if (target == CodeMode.PLAN) loadPlan()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (e is BrainApiException && e.code == "code.openspec_consent" && !openspecInit) {
                     updateOpen(id) { it.copy(modeConsent = target) }
+                } else if (e is BrainApiException && e.code == "code.mode_full_auto") {
+                    _notices.tryEmit(CodeNotice.FullAutoUnavailable(e.message))
                 } else {
                     _notices.tryEmit(CodeNotice.Error(describe(e)))
                 }
@@ -1024,50 +1054,6 @@ class CodeViewModel(
 
     fun cancelModeConsent() = updateOpenCurrent { it.copy(modeConsent = null) }
 
-    /**
-     * The composer chip (SPEC §25.17): switch the permission mode, also while the
-     * agent works; it applies from its next action. A looser Auto / Bypass asks
-     * for a confirmation first ([permConfirm]).
-     */
-    fun changePermission(target: String, confirmed: Boolean = false) {
-        val o = _state.value.open ?: return
-        if (o.closed || target !in o.permissionOptions) return
-        val from = o.permissionMode
-        if (target == from) return
-        if (CodePermission.needsConfirm(from, target) && !confirmed) {
-            updateOpen(o.session.id) { it.copy(permConfirm = target) }
-            return
-        }
-        val id = o.session.id
-        if (openOf(id)?.busy != null) return
-        updateOpen(id) { it.copy(busy = "perm", permConfirm = null) }
-        viewModelScope.launch {
-            try {
-                val r = source.setPermission(id, target, confirmed)
-                val now = r.permissionMode ?: target
-                updateOpen(id) {
-                    it.copy(session = it.session.copy(permissionMode = now,
-                        permissionModes = r.permissionModes.ifEmpty { it.session.permissionModes }),
-                        live = it.live.copy(permissionMode = now))
-                }
-                _notices.tryEmit(CodeNotice.PermissionChanged(now))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _notices.tryEmit(CodeNotice.Error(describe(e)))
-            } finally {
-                updateOpen(id) { it.copy(busy = null) }
-            }
-        }
-    }
-
-    fun confirmPermission() {
-        val target = _state.value.open?.permConfirm ?: return
-        updateOpenCurrent { it.copy(permConfirm = null) }
-        changePermission(target, confirmed = true)
-    }
-
-    fun cancelPermission() = updateOpenCurrent { it.copy(permConfirm = null) }
 
     fun loadDiff() {
         val o = _state.value.open ?: return

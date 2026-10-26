@@ -108,7 +108,7 @@ import io.github.enricof64.eri.chat.code.CodeAccess
 import io.github.enricof64.eri.chat.code.CodeApprovalUi
 import io.github.enricof64.eri.chat.code.CodeApprovals
 import io.github.enricof64.eri.chat.code.CodeAttachment
-import io.github.enricof64.eri.chat.code.CodeMode
+import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeSourceKind
 import io.github.enricof64.eri.chat.code.PendingFile
 import io.github.enricof64.eri.chat.code.NewSessionStep
@@ -179,10 +179,8 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
     val denied = stringResource(R.string.code_notice_denied)
     val notFound = stringResource(R.string.code_notice_not_found)
     val loadTimeout = stringResource(R.string.code_notice_load_timeout)
-    val modeNames = io.github.enricof64.eri.chat.code.CodeSessionMode.ALL.associateWith { sessionModeLabel(it) }
+    val modeNames = io.github.enricof64.eri.chat.code.CodeMode.ALL.associateWith { codeModeLabel(it) }
     val modeText = stringResource(R.string.code_notice_mode, "%s")
-    val permNames = io.github.enricof64.eri.chat.code.CodePermission.ALL.associateWith { permissionModeLabel(it) }
-    val permText = stringResource(R.string.code_notice_permission, "%s")
     val planApproved = stringResource(R.string.code_notice_plan_approved)
     val planRevising = stringResource(R.string.code_notice_plan_revising)
     val planRejected = stringResource(R.string.code_notice_plan_rejected)
@@ -190,6 +188,9 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
     val compactEmpty = stringResource(R.string.code_compact_empty)
     val compactRefused = stringResource(R.string.code_compact_refused, "%s")
     val hostRequested = stringResource(R.string.code_host_access_requested)
+    val fullAutoPending = stringResource(R.string.code_full_auto_approval_pending)
+    val fullAutoUnavailable = stringResource(R.string.code_full_auto_unavailable, "%s")
+    val riskyActionText = stringResource(R.string.code_risky_action_notice, "%s")
     val res = LocalContext.current.resources
     return { n ->
         when (n) {
@@ -205,7 +206,9 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
             CodeNotice.NotFound -> notFound
             CodeNotice.LoadTimeout -> loadTimeout
             is CodeNotice.ModeChanged -> modeText.replace("%s", modeNames[n.mode] ?: n.mode)
-            is CodeNotice.PermissionChanged -> permText.replace("%s", permNames[n.mode] ?: n.mode)
+            CodeNotice.FullAutoApprovalPending -> fullAutoPending
+            is CodeNotice.FullAutoUnavailable -> fullAutoUnavailable.replace("%s", n.reason)
+            is CodeNotice.RiskyAction -> riskyActionText.replace("%s", n.what)
             CodeNotice.PlanApproved -> planApproved
             CodeNotice.PlanRevising -> planRevising
             CodeNotice.PlanRejected -> planRejected
@@ -584,7 +587,7 @@ private fun Tag(text: String, fg: androidx.compose.ui.graphics.Color) {
 @Composable
 private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     when (f.mode) {
-        CodeMode.NEW -> {
+        CodeSessionSource.NEW -> {
             Section(stringResource(R.string.code_mode_new))
             OutlinedTextField(
                 value = f.slug, onValueChange = { v -> vm.editForm { it.copy(slug = CodeText.slug(v).ifEmpty { v.lowercase().take(63) }) } },
@@ -594,7 +597,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        CodeMode.CLONE -> {
+        CodeSessionSource.CLONE -> {
             Section(stringResource(R.string.code_source_clone))
             f.connections.forEach { c ->
                 val name = forgeName(c.provider)
@@ -635,7 +638,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.code_settings), style = MaterialTheme.typography.titleSmall)
-            Text(listOfNotNull(sessionModeLabel(f.sessionMode), f.executor, f.planner, f.check.ifBlank { null }).joinToString(" · "),
+            Text(listOfNotNull(codeModeLabel(f.codeMode), f.executor, f.planner, f.check.ifBlank { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -677,7 +680,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     Spacer(Modifier.height(Space.md))
     Button(onClick = vm::create, enabled = f.canCreate, modifier = Modifier.fillMaxWidth().height(50.dp)) {
         if (f.creating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        else Text(stringResource(if (f.mode == CodeMode.DIRECT) R.string.code_start_direct else R.string.code_open_session))
+        else Text(stringResource(if (f.mode == CodeSessionSource.DIRECT) R.string.code_start_direct else R.string.code_open_session))
     }
     Text(stringResource(R.string.code_open_session_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
@@ -792,11 +795,16 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
         header = { CodeHeader(o, vm) },
         listHead = { codeListHead(o) },
         listTail = { codeListTail(o, vm) },
-        messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { OutcomeLine(it) } } },
+        messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { t ->
+            Column {
+                OutcomeLine(t)
+                RiskySummary(t.risky)
+            }
+        } } },
         aboveComposer = { CodeAboveComposer(o, vm) },
         canSend = io.github.enricof64.eri.chat.code.CodeChat.canSend(o),
         closedBar = { NoticeBar(closedText, action = if (o.loadFailed) retry else null, onAction = onRetry) },
-        composerChips = { PermissionChip(o, vm) },
+        composerChips = { CodeModeChip(o, vm) },
         composerHint = hint,
         sendWhileBusy = true,
         contextRing = { CodeContextRing(o, vm) },
@@ -884,8 +892,8 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
                     Text(stringResource(R.string.code_merge), fontSize = 12.sp)
                 }
             }
-            // Extend button when in Auto mode
-            if ((o.permissionMode == "auto" || o.permissionMode == "bypass") && o.busy == null) {
+            // Extend button when in Auto mode (semi_auto or full_auto)
+            if (o.codeMode in io.github.enricof64.eri.chat.code.CodeMode.AUTO && o.busy == null) {
                 TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
                     Text(stringResource(R.string.code_extend), fontSize = 12.sp)
                 }
@@ -894,7 +902,6 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
         SessionInfo(o)
     }
     ModeConsentDialog(o, vm)
-    PermissionConfirmDialog(o, vm)
 }
 
 @Composable
@@ -902,7 +909,7 @@ private fun bannerInfo(o: OpenSession): BannerInfo {
     val s = o.session
     return BannerInfo(
         project = s.repo ?: s.path, branch = s.branch, model = s.model, planner = s.plannerModel,
-        workflow = sessionModeLabel(o.sessionMode, short = true), permission = permissionModeLabel(o.permissionMode),
+        workflow = codeModeLabel(o.codeMode), permission = "",
         fullAccess = s.fullAccess, hostTools = s.hostTools,
     )
 }
@@ -1232,7 +1239,7 @@ private fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
                 "discard" -> stringResource(R.string.code_discard_text)
                 CodeApprovals.PR -> stringResource(R.string.code_pr_text)
                 CodeApprovals.PUBLISH -> stringResource(R.string.code_publish_text, o.session.path ?: "")
-                else -> stringResource(if (o.session.mode == CodeMode.DIRECT) R.string.code_keep_direct_text else R.string.code_keep_text)
+                else -> stringResource(if (o.session.mode == CodeSessionSource.DIRECT) R.string.code_keep_direct_text else R.string.code_keep_text)
             },
             confirm = stringResource(R.string.code_confirm),
             onDismiss = { confirm = null },

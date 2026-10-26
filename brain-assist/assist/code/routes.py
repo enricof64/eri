@@ -6,9 +6,8 @@ personal space; in a work space by space role, on the projects' primary repos
     GET    /v1/code/models                       models usable by Code for this user
     GET    /v1/models/registry?use=chat|code     the shared model registry (§25.4)
     POST   /v1/code/sessions                     {mode, path|slug, task? (empty = ready, waits for the first message), model?, planner_model?, base?, check?,
-                                                  session_mode?: classic|plan|task|auto, openspec_init?,
-                                                  permission_mode?: ask|auto|plan|bypass (§25.17),
-                                                  auto_confirmed? (required for auto / bypass)}
+                                                  code_mode?: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
+                                                  auto_confirmed? (required for semi_auto/full_auto); (or legacy session_mode/permission_mode; ticket #42)}
     GET    /v1/code/sessions                     list
     GET    /v1/code/sessions/{id}                state (+ runner state)
     GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`, `?view=1` for screen view), `?wait=0` JSON snapshot
@@ -30,8 +29,8 @@ personal space; in a work space by space role, on the projects' primary repos
     PATCH  /v1/code/sessions/{id}                {visibility: project|private} (work space; author or admin)
     GET    /v1/code/sessions/{id}/plan           the OpenSpec plan (state, tasks, proposal/design/tasks/specs) §25.16
     POST   /v1/code/sessions/{id}/plan/review    {action: approve|revise|reject, feedback?}
-    POST   /v1/code/sessions/{id}/mode           {session_mode, openspec_init?, auto_confirmed?} stricter only, or
-                                                  {permission_mode: ask|auto|plan|bypass, confirmed?} any time (§25.17)
+    POST   /v1/code/sessions/{id}/mode           {code_mode: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
+                                                  confirmed?} (or legacy {session_mode, permission_mode}; ticket #42)
     GET    /v1/code/maintenance                  disk space, stale worktrees, cleanup state (P3)
     POST   /v1/code/maintenance/gc               {delete_branches?: [ids]} clean now (unpushed = phone approval)
     GET    /v1/code/internal/priority            {interactive: n} for the egress proxy (own token)
@@ -181,10 +180,14 @@ class CreateIn(BaseModel):
     planner_model: Optional[str] = Field(None, max_length=120)
     check: Optional[str] = Field(None, max_length=500)
     title: Optional[str] = Field(None, max_length=200)
+    # Code modes (SPEC ticket #42): the new unified mode system
+    code_mode: Optional[Literal["classic", "plan", "semi_auto", "full_auto"]] = None
+    plan_tasks: bool = False
+    # Legacy: session_mode and permission_mode (mapped to code_mode); kept for backwards compatibility
     # session modes (SPEC §25.16). `openspec_init` = consent to create openspec/
     # in a project without it (plan/task); `auto_confirmed` = the client showed
     # the «use with care» confirmation (required for auto)
-    session_mode: Literal["classic", "plan", "task", "auto"] = "classic"
+    session_mode: Optional[Literal["classic", "plan", "task", "auto"]] = None
     openspec_init: bool = False
     auto_confirmed: bool = False
     # permission mode (SPEC §25.17); None = Ask (or Auto with session_mode auto)
@@ -250,10 +253,23 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
         raise ApiError(422, "code.path_required", f"mode {req.mode} needs `path`")
     if req.mode == "clone" and (not req.connection_id or not req.repo_owner or not req.repo_name):
         raise ApiError(422, "code.clone_required", "clone needs connection_id, repo_owner and repo_name")
-    if (req.session_mode == "auto" or req.permission_mode in ("auto", "bypass")) and not req.auto_confirmed:
+
+    # Resolve code_mode from legacy parameters
+    code_mode, plan_tasks = svc.resolve_mode(req.code_mode, req.session_mode, req.permission_mode, req.plan_tasks)
+
+    # Check for legacy auto/bypass without confirmation
+    legacy_auto = (req.session_mode == "auto" or req.permission_mode in ("auto", "bypass"))
+    if legacy_auto and not req.auto_confirmed:
         raise ApiError(422, "code.auto_confirm", "Auto mode must be confirmed (auto_confirmed: true)")
-    if req.session_mode in ("plan", "task") and req.mode == "direct":
+
+    # Check for semi_auto/full_auto without confirmation
+    if code_mode in ("semi_auto", "full_auto") and not req.auto_confirmed:
+        raise ApiError(422, "code.auto_confirm", "Semi-auto and Full-auto modes need confirmation (auto_confirmed: true)")
+
+    # Check for Plan/Task modes on direct sessions (legacy only; code_mode="plan" on direct is allowed)
+    if (req.session_mode in ("plan", "task")) and req.mode == "direct":
         raise ApiError(422, "code.mode_workspace", "Plan and Task modes need a git workspace (worktree or new)")
+
     project = await _work_project(p, req) if in_space else None
     try:
         person, scope = model_registry.caller(p)
@@ -282,11 +298,28 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
             # A local repository's origin supplies owner/repo; runner fetches
             # it without persisting credentials. Clone is the authenticated
             # one-shot path where owner/repo are explicit.
+
+        # Create the session with semi_auto if full_auto was requested
+        effective_code_mode = "semi_auto" if code_mode == "full_auto" else code_mode
         out = await svc.create(p, req.mode, task, req.path if req.mode != "new" else None,
                                req.slug if req.mode == "new" else None, req.base, executor, planner,
-                               req.check, title, req.session_mode, req.openspec_init, clone=clone,
+                               req.check, title, code_mode=effective_code_mode, plan_tasks=plan_tasks,
+                               openspec_init=req.openspec_init, clone=clone,
                                fetch=req.fetch, fetch_forge=fetch_forge, project=project,
-                               visibility=req.visibility, permission_mode=req.permission_mode)
+                               visibility=req.visibility)
+
+        # If full_auto was requested, ask for full_auto approval
+        if code_mode == "full_auto":
+            if req.mode == "direct":
+                # Direct-mode sessions cannot get full_auto
+                out["full_auto"] = {"status": "unavailable", "reason": "direct sessions cannot use Full-auto"}
+            else:
+                try:
+                    full_auto_res = await svc.request_full_auto(p, svc.row(out["id"]) or out)
+                    out["full_auto"] = full_auto_res
+                except ApiError as e:
+                    out["full_auto"] = {"status": "unavailable", "reason": e.message}
+
         if in_space:
             out["can_manage"] = True          # its author
         return out
@@ -685,9 +718,13 @@ async def plan_review(sid: str, req: ReviewIn, p: Principal = Depends(require_pr
 
 
 class ModeIn(BaseModel):
-    session_mode: Optional[Literal["classic", "plan", "task", "auto"]] = None
+    # Code modes (SPEC ticket #42): the new unified mode system
+    code_mode: Optional[Literal["classic", "plan", "semi_auto", "full_auto"]] = None
+    plan_tasks: Optional[bool] = None
     openspec_init: bool = False
     auto_confirmed: bool = False
+    # Legacy: session_mode and permission_mode (mapped to code_mode); kept for backwards compatibility
+    session_mode: Optional[Literal["classic", "plan", "task", "auto"]] = None
     # SPEC §25.17: the permission mode, switchable at any time (also mid-run)
     permission_mode: Optional[Literal["ask", "auto", "plan", "bypass"]] = None
     confirmed: bool = False
@@ -695,38 +732,52 @@ class ModeIn(BaseModel):
 
 @router.post("/v1/code/sessions/{sid}/mode")
 async def set_mode(sid: str, req: ModeIn, p: Principal = Depends(require_principal)):
-    """`session_mode`: switch the workflow to a STRICTER mode (auto →
-    classic/task → plan). `permission_mode`: switch the approvals (Ask, Auto,
-    Plan, Bypass) at any time, from the next tool call; looser Auto/Bypass
-    need `confirmed`. The person who switches drives the next approvals."""
+    """`code_mode`: switch to classic/plan/semi_auto/full_auto. `session_mode`/`permission_mode`:
+    legacy modes (mapped to code_mode). The person who switches drives the next approvals."""
     svc.require_code(p)
     r = svc.owned(sid, p)
     if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "error"):
         raise ApiError(409, "code.state", f"session is {r['status']}")
-    if (req.session_mode is None) == (req.permission_mode is None):
-        raise ApiError(422, "code.mode_field", "send either session_mode or permission_mode")
-    if req.permission_mode is not None:
-        svc.drive(r, p)
-        try:
-            out = await svc.runner("POST", f"/sessions/{sid}/permission",
-                                   {"permission_mode": req.permission_mode,
-                                    "confirmed": bool(req.confirmed or req.auto_confirmed)})
-        except ApiError as e:
-            raise _mapped(e)
-        if out.get("changed"):
-            if r.get("session_mode") == "auto":
-                svc.update(sid, session_mode="classic")       # the older spelling (§25.17)
-            svc.history_add(r.get("conversation_id"), "user",
-                            svc.t("permission_switched", mode=svc.t(f"permission_{out['permission_mode']}")),
-                            {"code": {"permission": {k: out.get(k) for k in ("permission_mode", "from")}}})
-        return out
+
+    # Count how many mode fields are provided
+    mode_fields = sum([req.code_mode is not None, req.session_mode is not None, req.permission_mode is not None])
+    if mode_fields != 1:
+        raise ApiError(422, "code.mode_field", "send code_mode")
+
+    # Handle full_auto mode separately (both direct code_mode and legacy permission_mode="bypass")
+    if req.code_mode == "full_auto":
+        return await svc.request_full_auto(p, r)
+
+    # Map legacy modes to code_mode
+    if req.code_mode:
+        effective_code_mode = req.code_mode
+        effective_plan_tasks = req.plan_tasks  # Keep as None if not provided
+    else:
+        # For legacy modes: session_mode "task" → plan_tasks True; permission_mode "bypass" → full_auto
+        effective_code_mode, effective_plan_tasks = svc.resolve_mode(None, req.session_mode, req.permission_mode,
+                                                                       req.plan_tasks if req.plan_tasks is not None else (True if req.session_mode == "task" else None))
+        # If mapping resulted in full_auto, handle approval flow
+        if effective_code_mode == "full_auto":
+            return await svc.request_full_auto(p, r)
+
+    svc.drive(r, p)
     try:
-        out = await svc.runner("POST", f"/sessions/{sid}/mode", req.model_dump(exclude={"auto_confirmed"}))
+        payload = {"code_mode": effective_code_mode,
+                   "openspec_init": req.openspec_init,
+                   "confirmed": bool(req.confirmed or req.auto_confirmed)}
+        # Only include plan_tasks if explicitly set (not None)
+        if effective_plan_tasks is not None:
+            payload["plan_tasks"] = bool(effective_plan_tasks)
+        out = await svc.runner("POST", f"/sessions/{sid}/mode", payload)
     except ApiError as e:
         raise _mapped(e)
-    svc.update(sid, session_mode=out.get("session_mode") or req.session_mode)
-    svc.history_add(r.get("conversation_id"), "user", f"[mode] {out.get('from')} → {out.get('session_mode')}",
-                    {"code": {"mode": out}})
+
+    if out.get("changed"):
+        svc.update(sid, code_mode=out.get("code_mode") or effective_code_mode,
+                   session_mode=out.get("session_mode") or "classic")
+        svc.history_add(r.get("conversation_id"), "user",
+                        svc.t("permission_switched", mode=svc.mode_label(out.get("code_mode") or effective_code_mode)),
+                        {"code": {"mode": {k: out.get(k) for k in ("code_mode", "from")}}})
     return out
 
 

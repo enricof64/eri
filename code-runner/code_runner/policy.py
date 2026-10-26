@@ -50,6 +50,7 @@ import shlex
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import autorules
 from .config import settings
 from .engine import FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
 from .sandbox import AGENT_DIR
@@ -352,11 +353,16 @@ class Policy:
         srv = self._mcp_server(tool, args or {})
         return bool(srv) and (srv in PRIVATE_MCP_SERVERS or srv not in MCP_SERVERS)
 
-    def _exfil_guard(self, tool: str, d: Decision) -> Decision:
-        """After a private read: outbound requests that can carry data ask."""
+    def _exfil_guard(self, tool: str, d: Decision, args: Optional[Dict[str, Any]] = None) -> Decision:
+        """After a private read: outbound requests that can carry data ask.
+        A plain `git fetch|pull` only downloads from the remote (it cannot carry
+        the session's data out): it keeps its normal decision (SPEC §97.2)."""
         why = "this session has read private data (exfiltration guard)"
         if tool in EGRESS_TOOLS:
             return Decision("ask", f"{tool}: {why}", EXTERNAL_SCOPE, no_auto=True)
+        if (tool == "bash" and d.reason == "git remote operation"
+                and autorules.git_fetch_only(str((args or {}).get("command") or ""))):
+            return d
         if tool == "bash" and d.action == "ask" and d.reason in EGRESS_REASONS:
             return Decision("ask", f"{d.reason}: {why}", EXTERNAL_SCOPE, no_auto=True, runner=d.runner)
         return d
@@ -368,7 +374,7 @@ class Policy:
         only): outbound requests that can carry data then ask the phone."""
         d = self._decide(tool, args)
         if self.full_access and private_read and d.action != "deny":
-            return self._exfil_guard(tool, d)
+            return self._exfil_guard(tool, d, args)
         return d
 
     def _decide(self, tool: str, args: Optional[Dict[str, Any]]) -> Decision:

@@ -95,6 +95,7 @@ class Simple:
     """One simple command: words + redirections, and the operator after it."""
     words: List[Word] = field(default_factory=list)
     reads: List[str] = field(default_factory=list)      # `< file` targets
+    writes: List[str] = field(default_factory=list)     # `> file` targets (collect_writes only)
     op: str = ""                                        # ; && || | (or "" at the end)
 
 
@@ -114,9 +115,11 @@ def _check_dollar(cmd: str, i: int, in_dq: bool = False) -> None:
     raise Unsafe("shell expansion ($)")
 
 
-def tokenize(cmd: str) -> List[Simple]:
+def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
     """Split a command into simple commands. Raises Unsafe on anything outside
-    the supported grammar (see the module docstring)."""
+    the supported grammar (see the module docstring). `collect_writes`: a
+    redirection to a file is recorded in `Simple.writes` instead of raising
+    (Full-auto's destructive-command check, `fullauto.py`)."""
     if any(ord(c) < 32 and c not in "\t\n" for c in cmd) or "\x7f" in cmd:
         raise Unsafe("control characters")
     out: List[Simple] = [Simple()]
@@ -128,7 +131,7 @@ def tokenize(cmd: str) -> List[Simple]:
         cur = out[-1]
         if pending_redir is not None:
             op, pending_redir = pending_redir, None
-            _redirect(cur, op, w)
+            _redirect(cur, op, w, collect_writes)
             return
         cur.words.append(w)
 
@@ -244,7 +247,7 @@ def tokenize(cmd: str) -> List[Simple]:
     return out
 
 
-def _redirect(cur: Simple, op: str, target: Word) -> None:
+def _redirect(cur: Simple, op: str, target: Word, collect_writes: bool = False) -> None:
     t = target.text
     if op in (">&", "<&"):
         if t in ("0", "1", "2", "-") and not target.glob:
@@ -261,6 +264,9 @@ def _redirect(cur: Simple, op: str, target: Word) -> None:
         return
     # > >> &> &>> >|
     if t != "/dev/null" or target.glob:
+        if collect_writes and not target.glob:
+            cur.writes.append(t)
+            return
         raise Unsafe("redirection to a file")
 
 

@@ -23,6 +23,7 @@ def _messages(cid):
 
 
 def test_create_modes_rules(client, code_env):  # noqa: F811
+    # Test legacy session_mode with auto
     r = _create(client, session_mode="auto")
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.auto_confirm"
     r = _create(client, session_mode="plan", mode="direct")
@@ -31,15 +32,25 @@ def test_create_modes_rules(client, code_env):  # noqa: F811
     r = _create(client, session_mode="auto", auto_confirmed=True)
     assert r.status_code == 200, r.text
     body = code_env["runner"].calls[-1][2]
-    assert body["session_mode"] == "auto" and body["openspec_init"] is False
-    assert r.json()["session_mode"] == "auto"
-    r = _create(client, session_mode="plan", openspec_init=True)
+    assert body["code_mode"] == "semi_auto" and body["plan_tasks"] is False and body["openspec_init"] is False
+    assert r.json()["code_mode"] == "semi_auto"
+
+    # Test code_mode plan with tasks
+    r = _create(client, code_mode="plan", plan_tasks=True)
+    assert r.status_code == 200, r.text
     body = code_env["runner"].calls[-1][2]
-    assert body["session_mode"] == "plan" and body["openspec_init"] is True
-    assert client.get(f"/v1/code/sessions/{r.json()['id']}", headers=APP).json()["session_mode"] == "plan"
+    assert body["code_mode"] == "plan" and body["plan_tasks"] is True
+    assert r.json()["code_mode"] == "plan"
+
+    # Test code_mode="plan" on direct is allowed (runner makes it read-only)
+    r = _create(client, code_mode="plan", mode="direct")
+    assert r.status_code == 200, r.text
+    body = code_env["runner"].calls[-1][2]
+    assert body["code_mode"] == "plan"
+
     # classic stays the default
     _create(client)
-    assert code_env["runner"].calls[-1][2]["session_mode"] == "classic"
+    assert code_env["runner"].calls[-1][2]["code_mode"] == "classic"
 
 
 def test_runner_mode_errors_are_mapped(client, code_env, fake):  # noqa: F811
@@ -47,12 +58,12 @@ def test_runner_mode_errors_are_mapped(client, code_env, fake):  # noqa: F811
         return httpx.Response(422, json={"error": {"code": "openspec.consent", "message": "no openspec/"}})
 
     fake.routes["POST runner/sessions"] = refuse
-    r = _create(client, session_mode="plan")
+    r = _create(client, code_mode="plan")
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.openspec_consent"
 
 
 def test_plan_review_and_mode_endpoints(client, code_env, fake):  # noqa: F811
-    d = _create(client, session_mode="plan", openspec_init=True).json()
+    d = _create(client, code_mode="plan", openspec_init=True).json()
     sid = d["id"]
     run = code_env["runner"]
     seen = []
@@ -67,7 +78,7 @@ def test_plan_review_and_mode_endpoints(client, code_env, fake):  # noqa: F811
             if body["action"] == "approve":
                 return httpx.Response(200, json={"plan": {**PLAN, "state": "approved"}, "started": True})
             return httpx.Response(409, json={"error": {"code": "plan.state", "message": "not proposed"}})
-        return httpx.Response(200, json={"session_mode": "plan", "from": "auto"})
+        return httpx.Response(200, json={"code_mode": "plan", "from": "classic", "changed": True})
 
     for suffix in ("/plan", "/plan/review", "/mode"):
         fake.routes[f"{'GET' if suffix == '/plan' else 'POST'} runner/sessions/{sid}{suffix}"] = plan
@@ -80,8 +91,8 @@ def test_plan_review_and_mode_endpoints(client, code_env, fake):  # noqa: F811
     assert r.status_code == 409 and r.json()["error"]["code"] == "code.plan_state"
     assert client.post(f"/v1/code/sessions/{sid}/plan/review", headers=APP,
                        json={"action": "maybe"}).status_code == 422
-    r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"session_mode": "plan"})
-    assert r.status_code == 200 and svc.row(sid)["session_mode"] == "plan"
+    r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"code_mode": "plan"})
+    assert r.status_code == 200 and svc.row(sid)["code_mode"] == "plan"
     msgs = _messages(d["conversation_id"])
     assert any(m["content"] == "Piano approvato" for m in msgs)
     # only the owner
@@ -90,7 +101,7 @@ def test_plan_review_and_mode_endpoints(client, code_env, fake):  # noqa: F811
 
 
 def test_plan_ready_goes_to_history_and_phone(client, code_env):  # noqa: F811
-    d = _create(client, session_mode="plan", openspec_init=True).json()
+    d = _create(client, code_mode="plan", openspec_init=True).json()
     sid = d["id"]
     asyncio.run(svc.handle(sid, {"seq": 1, "type": "plan", "plan": PLAN}))
     assert svc.row(sid)["plan_state"] == "proposed"
@@ -107,7 +118,7 @@ def test_plan_ready_goes_to_history_and_phone(client, code_env):  # noqa: F811
 @pytest.mark.parametrize("state,words", [("blocked", "compito 1.2"), ("archived", "completato"),
                                          ("failed", "verifica")])
 def test_plan_end_notifications(client, code_env, state, words):  # noqa: F811
-    d = _create(client, session_mode="task", openspec_init=True).json()
+    d = _create(client, code_mode="plan", plan_tasks=True, openspec_init=True).json()
     plan = {**PLAN, "state": state, "done": 1, "error": {"task": "1.2", "message": "BLOCKED: no key"}
             if state != "archived" else None}
     asyncio.run(svc.handle(d["id"], {"seq": 1, "type": "done", "status": "ok", "text": "x", "plan": plan}))
@@ -118,7 +129,7 @@ def test_plan_end_notifications(client, code_env, state, words):  # noqa: F811
 
 
 def test_auto_cap_is_pushed_even_when_attached(client, code_env):  # noqa: F811
-    d = _create(client, session_mode="auto", auto_confirmed=True).json()
+    d = _create(client, code_mode="semi_auto", auto_confirmed=True).json()
     svc.ATTACHED[d["id"]] = 1
     try:
         asyncio.run(svc.handle(d["id"], {"seq": 1, "type": "done", "status": "cap", "text": "",
@@ -138,45 +149,49 @@ def test_steps_keep_task_and_auto_kinds():
 
 
 def test_permission_mode_create_and_switch(client, code_env, fake):  # noqa: F811
-    """SPEC §25.17: the permission mode is chosen at creation and switched at
-    any time; the switch goes to the runner's /permission and the chat
-    timeline gets «Modalità: …»."""
+    """Legacy permission modes are mapped to code_mode; the switch goes to the
+    runner's /mode endpoint with code_mode and the chat timeline gets
+    «Modalità: …»."""
     r = _create(client, permission_mode="auto")
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.auto_confirm"
+    # permission_mode="plan" → code_mode="plan"
     r = _create(client, permission_mode="plan")
-    assert r.status_code == 200 and code_env["runner"].calls[-1][2]["permission_mode"] == "plan"
+    assert r.status_code == 200 and code_env["runner"].calls[-1][2]["code_mode"] == "plan"
     _create(client)
     assert "permission_mode" not in code_env["runner"].calls[-1][2]
+    # session_mode="auto" + auto_confirmed → code_mode="semi_auto"
     d = _create(client, session_mode="auto", auto_confirmed=True).json()
     sid = d["id"]
     seen = []
 
-    def perm(req):
+    def mode(req):
         body = json.loads(req.content)
         seen.append(body)
-        if body["permission_mode"] == "bypass":
-            return httpx.Response(409, json={"error": {"code": "permission.bypass", "message": "host tools"}})
-        if body["permission_mode"] == "auto" and not body["confirmed"]:
-            return httpx.Response(422, json={"error": {"code": "permission.confirm", "message": "confirm"}})
-        return httpx.Response(200, json={"permission_mode": body["permission_mode"], "from": "auto",
-                                         "changed": True, "permission_modes": ["ask", "auto", "plan"]})
+        if body["code_mode"] == "full_auto":
+            return httpx.Response(409, json={"error": {"code": "mode.full_auto", "message": "not available"}})
+        if body["code_mode"] == "semi_auto" and not body.get("confirmed"):
+            return httpx.Response(422, json={"error": {"code": "mode.confirm", "message": "confirm"}})
+        return httpx.Response(200, json={"code_mode": body["code_mode"], "from": "semi_auto",
+                                         "changed": True, "code_modes": ["classic", "plan", "semi_auto"]})
 
-    fake.routes[f"POST runner/sessions/{sid}/permission"] = perm
+    fake.routes[f"POST runner/sessions/{sid}/mode"] = mode
+    # legacy permission_mode="plan" → code_mode="plan"
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"permission_mode": "plan"})
-    assert r.status_code == 200 and r.json()["permission_mode"] == "plan"
-    assert seen[-1] == {"permission_mode": "plan", "confirmed": False}
-    assert svc.row(sid)["session_mode"] == "classic"          # the older `auto` spelling is gone
+    assert r.status_code == 200 and r.json()["code_mode"] == "plan"
+    assert seen[-1]["code_mode"] == "plan" and seen[-1].get("confirmed") is False
     msgs = _messages(d["conversation_id"])
     assert msgs[-1]["content"] == "Modalità: Plan" and msgs[-1]["role"] == "user"
+    # legacy permission_mode="auto" → code_mode="semi_auto" (needs confirmation)
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"permission_mode": "auto"})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "code.permission_confirm"
+    assert r.status_code == 422 and r.json()["error"]["code"] == "code.mode_confirm"
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP,
                     json={"permission_mode": "auto", "confirmed": True})
-    assert r.status_code == 200 and seen[-1]["confirmed"] is True
-    assert _messages(d["conversation_id"])[-1]["content"] == "Modalità: Auto"
+    assert r.status_code == 200 and seen[-1].get("confirmed") is True
+    assert _messages(d["conversation_id"])[-1]["content"] == "Modalità: Semi-auto"
+    # legacy permission_mode="bypass" → code_mode="full_auto" (not available)
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"permission_mode": "bypass",
                                                                          "confirmed": True})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "code.permission_bypass"
+    assert r.status_code == 409 and r.json()["error"]["code"] == "code.mode_full_auto"
     # one field at a time
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP,
                     json={"permission_mode": "plan", "session_mode": "plan"})

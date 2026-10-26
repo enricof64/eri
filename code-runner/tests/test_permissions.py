@@ -31,18 +31,21 @@ def _probe(project, mode="worktree", space=None):
                                    meta={"space_id": space} if space else {})
 
 
-def test_bypass_only_where_it_is_safe(env, monkeypatch):
+def test_full_auto_only_where_it_is_safe(env, monkeypatch):
+    """Full-auto (the new name for 'bypass') is only available on personal worktrees/new repos.
+    Host tools are now ON from the start in personal sessions (not gated by Full-auto availability)."""
     m = Manager()
-    assert "disabled" in m.bypass_problem(_probe("app"))
-    assert m.permission_options(_probe("app")) == ["ask", "auto", "plan"]
+    assert "disabled" in m.full_auto_problem(_probe("app"))
+    assert m.permission_options(_probe("app")) == ["classic", "plan", "semi_auto"]
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()
     m = Manager()
-    assert m.bypass_problem(_probe("app")) == ""
-    assert m.permission_options(_probe("app")) == ["ask", "auto", "plan", "bypass"]
-    assert "server tools" in m.bypass_problem(_probe("server"))        # CODE_HOST_PROJECTS default
-    assert "direct" in m.bypass_problem(_probe("notes", mode="direct"))
-    assert "work space" in m.bypass_problem(_probe("app", space="ws_1"))
+    assert m.full_auto_problem(_probe("app")) == ""
+    assert m.permission_options(_probe("app")) == ["classic", "plan", "semi_auto", "full_auto"]
+    # Full-auto not available on a direct folder (edited in place, no branch)
+    assert "direct folder" in m.full_auto_problem(_probe("notes", mode="direct"))
+    # Full-auto not available in a work space
+    assert "work space" in m.full_auto_problem(_probe("app", space="ws_1"))
     config.reset()
 
 
@@ -74,82 +77,85 @@ def test_ask_mode_read_only_commands_skip_the_phone(env):
 
 
 @pipeline
-def test_switch_to_plan_mid_session_then_back(env):
+def test_switch_to_plan_read_only_then_back(env):
+    """Switching to plan mode (read-only) auto-denies edit/write/exec commands."""
     pipe = ScriptPipe([
-        [policy("q1", "edit", {"path": "/work/a.py"})],
-        [policy("q2", "bash", {"command": "cat a.py"})],
-        [policy("q3", "bash", {"command": "rm -f a.py"})],
-        [policy("q4", "read", {"path": "/work/a.py"})],
-        [text("plan: change a.py"), SETTLED],
+        [policy("q1", "edit", {"path": "/work/a.py"})],      # auto-denied: plan read-only
+        [policy("q2", "bash", {"command": "cat a.py"})],      # read-only: allowed
+        [policy("q3", "bash", {"command": "rm -f a.py"})],    # auto-denied: plan read-only
+        [policy("q4", "read", {"path": "/work/a.py"})],       # read-only: allowed
+        [text("plan: can only read"), SETTLED],
     ])
     pipe2 = ScriptPipe([[policy("q5", "edit", {"path": "/work/a.py"})], [text("done"), SETTLED]])
     m = manager_with([pipe, pipe2])
 
     async def go():
         sess = await m.create("alice", "new", "", "eri-nothink", MODELS, slug="demo")
-        out = await m.set_permission(sess.id, "plan")
-        assert out == {"permission_mode": "plan", "from": "ask", "changed": True,
-                       "permission_modes": ["ask", "auto", "plan"]}
+        out = await m.set_mode(sess.id, "plan")
+        # Switching to plan without OpenSpec uses the read-only flavour (session_mode stays "classic")
+        assert out["code_mode"] == "plan" and out["from"] == "classic" and out["changed"]
+        assert out["session_mode"] == "classic"
         await m.submit(sess.id, "refactor a.py", "prompt")
         await finished_run(sess)
-        # back to Ask: stricter → looser but not Auto: no confirmation needed
-        await m.set_permission(sess.id, "ask")
+        # back to Classic: allowed in any direction, no confirmation needed
+        out = await m.set_mode(sess.id, "classic")
+        assert out["code_mode"] == "classic" and out["from"] == "plan"
         await m.submit(sess.id, "go ahead", "prompt")
         await finished_run(sess)
         return sess
 
     sess = asyncio.run(go())
+    # q1: edit denied (plan read-only), q2: cat allowed, q3: rm denied, q4: read allowed
     assert [a["allow"] for a in pipe.answers] == [False, True, False, True]
     assert "Plan mode: read-only" in pipe.answers[0]["reason"]
     assert [a["allow"] for a in pipe2.answers] == [True]
     prompts = [o["message"] for o in pipe.sent if o["type"] == "prompt"]
-    assert prompts[0].startswith("[Permission mode: Plan")
+    assert prompts[0].startswith("[Mode: Plan")
     prompts2 = [o["message"] for o in pipe2.sent if o["type"] == "prompt"]
-    assert prompts2[0].startswith("[Permission mode: Ask") and prompts2[0].endswith("go ahead")
-    pm = [e for e in sess.events if e["type"] == "permission_mode"]
-    assert [(e["from"], e["to"]) for e in pm] == [("ask", "plan"), ("plan", "ask")]
-    steps = [e["step"] for e in sess.events if e["type"] == "step" and e["step"]["kind"] == "permission_mode"]
-    assert [s["text"] for s in steps] == ["Plan", "Ask"]
+    assert prompts2[0].startswith("[Mode: Classic") and prompts2[0].endswith("go ahead")
+    mode_events = [e for e in sess.events if e["type"] == "mode"]
+    assert [(e["from"], e["to"]) for e in mode_events] == [("classic", "plan"), ("plan", "classic")]
     # persisted
     m2 = Manager()
     m2.load_all()
-    assert m2.get(sess.id).public()["permission_mode"] == "ask"
+    assert m2.get(sess.id).public()["code_mode"] == "classic"
 
 
 @pipeline
-def test_auto_needs_confirmation_and_still_asks_for_destructive(env):
+def test_semi_auto_needs_confirmation_to_enter(env):
+    """Semi-auto requires confirmation to enter from classic mode."""
     pipe = ScriptPipe([
         [policy("q1", "bash", {"command": "pip install requests"})],
-        [policy("q2", "bash", {"command": "git reset --hard HEAD"})],
         [text("ok"), SETTLED],
     ])
     m = manager_with([pipe])
 
     async def go():
         sess = await m.create("alice", "new", "", "eri-nothink", MODELS, slug="demo")
+        # entering semi_auto from classic requires confirmation
         with pytest.raises(ModeError) as e:
-            await m.set_permission(sess.id, "auto")
-        assert e.value.code == "permission.confirm"
-        await m.set_permission(sess.id, "auto", confirmed=True)
-        assert sess.public()["auto"]["caps"]["llm_calls"] == 500
+            await m.set_mode(sess.id, "semi_auto")
+        assert e.value.code == "mode.confirm"
+        # with confirmation, it succeeds
+        await m.set_mode(sess.id, "semi_auto", confirmed=True)
+        assert sess.public()["code_mode"] == "semi_auto"
+        assert sess.public()["auto"]["caps"]["llm_calls"] == 0  # default: 0 = no cap for auto modes
         await m.submit(sess.id, "x", "prompt")
-        pend = await until(sess, "approval_pending")
-        assert pend["reason"] == "git history/destructive"
-        await m.resolve_approval(sess.id, pend["request_id"], True)
         await finished_run(sess)
-        # stricter needs no confirmation
-        await m.set_permission(sess.id, "plan")
+        # any-direction switching is allowed
+        await m.set_mode(sess.id, "plan")
+        # entering full_auto needs approval_id and availability check
         with pytest.raises(ModeError) as e:
-            await m.set_permission(sess.id, "bypass", confirmed=True)
-        assert e.value.code == "permission.bypass" and e.value.status == 409
+            await m.set_mode(sess.id, "full_auto")
+        assert e.value.code == "mode.full_auto" and e.value.status == 409
         return sess
 
     sess = asyncio.run(go())
-    assert [a["allow"] for a in pipe.answers] == [True, True]
+    assert [a["allow"] for a in pipe.answers] == [True]
 
 
 @pipeline
-def test_bypass_when_enabled_approves_every_sandbox_ask(env, monkeypatch):
+def test_full_auto_when_enabled_approves_every_sandbox_ask(env, monkeypatch):
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()
     pipe = ScriptPipe([
@@ -160,51 +166,62 @@ def test_bypass_when_enabled_approves_every_sandbox_ask(env, monkeypatch):
     m = manager_with([pipe])
 
     async def go():
-        sess = await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="demo", permission_mode="bypass")
+        sess = await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="demo", code_mode="full_auto",
+                              full_auto_approval="ap1")
         await finished_run(sess)
         return sess
 
     sess = asyncio.run(go())
     assert [a["allow"] for a in pipe.answers] == [True, False]
-    assert sess.public()["permission_modes"] == ["ask", "auto", "plan", "bypass"]
+    assert sess.public()["code_modes"] == ["classic", "plan", "semi_auto", "full_auto"]
     config.reset()
 
 
 @pipeline
-def test_bypass_refused_at_creation_on_the_server_project(env, monkeypatch):
+def test_full_auto_refused_on_direct_folder(env, monkeypatch):
+    """Full-auto is not available on a direct folder (edited in place, no branch to track)."""
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()
     m = manager_with([])
 
     async def go():
         with pytest.raises(ModeError) as e:
-            await m.create("alice", "new", "x", "eri-nothink", MODELS, slug="server", permission_mode="bypass")
+            # Create a direct folder by using mode="direct"
+            await m.create("alice", "direct", "x", "eri-nothink", MODELS, path="/tmp/direct-folder",
+                           code_mode="full_auto", full_auto_approval="ap1")
         return e.value
 
     err = asyncio.run(go())
-    assert err.code == "permission.bypass" and not (env["root"] / "server").exists()
+    assert err.code == "mode.full_auto" and "direct folder" in str(err)
     config.reset()
 
 
 @pipeline
-def test_older_auto_session_mode_becomes_classic_plus_permission(env):
+def test_legacy_auto_session_mode_migrates_to_semi_auto(env):
+    """Old session_mode='auto' (pre-#42) migrates to code_mode='semi_auto'."""
     m = manager_with([])
 
     async def go():
         sess = await m.create("alice", "new", "", "eri-nothink", MODELS, slug="demo", session_mode="auto")
+        # public() provides backward-compat field `permission_mode`
         assert sess.public()["permission_mode"] == "auto"
-        await m.set_permission(sess.id, "ask")
+        assert sess.public()["code_mode"] == "semi_auto"
+        # switching via legacy API
+        out = await m.set_legacy_mode(sess.id, permission_mode="ask")
+        assert out["code_mode"] == "classic"
         return sess
 
     sess = asyncio.run(go())
-    assert sess.session_mode == "classic" and sess.permission_mode == "ask"
-    assert [(e["from"], e["to"]) for e in sess.events if e["type"] == "mode"] == [("auto", "classic")]
+    assert sess.code_mode == "classic" and sess.session_mode == "classic"
+    mode_events = [e for e in sess.events if e["type"] == "mode"]
+    assert [(e["from"], e["to"]) for e in mode_events] == [("semi_auto", "classic")]
 
 
 # ── host tools ─────────────────────────────────────────────────────────────
-def _server_sess(perm=""):
+def _server_sess(code_mode="classic"):
+    """Create a test session with the given code_mode."""
     return pytypes.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1", meta={},
-                                   permission_mode=perm, session_mode="classic",
+                                   code_mode=code_mode, session_mode="classic",
                                    ws=pytypes.SimpleNamespace(path="/projects/server", repo=None, mode="direct"))
 
 
@@ -234,27 +251,27 @@ async def _answer(sess, approve, coro):
     return await t
 
 
-@pytest.mark.parametrize("perm", ["ask", "auto", "plan"])
-def test_host_read_only_exec_runs_without_the_phone(env, host, perm):  # noqa: F811
+@pytest.mark.parametrize("code_mode", ["classic", "semi_auto", "plan"])
+def test_host_read_only_exec_runs_without_the_phone(env, host, code_mode):  # noqa: F811
     (host / "etc" / "caddy").mkdir()
     (host / "etc" / "caddy" / "Caddyfile").write_text("wealth.example.test {\n}\n")
     (host / "etc" / "caddy" / ".env").write_text("wealth=SECRET\n")
     m, events = _recording_manager()
-    sess = _server_sess(perm)
-    cmd = f'grep -ri "wealth" {host}/etc/caddy/ 2>/dev/null | head -50'   # legacy mode: runs in this process
+    sess = _server_sess(code_mode)
+    cmd = f'grep -ri "wealth" {host}/etc/caddy/ 2>/dev/null | head -50'
     res = asyncio.run(m._host(sess, {"req": {"op": "exec", "command": cmd}}))
     assert res["ok"], res
     assert "Caddyfile" in res["output"] and "SECRET" not in res["output"]
     assert not [e for e in events if e["type"] == "approval_pending"]
     step = [e["step"] for e in events if e["type"] == "step"][0]
     assert step["kind"] == "auto_approved" and step["readonly"] and step["note"] == "secrets excluded"
-    assert step["args"].startswith('grep -ri "wealth"')           # the timeline shows what the agent wrote
+    assert step["args"].startswith('grep -ri "wealth"')
 
 
-@pytest.mark.parametrize("perm", ["ask", "auto"])
-def test_host_writing_exec_asks_in_every_mode_but_plan_refuses(env, host, perm):  # noqa: F811
+@pytest.mark.parametrize("code_mode", ["classic", "semi_auto"])
+def test_host_writing_exec_asks_in_every_mode_but_plan_refuses(env, host, code_mode):  # noqa: F811
     m, events = _recording_manager()
-    sess = _server_sess(perm)
+    sess = _server_sess(code_mode)
     res = asyncio.run(_answer(sess, False, m._host(sess, {"req": {"op": "exec", "command": "rm -f /etc/x"}})))
     assert not res["ok"] and "Not approved" in res["error"]
     assert [e for e in events if e["type"] == "approval_pending"]
@@ -274,7 +291,7 @@ def test_host_plan_refuses_writes_and_writing_commands(env, host):  # noqa: F811
 @pytest.mark.parametrize("approve", [True, False])
 def test_host_read_of_a_secret_asks_then_reads(env, host, approve):  # noqa: F811
     m, events = _recording_manager()
-    sess = _server_sess("auto")
+    sess = _server_sess("semi_auto")
     res = asyncio.run(_answer(sess, approve, m._host(sess, {"req": {
         "op": "read", "path": "/srv/appdata/litellm/.env"}})))
     pend = [e for e in events if e["type"] == "approval_pending"][0]

@@ -35,7 +35,9 @@ def _sess(project="some-repo", sid="s1", space=None, owner="alice"):
 
 
 def _manager(env_extra, monkeypatch):
-    """Build a Manager with recorded emit/set_status for testing."""
+    """Build a Manager with recorded emit/set_status for testing. The §27.9
+    on-request flow (CODE_HOST_DEFAULT_ON=0) unless a test says otherwise."""
+    env_extra = {"CODE_HOST_DEFAULT_ON": "0", **env_extra}
     for k, v in env_extra.items():
         monkeypatch.setenv(k, v)
     config.reset()
@@ -52,6 +54,18 @@ def _manager(env_extra, monkeypatch):
     # Mock save() to avoid requiring full Session objects
     m.save = lambda s: None
     return m, events
+
+
+# ── SPEC §25.22: on from the start, revocable ──────────────────────────────
+def test_host_on_from_the_start_by_default(env, monkeypatch):
+    m, _ = _manager({"CODE_HOST_DEFAULT_ON": "1"}, monkeypatch)
+    sess = _sess("some-repo")
+    assert m.host_allowed(sess)
+    assert not m.host_allowed(_sess("some-repo", space="ws_1"))          # never in a work space
+    m2, _ = _manager({"CODE_HOST_DEFAULT_ON": "1", "CODE_HOST_OWNERS": "bob"}, monkeypatch)
+    assert not m2.host_allowed(_sess("some-repo"))                         # not a host owner
+    asyncio.run(m.revoke_host(sess, "alice"))
+    assert not m.host_allowed(sess) and sess.meta["host_off"] is True      # «Revoca» still turns them off
 
 
 # ── Test 1: Ordinary repo without grant ────────────────────────────────────
@@ -294,28 +308,14 @@ def test_host_on_request_disabled(env, monkeypatch):
 
 
 # ── Test 12: Bypass permission mode prevents host grant ─────────────────────
-def test_bypass_mode_forbids_host_access(env, monkeypatch):
-    """Bypass mode: bypass_problem non-empty; after grant, bypass_problem still non-empty."""
-    monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
-    config.reset()
-
-    m, _ = _manager({}, monkeypatch)
-    sess = _sess("some-repo")
-    sess.permission_mode = "bypass"
-
-    problem = m.bypass_problem(sess)
-    assert problem, "bypass should be disabled for host sessions"
-
-    # Even after a grant, bypass should not be allowed
-    sess.meta["host_grant"] = {
-        "until": time.time() + 3600,
-        "by": "alice",
-        "via": "agent",
-        "request_id": "r1"
-    }
-    problem_after = m.bypass_problem(sess)
-    assert problem_after
-
+def test_full_auto_allowed_with_host_tools(env, monkeypatch):
+    """SPEC §25.22 reverses §25.17: Full-auto (the old Bypass) is available with
+    the server tools; its ask list (and code-hostd's re-check) guards them."""
+    m, _ = _manager({"CODE_PERMISSION_BYPASS": "1"}, monkeypatch)
+    sess = _sess("server")
+    sess.ws.mode = "worktree"
+    assert m.host_always(sess) and m.full_auto_problem(sess) == ""
+    assert m.full_auto_problem(_sess("some-repo")).startswith("Full-auto is never available on a direct")
     config.reset()
 
 
@@ -392,6 +392,8 @@ def test_api_host_access_endpoint(env, monkeypatch):
     from fastapi.testclient import TestClient
     from code_runner import api
 
+    monkeypatch.setenv("CODE_HOST_DEFAULT_ON", "0")     # the §27.9 on-request flow
+    config.reset()
     m = Manager()
     m.save = lambda s: None  # Mock save for SimpleNamespace
 

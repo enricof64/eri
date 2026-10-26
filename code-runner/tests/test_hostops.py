@@ -291,14 +291,22 @@ def test_write_compose_multiple_backups_numbered(host):
 
 # ── approval preview ───────────────────────────────────────────────────────
 def test_preview_diff(host):
-    (host / "etc" / "big.conf").write_text("".join(f"line {i}\n" for i in range(100)))
+    (host / "etc" / "big.txt").write_text("".join(f"line {i}\n" for i in range(100)))
     new = "".join(f"line {i}\n" if i != 50 else "CHANGED\n" for i in range(100))
-    pv = hostops.approval_preview({"op": "write", "path": "/etc/big.conf", "content": new})
-    assert pv["reason"] == "write a file on the server: /etc/big.conf"
-    assert pv["target"] == "/etc/big.conf"
+    pv = hostops.approval_preview({"op": "write", "path": "/etc/big.txt", "content": new})
+    assert pv["reason"] == "write a file on the server: /etc/big.txt"
+    assert pv["target"] == "/etc/big.txt"
     a = pv["args"].splitlines()
-    assert a[0] == "/etc/big.conf" and a[1] == "+1 -1 lines:"
+    assert a[0] == "/etc/big.txt" and a[1] == "+1 -1 lines:"
     assert "-line 50" in a and "+CHANGED" in a and "line 0" not in pv["args"]
+
+
+def test_preview_config_file_shows_backup_notice(host):
+    # SPEC §25.22: every config file gets the automatic `.bak` too, not only compose files
+    (host / "etc" / "app.conf").write_text("a=1\n")
+    pv = hostops.approval_preview({"op": "write", "path": "/etc/app.conf", "content": "a=2\n"})
+    assert pv["args"].splitlines()[1] == "(a backup .bak-<date> is made first)"
+    assert hostops.backed_up("Caddyfile") and hostops.backed_up("x.toml") and not hostops.backed_up("main.py")
 
 
 def test_preview_compose_file_shows_backup_notice(host):

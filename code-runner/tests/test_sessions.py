@@ -164,14 +164,16 @@ async def _load(m):
 
 @pytest.mark.parametrize("approved", [True, False])
 def test_approval_roundtrip(env, approved):
-    pipe = ScriptPipe([[policy("q1", "bash", {"command": "pip install requests"})],
+    # Classic (SPEC §25.22) asks a risky action; a workspace-scoped one (an
+    # install in the internal regime) is local work and runs without a tap
+    pipe = ScriptPipe([[policy("q1", "bash", {"command": "npm publish"})],
                        [llm_end(), text("ok"), SETTLED]])
     m = manager_with([pipe])
 
     async def go():
-        sess = await m.create("owner", "new", "Install requests", "eri-nothink", MODELS, slug="demo")
+        sess = await m.create("owner", "new", "Publish it", "eri-nothink", MODELS, slug="demo")
         pend = await until(sess, "approval_pending")
-        assert pend["reason"] == "package install" and pend["args"] == "pip install requests"
+        assert pend["reason"] == "package publish" and pend["args"] == "npm publish"
         assert sess.status == "waiting_approval"
         assert await m.resolve_approval(sess.id, pend["request_id"], approved)
         assert not await m.resolve_approval(sess.id, pend["request_id"], approved)   # single use
@@ -189,7 +191,7 @@ def test_approval_roundtrip(env, approved):
 def test_approval_timeout_denies(env, monkeypatch):
     monkeypatch.setenv("CODE_APPROVAL_TIMEOUT_S", "0.2")
     config.reset()
-    pipe = ScriptPipe([[policy("q1", "bash", {"command": "curl https://x"})], [SETTLED]])
+    pipe = ScriptPipe([[policy("q1", "bash", {"command": "npm publish"})], [SETTLED]])
     m = manager_with([pipe])
 
     async def go():
@@ -879,7 +881,8 @@ def test_full_access_git_push_runs_in_runner(full_env, monkeypatch):
     subprocess.run(["git", "-C", str(full_env["root"] / "repo"), "remote", "add", "origin",
                     "https://github.com/o/r.git"], check=True)
     pushed = []
-    monkeypatch.setattr(W, "push_branch", lambda ws, f: pushed.append((ws.branch, f.owner, f.repo, f.token)))
+    monkeypatch.setattr(W, "push_to", lambda ws, f, branch, force=False: pushed.append(
+        (branch, f.owner, f.repo, f.token)) or {"branch": branch, "force": force})
     pipe, m = _fa_run([[policy("q1", "bash", {"command": "git add -A && git push"})],
                        [policy("q2", "bash", {"command": "git push -u origin HEAD"})],
                        [llm_end(), text("ok"), SETTLED]])
@@ -962,7 +965,8 @@ def test_full_access_git_push_through_the_github_app(full_env, monkeypatch, assi
     subprocess.run(["git", "-C", str(full_env["root"] / "repo"), "remote", "add", "origin",
                     "https://github.com/o/r.git"], check=True)
     pushed = []
-    monkeypatch.setattr(W, "push_branch", lambda ws, f: pushed.append((f.owner, f.repo, f.token)))
+    monkeypatch.setattr(W, "push_to", lambda ws, f, branch, force=False: pushed.append(
+        (f.owner, f.repo, f.token)) or {"branch": branch, "force": force})
     pipe, m = _fa_run([[policy("q1", "bash", {"command": "git push"})], [llm_end(), text("ok"), SETTLED]])
 
     async def go():

@@ -200,7 +200,7 @@ def test_start_opens_a_session_on_the_ticket(client, world, tickets):  # noqa: F
     assert create["mode"] == "worktree" and create["path"] == "app" and create["task"] == ""
     assert create["meta"]["space_id"] == WS and create["meta"]["project_id"] == P1
     assert "permission_mode" not in create                       # the person's default: no new bypass
-    assert create["session_mode"] == "classic"
+    assert create["code_mode"] == "classic"
     r = svc.row(sid)
     assert r["ticket_id"] == TID and r["author"] == "bob" and r["project_id"] == P1
     # the ticket's files in .uploads/, then the ticket as the first message
@@ -375,12 +375,12 @@ def test_plan_first_then_execute(client, world, tickets):  # noqa: F811
     out = _ok(client.post(_url(), headers=H("bob")))
     sid = out["session"]["id"]
     create = world["runner"].of("POST", "/sessions")[-1][2]
-    assert create["session_mode"] == "plan" and create["openspec_init"] is True   # ERI Code's own Plan mode
+    assert create["code_mode"] == "plan" and create["openspec_init"] is True   # ERI Code's own Plan mode
     t = tickets.t[TID]
     assert t["assignee"] == "agent:eri" and t["status"] == "todo"                # planning is not work yet
     assert "piano" in tickets.eri_comments()[-1]["body"]
     st = _ok(client.get(_url(), headers=H("bob")))
-    assert st["session"]["session_mode"] == "plan" and st["session"]["can_execute"] is False
+    assert st["session"]["code_mode"] == "plan" and st["session"]["can_execute"] is False
     r = client.post(_url(tail="eri/execute"), headers=H("bob"))
     assert r.status_code == 409 and r.json()["error"]["code"] == "tickets.eri_no_plan"
     # the plan is ready: ONE comment with the proposal and the steps

@@ -84,7 +84,8 @@ def test_auto_full_access_fewer_taps(fa, monkeypatch):
     monkeypatch.setenv("CODE_AUTO_REGISTRY_EGRESS", "1")
     config.reset()
     pushed = []
-    monkeypatch.setattr(workspace, "push_branch", lambda ws, f: pushed.append(ws.branch))
+    monkeypatch.setattr(workspace, "push_to", lambda ws, f, branch, force=False: pushed.append(branch)
+                        or {"branch": branch, "force": force})
     _gh_repo(fa["root"])
     pipe = ScriptPipe([[policy("q1", "bash", {"command": "pip install requests"})],
                        [policy("q2", "bash", {"command": "python3 -c 'print(1)'"})],
@@ -98,7 +99,7 @@ def test_auto_full_access_fewer_taps(fa, monkeypatch):
 
     async def go():
         sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", permission_mode="auto")
-        for _ in range(2):
+        for _ in range(1):
             ev = None
             for _i in range(500):
                 pend = [e for e in sess.events if e["type"] == "approval_pending"
@@ -114,43 +115,42 @@ def test_auto_full_access_fewer_taps(fa, monkeypatch):
         return sess
 
     sess = asyncio.run(go())
+    # Semi-auto (the old `permission_mode: auto`, SPEC §25.22): only the push to main asks
     reasons = [e["reason"] for e in sess.events if e["type"] == "approval_pending"]
-    assert reasons == ["git push (performed by the runner)", "network tool"]
-    assert [a["allow"] for a in pipe.answers] == [True, True, True, False, False, False]
+    assert reasons == ["git push (performed by the runner)"]
+    assert [a["allow"] for a in pipe.answers] == [True, True, True, False, False, True]
     assert "Done by the runner" in pipe.answers[3]["reason"] and pushed == [sess.ws.branch]
     autos = [e["reason"] for e in sess.events if e["type"] == "approval_resolved" and e.get("auto")]
     assert autos == ["package install", "inline interpreter code", "git fetch/pull",
-                     "git push of the session branch"]
+                     "git push (performed by the runner)", "network tool"]
     config.reset()
 
 
 @requires_git
-def test_installs_ask_without_registry_egress_and_after_a_private_read(fa):
+def test_after_a_private_read_semi_auto_asks_only_unknown_destinations(fa):
+    """Semi-auto (SPEC §25.22): installs run (registries are known
+    destinations); after a private read inline code (destination unknown)
+    asks; a plain fetch keeps its normal (free) decision."""
     _gh_repo(fa["root"])
     pipe = ScriptPipe([[policy("q1", "bash", {"command": "pip install requests"})],
                        [policy("q2", "eri-brain_search_memories", {"query": "x"})],
                        [policy("q3", "bash", {"command": "python3 -c 'print(1)'"})],
                        [policy("q4", "bash", {"command": "git fetch origin"})],
+                       [policy("q5", "bash", {"command": "pip install requests"})],
                        [llm_end(), text("ok"), SETTLED]])
     m = manager_with([pipe])
 
     async def go():
         sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", permission_mode="auto")
-        seen = []
-        while len(seen) < 3:
-            pend = [e for e in sess.events if e["type"] == "approval_pending" and e["request_id"] not in seen]
-            if pend:
-                seen.append(pend[0]["request_id"])
-                await m.resolve_approval(sess.id, pend[0]["request_id"], False)
-            await asyncio.sleep(0.01)
+        p = await until(sess, "approval_pending")
+        await m.resolve_approval(sess.id, p["request_id"], False)
         await finished_run(sess)
         return sess
 
     sess = asyncio.run(go())
     reasons = [e["reason"] for e in sess.events if e["type"] == "approval_pending"]
-    assert reasons[0] == "package install"                              # registry egress off
-    assert all("exfiltration guard" in r for r in reasons[1:])          # after the private read
-    assert len(reasons) == 3
+    assert len(reasons) == 1 and "inline interpreter code" in reasons[0] and "exfiltration guard" in reasons[0]
+    assert [a["allow"] for a in pipe.answers] == [True, True, False, True, True]
 
 
 # ── «approva per questa sessione» ──────────────────────────────────────────
@@ -181,12 +181,12 @@ def test_remember_approves_the_same_rule_for_the_session(fa):
         return sess
 
     import code_runner.workspace as W
-    W_push = W.push_branch
-    W.push_branch = lambda ws, f: None
+    W_push = W.push_to
+    W.push_to = lambda ws, f, branch, force=False: {"branch": branch, "force": force}
     try:
         sess = asyncio.run(go())
     finally:
-        W.push_branch = W_push
+        W.push_to = W_push
     assert [a["allow"] for a in pipe.answers][:2] == [True, True]
     res = [e for e in sess.events if e["type"] == "approval_resolved" and not e.get("auto")]
     assert res[0].get("remembered") is True and not res[1].get("remembered")
@@ -214,7 +214,8 @@ def test_new_default_limits(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     config.reset()
     s = config.settings()
-    assert (s.wall_s, s.max_llm_calls, s.auto_max_wall_s, s.auto_max_llm_calls) == (2700, 150, 10800, 500)
+    # SPEC §25.22: no session caps, a 24 h safety net per prompt
+    assert (s.wall_s, s.max_llm_calls, s.auto_max_wall_s, s.auto_max_llm_calls) == (86400, 100000, 0, 0)
     assert (s.extend_s, s.extend_llm_calls, s.warn_s, s.warn_llm_calls, s.merge_method) == (3600, 150, 300, 10,
                                                                                            "squash")
     config.reset()
@@ -223,6 +224,7 @@ def test_new_default_limits(monkeypatch):
 @requires_git
 def test_extend_and_warning(env, monkeypatch):
     monkeypatch.setenv("CODE_AUTO_MAX_LLM_CALLS", "30")
+    monkeypatch.setenv("CODE_AUTO_MAX_WALL_S", "10800")      # an operator's caps
     monkeypatch.setenv("CODE_WARN_LLM_CALLS", "10")
     config.reset()
     pipe = ScriptPipe([[llm_end()] * 21 + [text("ok"), SETTLED]])
@@ -275,12 +277,10 @@ def _forge_req(i, req):
 
 
 @requires_git
-@pytest.mark.parametrize("perm", ["auto", "bypass", "ask"])
-def test_merge_pr_tool_always_asks_the_phone(fa, monkeypatch, perm):
-    if perm == "bypass":
-        monkeypatch.setenv("CODE_FULL_ACCESS", "")
-        monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
-        config.reset()
+@pytest.mark.parametrize("perm", ["auto", "ask"])
+def test_merge_pr_into_main_asks_the_phone(fa, monkeypatch, perm):
+    """Classic and Semi-auto ask a merge into the default branch (SPEC
+    §25.22); Full-auto merges by itself: test_code_modes_matrix.py."""
     _gh_repo(fa["root"])
     calls = []
 
@@ -308,8 +308,7 @@ def test_merge_pr_tool_always_asks_the_phone(fa, monkeypatch, perm):
     m = manager_with([pipe])
 
     async def go():
-        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo",
-                              permission_mode=perm, **({} if perm != "bypass" else {}))
+        sess = await m.create("owner", "worktree", "x", "eri-nothink", MODELS, path="repo", permission_mode=perm)
         p = await until(sess, "approval_pending")
         assert p["tool"] == "merge_pr" and "PR #7: Fix" in p["args"] and "checks 3/3" in p["args"]
         assert "remember" not in p
@@ -317,8 +316,6 @@ def test_merge_pr_tool_always_asks_the_phone(fa, monkeypatch, perm):
         await finished_run(sess)
         return sess
 
-    if perm == "bypass" and not config.settings().permission_bypass:
-        pytest.skip("bypass not enabled")
     sess = asyncio.run(go())
     assert pipe.answers[0]["ok"] is True and "ready to merge" in pipe.answers[0]["output"]
     assert pipe.answers[1]["ok"] is True and "Merged PR #7 (squash)" in pipe.answers[1]["output"]

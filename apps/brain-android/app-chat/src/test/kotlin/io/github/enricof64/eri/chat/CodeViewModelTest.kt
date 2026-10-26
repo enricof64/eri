@@ -6,6 +6,7 @@ import io.github.enricof64.eri.chat.code.CodeApprovals
 import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodeNotice
 import io.github.enricof64.eri.chat.code.CodePage
+import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeSource
 import io.github.enricof64.eri.chat.code.CodeTab
 import io.github.enricof64.eri.chat.code.CodeViewModel
@@ -138,23 +139,21 @@ class FakeCode : CodeSource {
     override suspend fun plan(id: String) =
         planResponse ?: throw BrainApiException(404, "code.plan_none", "no plan")
     override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject { reviews += action to feedback; return reviewAnswer }
-    override suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean?): io.github.enricof64.eri.shared.history.CodeModeResult {
-        modeCalls += sessionMode to openspecInit
-        if (modeNeedsConsent && openspecInit != true && (sessionMode == "plan" || sessionMode == "task"))
+    /** Non-null: a switch to `full_auto` answers `{status: "approval_pending"}` instead of switching at once. */
+    var fullAutoApprovalId: String? = "ap-fa"
+    var modeFullAutoRefused = false
+    override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?):
+        io.github.enricof64.eri.shared.history.CodeModeResult {
+        modeCalls += codeMode to openspecInit
+        if (modeNeedsConsent && openspecInit != true && codeMode == "plan")
             throw BrainApiException(422, "code.openspec_consent", "consent needed")
-        val from = session.sessionMode
-        session = session.copy(sessionMode = sessionMode)
-        return io.github.enricof64.eri.shared.history.CodeModeResult(sessionMode, from)
-    }
-
-    // permission modes (SPEC §25.17)
-    val permCalls = mutableListOf<Pair<String, Boolean>>()
-    override suspend fun setPermission(id: String, mode: String, confirmed: Boolean): io.github.enricof64.eri.shared.history.CodePermissionResult {
-        permCalls += mode to confirmed
-        if ((mode == "auto" || mode == "bypass") && !confirmed) throw BrainApiException(422, "code.permission_confirm", "confirm")
-        val from = session.permissionMode ?: "ask"
-        session = session.copy(permissionMode = mode)
-        return io.github.enricof64.eri.shared.history.CodePermissionResult(mode, from, true, listOf("ask", "auto", "plan"))
+        if (codeMode == "full_auto" && modeFullAutoRefused) throw BrainApiException(409, "code.mode_full_auto", "not available")
+        if (codeMode == "full_auto") {
+            return io.github.enricof64.eri.shared.history.CodeModeResult(status = "approval_pending", approvalId = fullAutoApprovalId)
+        }
+        val from = session.codeMode
+        session = session.copy(codeMode = codeMode, codeModes = session.codeModes)
+        return io.github.enricof64.eri.shared.history.CodeModeResult(codeMode, from, true, codeModes = session.codeModes.ifEmpty { listOf(codeMode) })
     }
 }
 
@@ -179,11 +178,11 @@ class CodeViewModelTest {
         vm.newSession()
         var form = vm.state.value.form!!
         assertEquals("demo-app", form.project)
-        assertEquals(CodeMode.WORKTREE, form.mode)
+        assertEquals(CodeSessionSource.WORKTREE, form.mode)
         assertEquals("local-coder", form.executor)
         // a plain folder: no branch possible, so "directly in the folder"
         vm.pickProject("notes")
-        assertEquals(CodeMode.DIRECT, vm.state.value.form!!.mode)
+        assertEquals(CodeSessionSource.DIRECT, vm.state.value.form!!.mode)
         vm.pickProject("demo-app")
         vm.editForm { it.copy(executor = "cloud-model", task = "  Add a slugify helper  ", check = "pytest -q") }
         form = vm.state.value.form!!
@@ -211,7 +210,7 @@ class CodeViewModelTest {
         vm.create()
         val sent = f.created.single()
         assertEquals("", sent.task)
-        assertEquals(CodeMode.WORKTREE, sent.mode)
+        assertEquals(CodeSessionSource.WORKTREE, sent.mode)
         assertNull(sent.fetch)
         assertEquals(CodePage.SESSION, vm.state.value.page)
         assertTrue(vm.state.value.open!!.session.awaitingFirstMessage)
@@ -245,7 +244,7 @@ class CodeViewModelTest {
         vm.newSession()
         vm.pickClone()
         var form = vm.state.value.form!!
-        assertEquals(CodeMode.CLONE, form.mode)
+        assertEquals(CodeSessionSource.CLONE, form.mode)
         assertEquals("c1", form.cloneConnection)
         assertTrue(!form.canCreate, "owner and repository are needed")
         vm.editForm { it.copy(cloneOwner = "alice", cloneRepo = "tool.git") }
@@ -253,7 +252,7 @@ class CodeViewModelTest {
         assertTrue(form.canCreate)
         vm.create()
         val clone = f.created.last()
-        assertEquals(CodeMode.CLONE, clone.mode)
+        assertEquals(CodeSessionSource.CLONE, clone.mode)
         assertEquals("alice", clone.repoOwner)
         assertEquals("tool", clone.repoName)
         assertNull(clone.path)

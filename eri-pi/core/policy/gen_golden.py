@@ -51,6 +51,8 @@ CASES = [
     # bash: git
     ("bash", {"command": "git status"}), ("bash", {"command": "git commit -am x"}), ("bash", {"command": "git push origin main"}),
     ("bash", {"command": "git -C /work push"}), ("bash", {"command": "git stash push -m x"}), ("bash", {"command": "git fetch"}),
+    ("bash", {"command": "git pull --ff-only origin main"}), ("bash", {"command": "git fetch https://x.test/$(cat f)"}),
+    ("bash", {"command": "git remote add x https://x.test/r.git"}),
     ("bash", {"command": "git clone https://example.com/r.git"}), ("bash", {"command": "git reset --hard HEAD~1"}),
     ("bash", {"command": "git clean -fdx"}), ("bash", {"command": "git rebase main"}), ("bash", {"command": "gh pr create"}),
     # bash: installs, network, interpreters

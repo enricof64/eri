@@ -19,8 +19,11 @@
     POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
     GET  /sessions/{id}/plan          the OpenSpec plan: state, tasks, proposal/design/tasks/specs (§25.16)
     POST /sessions/{id}/plan/review   {action: approve|revise|reject, feedback?}
-    POST /sessions/{id}/mode          {session_mode, openspec_init?}: switch to a stricter mode
-    POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?} (§25.17)
+    POST /sessions/{id}/mode          {code_mode: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
+                                       confirmed?, approval_id?, dry_run?, by?} (§25.22); the older
+                                       {session_mode} is mapped
+    POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?}: the older endpoint,
+                                       mapped onto the modes (§25.22)
     POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?} (§27.9)
     DELETE /sessions/{id}
     GET  /slots                       the GPU slot (running + queue)
@@ -338,11 +341,15 @@ class CreateIn(BaseModel):
     # what it contains, for the clients ({sessions, graph, lessons, doc})
     context: str = Field("", max_length=20000)
     context_info: Dict[str, Any] = Field(default_factory=dict)
-    # session modes (SPEC §25.16); `openspec_init` = the owner's consent to
-    # create openspec/ in a project that has none (plan/task only)
-    session_mode: Literal["classic", "plan", "task", "auto"] = "classic"
+    # the mode (SPEC §25.22); `plan_tasks` = Plan's «run the tasks one by one»;
+    # `full_auto_approval` = the owner's phone approval of a Full-auto start;
+    # `openspec_init` = the owner's consent to create openspec/ (Plan only)
+    code_mode: Literal["", "classic", "plan", "semi_auto", "full_auto"] = ""
+    plan_tasks: bool = False
+    full_auto_approval: str = Field("", max_length=64)
     openspec_init: bool = False
-    # SPEC §25.17: ask (default) | auto | plan | bypass
+    # the pre-#42 pair, mapped when `code_mode` is empty
+    session_mode: Literal["", "classic", "plan", "task", "auto"] = ""
     permission_mode: Literal["", "ask", "auto", "plan", "bypass"] = ""
     # SPEC §28: `clone` mode = {name?, forge: {provider, api_url, git_url,
     # public_url, token, username, owner, repo}} (token for that one git
@@ -370,7 +377,8 @@ async def create(req: CreateIn):
         context=req.context, context_info=req.context_info, session_mode=req.session_mode,
         openspec_init=req.openspec_init, clone=req.clone, fetch=req.fetch, fetch_forge=req.fetch_forge,
         graph_repo=req.graph_repo, default_branch=req.default_branch,
-        skills=[s.model_dump() for s in req.skills], permission_mode=req.permission_mode, actor=req.actor)
+        skills=[s.model_dump() for s in req.skills], permission_mode=req.permission_mode, actor=req.actor,
+        code_mode=req.code_mode, plan_tasks=req.plan_tasks, full_auto_approval=req.full_auto_approval)
     return sess.public()
 
 
@@ -561,13 +569,26 @@ async def plan_review(sid: str, req: ReviewIn):
 
 
 class ModeIn(BaseModel):
-    session_mode: Literal["classic", "plan", "task", "auto"]
+    code_mode: Optional[Literal["classic", "plan", "semi_auto", "full_auto"]] = None
+    plan_tasks: Optional[bool] = None
     openspec_init: bool = False
+    confirmed: bool = False
+    approval_id: str = Field("", max_length=64)
+    dry_run: bool = False
+    by: str = Field("", max_length=64)
+    # the older spelling (SPEC §25.16), mapped
+    session_mode: Optional[Literal["classic", "plan", "task", "auto"]] = None
 
 
 @app.post("/sessions/{sid}/mode", dependencies=[Depends(_auth)])
 async def set_mode(sid: str, req: ModeIn):
-    return await manager().set_mode(sid, req.session_mode, req.openspec_init)
+    if req.code_mode is None:
+        if req.session_mode is None:
+            raise HTTPException(422, {"code": "mode.field", "message": "send code_mode"})
+        return await manager().set_legacy_mode(sid, session_mode=req.session_mode,
+                                               openspec_init=req.openspec_init, confirmed=req.confirmed)
+    return await manager().set_mode(sid, req.code_mode, req.openspec_init, req.plan_tasks, req.confirmed,
+                                    req.approval_id, req.dry_run, req.by)
 
 
 class PermissionIn(BaseModel):
@@ -577,7 +598,7 @@ class PermissionIn(BaseModel):
 
 @app.post("/sessions/{sid}/permission", dependencies=[Depends(_auth)])
 async def set_permission(sid: str, req: PermissionIn):
-    return await manager().set_permission(sid, req.permission_mode, req.confirmed)
+    return await manager().set_legacy_mode(sid, permission_mode=req.permission_mode, confirmed=req.confirmed)
 
 
 class HostAccessIn(BaseModel):

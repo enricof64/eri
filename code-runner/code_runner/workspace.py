@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -422,16 +423,12 @@ def _repo_dir(ws: Workspace) -> str:
     return ws.repo if ws.mode == "worktree" and ws.repo else ws.path
 
 
-def push(ws: Workspace, forge: Any, refspec: str) -> None:
-    """`git push <forge repo url> <refspec>` with the forge token as an
-    ephemeral auth header (GIT_CONFIG_* env of this one process: never argv,
-    never a remote URL, never `.git/config`). Errors are redacted."""
-    from .forges import git_auth_env
+def _push_guard(ws: Workspace) -> None:
+    """The sandbox can write this workspace's git config (new mode) or the
+    worktree's admin dir: nothing there may redirect a push / an
+    authenticated fetch or its auth header (#380)."""
     if ws.mode == "direct":
         raise GitError("direct sessions cannot be pushed")
-    # The sandbox can write this workspace's git config (new mode) or the
-    # worktree's admin dir: nothing there may redirect the push or its auth
-    # header (#380).
     if ws.mode == "worktree" and not (ws.admin_dir and ws.repo
                                       and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
         raise GitError("push refused: the worktree's git admin dir no longer points at its repository")
@@ -439,14 +436,93 @@ def push(ws: Workspace, forge: Any, refspec: str) -> None:
     bad = gitsafe.push_config_problems(ws.path, _env(), scopes)
     if bad:
         raise GitError("push refused: the workspace git config sets " + ", ".join(sorted(set(bad))[:5]))
+
+
+def push(ws: Workspace, forge: Any, *refspecs: str) -> None:
+    """`git push <forge repo url> <refspec>` with the forge token as an
+    ephemeral auth header (GIT_CONFIG_* env of this one process: never argv,
+    never a remote URL, never `.git/config`). Errors are redacted."""
+    from .forges import git_auth_env
+    _push_guard(ws)
     privacy_check(ws)
     try:
-        git(ws, "push", "--no-verify", forge.repo_git_url(), refspec,
+        git(ws, "push", "--no-verify", *[r for r in refspecs if r.startswith("--")], forge.repo_git_url(),
+            *[r for r in refspecs if not r.startswith("--")],
             as_owner_of=os.path.join(_repo_dir(ws), ".git"), env=git_auth_env(forge), timeout=180)
     except GitError as e:
         raise GitError(forge.redact(str(e))) from None
     except subprocess.TimeoutExpired:
         raise GitError("git push timed out") from None
+
+
+def push_to(ws: Workspace, forge: Any, branch: str, force: bool = False) -> Dict[str, Any]:
+    """Push HEAD to `branch` of the forge repository (SPEC §25.22). A force
+    push first saves what the remote branch held: fetched into the local ref
+    `refs/eri/backups/<branch>/<time>` and pushed as the tag
+    `eri-backup/<branch>/<time>` (best effort for the tag), then pushed with a
+    lease on exactly that commit. Returns {branch, force, backup?, backup_sha?}."""
+    from .forges import git_auth_env
+    if not branch or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", branch) or ".." in branch:
+        raise GitError("invalid branch name")
+    out: Dict[str, Any] = {"branch": branch, "force": bool(force)}
+    if not force:
+        if branch == ws.branch:
+            push_branch(ws, forge)
+        else:
+            push(ws, forge, f"HEAD:refs/heads/{branch}")
+        return out
+    _push_guard(ws)
+    own = os.path.join(_repo_dir(ws), ".git") if ws.mode == "worktree" else _owner_dir(ws)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    ref = f"refs/eri/backups/{branch}/{stamp}"
+    sha = ""
+    try:
+        git(ws, "fetch", "--no-tags", forge.repo_git_url(), f"+refs/heads/{branch}:{ref}",
+            as_owner_of=own, env=git_auth_env(forge), timeout=180)
+        sha = git(ws, "rev-parse", "--verify", ref, as_owner_of=own, readonly=True).stdout.strip()
+    except GitError:
+        sha = ""                       # a new remote branch: nothing to save
+    if sha:
+        out.update(backup=ref, backup_sha=sha)
+        try:
+            push(ws, forge, f"{ref}:refs/tags/eri-backup/{branch}/{stamp}")
+            out["backup_tag"] = f"eri-backup/{branch}/{stamp}"
+        except GitError:
+            pass                       # the local ref is the backup that matters
+        push(ws, forge, f"--force-with-lease=refs/heads/{branch}:{sha}", f"+HEAD:refs/heads/{branch}")
+    else:
+        push(ws, forge, f"+HEAD:refs/heads/{branch}")
+    return out
+
+
+def snapshot(ws: Workspace, why: str = "") -> Dict[str, Any]:
+    """The whole working tree (tracked, changed and untracked files, not the
+    ignored ones) as a commit on top of HEAD, kept under
+    `refs/eri/snapshots/<time>` (SPEC §25.22: before a history rewrite). The
+    index and the working tree are not touched (a private temporary index).
+    {} when there is nothing to snapshot (no HEAD yet)."""
+    own = _owner_dir(ws)
+    head = git(ws, "rev-parse", "--verify", "-q", "HEAD", as_owner_of=own, readonly=True, check=False)
+    if head.returncode != 0 or not head.stdout.strip():
+        return {}
+    idx = f"/tmp/eri-snapshot-{os.getpid()}-{time.monotonic_ns()}.idx"
+    env = {"GIT_INDEX_FILE": idx, "GIT_AUTHOR_NAME": "ERI Code", "GIT_AUTHOR_EMAIL": "eri-code@localhost",
+           "GIT_COMMITTER_NAME": "ERI Code", "GIT_COMMITTER_EMAIL": "eri-code@localhost"}
+    try:
+        git(ws, "read-tree", "HEAD", as_owner_of=own, env=env)
+        git(ws, "add", "-A", as_owner_of=own, env=env, timeout=300)
+        tree = git(ws, "write-tree", as_owner_of=own, env=env).stdout.strip()
+        commit = git(ws, "commit-tree", tree, "-p", head.stdout.strip(), "-m",
+                     ("ERI Code snapshot before: " + (why or "a history rewrite"))[:200],
+                     as_owner_of=own, env=env).stdout.strip()
+        ref = f"refs/eri/snapshots/{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-{commit[:7]}"
+        git(ws, "update-ref", ref, commit, as_owner_of=own)
+    finally:
+        try:
+            os.unlink(idx)
+        except OSError:
+            pass
+    return {"ref": ref, "sha": commit}
 
 
 def _read_blob(ws: Workspace, spec: str) -> Optional[str]:

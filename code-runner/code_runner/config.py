@@ -62,9 +62,9 @@ class Settings:
     docker_host: str = ""
     docker_direct: bool = False
     # Budgets (per prompt)
-    wall_s: float = 2700.0              # one prompt (SPEC §97.3: 45 min, was 20)
+    wall_s: float = 86400.0             # one prompt: a 24 h safety net (SPEC §25.22; §97.3 had 45 min)
     stall_s: float = 600.0
-    max_llm_calls: int = 150            # one prompt (SPEC §97.3: was 60)
+    max_llm_calls: int = 100000         # one prompt: a safety net only (SPEC §25.22; §97.3 had 150)
     approval_timeout_s: float = 150.0
     # Engine
     engine: str = "pi"
@@ -110,10 +110,10 @@ class Settings:
     mcp_coding_url: str = ""
     mcp_agentmemory_url: str = ""
     pi_extra_dir: str = ""
-    # Session modes (SPEC §25.16)
-    auto_max_wall_s: float = 10800.0    # Auto: total agent time per session (3 h, SPEC §97.3)
-    auto_max_llm_calls: int = 500       # Auto: total LLM calls per session
-    auto_max_failures: int = 6          # Auto: consecutive failed tool calls
+    # Semi-auto / Full-auto (SPEC §25.22): per-session caps, 0 = no cap (the default)
+    auto_max_wall_s: float = 0.0        # total agent time per session
+    auto_max_llm_calls: int = 0         # total LLM calls per session
+    auto_max_failures: int = 6          # consecutive failed tool calls: the session PAUSES
     auto_registry_egress: bool = False  # Auto: pip/npm through code-egress (also needs it there)
     # «+1 h» from the app (SPEC §97.3): what one extension adds (session caps
     # in Auto, and the running prompt's limits in every mode)
@@ -124,8 +124,8 @@ class Settings:
     warn_llm_calls: int = 10
     # merge of the session's PR (SPEC §97.4): the method asked when the repo allows it
     merge_method: str = "squash"
-    # Permission mode Bypass (SPEC §25.17): off unless the operator enables it;
-    # even then never with host tools, on a direct folder or in a work space
+    # Full-auto (SPEC §25.22, the old Bypass gate): off unless the operator
+    # enables it; even then never on a direct folder or in a work space
     permission_bypass: bool = False
     plan_agent_verify: bool = True      # Plan: an agent review before archiving
     openspec_timeout_s: float = 120.0
@@ -152,6 +152,16 @@ class Settings:
     host_on_request: bool = True
     host_grant_hours: float = 8.0
     host_owners: Tuple[str, ...] = ()
+    # SPEC §25.22: hosts the owner knows (suffix match, besides the forges and
+    # the package registries): after a private read, Semi-/Full-auto send data
+    # there without a tap; containers ERI Code depends on (never stopped,
+    # recreated or deleted by Full-auto; asked in the other modes)
+    known_hosts: Tuple[str, ...] = ()
+    # SPEC §25.22: the server tools are on from the start in every personal
+    # session of a person who may turn them on (0 = the §27.9 on-request flow)
+    host_default_on: bool = True
+    protected_containers: Tuple[str, ...] = ("code-runner", "code-hostd", "code-egress", "code-docker-proxy",
+                                             "brain-assist", "llama-swap", "litellm")
     # Local forks (SPEC §86): main repos OUTSIDE the root whose worktrees live
     # in it (mounted at the same path in the runner); the age of an
     # «abbandonato» fork; the wait after the last activity before a git-only
@@ -186,9 +196,9 @@ class Settings:
             docker_bin=e.get("CODE_DOCKER_BIN", "docker"),
             docker_host=e.get("DOCKER_HOST", ""),
             docker_direct=e.get("CODE_DOCKER_DIRECT", "") in ("1", "true", "yes"),
-            wall_s=_num("CODE_WALL_S", 2700),
+            wall_s=_num("CODE_WALL_S", 86400),
             stall_s=_num("CODE_STALL_S", 600),
-            max_llm_calls=_int("CODE_MAX_LLM_CALLS", 150),
+            max_llm_calls=_int("CODE_MAX_LLM_CALLS", 100000),
             approval_timeout_s=_num("CODE_APPROVAL_TIMEOUT_S", 150),
             engine=e.get("CODE_ENGINE", "pi"),
             git_name=e.get("CODE_GIT_NAME", "ERI Code"),
@@ -217,8 +227,8 @@ class Settings:
             mcp_coding_url=e.get("CODE_MCP_CODING_URL", "").strip().rstrip("/"),
             mcp_agentmemory_url=e.get("CODE_MCP_AGENTMEMORY_URL", "").strip().rstrip("/"),
             pi_extra_dir=e.get("CODE_PI_EXTRA_DIR", "").strip(),
-            auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 10800),
-            auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 500),
+            auto_max_wall_s=_num("CODE_AUTO_MAX_WALL_S", 0),
+            auto_max_llm_calls=_int("CODE_AUTO_MAX_LLM_CALLS", 0),
             auto_max_failures=_int("CODE_AUTO_MAX_FAILURES", 6),
             auto_registry_egress=e.get("CODE_AUTO_REGISTRY_EGRESS", "") in ("1", "true", "yes"),
             extend_s=max(60.0, _num("CODE_EXTEND_S", 3600)),
@@ -243,6 +253,11 @@ class Settings:
             host_on_request=e.get("CODE_HOST_ON_REQUEST", "1") not in ("0", "false", "no"),
             host_grant_hours=max(0.25, min(_num("CODE_HOST_GRANT_HOURS", 8), 72)),
             host_owners=tuple(x.strip().lower() for x in e.get("CODE_HOST_OWNERS", "").split(",") if x.strip()),
+            host_default_on=e.get("CODE_HOST_DEFAULT_ON", "1") not in ("0", "false", "no"),
+            known_hosts=tuple(x.strip().lower() for x in e.get("CODE_KNOWN_HOSTS", "").split(",") if x.strip()),
+            protected_containers=tuple(x.strip() for x in e.get(
+                "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-docker-proxy,brain-assist,"
+                "llama-swap,litellm").split(",") if x.strip()),
             forks_extra_repos=tuple(x.strip().rstrip("/") for x in e.get("CODE_FORKS_EXTRA_REPOS", "").split(",")
                                     if x.strip().startswith("/")),
             forks_stale_days=_num("CODE_FORKS_STALE_DAYS", 30),

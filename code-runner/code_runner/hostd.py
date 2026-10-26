@@ -24,7 +24,8 @@ Protocol: one JSON request per connection, one JSON response, then close.
 Defence in depth (the runner is the trusted side and does the phone approval;
 the broker cannot verify it): `execute` of write/exec is refused without
 `meta.approval` (the approval request id), a read/ls of a denylisted path is
-refused (`protected: true`) unless it carries one, and every request is written as
+refused (`protected: true`) unless it carries one, an `auto:` id (read-only) or
+`semiauto:`/`fullauto:` id (the mode's ask list, `asklist.py`) is re-checked here, and every request is written as
 one JSON line to stdout (`docker logs code-hostd` = the audit trail: op,
 path or command, session, project, approval id, outcome, duration; never a
 write's content).
@@ -40,7 +41,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from . import hostops, readonly
+from . import fullauto, hostops, readonly
 
 SOCKET = os.environ.get("CODE_HOSTD_SOCKET", "/run/code-hostd/hostd.sock")
 MAX_REQUEST = 16 * 1024 * 1024      # a host_write's content travels in the request
@@ -82,6 +83,26 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
                                               "(it needs the owner's phone approval)"}
             approval = ""                 # never lifts the read denylist
+        elif approval.startswith(("semiauto:", "fullauto:")):
+            # SPEC §25.22: an action the session's mode approved without the phone;
+            # the mode's ask list is checked again here (defence in depth)
+            from . import asklist
+            mode = "full_auto" if approval.startswith("fullauto:") else "semi_auto"
+            protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
+                or list(fullauto.DEFAULT_PROTECTED)
+            if op == "exec":
+                cat, why = fullauto.host_exec_class(str(req.get("command") or ""), protected)
+            elif op == "write":
+                why = (fullauto.host_write_risk(str(req.get("path") or ""))
+                       or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
+                cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+            else:
+                cat, why = asklist.HOST_PROTECTED_READ, "a protected path"
+            if asklist.verdict(mode, cat) != "auto":
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: {why or cat} "
+                                              "(it needs the owner's phone approval)"}
+            if op not in ("read", "ls"):
+                approval = ""             # lifts nothing for writes/execs anyway
         # an approval id lifts the read denylist for this call only (SPEC §27.8)
         return hostops.execute(req, approved=bool(approval))
     return {"ok": False, "error": f"unknown action {action!r}"}

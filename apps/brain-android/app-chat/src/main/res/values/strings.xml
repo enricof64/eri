@@ -593,17 +593,19 @@
     <string name="approval_nothing_done">Nothing was executed.</string>
     <!-- ERI Code session modes (SPEC §25.16) -->
     <string name="code_session_mode">Session mode</string>
-    <string name="code_smode_classic">Classic</string>
-    <string name="code_smode_classic_help">Works directly; risky actions ask for approval on the phone.</string>
-    <string name="code_smode_plan">Plan</string>
-    <string name="code_smode_plan_help">Read-only exploration, then an OpenSpec change (proposal, design, tasks) that you review; then task by task, verification and archive.</string>
-    <string name="code_smode_task">Tasks</string>
-    <string name="code_smode_task_help">Splits the request into tasks, shows them and runs them in order without a review stop; a checkpoint commit after each task; stops and asks on a failure.</string>
-    <string name="code_smode_auto">Auto — use with care</string>
-    <string name="code_smode_auto_short">Auto</string>
-    <string name="code_smode_auto_help">Actions that touch only the workspace are approved automatically, within hard limits.</string>
     <string name="code_smode_auto_warning">Use with care: actions that touch only the workspace are approved automatically; push, PR, publishing and deletes outside the workspace always ask on the phone. Limits: time, calls, errors.</string>
     <string name="code_smode_needs_git">Plan and Tasks need a branch or a new project: not available directly in the folder.</string>
+    <!-- Unified execution modes (ticket #42, SPEC §25; help texts per the 26/10 owner decision: same capabilities in every mode, only the ask list differs) -->
+    <string name="code_mode_classic">Classic</string>
+    <string name="code_mode_classic_help">Asks for every risky action (server, push, merge, deletions); never for reads and local work.</string>
+    <string name="code_mode_plan">Plan</string>
+    <string name="code_mode_plan_help">Read-only, then a plan to approve.</string>
+    <string name="code_mode_semi_auto">Semi-auto</string>
+    <string name="code_mode_semi_auto_help">Asks only for pushes to main or forced, merges into the main branch and destructive server commands.</string>
+    <string name="code_mode_full_auto">Full-auto</string>
+    <string name="code_mode_full_auto_help">Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code\'s own services.</string>
+    <string name="code_plan_tasks_option">Run the tasks one by one</string>
+    <string name="code_full_auto_phone_note">Needs your approval on the phone: until you approve it works in Semi-auto.</string>
     <string name="code_openspec_consent">Initialize OpenSpec in the project (creates the openspec/ folder)</string>
     <plurals name="code_openspec_uses">
         <item quantity="one">The project uses OpenSpec: %1$d spec</item>
@@ -615,9 +617,10 @@
     </plurals>
     <string name="code_auto_confirm_title">Start in Auto mode?</string>
     <string name="code_auto_confirm_ok">Start in Auto</string>
-    <string name="code_change_mode">Change mode</string>
-    <string name="code_change_mode_help">Only stricter modes</string>
     <string name="code_mode_badge">Mode: %1$s</string>
+    <string name="code_mode_chip">Mode: %1$s</string>
+    <string name="code_mode_confirm_title">Switch to %1$s?</string>
+    <string name="code_mode_confirm_ok">Switch</string>
     <string name="code_mode_consent_title">Initialize OpenSpec?</string>
     <string name="code_mode_consent_text">The project does not use OpenSpec yet. To switch to %1$s, the openspec/ folder is created in the project.</string>
     <string name="code_mode_consent_ok">Initialize and switch</string>
@@ -674,6 +677,7 @@
     <string name="code_err_auto_cap_wall">Auto limit: time used up</string>
     <string name="code_err_auto_cap_calls">Auto limit: LLM calls used up</string>
     <string name="code_err_auto_cap_failures">Auto limit: too many errors in a row</string>
+    <string name="code_err_auto_paused_failures">Paused after 6 failed tool calls in a row</string>
     <string name="code_err_auto_confirm">Auto mode must be confirmed before starting.</string>
     <string name="code_err_mode_workspace">Plan and Tasks need a branch or a new project, not the folder directly.</string>
     <string name="code_err_openspec_consent">Consent is needed to initialize OpenSpec in the project.</string>
@@ -756,30 +760,39 @@
     <string name="code_work_private_short">Private</string>
     <string name="code_work_shared_short">Shared</string>
     <!-- ERI Code permission modes (SPEC §25.17) -->
-    <string name="code_notice_permission">Mode: %1$s</string>
-    <string name="code_perm_title">Permissions</string>
-    <string name="code_perm_chip">Permission mode: %1$s. Change</string>
-    <string name="code_perm_ask">Ask</string>
-    <string name="code_perm_ask_help">Asks you before anything outside the workspace. Read-only commands run without asking.</string>
-    <string name="code_perm_auto">Auto</string>
-    <string name="code_perm_auto_help">Approves actions inside the workspace by itself. Pushes, destructive git commands and anything outside still ask.</string>
-    <string name="code_perm_auto_server">On the server, every write and every command that is not read-only still asks for your approval.</string>
     <!-- ERI Code server access (SPEC §27.9) -->
     <string name="code_host_access_always">Server access: always on in this project</string>
     <string name="code_host_access_on">Server access on · Revoke</string>
     <string name="code_host_access_request">Server access…</string>
     <string name="code_host_access_help">Asks for approval on your phone. Reads are then free; writes and commands always ask.</string>
     <string name="code_host_access_requested">Request sent: approve it on your phone</string>
-    <string name="code_perm_plan">Plan</string>
-    <string name="code_perm_plan_help">Read-only: the agent explores and proposes a plan. Nothing is changed until you switch mode.</string>
-    <string name="code_perm_bypass">Bypass</string>
-    <string name="code_perm_bypass_help">No approvals inside the sandbox. Never available with the server tools or on a direct folder.</string>
-    <string name="code_perm_confirm_title">Switch to %1$s?</string>
-    <string name="code_perm_confirm_auto">The agent will approve actions inside the workspace by itself, from its next action.</string>
-    <string name="code_perm_confirm_bypass">The agent will not ask you for anything inside the sandbox, from its next action.</string>
-    <string name="code_perm_confirm_ok">Switch</string>
     <string name="steps_auto_readonly">auto (read-only): %1$s</string>
     <string name="steps_permission_mode">Mode: %1$s</string>
+    <!-- Ticket #42: Full-auto phone approval notices -->
+    <string name="code_full_auto_approval_pending">Approve on your phone to switch to Full-auto</string>
+    <string name="code_full_auto_unavailable">Full-auto not available: %1$s</string>
+    <!-- Ticket #42 (SPEC update 26/10): the risky-actions summary of a run, every mode (same ask list differs, same safety net) -->
+    <string name="code_risky_summary">Risky actions (%1$d)</string>
+    <string name="code_risky_action_notice">ERI Code ran: %1$s</string>
+    <string name="code_risky_cat_sandbox_risky">Sandbox: risky action</string>
+    <string name="code_risky_cat_child_agent">Sub-agent</string>
+    <string name="code_risky_cat_mcp_write">MCP write</string>
+    <string name="code_risky_cat_delete_outside">Delete outside the workspace</string>
+    <string name="code_risky_cat_git_rewrite">Git history rewrite</string>
+    <string name="code_risky_cat_push_branch">Push to a branch</string>
+    <string name="code_risky_cat_push_default">Push to main</string>
+    <string name="code_risky_cat_force_push">Force push</string>
+    <string name="code_risky_cat_merge_default">Merge into main</string>
+    <string name="code_risky_cat_merge_other">Merge into another branch</string>
+    <string name="code_risky_cat_host_write">Server write</string>
+    <string name="code_risky_cat_host_exec">Server command</string>
+    <string name="code_risky_cat_host_destructive">Destructive server command</string>
+    <string name="code_risky_cat_host_unchecked">Unverified server action</string>
+    <string name="code_risky_cat_host_boot">Server reboot</string>
+    <string name="code_risky_cat_host_protected_read">Protected file read</string>
+    <string name="code_risky_cat_exfil_known">Data sent to a known destination</string>
+    <string name="code_risky_cat_exfil_unknown">Data sent to an unknown destination</string>
+    <string name="code_risky_cat_dependency">New dependency</string>
     <!-- SPEC §78: every space at once, no switcher -->
     <string name="space_new_chat_in">New chat in %1$s</string>
     <string name="space_new_project_in">New project in %1$s</string>

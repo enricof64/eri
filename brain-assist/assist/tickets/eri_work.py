@@ -211,7 +211,8 @@ def _brief(r: Dict[str, Any], p: Principal) -> Dict[str, Any]:
     from ..code import service as csvc
     seen = csvc.sees(r, p)
     out = {"status": r["status"], "working": _working(r), "pr_url": r.get("pr_url"), "can_open": seen,
-           "session_mode": r.get("session_mode") or "classic", "plan_state": r.get("plan_state"),
+           "session_mode": r.get("session_mode") or "classic", "code_mode": r.get("code_mode") or "classic",
+           "plan_state": r.get("plan_state"),
            # «Esegui il piano»: a proposed plan, a session the person may drive
            "can_execute": seen and r.get("plan_state") == "proposed" and _open(r)}
     if seen:
@@ -454,11 +455,11 @@ async def eri_start(space_id: str, ref: str, req: Optional[StartIn] = None,
     title = f"{t.get('key') or ''} · {t.get('title') or ''}".strip(" ·")[:200]
     # Plan mode: «Prepara un piano» is the consent to `openspec init` (§25.16),
     # which only ever writes into the session's own branch
-    plan = {"session_mode": "plan", "openspec_init": True} if req.plan else {}
+    plan = {"code_mode": "plan", "openspec_init": True} if req.plan else {}
     body = croutes.CreateIn(task="", title=title, project_id=_pid(t), model=req.model, **plan, **how)
     out = await croutes.create(body, p)            # every ERI Code rule (SPEC §55) applies here
     sid = out["id"]
-    csvc.update(sid, ticket_id=t["id"])
+    csvc.update(sid, ticket_id=t["id"], code_mode=out.get("code_mode") or "classic")
     # linked first: whatever happens next, the ticket knows its session
     await _link(space_id, who, t["id"], "code_session", sid, {"deep_link": f"brain://code/{sid}"})
     try:

@@ -1854,8 +1854,10 @@ function stepsHtml(steps, scope) {
         + `<span class="chat-step-label">${escHtml(t(l.key, l.params))}</span></div>`;
     }
     if (r.type === 'perm') {
-      const mode = ['ask', 'auto', 'plan', 'bypass'].includes(r.mode) ? t(`tab.chat.code.perm.${r.mode}`) : r.mode;
-      return `<div class="chat-step chat-step--perm" role="note">${escHtml(t('tab.chat.steps.permission', { mode }))}</div>`;
+      const modeMap = { ask: 'classic', auto: 'semi_auto', plan: 'plan', bypass: 'full_auto' };
+      const codeMode = modeMap[r.mode] || r.mode;
+      const mode = ['ask', 'auto', 'plan', 'bypass'].includes(r.mode) ? t(`tab.chat.code.mode.${codeMode}`) : r.mode;
+      return `<div class="chat-step chat-step--perm" role="note">${escHtml(t('tab.chat.steps.mode', { mode }))}</div>`;
     }
     if (r.type === 'auto' && r.readonly) {
       return `<div class="chat-step chat-step--auto"><span class="chat-step-mark" aria-hidden="true">✓</span> ${escHtml(

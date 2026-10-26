@@ -101,6 +101,15 @@ PATH_ENV = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 # Compose file pattern: docker-compose.yml, compose.yaml, docker-compose.prod.yml, etc.
 COMPOSE_RX = re.compile(r"^(docker-)?compose(\.[A-Za-z0-9_-]+)?\.ya?ml$", re.I)
+# SPEC §25.22: every server CONFIG file gets the automatic `.bak-<date>` too
+# (compose files since §27, now also configs), in every mode
+CONFIG_RX = re.compile(r"(\.(ya?ml|json|jsonc|toml|ini|conf|cfg|cnf|env|properties|xml|service|timer|rules|"
+                       r"cron|plist)|^(Caddyfile|Dockerfile|nginx\.conf|crontab|\.env(\..+)?))$", re.I)
+
+
+def backed_up(name: str) -> bool:
+    """The file gets a `.bak-<date>` copy before a host_write changes it."""
+    return bool(COMPOSE_RX.match(name) or CONFIG_RX.search(name))
 
 # Forbidden exec commands: guard rails against mistakes and prompt injection, not a sandbox
 # (an approved shell can always obfuscate, but we prevent the obvious ones).
@@ -437,7 +446,7 @@ def op_write(req: Dict[str, Any]) -> Dict[str, Any]:
 
         # Backup compose files before editing. Check resolved path and its basename.
         basename = os.path.basename(rp)
-        if COMPOSE_RX.match(basename):
+        if backed_up(basename):
             try:
                 # Try to read the current content (file must exist and be regular)
                 current_bytes = None
@@ -706,7 +715,7 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         # Mention compose backup in the preview (check against the resolved target path)
         if target:
             basename = os.path.basename(target)
-            if COMPOSE_RX.match(basename):
+            if backed_up(basename):
                 if "\n(a backup" not in args:  # avoid duplication
                     lines = args.split("\n")
                     # Insert after the first line (the file path)

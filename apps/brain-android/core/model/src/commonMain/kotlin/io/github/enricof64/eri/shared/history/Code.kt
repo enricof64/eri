@@ -73,18 +73,26 @@ data class CodeSession(
     /** PR status of the session branch (last known, cached). */
     val pr: CodePr? = null,
     // session modes (SPEC §25.16; an older server sends none of them)
-    /** `classic` | `plan` | `task` | `auto`. */
+    // new unified execution mode (SPEC §25; supersedes session_mode + permission_mode)
+    /** `classic` | `plan` | `semi_auto` | `full_auto`. */
+    @SerialName("code_mode") val codeMode: String? = null,
+    /** The modes this session may switch to. */
+    @SerialName("code_modes") val codeModes: List<String> = emptyList(),
+    /** Plan mode only: run tasks one by one instead of all at once. */
+    @SerialName("plan_tasks") val planTasks: Boolean = false,
+    // legacy session/permission modes (for clients that need them; new clients should use code_mode)
+    /** `classic` | `plan` | `task` | `auto` (workflow only, never auto for new code_mode). */
     @SerialName("session_mode") val sessionMode: String = "classic",
     /** The plan's state, in the list rows (the full [plan] is on GET of one session). */
     @SerialName("plan_state") val planState: String? = null,
     /** Plan / Task mode only: the OpenSpec change and its tasks. */
     val plan: CodePlan? = null,
-    /** Auto mode only: the hard caps and what was used of them. */
+    /** Auto mode only (legacy) or Semi-auto/Full-auto mode: the hard caps and what was used of them. */
     val auto: CodeAuto? = null,
-    // permission modes (SPEC §25.17; an older server sends none of them)
+    // legacy permission modes (SPEC §25.17; older clients use these)
     /** `ask` | `auto` | `plan` | `bypass`; null = Ask (Auto for an older `session_mode: auto`). */
     @SerialName("permission_mode") val permissionMode: String? = null,
-    /** The modes this session may switch to (Bypass only where the server allows it). */
+    /** The modes this session may switch to (legacy; use codeModes for new code_mode). */
     @SerialName("permission_modes") val permissionModes: List<String> = emptyList(),
     /** The session has the server tools: writes on the server always ask, in every mode. */
     @SerialName("host_tools") val hostTools: Boolean = false,
@@ -111,6 +119,8 @@ data class CodeSession(
     /** SPEC §85: the ticket ERI works on in this session, and the way back to it (`brain://work/…`). */
     @SerialName("ticket_id") val ticketId: String? = null,
     @SerialName("ticket_link") val ticketLink: String? = null,
+    /** Ticket #42: only on the create answer of a `full_auto` session: the phone approval to switch into it. */
+    @SerialName("full_auto") val fullAuto: CodeFullAutoApproval? = null,
 ) {
     /** [errorRaw] read either way: an object `{code, message}` or a bare string (message only). */
     val lastError: CodeError? get() = when (val e = errorRaw) {
@@ -533,12 +543,20 @@ data class CodeCreateRequest(
     val model: String? = null,
     @SerialName("planner_model") val plannerModel: String? = null,
     val check: String? = null,
+    // new unified execution mode (SPEC §25)
+    /** `classic` | `plan` | `semi_auto` | `full_auto`; null = the server's default (classic). */
+    @SerialName("code_mode") val codeMode: String? = null,
+    /** Plan mode only: run tasks one by one. */
+    @SerialName("plan_tasks") val planTasks: Boolean? = null,
+    /** Consent to create `openspec/` in the project (plan without OpenSpec, or a new project). */
+    @SerialName("openspec_init") val openspecInit: Boolean? = null,
+    /** Semi-auto / Full-auto: the owner confirmed the warning. */
+    @SerialName("auto_confirmed") val autoConfirmed: Boolean? = null,
+    /** Full-auto at creation: the approval id (required; full_auto at creation is refused without it). */
+    @SerialName("full_auto_approval") val fullAutoApproval: String? = null,
+    // legacy (older clients)
     /** `classic` | `plan` | `task` | `auto`; null = the server's default (classic). */
     @SerialName("session_mode") val sessionMode: String? = null,
-    /** Consent to create `openspec/` in the project (plan/task without OpenSpec, or a new project). */
-    @SerialName("openspec_init") val openspecInit: Boolean? = null,
-    /** Auto mode: the owner confirmed the warning (the server refuses auto without it). */
-    @SerialName("auto_confirmed") val autoConfirmed: Boolean? = null,
     /** `clone` (and `fetch` from a forge): the connection; `clone` also the repository. */
     @SerialName("connection_id") val connectionId: String? = null,
     @SerialName("repo_owner") val repoOwner: String? = null,
@@ -757,6 +775,30 @@ data class CodeAutoUsed(
 @Serializable
 data class CodeAuto(val caps: CodeAutoCaps = CodeAutoCaps(), val used: CodeAutoUsed = CodeAutoUsed())
 
+/** Ticket #42: where the automatic safety net of a risky action landed (git ref, backup file, …). */
+@Serializable
+data class CodeRiskySafety(
+    val ref: String? = null,
+    val sha: String? = null,
+    val backup: String? = null,
+    @SerialName("backup_tag") val backupTag: String? = null,
+)
+
+/**
+ * Ticket #42: one risky action of a run, in every mode (Classic/Semi-auto/Full-auto share the
+ * same ask list; the automatic safety net always runs): `done.risky` (SPEC update 26/10).
+ */
+@Serializable
+data class CodeRiskyItem(
+    val at: String? = null,
+    val category: String = "",
+    val tool: String = "",
+    val what: String = "",
+    /** `auto` | `approved` | `rule`. */
+    val how: String? = null,
+    val safety: CodeRiskySafety? = null,
+)
+
 @Serializable
 data class CodePlanSpec(val path: String = "", val text: String = "")
 
@@ -784,9 +826,41 @@ data class CodePlanResponse(
 @Serializable
 data class CodePlanReviewRequest(val action: String, val feedback: String = "")
 
-/** `POST …/mode`: only to a STRICTER mode. */
+/** `POST …/mode`: unified code mode request (SPEC §25). */
 @Serializable
 data class CodeModeRequest(
+    @SerialName("code_mode") val codeMode: String,
+    @SerialName("plan_tasks") val planTasks: Boolean? = null,
+    @SerialName("openspec_init") val openspecInit: Boolean? = null,
+    val confirmed: Boolean? = null,
+    @SerialName("approval_id") val approvalId: String? = null,
+)
+
+/** `POST …/mode`: unified code mode result. May contain full_auto approval state. */
+@Serializable
+data class CodeModeResult(
+    @SerialName("code_mode") val codeMode: String? = null,
+    val from: String? = null,
+    val changed: Boolean = false,
+    @SerialName("session_mode") val sessionMode: String? = null,
+    @SerialName("code_modes") val codeModes: List<String> = emptyList(),
+    val status: String? = null,
+    @SerialName("approval_id") val approvalId: String? = null,
+)
+
+/** Full-auto approval state in create/mode response. */
+@Serializable
+data class CodeFullAutoApproval(
+    val status: String = "approval_pending",
+    @SerialName("approval_id") val approvalId: String? = null,
+    val reason: String? = null,
+)
+
+/** Legacy mode/permission request types (kept for backward compatibility) */
+
+/** `POST …/mode`: only to a STRICTER mode (legacy session_mode). */
+@Serializable
+data class CodeSessionModeRequest(
     @SerialName("session_mode") val sessionMode: String,
     @SerialName("openspec_init") val openspecInit: Boolean? = null,
 )
@@ -804,12 +878,6 @@ data class CodePermissionResult(
     val from: String? = null,
     val changed: Boolean = false,
     @SerialName("permission_modes") val permissionModes: List<String> = emptyList(),
-)
-
-@Serializable
-data class CodeModeResult(
-    @SerialName("session_mode") val sessionMode: String? = null,
-    val from: String? = null,
 )
 
 /** A space reference in the unified catalog. */

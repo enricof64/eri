@@ -66,34 +66,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.CodeAutoView
-import io.github.enricof64.eri.chat.code.CodePermission
+import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodePlans
-import io.github.enricof64.eri.chat.code.CodeSessionMode
 import io.github.enricof64.eri.chat.code.CodeViewModel
 import io.github.enricof64.eri.chat.code.NewSessionForm
 import io.github.enricof64.eri.chat.code.OpenSession
 import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.history.CodePlanDocs
 import io.github.enricof64.eri.shared.history.CodePlanTask
+import io.github.enricof64.eri.shared.history.CodeRiskyItem
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 
 // ── labels ──────────────────────────────────────────────────────────────────
 
 @Composable
-fun sessionModeLabel(mode: String, short: Boolean = false): String = stringResource(when (mode) {
-    CodeSessionMode.PLAN -> R.string.code_smode_plan
-    CodeSessionMode.TASK -> R.string.code_smode_task
-    CodeSessionMode.AUTO -> if (short) R.string.code_smode_auto_short else R.string.code_smode_auto
-    else -> R.string.code_smode_classic
+fun codeModeLabel(mode: String): String = stringResource(when (mode) {
+    CodeMode.PLAN -> R.string.code_mode_plan
+    CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto
+    CodeMode.FULL_AUTO -> R.string.code_mode_full_auto
+    else -> R.string.code_mode_classic
 })
 
 @Composable
-private fun sessionModeHelp(mode: String): String = stringResource(when (mode) {
-    CodeSessionMode.PLAN -> R.string.code_smode_plan_help
-    CodeSessionMode.TASK -> R.string.code_smode_task_help
-    CodeSessionMode.AUTO -> R.string.code_smode_auto_help
-    else -> R.string.code_smode_classic_help
+fun codeModeLabelHelp(mode: String): String = stringResource(when (mode) {
+    CodeMode.PLAN -> R.string.code_mode_plan_help
+    CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto_help
+    CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
+    else -> R.string.code_mode_classic_help
 })
 
 @Composable
@@ -133,21 +133,41 @@ fun planTabTitle(o: OpenSession): String {
 
 // ── new session: the mode picker ────────────────────────────────────────────
 
-/** Classic / Plan / Tasks / Auto, Auto's warning, the OpenSpec consent or note. */
+/** Unified code mode picker: Classic / Plan / Semi-auto / Full-auto, with option for plan_tasks and confirmations. */
 @Composable
 fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
     Section(stringResource(R.string.code_session_mode))
-    CodeSessionMode.ALL.forEach { m ->
-        val allowed = f.sessionModeAllowed(m)
-        ChoiceRow(f.sessionMode == m, sessionModeLabel(m), sessionModeHelp(m), enabled = allowed) {
-            vm.editForm { it.copy(sessionMode = m) }
+    CodeMode.ALL.forEach { m ->
+        val allowed = f.codeModeAllowed(m)
+        ChoiceRow(f.codeMode == m, codeModeLabel(m), codeModeLabelHelp(m), enabled = allowed) {
+            vm.editForm { it.copy(codeMode = m, planTasks = false) }
         }
     }
-    if (!f.sessionModeAllowed(CodeSessionMode.PLAN)) {
+    if (!f.codeModeAllowed(CodeMode.PLAN)) {
         Text(stringResource(R.string.code_smode_needs_git), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
     }
-    if (f.sessionMode == CodeSessionMode.AUTO) AutoWarning(Modifier.padding(top = Space.sm))
+    // Plan mode: show plan_tasks checkbox and OpenSpec consent
+    if (f.codeMode == CodeMode.PLAN) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.sm).clip(MaterialTheme.shapes.medium)
+                .toggleable(value = f.planTasks, role = Role.Checkbox) { v -> vm.editForm { it.copy(planTasks = v) } }
+                .padding(vertical = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = f.planTasks, onCheckedChange = null)
+            Spacer(Modifier.width(Space.sm))
+            Text(stringResource(R.string.code_plan_tasks_option), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        }
+    }
+    // Semi-auto and Full-auto: show warning
+    if (f.codeMode in CodeMode.AUTO) AutoWarning(Modifier.padding(top = Space.sm))
+    // Full-auto: extra note about phone approval
+    if (f.codeMode == CodeMode.FULL_AUTO) {
+        Text(stringResource(R.string.code_full_auto_phone_note), style = MaterialTheme.typography.bodySmall,
+            color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.sm))
+    }
+    // OpenSpec consent or note
     if (f.needsOpenspecConsent) {
         Row(
             Modifier.fillMaxWidth().padding(top = Space.sm).clip(MaterialTheme.shapes.medium)
@@ -159,7 +179,7 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
             Spacer(Modifier.width(Space.sm))
             Text(stringResource(R.string.code_openspec_consent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
-    } else if (CodeSessionMode.planned(f.sessionMode)) {
+    } else if (f.codeMode == CodeMode.PLAN) {
         f.projectOpenspecSpecs?.let { n ->
             Text(pluralStringResource(R.plurals.code_openspec_uses, n, n), style = MaterialTheme.typography.bodySmall,
                 color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
@@ -192,52 +212,23 @@ fun AutoConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 // ── session header: badge + «Cambia modalità» ───────────────────────────────
 
+/** A pure label (no menu: the composer chip is the one switch, ticket #42). */
 @Composable
 fun ModeBadge(o: OpenSession, vm: CodeViewModel) {
-    var menu by remember { mutableStateOf(false) }
-    val mode = o.sessionMode
-    val auto = mode == CodeSessionMode.AUTO
+    val mode = o.codeMode
     val (fg, bg) = when (mode) {
-        CodeSessionMode.AUTO -> BrainColors.Amber to BrainTheme.colors.amberContainer
-        CodeSessionMode.PLAN, CodeSessionMode.TASK -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
+        CodeMode.SEMI_AUTO -> BrainColors.Amber to BrainTheme.colors.amberContainer
+        CodeMode.FULL_AUTO -> BrainColors.Rose to BrainTheme.colors.roseContainer
+        CodeMode.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val targets = o.modeTargets
-    val label = stringResource(R.string.code_mode_badge, sessionModeLabel(mode, short = true))
-    Box {
-        Row(
-            Modifier.clip(CircleShape).background(bg)
-                .then(if (targets.isNotEmpty()) Modifier.clickable(role = Role.Button, enabled = o.busy == null) { menu = true } else Modifier)
-                .padding(start = Space.sm, end = if (targets.isNotEmpty()) 2.dp else Space.sm, top = 3.dp, bottom = 3.dp)
-                .semantics { contentDescription = label },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (auto) {
-                Icon(Icons.Rounded.WarningAmber, null, Modifier.size(12.dp), tint = fg)
-                Spacer(Modifier.width(3.dp))
-            }
-            Text(sessionModeLabel(mode, short = true), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
-                fontWeight = if (auto) FontWeight.SemiBold else null)
-            if (targets.isNotEmpty()) Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(16.dp), tint = fg)
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            Text(stringResource(R.string.code_change_mode), style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs))
-            Text(stringResource(R.string.code_change_mode_help), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg))
-            targets.forEach { t ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(sessionModeLabel(t))
-                            Text(sessionModeHelp(t), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    },
-                    onClick = { menu = false; vm.changeMode(t) },
-                )
-            }
-        }
+    val label = stringResource(R.string.code_mode_badge, codeModeLabel(mode))
+    Row(
+        Modifier.clip(CircleShape).background(bg).padding(horizontal = Space.sm, vertical = 3.dp)
+            .semantics { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(codeModeLabel(mode), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1)
     }
 }
 
@@ -248,7 +239,7 @@ fun ModeConsentDialog(o: OpenSession, vm: CodeViewModel) {
     AlertDialog(
         onDismissRequest = vm::cancelModeConsent,
         title = { Text(stringResource(R.string.code_mode_consent_title)) },
-        text = { Text(stringResource(R.string.code_mode_consent_text, sessionModeLabel(target))) },
+        text = { Text(stringResource(R.string.code_mode_consent_text, codeModeLabel(target))) },
         confirmButton = { TextButton(onClick = vm::confirmModeConsent) { Text(stringResource(R.string.code_mode_consent_ok)) } },
         dismissButton = { TextButton(onClick = vm::cancelModeConsent) { Text(stringResource(R.string.cancel)) } },
     )
@@ -309,7 +300,7 @@ fun PlanPane(o: OpenSession, vm: CodeViewModel) {
             docs?.error?.let { e -> item(key = "docs-error") { ErrorBox(e) } }
             docs?.docs?.let { d -> item(key = "docs") { PlanDocsView(d) } }
         }
-        if (o.canReview || (CodePlans.canReview(o.sessionMode, plan) && o.busy == "review")) {
+        if (o.canReview || (o.codeMode == CodeMode.PLAN && plan?.state == CodePlans.PROPOSED && o.busy == "review")) {
             ReviewBar(o, onApprove = { vm.reviewPlan("approve") }, onRevise = { revise = true }, onReject = { confirmReject = true })
         }
     }
@@ -488,36 +479,20 @@ private fun ReviseDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
     )
 }
 
-// ── permission mode chip in the composer (SPEC §25.17) ──────────────────────
-
+/** Code mode chip left of the message field: shows current mode, opens menu to switch. */
 @Composable
-fun permissionModeLabel(mode: String): String = stringResource(when (mode) {
-    CodePermission.AUTO -> R.string.code_perm_auto
-    CodePermission.PLAN -> R.string.code_perm_plan
-    CodePermission.BYPASS -> R.string.code_perm_bypass
-    else -> R.string.code_perm_ask
-})
-
-@Composable
-private fun permissionModeHelp(mode: String): String = stringResource(when (mode) {
-    CodePermission.AUTO -> R.string.code_perm_auto_help
-    CodePermission.PLAN -> R.string.code_perm_plan_help
-    CodePermission.BYPASS -> R.string.code_perm_bypass_help
-    else -> R.string.code_perm_ask_help
-})
-
-/** «Chiedi ▾» left of the message field: the modes the server offers, switchable mid-run. */
-@Composable
-fun PermissionChip(o: OpenSession, vm: CodeViewModel) {
+fun CodeModeChip(o: OpenSession, vm: CodeViewModel) {
     var menu by remember { mutableStateOf(false) }
-    val mode = o.permissionMode
+    var confirmingMode by remember { mutableStateOf<String?>(null) }
+    val mode = o.codeMode
     val (fg, bg) = when (mode) {
-        CodePermission.AUTO, CodePermission.BYPASS -> BrainColors.Amber to BrainTheme.colors.amberContainer
-        CodePermission.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
+        CodeMode.SEMI_AUTO -> BrainColors.Amber to BrainTheme.colors.amberContainer
+        CodeMode.FULL_AUTO -> BrainColors.Rose to BrainTheme.colors.roseContainer
+        CodeMode.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val label = permissionModeLabel(mode)
-    val a11y = stringResource(R.string.code_perm_chip, label)
+    val label = codeModeLabel(mode)
+    val a11y = stringResource(R.string.code_mode_chip, label)
     Box {
         Row(
             Modifier.heightIn(min = 48.dp).clip(CircleShape)
@@ -528,69 +503,122 @@ fun PermissionChip(o: OpenSession, vm: CodeViewModel) {
         ) {
             Row(Modifier.clip(CircleShape).background(bg).padding(start = Space.sm, end = 2.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1,
-                    fontWeight = if (mode != CodePermission.ASK) FontWeight.SemiBold else null)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
                 Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(16.dp), tint = fg)
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            Text(stringResource(R.string.code_perm_title), style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs))
-            o.permissionOptions.forEach { m ->
+            o.codeModes.forEach { m ->
                 DropdownMenuItem(
                     leadingIcon = { if (m == mode) Icon(Icons.Rounded.Check, null) else Spacer(Modifier.size(24.dp)) },
                     text = {
                         Column {
-                            Text(permissionModeLabel(m))
-                            Text(permissionModeHelp(m), style = MaterialTheme.typography.bodySmall,
+                            Text(codeModeLabel(m))
+                            Text(codeModeLabelHelp(m), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            if (m == CodePermission.AUTO && o.session.hostTools) {
-                                Text(stringResource(R.string.code_perm_auto_server), style = MaterialTheme.typography.bodySmall,
-                                    color = BrainColors.Amber, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
                         }
                     },
-                    onClick = { menu = false; vm.changePermission(m) },
+                    onClick = {
+                        if (CodeMode.needsConfirm(mode, m)) {
+                            confirmingMode = m
+                            menu = false
+                        } else {
+                            menu = false
+                            vm.changeMode(m)
+                        }
+                    },
                 )
             }
-            val hostAccess = o.session.hostAccess
-            if (hostAccess != null && hostAccess.state != "unavailable") {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    leadingIcon = { Spacer(Modifier.size(24.dp)) },
-                    text = {
-                        Column {
-                            Text(when (hostAccess.state) {
-                                "always" -> stringResource(R.string.code_host_access_always)
-                                "on" -> stringResource(R.string.code_host_access_on)
-                                else -> stringResource(R.string.code_host_access_request)
-                            })
-                            if (hostAccess.state == "off") {
-                                Text(stringResource(R.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    },
-                    onClick = { menu = false; if (hostAccess.state == "on") vm.revokeHostAccess() else if (hostAccess.state == "off") vm.requestHostAccess() },
-                    enabled = hostAccess.state != "always"
-                )
+        }
+        if (confirmingMode != null) {
+            CodeModeConfirmDialog(confirmingMode!!, mode, o, vm) {
+                confirmingMode = null
             }
         }
     }
 }
 
-/** A looser Auto / Bypass: say what changes (on the server: writes still ask), then switch. */
+/** Confirm before switching to a stricter mode (Semi-auto or Full-auto). */
 @Composable
-fun PermissionConfirmDialog(o: OpenSession, vm: CodeViewModel) {
-    val target = o.permConfirm ?: return
-    val body = stringResource(if (target == CodePermission.BYPASS) R.string.code_perm_confirm_bypass else R.string.code_perm_confirm_auto)
-    val server = if (o.session.hostTools) "\n\n" + stringResource(R.string.code_perm_auto_server) else ""
+private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, vm: CodeViewModel, onDismiss: () -> Unit) {
     AlertDialog(
-        onDismissRequest = vm::cancelPermission,
+        onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
-        title = { Text(stringResource(R.string.code_perm_confirm_title, permissionModeLabel(target))) },
-        text = { Text(body + server) },
-        confirmButton = { TextButton(onClick = vm::confirmPermission) { Text(stringResource(R.string.code_perm_confirm_ok)) } },
-        dismissButton = { TextButton(onClick = vm::cancelPermission) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.code_mode_confirm_title)) },
+        text = {
+            val baseText = stringResource(when (target) {
+                CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto_help
+                CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
+                else -> R.string.code_mode_classic_help
+            })
+            val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(R.string.code_full_auto_phone_note)}" else ""
+            Text(baseText + fullAutoNote)
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                vm.changeMode(target, confirmed = true)
+            }) {
+                Text(stringResource(R.string.code_mode_confirm_ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+// ── risky actions summary (ticket #42, SPEC update 26/10) ──────────────────
+
+@Composable
+private fun riskyCategoryLabel(category: String): String = when (category) {
+    "sandbox_risky" -> stringResource(R.string.code_risky_cat_sandbox_risky)
+    "child_agent" -> stringResource(R.string.code_risky_cat_child_agent)
+    "mcp_write" -> stringResource(R.string.code_risky_cat_mcp_write)
+    "delete_outside" -> stringResource(R.string.code_risky_cat_delete_outside)
+    "git_rewrite" -> stringResource(R.string.code_risky_cat_git_rewrite)
+    "push_branch" -> stringResource(R.string.code_risky_cat_push_branch)
+    "push_default" -> stringResource(R.string.code_risky_cat_push_default)
+    "force_push" -> stringResource(R.string.code_risky_cat_force_push)
+    "merge_default" -> stringResource(R.string.code_risky_cat_merge_default)
+    "merge_other" -> stringResource(R.string.code_risky_cat_merge_other)
+    "host_write" -> stringResource(R.string.code_risky_cat_host_write)
+    "host_exec" -> stringResource(R.string.code_risky_cat_host_exec)
+    "host_destructive" -> stringResource(R.string.code_risky_cat_host_destructive)
+    "host_unchecked" -> stringResource(R.string.code_risky_cat_host_unchecked)
+    "host_boot" -> stringResource(R.string.code_risky_cat_host_boot)
+    "host_protected_read" -> stringResource(R.string.code_risky_cat_host_protected_read)
+    "exfil_known" -> stringResource(R.string.code_risky_cat_exfil_known)
+    "exfil_unknown" -> stringResource(R.string.code_risky_cat_exfil_unknown)
+    "dependency" -> stringResource(R.string.code_risky_cat_dependency)
+    else -> category
+}
+
+/** `safety.ref` (a git ref/sha) or `safety.backup_tag`, whichever the server set. */
+private fun riskySafetyRef(item: CodeRiskyItem): String? =
+    item.safety?.ref?.takeIf { it.isNotBlank() } ?: item.safety?.backupTag?.takeIf { it.isNotBlank() }
+
+/** «Azioni rischiose (N)» under the result of a done turn, one line per item. */
+@Composable
+fun RiskySummary(items: List<CodeRiskyItem>) {
+    if (items.isEmpty()) return
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
+        .background(BrainTheme.colors.amberDeep).border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.medium)) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 40.dp)
+            .padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(16.dp), tint = BrainColors.Amber)
+            Spacer(Modifier.width(Space.sm))
+            Text(stringResource(R.string.code_risky_summary, items.size), style = MaterialTheme.typography.labelMedium,
+                color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = BrainTheme.colors.t2)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)) {
+            items.forEach { item ->
+                val ref = riskySafetyRef(item)
+                val line = riskyCategoryLabel(item.category) + ": " + item.what + (ref?.let { " · $it" } ?: "")
+                Text(line, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1,
+                    modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+    }
+}
+

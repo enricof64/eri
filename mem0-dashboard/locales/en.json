@@ -2489,7 +2489,34 @@
           "new_help": "A new empty repository in the projects folder.",
           "direct": "Directly in the folder",
           "direct_help": "Changes the folder itself. It needs your approval on the phone, and a snapshot is taken first so it can be undone.",
-          "needs_git": "A branch needs a git repository: pick another project or work directly in the folder."
+          "needs_git": "A branch needs a git repository: pick another project or work directly in the folder.",
+          "classic": "Classic",
+          "classic_help": "Asks for every risky action (server, push, merge, deletions); never for reads and local work.",
+          "plan": "Plan",
+          "plan_help": "Read-only, then a plan to approve.",
+          "semi_auto": "Semi-auto",
+          "semi_auto_help": "Asks only for pushes to main or forced, merges into the main branch and destructive server commands.",
+          "full_auto": "Full-auto",
+          "full_auto_help": "Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code's own services.",
+          "plan_tasks": "Run the tasks one by one",
+          "auto_warning": "This mode runs without approval for most operations.",
+          "full_auto_text": "Requires approval on your phone: you are in Semi-auto until then.",
+          "semi_auto_confirm_title": "Semi-auto mode",
+          "semi_auto_warning": "Semi-auto approves workspace work by itself.",
+          "semi_auto_confirm_body": "You will be asked only for server writes, push to main, and merge.",
+          "full_auto_confirm_title": "Full-auto mode",
+          "full_auto_warning": "Full-auto works on its own to the end.",
+          "full_auto_confirm_body": "Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code's own services. Requires phone approval.",
+          "confirm_ok": "OK",
+          "full_auto_pending": "Approval pending on your phone to switch to Full-auto.",
+          "openspec_consent": "Create openspec/ directory in this project.",
+          "openspec_note": "This project already uses OpenSpec with {n} specifications.",
+          "switch_confirm": {
+            "semi_auto": "Switch to Semi-auto mode? You will be asked only for server writes, push to main, and merge.",
+            "full_auto": "Switch to Full-auto mode? Requires phone approval."
+          },
+          "start_auto": "Start (with Semi-auto)",
+          "full_auto_unavailable": "Full-auto not available: {reason}"
         },
         "slug": "Project name",
         "slug_help": "Lowercase letters, digits and dashes.",
@@ -2528,7 +2555,8 @@
           "budget": "Call budget used up",
           "interrupted": "Interrupted by a server restart",
           "error": "Failed",
-          "cap": "Auto stopped"
+          "cap": "Auto stopped",
+          "paused": "Paused"
         },
         "terminal_show": "Show output",
         "terminal_hide": "Hide output",
@@ -2901,7 +2929,45 @@
         "merge": "Merge",
         "extend": "+1 h",
         "extend_hint": "One more hour (and more calls) for this session",
-        "extended": "Limits extended by one hour"
+        "extended": "Limits extended by one hour",
+        "modechip": {
+          "label": "Code mode",
+          "hint": "Click to change code mode"
+        },
+        "workspace": {
+          "label": "Workspace"
+        },
+        "paused": "Paused: {error}",
+        "risky": {
+          "label": "Risky actions ({count})",
+          "category": {
+            "local": "Local",
+            "sandbox-risky": "Sandbox risky",
+            "child-agent": "Child agent",
+            "mcp-write": "MCP write",
+            "delete-outside": "Delete outside",
+            "git-rewrite": "Git rewrite",
+            "push-branch": "Push branch",
+            "push-default": "Push default",
+            "force-push": "Force push",
+            "merge-default": "Merge default",
+            "merge-other": "Merge other",
+            "host-write": "Host write",
+            "host-exec": "Host exec",
+            "host-destructive": "Host destructive",
+            "host-unchecked": "Host unchecked",
+            "host-boot": "Host boot",
+            "host-protected-read": "Host protected read",
+            "exfil-known": "Exfil known",
+            "exfil-unknown": "Exfil unknown",
+            "dependency": "Dependency"
+          },
+          "action_executed": "ERI Code executed: {what}"
+        },
+        "codemode": {
+          "label": "Code mode",
+          "needs_git": "This mode requires a git workspace."
+        }
       },
       "ask": {
         "label": "Questions from the assistant",
@@ -2947,7 +3013,8 @@
         },
         "auto_approved": "Auto-approved: {what}",
         "auto_readonly": "auto (read-only): {what}",
-        "permission": "Mode: {mode}"
+        "permission": "Mode: {mode}",
+        "mode": "Mode: {mode}"
       },
       "models": {
         "label": "Model",

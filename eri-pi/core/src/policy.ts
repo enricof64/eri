@@ -80,6 +80,42 @@ const AGENT_SKILLS_SUBDIR = "eri-skills";
 
 const WEB_READ_TOOLS = ["web_search", "fetch_content", "source_check", "get_search_content", "todo", "ask_user_question", "list_peers"];
 const EGRESS_TOOLS = ["fetch_content", "source_check"];
+// `git fetch|pull [options] [remote [branch...]]` and nothing else: the port
+// of code-runner `autorules.git_fetch_only` (no shell syntax, no URL, no
+// transport, only options that change what is fetched or how it is merged)
+const FETCH_OPTS = new Set([
+  "--all", "--prune", "-p", "--prune-tags", "-P", "--tags", "-t", "--no-tags", "-n", "--quiet", "-q",
+  "--verbose", "-v", "--progress", "--no-progress", "--unshallow", "--update-shallow", "--force", "-f",
+  "--ff-only", "--ff", "--no-ff", "--no-rebase",
+  "--no-edit", "--stat", "--no-stat", "--set-upstream", "--dry-run", "--keep", "-k", "--append", "-a",
+  "--multiple", "--jobs", "-j", "--depth", "--deepen", "--shallow-since",
+]);
+const FETCH_VALUE_RX = /^--(depth|deepen|jobs|shallow-since)=[A-Za-z0-9:._-]{1,40}$/;
+const FETCH_NAME_RX = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
+const FETCH_TAKES_VALUE = new Set(["--jobs", "-j", "--depth", "--deepen", "--shallow-since"]);
+const SHELL_META = new Set(";&|`$()<>\n\\'\"*?[]{}~!#".split(""));
+
+export function gitFetchOnly(cmd: string): boolean {
+  if (!cmd || [...cmd].some((c) => SHELL_META.has(c))) return false;
+  const w = cmd.trim().split(/\s+/);
+  if (w.length < 2 || w[0] !== "git" || (w[1] !== "fetch" && w[1] !== "pull")) return false;
+  let pending = false;
+  for (const a of w.slice(2)) {
+    if (pending) {
+      if (!/^[A-Za-z0-9:._-]{1,40}$/.test(a)) return false;
+      pending = false;
+      continue;
+    }
+    if (a.startsWith("-")) {
+      if (FETCH_TAKES_VALUE.has(a)) { pending = true; continue; }
+      if (!FETCH_OPTS.has(a) && !FETCH_VALUE_RX.test(a)) return false;
+      continue;
+    }
+    if (!FETCH_NAME_RX.test(a) || a.includes("..") || a.includes(":") || a.includes("@")) return false;
+  }
+  return !pending;
+}
+
 const EGRESS_REASONS = [
   "network tool",
   "inline interpreter code",
@@ -333,6 +369,8 @@ export class Policy {
     if (this.c.fullAccess && privateRead && d.action !== "deny") {
       const why = "this session has read private data (exfiltration guard)";
       if (EGRESS_TOOLS.includes(tool)) return ask(`${tool}: ${why}`, "external", true);
+      // a plain `git fetch|pull` only downloads: it keeps its normal decision (SPEC §97.2)
+      if (tool === "bash" && d.reason === "git remote operation" && gitFetchOnly(String((args ?? {}).command ?? ""))) return d;
       if (tool === "bash" && d.action === "ask" && EGRESS_REASONS.includes(d.reason)) return ask(`${d.reason}: ${why}`, "external", true);
     }
     return d;

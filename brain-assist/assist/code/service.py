@@ -272,7 +272,7 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS code_sessions (
 # P3 columns, added to older stores on open
 _COLUMNS = {"summary": "TEXT", "paid": "INTEGER NOT NULL DEFAULT 0", "paid_recorded": "TEXT",
             # session modes (SPEC §25.16)
-            "session_mode": "TEXT NOT NULL DEFAULT 'classic'", "plan_state": "TEXT",
+            "session_mode": "TEXT NOT NULL DEFAULT 'classic'", "code_mode": "TEXT NOT NULL DEFAULT 'classic'", "plan_state": "TEXT",
             # SPEC §28.5: created without a task — {mode, path, graph_repo} for the
             # project context of its first message; NULL once that message is sent
             "first_context": "TEXT",
@@ -298,6 +298,11 @@ def _db() -> sqlite3.Connection:
     for col, decl in _COLUMNS.items():
         if col not in have:
             c.execute(f"ALTER TABLE code_sessions ADD COLUMN {col} {decl}")
+    # Migration: map old session_mode to code_mode
+    if "code_mode" in have:
+        with c:
+            c.execute("UPDATE code_sessions SET code_mode='semi_auto' WHERE session_mode='auto' AND code_mode='classic'")
+            c.execute("UPDATE code_sessions SET code_mode='plan' WHERE session_mode IN ('plan','task') AND code_mode='classic'")
     return c
 
 
@@ -432,15 +437,15 @@ def principal_of(r: Dict[str, Any]) -> Principal:
 def insert(sid: str, p: Principal, mode: str, path: str, title: str, model: str,
            planner: Optional[str], status: str, conversation_id: Optional[str],
            start_request: Optional[Dict[str, Any]] = None, branch: Optional[str] = None,
-           paid: bool = False, session_mode: str = "classic",
+           paid: bool = False, session_mode: str = "classic", code_mode: str = "classic",
            project: Optional[Dict[str, Any]] = None, visibility: Optional[str] = None) -> None:
     now = time.time()
     _q("INSERT INTO code_sessions (id, owner, principal, conversation_id, mode, path, title, model, "
-       "planner_model, status, created, updated, start_request, branch, paid, session_mode) "
-       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+       "planner_model, status, created, updated, start_request, branch, paid, session_mode, code_mode) "
+       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
        (sid, p.user_id, _principal_json(p), conversation_id, mode, path, title, model, planner, status,
         now, now, json.dumps(start_request) if start_request else None, branch, 1 if paid else 0,
-        session_mode))
+        session_mode, code_mode))
     from .. import spaces
     if spaces.space_id(p):
         who = spaces.person(p)
@@ -467,6 +472,7 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
                                  "planner_model", "status", "created", "updated", "pr_url", "branch",
                                  "plan_state")}
     out["session_mode"] = r.get("session_mode") or "classic"
+    out["code_mode"] = r.get("code_mode") or "classic"
     out["deep_link"] = f"brain://code/{r['id']}"
     # runner request id -> phone approval id (GET /v1/app/approvals/{id} has the nonce)
     out["approvals"] = json.loads(r.get("approvals") or "{}")
@@ -487,8 +493,8 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
     if live:
         for k in ("status", "branch", "base", "usage", "last_text", "last_outcome", "pending_approvals",
                   "seq", "error", "commit", "runs", "remotes", "repo", "check", "queue", "budget",
-                  "parked", "resumable", "memory", "usage_by_model", "session_mode", "plan", "auto",
-                  "context_usage", "permission_mode", "permission_modes", "host_tools",
+                  "parked", "resumable", "memory", "usage_by_model", "session_mode", "code_mode", "code_modes",
+                  "plan_tasks", "plan", "auto", "context_usage", "permission_mode", "permission_modes", "host_tools",
                   # SPEC §90: the live activity line and the access regime of the banner
                   "activity", "full_access", "session_rules"):
             if k in live:
@@ -755,7 +761,10 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
     elif typ == "plan":
         await _on_plan(r, ev.get("plan") or {})
     elif typ == "mode":
-        update(sid, session_mode=str(ev.get("to") or "classic"))
+        if ev.get("code_mode"):
+            update(sid, code_mode=ev["code_mode"], session_mode=str(ev.get("session_mode") or "classic"))
+        else:
+            update(sid, session_mode=str(ev.get("to") or "classic"))
     elif typ == "budget_warning":
         if not attached(sid):
             from .. import spaces
@@ -770,6 +779,17 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
             else:
                 body = t("budget_warning_body_calls", n=remaining)
             await notify.notify(notify_to, {"title": t("budget_warning_title"), "body": body,
+                                           "deep_link": f"brain://code/{sid}"}, category="job",
+                               source="eri-code", space=spaces.notify_space(p) if r.get("space_id") else None)
+    elif typ == "risky_action":
+        # A destructive action ran without approval (Full-auto mode)
+        # Push notification and add to pending risky list
+        what = str(ev.get("what") or "")
+        if not attached(sid):
+            from .. import spaces
+            p = principal_of(r)
+            notify_to = spaces.person(p) if r.get("space_id") else r["owner"]
+            await notify.notify(notify_to, {"title": t("risky_action_notification", assistant=assistant(), what=what),
                                            "deep_link": f"brain://code/{sid}"}, category="job",
                                source="eri-code", space=spaces.notify_space(p) if r.get("space_id") else None)
     elif typ == "pr_status":
@@ -907,15 +927,41 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
     if ev.get("plan"):
         meta["code"]["plan"] = {k: ev["plan"].get(k) for k in ("state", "change", "done", "total", "error",
                                                               "archived_as")}
+    # Get risky actions from runner's done event
+    risky_list = list(ev.get("risky") or [])
     history_add(r.get("conversation_id"), "assistant", body or "(nessuna risposta)", meta)
+    # Add risky actions summary if non-empty
+    if risky_list:
+        risky_lines = []
+        for item in risky_list:
+            category = str(item.get("category") or "")
+            what = str(item.get("what") or "")
+            safety = item.get("safety") or {}
+            # Get human-readable category label (fallback to the raw category if text not found)
+            try:
+                category_label = t(f"risky_cat_{category}")
+            except KeyError:
+                category_label = category
+            if safety.get("backup"):
+                backup_label = safety.get("backup_tag") or safety.get("backup")
+                line = t("risky_action_with_backup", category=category_label, what=what, backup=backup_label)
+            elif safety.get("ref"):
+                line = t("risky_action_with_snapshot", category=category_label, what=what, ref=safety["ref"])
+            else:
+                line = t("risky_action_line", category=category_label, what=what)
+            risky_lines.append(line)
+        risky_summary = t("risky_actions_summary", n=len(risky_list)) + "\n" + "\n".join(risky_lines)
+        history_add(r.get("conversation_id"), "assistant", risky_summary,
+                   {"code": {"risky": risky_list}})
+
     if r.get("ticket_id") and not ev.get("more"):
         # SPEC §85: ERI replies in its ticket, once per finished run
         from ..tickets import eri_work
         await eri_work.on_run_done(r, ev)
     if r.get("space_id"):
         return await _on_done_work(r, ev, buf, status)
-    # an Auto cap always reaches the phone (the owner let it run unattended)
-    if ev.get("more") or (attached(r["id"]) and status != "cap"):
+    # an Auto cap and paused status always reach the phone (the owner let it run unattended)
+    if ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
         return False
     await notify.notify(r["owner"], done_notification(r, ev, _last_check(buf)), category="job",
                         source="eri-code")
@@ -939,7 +985,7 @@ async def _on_done_work(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[st
             await stop_gone(r, e.code)
             return True
         return False
-    if ev.get("more") or (attached(r["id"]) and status != "cap"):
+    if ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
         return False
     await notify.notify(spaces.person(p), done_notification(r, ev, _last_check(buf)), category="job",
                         source="eri-code", space=spaces.notify_space(p))
@@ -996,6 +1042,8 @@ def done_notification(r: Dict[str, Any], ev: Dict[str, Any], check: Optional[Dic
         title = t(f"plan_{pstate}_title", assistant=a, task=(plan.get("error") or {}).get("task") or "")
     elif status == "cap":
         title = t("done_cap", assistant=a)
+    elif status == "paused":
+        title = t("done_paused", assistant=a)
     elif status == "ok":
         title = t("done_ok", assistant=a)
     elif status == "interrupted":
@@ -1030,7 +1078,7 @@ def done_notification(r: Dict[str, Any], ev: Dict[str, Any], check: Optional[Dic
         facts.append(f"≈ {cost['amount']:.3f} {cost['currency']}")
     if facts:
         lines.append(" · ".join(facts))
-    if status in ("interrupted", "error", "stall", "timeout", "budget", "cap") or pstate in ("blocked", "failed"):
+    if status in ("interrupted", "error", "stall", "timeout", "budget", "cap", "paused") or pstate in ("blocked", "failed"):
         lines.append(t("hint_resume"))
     return {"title": title, "body": "\n".join(x for x in lines if x).strip() or title,
             "deep_link": f"brain://code/{r['id']}"}
@@ -1100,6 +1148,17 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         except ApiError as e:
             return False, t("failed", label=label), e.message
         return True, t("gc_done", n=len(res.get("deleted") or [])), ""
+    if action == "full_auto":
+        try:
+            out = await runner("POST", f"/sessions/{sid}/mode",
+                              {"code_mode": "full_auto", "approval_id": ar.get("id") or "",
+                               "by": payload.get("by") or ""})
+        except RunnerError as e:
+            return False, t("failed", label=label), e.message
+        update(sid, code_mode="full_auto", session_mode=out.get("session_mode") or "classic")
+        history_add(r.get("conversation_id"), "user", t("permission_switched", mode=mode_label("full_auto")),
+                   {"code": {"mode": {"code_mode": "full_auto", "from": out.get("from")}}})
+        return True, t("full_auto_on"), ""
     if action == "host_access":
         try:
             out = await runner("POST", f"/sessions/{sid}/host-access",
@@ -1161,6 +1220,47 @@ approvals.register_deny_handler("code", on_denied)
 
 # ── session creation ────────────────────────────────────────────────────────
 
+def resolve_mode(code_mode: Optional[str], session_mode: Optional[str], permission_mode: Optional[str],
+                 plan_tasks: bool = False) -> Tuple[str, bool]:
+    """Map legacy session_mode/permission_mode to code_mode/plan_tasks.
+
+    Returns: (effective_code_mode, effective_plan_tasks)
+
+    Mapping: session_mode task → plan + plan_tasks True; auto → semi_auto; plan → plan
+    permission_mode: ask→classic, auto→semi_auto, plan→plan, bypass→full_auto
+    Priority: code_mode wins; then session_mode; then permission_mode; else classic
+    """
+    # If code_mode is already provided, validate and use it
+    if code_mode:
+        return code_mode, plan_tasks
+
+    # Map session_mode
+    if session_mode == "task":
+        return "plan", True
+    elif session_mode == "auto":
+        return "semi_auto", plan_tasks
+    elif session_mode == "plan":
+        return "plan", plan_tasks
+
+    # Map permission_mode
+    if permission_mode == "bypass":
+        return "full_auto", plan_tasks
+    elif permission_mode == "auto":
+        return "semi_auto", plan_tasks
+    elif permission_mode == "plan":
+        return "plan", plan_tasks
+    elif permission_mode == "ask":
+        return "classic", plan_tasks
+
+    # Default
+    return "classic", plan_tasks
+
+
+def mode_label(m: str) -> str:
+    """Return the translation label for a code mode."""
+    return t(f"mode_{m}")
+
+
 async def _start_on_runner(r: Dict[str, Any], req: Dict[str, Any]) -> Dict[str, Any]:
     # SPEC §42.10: the owner's skills, read now (not kept in `start_request`)
     from .. import skills as _skills
@@ -1178,12 +1278,11 @@ async def _start_on_runner(r: Dict[str, Any], req: Dict[str, Any]) -> Dict[str, 
 
 async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: Optional[str],
                  base: Optional[str], executor: Any, planner: Any, check: Optional[str],
-                 title: str, session_mode: str = "classic", openspec_init: bool = False,
+                 title: str, code_mode: str = "classic", plan_tasks: bool = False, openspec_init: bool = False,
                  clone: Optional[Dict[str, Any]] = None, fetch: bool = False,
                  fetch_forge: Optional[Dict[str, Any]] = None,
                  project: Optional[Dict[str, Any]] = None,
-                 visibility: Optional[str] = None,
-                 permission_mode: Optional[str] = None) -> Dict[str, Any]:
+                 visibility: Optional[str] = None) -> Dict[str, Any]:
     import uuid
     from .. import spaces
     from . import memory
@@ -1210,26 +1309,28 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
     ctx, ctx_info = (await memory.context_block(p.user_id, mode, path or graph_repo, task, sid, graph_repo,
                                                 **work)
                      if task else ("", {}))
+    # Compute session_mode for history metadata (informational only)
+    # session_mode: "task" if code_mode=="plan" and plan_tasks else ("plan" if code_mode=="plan" else "classic")
+    meta_session_mode = "task" if code_mode == "plan" and plan_tasks else ("plan" if code_mode == "plan" else "classic")
+
     req = {"owner": p.user_id, "mode": mode, "path": path, "slug": slug, "base": base, "task": task,
            "model": models[0]["id"], "planner_model": models[1]["id"] if planner else None,
            # no task: the runner takes the title from the first message
            "models": models, "check": check, "title": title if task else "", "meta": {"source": "brain-assist"},
-           "context": ctx, "context_info": ctx_info, "session_mode": session_mode,
+           "context": ctx, "context_info": ctx_info, "code_mode": code_mode, "plan_tasks": bool(plan_tasks),
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}
-    if permission_mode:
-        req["permission_mode"] = permission_mode           # SPEC §25.17
     if work_space:
         # the runner keeps a work session off the host tools and on its own
         # repo's graph (code-runner `meta.space_id`, SPEC §55)
         req["meta"] = {**req["meta"], "space_id": work_space, "project_id": (project or {}).get("id")}
         req["actor"] = spaces.person(p)
     shown = path or slug or ""
-    cid = history_start(p, sid, title, task, {"mode": mode, "path": shown, "session_mode": session_mode},
+    cid = history_start(p, sid, title, task, {"mode": mode, "path": shown, "session_mode": meta_session_mode, "code_mode": code_mode},
                         project=project, visibility=visibility)
     if mode == "direct":
         insert(sid, p, mode, shown, title, executor.id, planner.id if planner else None,
-               "pending_approval", cid, start_request=req, paid=paid, session_mode=session_mode)
+               "pending_approval", cid, start_request=req, paid=paid, session_mode=meta_session_mode, code_mode=code_mode)
         if not task:
             update(sid, first_context=json.dumps({"mode": mode, "path": path or graph_repo,
                                                   "graph_repo": graph_repo}))
@@ -1246,7 +1347,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         _remember_approval(sid, "start", res["row"]["id"])
         return {**public(row(sid) or {}), "approval_id": res["row"]["id"]}
     insert(sid, p, mode, shown, title, executor.id, planner.id if planner else None, "starting", cid,
-           paid=paid, session_mode=session_mode, project=project, visibility=visibility)
+           paid=paid, session_mode=meta_session_mode, code_mode=code_mode, project=project, visibility=visibility)
     if not task:
         update(sid, first_context=json.dumps({"mode": mode, "path": path or graph_repo,
                                               "graph_repo": graph_repo,
@@ -1383,6 +1484,34 @@ async def request_publish(p: Principal, r: Dict[str, Any], finish: Dict[str, Any
     return {"status": "approval_pending", "approval_id": res["row"]["id"],
             "target": {"connection_id": cid, "provider": conn["provider"], "owner": owner, "repo": name,
                        "private": private}}
+
+
+async def request_full_auto(p: Principal, r: Dict[str, Any]) -> Dict[str, Any]:
+    """Request full_auto approval: first dry-run to check if available, then phone approval."""
+    from .. import spaces
+    try:
+        out = await runner("POST", f"/sessions/{r['id']}/mode", {"code_mode": "full_auto", "dry_run": True})
+    except RunnerError as e:
+        if e.code == "mode.full_auto":
+            raise ApiError(409, "code.mode_full_auto", e.message)
+        raise
+
+    # If changed is False, full_auto is already on
+    if not out.get("changed"):
+        return {"code_mode": "full_auto", "changed": False}
+
+    # Ask for phone approval
+    res = await approvals.create_custom(
+        p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "full_auto",
+        r.get("title") or "", t("label_full_auto", title=r.get("title") or ""),
+        {"session_id": r["id"], "action": "full_auto", "by": spaces.person(p)},
+        t("approval_full_auto_title", assistant=assistant()),
+        t("approval_full_auto_body", title=r.get("title") or ""),
+        "eri-code")
+    if res.get("status") not in ("created", "duplicate"):
+        raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
+    _remember_approval(r["id"], "full_auto", res["row"]["id"])
+    return {"status": "approval_pending", "approval_id": res["row"]["id"]}
 
 
 async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> Dict[str, Any]:
