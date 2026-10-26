@@ -153,4 +153,61 @@ class WorkProjectModelTest {
         val targets = WorkProjectModel.convertTargets(spaces)
         assertEquals(emptyList(), targets)
     }
+
+    @Test
+    fun mergeTargetsFiltersAdminManagedFolders() {
+        val folders = listOf(
+            HistoryProject(id = "wf1", name = "Work 1", managed = true, brainProjectId = "bp", spaceId = "s1"),
+            HistoryProject(id = "wf2", name = "Work 2", managed = true, brainProjectId = "bp", spaceId = "s3", archived = true),
+            HistoryProject(id = "wf3", name = "Work 3", managed = true, brainProjectId = "bp", spaceId = "s99"),
+            HistoryProject(id = "pf1", name = "Personal", managed = false, spaceId = "s1"),
+        )
+        val adminSpaces = listOf(
+            Space(id = "s1", kind = "work", name = "Work 1", role = "admin"),
+            Space(id = "s2", kind = "work", name = "Work 2", role = "owner"),
+        )
+        val targets = WorkProjectModel.mergeTargets(folders, adminSpaces)
+
+        assertEquals(1, targets.size)
+        assertEquals("wf1", targets[0].id, "only managed in admin spaces, not archived")
+    }
+
+    @Test
+    fun mergeTargetsSortsByName() {
+        val folders = listOf(
+            HistoryProject(id = "wf1", name = "Zebra", managed = true, brainProjectId = "bp", spaceId = "s1"),
+            HistoryProject(id = "wf2", name = "Apple", managed = true, brainProjectId = "bp", spaceId = "s1"),
+            HistoryProject(id = "wf3", name = "Banana", managed = true, brainProjectId = "bp", spaceId = "s1"),
+        )
+        val adminSpaces = listOf(Space(id = "s1", kind = "work", name = "Work", role = "admin"))
+        val targets = WorkProjectModel.mergeTargets(folders, adminSpaces)
+
+        assertEquals(listOf("Apple", "Banana", "Zebra"), targets.map { it.name })
+    }
+
+    @Test
+    fun mergeTargetsReturnsEmptyWhenNoManagedFolders() {
+        val folders = listOf(
+            HistoryProject(id = "pf1", name = "Personal", managed = false),
+        )
+        val adminSpaces = listOf(Space(id = "s1", kind = "work", name = "Work", role = "admin"))
+        val targets = WorkProjectModel.mergeTargets(folders, adminSpaces)
+        assertEquals(emptyList(), targets)
+    }
+
+    @Test
+    fun isColorValidatesHexFormat() {
+        assertTrue(WorkProjectModel.isColor("#e5484d"))
+        assertTrue(WorkProjectModel.isColor("#ffffff"))
+        assertTrue(WorkProjectModel.isColor("#000000"))
+        assertTrue(WorkProjectModel.isColor("#ABCDEF"))
+
+        assertFalse(WorkProjectModel.isColor(null))
+        assertFalse(WorkProjectModel.isColor(""))
+        assertFalse(WorkProjectModel.isColor("e5484d"))          // missing #
+        assertFalse(WorkProjectModel.isColor("#e5484"))          // too short
+        assertFalse(WorkProjectModel.isColor("#e5484d00"))       // too long (8 chars)
+        assertFalse(WorkProjectModel.isColor("#GGGGGG"))         // invalid hex
+        assertFalse(WorkProjectModel.isColor("red"))             // color name
+    }
 }

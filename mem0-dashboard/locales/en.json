@@ -3778,7 +3778,11 @@
         "n_nodes_other": "{count} nodes"
       },
       "pick_space_first": "Too many work spaces: choose one first",
-      "no_managed_space": "You don't manage any work space: ask for access"
+      "no_managed_space": "You don't manage any work space: ask for access",
+      "color": "Project colour",
+      "color_clear": "No colour",
+      "color_hint": "The project's chat folder takes this colour too",
+      "color_unavailable": "Colour is not available on this server yet"
     },
     "ticket": {
       "title": "Tickets",

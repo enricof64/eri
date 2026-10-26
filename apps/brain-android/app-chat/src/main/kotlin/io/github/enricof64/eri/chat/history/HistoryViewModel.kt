@@ -16,6 +16,7 @@ import io.github.enricof64.eri.shared.history.KnowledgeFolder
 import io.github.enricof64.eri.shared.history.ProjectCreate
 import io.github.enricof64.eri.shared.history.ProjectPatch
 import io.github.enricof64.eri.shared.history.ConvertRequest
+import io.github.enricof64.eri.shared.history.MergeRequest
 import io.github.enricof64.eri.shared.history.ProjectTarget
 import io.github.enricof64.eri.shared.history.TrashedConversation
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -411,6 +412,65 @@ class HistoryViewModel(
     }
 
     fun cancelConvert() = _state.update { it.copy(convert = null) }
+
+    // ── «Unisci a un progetto» (SPEC §98.X) ──────────────────────────────────
+
+    private fun patchMerge(f: (MergeUi) -> MergeUi) =
+        _state.update { s -> s.merge?.let { s.copy(merge = f(it)) } ?: s }
+
+    /** Opens the dialog; with a single target it previews at once. */
+    fun startMerge(p: HistoryProject, targets: List<HistoryProject>) {
+        val m = MergeUi(p, targets, targets.singleOrNull()?.id)
+        _state.update { it.copy(merge = m) }
+        previewMerge()
+    }
+
+    fun setMergeTarget(id: String) { patchMerge { it.copy(targetId = id, preview = null) }; previewMerge() }
+
+    fun setMergeShare(b: Boolean) { patchMerge { it.copy(shareChats = b, preview = null) }; previewMerge() }
+
+    private fun previewMerge() {
+        val m = _state.value.merge ?: return
+        val target = m.target ?: return
+        patchMerge { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val r = source.mergeProject(m.project.id, MergeRequest(
+                    target.spaceId ?: "", target.brainProjectId ?: "", dryRun = true, shareChats = m.shareChats
+                ))
+                patchMerge { if (it.targetId == m.targetId && it.shareChats == m.shareChats) it.copy(preview = r, loading = false) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                patchMerge { it.copy(loading = false, error = describe(e)) }
+            }
+        }
+    }
+
+    /** Commits with the preview's plan id; on success the dialog closes and the folders reload. */
+    fun confirmMerge() {
+        val m = _state.value.merge ?: return
+        val target = m.target ?: return
+        val plan = m.preview?.planId ?: return
+        if (m.blockers.isNotEmpty() || m.loading) return
+        patchMerge { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                source.mergeProject(m.project.id, MergeRequest(
+                    target.spaceId ?: "", target.brainProjectId ?: "", dryRun = false, shareChats = m.shareChats, planId = plan
+                ))
+                _state.update { it.copy(merge = null) }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                patchMerge { it.copy(loading = false, error = describe(e), preview = null) }
+                previewMerge()
+            }
+        }
+    }
+
+    fun cancelMerge() = _state.update { it.copy(merge = null) }
 
     private companion object {
         const val MAX_SKIP_PAGES = 4

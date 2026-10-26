@@ -3865,7 +3865,11 @@
         "n_nodes_other": "{count} nodi"
       },
       "pick_space_first": "Troppi spazi di lavoro: scegliere prima",
-      "no_managed_space": "Non gestisci alcuno spazio di lavoro: chiedi l'accesso"
+      "no_managed_space": "Non gestisci alcuno spazio di lavoro: chiedi l'accesso",
+      "color": "Colore del progetto",
+      "color_clear": "Nessun colore",
+      "color_hint": "Anche la cartella chat del progetto prende questo colore",
+      "color_unavailable": "Il colore non è ancora disponibile su questo server"
     },
     "ticket": {
       "title": "Ticket",

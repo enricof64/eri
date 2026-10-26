@@ -224,6 +224,16 @@ export function badge(project) {
   return ((words[0] || '?')[0] + (words[1] ? words[1][0] : (words[0] || '')[1] || '')).toUpperCase();
 }
 
+/**
+ * A project's color when set: a valid hex colour string (#rrggbb, lowercased),
+ * else empty string.
+ */
+export function projectColor(project) {
+  const color = project && project.color;
+  if (color && /^#[0-9a-fA-F]{6}$/.test(String(color))) return String(color).toLowerCase();
+  return '';
+}
+
 /** A folder path typed by a person → the form the server stores (SPEC §62). */
 export function folderRef(kind, text) {
   const parts = String(text || '').split(/[\\/]+/).map(s => s.trim()).filter(Boolean);

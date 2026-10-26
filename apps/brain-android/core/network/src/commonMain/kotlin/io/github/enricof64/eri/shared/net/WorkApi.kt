@@ -11,6 +11,7 @@ import io.github.enricof64.eri.shared.work.ArchitectureView
 import io.github.enricof64.eri.shared.work.EriStart
 import io.github.enricof64.eri.shared.work.EriStatus
 import io.github.enricof64.eri.shared.work.HeldComments
+import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.LinkCheck
 import io.github.enricof64.eri.shared.work.MyWork
 import io.github.enricof64.eri.shared.work.ProjectCode
@@ -241,6 +242,10 @@ class WorkApi(
                 auth(); space(); parameter("level", level); parameter("theme", if (dark) "dark" else "light"); parameter("lang", lang)
             }
         }.bodyAsText()
+
+    suspend fun setProjectColor(projectId: String, color: String?): HubProject =
+        send("$sp/projects/${seg(projectId)}", Verb.PATCH,
+            buildJsonObject { put("color", JsonPrimitive(color ?: "")) }.toString(), HubProject.serializer())
 
     suspend fun mergeSession(sessionId: String): kotlinx.serialization.json.JsonObject =
         decode(call {

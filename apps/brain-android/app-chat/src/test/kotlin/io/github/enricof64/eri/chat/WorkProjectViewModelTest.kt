@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat.projects
 
 import io.github.enricof64.eri.shared.history.ForkGraph
 import io.github.enricof64.eri.shared.work.ArchitectureView
+import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.ProjectCode
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.Ticket
@@ -34,6 +35,8 @@ class FakeWorkProjectSource : WorkProjectSource {
     var architectureToReturn = ArchitectureView()
     var htmlToReturn = "<div>Architecture</div>"
     var throwOnMerge = false
+    var colorToReturn: HubProject? = null
+    var throwOnSetColor = false
 
     val hubCalls = mutableListOf<Pair<String, String>>()
     val ticketCalls = mutableListOf<Pair<String, String>>()
@@ -41,6 +44,7 @@ class FakeWorkProjectSource : WorkProjectSource {
     val archCalls = mutableListOf<Pair<String, String>>()
     val htmlCalls = mutableListOf<Triple<String, String, Boolean>>()
     val mergeCalls = mutableListOf<Pair<String, String>>()
+    val colorCalls = mutableListOf<Triple<String, String, String?>>()
 
     override suspend fun hub(spaceId: String, projectId: String): ProjectHub {
         hubCalls += spaceId to projectId
@@ -70,6 +74,12 @@ class FakeWorkProjectSource : WorkProjectSource {
     override suspend fun merge(spaceId: String, sessionId: String) {
         mergeCalls += spaceId to sessionId
         if (throwOnMerge) throw IllegalStateException("merge failed")
+    }
+
+    override suspend fun setColor(spaceId: String, projectId: String, color: String?): HubProject {
+        colorCalls += Triple(spaceId, projectId, color)
+        if (throwOnSetColor) throw IllegalStateException("setColor failed")
+        return colorToReturn ?: HubProject(id = projectId, color = color)
     }
 }
 
@@ -367,5 +377,75 @@ class WorkProjectViewModelTest {
         // Graph calls for p2 should not exist yet (only the first p1 call should be there, but cancelled)
         val p2Calls = src.graphCalls.filter { it.second == "p2" }
         assertEquals(0, p2Calls.size)
+    }
+
+    @Test
+    fun setColorUpdatesHubAndEmitsEvent() = runTest(dispatcher) {
+        val src = FakeWorkProjectSource().apply {
+            hubToReturn = ProjectHub(
+                project = HubProject(id = "p1", name = "Project 1", color = null)
+            )
+            colorToReturn = HubProject(id = "p1", name = "Project 1", color = "#e5484d")
+        }
+        val vm = vm(src)
+        val ev = events(vm)
+
+        vm.open("s1", "p1")
+        advanceUntilIdle()
+
+        vm.setColor("#e5484d")
+        advanceUntilIdle()
+
+        assertEquals(1, src.colorCalls.size)
+        assertEquals(Triple("s1", "p1", "#e5484d"), src.colorCalls[0])
+        assertEquals("#e5484d", vm.state.value.hub.value?.project?.color)
+        assertIs<WorkProjectEvent.ColorChanged>(ev.single())
+        assertEquals("#e5484d", (ev.single() as WorkProjectEvent.ColorChanged).color)
+        assertFalse(vm.state.value.savingColor)
+    }
+
+    @Test
+    fun setColorNullClearsColor() = runTest(dispatcher) {
+        val src = FakeWorkProjectSource().apply {
+            hubToReturn = ProjectHub(
+                project = HubProject(id = "p1", name = "Project 1", color = "#e5484d")
+            )
+            colorToReturn = HubProject(id = "p1", name = "Project 1", color = null)
+        }
+        val vm = vm(src)
+        val ev = events(vm)
+
+        vm.open("s1", "p1")
+        advanceUntilIdle()
+
+        vm.setColor(null)
+        advanceUntilIdle()
+
+        assertEquals(1, src.colorCalls.size)
+        assertEquals(Triple("s1", "p1", null), src.colorCalls[0])
+        assertNull(vm.state.value.hub.value?.project?.color)
+        assertIs<WorkProjectEvent.ColorChanged>(ev.single())
+        assertNull((ev.single() as WorkProjectEvent.ColorChanged).color)
+    }
+
+    @Test
+    fun setColorFailureEmitsFailedEvent() = runTest(dispatcher) {
+        val src = FakeWorkProjectSource().apply {
+            hubToReturn = ProjectHub(
+                project = HubProject(id = "p1", name = "Project 1", color = null)
+            )
+            throwOnSetColor = true
+        }
+        val vm = vm(src)
+        val ev = events(vm)
+
+        vm.open("s1", "p1")
+        advanceUntilIdle()
+
+        vm.setColor("#e5484d")
+        advanceUntilIdle()
+
+        assertIs<WorkProjectEvent.Failed>(ev.single())
+        assertFalse(vm.state.value.savingColor)
     }
 }

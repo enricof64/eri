@@ -1,9 +1,9 @@
 """First-class projects in spaces — mem0-api (spaces design §2.3–§2.4, Phase 1 PR 4, SPEC §51).
 
 A project is a container in ONE space: name, slug (unique in the space), an
-optional ticket key, description, instructions, status, and 0..n optional
-attachments (``brain_project_links``: repos, local folder, graph, chat
-folder, journal slug, SiYuan doc, Nextcloud folder, calendar, agent scope,
+optional ticket key, description, instructions, status, optional color (#rrggbb),
+and 0..n optional attachments (``brain_project_links``: repos, local folder, graph,
+chat folder, journal slug, SiYuan doc, Nextcloud folder, calendar, agent scope,
 tracker). A project with no attachment at all is a valid project.
 
 Routes (errors carry ``X-Error-Code``; a non-member gets 404):
@@ -11,11 +11,15 @@ Routes (errors carry ``X-Error-Code``; a non-member gets 404):
   GET    /v1/spaces/{id}/projects                       projects the caller may read
   POST   /v1/spaces/{id}/projects                       create (projects.write)
   GET    /v1/spaces/{id}/projects/{pid}                 one project, with its links
-  PATCH  /v1/spaces/{id}/projects/{pid}                 name, slug, key, description, …
+  PATCH  /v1/spaces/{id}/projects/{pid}                 name, slug, key, description, color, …
   DELETE /v1/spaces/{id}/projects/{pid}                 projects.delete
   GET    /v1/spaces/{id}/projects/{pid}/links           attachments (links.read)
   POST   /v1/spaces/{id}/projects/{pid}/links           add/replace one (links.write)
   DELETE /v1/spaces/{id}/projects/{pid}/links?kind=&ref= remove one
+
+Internal routes (for brain-assist, authenticated with service credential):
+
+  PATCH  /v1/internal/spaces/{id}/projects/{pid}        as a person (projects.write)
 
 The personal space works whatever SPACES_ENABLED says (it is the person's
 own); work spaces need the flag, like every other space route.
@@ -31,6 +35,7 @@ Phase 3.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -41,6 +46,8 @@ from brain_core.scopes import spaces as sp
 from brain_core.scopes import ticket_sync as _ts
 
 import spaces as _sp_api
+
+_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def _err(status: int, code: str, msg: str) -> HTTPException:
@@ -61,6 +68,7 @@ class ProjectCreate(BaseModel):
     key: Optional[str] = Field(default=None, max_length=10)
     description: Optional[str] = Field(default=None, max_length=4000)
     instructions: str = Field(default="", max_length=8000)
+    color: Optional[str] = None
     links: List[LinkBody] = Field(default_factory=list, max_length=50)
 
 
@@ -70,6 +78,7 @@ class ProjectPatch(BaseModel):
     key: Optional[str] = Field(default=None, max_length=10)
     description: Optional[str] = Field(default=None, max_length=4000)
     instructions: Optional[str] = Field(default=None, max_length=8000)
+    color: Optional[str] = None
     status: Optional[str] = None
 
 
@@ -133,6 +142,7 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                                      "status", "legacy_slug", "created_by", "created_at",
                                      "updated_at")}
         out["instructions"] = p.get("instructions") or ""
+        out["color"] = p.get("color")
         if links is not None and sp.can(ms, sp.C_LINKS_READ, p["id"]):
             out["links"] = links
             # What the UI and the tools derive from the attachments (§2.4).
@@ -172,6 +182,13 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         key = (req.key or "").strip().upper() or None
         if key is not None and not sp.valid_project_key(key):
             raise _err(422, "project.bad_key", "key: 2-10 uppercase letters/digits, e.g. ACME")
+        color = None
+        if req.color:
+            if not _sp_api.PROJECT_COLOR["on"]:
+                raise _err(503, "project.color_unavailable", "project colors are not available yet")
+            if not _COLOR_RE.fullmatch(req.color):
+                raise _err(422, "project.bad_color", "color: #rrggbb")
+            color = req.color.lower()
         st = get_store()
         if st.project_slug_taken(s["id"], slug):
             raise _err(409, "project.slug_taken", f"slug '{slug}' is already used in this space")
@@ -193,6 +210,8 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                "status": "active", "legacy_slug": slug if legacy else None,
                "created_by": act.user_id}
         st.create_project(row, links, legacy)
+        if color:
+            st.update_project(row["id"], {"color": color})
         refresh()
         audit(s["id"], act, "project.create", row["id"], slug=slug)
         return view(st.get_project(s["id"], row["id"]) or row, ms, st.links(row["id"]))
@@ -235,6 +254,19 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         for k in ("description", "instructions"):
             if k in d:
                 fields[k] = d[k]
+        # SPEC §98.10: "" clears the colour, a value sets it, absent/null leaves it
+        color_val = req.color if "color" in req.model_fields_set else None
+        if color_val is not None:
+            if not _sp_api.PROJECT_COLOR["on"]:
+                raise _err(503, "project.color_unavailable", "project colors are not available yet")
+            if color_val == "":
+                # Explicit empty string clears the color
+                fields["color"] = None
+            elif color_val:
+                # Non-empty color must be validated
+                if not _COLOR_RE.fullmatch(color_val):
+                    raise _err(422, "project.bad_color", "color: #rrggbb")
+                fields["color"] = color_val.lower()
         if "status" in d:
             if d["status"] not in sp.PROJECT_STATUSES:
                 raise _err(422, "project.bad_status", "status: active, paused or archived")
@@ -322,6 +354,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         def internal_create_project(space_id: str, req: ProjectCreate, as_user: str = Query(...),
                                     _svc=Depends(require_service)):
             return create_project(space_id, req, act=as_person(as_user))
+
+        @router.patch("/v1/internal/spaces/{space_id}/projects/{project_id}")
+        def internal_patch_project(space_id: str, project_id: str, req: ProjectPatch,
+                                   as_user: str = Query(...), _svc=Depends(require_service)):
+            return patch_project(space_id, project_id, req, act=as_person(as_user))
 
         @router.post("/v1/internal/spaces/{space_id}/projects/{project_id}/links", status_code=201)
         def internal_set_link(space_id: str, project_id: str, req: LinkBody,

@@ -837,4 +837,17 @@
     <string name="work_project_folder_server">Cartella del server</string>
     <string name="work_project_folder_chat">Cartella della chat</string>
     <string name="work_project_retry">Riprova</string>
+    <string name="work_project_tab_settings">Impostazioni</string>
+    <string name="work_project_color">Colore del progetto</string>
+    <string name="work_project_color_none">Nessun colore</string>
+    <string name="work_project_color_note">Anche la cartella chat del progetto prende questo colore</string>
+    <string name="merge_into_project">Unisci a un progetto</string>
+    <string name="merge_title">Unisci a un progetto</string>
+    <string name="merge_pick_project">Progetto di lavoro</string>
+    <string name="merge_chats">Chat da spostare: %1$d</string>
+    <string name="merge_instructions_added">Le istruzioni della cartella si aggiungono a quelle del progetto</string>
+    <string name="merge_links_added">Cartelle collegate aggiunte al progetto</string>
+    <string name="merge_skipped">Non collegate: %1$s</string>
+    <string name="merge_confirm">Unisci</string>
+    <string name="merge_folder_archived_note">La cartella personale viene archiviata, nessuna chat viene cancellata</string>
 </resources>

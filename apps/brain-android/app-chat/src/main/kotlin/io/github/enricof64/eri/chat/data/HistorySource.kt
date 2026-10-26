@@ -34,6 +34,9 @@ interface HistorySource {
     /** «Trasforma in progetto ERI Work» (SPEC §98): convert a folder to a work project. */
     suspend fun convertProject(id: String, body: io.github.enricof64.eri.shared.history.ConvertRequest): io.github.enricof64.eri.shared.history.ConvertResult =
         throw UnsupportedOperationException("convert")
+    /** «Unisci a un progetto» (SPEC §98.X): merge a folder into an existing work project. */
+    suspend fun mergeProject(id: String, body: io.github.enricof64.eri.shared.history.MergeRequest): io.github.enricof64.eri.shared.history.MergeResult =
+        throw UnsupportedOperationException("merge")
 
     suspend fun conversations(query: ConversationQuery): ConversationListPage
     suspend fun categories(scope: ConversationScope, archived: Boolean): CategoryCounts?
@@ -92,6 +95,7 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun updateProject(id: String, body: ProjectPatch) = api().updateProject(id, body)
     override suspend fun deleteProject(id: String) = api().deleteProject(id, deleteConversations = false)
     override suspend fun convertProject(id: String, body: io.github.enricof64.eri.shared.history.ConvertRequest) = api().convertProject(id, body)
+    override suspend fun mergeProject(id: String, body: io.github.enricof64.eri.shared.history.MergeRequest) = api().mergeProject(id, body)
 
     override suspend fun conversations(query: ConversationQuery) = api().conversations(query)
     override suspend fun categories(scope: ConversationScope, archived: Boolean) = api().categories(scope, archived)

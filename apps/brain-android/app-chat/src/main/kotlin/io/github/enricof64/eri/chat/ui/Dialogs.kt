@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.history.ConvertUi
+import io.github.enricof64.eri.chat.history.MergeUi
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
@@ -352,6 +353,153 @@ fun ConvertDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.convert_dialog_cancel))
+            }
+        },
+    )
+}
+
+/**
+ * Merge a personal folder into an existing ERI Work project (SPEC §98.X).
+ * Shows target project picker, share chats toggle, preview, and error.
+ */
+@Composable
+fun MergeDialog(
+    m: MergeUi,
+    onTarget: (String) -> Unit,
+    onShare: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.merge_title)) },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                // Target project picker
+                Text(stringResource(R.string.merge_pick_project), style = MaterialTheme.typography.labelMedium)
+                LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                    items(m.targets, key = { it.id }) { p ->
+                        val spaceName = p.space?.name?.let { " · $it" } ?: ""
+                        RadioRow(p.name + spaceName, m.targetId == p.id) { onTarget(p.id) }
+                    }
+                }
+
+                // Share chats toggle
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onShare(!m.shareChats) }.padding(vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    RadioButton(selected = m.shareChats, onClick = { onShare(true) })
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onShare(false) }.padding(vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    RadioButton(selected = !m.shareChats, onClick = { onShare(false) })
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                // Preview result
+                m.preview?.let { preview ->
+                    Spacer(Modifier.height(Space.md))
+                    if (preview.chats > 0) {
+                        Text(
+                            stringResource(R.string.merge_chats, preview.chats),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // Instructions added
+                    if (preview.adds.instructions) {
+                        Text(
+                            stringResource(R.string.merge_instructions_added),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // Links to add
+                    if (preview.adds.links.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.merge_links_added),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // Skipped ones
+                    if (preview.adds.skipped.isNotEmpty()) {
+                        preview.adds.skipped.forEach { skipped ->
+                            Text(
+                                stringResource(R.string.merge_skipped, skipped.path),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    // Blockers
+                    if (m.blockers.isNotEmpty()) {
+                        Spacer(Modifier.height(Space.sm))
+                        m.blockers.forEach { (key, count) ->
+                            val text = when (key) {
+                                "foreign_content" -> stringResource(R.string.convert_block_foreign, count)
+                                "code_open" -> stringResource(R.string.convert_block_code_open, count)
+                                "running_turns" -> stringResource(R.string.convert_block_running, count)
+                                "pending_approvals" -> stringResource(R.string.convert_block_approvals, count)
+                                else -> "$key: $count"
+                            }
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    // Folder archived note
+                    Text(
+                        stringResource(R.string.merge_folder_archived_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                // Error
+                m.error?.let { error ->
+                    Spacer(Modifier.height(Space.md))
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+
+                // Loading spinner
+                if (m.loading) {
+                    Spacer(Modifier.height(Space.md))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !m.loading && m.preview != null && m.blockers.isEmpty(),
+            ) {
+                Text(stringResource(R.string.merge_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
             }
         },
     )

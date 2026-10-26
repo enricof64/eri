@@ -235,6 +235,57 @@ def ensure_token_binding(get_pg_conn: Callable[[], Any], log=print) -> str:
         conn.close()
 
 
+# ── Schema mirror of migration 0012 (project color) ──────────────────────────
+
+PROJECT_COLOR_VERSION = "0012_project_color"
+PROJECT_COLOR = {"on": False}
+_PROJECT_COLOR_PROBE = """
+SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'brain_projects'
+                  AND column_name = 'color')
+"""
+
+
+def ensure_project_color(get_pg_conn: Callable[[], Any], log=print) -> str:
+    """Apply 0012 when missing: a read-only probe first, so a database that
+    has it takes no ALTER (no lock on brain_projects) at start."""
+    import brain_core
+    path = Path(brain_core.__file__).resolve().parent / "db" / "migrations" / f"{PROJECT_COLOR_VERSION}.sql"
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_PROJECT_COLOR_PROBE)
+            row = cur.fetchone()
+            cur.execute("SELECT to_regclass('public.brain_projects') IS NOT NULL")
+            r2 = cur.fetchone()
+        conn.rollback()
+        if row and row[0]:
+            return "present"
+        if not (r2 and r2[0]):
+            return "waiting"
+        sql = path.read_text(encoding="utf-8")
+        from brain_core.db import migrate as _mig
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            cur.execute("SELECT to_regclass('public.schema_migrations') IS NOT NULL")
+            has = cur.fetchone()
+            if has and has[0]:
+                cur.execute("INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s) "
+                            "ON CONFLICT (version) DO NOTHING",
+                            (PROJECT_COLOR_VERSION, _mig.compute_checksum(sql)))
+        conn.commit()
+        log(f"projects: schema {PROJECT_COLOR_VERSION} applied")
+        return "applied"
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    finally:
+        conn.close()
+
+
 # ── Storage ──────────────────────────────────────────────────────────────────
 
 class PgSpaceStore:
@@ -443,11 +494,22 @@ class PgSpaceStore:
         return bool(self._tx(run))
 
     # -- projects (SPEC §51) ------------------------------------------------------
-    _PROJECT_COLS = ("id, space_id, slug, key, name, description, instructions, status, "
-                     "legacy_slug, created_by, created_at, updated_at")
+    _PROJECT_COLS_BASE = ("id, space_id, slug, key, name, description, instructions, status, "
+                          "legacy_slug, created_by, created_at, updated_at")
 
-    @staticmethod
-    def _project(r) -> Dict[str, Any]:
+    @property
+    def _PROJECT_COLS(self) -> str:
+        """Include color column only when migration 0012 is applied."""
+        if PROJECT_COLOR["on"]:
+            return "id, space_id, slug, key, name, description, instructions, status, legacy_slug, color, created_by, created_at, updated_at"
+        return self._PROJECT_COLS_BASE
+
+    def _project(self, r) -> Dict[str, Any]:
+        if PROJECT_COLOR["on"]:
+            return {"id": r[0], "space_id": r[1], "slug": r[2], "key": r[3], "name": r[4],
+                    "description": r[5], "instructions": r[6] or "", "status": r[7],
+                    "legacy_slug": r[8], "color": r[9], "created_by": r[10],
+                    "created_at": _iso(r[11]), "updated_at": _iso(r[12])}
         return {"id": r[0], "space_id": r[1], "slug": r[2], "key": r[3], "name": r[4],
                 "description": r[5], "instructions": r[6] or "", "status": r[7],
                 "legacy_slug": r[8], "created_by": r[9], "created_at": _iso(r[10]),

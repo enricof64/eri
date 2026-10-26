@@ -119,6 +119,8 @@ class ProjectsPageActions(
     val onOpenWork: ((HistoryProject) -> Unit)? = null,
     /** Convert folder to work project; null = not offered. */
     val onConvert: ((HistoryProject) -> Unit)? = null,
+    /** Merge folder into a work project; null = not offered. */
+    val onMerge: ((HistoryProject) -> Unit)? = null,
 )
 
 /** The «Cartelle e file» section of a project: its state and what it can ask for. */
@@ -290,6 +292,10 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
                     }
                     if (!p.managed && !p.system && actions.onConvert != null) {
                         io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.convert_to_work_project), onClick = { actions.onConvert(p) },
+                            filled = false, height = 40.dp)
+                    }
+                    if (!p.managed && !p.system && actions.onMerge != null) {
+                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.merge_into_project), onClick = { actions.onMerge(p) },
                             filled = false, height = 40.dp)
                     }
                 }

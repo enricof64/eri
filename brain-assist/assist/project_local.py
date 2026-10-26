@@ -96,6 +96,35 @@ def roots() -> Dict[str, str]:
     return out
 
 
+def code_root_name() -> Optional[str]:
+    """The local root that holds ERI Code's projects folders (`code_path` links
+    of ERI Work projects, SPEC §98.8): `PROJECT_FOLDER_CODE_ROOT` (default
+    `projects`), when it is one of `roots()`."""
+    name = (os.getenv("PROJECT_FOLDER_CODE_ROOT") or "projects").strip()
+    return name if name in roots() else None
+
+
+def code_path_folder(ref: str) -> Optional[str]:
+    """A `code_path` link (a top-level folder of the projects root) as a local
+    folder path `/<root>/<name>`; None without the code root or for a bad ref."""
+    root = code_root_name()
+    name = str(ref or "").strip().strip("/")
+    if not root or not name or "/" in name or name in (".", "..") or len(name) > 255 \
+            or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        return None
+    return f"/{root}/{name}"
+
+
+def folder_code_path(path: str) -> Optional[str]:
+    """The reverse of `code_path_folder`: `/<code root>/<name>` → `name`, else None
+    (a deeper folder, or another root, is not a `code_path`)."""
+    root = code_root_name()
+    segs = [x for x in str(path or "").split("/") if x]
+    if not root or len(segs) != 2 or segs[0] != root:
+        return None
+    return segs[1]
+
+
 def users() -> List[str]:
     return [u.strip().lower() for u in (os.getenv("PROJECT_FOLDER_LOCAL_USERS") or "").split(",")
             if u.strip()]

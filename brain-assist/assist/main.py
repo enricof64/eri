@@ -21,6 +21,7 @@ from .tickets.eri_work import router as eri_work_router
 from .tickets.agent_gateway import router as agent_gateway_router
 from .tickets.sync.routes import router as ticket_sync_router
 from .project_move import router as project_move_router
+from .work_merge import router as work_merge_router
 from .push import router as push_router
 from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
@@ -214,6 +215,7 @@ app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunj
 app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
 app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
+app.include_router(work_merge_router)    # «Unisci a un progetto»: merge personal folder into work project (SPEC §98.9)
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)

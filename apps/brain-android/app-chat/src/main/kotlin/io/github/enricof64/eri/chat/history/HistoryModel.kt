@@ -72,6 +72,8 @@ data class HistoryState(
     val seenBaseline: Double = 0.0,
     /** «Trasforma in progetto ERI Work» dialog state (SPEC §98). */
     val convert: ConvertUi? = null,
+    /** «Unisci a un progetto» dialog state (SPEC §98.X). */
+    val merge: MergeUi? = null,
 ) {
     fun unread(c: HistoryConversation, openId: String?): Boolean = Unread.isUnread(c, seen, seenBaseline, openId)
 
@@ -200,4 +202,23 @@ data class ConvertUi(
 ) {
     /** What keeps the folder where it is (SPEC §57.4), from the preview. */
     val blockers: Map<String, Int> get() = preview?.blockers.orEmpty().filterValues { it > 0 }
+}
+
+/**
+ * State of the «Unisci a un progetto» dialog (SPEC §98.X):
+ * merge a personal folder into an existing work project.
+ */
+data class MergeUi(
+    val project: HistoryProject,
+    val targets: List<HistoryProject>,
+    val targetId: String? = null,
+    val shareChats: Boolean = false,
+    val preview: io.github.enricof64.eri.shared.history.MergeResult? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    /** What keeps the folder where it is, from the preview. */
+    val blockers: Map<String, Int> get() = preview?.blockers.orEmpty().filterValues { it > 0 }
+    /** The target managed folder (work project to merge into). */
+    val target: HistoryProject? get() = targets.firstOrNull { it.id == targetId }
 }

@@ -257,6 +257,14 @@ async def space_projects(space_id: str, user_id: str) -> List[dict]:
     return list((d or {}).get("projects") or [])
 
 
+async def patch_space_project(space_id: str, project_id: str, user_id: str,
+                              fields: Dict[str, Any]) -> dict:
+    """PATCH a project of a space as the person (mem0-api applies their rules)."""
+    return await _req("PATCH", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"
+                                  f"{quote(project_id, safe='')}"),
+                      params={"as_user": user_id}, json=fields, timeout=15)
+
+
 async def set_project_link(space_id: str, project_id: str, user_id: str,
                            link: Dict[str, Any]) -> dict:
     return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"

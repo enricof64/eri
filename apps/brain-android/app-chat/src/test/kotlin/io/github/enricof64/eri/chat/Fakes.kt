@@ -8,6 +8,8 @@ import io.github.enricof64.eri.shared.history.ConversationPage
 import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.ConvertRequest
 import io.github.enricof64.eri.shared.history.ConvertResult
+import io.github.enricof64.eri.shared.history.MergeRequest
+import io.github.enricof64.eri.shared.history.MergeResult
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryMessage
@@ -63,12 +65,14 @@ class FakeHistory : HistorySource {
     val regenerations = mutableListOf<Pair<String, String?>>()
     val olderRequests = mutableListOf<Int?>()
     val converts = mutableListOf<Pair<String, ConvertRequest>>()
+    val merges = mutableListOf<Pair<String, MergeRequest>>()
     var counts: CategoryCounts? = null
     var offline = false
     /** Server before §16.5: ignores category/scope filters. */
     var legacy = false
     var pageSize = 2
     var convertResult: ConvertResult? = null
+    var mergeResult: MergeResult? = null
     private var next = 0
 
     private fun net() { if (offline) throw BrainApiException(0, "network", "offline") }
@@ -81,6 +85,12 @@ class FakeHistory : HistorySource {
         net()
         converts += id to body
         return convertResult ?: ConvertResult(dryRun = body.dryRun, createsProject = false, counts = mapOf("chats" to 3), blockers = emptyMap(), planId = "plan-1")
+    }
+
+    override suspend fun mergeProject(id: String, body: MergeRequest): MergeResult {
+        net()
+        merges += id to body
+        return mergeResult ?: MergeResult(dryRun = body.dryRun, counts = mapOf("chats" to 2), blockers = emptyMap(), planId = "plan-merge-1")
     }
 
     override suspend fun conversations(query: ConversationQuery): ConversationListPage {
