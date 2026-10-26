@@ -214,4 +214,54 @@ class HistoryViewModelTest {
         assertEquals(0, io.github.enricof64.eri.shared.history.daysLeft(10.0, 20.0))
         assertNull(io.github.enricof64.eri.shared.history.daysLeft(null, 0.0))
     }
+
+    @Test fun convertPreviewsAndCommitsWithPlanId() = runTest {
+        val p = io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder")
+        val targets = listOf(
+            io.github.enricof64.eri.shared.spaces.Space("ws1", "work", "Acme", role = "owner"),
+            io.github.enricof64.eri.shared.spaces.Space("ws2", "work", "Example Corp", role = "admin"),
+        )
+        val v = vm()
+        v.startConvert(p, targets)
+        assertNull(v.state.value.convert?.preview, "two targets: nothing previewed before a choice")
+        assertTrue(history.converts.isEmpty())
+
+        v.setConvertTarget("ws1")
+        assertEquals(1, history.converts.size)
+        assertTrue(history.converts.last().second.dryRun, "the preview is a dry run")
+        assertEquals("plan-1", v.state.value.convert?.preview?.planId)
+
+        v.setConvertShare(true)
+        assertEquals(2, history.converts.size)
+        assertTrue(history.converts.last().second.shareChats)
+
+        v.confirmConvert()
+        val commit = history.converts.last()
+        assertFalse(commit.second.dryRun, "the commit is not a dry run")
+        assertEquals("plan-1", commit.second.planId, "the commit carries the preview's plan id")
+        assertEquals("ws1", commit.second.targetSpaceId)
+        assertNull(v.state.value.convert, "the dialog closes after the conversion")
+    }
+
+    @Test fun convertWithOneTargetPreviewsAtOnce() = runTest {
+        val v = vm()
+        v.startConvert(io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder"),
+            listOf(io.github.enricof64.eri.shared.spaces.Space("ws1", "work", "Acme", role = "owner")))
+        assertEquals(1, history.converts.size)
+        assertEquals("ws1", v.state.value.convert?.targetId)
+        v.cancelConvert()
+        assertNull(v.state.value.convert)
+    }
+
+    @Test fun convertErrorKeepsDialogAndMessage() = runTest {
+        history.offline = true
+        val p = io.github.enricof64.eri.shared.history.HistoryProject("f1", "MyFolder")
+        val targets = listOf(io.github.enricof64.eri.shared.spaces.Space("s1", "work", "Space One"))
+        val v = vm()
+        v.startConvert(p, targets)
+        v.setConvertTarget("s1")
+        assertFalse(v.state.value.convert?.error.isNullOrEmpty(), "error shows when offline")
+        assertNull(v.state.value.convert?.preview, "no preview when errored")
+        assertFalse(v.state.value.convert?.done ?: true, "dialog stays open")
+    }
 }

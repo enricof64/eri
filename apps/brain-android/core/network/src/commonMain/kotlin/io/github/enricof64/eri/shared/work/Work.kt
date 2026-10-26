@@ -359,3 +359,13 @@ data class HeldComment(
     val body: String? = null,
     val author: String? = null,
 )
+
+/** `GET …/projects/{pid}/architecture` (ticket #10): one layer of the diagram, or why not. */
+@Serializable
+data class ArchitectureView(
+    val available: Boolean = false,
+    val reason: String? = null,
+    val level: String? = null,
+    val repo: String? = null,
+    val mermaid: String? = null,
+)

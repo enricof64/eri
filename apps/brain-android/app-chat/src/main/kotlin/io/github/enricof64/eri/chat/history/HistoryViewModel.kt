@@ -15,9 +15,11 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
 import io.github.enricof64.eri.shared.history.ProjectCreate
 import io.github.enricof64.eri.shared.history.ProjectPatch
+import io.github.enricof64.eri.shared.history.ConvertRequest
 import io.github.enricof64.eri.shared.history.ProjectTarget
 import io.github.enricof64.eri.shared.history.TrashedConversation
 import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.spaces.Space
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -354,6 +356,61 @@ class HistoryViewModel(
             }
         }
     }
+
+    // ── «Trasforma in progetto ERI Work» (SPEC §98.4) ───────────────────────
+
+    private fun patchConvert(f: (ConvertUi) -> ConvertUi) =
+        _state.update { s -> s.convert?.let { s.copy(convert = f(it)) } ?: s }
+
+    /** Opens the dialog; with a single target space it previews at once. */
+    fun startConvert(p: HistoryProject, targets: List<Space>) {
+        val c = ConvertUi(p, targets, targets.singleOrNull()?.id)
+        _state.update { it.copy(convert = c) }
+        previewConvert()
+    }
+
+    fun setConvertTarget(id: String) { patchConvert { it.copy(targetId = id, preview = null) }; previewConvert() }
+
+    fun setConvertShare(b: Boolean) { patchConvert { it.copy(shareChats = b, preview = null) }; previewConvert() }
+
+    private fun previewConvert() {
+        val c = _state.value.convert ?: return
+        val target = c.targetId ?: return
+        patchConvert { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val r = source.convertProject(c.project.id, ConvertRequest(target, dryRun = true, shareChats = c.shareChats))
+                patchConvert { if (it.targetId == target && it.shareChats == c.shareChats) it.copy(preview = r, loading = false) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                patchConvert { it.copy(loading = false, error = describe(e)) }
+            }
+        }
+    }
+
+    /** Commits with the preview's plan id; on success the dialog closes and the folders reload. */
+    fun confirmConvert() {
+        val c = _state.value.convert ?: return
+        val target = c.targetId ?: return
+        val plan = c.preview?.planId ?: return
+        if (c.blockers.isNotEmpty() || c.loading) return
+        patchConvert { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                source.convertProject(c.project.id, ConvertRequest(target, dryRun = false, shareChats = c.shareChats, planId = plan))
+                _state.update { it.copy(convert = null) }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                patchConvert { it.copy(loading = false, error = describe(e), preview = null) }
+                previewConvert()
+            }
+        }
+    }
+
+    fun cancelConvert() = _state.update { it.copy(convert = null) }
 
     private companion object {
         const val MAX_SKIP_PAGES = 4

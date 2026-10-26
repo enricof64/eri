@@ -7,6 +7,8 @@ import io.github.enricof64.eri.shared.history.ArtifactPage
 import io.github.enricof64.eri.shared.history.BranchRequest
 import io.github.enricof64.eri.shared.history.CategoryCounts
 import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ConvertRequest
+import io.github.enricof64.eri.shared.history.ConvertResult
 import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationListPage
 import io.github.enricof64.eri.shared.history.ConversationPage
@@ -128,6 +130,9 @@ class HistoryApi(
     suspend fun deleteProject(id: String, deleteConversations: Boolean = false) {
         call { http.delete("$baseUrl/v1/history/projects/${seg(id)}") { auth(); parameter("delete_conversations", deleteConversations) } }
     }
+
+    suspend fun convertProject(id: String, body: ConvertRequest): ConvertResult =
+        send("/v1/history/projects/${seg(id)}/convert", Verb.POST, BrainJson.encodeToString(ConvertRequest.serializer(), body), ConvertResult.serializer())
 
     // ── conversations ───────────────────────────────────────────────────────
     suspend fun conversations(query: ConversationQuery): ConversationListPage =

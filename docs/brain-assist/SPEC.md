@@ -11895,9 +11895,21 @@ a person in the personal context.
 
 - **Dashboard**: a managed folder's form shows name and colour read-only, its folders as a list, the note
   `tab.chat.project.managed_note`, no «Elimina»; the folder panel of its page is read-only.
-- **ERI Chat (Android)**: «Progetti» in two sections, «Progetti di lavoro» and «Cartelle mie», no space
-  (#30, §95.10); the work project page with Chat, Codice, Architettura, Ticket and Cartelle; «Trasforma in progetto
-  ERI Work» on a personal folder. In a follow-up PR.
+- **ERI Chat (Android, `app-chat`)**:
+  - «Progetti» has two sections, «Progetti di lavoro» (managed folders, plus — on an older server — work projects
+    without a folder yet) and «Cartelle mie» (personal folders, system ones last). No space is shown, except as a
+    small label when the person's projects live in two or more work spaces (§95.10).
+  - Opening a work project shows the dashboard's sections as tabs (`WorkProjectPage`, `WorkProjectViewModel`):
+    **Chat** (its chats and «Nuova chat»); **Codice** (primary repository, open PRs with the CI of their head —
+    from the ERI Code session that opened the PR, else the forge's latest run on the branch — and **«Mergia»**
+    when that session's PR is `merge_ready`, i.e. `POST /v1/code/sessions/{id}/merge` and its phone approval,
+    §97.4; branches, the local `code_path` folders, the fork graph's latest rows, §87); **Architettura** (the
+    sandboxed diagram of `…/architecture/render` in the artifact WebView); **Ticket** (open tickets); **Cartelle**
+    (Nextcloud and ERI Note folders of the project, its server folders, the chat folder's folders), read-only
+    with «I collegamenti si cambiano in ERI Work». No edit button on a work project.
+  - A personal folder keeps its page (edit, Nextcloud/server folders) plus «Trasforma in progetto ERI Work»:
+    a dialog (target space only when there are two or more the person administers; «Condividi le chat con il
+    progetto»; the dry run's chat count and blockers), then the commit with the preview's `plan_id`.
 
 ### 98.6 Not in this change
 
@@ -11913,3 +11925,6 @@ project-scoped member archives nothing, a stranger sees and creates nothing, man
 unchanged, mem0-api down, reconciliation dry run/apply/again, marker, unreachable) and
 `tests/test_work_folders_convert.py` (dry run writes nothing, commit links and moves the folder and its chats
 private to the author, stale plan, slug retry, member/stranger/other person/system folder/work context/flag off).
+Android: `core:network` `ConvertAndArchitectureTest`; `app-chat` `WorkProjectModelTest` (PR CI and «Mergia»,
+folders, the two sections, convert targets), `WorkProjectViewModelTest` (lazy tabs, merge outcome, project switch),
+`HistoryViewModelTest` (convert preview, commit with the plan id, error).

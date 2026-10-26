@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.Icons
@@ -46,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.history.ConvertUi
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
@@ -222,4 +225,134 @@ private fun DefaultAgentField(agents: List<ChatAgent>, assistantName: String, se
     }
     Text(stringResource(R.string.project_default_agent_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Convert a personal folder to an ERI Work project (SPEC §98.4).
+ * Shows target space picker, share chats toggle, preview, and error.
+ */
+@Composable
+fun ConvertDialog(
+    c: ConvertUi,
+    onTarget: (String) -> Unit,
+    onShare: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.convert_dialog_title)) },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                // Target space picker (only if 2+ targets)
+                if (c.targets.size >= 2) {
+                    Text(stringResource(R.string.convert_dialog_target_label), style = MaterialTheme.typography.labelMedium)
+                    var expandedTarget by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(
+                            onClick = { expandedTarget = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(c.targets.firstOrNull { it.id == c.targetId }?.name ?: "", modifier = Modifier.weight(1f))
+                            Icon(Icons.Rounded.KeyboardArrowDown, null)
+                        }
+                        DropdownMenu(expanded = expandedTarget, onDismissRequest = { expandedTarget = false }) {
+                            c.targets.forEach { space ->
+                                DropdownMenuItem(
+                                    text = { Text(space.name) },
+                                    onClick = {
+                                        expandedTarget = false
+                                        onTarget(space.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(Space.xs))
+                }
+
+                // Share chats toggle
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onShare(!c.shareChats) }.padding(vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    RadioButton(selected = c.shareChats, onClick = { onShare(true) })
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onShare(false) }.padding(vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    RadioButton(selected = !c.shareChats, onClick = { onShare(false) })
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                // Preview result
+                c.preview?.let { preview ->
+                    Spacer(Modifier.height(Space.md))
+                    if (preview.chats > 0) {
+                        Text(
+                            stringResource(R.string.convert_dialog_preview_chats, preview.chats),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // Blockers
+                    if (c.blockers.isNotEmpty()) {
+                        Spacer(Modifier.height(Space.sm))
+                        c.blockers.forEach { (key, count) ->
+                            val text = when (key) {
+                                "foreign_content" -> stringResource(R.string.convert_block_foreign, count)
+                                "code_open" -> stringResource(R.string.convert_block_code_open, count)
+                                "running_turns" -> stringResource(R.string.convert_block_running, count)
+                                "pending_approvals" -> stringResource(R.string.convert_block_approvals, count)
+                                else -> "$key: $count"
+                            }
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                // Error
+                c.error?.let { error ->
+                    Spacer(Modifier.height(Space.md))
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+
+                // Loading spinner
+                if (c.loading) {
+                    Spacer(Modifier.height(Space.md))
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !c.loading && c.preview != null && c.blockers.isEmpty(),
+            ) {
+                Text(stringResource(R.string.convert_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.convert_dialog_cancel))
+            }
+        },
+    )
 }
