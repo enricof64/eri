@@ -1210,6 +1210,10 @@ def public_project(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str,
         out["space_id"] = r["space_id"]
     if r.get("brain_project_id"):
         out["brain_project_id"] = r["brain_project_id"]
+        if r.get("space_id"):
+            # SPEC §98: the chat folder of an ERI Work project; its name,
+            # colour, archive and folders are changed there, not here
+            out["managed"] = True
     return out
 
 

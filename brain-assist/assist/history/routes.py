@@ -23,7 +23,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..project_folders import check_providers, normalize_folders
 from . import service as svc
-from .. import spaces, trash
+from .. import spaces, trash, work_folders
 
 router = APIRouter(prefix="/v1/history")
 
@@ -155,6 +155,18 @@ class ProjectPatch(BaseModel):
     brain_project_id: Optional[str] = Field(None, max_length=64)
 
 
+def _differs(key: str, value: Any, pr: Dict[str, Any]) -> bool:
+    """Whether a PATCH value changes a managed field of the folder `pr`."""
+    if key == "archived":
+        return value is not None and bool(value) != bool(pr.get("archived"))
+    if key == "knowledge_folders":
+        return normalize_folders(value or []) != [f for f in (pr.get("knowledge_folders") or [])
+                                                  if isinstance(f, dict)]
+    if key == "name":
+        return value is not None and value.strip() != (pr.get("name") or "")
+    return (value or None) != (pr.get(key) or None)
+
+
 def _project(pid: str, acc: svc.Access) -> Dict[str, Any]:
     pr = svc.store().get_project(pid)
     if (pr is None or not acc.can_read(pr["owner"])
@@ -169,6 +181,7 @@ async def list_projects(archived: Optional[bool] = None,
                         scope: str = Query("all", pattern=SCOPE_PATTERN),
                         p: Principal = Depends(require_principal)):
     acc = await svc.access(p)
+    await work_folders.sync_reach(acc)          # SPEC §98: every work project has its folder
     rows = svc.store().list_projects(acc.scoped(scope), archived, viewer=acc.user_id, vis=acc.vis())
     return {"results": [svc.public_project(r, acc) for r in rows]}
 
@@ -214,6 +227,16 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
     acc = await svc.access(p)
     pr = _project(pid, acc)
     fields = req.model_dump(exclude_unset=True)
+    if work_folders.managed(pr):
+        # SPEC §98: name, colour, archive and folders are the ERI Work project's;
+        # a client re-sending the current value (a whole form) is not a change
+        changed = [k for k in work_folders.MANAGED_FIELDS if k in fields and
+                   _differs(k, fields[k], pr)]
+        if changed:
+            raise ApiError(403, "history.project_managed",
+                           "this chat folder follows its ERI Work project: change it there")
+        for k in work_folders.MANAGED_FIELDS:
+            fields.pop(k, None)
     if (pr.get("kind") or "user") != "user" and "instructions" in fields:
         raise ApiError(409, "history.system_project", "system projects have no instructions")
     if "brain_project_id" in fields:
@@ -252,6 +275,9 @@ async def delete_project(pid: str, delete_conversations: bool = False,
     acc = await svc.access(p)
     pr = _project(pid, acc)
     _forbid_delete(pr["owner"], acc)        # a work folder: owners/admins of the space
+    if work_folders.managed(pr):
+        raise ApiError(403, "history.project_managed",
+                       "this chat folder follows its ERI Work project: archive or delete the project")
     if (pr.get("kind") or "user") != "user":
         raise ApiError(409, "history.system_project", "system projects cannot be deleted")
     # SPEC §74: its chats go to the trash (unfiled when restored)
@@ -892,6 +918,8 @@ async def list_projects_everywhere(archived: Optional[bool] = None,
     reaches = await _reaches(p)
     out: List[Dict[str, Any]] = []
     for sp, acc in reaches:
+        if sp is not None:
+            await work_folders.sync_reach(acc)  # SPEC §98: every work project has its folder
         for r in st.list_projects(acc.scoped("all"), archived, viewer=acc.user_id, vis=acc.vis()):
             row = svc.public_project(r, acc)
             if sp is not None:

@@ -11819,3 +11819,97 @@ different changes, local commits, branch not checked out), `test_pr_merge_forges
 helper), `test_pr_auto.py` (Forgejo merge from the app and the tool, `WIP:` unmarked, `not_supported`), `test_agent_commits.py` (commit grammar accepted/refused, the runner's real commit on the session branch with the agent's subject and `.uploads/` excluded, amend/`--no-verify`/`-c` refused, commit on another branch refused, Plan refused, privacy-guard on the message), `test_forges.py` (`open_pr(draft=False)`, `update_pr`);
 brain-assist `test_code_pr_merge.py`, `test_github_app.py` (the forge-token endpoint: personal vs space connection); eri-pi `runner-gate.test.ts` (`open_pr` sends op `open`); dashboard `code-pr.test.mjs`; Android
 `CodeModesTest` (decoding).
+
+## 98. ERI Work projects have their chat folder; personal folders become projects (2026-10-26, branch `feat/projects-unified-43`)
+
+Ticket #43 (owner decision of 2026-10-26). Module: `brain-assist/assist/work_folders.py`. Every ERI Work project
+(a project of a work space, mem0-api `brain_projects`, §51) has **exactly one** chat folder in ERI Chat, kept aligned
+with it; its links are ERI Work's. Personal chat folders stay ERI Chat's, and one can become a project.
+
+### 98.1 One project, one chat folder
+
+- The link is the existing `history.projects` row of §54.3: `owner` = the space's work scope, `space_id`,
+  `brain_project_id` (unique per owner, `ux_projects_brain`). No migration.
+- **Sync** (`sync_space`): every project the person reads in the space gets its folder (created with the project's
+  name); the folder's name follows the project's; its `archived` follows `status == "archived"` (both ways); a folder
+  whose project is gone (deleted, or moved away without it) is archived. **Nothing is deleted, no chat is touched.**
+  «Gone» is concluded only by a person who reads the whole space (`project_scope: all`).
+- **When**: before `GET /v1/history/spaces/projects` (each work reach) and `GET /v1/history/projects` in a work
+  space; at most once per `WORK_FOLDERS_SYNC_TTL_S` (default 30 s) per (space, person). `POST`/`PATCH
+  /v1/app/spaces/{id}/projects` drop the throttle, so a project created in ERI Work shows its folder at the next
+  listing. mem0-api unreachable: the listing answers as before.
+- Projects have no colour, so the folder's colour is not synced.
+- Log line `work folders: space=… by=… created=… renamed=… archived=… unarchived=…` (ids and counts, never names).
+
+### 98.2 The one-time reconciliation
+
+- At startup, in the background (after 5 s, retried after 30 s and 120 s): for each work space of every active
+  person, one sync by a person who reads the whole space (owner/admin first), else by each member for their
+  projects. Idempotent.
+- Marker `work_folders_reconciled.json` next to the history store (`WORK_FOLDERS_MARKER`), written only when every
+  person's spaces were read. `WORK_FOLDERS_RECONCILE`: `once` (default) | `always` | `off`.
+- Command: `python -m assist.work_folders` (dry run, prints the counts) and `--apply`.
+
+### 98.3 Managed folders (read-only in ERI Chat)
+
+- The folder JSON adds `managed: true` (work folders only; personal folders are unchanged).
+- `PATCH /v1/history/projects/{id}` changing `name`, `color`, `archived` or `knowledge_folders` →
+  `403 history.project_managed`; the same value re-sent by a whole form is accepted and ignored.
+  `description`, `instructions`, `icon`, `default_agent_id` stay editable.
+- `DELETE /v1/history/projects/{id}` → `403 history.project_managed` (archive or delete the project instead).
+- The project's links (repos, `code_path`, Nextcloud and ERI Note folders, graph, tickets, §51, §52, §62) are
+  changed only in ERI Work (dashboard Progetti or the Lavoro project page).
+
+### 98.4 «Trasforma in progetto ERI Work»
+
+`POST /v1/history/projects/{id}/convert` `{target_space_id, dry_run = true, share_chats = false, plan_id?}`, for
+a person in the personal context.
+
+| Error | When |
+|---|---|
+| `404 spaces.disabled` | `SPACES_ENABLED` off |
+| `422 history.personal_only` | sent with `X-Brain-Space` |
+| `403 move.person_only` | a service credential |
+| `404 history.project_not_found` | not the caller's own personal folder |
+| `409 history.system_project` | a system folder |
+| `404 space.not_found` / `403 move.forbidden` | the target is not a work space of the person / they are not its owner or admin |
+
+- **Folder not linked yet** — dry run: `{folder, target, counts {chat_folders, chats, knowledge_folders},
+  blockers: {}, creates_project: true, options, plan_id: "cv_…"}`, nothing written. Commit with that `plan_id`
+  (`409 convert.plan_changed` with the fresh preview in `convert` otherwise):
+  1. a project of the person's personal space is created (the folder's name and description; slug from the name,
+     `-2`…`-9` when taken);
+  2. the folder is linked to it (§54.3);
+  3. the §57 move into the target runs (dry run, then commit with its plan).
+- **Folder already linked** to a personal project (a step 3 that was blocked, or §57.6): the dry run is the §57
+  preview (`creates_project: false`, its `plan_id`), the commit the §57 move.
+- So blockers (`409 move.blocked`), private/shared chats (`share_chats`), resumability and the way back are those
+  of §57. A blocked move leaves the folder linked to its new personal project; fixing the blocker and asking again
+  continues from there.
+- After the move the folder is the project's managed chat folder (§98.3). Its `knowledge_folders` stay on it,
+  read with the person's account as in §95.2.
+- Side effect: in the primary user's personal space the new project is mirrored in the legacy registry (§51) and
+  keeps its `legacy_slug` after the move (§57.3).
+
+### 98.5 Clients
+
+- **Dashboard**: a managed folder's form shows name and colour read-only, its folders as a list, the note
+  `tab.chat.project.managed_note`, no «Elimina»; the folder panel of its page is read-only.
+- **ERI Chat (Android)**: «Progetti» in two sections, «Progetti di lavoro» and «Cartelle mie», no space
+  (#30, §95.10); the work project page with Chat, Codice, Architettura, Ticket and Cartelle; «Trasforma in progetto
+  ERI Work» on a personal folder. In a follow-up PR.
+
+### 98.6 Not in this change
+
+- **«Unisci a un progetto»** (a personal folder's chats into an existing project's folder) needs an owner decision:
+  what happens to the personal folder's instructions and folders, and the blockers of chats moving one by one.
+- A work project's `nextcloud_folder` link (the space's account, §62) is not fed to the turn's folder retrieval,
+  which reads the chat folder's `knowledge_folders` with the person's account (§95.2).
+
+### 98.7 Tests
+
+brain-assist `tests/test_work_folders.py` (plan, sync on both listings, idempotence, rename/archive/gone, a
+project-scoped member archives nothing, a stranger sees and creates nothing, managed PATCH/DELETE, personal folders
+unchanged, mem0-api down, reconciliation dry run/apply/again, marker, unreachable) and
+`tests/test_work_folders_convert.py` (dry run writes nothing, commit links and moves the folder and its chats
+private to the author, stale plan, slug retry, member/stranger/other person/system folder/work context/flag off).

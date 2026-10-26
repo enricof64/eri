@@ -2183,6 +2183,7 @@
         "count": "{n} conversazioni",
         "no_description": "Nessuna descrizione",
         "has_instructions": "Ha istruzioni",
+        "managed_note": "Nome, colore e cartelle seguono il progetto di ERI Work: si cambiano lì.",
         "no_chats": "Ancora nessuna conversazione in questo progetto.",
         "brain": "Progetto",
         "brain_none": "— nessuno —",
