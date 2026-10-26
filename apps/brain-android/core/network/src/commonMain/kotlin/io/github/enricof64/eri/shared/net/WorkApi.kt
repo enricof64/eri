@@ -7,6 +7,7 @@ import io.github.enricof64.eri.shared.history.ForkGraph
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.spaces.SpaceRules
+import io.github.enricof64.eri.shared.work.ArchitectureView
 import io.github.enricof64.eri.shared.work.EriStart
 import io.github.enricof64.eri.shared.work.EriStatus
 import io.github.enricof64.eri.shared.work.HeldComments
@@ -226,6 +227,27 @@ class WorkApi(
 
     suspend fun webhook(projectId: String): WebhookStatus =
         get("$sp/projects/${seg(projectId)}/tracker/webhook", WebhookStatus.serializer(), inSpace = true)
+
+    suspend fun architecture(projectId: String, level: String = "services"): ArchitectureView =
+        decode(call {
+            http.get("$baseUrl$sp/projects/${seg(projectId)}/architecture") {
+                auth(); space(); parameter("level", level)
+            }
+        }, ArchitectureView.serializer())
+
+    suspend fun architectureHtml(projectId: String, level: String = "services", dark: Boolean = false, lang: String = "it"): String =
+        call {
+            http.get("$baseUrl$sp/projects/${seg(projectId)}/architecture/render") {
+                auth(); space(); parameter("level", level); parameter("theme", if (dark) "dark" else "light"); parameter("lang", lang)
+            }
+        }.bodyAsText()
+
+    suspend fun mergeSession(sessionId: String): kotlinx.serialization.json.JsonObject =
+        decode(call {
+            http.post("$baseUrl/v1/code/sessions/${seg(sessionId)}/merge") {
+                auth(); space(); contentType(ContentType.Application.Json); setBody("{}")
+            }
+        }, kotlinx.serialization.json.JsonObject.serializer())
 
     // ── agent comments waiting for a person (SPEC §69) ──────────────────────
     suspend fun held(): HeldComments = get("$sp/sync/held", HeldComments.serializer())

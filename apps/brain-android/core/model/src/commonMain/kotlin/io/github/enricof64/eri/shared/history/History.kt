@@ -86,6 +86,8 @@ data class HistoryProject(
     @SerialName("brain_project_id") val brainProjectId: String? = null,
     /** Lists of every space (SPEC §78): the work space of the folder; absent on personal ones. */
     val space: SpaceRef? = null,
+    /** SPEC §98: the chat folder of an ERI Work project — name, colour, archive and folders are the project's (read-only here). */
+    val managed: Boolean = false,
 )
 
 /** A work space as the cross-space lists name it (SPEC §78). */

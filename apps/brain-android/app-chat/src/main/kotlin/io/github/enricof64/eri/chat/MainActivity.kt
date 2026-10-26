@@ -436,6 +436,11 @@ private fun ChatApp(
         ProjectFoldersViewModel(ApiProjectFolderSource(app.repository), describe)
     }
 
+    val workProjects = viewModel(key = "work-projects-$vmKey") {
+        io.github.enricof64.eri.chat.projects.WorkProjectViewModel(
+            io.github.enricof64.eri.chat.projects.ApiWorkProjectSource(app.repository), describe)
+    }
+
     val code = viewModel(key = "code-$vmKey") {
         io.github.enricof64.eri.chat.code.CodeViewModel(io.github.enricof64.eri.chat.code.ApiCodeSource(app.repository), describe)
     }
@@ -465,6 +470,7 @@ private fun ChatApp(
         schedules = schedules,
         studio = studio,
         projectFolders = projectFolders,
+        workProjects = workProjects,
         library = library,
         userName = userName,
         userDisplayName = userDisplayName,

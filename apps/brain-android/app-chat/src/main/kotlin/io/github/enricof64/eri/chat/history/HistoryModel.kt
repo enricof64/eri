@@ -1,10 +1,12 @@
 package io.github.enricof64.eri.chat.history
 
 import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ConvertResult
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.net.ConversationQuery
+import io.github.enricof64.eri.shared.spaces.Space
 
 /** What the side panel is showing. */
 data class HistoryFilter(
@@ -68,6 +70,8 @@ data class HistoryState(
     /** Last-seen time per conversation, and the time before which all are seen ([SeenStore]). */
     val seen: Map<String, Double> = emptyMap(),
     val seenBaseline: Double = 0.0,
+    /** «Trasforma in progetto ERI Work» dialog state (SPEC §98). */
+    val convert: ConvertUi? = null,
 ) {
     fun unread(c: HistoryConversation, openId: String?): Boolean = Unread.isUnread(c, seen, seenBaseline, openId)
 
@@ -179,3 +183,21 @@ object Unread {
 
 /** Leading icon of a row in "Recents". [CODE] = an ERI Code session. */
 enum class RowKind { CHAT, PROJECT, CODE, ASSISTANT, WHATSAPP, SECRETARY, API, IMPORTED }
+
+/**
+ * State of the «Trasforma in progetto ERI Work» dialog (SPEC §98.4):
+ * convert a personal folder to a work project.
+ */
+data class ConvertUi(
+    val project: HistoryProject,
+    val targets: List<Space>,
+    val targetId: String? = null,
+    val shareChats: Boolean = false,
+    val preview: ConvertResult? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val done: Boolean = false,
+) {
+    /** What keeps the folder where it is (SPEC §57.4), from the preview. */
+    val blockers: Map<String, Int> get() = preview?.blockers.orEmpty().filterValues { it > 0 }
+}
