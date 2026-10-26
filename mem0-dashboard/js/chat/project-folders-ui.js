@@ -87,25 +87,28 @@ function chipsHtml(list, removable) {
  */
 export function foldersPanel(el, { project, owner, save }) {
   let p = project;
+  const isReadOnly = !save;
   const draw = () => {
     const list = cleanFolders(p.knowledge_folders);
     el.innerHTML = `<header class="pf-files-head"><h3>${escHtml(t('tab.chat.pf.panel_title'))}</h3><span class="chat-grow"></span>`
-      + (list.length && list.length < MAX_FOLDERS
+      + (list.length && list.length < MAX_FOLDERS && !isReadOnly
         ? `<button type="button" class="btn" data-pf-pick>📁 ${escHtml(t('tab.chat.pf.link'))}</button>` : '')
       + '</header>'
       + (list.length
-        ? chipsHtml(list, () => true) + '<div class="pf-panel-files"></div>'
+        ? chipsHtml(list, f => !isReadOnly) + '<div class="pf-panel-files"></div>'
         : `<div class="pf-empty">
-            <p class="chat-muted">${escHtml(t('tab.chat.pf.empty_project'))}</p>
-            <button type="button" class="btn btn--primary" data-pf-pick>📁 ${escHtml(t('tab.chat.pf.link'))}</button>
-          </div>`);
+            <p class="chat-muted">${escHtml(t('tab.chat.pf.empty_project'))}</p>`
+            + (isReadOnly ? '' : `<button type="button" class="btn btn--primary" data-pf-pick>📁 ${escHtml(t('tab.chat.pf.link'))}</button>`)
+            + `</div>`);
     const box = el.querySelector('.pf-panel-files');
     if (box) filesSection(box, p, { embedded: true });
   };
   const persist = async list => {
+    if (!save) return;
     try { p = await save(list); draw(); } catch (e) { D.toast(errText(e)); }
   };
   el.addEventListener('click', e => {
+    if (isReadOnly) return;
     const rm = e.target.closest('[data-pf-remove]');
     if (rm) { persist(removeFolder(p.knowledge_folders, rm.dataset.pfRemove, rm.dataset.pfProv)); return; }
     if (e.target.closest('[data-pf-pick]')) {

@@ -28,6 +28,7 @@ from . import approvals, auth_exchange, auth_providers, bgtasks, calls, inbox, i
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
+from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
@@ -127,6 +128,8 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("MCP: refresh at startup")
     await schedules.start()
+    from . import work_folders
+    work_folders.start()                  # SPEC §98: one-time reconciliation of the work folders
     # ERI Code (SPEC §25): follow again the sessions that were running
     try:
         n = code_mod.service.recover()
@@ -169,6 +172,7 @@ async def _lifespan(_app):
         await memory_end.stop_worker()
         await ctx_budget.stop()
         await schedules.stop()
+        await work_folders.stop()
         await code_mod.service.stop_watchers()
         await http.aclose()
 
@@ -209,6 +213,7 @@ app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
 app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
 app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
+app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)

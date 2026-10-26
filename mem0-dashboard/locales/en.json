@@ -2120,6 +2120,7 @@
         "count": "{n} conversations",
         "no_description": "No description",
         "has_instructions": "Has instructions",
+        "managed_note": "Name, colour and folders follow the ERI Work project: change them there.",
         "no_chats": "No conversations in this project yet.",
         "brain": "Project",
         "brain_none": "— none —",

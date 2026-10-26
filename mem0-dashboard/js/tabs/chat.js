@@ -1107,6 +1107,7 @@ async function exportConversation() {
 // ── projects ─────────────────────────────────────────────────────────────────
 function projectForm(p) {
   const editing = !!p;
+  const isManaged = editing && p.managed;
   const owners = [S.me.user_id].concat((S.me.scope || []).filter(s => s !== S.me.user_id &&
     S.me.declared_scope && S.me.declared_scope.split('+').includes(s)));
   const ownerOptions = owners.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('');
@@ -1117,25 +1118,27 @@ function projectForm(p) {
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
   const colorValue = /^#[0-9a-fA-F]{6}$/.test(p?.color || '') ? p.color
     : (/^#[0-9a-fA-F]{6}$/.test(accent) ? accent : '');
+  const managedNote = isManaged ? '<small class="chat-muted">' + escHtml(t('tab.chat.project.managed_note')) + '</small>' : '';
   const bk = modal(`
     <h2 id="chat-proj-h">${escHtml(t(editing ? 'tab.chat.project.edit' : 'tab.chat.project.new'))}</h2>
     <form class="chat-form" data-form="project">
       <label class="chat-field"><span>${escHtml(t('tab.chat.project.name'))}</span>
-        <input name="name" maxlength="120" required value="${escHtml(p?.name || '')}"></label>
+        <input name="name" maxlength="120" required value="${escHtml(p?.name || '')}"${isManaged ? ' readonly' : ''}></label>
       <label class="chat-field"><span>${escHtml(t('tab.chat.project.description'))}</span>
         <input name="description" maxlength="2000" value="${escHtml(p?.description || '')}"></label>
       <label class="chat-field"><span>${escHtml(t('tab.chat.project.instructions'))}</span>
         <textarea name="instructions" rows="6" maxlength="8000"
           placeholder="${escHtml(t('tab.chat.project.instructions_hint'))}">${escHtml(p?.instructions || '')}</textarea></label>
       <label class="chat-field chat-field--row"><span>${escHtml(t('tab.chat.project.color'))}</span>
-        <input type="color" name="color" value="${escHtml(colorValue)}"></label>
+        <input type="color" name="color" value="${escHtml(colorValue)}"${isManaged ? ' disabled' : ''}></label>
       ` + projectAgentField(p) + ownerSel + `
       <label class="chat-field" data-brain-field hidden><span>${escHtml(t('tab.chat.project.brain'))}</span>
         <select name="brain_project"></select>
         <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.brain_hint'))}</small></label>
       <div class="chat-field pf-field" data-pf-field hidden></div>
+      ` + managedNote + `
       <div class="chat-form-actions">
-        ${editing ? `<button type="button" class="btn btn--danger" data-del>${escHtml(t('tab.chat.project.delete'))}</button>` : ''}
+        ` + (editing && !isManaged ? `<button type="button" class="btn btn--danger" data-del>${escHtml(t('tab.chat.project.delete'))}</button>` : '') + `
         <span class="chat-grow"></span>
         <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
         <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
@@ -1147,10 +1150,17 @@ function projectForm(p) {
   const ownerSelect = bk.querySelector('select[name=owner]');
   const brainSel = linkableToProject(p) ? bk.querySelector('select[name=brain_project]') : null;
   if (brainSel) fillBrainProjects(brainSel, p);
-  const folderField = pf.mountFolderField(bk.querySelector('[data-pf-field]'), {
+  // SPEC §98: a managed folder's folders are its ERI Work project's: shown, not edited
+  const folderFieldEl = bk.querySelector('[data-pf-field]');
+  const folderField = isManaged ? null : pf.mountFolderField(folderFieldEl, {
     folders: p?.knowledge_folders || [],
     ownerOf: () => (editing ? p.owner : (ownerSelect?.value || S.me.user_id)),
   });
+  if (isManaged && (p.knowledge_folders || []).length) {
+    folderFieldEl.innerHTML = '<div class="pf-chips">' + p.knowledge_folders.map(f =>
+      `<span class="pf-chip">${escHtml(f.path || '')}</span>`).join('') + '</div>';
+    folderFieldEl.hidden = false;
+  }
   bk.querySelector('[data-del]')?.addEventListener('click', async () => {
     if (!confirm(t('tab.chat.project.delete_confirm', { name: p.name }))) return;
     try {
@@ -1164,12 +1174,15 @@ function projectForm(p) {
   bk.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const body = { name: String(f.get('name') || '').trim(),
-                   description: String(f.get('description') || ''),
-                   instructions: String(f.get('instructions') || ''),
-                   color: String(f.get('color') || '') || null };
+    // SPEC §98: name, colour and folders of a managed folder are not sent
+    const body = { description: String(f.get('description') || ''),
+                   instructions: String(f.get('instructions') || '') };
+    if (!isManaged) {
+      body.name = String(f.get('name') || '').trim();
+      body.color = String(f.get('color') || '') || null;
+      body.knowledge_folders = folderField.value();
+    }
     if (!editing && f.get('owner')) body.owner = String(f.get('owner'));
-    body.knowledge_folders = folderField.value();
     // SPEC §22: new chats of the project start with this agent ('' = the assistant)
     body.default_agent_id = String(f.get('default_agent') || '') || null;
     // SPEC §54.3 (M4): the first-class project this personal folder belongs to,
@@ -1660,7 +1673,7 @@ function renderPage() {
     if (panel) {
       pf.foldersPanel(panel, {
         project: p, owner: p.owner,
-        save: async list => {
+        save: p.managed ? null : async list => {
           const saved = await assist(`/v1/history/projects/${encodeURIComponent(p.id)}`,
                                      { method: 'PATCH', body: { knowledge_folders: list } });
           const i = S.projects.findIndex(x => x.id === saved.id);

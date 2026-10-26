@@ -25,7 +25,7 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import auth, http
+from . import auth, http, work_folders
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import body
@@ -196,15 +196,19 @@ async def app_projects(space_id: str, request: Request, _p: Principal = Depends(
 @router.post("/spaces/{space_id}/projects")
 async def app_project_create(space_id: str, request: Request,
                              _p: Principal = Depends(require_principal)):
-    return await _go(request, "POST", lambda s: f"/v1/spaces/{s}/projects", space_id,
-                     with_body=True)
+    r = await _go(request, "POST", lambda s: f"/v1/spaces/{s}/projects", space_id,
+                  with_body=True)
+    work_folders.forget(space_id)       # SPEC §98: its chat folder at the next listing
+    return r
 
 
 @router.patch("/spaces/{space_id}/projects/{project_id}")
 async def app_project_patch(space_id: str, project_id: str, request: Request,
                             _p: Principal = Depends(require_principal)):
-    return await _go(request, "PATCH", lambda s, p: f"/v1/spaces/{s}/projects/{p}",
-                     space_id, project_id, with_body=True)
+    r = await _go(request, "PATCH", lambda s, p: f"/v1/spaces/{s}/projects/{p}",
+                  space_id, project_id, with_body=True)
+    work_folders.forget(space_id)       # SPEC §98: name and archive follow at the next listing
+    return r
 
 
 @router.get("/spaces/{space_id}/projects/{project_id}/members")
