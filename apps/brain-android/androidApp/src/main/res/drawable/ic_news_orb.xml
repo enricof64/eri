@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ERI orb core alone (no dark disc, no halo ring) for the ERI News widget, where it
+     sits on both the dark and the light card. Gradients copied from core/designsystem
+     eri_orb_color.xml (the orb v2). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:width="42dp" android:height="42dp"
+    android:viewportWidth="42.188" android:viewportHeight="42.188"
+    tools:ignore="VectorPath">
+    <group android:translateX="-32.906" android:translateY="-32.906">
+        <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z" android:fillColor="#FFB3A6FF" />
+        <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="44.719" android:centerY="42.609" android:gradientRadius="22.5">
+                    <item android:offset="0" android:color="#FFF4B860" />
+                    <item android:offset="1" android:color="#00F4B860" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="64.406" android:centerY="66.516" android:gradientRadius="22.5">
+                    <item android:offset="0" android:color="#FF7FD6C8" />
+                    <item android:offset="1" android:color="#007FD6C8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M75.094,54a21.094,21.094 0 1,1 -42.188,0a21.094,21.094 0 1,1 42.188,0z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="46.828" android:centerY="44.016" android:gradientRadius="14.062">
+                    <item android:offset="0" android:color="#80FFFFFF" />
+                    <item android:offset="1" android:color="#00FFFFFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

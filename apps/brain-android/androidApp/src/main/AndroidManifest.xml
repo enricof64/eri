@@ -362,6 +362,9 @@
         <!-- ERI News: the widget's tap on a story (Custom Tabs + mark read), no UI of its own -->
         <activity android:name=".news.NewsOpenActivity" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" android:theme="@style/Theme.Brain.Translucent" />
+        <!-- ERI News: bottom sheet for story actions (open, like, dislike, less). -->
+        <activity android:name=".news.NewsItemActionsActivity" android:exported="false" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity="" android:theme="@style/Theme.Brain.Translucent" />
 
         <!-- P3: file temporanei delle foto scattate (cache/photos) per l'app fotocamera. -->
         <provider

@@ -1,48 +1,73 @@
 package io.github.enricof64.eri.ui.sections
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import io.github.enricof64.eri.news.NewsDesign
+import io.github.enricof64.eri.news.NewsPalette
+import io.github.enricof64.eri.news.NewsTokens
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -150,11 +175,15 @@ fun NewsScreen() {
     val ui by vm.state.collectAsStateWithLifecycle()
     SnackMessage(ui.message, vm::consumeMessage)
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            SectionHeader("News", "Le notizie dai tuoi feed, filtrate")
+    val s = ui.snapshot
+    val tk = NewsPalette.of(BrainTheme.colors.isDark)
 
-            val s = ui.snapshot
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(c(tk.ground))
+    ) {
+        Column(Modifier.fillMaxSize()) {
             if (s == null && ui.refreshing) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -162,46 +191,76 @@ fun NewsScreen() {
             } else if (s?.noProfile == true) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(Space.lg)) {
-                        Text("Configura un profilo per vedere le notizie.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Configura un profilo per vedere le notizie.", style = MaterialTheme.typography.bodyMedium, color = c(tk.text2))
                     }
                 }
             } else {
-                // Header with edition label and refresh button
+                // Header: EriOrb + title + subtitle + refresh button
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.sm)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (s != null) {
-                        TextButton(onClick = { NewsActions.openEdition(context, s.conversationId) }) {
-                            Text(NewsView.editionLabel(NewsView.edition(s.editions, LocalTime.now())))
-                        }
-                        if (s.failed) {
-                            Text(" · offline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    EriOrb(size = 36.dp, animate = false)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "ERI News",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c(tk.text)
+                        )
+                        if (s != null) {
+                            Text(
+                                NewsDesign.subtitle(s, LocalTime.now(), System.currentTimeMillis()),
+                                fontSize = 12.5.sp,
+                                color = c(tk.text2),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
-                    Box(Modifier.weight(1f))
-                    IconButton(onClick = { vm.load(force = true, refreshServer = true) }) {
-                        Icon(Icons.Rounded.Refresh, "Aggiorna")
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(c(tk.buttonBg))
+                            .clickable(role = Role.Button, onClickLabel = "Aggiorna") { vm.load(force = true, refreshServer = true) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Aggiorna",
+                            tint = c(tk.buttonIcon),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
 
                 // Filter chips
                 if (s != null) {
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.sm),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
+                        // "Per te" chip
+                        FilterChipContent(
                             selected = ui.filter == null,
+                            label = "Per te",
                             onClick = { vm.setFilter(null) },
-                            label = { Text("Tutte") }
+                            tk = tk
                         )
+                        // Section filter chips
                         NewsView.filterChoices(s).forEach { choice ->
-                            FilterChip(
+                            FilterChipContent(
                                 selected = ui.filter == choice,
+                                label = choice,
                                 onClick = { vm.setFilter(choice) },
-                                label = { Text(choice) }
+                                tk = tk
                             )
                         }
                     }
@@ -214,8 +273,11 @@ fun NewsScreen() {
                         onRefresh = { vm.load(force = true, refreshServer = true) },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        val grouped = NewsView.grouped(s, ui.filter)
-                        if (grouped.isEmpty()) {
+                        val page = NewsDesign.page(s, ui.filter)
+                        val labels = NewsDesign.sectionLabels(page.featured, page.rest, ui.filter)
+                        val now = System.currentTimeMillis()
+
+                        if (page.featured == null && page.rest.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(Space.lg)) {
                                     val noMsg = if (ui.filter != null) {
@@ -223,29 +285,55 @@ fun NewsScreen() {
                                     } else {
                                         "Nessuna notizia. Collega FreshRSS da Impostazioni → Connettori (dashboard)."
                                     }
-                                    Text(noMsg, style = MaterialTheme.typography.bodyMedium)
+                                    Text(noMsg, style = MaterialTheme.typography.bodyMedium, color = c(tk.text2))
                                 }
                             }
                         } else {
                             LazyColumn(
-                                Modifier.fillMaxSize(),
+                                Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = 720.dp)
+                                    .fillMaxWidth()
+                                    .align(Alignment.TopCenter),
                                 contentPadding = ListBottomPadding,
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                grouped.forEach { group ->
-                                    item(key = "section-${group.section}") {
-                                        Text(
-                                            group.section,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)
+                                // Featured card
+                                if (page.featured != null) {
+                                    item(key = "featured-${page.featured.id}") {
+                                        FeaturedNewsCard(
+                                            story = page.featured,
+                                            now = now,
+                                            onOpen = { vm.open(page.featured) },
+                                            onFeedback = { vm.feedback(page.featured, it) },
+                                            showLabel = ui.filter == null && page.featured.section.isNotBlank(),
+                                            tk = tk
                                         )
                                     }
-                                    items(group.stories, key = { it.id }) { story ->
-                                        val now = System.currentTimeMillis()
-                                        NewsStoryRow(story, now, onOpen = { vm.open(story) }) { action ->
-                                            vm.feedback(story, action)
-                                        }
+                                }
+
+                                // List items
+                                items(page.rest, key = { it.id }) { story ->
+                                    val label = labels[page.rest.indexOf(story)]
+                                    NewsListItem(
+                                        story = story,
+                                        label = label,
+                                        now = now,
+                                        onOpen = { vm.open(story) },
+                                        onFeedback = { vm.feedback(story, it) },
+                                        tk = tk
+                                    )
+                                }
+
+                                // Footer
+                                val footer = NewsDesign.footer(s, LocalTime.now())
+                                if (footer != null) {
+                                    item(key = "footer") {
+                                        NewsFooterItem(
+                                            text = footer,
+                                            onClickRead = { NewsActions.openEdition(context, s.conversationId) },
+                                            tk = tk
+                                        )
                                     }
                                 }
                             }
@@ -258,11 +346,177 @@ fun NewsScreen() {
 }
 
 @Composable
-private fun NewsStoryRow(
+private fun FilterChipContent(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    tk: NewsTokens
+) {
+    // 34 dp pill, 48 dp touch target
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        val pill = Modifier.height(34.dp).clip(RoundedCornerShape(17.dp))
+        Box(
+            (if (selected) pill.background(c(tk.chipSelectedBg))
+            else pill.border(1.dp, c(tk.chipBorder), RoundedCornerShape(17.dp)))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = c(if (selected) tk.chipSelectedText else tk.chipText)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FeaturedNewsCard(
     story: NewsStory,
     now: Long,
     onOpen: () -> Unit,
-    onAction: (NewsAction) -> Unit
+    onFeedback: (NewsAction) -> Unit,
+    showLabel: Boolean,
+    tk: NewsTokens
+) {
+    val context = LocalContext.current
+    val thumb by produceState<Bitmap?>(null, story.id) {
+        value = withContext(Dispatchers.IO) {
+            NewsThumbs.loadWide(context, story.id)
+        }
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Box(
+        Modifier
+            .widthIn(max = 688.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(c(tk.featured))
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = { menuOpen = true },
+                onLongClickLabel = "Altre azioni"
+            )
+    ) {
+        Column {
+            // Image
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .background(Brush.linearGradient(listOf(c(tk.placeholderA), c(tk.placeholderB))))
+            ) {
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb!!.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+
+            // Body
+            Column(
+                Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Label
+                val label = if (showLabel && story.section.isNotBlank()) {
+                    "${story.section.uppercase()} · IN PRIMO PIANO"
+                } else {
+                    "IN PRIMO PIANO"
+                }
+                Text(
+                    label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.08.em,
+                    color = c(tk.accent)
+                )
+
+                // Headline
+                Text(
+                    story.title,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 26.sp,
+                    color = c(tk.text)
+                )
+
+                // Summary
+                val summaryText = story.summary.ifBlank { story.why }
+                if (summaryText.isNotBlank()) {
+                    Text(
+                        summaryText,
+                        fontSize = 13.5.sp,
+                        color = c(tk.summary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Meta row
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val firstFeed = story.sources.firstOrNull { it.feed.isNotBlank() }?.feed
+                    if (firstFeed != null) {
+                        Box(
+                            Modifier
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(c(tk.badgeBg)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                NewsDesign.badge(firstFeed),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = c(tk.badgeText)
+                            )
+                        }
+                    }
+                    Text(
+                        NewsDesign.meta(story, now),
+                        fontSize = 12.sp,
+                        color = c(tk.text3),
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreButton(
+                        onClickLabel = "Altre azioni: ${story.title}",
+                        onClick = { menuOpen = true },
+                        tk = tk
+                    )
+                }
+            }
+        }
+
+        StoryMenu(menuOpen, story, { menuOpen = false }, onOpen, onFeedback)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NewsListItem(
+    story: NewsStory,
+    label: String?,
+    now: Long,
+    onOpen: () -> Unit,
+    onFeedback: (NewsAction) -> Unit,
+    tk: NewsTokens
 ) {
     val context = LocalContext.current
     val thumb by produceState<Bitmap?>(null, story.id) {
@@ -270,88 +524,184 @@ private fun NewsStoryRow(
             NewsThumbs.load(context, story.id)
         }
     }
+    var menuOpen by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)
+    Box(
+        Modifier
+            .widthIn(max = 688.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = { menuOpen = true },
+                onLongClickLabel = "Altre azioni"
+            )
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Space.md),
-            verticalAlignment = Alignment.Top
-        ) {
-            // Thumbnail
-            if (thumb != null) {
-                Image(
-                    thumb!!.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            }
+        Column {
+            HorizontalDivider(color = c(tk.divider), thickness = 1.dp)
 
-            // Title and metadata
-            Column(Modifier.weight(1f)) {
-                Text(
-                    story.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (story.state != "read") FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (story.state == "read") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { onOpen() }
-                )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Section label
+                    if (label != null) {
+                        Text(
+                            label,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.08.em,
+                            color = c(tk.tones[NewsDesign.sectionTone(story.section)])
+                        )
+                    }
 
-                // Summary / why
-                val summaryText = story.summary.ifBlank { story.why }
-                if (summaryText.isNotBlank()) {
+                    // Title
                     Text(
-                        summaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        story.title,
+                        fontSize = 15.sp,
+                        fontWeight = if (story.state != "read") FontWeight.SemiBold else FontWeight.Normal,
+                        lineHeight = 19.5.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                        color = if (story.state == "read") c(tk.text3) else c(tk.text)
                     )
+
+                    // Meta row
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            NewsDesign.meta(story, now),
+                            fontSize = 12.sp,
+                            color = c(tk.text3),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MoreButton(
+                            onClickLabel = "Altre azioni: ${story.title}",
+                            onClick = { menuOpen = true },
+                            tk = tk
+                        )
+                    }
                 }
 
-                // Meta line: source · time ago
-                val metaParts = listOf(
-                    NewsView.source(story),
-                    NewsView.ago(story.published, now)
-                ).filter { it.isNotBlank() }
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                // Thumbnail
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(c(tk.placeholderA), c(tk.placeholderB))))
+                ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb!!.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
             }
         }
 
-        // Action chips
-        Row(
-            Modifier.fillMaxWidth().padding(top = Space.sm),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            verticalAlignment = Alignment.CenterVertically
+        StoryMenu(menuOpen, story, { menuOpen = false }, onOpen, onFeedback)
+    }
+}
+
+@Composable
+private fun NewsFooterItem(
+    text: String,
+    onClickRead: () -> Unit,
+    tk: NewsTokens
+) {
+    Row(
+        Modifier
+            .widthIn(max = 688.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(c(tk.footerBg))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        EriOrb(size = 22.dp, animate = false)
+        Text(
+            text,
+            fontSize = 13.sp,
+            color = c(tk.footerText),
+            modifier = Modifier.weight(1f)
+        )
+        // 36 dp pill, 48 dp touch target
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Leggi la newsletter") { onClickRead() },
+            contentAlignment = Alignment.Center
         ) {
-            AssistChip(
-                onClick = { onAction(NewsAction.UP) },
-                label = { Text(if (story.feedback == "up") "👍 ✓" else "👍") },
-                modifier = Modifier.height(32.dp)
-            )
-            AssistChip(
-                onClick = { onAction(NewsAction.DOWN) },
-                label = { Text("👎") },
-                modifier = Modifier.height(32.dp)
-            )
-            AssistChip(
-                onClick = { onAction(NewsAction.LESS) },
-                label = { Text("Meno così") },
-                modifier = Modifier.height(32.dp)
-            )
+            Box(
+                Modifier
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(c(tk.chipSelectedBg))
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "Leggi",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c(tk.chipSelectedText)
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun MoreButton(
+    onClickLabel: String,
+    onClick: () -> Unit,
+    tk: NewsTokens
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(
+            Icons.Rounded.MoreHoriz,
+            contentDescription = onClickLabel,
+            tint = c(tk.text3),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+/** Long-press / «⋯» actions on a story (they replaced the always-visible 👍/👎 chips). */
+@Composable
+private fun StoryMenu(
+    expanded: Boolean,
+    story: NewsStory,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onFeedback: (NewsAction) -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("Apri") }, onClick = { onDismiss(); onOpen() })
+        DropdownMenuItem(
+            text = { Text("${if (story.feedback == "up") "✓ " else ""}👍 Mi piace") },
+            onClick = { onDismiss(); onFeedback(NewsAction.UP) }
+        )
+        DropdownMenuItem(text = { Text("👎 Non mi piace") }, onClick = { onDismiss(); onFeedback(NewsAction.DOWN) })
+        DropdownMenuItem(text = { Text("Meno così") }, onClick = { onDismiss(); onFeedback(NewsAction.LESS) })
+    }
+}
+
+/** A palette token (ARGB) as a Compose colour. */
+private fun c(v: Long) = Color(v)

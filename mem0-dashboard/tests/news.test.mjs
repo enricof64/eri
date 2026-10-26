@@ -154,3 +154,138 @@ test('relTime: default nowMs to Date.now()', () => {
   assert.equal(result.key, 'minutes');
   assert.equal(result.n, 5);
 });
+
+test('pageOf: filter by section returns featured + matching rest', () => {
+  const stories = [
+    { id: 1, section: 'Tech', title: 'A' },
+    { id: 2, section: 'Tech', title: 'B' },
+    { id: 3, section: 'Politics', title: 'C' },
+  ];
+  const result = NM.pageOf(stories, ['Tech', 'Politics'], [], 'Tech');
+  assert.equal(result.featured.id, 1);
+  assert.equal(result.rest.length, 1);
+  assert.equal(result.rest[0].id, 2);
+});
+
+test('pageOf: no filter returns featured + all rest in group order', () => {
+  const stories = [
+    { id: 1, section: 'Politics' },
+    { id: 2, section: 'Tech' },
+    { id: 3, section: 'Tech' },
+  ];
+  const result = NM.pageOf(stories, ['Tech', 'Politics'], [], '');
+  assert.equal(result.featured.id, 2); // First story overall? No, first in group order (Tech is first)
+  // Wait, let me reread the spec: "featured = first, rest = the others" means first story from groupStories
+  // groupStories returns groups in priority/section order. Let me check the behavior again.
+  // Actually, the function should return the featured as the first story from all matching groups
+  // when no filter, and the groups come from groupStories which orders them.
+  // So for groups [Tech, Politics], the first story would be from Tech group (id 2).
+  assert.equal(result.rest[0].id, 3); // Next Tech story
+  assert.equal(result.rest[1].id, 1); // Politics story
+});
+
+test('pageOf: case-insensitive filter', () => {
+  const stories = [
+    { id: 1, section: 'Tech', title: 'A' },
+    { id: 2, section: 'Tech', title: 'B' },
+  ];
+  const result = NM.pageOf(stories, ['Tech'], [], 'TECH');
+  assert.equal(result.featured.id, 1);
+  assert.equal(result.rest[0].id, 2);
+});
+
+test('sectionLabels: shows label when section changes, null when same', () => {
+  const featured = { section: 'Tech' };
+  const rest = [
+    { section: 'Tech' },
+    { section: 'Politics' },
+    { section: 'Politics' },
+    { section: 'Sport' },
+  ];
+  const labels = NM.sectionLabels(featured, rest, '');
+  assert.deepEqual(labels, [null, 'POLITICS', null, 'SPORT']);
+});
+
+test('sectionLabels: all nulls when filter is set', () => {
+  const featured = { section: 'Tech' };
+  const rest = [
+    { section: 'Tech' },
+    { section: 'Politics' },
+  ];
+  const labels = NM.sectionLabels(featured, rest, 'Tech');
+  assert.deepEqual(labels, [null, null]);
+});
+
+test('sectionLabels: handles empty section name', () => {
+  const featured = { section: '' };
+  const rest = [
+    { section: '' },
+    { section: 'Tech' },
+  ];
+  const labels = NM.sectionLabels(featured, rest, '');
+  assert.deepEqual(labels, [null, 'TECH']);
+});
+
+test('sourceCount: counts distinct feeds', () => {
+  const story = {
+    sources: [
+      { feed: 'BBC' },
+      { feed: 'Reuters' },
+      { feed: 'BBC' },
+      { feed: '' },
+    ]
+  };
+  assert.equal(NM.sourceCount(story), 2);
+});
+
+test('sourceCount: handles missing sources', () => {
+  assert.equal(NM.sourceCount({ sources: [] }), 0);
+  assert.equal(NM.sourceCount({}), 0);
+});
+
+test('badge: two words gives first letters', () => {
+  assert.equal(NM.badge('Financial Times'), 'FT');
+  assert.equal(NM.badge('BBC News'), 'BN');
+});
+
+test('badge: single word gives first two letters', () => {
+  assert.equal(NM.badge('ANSA'), 'AN');
+  assert.equal(NM.badge('Reuters'), 'RE');
+});
+
+test('badge: empty or whitespace returns empty string', () => {
+  assert.equal(NM.badge(''), '');
+  assert.equal(NM.badge('   '), '');
+});
+
+test('badge: ignores non-alphanumeric characters', () => {
+  assert.equal(NM.badge('The New York Times'), 'TN');
+  assert.equal(NM.badge('C++'), 'C');
+});
+
+test('sectionTone: stable hash in range 0-3', () => {
+  const tone1 = NM.sectionTone('Tech');
+  const tone2 = NM.sectionTone('Tech');
+  assert.equal(tone1, tone2);
+  assert.ok(tone1 >= 0 && tone1 <= 3);
+});
+
+test('sectionTone: different sections usually give different tones', () => {
+  const tones = new Set([
+    NM.sectionTone('Tech'),
+    NM.sectionTone('Politics'),
+    NM.sectionTone('Sport'),
+    NM.sectionTone('Business'),
+  ]);
+  // Not guaranteed to be all different, but should be reasonably distributed
+  assert.ok(tones.size >= 2);
+});
+
+test('footerCount: clamps digestMax and min(count, clamped)', () => {
+  const stories = Array(10).fill({ id: 1 });
+  assert.equal(NM.footerCount(stories, 8), 8);
+  assert.equal(NM.footerCount(stories, 3), 3);
+  assert.equal(NM.footerCount(stories, 2), 3); // clamped to min 3
+  assert.equal(NM.footerCount(stories, 20), 10); // clamped to max 15, but limited by count
+  assert.equal(NM.footerCount(Array(5).fill({ id: 1 }), 8), 5);
+});

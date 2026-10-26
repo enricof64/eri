@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
@@ -30,6 +29,7 @@ import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -42,16 +42,19 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.compose.ui.graphics.Color
 import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.news.NewsStory
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalTime
 
 /**
- * ERI News widget: filtered feed in 2×2 → full page layout.
- * Displays top stories with optional thumbnails and quick-feedback actions.
+ * ERI News widget: responsive layout (2×2 SMALL, scrollable MEDIUM, full-page LARGE).
+ * Dark and light themes via ColorProvider. Uses NewsDesign layout and token helpers.
  */
 class NewsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
@@ -61,22 +64,24 @@ class NewsWidget : GlanceAppWidget() {
         val snap = withTimeoutOrNull(LOAD_TIMEOUT_MS) { repo.load() } ?: repo.cached()
         val filter = repo.filter()
 
-        // Load thumbnails for visible stories (up to 24)
-        val thumbs: Map<Long, Bitmap> = snap?.let { s ->
-            NewsView.visible(s, filter)
-                .take(24)
-                .mapNotNull { story ->
-                    NewsThumbs.load(context, story.id)?.let { bitmap ->
-                        story.id to bitmap
-                    }
+        val page = snap?.let { NewsDesign.page(it, filter) }
+
+        // Load wide thumbnail for featured story
+        val hero = page?.featured?.let { NewsThumbs.loadWide(context, it.id) }
+
+        // Load square thumbnails for rest stories (up to 24)
+        val thumbs: Map<Long, Bitmap> = page?.rest
+            ?.take(24)
+            ?.mapNotNull { story ->
+                NewsThumbs.load(context, story.id)?.let { bitmap ->
+                    story.id to bitmap
                 }
-                .toMap()
-        }.orEmpty()
+            }
+            ?.toMap()
+            .orEmpty()
 
         provideContent {
-            GlanceTheme {
-                NewsContent(snap, filter, thumbs)
-            }
+            NewsContent(snap, filter, page, hero, thumbs)
         }
     }
 
@@ -88,6 +93,11 @@ class NewsWidget : GlanceAppWidget() {
         const val MAX_ROWS = 60
     }
 }
+
+// ── Helper: color provider from token picker ────────────────────────────────
+
+private fun cp(pick: (NewsTokens) -> Long): androidx.glance.unit.ColorProvider =
+    ColorProvider(day = Color(pick(NewsPalette.Light)), night = Color(pick(NewsPalette.Dark)))
 
 class NewsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NewsWidget()
@@ -104,27 +114,13 @@ class RefreshNewsAction : ActionCallback {
     }
 }
 
-class CycleNewsFilterAction : ActionCallback {
+private val NEWS_FILTER = ActionParameters.Key<String>("news_filter")
+
+class SetNewsFilterAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val repo = newsRepository(context)
-        val snap = repo.cached()
-        val choices = snap?.let { NewsView.filterChoices(it) }.orEmpty()
-        val next = NewsView.nextFilter(repo.filter(), choices)
-        repo.setFilter(next)
+        val section = parameters[NEWS_FILTER]?.ifBlank { null }
+        newsRepository(context).setFilter(section)
         NewsWidget().updateAll(context)
-    }
-}
-
-private val NEWS_ID = ActionParameters.Key<Long>("news_id")
-private val NEWS_ACTION = ActionParameters.Key<String>("news_action")
-
-class NewsFeedbackAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[NEWS_ID] ?: return
-        val actionStr = parameters[NEWS_ACTION] ?: return
-        val action = NewsAction.fromWire(actionStr) ?: return
-        NewsActions.feedback(context, id, action)
-        NewsWidget().update(context, glanceId)
     }
 }
 
@@ -141,129 +137,57 @@ class OpenEditionAction : ActionCallback {
 private fun NewsContent(
     snap: NewsSnapshot?,
     filter: String?,
+    page: NewsDesign.Page?,
+    hero: Bitmap?,
     thumbs: Map<Long, Bitmap>,
 ) {
     val context = LocalContext.current
     val size = LocalSize.current
     val layout = NewsLayout.forSize(size.width.value, size.height.value)
     val now = System.currentTimeMillis()
+    val nowLocal = LocalTime.now()
 
     Column(
         GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.widgetBackground)
-            .cornerRadius(24.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .background(cp { it.card })
+            .cornerRadius(26.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
-        // Header with title, edition, filter pill, and refresh
-        Row(
-            GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(GlanceModifier.defaultWeight()) {
-                Text(
-                    context.getString(R.string.news_widget_label),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.primary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-                if (snap != null) {
-                    val editionLabel = NewsView.editionLabel(
-                        NewsView.edition(snap.editions, java.time.LocalTime.now())
-                    )
-                    val subtitle = editionLabel +
-                        (if (snap.failed) " · ${context.getString(R.string.news_offline)}" else "")
-                    Text(
-                        subtitle,
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 12.sp,
-                        ),
-                    )
-                }
-            }
-
-            if (layout != NewsLayout.SMALL) {
-                Spacer(GlanceModifier.width(8.dp))
-                // Filter pill
-                Box(
-                    GlanceModifier
-                        .cornerRadius(14.dp)
-                        .background(GlanceTheme.colors.secondaryContainer)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .clickable(actionRunCallback<CycleNewsFilterAction>()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        filter ?: context.getString(R.string.news_filter_all),
-                        maxLines = 1,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSecondaryContainer,
-                            fontSize = 12.sp,
-                        ),
-                    )
-                }
-                Spacer(GlanceModifier.width(8.dp))
-            }
-
-            // Refresh button
-            Image(
-                ImageProvider(R.drawable.ic_news_refresh),
-                context.getString(R.string.news_refresh),
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-                modifier = GlanceModifier
-                    .size(22.dp)
-                    .clickable(actionRunCallback<RefreshNewsAction>()),
-            )
-        }
-
-        Spacer(GlanceModifier.height(6.dp))
-
-        // Body: content based on state and layout
+        // State: loading, no profile, empty
         when {
             snap == null -> {
                 Text(
                     context.getString(R.string.news_loading),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    ),
+                    maxLines = 3,
+                    style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
                 )
             }
             snap.noProfile -> {
                 Text(
                     context.getString(R.string.news_no_profile),
                     maxLines = 3,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    ),
+                    style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
                 )
             }
-            NewsView.visible(snap, filter).isEmpty() -> {
+            page?.featured == null && !(filter != null && layout == NewsLayout.LARGE) -> {
                 Text(
                     if (filter != null)
                         context.getString(R.string.news_empty_filter)
                     else
                         context.getString(R.string.news_empty),
                     maxLines = 3,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    ),
+                    style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
                 )
             }
             layout == NewsLayout.SMALL -> {
-                SmallLayout(context, snap, filter)
+                SmallLayout(context, snap, page, nowLocal)
             }
             layout == NewsLayout.MEDIUM -> {
-                MediumLayout(context, snap, filter, now)
+                MediumLayout(context, snap, page, hero, nowLocal, now)
             }
             layout == NewsLayout.LARGE -> {
-                LargeLayout(context, snap, filter, thumbs, now)
+                LargeLayout(context, snap, page, hero, thumbs, filter, nowLocal, now)
             }
         }
     }
@@ -273,28 +197,51 @@ private fun NewsContent(
 private fun SmallLayout(
     context: Context,
     snap: NewsSnapshot,
-    filter: String?,
+    page: NewsDesign.Page?,
+    now: LocalTime,
 ) {
-    Column(GlanceModifier.fillMaxWidth()) {
-        NewsView.top(snap, filter, 3).forEach { story ->
+    if (page?.featured == null) return
+
+    val intent = NewsOpenActivity.intent(context, page.featured.id, page.featured.url)
+    Column(
+        GlanceModifier
+            .fillMaxSize()
+            .clickable(actionStartActivity(intent))
+    ) {
+        Row(
+            GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                ImageProvider(R.drawable.ic_news_orb),
+                contentDescription = "ERI",
+                modifier = GlanceModifier.size(22.dp),
+            )
+            Spacer(GlanceModifier.width(8.dp))
             Text(
-                story.title,
-                maxLines = 2,
-                style = TextStyle(
-                    color = if (story.state == "read")
-                        GlanceTheme.colors.onSurfaceVariant
-                    else
-                        GlanceTheme.colors.onSurface,
-                    fontSize = 13.sp,
-                ),
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(vertical = 3.dp)
-                    .clickable(
-                        actionStartActivity(
-                            NewsOpenActivity.intent(context, story.id, story.url)
-                        )
-                    ),
+                NewsDesign.smallHeader(snap),
+                style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            )
+        }
+        Spacer(GlanceModifier.height(8.dp))
+
+        Text(
+            page.featured.title,
+            maxLines = 3,
+            style = TextStyle(
+                color = cp { it.text },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+            ),
+        )
+        Spacer(GlanceModifier.defaultWeight())
+
+        page.rest.take(2).forEach { story ->
+            Text(
+                "+ ${story.title}",
+                maxLines = 1,
+                style = TextStyle(color = cp { it.summary }, fontSize = 12.sp),
             )
         }
     }
@@ -304,49 +251,135 @@ private fun SmallLayout(
 private fun MediumLayout(
     context: Context,
     snap: NewsSnapshot,
-    filter: String?,
-    now: Long,
+    page: NewsDesign.Page?,
+    hero: Bitmap?,
+    now: LocalTime,
+    nowMs: Long,
 ) {
-    LazyColumn(GlanceModifier.fillMaxSize()) {
-        items(
-            NewsView.visible(snap, filter).take(NewsWidget.MAX_ROWS),
-            itemId = { it.id },
-        ) { story ->
-            Column(
-                GlanceModifier
-                    .fillMaxWidth()
-                    .padding(vertical = 5.dp)
-                    .clickable(
-                        actionStartActivity(
-                            NewsOpenActivity.intent(context, story.id, story.url)
-                        )
-                    ),
-            ) {
-                Text(
-                    story.title,
-                    maxLines = 2,
-                    style = TextStyle(
-                        color = if (story.state == "read")
-                            GlanceTheme.colors.onSurfaceVariant
-                        else
-                            GlanceTheme.colors.onSurface,
-                        fontSize = 14.sp,
-                    ),
-                )
-                val metaLine = listOf(
-                    NewsView.source(story),
-                    NewsView.ago(story.published, now),
-                )
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                if (metaLine.isNotBlank()) {
+    if (page == null) return
+
+    Column(GlanceModifier.fillMaxSize()) {
+        Row(
+            GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                ImageProvider(R.drawable.ic_news_orb),
+                contentDescription = "ERI",
+                modifier = GlanceModifier.size(28.dp),
+            )
+            Spacer(GlanceModifier.width(10.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        metaLine,
+                        "ERI News",
+                        style = TextStyle(color = cp { it.text }, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    )
+                    NewsDesign.editionShort(NewsView.edition(snap.editions, now))?.let { ed ->
+                        Text(
+                            " · $ed",
+                            style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
+                        )
+                    }
+                }
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            Box(
+                GlanceModifier
+                    .size(44.dp)
+                    .cornerRadius(22.dp)
+                    .background(cp { it.buttonBg })
+                    .clickable(actionRunCallback<RefreshNewsAction>()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    ImageProvider(R.drawable.ic_news_refresh),
+                    contentDescription = context.getString(R.string.news_refresh),
+                    colorFilter = ColorFilter.tint(cp { it.buttonIcon }),
+                    modifier = GlanceModifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(GlanceModifier.height(12.dp))
+
+        LazyColumn(GlanceModifier.fillMaxSize()) {
+            page.featured?.let { featured ->
+                item {
+                    Row(
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .clickable(actionStartActivity(
+                                NewsOpenActivity.intent(context, featured.id, featured.url)
+                            )),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (hero != null) {
+                            Image(
+                                ImageProvider(hero),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = GlanceModifier.size(110.dp).cornerRadius(16.dp),
+                            )
+                        } else {
+                            Box(
+                                GlanceModifier
+                                    .size(110.dp)
+                                    .cornerRadius(16.dp)
+                                    .background(ImageProvider(R.drawable.news_placeholder)),
+                            ) {}
+                        }
+                        Spacer(GlanceModifier.width(12.dp))
+                        Column(GlanceModifier.defaultWeight()) {
+                            Text(
+                                "IN PRIMO PIANO",
+                                style = TextStyle(color = cp { it.accent }, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                featured.title,
+                                maxLines = 3,
+                                style = TextStyle(
+                                    color = cp { it.text },
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Serif,
+                                ),
+                            )
+                            Text(
+                                NewsDesign.meta(featured, nowMs),
+                                maxLines = 1,
+                                style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(page.rest, itemId = { it.id }) { story ->
+                Row(
+                    GlanceModifier
+                        .fillMaxWidth()
+                        .padding(vertical = 11.dp)
+                        .clickable(actionStartActivity(
+                            NewsOpenActivity.intent(context, story.id, story.url)
+                        )),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(GlanceModifier.defaultWeight()) {
+                        Text(
+                            story.title,
+                            maxLines = 2,
+                            style = TextStyle(
+                                color = cp { it.text },
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                    }
+                    Spacer(GlanceModifier.width(10.dp))
+                    Text(
+                        NewsView.ago(story.published, nowMs),
                         maxLines = 1,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 11.sp,
-                        ),
+                        style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
                     )
                 }
             }
@@ -358,174 +391,354 @@ private fun MediumLayout(
 private fun LargeLayout(
     context: Context,
     snap: NewsSnapshot,
-    filter: String?,
+    page: NewsDesign.Page?,
+    hero: Bitmap?,
     thumbs: Map<Long, Bitmap>,
-    now: Long,
+    filter: String?,
+    now: LocalTime,
+    nowMs: Long,
 ) {
-    val groups = NewsView.grouped(snap, filter)
-    val trimmedGroups = trimGroupsToMaxRows(groups)
+    if (page == null) return
 
-    LazyColumn(GlanceModifier.fillMaxSize()) {
-        trimmedGroups.forEachIndexed { groupIndex, group ->
-            item(itemId = -(groupIndex + 1).toLong()) {
-                Text(
-                    group.section.uppercase(),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.primary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 2.dp),
-                )
-            }
-
-            items(group.stories, itemId = { it.id }) { story ->
-                LargeStoryRow(context, story, thumbs[story.id], now)
-            }
-        }
-    }
-}
-
-/**
- * Trim groups to stop once MAX_ROWS stories are reached.
- */
-private fun trimGroupsToMaxRows(groups: List<NewsView.NewsGroup>): List<NewsView.NewsGroup> {
-    var count = 0
-    val result = mutableListOf<NewsView.NewsGroup>()
-    for (group in groups) {
-        if (count >= NewsWidget.MAX_ROWS) break
-        val remaining = NewsWidget.MAX_ROWS - count
-        val trimmed = group.copy(stories = group.stories.take(remaining))
-        result.add(trimmed)
-        count += trimmed.stories.size
-    }
-    return result
-}
-
-@Composable
-private fun LargeStoryRow(
-    context: Context,
-    story: NewsStory,
-    thumb: Bitmap?,
-    now: Long,
-) {
-    Row(
-        GlanceModifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clickable(
-                actionStartActivity(
-                    NewsOpenActivity.intent(context, story.id, story.url)
-                )
-            ),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // Optional thumbnail
-        if (thumb != null) {
+    Column(GlanceModifier.fillMaxSize()) {
+        // Header
+        Row(
+            GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Image(
-                ImageProvider(thumb),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = GlanceModifier
-                    .size(56.dp)
-                    .cornerRadius(10.dp),
+                ImageProvider(R.drawable.ic_news_orb),
+                contentDescription = "ERI",
+                modifier = GlanceModifier.size(36.dp),
             )
-            Spacer(GlanceModifier.width(10.dp))
-        }
-
-        // Title, summary, meta, and actions
-        Column(GlanceModifier.defaultWeight()) {
-            Text(
-                story.title,
-                maxLines = 2,
-                style = TextStyle(
-                    color = if (story.state == "read")
-                        GlanceTheme.colors.onSurfaceVariant
-                    else
-                        GlanceTheme.colors.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = if (story.state == "read")
-                        FontWeight.Normal
-                    else
-                        FontWeight.Bold,
-                ),
-            )
-
-            val summary = story.summary.ifBlank { story.why }
-            if (summary.isNotBlank()) {
+            Spacer(GlanceModifier.width(12.dp))
+            Column(GlanceModifier.defaultWeight()) {
                 Text(
-                    summary,
+                    "ERI News",
+                    style = TextStyle(color = cp { it.text }, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                )
+                Text(
+                    NewsDesign.subtitle(snap, now, nowMs),
                     maxLines = 1,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp,
-                    ),
+                    style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
                 )
             }
-
-            val metaLine = listOf(
-                NewsView.source(story),
-                NewsView.ago(story.published, now),
-            )
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    metaLine,
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp,
-                    ),
+            Spacer(GlanceModifier.width(12.dp))
+            Box(
+                GlanceModifier
+                    .size(44.dp)
+                    .cornerRadius(22.dp)
+                    .background(cp { it.buttonBg })
+                    .clickable(actionRunCallback<RefreshNewsAction>()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    ImageProvider(R.drawable.ic_news_refresh),
+                    contentDescription = context.getString(R.string.news_refresh),
+                    colorFilter = ColorFilter.tint(cp { it.buttonIcon }),
+                    modifier = GlanceModifier.size(20.dp),
                 )
             }
-
-            // Feedback action buttons
-            Spacer(GlanceModifier.height(4.dp))
-            Row(GlanceModifier.fillMaxWidth()) {
-                FeedbackButton(context, story.id, NewsAction.UP, "👍", story.feedback == "up")
-                Spacer(GlanceModifier.width(6.dp))
-                FeedbackButton(context, story.id, NewsAction.DOWN, "👎", story.feedback == "down")
-                Spacer(GlanceModifier.width(6.dp))
-                FeedbackButton(context, story.id, NewsAction.LESS, context.getString(R.string.news_less), false)
-            }
         }
-    }
-}
+        Spacer(GlanceModifier.height(14.dp))
 
-@Composable
-private fun FeedbackButton(
-    context: Context,
-    storyId: Long,
-    action: NewsAction,
-    label: String,
-    isActive: Boolean,
-) {
-    val activeLabel = if (isActive && action == NewsAction.UP) "👍 ✓" else label
-    Box(
-        GlanceModifier
-            .cornerRadius(12.dp)
-            .background(GlanceTheme.colors.surfaceVariant)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-            .clickable(
-                actionRunCallback<NewsFeedbackAction>(
-                    actionParametersOf(
-                        NEWS_ID to storyId,
-                        NEWS_ACTION to action.wire,
+        LazyColumn(GlanceModifier.fillMaxSize()) {
+            // Chips row
+            item {
+                Row(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    val choices = NewsView.filterChoices(snap)
+                    // at most 5 pills + 4 gaps: a Glance Row takes 10 children
+                    val maxChips = ((LocalSize.current.width.value - 32f) / 92f).toInt().coerceIn(1, 5)
+                    val chips = listOf("") + choices.take(maxChips - 1)
+
+                    chips.forEachIndexed { i, section ->
+                        if (i > 0) Spacer(GlanceModifier.width(8.dp))
+                        val isSelected = if (section.isEmpty()) filter == null else section == filter
+                        Box(
+                            GlanceModifier
+                                .height(34.dp)
+                                .cornerRadius(17.dp)
+                                .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
+                                .padding(horizontal = 14.dp)
+                                .clickable(
+                                    actionRunCallback<SetNewsFilterAction>(
+                                        actionParametersOf(NEWS_FILTER to section)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (section.isEmpty()) context.getString(R.string.news_for_you) else section,
+                                maxLines = 1,
+                                style = TextStyle(
+                                    color = if (isSelected) cp { it.chipSelectedText } else cp { it.chipText },
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (page.featured == null) {
+                item {
+                    Text(
+                        context.getString(R.string.news_empty_filter),
+                        maxLines = 3,
+                        style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp),
                     )
-                )
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            activeLabel,
-            maxLines = 1,
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurfaceVariant,
-                fontSize = 12.sp,
-            ),
-        )
+                }
+            }
+
+            // Featured card
+            page.featured?.let { featured ->
+                item {
+                  Column(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    Column(
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .cornerRadius(20.dp)
+                            .background(cp { it.featured })
+                            .clickable(actionStartActivity(
+                                NewsOpenActivity.intent(context, featured.id, featured.url)
+                            ))
+                    ) {
+                        Box(
+                            GlanceModifier
+                                .fillMaxWidth()
+                                .height(minOf(168f, LocalSize.current.width.value * 0.42f).dp)
+                                .cornerRadius(20.dp),
+                            contentAlignment = Alignment.BottomStart,
+                        ) {
+                            if (hero != null) {
+                                Image(
+                                    ImageProvider(hero),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = GlanceModifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    GlanceModifier
+                                        .fillMaxSize()
+                                        .background(ImageProvider(R.drawable.news_placeholder)),
+                                ) {}
+                            }
+                        }
+
+                        Column(GlanceModifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            val sectionLabel = if (filter == null && featured.section.isNotBlank())
+                                "${featured.section.uppercase()} · IN PRIMO PIANO"
+                            else
+                                "IN PRIMO PIANO"
+                            Text(
+                                sectionLabel,
+                                style = TextStyle(color = cp { it.accent }, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                featured.title,
+                                maxLines = 3,
+                                style = TextStyle(
+                                    color = cp { it.text },
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Serif,
+                                ),
+                            )
+                            val summary = featured.summary.ifBlank { featured.why }
+                            if (summary.isNotBlank()) {
+                                Text(
+                                    summary,
+                                    maxLines = 1,
+                                    style = TextStyle(color = cp { it.summary }, fontSize = 13.sp),
+                                )
+                            }
+                            Row(
+                                GlanceModifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val feed = featured.sources.firstOrNull { it.feed.isNotBlank() }?.feed.orEmpty()
+                                if (feed.isNotBlank()) {
+                                    Box(
+                                        GlanceModifier
+                                            .size(16.dp)
+                                            .cornerRadius(4.dp)
+                                            .background(cp { it.badgeBg }),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            NewsDesign.badge(feed),
+                                            style = TextStyle(color = cp { it.badgeText }, fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                        )
+                                    }
+                                    Spacer(GlanceModifier.width(6.dp))
+                                }
+                                Text(
+                                    NewsDesign.meta(featured, nowMs),
+                                    maxLines = 1,
+                                    style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
+                                    modifier = GlanceModifier.defaultWeight(),
+                                )
+                                Box(
+                                    GlanceModifier
+                                        .size(32.dp)
+                                        .clickable(actionStartActivity(
+                                            NewsItemActionsActivity.intent(context, featured.id, featured.title, featured.url)
+                                        )),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        ImageProvider(R.drawable.ic_news_more),
+                                        contentDescription = context.getString(R.string.news_more_actions),
+                                        colorFilter = ColorFilter.tint(cp { it.text3 }),
+                                        modifier = GlanceModifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                  }
+                }
+            }
+
+            // List items
+            val rest = page.rest.take(NewsWidget.MAX_ROWS)
+            val labels = NewsDesign.sectionLabels(page.featured, rest, filter).zip(rest).associate { (l, st) -> st.id to l }
+            items(rest, itemId = { it.id }) { story ->
+                val sectionLabel = labels[story.id]
+
+                Column(
+                    GlanceModifier
+                        .fillMaxWidth()
+                        .clickable(actionStartActivity(
+                            NewsOpenActivity.intent(context, story.id, story.url)
+                        ))
+                ) {
+                    Box(
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(cp { it.divider }),
+                    ) {}
+                    Row(
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(GlanceModifier.defaultWeight()) {
+                            sectionLabel?.let {
+                                Text(
+                                    it,
+                                    style = TextStyle(
+                                        color = cp { tokens -> tokens.tones[NewsDesign.sectionTone(story.section)] },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                )
+                            }
+                            Text(
+                                story.title,
+                                maxLines = 2,
+                                style = TextStyle(
+                                    color = if (story.state == "read") cp { it.text3 } else cp { it.text },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                            Row(
+                                GlanceModifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    NewsDesign.meta(story, nowMs),
+                                    maxLines = 1,
+                                    style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
+                                    modifier = GlanceModifier.defaultWeight(),
+                                )
+                                Box(
+                                    GlanceModifier
+                                        .size(32.dp)
+                                        .clickable(actionStartActivity(
+                                            NewsItemActionsActivity.intent(context, story.id, story.title, story.url)
+                                        )),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        ImageProvider(R.drawable.ic_news_more),
+                                        contentDescription = context.getString(R.string.news_more_actions),
+                                        colorFilter = ColorFilter.tint(cp { it.text3 }),
+                                        modifier = GlanceModifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(GlanceModifier.width(12.dp))
+                        thumbs[story.id]?.let { bitmap ->
+                            Image(
+                                ImageProvider(bitmap),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = GlanceModifier
+                                    .size(72.dp)
+                                    .cornerRadius(14.dp),
+                            )
+                        } ?: run {
+                            Box(
+                                GlanceModifier
+                                    .size(72.dp)
+                                    .cornerRadius(14.dp)
+                                    .background(ImageProvider(R.drawable.news_placeholder)),
+                            ) {}
+                        }
+                    }
+                }
+            }
+
+            // Footer
+            NewsDesign.footer(snap, now)?.let { footerText ->
+                item {
+                  Column(GlanceModifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Row(
+                        GlanceModifier
+                            .fillMaxWidth()
+                            .cornerRadius(18.dp)
+                            .background(cp { it.footerBg })
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .clickable(actionRunCallback<OpenEditionAction>()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            ImageProvider(R.drawable.ic_news_orb),
+                            contentDescription = null,
+                            modifier = GlanceModifier.size(22.dp),
+                        )
+                        Spacer(GlanceModifier.width(10.dp))
+                        Text(
+                            footerText,
+                            maxLines = 2,
+                            style = TextStyle(color = cp { it.footerText }, fontSize = 13.sp),
+                            modifier = GlanceModifier.defaultWeight(),
+                        )
+                        Spacer(GlanceModifier.width(10.dp))
+                        Box(
+                            GlanceModifier
+                                .height(36.dp)
+                                .cornerRadius(18.dp)
+                                .background(cp { it.chipSelectedBg })
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                context.getString(R.string.news_read),
+                                style = TextStyle(color = cp { it.chipSelectedText }, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            )
+                        }
+                    }
+                  }
+                }
+            }
+        }
     }
 }

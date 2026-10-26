@@ -70,6 +70,7 @@ data class NewsSnapshot(
     val prioritySections: List<String> = emptyList(),
     val editions: List<NewsEdition> = emptyList(),
     val conversationId: String? = null,
+    val digestMax: Int = 8,                  // stories in one newsletter edition (footer count)
     val failed: Boolean = false,             // last refresh did not reach the server
     val noProfile: Boolean = false,
     val notLinked: Boolean = false,          // server answered 409 news.not_linked or status says not linked
@@ -276,6 +277,7 @@ class NewsFeedRepository(
                     prioritySections = c?.prioritySections.orEmpty(),
                     editions = c?.editions.orEmpty(),
                     conversationId = c?.conversationId,
+                    digestMax = c?.digestMax ?: 8,
                 )
             }
 
@@ -291,6 +293,7 @@ class NewsFeedRepository(
                 prioritySections = prefs.prioritySections,
                 editions = prefs.editions,
                 conversationId = prefs.conversationId,
+                digestMax = prefs.digestMax,
                 updatedAt = t,
                 failed = false,
             )

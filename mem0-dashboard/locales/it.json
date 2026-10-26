@@ -1319,7 +1319,6 @@
       "complete_named": "Completa «{title}»"
     },
     "news": {
-      "title": "Notizie",
       "refresh": "Aggiorna il feed",
       "show_discarded": "Mostra scartate",
       "show_hidden": "Mostra nascoste",
@@ -1371,13 +1370,8 @@
       "digest_send_error": "Errore nell'invio: {message}",
       "send_now": "Invia ora",
       "close": "Chiudi",
-      "kicker": "FreshRSS, filtrato per te",
       "off": "ERI News è spento: accendilo nelle impostazioni per ricevere la newsletter.",
       "last_error": "Ultima lettura non riuscita: {message}",
-      "other": "Altro",
-      "sources_more": "{first} e altre {n}",
-      "also_on": "Anche su:",
-      "less_short": "Meno così",
       "learned": "Ricevuto: il filtro impara da qui",
       "digest_empty": "Non ci sono ancora abbastanza notizie nuove per un'edizione.",
       "digest_posted": "Newsletter pubblicata in «ERI News» (notifica non consegnata)",
@@ -1388,7 +1382,19 @@
         "per_source_cap": "notizie per fonte",
         "digest_max": "notizie per newsletter",
         "time": "orario dell'edizione"
-      }
+      },
+      "brand": "ERI News",
+      "edition_morning": "Edizione del mattino",
+      "edition_evening": "Edizione della sera",
+      "updated": "aggiornato {n} min fa",
+      "updated_now": "aggiornato ora",
+      "for_you": "Per te",
+      "featured": "IN PRIMO PIANO",
+      "n_sources": "{n} fonti",
+      "more_actions": "Altre azioni",
+      "footer_ready": "La newsletter della sera è pronta · {n} notizie",
+      "footer_ready_morning": "La newsletter del mattino è pronta · {n} notizie",
+      "read_newsletter": "Leggi"
     },
     "calendario": {
       "region": "Agenda della settimana",

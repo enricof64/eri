@@ -5,9 +5,10 @@
     <string name="news_widget_description">Le tue notizie filtrate, da 2×2 a pagina intera</string>
 
     <!-- Filter and controls -->
-    <string name="news_filter_all">Tutte</string>
+    <string name="news_for_you">Per te</string>
     <string name="news_refresh">Aggiorna</string>
-    <string name="news_offline">offline</string>
+    <string name="news_read">Leggi</string>
+    <string name="news_more_actions">Altre azioni</string>
 
     <!-- States -->
     <string name="news_loading">Carico le notizie…</string>
@@ -15,6 +16,9 @@
     <string name="news_empty">Nessuna notizia. Collega FreshRSS da Impostazioni → Connettori.</string>
     <string name="news_empty_filter">Nessuna notizia in questa sezione.</string>
 
-    <!-- Feedback actions -->
-    <string name="news_less">Meno così</string>
+    <!-- Item actions sheet -->
+    <string name="news_action_open">Apri</string>
+    <string name="news_action_up">👍 Mi piace</string>
+    <string name="news_action_down">👎 Non mi piace</string>
+    <string name="news_action_less">Meno così</string>
 </resources>
