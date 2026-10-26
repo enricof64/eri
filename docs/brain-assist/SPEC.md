@@ -3879,11 +3879,14 @@ Full-auto approval flow); session JSON keeps `session_mode` (now the workflow `c
 `CODE_PERMISSION_BYPASS`, `CODE_AUTO_MAX_WALL_S` (0), `CODE_AUTO_MAX_LLM_CALLS` (0), `CODE_AUTO_MAX_FAILURES` (6),
 `CODE_WALL_S` (86400), `CODE_MAX_LLM_CALLS` (100000); code-hostd reads `CODE_PROTECTED_CONTAINERS` too.
 
-**Not in this PR (follow-ups)**: direct `git commit`/`git` in the sandbox with a writable git dir and short-lived,
-repo-scoped credentials through a runner credential helper (today the runner performs push/PR/merge with its own
-credential, so the capability is there without a credential in the sandbox; the in-sandbox commit path is being changed
-by the open PR #19 and must be designed with it); a backup of a Docker volume / folder before a destructive server
-command (today: the audit + the immediate notification).
+The agent's own commits and PRs (PR #19: `git commit -m …` and `open_pr` performed by the runner) follow the same
+lists: a commit is local work (free in every mode but Plan), `open_pr` pushes the session branch (`push_branch`: Classic
+asks, Semi-/Full-auto do not).
+
+**Not in this PR (follow-ups)**: `git` run directly in the sandbox with a writable git dir and short-lived,
+repo-scoped credentials through a runner credential helper (today the runner performs commit/push/PR/merge with its own
+credential: the capability is there without a credential in the sandbox); a backup of a Docker volume / folder before
+a destructive server command (today: the audit + the immediate notification).
 
 **Tests**: code-runner `test_code_modes_matrix.py` (the table mode × rule → decision in the sandbox, the exfiltration
 guard by destination, the snapshot before `reset --hard`, the force-push backup on a real bare remote, merge by mode, the

@@ -466,7 +466,10 @@ def push_to(ws: Workspace, forge: Any, branch: str, force: bool = False) -> Dict
         raise GitError("invalid branch name")
     out: Dict[str, Any] = {"branch": branch, "force": bool(force)}
     if not force:
-        push(ws, forge, f"HEAD:refs/heads/{branch}")
+        if branch == ws.branch:
+            push_branch(ws, forge)
+        else:
+            push(ws, forge, f"HEAD:refs/heads/{branch}")
         return out
     _push_guard(ws)
     own = os.path.join(_repo_dir(ws), ".git") if ws.mode == "worktree" else _owner_dir(ws)

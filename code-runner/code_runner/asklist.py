@@ -139,6 +139,7 @@ def push_category(target: Optional[tuple], default_branch: str) -> str:
 # ── known destinations (the exfiltration guard of Semi-/Full-auto) ─────────
 URL_RX = re.compile(r"(?i)\b(?:https?|wss?|ftp|git|ssh)://(?:[^@/\s'\"]+@)?([A-Za-z0-9.-]+)")
 SCP_RX = re.compile(r"(?:^|\s)[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):")
+REDIRECT_RX = re.compile(r"(?i)proxy|--resolve|--connect-to|--dns-servers|--interface|\bhosts\b|\$|`")
 REGISTRIES = ("pypi.org", "files.pythonhosted.org", "registry.npmjs.org")
 FORGES = ("github.com", "api.github.com", "codeload.github.com", "objects.githubusercontent.com",
           "raw.githubusercontent.com")
@@ -164,6 +165,8 @@ def exfil_category(reason: str, text: str, known: Iterable[str]) -> str:
     destination cannot be read from it (inline code, `nc host`) is unknown;
     an install without a URL goes to the registries."""
     known = list(known) + list(REGISTRIES) + list(FORGES)
+    if REDIRECT_RX.search(str(text or "")):
+        return EXFIL_UNKNOWN                 # a proxy / --resolve / --connect-to can send it anywhere
     hosts = hosts_in(text)
     if not hosts:
         return EXFIL_KNOWN if reason.startswith(("package install", "git push")) else EXFIL_UNKNOWN
