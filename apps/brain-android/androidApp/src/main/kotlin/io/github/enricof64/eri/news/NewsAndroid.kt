@@ -79,6 +79,8 @@ object NewsThumbs {
     const val MAX = 24
     const val PX = 160
     const val MAX_BYTES = 768 * 1024
+    const val WIDE_W = 640
+    const val WIDE_H = 320
 
     /**
      * File path for a story thumbnail.
@@ -88,10 +90,16 @@ object NewsThumbs {
     /**
      * Load a thumbnail bitmap, or null if not found or decode fails.
      */
-    fun load(context: Context, id: Long): Bitmap? {
-        val f = file(context, id)
-        return if (f.exists()) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
-    }
+    fun load(context: Context, id: Long): Bitmap? = decode(file(context, id))
+
+    /** The wide (2:1, [WIDE_W]×[WIDE_H]) crop for the featured story's image. */
+    fun wideFile(context: Context, id: Long): File = File(File(context.filesDir, "news-thumbs"), "$id-w.jpg")
+
+    /** The wide crop, falling back to the square thumbnail; null when neither exists. */
+    fun loadWide(context: Context, id: Long): Bitmap? = decode(wideFile(context, id)) ?: load(context, id)
+
+    private fun decode(f: File): Bitmap? =
+        if (f.exists()) runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() else null
 
     /**
      * Ensure thumbnails are synced to disk: download wanted images, resize to PX×PX,
@@ -106,14 +114,12 @@ object NewsThumbs {
         File(context.filesDir, "news-thumbs").mkdirs()
         wanted.forEach { story ->
             val f = file(context, story.id)
-            if (f.exists()) return@forEach
+            val w = wideFile(context, story.id)
+            if (f.exists() && w.exists()) return@forEach
             try {
                 val bytes = download(story.image ?: return@forEach) ?: return@forEach
-                val bmp = squareThumb(bytes) ?: return@forEach
-                val tmp = File(f.parent, "${f.name}.tmp")
-                tmp.outputStream().buffered().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-                bmp.recycle()
-                if (!tmp.renameTo(f)) tmp.delete()
+                if (!f.exists()) save(cropped(bytes, PX, PX) ?: return@forEach, f)
+                if (!w.exists()) cropped(bytes, WIDE_W, WIDE_H)?.let { save(it, w) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -125,7 +131,7 @@ object NewsThumbs {
         val wantedIds = s.stories.map { it.id }.toSet()
         val thumbDir = File(context.filesDir, "news-thumbs")
         thumbDir.listFiles()?.forEach { f ->
-            val storyId = f.nameWithoutExtension.toLongOrNull()
+            val storyId = f.nameWithoutExtension.substringBefore('-').toLongOrNull()
             if (storyId != null && storyId !in wantedIds) f.delete()
         }
     }
@@ -156,23 +162,29 @@ private fun download(url: String): ByteArray? {
     }
 }
 
-/** Decoded with subsampling, scaled so the shorter side is [NewsThumbs.PX], center-cropped to a square. */
-private fun squareThumb(bytes: ByteArray): Bitmap? {
-    val px = NewsThumbs.PX
+/** JPEG q80 through a temp file, so a half-written thumbnail is never read. */
+private fun save(bmp: Bitmap, f: File) {
+    val tmp = File(f.parent, "${f.name}.tmp")
+    tmp.outputStream().buffered().use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+    bmp.recycle()
+    if (!tmp.renameTo(f)) tmp.delete()
+}
+
+/** Decoded with subsampling, scaled to cover [outW]×[outH], center-cropped to it. */
+private fun cropped(bytes: ByteArray, outW: Int, outH: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val shorter = minOf(bounds.outWidth, bounds.outHeight)
-    if (shorter <= 0) return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (shorter / (sample * 2) >= px) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= outW && bounds.outHeight / (sample * 2) >= outH) sample *= 2
     val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         ?: return null
-    val scale = px.toFloat() / minOf(src.width, src.height)
-    val w = maxOf(px, (src.width * scale).toInt())
-    val h = maxOf(px, (src.height * scale).toInt())
+    val scale = maxOf(outW.toFloat() / src.width, outH.toFloat() / src.height)
+    val w = maxOf(outW, (src.width * scale).toInt())
+    val h = maxOf(outH, (src.height * scale).toInt())
     val scaled = src.scale(w, h)
     if (scaled !== src) src.recycle()
-    val out = Bitmap.createBitmap(scaled, (w - px) / 2, (h - px) / 2, px, px)
+    val out = Bitmap.createBitmap(scaled, (w - outW) / 2, (h - outH) / 2, outW, outH)
     if (out !== scaled) scaled.recycle()
     return out
 }

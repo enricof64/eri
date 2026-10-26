@@ -76,6 +76,8 @@ data class NewsPrefs(
     val sections: List<String> = emptyList(),
     @SerialName("priority_sections") val prioritySections: List<String> = emptyList(),
     val editions: List<NewsEdition> = emptyList(),
+    /** Stories in one newsletter edition (3..15). */
+    @SerialName("digest_max") val digestMax: Int = 8,
     /** The «ERI News» conversation holding the newsletters (null until the first one). */
     @SerialName("conversation_id") val conversationId: String? = null,
 )
