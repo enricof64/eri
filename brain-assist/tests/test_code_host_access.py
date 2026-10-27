@@ -60,6 +60,10 @@ def test_host_access_enable_creates_approval(client, code_env, monkeypatch):  # 
     a = approvals.get(r["approval_id"])
     assert a is not None
     assert json.loads(a["payload"])["action"] == "host_access"
+    # the Code screen shows its card from this answer and decides it by the key `host_access`
+    assert json.loads(svc.row(sid)["approvals"])["host_access"] == r["approval_id"]
+    assert client.post(f"/v1/code/sessions/{sid}/approvals/host_access", headers=APP,
+                       json={"decision": "deny", "nonce": "0" * 32}).status_code != 404
 
 
 def test_host_access_revoke_no_approval(client, code_env, monkeypatch):  # noqa: F811

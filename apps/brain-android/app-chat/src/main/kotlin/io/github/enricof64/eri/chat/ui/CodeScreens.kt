@@ -108,6 +108,7 @@ import io.github.enricof64.eri.chat.code.CodeAccess
 import io.github.enricof64.eri.chat.code.CodeApprovalUi
 import io.github.enricof64.eri.chat.code.CodeApprovals
 import io.github.enricof64.eri.chat.code.CodeAttachment
+import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeSourceKind
 import io.github.enricof64.eri.chat.code.PendingFile
@@ -1069,6 +1070,8 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
         CodeApprovals.START -> stringResource(R.string.code_approval_start, o.session.path ?: "")
         CodeApprovals.PR -> stringResource(R.string.code_approval_pr, o.session.branch ?: "")
         CodeApprovals.PUBLISH -> stringResource(R.string.code_approval_publish, o.session.path ?: "")
+        CodeApprovals.FULL_AUTO -> stringResource(R.string.code_mode_confirm_title, codeModeLabel(CodeMode.FULL_AUTO))
+        CodeApprovals.HOST_ACCESS -> stringResource(R.string.code_approval_host_access)
         else -> stringResource(R.string.code_approval_tool, p?.reason ?: "?")
     }
     val unlockTitle = stringResource(R.string.code_unlock_title, title)
@@ -1083,6 +1086,10 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
             if (key == CodeApprovals.START) Text(stringResource(R.string.code_approval_start_why), style = MaterialTheme.typography.bodySmall,
+                color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
+            if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(R.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
+                color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
+            if (key == CodeApprovals.FULL_AUTO) Text(stringResource(R.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             Spacer(Modifier.height(Space.sm))
             when (ui) {

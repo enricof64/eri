@@ -345,6 +345,10 @@ data class OpenSession(
     val prPending: Boolean = false,
     /** Which one: `pr` or `publish` (the key in the session's `approvals`). */
     val pendingFinishKey: String = CodeApprovals.PR,
+    /** A switch to Full-auto waits for its approval: its card shows on this screen at once (key [CodeApprovals.FULL_AUTO]). */
+    val modePending: Boolean = false,
+    /** Server access waits for its approval: its card shows here at once (key [CodeApprovals.HOST_ACCESS]). */
+    val hostPending: Boolean = false,
     val planDocs: PlanDocsState? = null,
     /** «Cambia modalità» to this mode needs the OpenSpec consent (422 `code.openspec_consent`). */
     val modeConsent: String? = null,
@@ -378,6 +382,8 @@ data class OpenSession(
         if (status == CodeStatus.PENDING_APPROVAL) add(CodeApprovals.START)
         live.pending.forEach { add(it.requestId) }
         if (prPending) add(pendingFinishKey)
+        if (modePending && codeMode != CodeMode.FULL_AUTO) add(CodeApprovals.FULL_AUTO)
+        if (hostPending && session.hostAccess?.state != "on" && session.hostAccess?.state != "always") add(CodeApprovals.HOST_ACCESS)
     }
     /** The ring: the live value wins over the session's (persisted) one; null = not shown. */
     val contextUsage: io.github.enricof64.eri.shared.history.CodeContextUsage? get() = live.contextUsage ?: session.contextUsage
@@ -792,7 +798,9 @@ class CodeViewModel(
                 // a runner that does not answer must not leave the screen on its spinner
                 val started = withTimeout(OPEN_TIMEOUT_MS) {
                     val s = source.session(id)
-                    updateOpen(id) { it.copy(session = s) }
+                    // a Full-auto switch asked earlier (or at creation) and not decided yet: its card again
+                    updateOpen(id) { it.copy(session = s, modePending = CodeApprovals.FULL_AUTO in s.approvals,
+                        hostPending = CodeApprovals.HOST_ACCESS in s.approvals) }
                     if (s.status != CodeStatus.PENDING_APPROVAL && s.status != CodeStatus.DENIED) {
                         val snap = source.snapshot(id, 0)
                         updateOpen(id) { it.copy(live = CodeReducer.applyAll(it.live, snap.events), loading = false, loadFailed = false) }
@@ -938,7 +946,13 @@ class CodeViewModel(
                         CodeApprovals.state(aid, null, forbidden = true, nowMillis = now())
                     }
                 }
-                updateOpen(id) { it.copy(approvals = out) }
+                // a decided Full-auto switch / server access leaves no card: the toast and the session tell the outcome
+                val modeDone = out[CodeApprovals.FULL_AUTO] is CodeApprovalUi.Decided
+                val hostDone = out[CodeApprovals.HOST_ACCESS] is CodeApprovalUi.Decided
+                updateOpen(id) {
+                    it.copy(approvals = out.filterKeys { k -> !(k == CodeApprovals.FULL_AUTO && modeDone) && !(k == CodeApprovals.HOST_ACCESS && hostDone) },
+                        modePending = it.modePending && !modeDone, hostPending = it.hostPending && !hostDone)
+                }
                 if (out.values.none { it is CodeApprovalUi.Preparing }) return@launch
                 delay(if (attempt < 4) 500L else 1_500L)
             }
@@ -1016,7 +1030,14 @@ class CodeViewModel(
                 val r = source.setCodeMode(id, target, planTasks = null,
                     openspecInit = if (openspecInit) true else null, confirmed = if (confirmed) true else null)
                 if (r.status == "approval_pending") {
+                    // the card shows here at once, from the answer: no wait for the event stream or a push
+                    updateOpen(id) {
+                        it.copy(modePending = true, session = r.approvalId?.let { aid ->
+                            it.session.copy(approvals = it.session.approvals + (CodeApprovals.FULL_AUTO to aid))
+                        } ?: it.session)
+                    }
                     _notices.tryEmit(CodeNotice.FullAutoApprovalPending)
+                    refreshApprovals(id)
                     refreshSession(id)
                 } else {
                     // Update session with the response, which carries code_mode and code_modes
@@ -1127,8 +1148,19 @@ class CodeViewModel(
         updateOpen(id) { it.copy(busy = "host_access") }
         viewModelScope.launch {
             try {
-                source.hostAccess(id, enable = true)
-                _notices.tryEmit(CodeNotice.HostAccessRequested)
+                val r = source.hostAccess(id, enable = true)
+                if ((r["status"] as? JsonPrimitive)?.contentOrNull == "approval_pending") {
+                    val aid = (r["approval_id"] as? JsonPrimitive)?.contentOrNull
+                    // the card shows here at once, from the answer: no wait for a push
+                    updateOpen(id) {
+                        it.copy(hostPending = true, session = aid?.let { a ->
+                            it.session.copy(approvals = it.session.approvals + (CodeApprovals.HOST_ACCESS to a))
+                        } ?: it.session)
+                    }
+                    _notices.tryEmit(CodeNotice.HostAccessRequested)
+                    refreshApprovals(id)
+                }
+                refreshSession(id)
                 ensureListening(id)
             } catch (e: CancellationException) {
                 throw e
@@ -1243,7 +1275,11 @@ class CodeViewModel(
         act(o.session.id, "decide") {
             source.decide(o.session.id, key, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, ui.nonce)
             _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
-            updateOpen(o.session.id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied"))) }
+            updateOpen(o.session.id) {
+                it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied")),
+                    modePending = it.modePending && !(key == CodeApprovals.FULL_AUTO && !approve),
+                    hostPending = it.hostPending && !(key == CodeApprovals.HOST_ACCESS && !approve))
+            }
             if (key == CodeApprovals.START) pollUntilStarted(o.session.id)
         }
     }
