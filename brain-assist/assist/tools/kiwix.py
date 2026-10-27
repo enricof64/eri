@@ -334,7 +334,8 @@ async def _cerca_wiki(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
             title = (title_elem.text or "").strip() if title_elem is not None else ""
             link = (link_elem.text or "").strip() if link_elem is not None else ""
-            desc = (desc_elem.text or "").strip() if desc_elem is not None else ""
+            # <b> highlights are XML children: take all the text, not just .text
+            desc = "".join(desc_elem.itertext()).strip() if desc_elem is not None else ""
 
             # Extract path from link (strip "/content/")
             if link.startswith("/content/"):

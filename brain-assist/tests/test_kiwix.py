@@ -329,7 +329,8 @@ def test_cerca_wiki_snippet_cleaning(mock_http):
 
         # Should remove <b> tags and unescape
         assert "<b>" not in result
-        assert "dict" in result
+        # the text after a <b> highlight (an XML child) is kept, not cut at it
+        assert "Python dictionary type: dict object mapping keys to values" in result
 
     asyncio.run(run())
 
