@@ -29,7 +29,7 @@ def _h() -> dict:
     return {"Authorization": f"Bearer {k}"} if k else {}
 
 
-def _payload(messages, tools, model, max_tokens, stream=False) -> Dict[str, Any]:
+def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
     if tools:
@@ -38,11 +38,14 @@ def _payload(messages, tools, model, max_tokens, stream=False) -> Dict[str, Any]
     if stream:
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
+    if template_kwargs:
+        p["chat_template_kwargs"] = dict(template_kwargs)
     return p
 
 
 async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
-               max_tokens: Optional[int] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
+               max_tokens: Optional[int] = None, timeout: Optional[float] = None,
+               template_kwargs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
     `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34)."""
     priority = PRIORITY.get()
@@ -53,7 +56,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
         try:
             r = await http.client().post(
                 f"{s.litellm_base}/chat/completions", headers=_h(),
-                json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens),
+                json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens,
+                             template_kwargs=template_kwargs),
                 timeout=timeout or (s.llm_timeout_s if model == s.model_default
                                     else max(s.llm_timeout_s, 120)))
         except httpx.TimeoutException:
@@ -84,7 +88,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
 
 
 async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
-                      max_tokens: Optional[int] = None) -> AsyncIterator[Dict[str, Any]]:
+                      max_tokens: Optional[int] = None,
+                      template_kwargs: Optional[Dict[str, Any]] = None) -> AsyncIterator[Dict[str, Any]]:
     """Streaming SSE. Emette {"delta": str} per il testo, {"reasoning": str}
     per il ragionamento (se il modello lo manda) e, alla fine, un
     {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} con le
@@ -106,7 +111,8 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         try:
             async with http.client().stream(
                     "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
-                    json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True),
+                    json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True,
+                                 template_kwargs=template_kwargs),
                     timeout=max(s.llm_timeout_s, 120)) as r:
                 if r.status_code >= 400:
                     body = _scrub((await r.aread()).decode(errors="replace"))[:200]
