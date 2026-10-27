@@ -735,6 +735,88 @@ def test_tool_approval_with_code_screen_open_is_not_pushed(client, code_env):
     svc.VIEWERS.clear()
 
 
+def test_full_auto_switch_approval_inline_on_code_screen(client, code_env, fake):
+    """A switch to Full-auto asked from the Code screen: the /mode answer carries the approval id, the session stores it under `full_auto` (the key the app decides by), and with the screen open it is inline, not pushed (SPEC §26.3)."""
+    from assist.auth import Principal as AuthPrincipal
+
+    # Create a session
+    d = _create(client).json()
+    sid = d["id"]
+
+    # Fake the runner mode endpoint
+    mode_calls = []
+
+    def mode_handler(req: httpx.Request):
+        body = json.loads(req.content)
+        mode_calls.append(body)
+        if body.get("dry_run"):
+            # Dry run: return success
+            return httpx.Response(200, json={"code_mode": "semi_auto", "changed": True})
+        else:
+            # Real switch: would return full_auto
+            return httpx.Response(200, json={"code_mode": "full_auto", "changed": True})
+
+    fake.routes[f"POST runner/sessions/{sid}/mode"] = mode_handler
+
+    # Add a viewer (Code screen is open)
+    p = AuthPrincipal("erin", ("erin", "family"), "app-erin", "erin+family")
+    svc.add_viewer(sid, p)
+
+    # Request full_auto mode
+    r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"code_mode": "full_auto", "confirmed": True})
+    assert r.status_code == 200, r.text
+    resp_data = r.json()
+    assert resp_data["status"] == "approval_pending"
+    aid = resp_data.get("approval_id")
+    assert aid, "approval_id should be present"
+
+    # Verify runner received dry_run call (and only that)
+    assert len(mode_calls) == 1, f"Expected 1 dry_run call, got {len(mode_calls)}"
+    assert mode_calls[0].get("dry_run") is True
+    assert mode_calls[0].get("code_mode") == "full_auto"
+
+    # Verify the approval is stored in session under 'full_auto' key
+    row = svc.row(sid)
+    approvals_map = json.loads(row.get("approvals") or "{}")
+    assert "full_auto" in approvals_map, f"Expected 'full_auto' key in approvals, got {list(approvals_map.keys())}"
+    assert approvals_map["full_auto"] == aid
+
+    # Check the approval record
+    approval_row = approvals.get(aid)
+    assert approval_row is not None, f"Approval {aid} not found"
+    assert approval_row["kind"] == "code"
+    assert approval_row["status"] == "pending"
+    assert approval_row.get("inline") == 1, "Approval should be marked inline"
+    assert not approval_row.get("pushed"), "Approval should not be pushed when screen is open"
+
+    # Check the payload contains the action
+    payload = json.loads(approval_row.get("payload") or "{}")
+    assert payload.get("action") == "full_auto"
+    assert payload.get("session_id") == sid
+
+    # No approval push should be sent because screen is open
+    approval_notifies = [n for n in code_env["notify"].sent if n["payload"].get("type") == "approval"]
+    assert len(approval_notifies) == 0, f"Expected 0 approval pushes (screen is open), got {len(approval_notifies)}"
+
+    # Verify the app can find the approval by the key
+    # The app uses the key "full_auto" to look up the approval id, then decides it
+    app_aid = approvals_map.get("full_auto")
+    assert app_aid == aid
+    # Try to access via the key endpoint (should not be 404)
+    r = client.post(f"/v1/code/sessions/{sid}/approvals/full_auto",
+                    headers=APP, json={"decision": "deny", "nonce": "0" * 32})
+    # We expect either success or a "wrong nonce" error, not 404
+    assert r.status_code != 404, f"Expected non-404, got {r.status_code}: {r.text}"
+
+    # Verify wrong key returns 404
+    r = client.post(f"/v1/code/sessions/{sid}/approvals/nope",
+                    headers=APP, json={"decision": "deny", "nonce": "0" * 32})
+    assert r.status_code == 404, f"Expected 404 for wrong key, got {r.status_code}"
+
+    # Cleanup
+    svc.VIEWERS.clear()
+
+
 def test_tool_approval_screen_closed_is_pushed_once(client, code_env):
     """An approval created without a viewer is pushed to the phone."""
     d = _create(client).json()

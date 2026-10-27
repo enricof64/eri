@@ -149,6 +149,7 @@ class FakeCode : CodeSource {
             throw BrainApiException(422, "code.openspec_consent", "consent needed")
         if (codeMode == "full_auto" && modeFullAutoRefused) throw BrainApiException(409, "code.mode_full_auto", "not available")
         if (codeMode == "full_auto") {
+            fullAutoApprovalId?.let { session = session.copy(approvals = session.approvals + ("full_auto" to it)) }
             return io.github.enricof64.eri.shared.history.CodeModeResult(status = "approval_pending", approvalId = fullAutoApprovalId)
         }
         val from = session.codeMode

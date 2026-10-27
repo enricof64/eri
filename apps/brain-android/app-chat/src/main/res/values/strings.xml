@@ -613,6 +613,7 @@
     <string name="code_mode_full_auto_help">Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code\'s own services.</string>
     <string name="code_plan_tasks_option">Run the tasks one by one</string>
     <string name="code_full_auto_phone_note">Needs your approval on the phone: until you approve it works in Semi-auto.</string>
+    <string name="code_full_auto_switch_note">Needs your approval, on this screen or on the approver phone: until then the mode does not change.</string>
     <string name="code_openspec_consent">Initialize OpenSpec in the project (creates the openspec/ folder)</string>
     <plurals name="code_openspec_uses">
         <item quantity="one">The project uses OpenSpec: %1$d spec</item>
@@ -773,7 +774,7 @@
     <string name="steps_auto_readonly">auto (read-only): %1$s</string>
     <string name="steps_permission_mode">Mode: %1$s</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
-    <string name="code_full_auto_approval_pending">Approve on your phone to switch to Full-auto</string>
+    <string name="code_full_auto_approval_pending">Approval needed to switch to Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto not available: %1$s</string>
     <!-- Ticket #42 (SPEC update 26/10): the risky-actions summary of a run, every mode (same ask list differs, same safety net) -->
     <string name="code_risky_summary">Risky actions (%1$d)</string>

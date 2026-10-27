@@ -603,6 +603,7 @@
     <string name="code_mode_full_auto_help">Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code.</string>
     <string name="code_plan_tasks_option">Esegui i compiti uno per uno</string>
     <string name="code_full_auto_phone_note">Serve la tua approvazione sul telefono: finché non approvi lavora in Semi-auto.</string>
+    <string name="code_full_auto_switch_note">Serve la tua approvazione, qui o sul telefono che approva: fino ad allora la modalità non cambia.</string>
     <string name="code_openspec_consent">Inizializza OpenSpec nel progetto (crea la cartella openspec/)</string>
     <plurals name="code_openspec_uses">
         <item quantity="one">Il progetto usa OpenSpec: %1$d specifica</item>
@@ -762,7 +763,7 @@
     <string name="steps_auto_readonly">auto (sola lettura): %1$s</string>
     <string name="steps_permission_mode">Modalità: %1$s</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->
-    <string name="code_full_auto_approval_pending">Approva sul telefono per passare a Full-auto</string>
+    <string name="code_full_auto_approval_pending">Serve un\'approvazione per passare a Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto non disponibile: %1$s</string>
     <!-- Ticket #42 (aggiornamento 26/10): riepilogo delle azioni rischiose di una sessione, in ogni modalità -->
     <string name="code_risky_summary">Azioni rischiose (%1$d)</string>

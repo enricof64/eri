@@ -544,14 +544,14 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
-        title = { Text(stringResource(R.string.code_mode_confirm_title)) },
+        title = { Text(stringResource(R.string.code_mode_confirm_title, codeModeLabel(target))) },
         text = {
             val baseText = stringResource(when (target) {
                 CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto_help
                 CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
                 else -> R.string.code_mode_classic_help
             })
-            val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(R.string.code_full_auto_phone_note)}" else ""
+            val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(R.string.code_full_auto_switch_note)}" else ""
             Text(baseText + fullAutoNote)
         },
         confirmButton = {
