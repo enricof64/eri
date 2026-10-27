@@ -210,9 +210,12 @@ async def _work_project(p: Principal, req: CreateIn) -> Dict[str, Any]:
     found from the folder / the cloned repo, and only on its codebase — a
     folder holding the primary (or a `code_path` of the project), or a clone
     of the primary through one of the space's connections."""
-    if req.mode not in ("worktree", "clone"):
+    # direct (the folder itself, phone approval + snapshot): the space's owners/admins only
+    direct_ok = req.mode == "direct" and bool(getattr(p.space, "manager", False))
+    if req.mode not in ("worktree", "clone") and not direct_ok:
         raise ApiError(422, "code.mode_work",
-                       "in a work space ERI Code works on a project's repository (worktree or clone)")
+                       "in a work space ERI Code works on a project's repository (worktree or clone; "
+                       "direct: owners/admins only)")
     if req.project_id is None and req.mode == "clone":
         raise ApiError(422, "code.project_required", "name the project (project_id)")
     projects_ = await work.projects(p)

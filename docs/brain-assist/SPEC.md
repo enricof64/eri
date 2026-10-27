@@ -8098,7 +8098,7 @@ remote is the mirror is not the project's: the session clones the primary instea
 | `GET /v1/code/catalog` | `projects`: the folders of the person's code projects, each with `project_id`, `project {id, name, slug, primary}`, push targets; `space_projects`: every code project (`local`, `clone`); `connections`: the space's |
 | `GET /v1/code/projects` | the same folders |
 | `GET /v1/code/connections`, `/capabilities` | the space's connections (`can_manage: false`; managed from the personal profile); finish actions `keep`, `discard`, `pr` |
-| `POST /v1/code/sessions` | `mode: worktree` on a folder of a project, or `mode: clone` of the **primary** through a connection **of the space** with `project_id`. `project_id` is optional for worktree (found from the folder). `direct` and `new`: `422 code.mode_work` |
+| `POST /v1/code/sessions` | `mode: worktree` on a folder of a project, or `mode: clone` of the **primary** through a connection **of the space** with `project_id`. `project_id` is optional for worktree (found from the folder). `direct` (the folder itself, phone approval + snapshot): the space's owners/admins only; `new`, or `direct` by anyone else: `422 code.mode_work` |
 
 Errors: `422 code.project_required` (the folder holds no project's primary), `422 code.not_primary`,
 `404 code.project_not_found`, `404 code.connection_not_found`, `422 code.work_only` (`project_id` or
