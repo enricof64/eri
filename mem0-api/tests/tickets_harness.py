@@ -46,6 +46,7 @@ class MemoryTicketStore:
         self.counters: Dict[str, int] = {}
         self.statuses: Dict[str, List[tk.Status]] = {}
         self.labels_: Dict[str, Dict[str, Optional[str]]] = {}
+        self.goals_: Dict[str, Dict[str, Any]] = {}
         self.comments_: Dict[str, Dict[str, Any]] = {}
         self.links_: Dict[str, Dict[Tuple[str, str], Dict[str, Any]]] = {}
         self.events_: List[Dict[str, Any]] = []
@@ -60,10 +61,12 @@ class MemoryTicketStore:
             timedelta(milliseconds=next(self._clock))
 
     def _event(self, ev):
-        self.events_.append({"seq": next(self._seq), "ticket_id": ev["ticket_id"],
-                             "project_id": ev["project_id"], "actor": ev["actor"],
-                             "via": ev.get("via") or None, "kind": ev["kind"],
-                             "diff": copy.deepcopy(ev.get("diff") or {}), "at": self._now()})
+        # Goal events have project_id but not ticket_id
+        if "ticket_id" in ev:
+            self.events_.append({"seq": next(self._seq), "ticket_id": ev["ticket_id"],
+                                 "project_id": ev["project_id"], "actor": ev["actor"],
+                                 "via": ev.get("via") or None, "kind": ev["kind"],
+                                 "diff": copy.deepcopy(ev.get("diff") or {}), "at": self._now()})
 
     def _labels(self, pid, names):
         cat = self.labels_.setdefault(pid, {})
@@ -84,6 +87,8 @@ class MemoryTicketStore:
         else:
             d.pop("deleted_at", None)
             d.pop("deleted_by", None)
+        if not api.GOALS["on"]:
+            d.pop("goal_id", None)
         return d
 
     @staticmethod
@@ -143,6 +148,63 @@ class MemoryTicketStore:
                 hit = True
         return hit
 
+    # goals
+    def goals(self, pid):
+        """Goals of the project, ordered by position and creation time, with progress."""
+        goals = []
+        for g in sorted((g for g in self.goals_.values() if g["project_id"] == pid),
+                        key=lambda g: (g["position"], g["created_at"])):
+            goals.append(self.get_goal(pid, g["id"]))
+        return goals
+
+    def get_goal(self, pid, gid):
+        """A goal of the project, with progress."""
+        g = self.goals_.get(gid)
+        if not g or g["project_id"] != pid:
+            return None
+        # Compute progress
+        done = sum(1 for t in self.tickets.values()
+                   if t["goal_id"] == gid and t["status_category"] == "done" and not self._gone(t))
+        total = sum(1 for t in self.tickets.values()
+                    if t["goal_id"] == gid and t["status_category"] != "cancelled" and not self._gone(t))
+        return {**g, "progress": {"done": done, "total": total}}
+
+    def goal_count_active(self, pid):
+        """Count of non-dropped goals."""
+        return sum(1 for g in self.goals_.values()
+                   if g["project_id"] == pid and g["status"] != "dropped")
+
+    def create_goal(self, row, event):
+        """Create a new goal, return the full goal record."""
+        now = self._now()
+        g = {k: copy.deepcopy(row.get(k)) for k in ("id", "project_id", "title", "description",
+                                                      "target_date", "status")}
+        g.update(position=0, created_by=event["actor"], created_at=now, updated_at=now)
+        self.goals_[row["id"]] = g
+        self._event({**event, "kind": "goal.created"})
+        return self.get_goal(row["project_id"], row["id"])
+
+    def update_goal(self, gid, fields):
+        """Update a goal's fields, return the full goal record."""
+        g = self.goals_.get(gid)
+        if not g:
+            return None
+        for k in ("title", "description", "target_date", "status", "position"):
+            if k in fields:
+                g[k] = fields[k]
+        g["updated_at"] = self._now()
+        return self.get_goal(g["project_id"], gid)
+
+    def delete_goal(self, gid):
+        """Delete a goal; linked tickets' goal_id → NULL."""
+        if gid not in self.goals_:
+            return False
+        for t in self.tickets.values():
+            if t["goal_id"] == gid:
+                t["goal_id"] = None
+        self.goals_.pop(gid)
+        return True
+
     # tickets
     def ticket_count(self, pid):
         return sum(1 for t in self.tickets.values() if t["project_id"] == pid)
@@ -161,7 +223,8 @@ class MemoryTicketStore:
                  updated_at=now, assignee_external=None, reporter_external=None,
                  origin=row.get("origin") or "native", trust=row.get("trust") or "member",
                  closed_at=now if row["status_category"] in tk.CLOSED_CATEGORIES else None,
-                 idempotency_key=row.get("idempotency_key"), deleted_at=None, deleted_by=None)
+                 idempotency_key=row.get("idempotency_key"), deleted_at=None, deleted_by=None,
+                 goal_id=row.get("goal_id") if api.GOALS["on"] else None)
         self.tickets[row["id"]] = t
         self._labels(row["project_id"], t["labels"])
         self._event({**event, "ticket_id": row["id"], "project_id": row["project_id"],
@@ -496,9 +559,10 @@ class MemoryTicketStore:
 def build_client(space_store, ticket_store, get_registry: Callable[[], Mapping[str, Any]],
                  env: Optional[Dict[str, str]] = None, doc_store=None,
                  memories: Optional[Dict[str, List[Dict[str, Any]]]] = None,
-                 sync_store=None, trash: bool = True) -> TestClient:
+                 sync_store=None, trash: bool = True, goals: bool = True) -> TestClient:
     env = {"SPACES_ENABLED": "1"} if env is None else env
     api.TRASH["on"] = trash          # SPEC §74: 0011 applied (the default since)
+    api.GOALS["on"] = goals          # SPEC §106.1: 0013 applied (the default since)
 
     def any_actor(request: Request) -> Actor:
         uid = (request.headers.get("X-Test-User") or "").strip().lower()

@@ -413,6 +413,29 @@ def test_plan_first_then_execute(client, world, tickets):  # noqa: F811
     assert client.post(_url(tail="eri/execute"), headers=H("bob")).status_code == 409
 
 
+def test_task_text_includes_goal_when_present():
+    """task_text includes goal title and description when goal is present."""
+    from assist.tickets.eri_work import task_text
+
+    # Ticket without goal
+    t_no_goal = {"key": "ACME-1", "title": "Task 1", "type": "task", "priority": "none"}
+    text = task_text(t_no_goal, "Acme Care", [], [])
+    assert "Obiettivo del progetto" not in text
+
+    # Ticket with goal
+    t_with_goal = {
+        "key": "ACME-2",
+        "title": "Task 2",
+        "type": "task",
+        "priority": "none",
+        "goal": {"title": "Complete Phase 1", "description": "Finish the core features"}
+    }
+    text = task_text(t_with_goal, "Acme Care", [], [])
+    assert "Obiettivo del progetto" in text
+    assert "Complete Phase 1" in text
+    assert "Finish the core features" in text
+
+
 def test_constants_match_brain_core():
     """The image has no brain_core.scopes: eri_work keeps its own copy."""
     from brain_core.scopes import tickets as tk

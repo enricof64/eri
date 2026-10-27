@@ -814,6 +814,13 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
             record_paid(r, ev.get("usage_by_model") or {})
         except Exception:  # noqa: BLE001 - accounting never stops the watcher
             log.exception("code: paid usage not recorded for %s", sid)
+        if r.get("space_id") and r.get("project_id"):
+            try:                           # SPEC §106.3: the project's budget
+                from .. import work_budget
+                work_budget.record_code_run(r, ev.get("usage_by_model") or {},
+                                            float(ev.get("elapsed_s") or 0))
+            except Exception:  # noqa: BLE001
+                log.exception("code: project usage not recorded for %s", sid)
         stopped = await _on_done(row(sid) or r, ev, buf)
         _RUN_EVENTS.pop(sid, None)
         if stopped:

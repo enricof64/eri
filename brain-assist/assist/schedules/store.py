@@ -18,7 +18,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-RUN_STATUSES = ("queued", "running", "ok", "failed", "interrupted", "missed")
+RUN_STATUSES = ("queued", "running", "ok", "failed", "interrupted", "missed", "skipped")
 
 _SCHEMA = [
     """CREATE TABLE IF NOT EXISTS schedules (
@@ -43,8 +43,10 @@ _SCHEMA = [
 # In a work space `owner` is the work scope and `run_as` the member whose
 # membership each run checks again; `project_id` a brain project of the
 # space; `trigger` is `cron` (event triggers arrive with Phase 3).
+# `kind` defaults to 'task' for backward compatibility; `template` is JSON
+# (for routines, SPEC §3).
 _ADDED = (("space_id", "TEXT"), ("project_id", "TEXT"), ("trigger", "TEXT NOT NULL DEFAULT 'cron'"),
-          ("run_as", "TEXT"))
+          ("run_as", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'task'"), ("template", "TEXT"))
 _MIGRATED: set = set()
 
 
@@ -70,7 +72,7 @@ def _db() -> sqlite3.Connection:
 
 def _decode(r: sqlite3.Row) -> Dict[str, Any]:
     d = dict(r)
-    for k in ("spec", "principal", "tools"):
+    for k in ("spec", "principal", "tools", "template"):
         if k in d:
             try:
                 d[k] = json.loads(d[k] or ("[]" if k == "tools" else "{}"))
@@ -101,7 +103,7 @@ def write(sql: str, args: tuple = ()) -> int:
 
 def _enc(fields: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(fields)
-    for k in ("spec", "principal", "tools"):
+    for k in ("spec", "principal", "tools", "template"):
         if k in out and not isinstance(out[k], str):
             out[k] = json.dumps(out[k], ensure_ascii=False)
     for k in ("enabled", "notified"):
@@ -120,11 +122,12 @@ def get(sid: str) -> Optional[Dict[str, Any]]:
 def list_for(owner: str, space_id: Optional[str] = None,
              projects: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """The schedules of `owner` in the personal space (`space_id` None), or of
-    a work space; `projects`: a project-scoped member sees only theirs."""
+    a work space; `projects`: a project-scoped member sees only theirs.
+    Excludes kind='routine' (use routines_for for those)."""
     if space_id is None:
-        return rows("SELECT * FROM schedules WHERE owner=? AND space_id IS NULL ORDER BY created_at",
-                    (owner,))
-    sql, args = "SELECT * FROM schedules WHERE owner=? AND space_id=?", [owner, space_id]
+        return rows("SELECT * FROM schedules WHERE owner=? AND space_id IS NULL AND (kind IS NULL OR kind='task') "
+                    "ORDER BY created_at", (owner,))
+    sql, args = "SELECT * FROM schedules WHERE owner=? AND space_id=? AND (kind IS NULL OR kind='task')", [owner, space_id]
     if projects is not None:
         sql += f" AND project_id IN ({','.join('?' * len(projects)) or 'NULL'})"
         args.extend(projects)
@@ -135,6 +138,12 @@ def count(owner: str, run_as: Optional[str] = None) -> int:
     if run_as is not None:
         return len(rows("SELECT id FROM schedules WHERE owner=? AND run_as=?", (owner, run_as)))
     return len(rows("SELECT id FROM schedules WHERE owner=?", (owner,)))
+
+
+def routines_for(space_id: str, project_id: str) -> List[Dict[str, Any]]:
+    """The routines of a project in a work space."""
+    return rows("SELECT * FROM schedules WHERE kind='routine' AND space_id=? AND project_id=? "
+                "ORDER BY created_at", (space_id, project_id))
 
 
 def insert(fields: Dict[str, Any]) -> Dict[str, Any]:

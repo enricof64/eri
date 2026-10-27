@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import llm
 
@@ -21,9 +21,10 @@ NOT_OFFERED = "__not_offered__"
 
 async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]],
               offered: Iterable[str], model: str, max_steps: int,
-              max_tokens: int) -> Tuple[str, int, List[str]]:
+              max_tokens: int, usage: Optional[Dict[str, Any]] = None) -> Tuple[str, int, List[str]]:
     """Run the loop to its final answer. Returns (text, steps, names of the
-    tools the model called). `messages` is extended in place."""
+    tools the model called). `messages` is extended in place.
+    If `usage` dict is provided, accumulates prompt_tokens, completion_tokens, and ms."""
     from .orchestrator import _exec_tool          # late import: no cycles
     allowed = set(offered)
     steps, used = 0, []
@@ -32,6 +33,14 @@ async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, An
             last = steps >= max_steps - 1
             steps += 1
             r = await llm.chat(messages, None if (last or not tools) else tools, model, max_tokens)
+            if usage is not None:
+                u = r.get("usage") or {}
+                usage.setdefault("prompt_tokens", 0)
+                usage.setdefault("completion_tokens", 0)
+                usage.setdefault("ms", 0)
+                usage["prompt_tokens"] += u.get("prompt_tokens", 0)
+                usage["completion_tokens"] += u.get("completion_tokens", 0)
+                usage["ms"] += r.get("ms", 0)
             msg = r.get("message") or {}
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]
             if not calls or last:

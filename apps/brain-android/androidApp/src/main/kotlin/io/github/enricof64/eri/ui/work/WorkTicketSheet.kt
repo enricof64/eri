@@ -312,7 +312,7 @@ private fun StatusSelector(t: Ticket, wf: List<WorkflowStatus>, enabled: Boolean
     }
 }
 
-/** Tipo · Priorità · Assegnato a · Scadenza: each row opens its own picker. */
+/** Tipo · Priorità · Assegnato a · Scadenza · Obiettivo: each row opens its own picker. */
 @Composable
 private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolean, onDue: () -> Unit, onChange: (TicketDraft) -> Unit) {
     val c = BrainTheme.colors
@@ -349,6 +349,28 @@ private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolea
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
         val due = t.due?.let { dueLabel(it) }
         FieldRow(stringResource(R.string.work_f_due), due?.first ?: t.due?.take(10) ?: "—", due?.second ?: c.t1, canEdit, onDue)
+        // Goal picker (SPEC §106)
+        val projectId = t.project?.id
+        if (projectId != null) {
+            val goalsPart = ui.goals[projectId]
+            if (goalsPart != null) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
+                val noGoal = stringResource(R.string.work_goal_no_goals)
+                val goals = goalsPart.data?.goals.orEmpty()
+                val goalOptions = listOf("" to noGoal) + goals.map { it.id to it.title }
+                val currentGoalTitle = goals.firstOrNull { it.id == t.goalId }?.title ?: noGoal
+                LaunchedEffect(projectId) {
+                    vm.loadGoals(projectId)
+                }
+                PickerRow(
+                    stringResource(R.string.work_goal_label), currentGoalTitle, canEdit,
+                    goalOptions, selected = t.goalId.orEmpty(),
+                    label = { id -> goalOptions.firstOrNull { it.first == id }?.second ?: id },
+                ) { goalId ->
+                    vm.setTicketGoal(ref, goalId.takeIf { it.isNotBlank() }, t.version, updated)
+                }
+            }
+        }
     }
 }
 

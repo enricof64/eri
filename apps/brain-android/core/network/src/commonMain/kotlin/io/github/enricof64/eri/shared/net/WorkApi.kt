@@ -9,9 +9,14 @@ import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.ArchitectureView
+import io.github.enricof64.eri.shared.work.BudgetLimitsDraft
+import io.github.enricof64.eri.shared.work.BudgetView
 import io.github.enricof64.eri.shared.work.EriStart
 import io.github.enricof64.eri.shared.work.EriStatus
 import io.github.enricof64.eri.shared.work.FolderBrowse
+import io.github.enricof64.eri.shared.work.Goal
+import io.github.enricof64.eri.shared.work.GoalDraft
+import io.github.enricof64.eri.shared.work.GoalList
 import io.github.enricof64.eri.shared.work.HeldComments
 import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.LinkCheck
@@ -21,6 +26,9 @@ import io.github.enricof64.eri.shared.work.ProjectCode
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.ProjectLink
 import io.github.enricof64.eri.shared.work.ProjectStatus
+import io.github.enricof64.eri.shared.work.Routine
+import io.github.enricof64.eri.shared.work.RoutineDraft
+import io.github.enricof64.eri.shared.work.RoutineList
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TicketComment
@@ -40,6 +48,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
@@ -283,7 +292,54 @@ class WorkApi(
         call { http.post("$baseUrl$sp/sync/comments/${seg(commentId)}/publish") { auth() } }
     }
 
-    private enum class Verb { POST, PATCH }
+    // ── Goals (SPEC §106) ──────────────────────────────────────────────────
+    suspend fun goals(projectId: String): GoalList = get("$sp/projects/${seg(projectId)}/goals", GoalList.serializer())
+
+    suspend fun createGoal(projectId: String, draft: GoalDraft): Goal =
+        send("$sp/projects/${seg(projectId)}/goals", Verb.POST, encode(draft), Goal.serializer())
+
+    suspend fun updateGoal(projectId: String, goalId: String, json: String): Goal =
+        send("$sp/projects/${seg(projectId)}/goals/${seg(goalId)}", Verb.PATCH, json, Goal.serializer())
+
+    suspend fun deleteGoal(projectId: String, goalId: String) {
+        call { http.delete("$baseUrl$sp/projects/${seg(projectId)}/goals/${seg(goalId)}") { auth() } }
+    }
+
+    suspend fun setTicketGoal(ref: String, goalId: String?, version: Int): Ticket {
+        val body = buildJsonObject {
+            put("goal_id", goalId?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+            put("version", JsonPrimitive(version))
+        }.toString()
+        return send("$sp/tickets/${seg(ref)}", Verb.PATCH, body, Ticket.serializer()) { header("If-Match", version.toString()) }
+    }
+
+    // ── Routines (SPEC §106) ───────────────────────────────────────────────
+    suspend fun routines(projectId: String): RoutineList = get("$sp/projects/${seg(projectId)}/routines", RoutineList.serializer(), inSpace = true)
+
+    suspend fun createRoutine(projectId: String, draft: RoutineDraft): Routine =
+        send("$sp/projects/${seg(projectId)}/routines", Verb.POST, encode(draft), Routine.serializer()) { space() }
+
+    suspend fun updateRoutine(projectId: String, routineId: String, draft: RoutineDraft): Routine =
+        send("$sp/projects/${seg(projectId)}/routines/${seg(routineId)}", Verb.PATCH, encode(draft), Routine.serializer()) { space() }
+
+    suspend fun deleteRoutine(projectId: String, routineId: String) {
+        call { http.delete("$baseUrl$sp/projects/${seg(projectId)}/routines/${seg(routineId)}") { auth(); space() } }
+    }
+
+    suspend fun runRoutine(projectId: String, routineId: String) {
+        call { http.post("$baseUrl$sp/projects/${seg(projectId)}/routines/${seg(routineId)}/run") { auth(); space(); contentType(ContentType.Application.Json); setBody("{}") } }
+    }
+
+    // ── Budget (SPEC §106) ─────────────────────────────────────────────────
+    suspend fun budget(projectId: String): BudgetView = get("$sp/projects/${seg(projectId)}/budget", BudgetView.serializer(), inSpace = true)
+
+    suspend fun setBudget(projectId: String, draft: BudgetLimitsDraft): BudgetView =
+        send("$sp/projects/${seg(projectId)}/budget", Verb.PUT, encode(draft), BudgetView.serializer()) { space() }
+
+    suspend fun overrideBudget(projectId: String): BudgetView =
+        send("$sp/projects/${seg(projectId)}/budget/override", Verb.POST, "{}", BudgetView.serializer()) { space() }
+
+    private enum class Verb { POST, PATCH, PUT }
 
     private fun seg(s: String) = s.encodeURLPathPart()
 
@@ -293,6 +349,9 @@ class WorkApi(
 
     // BrainJson drops nulls (explicitNulls = false): a PATCH carries only what the person changed
     private fun encode(d: TicketDraft) = BrainJson.encodeToString(TicketDraft.serializer(), d)
+    private fun encode(d: GoalDraft) = BrainJson.encodeToString(GoalDraft.serializer(), d)
+    private fun encode(d: RoutineDraft) = BrainJson.encodeToString(RoutineDraft.serializer(), d)
+    private fun encode(d: BudgetLimitsDraft) = BrainJson.encodeToString(BudgetLimitsDraft.serializer(), d)
 
     private suspend fun <T> get(path: String, ser: KSerializer<T>, inSpace: Boolean = false): T =
         decode(call { http.get("$baseUrl$path") { auth(); if (inSpace) space() } }, ser)
@@ -308,6 +367,7 @@ class WorkApi(
             when (verb) {
                 Verb.POST -> http.post("$baseUrl$path", block)
                 Verb.PATCH -> http.patch("$baseUrl$path", block)
+                Verb.PUT -> http.put("$baseUrl$path", block)
             }
         }, ser)
     }

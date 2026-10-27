@@ -142,3 +142,31 @@ def test_refs_cannot_escape(client, fake):
 def test_no_bearer_no_forward(client, fake):
     assert client.get("/v1/app/me/work").status_code == 401
     assert not any(c.url.path == "/v1/me/work" for c in fake.calls)
+
+
+def test_goals_go_upstream_as_the_person(client, fake):
+    """SPEC §106.1: the project's goals, forwarded as they are."""
+    _people(fake)
+    seen = []
+
+    def rec(status, payload):
+        def h(req):
+            seen.append((req.method, req.url.path, json.loads(req.content or b"null"),
+                         req.headers.get("authorization")))
+            return httpx.Response(status, json=payload)
+        return h
+    base = f"mem0/v1/spaces/{WS}/projects/{PR}/goals"
+    goal = {"id": "tg_01JAAAAAAAAAAAAAAAAAAAAAAA", "title": "Beta pubblica", "progress": {"done": 1, "total": 3}}
+    fake.routes[f"GET {base}"] = rec(200, {"goals": [goal], "can_edit": True})
+    fake.routes[f"POST {base}"] = rec(201, goal)
+    fake.routes[f"PATCH {base}/{goal['id']}"] = rec(200, {**goal, "status": "done"})
+    fake.routes[f"DELETE {base}/{goal['id']}"] = rec(200, {"status": "deleted", "id": goal["id"]})
+    h = bearer("sbmcp_erin")
+    app = f"/v1/app/spaces/{WS}/projects/{PR}/goals"
+    assert client.get(app, headers=h).json()["goals"][0]["progress"] == {"done": 1, "total": 3}
+    assert client.post(app, json={"title": "Beta pubblica"}, headers=h).status_code == 201
+    assert client.patch(f"{app}/{goal['id']}", json={"status": "done"}, headers=h).json()["status"] == "done"
+    assert client.delete(f"{app}/{goal['id']}", headers=h).status_code == 200
+    assert [s[0] for s in seen] == ["GET", "POST", "PATCH", "DELETE"]
+    assert seen[1][2] == {"title": "Beta pubblica"} and seen[2][2] == {"status": "done"}
+    assert all(s[3] == "Bearer sbmcp_erin" for s in seen)

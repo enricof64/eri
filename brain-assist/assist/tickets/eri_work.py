@@ -323,6 +323,15 @@ def task_text(t: Dict[str, Any], project_name: str, files: List[str], left: List
              tt("task_intro", project=project_name, kind=TYPE_IT.get(t.get("type"), t.get("type") or ""),
                 priority=f", priorità {prio}" if prio else ""),
              tt("task_rules")]
+    if t.get("goal"):
+        goal = t["goal"]
+        goal_title = str(goal.get("title") or "").strip()
+        if goal_title:
+            lines.append("")
+            lines.append(tt("task_goal", title=goal_title))
+            goal_desc = str(goal.get("description") or "")[:1500].strip()
+            if goal_desc:
+                lines.append(goal_desc)
     body = str(t.get("body") or "")[:BODY_MAX].strip()
     if body:
         external = (t.get("trust") or "member") != "member"

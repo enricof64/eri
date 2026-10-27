@@ -401,6 +401,34 @@ async def app_workflow(space_id: str, project_id: str, request: Request,
                      space_id, project_id)
 
 
+@router.get("/spaces/{space_id}/projects/{project_id}/goals")
+async def app_goals(space_id: str, project_id: str, request: Request,
+                    _p: Principal = Depends(require_principal)):
+    return await _go(request, "GET", lambda s, p: f"/v1/spaces/{s}/projects/{p}/goals",
+                     space_id, project_id)
+
+
+@router.post("/spaces/{space_id}/projects/{project_id}/goals")
+async def app_goal_create(space_id: str, project_id: str, request: Request,
+                          _p: Principal = Depends(require_principal)):
+    return await _go(request, "POST", lambda s, p: f"/v1/spaces/{s}/projects/{p}/goals",
+                     space_id, project_id, with_body=True)
+
+
+@router.patch("/spaces/{space_id}/projects/{project_id}/goals/{goal_id}")
+async def app_goal_patch(space_id: str, project_id: str, goal_id: str, request: Request,
+                         _p: Principal = Depends(require_principal)):
+    return await _go(request, "PATCH", lambda s, p, g: f"/v1/spaces/{s}/projects/{p}/goals/{g}",
+                     space_id, project_id, goal_id, with_body=True)
+
+
+@router.delete("/spaces/{space_id}/projects/{project_id}/goals/{goal_id}")
+async def app_goal_delete(space_id: str, project_id: str, goal_id: str, request: Request,
+                          _p: Principal = Depends(require_principal)):
+    return await _go(request, "DELETE", lambda s, p, g: f"/v1/spaces/{s}/projects/{p}/goals/{g}",
+                     space_id, project_id, goal_id)
+
+
 @router.get("/spaces/{space_id}/projects/{project_id}/docs")
 async def app_docs(space_id: str, project_id: str, request: Request,
                    _p: Principal = Depends(require_principal)):

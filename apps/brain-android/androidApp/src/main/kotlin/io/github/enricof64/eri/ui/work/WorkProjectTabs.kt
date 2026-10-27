@@ -44,6 +44,8 @@ import io.github.enricof64.eri.ui.components.SkeletonLine
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
 /** The scrolling column of a project tab, with the hub's loading / error state on top. */
 @Composable
@@ -76,7 +78,13 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val hub = ui.hubs[pid]
-    LaunchedEffect(pid) { vm.loadStatus(pid); vm.loadActivity(pid) }
+    LaunchedEffect(pid) {
+        vm.loadStatus(pid)
+        vm.loadActivity(pid)
+        vm.loadGoals(pid)
+        vm.loadRoutines(pid)
+        vm.loadBudget(pid)
+    }
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
         val t = h.sections.tickets
@@ -102,7 +110,194 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                 BrainButton(stringResource(R.string.work_status_refresh), { vm.refreshStatus(pid) }, filled = false, height = 32.dp, enabled = !statusPart.loading)
             }
         }
-        // SPEC §105: a later «Obiettivi» section goes here, between the status and the repository cards
+        // SPEC §106: Goals, Routines, and Budget sections here
+        val goalsPart = ui.goals[pid]
+        if (goalsPart != null && !(goalsPart.data == null && goalsPart.error != null)) item {
+            LabeledCard(stringResource(R.string.work_goals_title)) {
+                val gl = goalsPart.data
+                when {
+                    gl == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    gl.goals.isEmpty() -> Text(stringResource(R.string.work_goal_no_goals), style = BrainType.bodySmall, color = c.t2)
+                    else -> {
+                        gl.goals.forEach { goal ->
+                            key(goal.id) {
+                                var showDialog by remember { mutableStateOf(false) }
+                                Column(Modifier.clickable(enabled = gl.canEdit) { showDialog = true }.padding(vertical = 6.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(goal.title, style = BrainType.body, color = c.t1)
+                                            Text(io.github.enricof64.eri.shared.work.WorkProjectRules.goalLabel(goal), style = BrainType.meta, color = c.t3)
+                                            if (goal.targetDate != null) {
+                                                Text(goal.targetDate, style = BrainType.bodySmall, color = c.t3)
+                                            }
+                                        }
+                                        MiniChip(when(goal.status) { "active" -> stringResource(R.string.work_goal_active); "done" -> stringResource(R.string.work_goal_done); else -> stringResource(R.string.work_goal_dropped) },
+                                            if (goal.status == "done") c.aqua else if (goal.status == "dropped") c.t3 else c.amber)
+                                    }
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { io.github.enricof64.eri.shared.work.WorkProjectRules.goalFraction(goal) },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                        trackColor = c.bg2,
+                                    )
+                                }
+                                if (showDialog && gl.canEdit) {
+                                    GoalDialog(goal, vm, pid, { showDialog = false }, gl.canDelete)
+                                }
+                            }
+                        }
+                        val nonDroppedCount = gl.goals.count { it.status != "dropped" }
+                        if (nonDroppedCount < gl.maxGoals && gl.canEdit) {
+                            Spacer(Modifier.height(8.dp))
+                            var creatingGoal by remember { mutableStateOf(false) }
+                            BrainButton(stringResource(R.string.work_goal_new), { creatingGoal = true }, filled = false, height = 32.dp)
+                            if (creatingGoal) {
+                                NewGoalDialog(vm, pid, { creatingGoal = false })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val routinesPart = ui.routines[pid]
+        if (routinesPart != null && !(routinesPart.data == null && routinesPart.error != null)) item {
+            LabeledCard(stringResource(R.string.work_routines_title)) {
+                val rl = routinesPart.data
+                when {
+                    rl == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    rl.routines.isEmpty() -> {
+                        Text(stringResource(R.string.work_routine_no_routines), style = BrainType.bodySmall, color = c.t2)
+                        if (rl.canEdit) {
+                            Spacer(Modifier.height(8.dp))
+                            var creatingRoutine by remember { mutableStateOf(false) }
+                            BrainButton(stringResource(R.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
+                            if (creatingRoutine) {
+                                NewRoutineDialog(vm, pid, ui.goals[pid]?.data?.goals ?: emptyList(), { creatingRoutine = false })
+                            }
+                        }
+                    }
+                    else -> {
+                        rl.routines.forEach { routine ->
+                            key(routine.id) {
+                                var showDelete by remember { mutableStateOf(false) }
+                                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(routine.name, style = BrainType.body, color = c.t1)
+                                            Text(io.github.enricof64.eri.shared.work.WorkProjectRules.scheduleLine(routine.schedule), style = BrainType.meta, color = c.t3)
+                                            if (routine.nextRun != null) {
+                                                Text(stringResource(R.string.work_routine_next_run) + ": " + relative(routine.nextRun), style = BrainType.bodySmall, color = c.t3)
+                                            }
+                                            if (routine.lastStatus != null) {
+                                                Text(stringResource(R.string.work_routine_last_status) + ": " + routine.lastStatus + (routine.lastTicket?.let { " · $it" } ?: ""), style = BrainType.bodySmall, color = c.t3)
+                                            }
+                                        }
+                                        androidx.compose.material3.Switch(
+                                            checked = routine.enabled,
+                                            onCheckedChange = { vm.toggleRoutine(pid, routine.id, !routine.enabled, stringResource(R.string.work_routine_saved)) },
+                                            enabled = rl.canEdit
+                                        )
+                                    }
+                                    if (rl.canEdit) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TextButton(onClick = { vm.runRoutineNow(pid, routine.id, stringResource(R.string.work_routine_started)) }, modifier = Modifier.weight(1f)) {
+                                                Text(stringResource(R.string.work_routine_run_now))
+                                            }
+                                            TextButton(onClick = { showDelete = true }, modifier = Modifier.weight(1f)) {
+                                                Text(stringResource(R.string.work_routine_delete), color = c.rose)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (showDelete) {
+                                    AlertDialog(
+                                        onDismissRequest = { showDelete = false },
+                                        title = { Text(stringResource(R.string.work_routine_delete)) },
+                                        text = { Text(routine.name) },
+                                        confirmButton = {
+                                            TextButton(onClick = { vm.deleteRoutine(pid, routine.id, stringResource(R.string.work_routine_deleted)); showDelete = false }) {
+                                                Text(stringResource(R.string.work_routine_delete), color = c.rose)
+                                            }
+                                        },
+                                        dismissButton = {
+                                            TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.work_cancel)) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (rl.canEdit) {
+                            Spacer(Modifier.height(8.dp))
+                            var creatingRoutine by remember { mutableStateOf(false) }
+                            BrainButton(stringResource(R.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
+                            if (creatingRoutine) {
+                                NewRoutineDialog(vm, pid, ui.goals[pid]?.data?.goals ?: emptyList(), { creatingRoutine = false })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val budgetPart = ui.budget[pid]
+        if (budgetPart != null && !(budgetPart.data == null && budgetPart.error != null)) item {
+            LabeledCard(stringResource(R.string.work_budget_title)) {
+                val bv = budgetPart.data
+                when {
+                    bv == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    else -> {
+                        if (bv.usage.tokens > 0) {
+                            Text("${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())}" + (if (bv.usage.amount > 0) " · ${String.format("%.2f", bv.usage.amount)} ${bv.usage.currency}" else ""),
+                                style = BrainType.body, color = c.t1)
+                            Spacer(Modifier.height(8.dp))
+                            bv.byModel.forEach { model ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(model.model, style = BrainType.meta, color = c.t2)
+                                    Text(io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(model.tokens.toLong()) + (if (model.amount > 0) " · ${String.format("%.2f", model.amount)}" else ""), style = BrainType.meta, color = c.t3)
+                                }
+                            }
+                            val frac = io.github.enricof64.eri.shared.work.WorkProjectRules.budgetFraction(bv)
+                            if (frac != null) {
+                                Spacer(Modifier.height(8.dp))
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { frac },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                    trackColor = c.bg2,
+                                )
+                                Text(
+                                    "${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())} / ${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.limits.monthlyTokens?.toLong() ?: 0)}" +
+                                    (if (bv.limits.monthlyAmount ?: 0.0 > 0) " · ${String.format("%.2f", bv.usage.amount)} / ${String.format("%.2f", bv.limits.monthlyAmount ?: 0.0)}" else ""),
+                                    style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            Text(stringResource(R.string.work_budget_no_usage), style = BrainType.bodySmall, color = c.t2)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(when(bv.state) { "alert" -> R.string.work_budget_alert; "over" -> R.string.work_budget_over; "paused" -> R.string.work_budget_paused; else -> R.string.work_budget_ok }),
+                            style = BrainType.meta, color = when(bv.state) { "alert" -> c.amber; "over", "paused" -> c.rose; else -> c.aqua })
+                        Text(stringResource(R.string.work_budget_attribution_note), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (bv.state == "paused" && bv.canManage) {
+                                TextButton(onClick = { vm.overrideBudget(pid, stringResource(R.string.work_budget_resumed)) }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.work_budget_resume))
+                                }
+                            }
+                            if (bv.canManage) {
+                                var settingBudget by remember { mutableStateOf(false) }
+                                TextButton(onClick = { settingBudget = true }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.work_budget_limits))
+                                }
+                                if (settingBudget) {
+                                    BudgetLimitsDialog(bv, vm, pid, { settingBudget = false })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             LabeledCard(stringResource(R.string.work_status)) {
                 h.project.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.body, color = c.t1) }
@@ -299,6 +494,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                             "pr" -> c.lilac
                             "ci" -> if (item.title?.contains("failure", ignoreCase = true) == true) c.rose else c.aqua
                             "code" -> c.lilac
+                            "routine" -> c.lilac
                             else -> c.t3
                         }
                         val forWhom = item.forWhom
@@ -330,6 +526,222 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
             }
         }
     }
+}
+
+@Composable
+private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkViewModel, pid: String, onDismiss: () -> Unit, canDelete: Boolean) {
+    var title by remember { mutableStateOf(goal.title) }
+    var description by remember { mutableStateOf(goal.description) }
+    var targetDate by remember { mutableStateOf(goal.targetDate ?: "") }
+    var status by remember { mutableStateOf(goal.status) }
+    val c = BrainTheme.colors
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.work_goal_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(R.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.work_goal_status), style = BrainType.label, color = c.t2)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("active" to stringResource(R.string.work_goal_active), "done" to stringResource(R.string.work_goal_done), "dropped" to stringResource(R.string.work_goal_dropped)).forEach { (s, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = status == s,
+                            onClick = { status = s },
+                            label = { Text(label) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val json = buildJsonObject {
+                    put("title", JsonPrimitive(title))
+                    put("description", JsonPrimitive(description))
+                    put("target_date", targetDate.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                    put("status", JsonPrimitive(status))
+                }.toString()
+                vm.updateGoal(pid, goal.id, json, stringResource(R.string.work_goal_saved))
+                onDismiss()
+            }) { Text(stringResource(R.string.work_goal_save)) }
+        },
+        dismissButton = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (canDelete) {
+                    TextButton(onClick = { vm.deleteGoal(pid, goal.id, stringResource(R.string.work_goal_deleted)); onDismiss() }) {
+                        Text(stringResource(R.string.work_goal_delete), color = c.rose)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_goal_cancel)) }
+            }
+        }
+    )
+}
+
+@Composable
+private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var targetDate by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.work_goal_new)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(R.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val draft = io.github.enricof64.eri.shared.work.GoalDraft(
+                    title = title.takeIf { it.isNotBlank() },
+                    description = description,
+                    targetDate = targetDate.takeIf { it.isNotBlank() },
+                    status = "active"
+                )
+                vm.createGoal(pid, draft, stringResource(R.string.work_goal_saved))
+                onDismiss()
+            }) { Text(stringResource(R.string.work_goal_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_goal_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.github.enricof64.eri.shared.work.Goal>, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var frequencyKind by remember { mutableStateOf("daily") }
+    var dailyTime by remember { mutableStateOf("09:00") }
+    var weeklyDay by remember { mutableStateOf("mon") }
+    var weeklyTime by remember { mutableStateOf("09:00") }
+    var cronText by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var labels by remember { mutableStateOf("") }
+    var selectedGoalId by remember { mutableStateOf("") }
+    var assignee by remember { mutableStateOf("") }
+    var useEri by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.work_routine_new)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth().heightIn(maxHeight = 500.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.work_routine_name)) }, modifier = Modifier.fillMaxWidth())
+                androidx.compose.material3.SegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("daily" to stringResource(R.string.work_routine_daily), "weekly" to stringResource(R.string.work_routine_weekly), "cron" to stringResource(R.string.work_routine_cron)).forEach { (kind, label) ->
+                        androidx.compose.material3.SegmentedButton(selected = frequencyKind == kind, onClick = { frequencyKind = kind }, modifier = Modifier.weight(1f)) {
+                            Text(label)
+                        }
+                    }
+                }
+                when (frequencyKind) {
+                    "daily" -> OutlinedTextField(value = dailyTime, onValueChange = { dailyTime = it }, label = { Text("HH:MM") }, modifier = Modifier.fillMaxWidth())
+                    "weekly" -> {
+                        OutlinedTextField(value = weeklyDay, onValueChange = { weeklyDay = it }, label = { Text(stringResource(R.string.work_routine_weekly)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = weeklyTime, onValueChange = { weeklyTime = it }, label = { Text("HH:MM") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    "cron" -> OutlinedTextField(value = cronText, onValueChange = { cronText = it }, label = { Text("Cron") }, modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_routine_title_label)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text(stringResource(R.string.work_routine_body_label)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = labels, onValueChange = { labels = it }, label = { Text(stringResource(R.string.work_routine_labels_label)) }, modifier = Modifier.fillMaxWidth())
+                if (goals.isNotEmpty()) {
+                    Text(stringResource(R.string.work_routine_goal_label), style = BrainType.label)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        listOf("" to stringResource(R.string.work_goal_no_goals)) forEach { (gid, glabel) ->
+                            androidx.compose.material3.FilterChip(selected = selectedGoalId == gid, onClick = { selectedGoalId = gid }, label = { Text(glabel) })
+                        }
+                        goals.forEach { goal ->
+                            androidx.compose.material3.FilterChip(selected = selectedGoalId == goal.id, onClick = { selectedGoalId = goal.id }, label = { Text(goal.title) })
+                        }
+                    }
+                }
+                OutlinedTextField(value = assignee, onValueChange = { assignee = it }, label = { Text(stringResource(R.string.work_routine_assignee_label)) }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = useEri, onCheckedChange = { useEri = it })
+                    Text(stringResource(R.string.work_routine_let_eri_work))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val schedule = when (frequencyKind) {
+                    "daily" -> io.github.enricof64.eri.shared.work.ScheduleSpecDto(kind = "daily", time = dailyTime)
+                    "weekly" -> io.github.enricof64.eri.shared.work.ScheduleSpecDto(kind = "weekly", time = weeklyTime, days = listOf(weeklyDay))
+                    else -> io.github.enricof64.eri.shared.work.ScheduleSpecDto(kind = "cron", cron = cronText)
+                }
+                val template = io.github.enricof64.eri.shared.work.RoutineTemplate(
+                    title = title,
+                    body = body,
+                    labels = labels.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                    goalId = selectedGoalId.takeIf { it.isNotBlank() },
+                    assignee = assignee.takeIf { it.isNotBlank() },
+                    agentId = if (useEri) "eri" else null
+                )
+                val draft = io.github.enricof64.eri.shared.work.RoutineDraft(
+                    name = name,
+                    schedule = schedule,
+                    template = template,
+                    enabled = true
+                )
+                vm.createRoutine(pid, draft, stringResource(R.string.work_routine_saved))
+                onDismiss()
+            }) { Text(stringResource(R.string.work_routine_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_routine_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetView, vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
+    var monthlyTokens by remember { mutableStateOf((bv.limits.monthlyTokens ?: 0).toString()) }
+    var monthlyAmount by remember { mutableStateOf((bv.limits.monthlyAmount ?: 0.0).toString()) }
+    var alertPct by remember { mutableStateOf((bv.limits.alertPct).toString()) }
+    var hardStop by remember { mutableStateOf(bv.limits.hardStop) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.work_budget_limits)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = monthlyTokens, onValueChange = { monthlyTokens = it }, label = { Text(stringResource(R.string.work_budget_monthly_tokens)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = monthlyAmount, onValueChange = { monthlyAmount = it }, label = { Text(stringResource(R.string.work_budget_monthly_amount)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = alertPct, onValueChange = { alertPct = it }, label = { Text(stringResource(R.string.work_budget_alert_pct)) }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = hardStop, onCheckedChange = { hardStop = it })
+                    Text(stringResource(R.string.work_budget_hard_stop))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val draft = io.github.enricof64.eri.shared.work.BudgetLimitsDraft(
+                    monthlyTokens = monthlyTokens.toIntOrNull(),
+                    monthlyAmount = monthlyAmount.toDoubleOrNull(),
+                    currency = bv.limits.currency.takeIf { it.isNotBlank() },
+                    alertPct = alertPct.toIntOrNull(),
+                    hardStop = hardStop
+                )
+                vm.setBudget(pid, draft, stringResource(R.string.work_budget_saved))
+                onDismiss()
+            }) { Text(stringResource(R.string.work_budget_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_budget_cancel)) }
+        }
+    )
 }
 
 @Composable

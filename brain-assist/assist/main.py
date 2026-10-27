@@ -18,6 +18,8 @@ from .gateway import router as app_router
 from .spaces_gateway import router as app_spaces_router
 from .work_hub import router as work_hub_router
 from .work_status import router as work_status_router
+from .work_budget import router as work_budget_router
+from .routines import router as routines_router
 from .tickets.eri_work import router as eri_work_router
 from .tickets.agent_gateway import router as agent_gateway_router
 from .tickets.sync.routes import router as ticket_sync_router
@@ -185,6 +187,8 @@ app.include_router(app_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)
 app.include_router(work_status_router)  # project status written by ERI + activity timeline (SPEC §105)
+app.include_router(work_budget_router)  # per-project LLM budget (SPEC §106.3)
+app.include_router(routines_router)     # project routines on the scheduler (SPEC §3)
 app.include_router(eri_work_router)  # «Fai lavorare ERI» on a ticket (SPEC §85)
 app.include_router(agent_gateway_router)  # agents: tickets with a policy and approvals (SPEC §66)
 app.include_router(ticket_sync_router)  # a project's tracker: status, import preview, import (SPEC §68)

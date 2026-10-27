@@ -452,6 +452,96 @@ class WorkTest {
     }
 
     @Test
+    fun goalsDecodeAndProgress() {
+        val g = BrainJson.decodeFromString(io.github.enricof64.eri.shared.work.GoalList.serializer(), """{
+            "project_id":"pr_1",
+            "goals":[
+                {"id":"tg_1","project_id":"pr_1","title":"Launch v2","description":"Ship the new UI","target_date":"2026-11-30","status":"active","position":0,"progress":{"done":3,"total":5}},
+                {"id":"tg_2","project_id":"pr_1","title":"Fix bugs","description":"","target_date":null,"status":"done","position":1,"progress":{"done":12,"total":12}}
+            ],
+            "can_edit":true,
+            "can_delete":true,
+            "max_goals":5}""")
+        assertEquals(2, g.goals.size)
+        assertEquals("Launch v2", g.goals[0].title)
+        assertEquals(3, g.goals[0].progress.done)
+        assertEquals(5, g.goals[0].progress.total)
+        assertTrue(g.canEdit)
+        assertEquals(0.6f, io.github.enricof64.eri.shared.work.WorkProjectRules.goalFraction(g.goals[0]))
+        assertEquals(1.0f, io.github.enricof64.eri.shared.work.WorkProjectRules.goalFraction(g.goals[1]))
+        assertEquals("3/5", io.github.enricof64.eri.shared.work.WorkProjectRules.goalLabel(g.goals[0]))
+    }
+
+    @Test
+    fun routinesDecodeAndSchedule() {
+        val r = BrainJson.decodeFromString(io.github.enricof64.eri.shared.work.RoutineList.serializer(), """{
+            "routines":[
+                {"id":"rt_1","name":"Daily standup","schedule":{"kind":"daily","time":"09:00"},"cron":"0 9 * * *","enabled":true,"next_run":"2026-10-28T09:00:00Z","last_status":"success","template":{"title":"Standup"},"created_at":"2026-10-27T00:00:00Z"},
+                {"id":"rt_2","name":"Weekly report","schedule":{"kind":"weekly","time":"17:00","days":["mon"]},"cron":"0 17 * * 1","enabled":false,"template":{"title":"Weekly status"}}
+            ],
+            "can_edit":true}""")
+        assertEquals(2, r.routines.size)
+        assertEquals("Daily standup", r.routines[0].name)
+        assertTrue(r.routines[0].enabled)
+        assertFalse(r.routines[1].enabled)
+        assertTrue(r.canEdit)
+    }
+
+    @Test
+    fun budgetViewDecodes() {
+        val b = BrainJson.decodeFromString(io.github.enricof64.eri.shared.work.BudgetView.serializer(), """{
+            "space_id":"$ws",
+            "project_id":"pr_1",
+            "month":"2026-10",
+            "usage":{"input":50000,"output":12000,"tokens":62000,"amount":2.50,"currency":"USD","seconds":120.0,"runs":5},
+            "by_model":[
+                {"model":"gpt-4","paid":true,"input":40000,"output":10000,"tokens":50000,"amount":2.00,"seconds":100.0},
+                {"model":"qwen38","paid":false,"input":10000,"output":2000,"tokens":12000,"amount":0.0,"seconds":20.0}
+            ],
+            "by_source":{"code":45000,"routine":17000},
+            "limits":{"monthly_tokens":100000,"monthly_amount":5.0,"currency":"USD","alert_pct":80,"hard_stop":false},
+            "state":"ok",
+            "override":false,
+            "can_manage":true}""")
+        assertEquals(ws, b.spaceId)
+        assertEquals(62000, b.usage.tokens)
+        assertEquals(2, b.byModel.size)
+        assertEquals("gpt-4", b.byModel[0].model)
+        assertTrue(b.byModel[0].paid)
+        assertEquals(100000, b.limits.monthlyTokens)
+        assertEquals(0.62f, io.github.enricof64.eri.shared.work.WorkProjectRules.budgetFraction(b))
+        assertEquals("62k", io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(62000))
+        assertEquals("1,2M", io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(1_200_000))
+    }
+
+    @Test
+    fun ticketWithGoalDecodes() {
+        val t = BrainJson.decodeFromString(Ticket.serializer(), """{
+            "id":"$tk",
+            "key":"ACME-5",
+            "title":"Implement goals",
+            "goal_id":"tg_1",
+            "goal":{"id":"tg_1","title":"Ship v2","description":"","status":"active","target_date":"2026-11-30"}}""")
+        assertEquals("tg_1", t.goalId)
+        assertEquals("Ship v2", t.goal?.title)
+    }
+
+    @Test
+    fun routineActivityDecodes() {
+        val item = BrainJson.decodeFromString(ActivityItem.serializer(), """{
+            "kind":"routine_run",
+            "at":"2026-10-27T10:00:00Z",
+            "actor":"eri",
+            "actor_kind":"agent",
+            "for":"ACME-42",
+            "title":"Daily standup · ACME-42",
+            "ref":"ACME-42"}""")
+        assertEquals("routine_run", item.kind)
+        assertEquals("agent", item.actorKind)
+        assertEquals("ACME-42", item.forWhom)
+    }
+
+    @Test
     fun projectStatusAndActivityCallsCarryTheSpace() = runTest {
         val seen = mutableListOf<Triple<String, String?, String>>()
         val engine = MockEngine { req ->
