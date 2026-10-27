@@ -1,8 +1,11 @@
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.history.ChatCategory
+import io.github.enricof64.eri.shared.history.ChatPrefs
+import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.shared.history.ConversationPage
 import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.Snippet
 import io.github.enricof64.eri.shared.history.SnippetPart
 import io.github.enricof64.eri.shared.model.BrainJson
@@ -115,5 +118,28 @@ class HistoryModelsTest {
         assertEquals(MdBlock.Para("First line\nsecond line"), b[0])
         assertEquals(MdBlock.Code("val x = 1", "kotlin"), b[1])
         assertEquals(MdBlock.Table(listOf("Plant", "Water"), listOf(listOf("Basil", "daily"), listOf("Sage | thyme", "weekly"))), b[2])
+    }
+
+    @Test fun codeModelListWithAutoCapabilities() {
+        val json = """{"results":[],"defaults":{},"auto":{"supports_thinking":true,"reasoning_levels":["low","high"],"default_reasoning_level":"high"}}"""
+        val list = BrainJson.decodeFromString(CodeModelList.serializer(), json)
+        assertEquals(true, list.auto?.supportsThinking)
+        assertEquals(listOf("low", "high"), list.auto?.reasoningLevels)
+        assertEquals("high", list.auto?.defaultReasoningLevel)
+
+        val oldJson = """{"results":[],"defaults":{}}"""
+        val oldList = BrainJson.decodeFromString(CodeModelList.serializer(), oldJson)
+        assertEquals(null, oldList.auto, "older server: no auto")
+    }
+
+    @Test fun chatPrefsWithIronicTone() {
+        val json = """{"show_thinking":true,"ironic_tone":true}"""
+        val prefs = BrainJson.decodeFromString(ChatPrefs.serializer(), json)
+        assertEquals(true, prefs.showThinking)
+        assertEquals(true, prefs.ironicTone)
+
+        val oldJson = """{"show_thinking":true}"""
+        val oldPrefs = BrainJson.decodeFromString(ChatPrefs.serializer(), oldJson)
+        assertEquals(null, oldPrefs.ironicTone, "older server: no ironic_tone")
     }
 }

@@ -174,7 +174,7 @@ class FakeHistory : HistorySource {
 
     override suspend fun emptyTrash() { net(); trashed.clear() }
 
-    override suspend fun regenerate(id: String, model: String?): RegenerateResponse {
+    override suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?): RegenerateResponse {
         net(); regenerations += id to model; return RegenerateResponse()
     }
 

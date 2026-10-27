@@ -482,6 +482,17 @@ data class CodeSpaceProject(
     val clone: Boolean = false,
 )
 
+/**
+ * Thinking capabilities of a chat model (SPEC §37.3.1): the «Ragiona» toggle and
+ * the level chip are offered only when the server says so. Older servers send none.
+ */
+@Serializable
+data class ModelThinking(
+    @SerialName("supports_thinking") val supportsThinking: Boolean = false,
+    @SerialName("reasoning_levels") val reasoningLevels: List<String> = emptyList(),
+    @SerialName("default_reasoning_level") val defaultReasoningLevel: String? = null,
+)
+
 /** A model of the shared registry usable by Code (`GET /v1/code/models`, SPEC §25.4). */
 @Serializable
 data class CodeModelInfo(
@@ -505,7 +516,14 @@ data class CodeModelInfo(
     val vendor: String? = null,
     /** Whose key: `own` or `space` (a work space's key). */
     val key: String? = null,
-)
+    @SerialName("supports_thinking") val supportsThinking: Boolean = false,
+    @SerialName("reasoning_levels") val reasoningLevels: List<String> = emptyList(),
+    @SerialName("default_reasoning_level") val defaultReasoningLevel: String? = null,
+) {
+    /** Thinking capabilities of this model. */
+    val thinking: ModelThinking
+        get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel)
+}
 
 /** Price of a paid model, per million tokens. */
 @Serializable
@@ -530,6 +548,8 @@ data class CodeModelList(
     val results: List<CodeModelInfo> = emptyList(),
     /** `code_executor`, `code_planner`. */
     val defaults: Map<String, String> = emptyMap(),
+    /** Capabilities of «Automatico» (no model picked). Null = older server. */
+    val auto: ModelThinking? = null,
 )
 
 @Serializable

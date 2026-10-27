@@ -1,8 +1,9 @@
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
-Today one: `show_thinking` — show the model's «Ragionamento» block (default
-yes). The server stores the thought either way; the clients decide whether to
-show it. A JSON file in /data, like the notification preferences.
+Today two: `show_thinking` — show the model's «Ragionamento» block (default yes);
+`ironic_tone` — let ERI use irony with you (default no). The server stores both;
+the clients decide how to apply them. A JSON file in /data, like the notification
+preferences.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from .auth import Principal, require_principal
 
 log = logging.getLogger("brain-assist.chat_prefs")
 
-DEFAULTS: Dict[str, Any] = {"show_thinking": True}
+DEFAULTS: Dict[str, Any] = {"show_thinking": True, "ironic_tone": False}
 
 _LOCK = asyncio.Lock()
 
@@ -55,16 +56,20 @@ def get(user_id: str) -> Dict[str, Any]:
     out = dict(DEFAULTS)
     if isinstance(raw.get("show_thinking"), bool):
         out["show_thinking"] = raw["show_thinking"]
+    if isinstance(raw.get("ironic_tone"), bool):
+        out["ironic_tone"] = raw["ironic_tone"]
     return out
 
 
-async def put(user_id: str, show_thinking: Optional[bool] = None) -> Dict[str, Any]:
+async def put(user_id: str, show_thinking: Optional[bool] = None, ironic_tone: Optional[bool] = None) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
         users = data.setdefault("users", {})
         mine = users.setdefault(user_id, {})
         if show_thinking is not None:
             mine["show_thinking"] = bool(show_thinking)
+        if ironic_tone is not None:
+            mine["ironic_tone"] = bool(ironic_tone)
         _save(data)
     return get(user_id)
 
@@ -74,6 +79,7 @@ router = APIRouter(prefix="/v1/app/chat")
 
 class PrefsIn(BaseModel):
     show_thinking: Optional[bool] = None
+    ironic_tone: Optional[bool] = None
 
 
 @router.get("/prefs")
@@ -83,4 +89,4 @@ async def get_prefs(p: Principal = Depends(require_principal)):
 
 @router.put("/prefs")
 async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
-    return await put(p.user_id, req.show_thinking)
+    return await put(p.user_id, req.show_thinking, req.ironic_tone)

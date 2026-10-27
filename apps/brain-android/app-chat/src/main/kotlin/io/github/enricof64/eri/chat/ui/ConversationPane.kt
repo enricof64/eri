@@ -135,6 +135,8 @@ class ConversationPaneModel(
     val space: io.github.enricof64.eri.ui.components.SpaceOption? = null,
     /** ERI Code's additions (SPEC §91): the same view, with Code's extras plugged in; null = a plain chat. */
     val extras: ConversationExtras? = null,
+    /** Thinking UI state: whether the chip is shown, locked, and available levels. */
+    val thinking: io.github.enricof64.eri.chat.conversation.ThinkingUi = io.github.enricof64.eri.chat.conversation.ThinkingUi(),
 ) {
     /** Who answers: the agent's name, else the assistant's. */
     val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
@@ -184,6 +186,7 @@ class ConversationPaneActions(
     val onLoadOlder: () -> Unit,
     val onRetry: () -> Unit,
     val onReasoning: (Boolean) -> Unit,
+    val onReasoningLevel: (String) -> Unit = {},
     val onAttach: (List<PendingAttachment>) -> Unit,
     val onRemoveAttachment: (String) -> Unit,
     val onCancelEdit: () -> Unit,
@@ -473,8 +476,11 @@ fun ConversationPane(
                     attachments = model.attachments,
                     editing = model.editing,
                     reasoning = model.reasoning,
-                    // «Reason» is a per-conversation toggle, valid for any agent
-                    reasoningAvailable = model.reasoningModel != null,
+                    reasoningAvailable = model.thinking.shown,
+                    reasoningLocked = model.thinking.locked,
+                    reasoningLevels = model.thinking.levels,
+                    reasoningLevel = model.thinking.level,
+                    onReasoningLevel = actions.onReasoningLevel,
                     onReasoning = actions.onReasoning,
                     deepSearch = model.deepSearch,
                     onDeepSearch = actions.onDeepSearch,

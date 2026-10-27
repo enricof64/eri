@@ -7,7 +7,8 @@
   ],
   "models": [
     {"id": "eri-nothink", "provider": "litellm", "label": "ERI", "uses": ["chat", "code"],
-     "code_roles": ["executor", "planner"], "context_window": 122880, "max_tokens": 16384},
+     "code_roles": ["executor", "planner"], "context_window": 122880, "max_tokens": 16384,
+     "thinking": {"off": "eri-nothink", "on": "eri-high", "levels": {"low": "eri-low", "medium": "eri-medium", "high": "eri-high"}}},
     {"id": "eri-high", "provider": "litellm", "label": "ERI (ragiona)", "uses": ["chat", "code"],
      "code_roles": ["planner", "executor"], "max_tokens": 32768},
     {"id": "cloud-sonnet", "provider": "litellm", "upstream": "cloud-sonnet", "label": "Sonnet (API)",

@@ -228,9 +228,9 @@ class HistoryApi(
         call { http.delete("$baseUrl/v1/history/trash") { auth() } }
     }
 
-    suspend fun regenerate(id: String, model: String? = null): RegenerateResponse =
+    suspend fun regenerate(id: String, model: String? = null, thinking: Boolean? = null, reasoningLevel: String? = null): RegenerateResponse =
         send("/v1/history/conversations/${seg(id)}/regenerate", Verb.POST,
-            BrainJson.encodeToString(RegenerateRequest.serializer(), RegenerateRequest(model)), RegenerateResponse.serializer())
+            BrainJson.encodeToString(RegenerateRequest.serializer(), RegenerateRequest(model, thinking, reasoningLevel)), RegenerateResponse.serializer())
 
     /** Make the branch through [messageId] the active one; returns the new page. */
     suspend fun switchBranch(id: String, messageId: String): ConversationPage =

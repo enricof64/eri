@@ -26,4 +26,8 @@ class ReasoningToggleTest {
     @Test fun noReasoningModelNoToggle() {
         assertFalse(ReasoningToggle.initial(conv("c1").copy(model = deep), true, null))
     }
+
+    @Test fun supportedParameterEnablesToggle() {
+        assertTrue(ReasoningToggle.initial(conv("c1"), true, null, supported = true))
+    }
 }

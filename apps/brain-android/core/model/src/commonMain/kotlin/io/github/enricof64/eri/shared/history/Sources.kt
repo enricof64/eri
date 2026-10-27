@@ -58,4 +58,6 @@ data class BrainDocument(
 data class ChatPrefs(
     /** Show the «Ragionamento» block above answers; false = hidden entirely. */
     @SerialName("show_thinking") val showThinking: Boolean = true,
+    /** «Tono ironico»: dry, light jokes in typed chats, never on serious topics; null = older server or not changed. */
+    @SerialName("ironic_tone") val ironicTone: Boolean? = null,
 )

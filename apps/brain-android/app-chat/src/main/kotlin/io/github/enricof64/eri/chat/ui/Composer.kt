@@ -124,6 +124,10 @@ fun Composer(
     reasoning: Boolean,
     reasoningAvailable: Boolean,
     onReasoning: (Boolean) -> Unit,
+    reasoningLocked: Boolean = false,
+    reasoningLevels: List<String> = emptyList(),
+    reasoningLevel: String? = null,
+    onReasoningLevel: (String) -> Unit = {},
     onAttach: (List<PendingAttachment>) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
@@ -299,18 +303,20 @@ fun Composer(
                 if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
                 if (reasoningAvailable && offlineLabel == null) {
                     val state = stringResource(if (reasoning) R.string.reasoning_on else R.string.reasoning_off)
-                    val hint = stringResource(if (selectedModel != null) R.string.model_overrides_reasoning else R.string.reasoning_hint)
+                    val hint = stringResource(if (reasoningLocked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
                     val label = stringResource(R.string.reasoning_toggle)
-                    // an explicitly chosen model answers: the toggle does not apply then
                     ChatChip(
                         label = label,
-                        selected = reasoning && selectedModel == null,
+                        selected = reasoning && !reasoningLocked,
                         onClick = { onReasoning(!reasoning) },
-                        enabled = offlineLabel == null && selectedModel == null,
+                        enabled = offlineLabel == null && !reasoningLocked,
                         icon = if (reasoning) Icons.Rounded.Lightbulb else Icons.Outlined.LightbulbOutlined,
                         height = 34.dp, fontSize = 12.5.sp,
                         description = "$label. $state. $hint",
                     )
+                }
+                if (reasoning && !reasoningLocked && reasoningLevels.isNotEmpty() && offlineLabel == null) {
+                    ReasoningLevelChip(reasoningLevels, reasoningLevel, enabled = !busy, onSelect = onReasoningLevel)
                 }
                 if (models.isNotEmpty() || localModel != null) {
                     // offline the phone answers anyway (locked); picked on purpose it can be switched back
@@ -452,6 +458,43 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             )
         }
     }
+}
+
+/** «Alto ▾»: the reasoning level of this chat (SPEC §37.3.1), the server's level names. */
+@Composable
+private fun ReasoningLevelChip(levels: List<String>, selected: String?, enabled: Boolean, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = selected?.takeIf { it in levels } ?: levels.firstOrNull()
+    val name = current?.let { levelName(it) } ?: ""
+    val title = stringResource(R.string.reasoning_level)
+    Box {
+        ChatChip(
+            label = name,
+            selected = false,
+            onClick = { open = true },
+            enabled = enabled,
+            height = 34.dp, fontSize = 12.5.sp,
+            description = "$title: $name",
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            levels.forEach { level ->
+                DropdownMenuItem(
+                    text = { Text(levelName(level)) },
+                    leadingIcon = { RadioButton(selected = current == level, onClick = null) },
+                    onClick = { open = false; onSelect(level) },
+                )
+            }
+        }
+    }
+}
+
+/** A level's name: the usual three translated, any other the server's own. */
+@Composable
+private fun levelName(level: String): String = when (level) {
+    "low" -> stringResource(R.string.reasoning_level_low)
+    "medium" -> stringResource(R.string.reasoning_level_medium)
+    "high" -> stringResource(R.string.reasoning_level_high)
+    else -> level.replaceFirstChar { it.uppercase() }
 }
 
 @Composable

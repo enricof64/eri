@@ -45,7 +45,7 @@ interface HistorySource {
     suspend fun createConversation(body: ConversationCreate): HistoryConversation
     suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation
     suspend fun deleteConversation(id: String)
-    suspend fun regenerate(id: String, model: String?): RegenerateResponse
+    suspend fun regenerate(id: String, model: String?, thinking: Boolean? = null, reasoningLevel: String? = null): RegenerateResponse
     suspend fun switchBranch(id: String, messageId: String): ConversationPage
     suspend fun promote(id: String, body: PromoteRequest): PromoteResponse
     suspend fun exportMarkdown(id: String): String
@@ -108,7 +108,7 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun restoreFromTrash(id: String) = api().restoreFromTrash(id)
     override suspend fun purgeFromTrash(id: String) = api().purgeFromTrash(id)
     override suspend fun emptyTrash() = api().emptyTrash()
-    override suspend fun regenerate(id: String, model: String?) = api().regenerate(id, model)
+    override suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?) = api().regenerate(id, model, thinking, reasoningLevel)
     override suspend fun switchBranch(id: String, messageId: String) = api().switchBranch(id, messageId)
     override suspend fun promote(id: String, body: PromoteRequest) = api().promote(id, body)
     override suspend fun exportMarkdown(id: String) = api().exportMarkdown(id)

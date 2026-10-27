@@ -3,6 +3,10 @@ package io.github.enricof64.eri.chat
 import io.github.enricof64.eri.chat.conversation.ChatModelSource
 import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
+import io.github.enricof64.eri.chat.conversation.ModelChoiceState
+import io.github.enricof64.eri.chat.conversation.ThinkingUi
+import io.github.enricof64.eri.shared.history.ModelThinking
+import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.ConversationViewModel
 import io.github.enricof64.eri.chat.conversation.Role
@@ -216,5 +220,72 @@ class ChatModelSelectionTest {
         assertEquals(null, ChatModels.vendorName("claude-max"))
         assertEquals(false, ChatModels.isSpaceKey(own))
         assertEquals(true, ChatModels.isSpaceKey(space))
+    }
+
+    @Test fun thinkingCapsWhenServerSupportsIt() {
+        val auto = ModelThinking(true, listOf("low", "medium", "high"), "high")
+        val state = ModelChoiceState(auto = auto)
+        assertEquals(auto, ChatModels.caps(state))
+
+        val selected = ModelChoiceState(auto = auto, models = listOf(LOCAL), selected = LOCAL.id)
+        assertEquals(ModelThinking(), ChatModels.caps(selected), "model without thinking caps")
+
+        val supported = LOCAL.copy(supportsThinking = true, reasoningLevels = listOf("low", "high"), defaultReasoningLevel = "high")
+        val stateSupported = ModelChoiceState(auto = auto, models = listOf(supported), selected = supported.id)
+        assertEquals(supported.thinking, ChatModels.caps(stateSupported))
+    }
+
+    @Test fun levelReturnsChosenOrDefaultOrFirst() {
+        val caps = ModelThinking(true, listOf("low", "medium", "high"), "high")
+        assertEquals("low", ChatModels.level(caps, "low"))
+        assertEquals("high", ChatModels.level(caps, null), "null: use default")
+        assertEquals("high", ChatModels.level(caps, "bogus"), "bogus: use default")
+        assertEquals("low", ChatModels.level(caps.copy(defaultReasoningLevel = null), "bogus"), "no default: use first")
+        assertNull(ChatModels.level(ModelThinking(), null), "no levels: return null")
+    }
+
+    @Test fun turnModelOlderServerVsNewServerWithThinking() {
+        // Older server: no auto
+        val oldState = ModelChoiceState()
+        val oldTm = ChatModels.turnModel(oldState, true, null, "model-deep")
+        assertEquals("model-deep", oldTm.model)
+        assertNull(oldTm.thinking)
+
+        // Newer server with thinking support
+        val newCaps = ModelThinking(true, listOf("low", "medium", "high"), "high")
+        val newState = ModelChoiceState(auto = newCaps)
+        val newTm = ChatModels.turnModel(newState, true, "low", "model-deep")
+        assertNull(newTm.model, "auto: no explicit model")
+        assertEquals(true, newTm.thinking)
+        assertEquals("low", newTm.reasoningLevel)
+    }
+
+    @Test fun thinkingUiShowsWhenModelSupportsIt() {
+        // Old server
+        val oldState = ModelChoiceState()
+        val oldUi = ChatModels.thinkingUi(oldState, true, null, null)
+        assertFalse(oldUi.shown, "old server: hidden")
+
+        // New server, auto supports
+        val caps = ModelThinking(true, listOf("low", "high"), "high")
+        val newState = ModelChoiceState(auto = caps)
+        val newUi = ChatModels.thinkingUi(newState, true, null, null)
+        assertTrue(newUi.shown)
+        assertFalse(newUi.locked)
+        assertEquals(listOf("low", "high"), newUi.levels)
+
+        // Selected model without support
+        val noThink = LOCAL
+        val stateNoThink = ModelChoiceState(auto = caps, models = listOf(noThink), selected = noThink.id)
+        val uiNoThink = ChatModels.thinkingUi(stateNoThink, true, null, null)
+        assertFalse(uiNoThink.shown)
+
+        // Selected model with support
+        val withThink = noThink.copy(supportsThinking = true, reasoningLevels = listOf("medium", "high"), defaultReasoningLevel = "medium")
+        val stateWithThink = ModelChoiceState(auto = caps, models = listOf(withThink), selected = withThink.id)
+        val uiWithThink = ChatModels.thinkingUi(stateWithThink, false, null, null)
+        assertTrue(uiWithThink.shown)
+        assertFalse(uiWithThink.locked)
+        assertEquals(listOf("medium", "high"), uiWithThink.levels)
     }
 }

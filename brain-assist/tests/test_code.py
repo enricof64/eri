@@ -161,7 +161,9 @@ def test_models_and_registry(client, code_env):
     assert d["defaults"] == {"code_executor": "eri-nothink", "code_planner": "eri-high"}
     assert all(m["available"] and not m["paid"] for m in d["results"])
     chat = client.get("/v1/models/registry?use=chat", headers=bearer("sbmcp_cleo")).json()
-    assert {m["id"] for m in chat["results"]} == {"eri-nothink", "eri-high"}
+    # SPEC §37.3.1: the deep model is «Automatico»'s thinking variant, chosen by
+    # the Think toggle: not listed in the chat picker (Code still lists it)
+    assert {m["id"] for m in chat["results"]} == {"eri-nothink"}
 
 
 def test_create_worktree_session(client, code_env):

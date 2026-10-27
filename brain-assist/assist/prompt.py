@@ -40,6 +40,11 @@ Come lavori:
 # prompt: the cached prefix stays the same). IDENTITY's rule refers to it.
 VOICE_NOTE = "[A voce: trascrizione automatica, può contenere errori]"
 
+# «Tono ironico» (SPEC §37.3): one line, only in typed ERI Chat turns.
+IRONY_RULE = ("Tono: con questa persona puoi concederti un'ironia asciutta e leggera, al massimo "
+              "una battuta breve per risposta, senza togliere nulla alla sostanza. Mai ironia su "
+              "salute, soldi, errori o guasti, lutti e argomenti seri o delicati: lì resta serio e diretto.")
+
 PERSONA_CHARS = 700
 SCREEN_TEXT_CHARS = 4000
 CLIENT_INSTR_CHARS = 1000  # P9: `system` di un client OpenAI, nel turno   # SPEC 1.3 (P3): l'app manda <= ~4.000 caratteri

@@ -360,10 +360,10 @@ def test_research_report_cites_numbered_evidence(fake, monkeypatch):
 # ── preference ──────────────────────────────────────────────────────────────
 
 def test_show_thinking_preference(client, alice):
-    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": True}
+    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": True, "ironic_tone": False}
     r = client.put("/v1/app/chat/prefs", json={"show_thinking": False}, headers=H)
-    assert r.json() == {"show_thinking": False}
-    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": False}
+    assert r.json() == {"show_thinking": False, "ironic_tone": False}
+    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": False, "ironic_tone": False}
     assert client.get("/v1/app/chat/prefs").status_code == 401
 
 

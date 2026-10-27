@@ -343,6 +343,9 @@ class AssistIn(BaseModel):
     mode: Optional[str] = Field(None, max_length=32)
     # Agent Studio test chat (SPEC §17.7): an unsaved agent for this turn
     agent_draft: Optional[Dict[str, Any]] = None
+    # Thinking controls (SPEC §37.3.1): explicit thinking on/off and reasoning level.
+    thinking: Optional[bool] = None
+    reasoning_level: Optional[str] = Field(None, max_length=16)
 
 
 async def _parse_assist(request: Request) -> tuple:
@@ -435,7 +438,8 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
             image=extra.get("image"), files=extra.get("files"),
             conversation_id=req.conversation_id, parent_id=req.parent_id, agent_id=req.agent_id,
             input_kind="voice" if "stt" in extra else "text", ask_answer=req.ask_answer,
-            mode=req.mode, agent_draft=req.agent_draft, client="api")
+            mode=req.mode, agent_draft=req.agent_draft, client="api", thinking=req.thinking,
+            reasoning_level=req.reasoning_level)
     out = res.as_dict()
     if extra.get("transcript"):
         out["transcript"] = extra["transcript"]

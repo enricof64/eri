@@ -53,8 +53,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import io.github.enricof64.eri.chat.push.ChatFocus
 import kotlinx.coroutines.launch
@@ -167,6 +170,8 @@ class ConversationViewModel(
     private val _reasoning = MutableStateFlow(false)
     val reasoning: StateFlow<Boolean> = _reasoning.asStateFlow()
 
+    private val _reasoningLevel = MutableStateFlow<String?>(null)
+
     /**
      * The «Deep Search» toggle (SPEC §29.1): ON = the next message is sent as a
      * deep research. One-shot: it turns itself off once that message is sent,
@@ -191,6 +196,10 @@ class ConversationViewModel(
 
     private val _modelChoice = MutableStateFlow(ModelChoiceState())
     val modelChoice: StateFlow<ModelChoiceState> = _modelChoice.asStateFlow()
+    /** The «Ragiona» and level chips above the composer (SPEC §37.3.1). */
+    val thinkingUi: StateFlow<ThinkingUi> = combine(_modelChoice, _reasoning, _reasoningLevel) { mc, r, l ->
+        ChatModels.thinkingUi(mc, r, l, reasoningModel)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ThinkingUi())
     /** The phone model's own name, as ERI Brain reports it (for the label stored with its answers). */
     private var localModelName: String? = null
     /** Conversations (or [ChatModels.NEW_CHAT]) where a paid model was confirmed: asked once each. */
@@ -273,6 +282,7 @@ class ConversationViewModel(
             offlineRoute = _state.value.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
         if (cur.conversation?.id != id) {
             _reasoning.value = false
+            _reasoningLevel.value = null
             _deepSearch.value = false
             resetModelChoice()
             refreshPaidTotal(id)
@@ -319,7 +329,8 @@ class ConversationViewModel(
     }
 
     private fun restoreReasoning(c: HistoryConversation) {
-        _reasoning.value = ReasoningToggle.initial(c, reasoningStore.get(c.id), reasoningModel)
+        _reasoning.value = ReasoningToggle.initial(c, reasoningStore.get(c.id), reasoningModel, supported = true)
+        _reasoningLevel.value = reasoningStore.level(c.id)
     }
 
     /** Older messages of the active branch (scrolling up). */
@@ -354,6 +365,7 @@ class ConversationViewModel(
         _editing.value = null
         _attachments.value = emptyList()
         _reasoning.value = false
+        _reasoningLevel.value = null
         _deepSearch.value = false
         resetModelChoice()
         paidConfirmed = paidConfirmed - ChatModels.NEW_CHAT
@@ -433,9 +445,16 @@ class ConversationViewModel(
 
     /** The «Reason» toggle: valid for any agent, remembered for the open conversation. */
     fun setReasoning(on: Boolean) {
-        _reasoning.value = on && reasoningModel != null
+        _reasoning.value = on && (reasoningModel != null || ChatModels.caps(_modelChoice.value)?.supportsThinking == true)
         _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) }
             ?.let { reasoningStore.set(it, _reasoning.value) }
+    }
+
+    /** Set the reasoning level for this conversation. */
+    fun setReasoningLevel(level: String) {
+        _reasoningLevel.value = level
+        _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) }
+            ?.let { reasoningStore.setLevel(it, level) }
     }
 
     /** The «Deep Search» toggle: for the next message only (see [deepSearch]). */
@@ -553,14 +572,14 @@ class ConversationViewModel(
         refreshLocalModel()
         val src = models ?: return
         viewModelScope.launch {
-            val list = try {
-                src.chatModels()
+            val modelList = try {
+                src.chatModelList()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 return@launch
             }
-            _modelChoice.update { it.copy(models = list, selected = ChatModels.validSelection(list, it.selected, it.localModel)) }
+            _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
         }
     }
 
@@ -630,6 +649,8 @@ class ConversationViewModel(
         return sendTurn(AskCards.text(answer), answer, withFiles = false)
     }
 
+    private fun turnModel(): TurnModel = ChatModels.turnModel(_modelChoice.value, _reasoning.value, _reasoningLevel.value, reasoningModel)
+
     private fun sendTurn(text: String, askAnswer: AskAnswer?, withFiles: Boolean = true): Boolean {
         val clean = text.trim()
         val files = if (withFiles) _attachments.value else emptyList()
@@ -651,14 +672,14 @@ class ConversationViewModel(
         if (withFiles) _attachments.value = emptyList()
         _editing.value = null
         if (deep) _deepSearch.value = false
-        val model = ChatModels.effective(_modelChoice.value.selected, _reasoning.value, reasoningModel)
+        val tm = turnModel()
         val parentId = edit?.let { ConversationReducer.editParent(it) }
         val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
         viewModelScope.launch {
             try {
                 val cid = ensureConversation()
                 // kept until the conversation shows it (SPEC §16.8.1)
-                outboxPut(OutboxEntry(turnId, cid, clean, parentId, model, askAnswer, mode,
+                outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
                     hadFiles = files.isNotEmpty(), sentAtMs = nowMs()))
                 val conn = connected()
                 for (f in files) {
@@ -671,9 +692,11 @@ class ConversationViewModel(
                         text = clean,
                         conversationId = cid,
                         parentId = parentId,
-                        model = model,
+                        model = tm.model,
                         askAnswer = askAnswer,
                         mode = mode,
+                        thinking = tm.thinking,
+                        reasoningLevel = tm.reasoningLevel,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -749,6 +772,8 @@ class ConversationViewModel(
                         model = entry.model,
                         askAnswer = entry.askAnswer,
                         mode = entry.mode,
+                        thinking = entry.thinking,
+                        reasoningLevel = entry.reasoningLevel,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -953,10 +978,15 @@ class ConversationViewModel(
     suspend fun voiceChatConversation(): String = ensureConversation()
 
     /** Read at every spoken turn: this chat, and the model of the «Reason» toggle / selector right now. */
-    fun voiceTurnOptions(): TurnOptions = TurnOptions(
-        conversationId = _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) },
-        model = ChatModels.effective(_modelChoice.value.selected, _reasoning.value, reasoningModel),
-    )
+    fun voiceTurnOptions(): TurnOptions {
+        val tm = turnModel()
+        return TurnOptions(
+            conversationId = _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) },
+            model = tm.model,
+            thinking = tm.thinking,
+            reasoningLevel = tm.reasoningLevel,
+        )
+    }
 
     /** The voice chat's turns as normal messages of this conversation ([io.github.enricof64.eri.chat.voice.VoiceChatBridge]). */
     val voiceSink: VoiceChatSink = object : VoiceChatSink {
@@ -1355,10 +1385,10 @@ class ConversationViewModel(
             return
         }
         _state.update { ConversationReducer.regenerating(it, assistant.id) }
-        val model = ChatModels.effective(_modelChoice.value.selected, _reasoning.value, reasoningModel)
+        val tm = turnModel()
         viewModelScope.launch {
             try {
-                source.regenerate(cid, model)
+                source.regenerate(cid, tm.model, tm.thinking, tm.reasoningLevel)
                 refreshAfterTurn(cid)
             } catch (e: CancellationException) {
                 throw e

@@ -140,6 +140,13 @@
     <string name="reasoning_on">acceso</string>
     <string name="reasoning_off">spento</string>
     <string name="reasoning_hint">Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat ed è ricordato per la conversazione.</string>
+    <string name="reasoning_level">Livello di ragionamento</string>
+    <string name="reasoning_level_low">Basso</string>
+    <string name="reasoning_level_medium">Medio</string>
+    <string name="reasoning_level_high">Alto</string>
+    <string name="ironic_tone_title">Tono ironico</string>
+    <string name="ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
+    <string name="ironic_tone_error">Non salvato: %1$s</string>
     <string name="voice_input">Detta</string>
     <string name="dictation_stop">Ferma la dettatura</string>
     <string name="dictation_transcribing">Trascrivo…</string>

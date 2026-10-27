@@ -398,7 +398,9 @@ class Conn:
                             agent_id: Optional[str] = None,
                             ask_answer: Optional[dict] = None,
                             mode: Optional[str] = None,
-                            agent_draft: Optional[dict] = None) -> None:
+                            agent_draft: Optional[dict] = None,
+                            thinking: Optional[bool] = None,
+                            reasoning_level: Optional[str] = None) -> None:
         assert self.p and self.sess
         sp = Speaker(run, turn_id, t0, self.tts and run.conn is not None)
         self.speaker = run.speaker = sp
@@ -418,7 +420,8 @@ class Conn:
                 files=files, conversation_id=self.conversation_id, parent_id=parent_id,
                 input_kind="voice" if stt_ms is not None else "text", agent_id=agent_id,
                 client=run.client,
-                on_event=run.emit, ask_answer=ask_answer, mode=mode, agent_draft=agent_draft)
+                on_event=run.emit, ask_answer=ask_answer, mode=mode, agent_draft=agent_draft,
+                thinking=thinking, reasoning_level=reasoning_level)
         await self._after(run, res, sp, on_delta, on_status)
 
     async def _after(self, run: "turns.TurnRun", res, sp: Speaker, on_delta, on_status) -> None:
@@ -614,11 +617,13 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         mode = _turn_mode(msg)
         # SPEC §17.7: the Agent Studio's test chat sends the unsaved agent
         draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
+        thinking, reasoning_level = _turn_thinking(msg)
         conn.start(turn_id, lambda run: conn.run_text_turn(run, turn_id, text, t0, image=img,
                                                            files=files, parent_id=parent,
                                                            model=model, agent_id=agent,
                                                            ask_answer=answer, mode=mode,
-                                                           agent_draft=draft),
+                                                           agent_draft=draft, thinking=thinking,
+                                                           reasoning_level=reasoning_level),
                    user_text=text)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
@@ -638,6 +643,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         parent = str(msg["parent_id"]) if msg.get("parent_id") else None
         model = _turn_model(msg)
         agent = _turn_agent(msg)
+        thinking, reasoning_level = _turn_thinking(msg)
 
         async def _voice(run: turns.TurnRun):
             if stopping is not None:
@@ -655,7 +661,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                                 "timings": {"stt": stt_ms, "total": stt_ms}, "empty": True})
                 return
             await conn.run_text_turn(run, turn_id, text, t0, stt_ms, image=img, files=files,
-                                     parent_id=parent, model=model, agent_id=agent)
+                                     parent_id=parent, model=model, agent_id=agent, thinking=thinking,
+                                     reasoning_level=reasoning_level)
         conn.start(turn_id, _voice)
     elif t == "action_result":
         run = conn.run
@@ -795,6 +802,17 @@ def _turn_agent(msg: dict) -> Optional[str]:
     conversation's agent for this turn; "none" = plain ERI."""
     a = msg.get("agent_id")
     return str(a)[:64] if isinstance(a, str) else None
+
+
+def _turn_thinking(msg: dict) -> tuple:
+    """Optional `thinking` (bool) and `reasoning_level` (str) of a `text`/`audio_end`
+    (SPEC §37.3.1). Returns (thinking, level) tuple; invalid values are None."""
+    from .model_registry import LEVEL_RX
+    thinking = msg.get("thinking")
+    thinking = thinking if isinstance(thinking, bool) else None
+    level = msg.get("reasoning_level")
+    level = level.strip().lower() if isinstance(level, str) else ""
+    return thinking, (level if LEVEL_RX.match(level) else None)
 
 
 def _switch_conversation(conn: Conn, msg: dict) -> None:
