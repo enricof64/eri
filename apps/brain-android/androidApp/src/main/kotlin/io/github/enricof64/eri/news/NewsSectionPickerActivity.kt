@@ -40,12 +40,34 @@ class NewsSectionPickerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // A section chip of the widget: apply it and close, no UI. Chips use this
+        // activity rather than actionRunCallback, whose taps never reached the
+        // callback on the phone while this activity's did.
+        if (intent.hasExtra(EXTRA_SECTION)) {
+            val section = intent.getStringExtra(EXTRA_SECTION)?.ifBlank { null }
+            newsRepository(this).setFilter(section)
+            lifecycleScope.launch {
+                NewsWidget.reload(this@NewsSectionPickerActivity)
+                finish()
+            }
+            return
+        }
+
         setContent {
             NewsSectionPickerSheet(this)
         }
     }
 
     companion object {
+        private const val EXTRA_SECTION = "news_section"
+
+        /** Set the widget's filter to [section] ("" = «Per te») and close at once. */
+        fun applyIntent(context: Context, section: String): Intent =
+            Intent(context, NewsSectionPickerActivity::class.java)
+                .setIdentifier("news-filter:$section")
+                .putExtra(EXTRA_SECTION, section)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+
         fun intent(context: Context): Intent =
             Intent(context, NewsSectionPickerActivity::class.java)
                 .setIdentifier("news-sections")
