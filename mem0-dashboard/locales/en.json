@@ -516,6 +516,30 @@
         "shared": "shared",
         "per_user": "per user"
       },
+      "int": {
+        "state": {
+          "connected": "Connected",
+          "needs_action": "Needs attention",
+          "off": "Off",
+          "provided_by_server": "Provided by the server",
+          "unavailable": "Not available on this server"
+        },
+        "reason": {
+          "registry": "Connected",
+          "ingest_error": "Last import failed",
+          "no_github_app": "Not available on this server: the GitHub App is missing",
+          "not_set": "Not linked",
+          "not_installed": "Not available on this server",
+          "probe_ok": "Running",
+          "probe_failed": "Configured but not responding",
+          "token_ok": "Token valid",
+          "token_failed": "Token rejected or expired"
+        },
+        "server_env": "Set in the server environment",
+        "github_title": "GitHub and forges",
+        "tools_title": "Agent tools",
+        "addons_title": "Server features"
+      },
       "cat": {
         "title": "Connector catalog",
         "intro": "The brain does not replace the services you already use: it connects to the ones you have. Every connector is an independent package, and the community can add new ones.",

@@ -537,6 +537,34 @@ class TestFreshRSS(unittest.TestCase):
         self.assertEqual(set(missing), {"Instance URL", "User", "API password"})
 
 
+class TestProvidedByAndReuses(unittest.TestCase):
+    """provided_by and reuses are optional class attributes to describe credential relationships."""
+
+    def test_provided_by_home_assistant(self):
+        meta = registry.CONNECTORS["home_assistant"]
+        self.assertEqual(meta.get("provided_by"), "brain-assist")
+
+    def test_provided_by_email(self):
+        meta = registry.CONNECTORS["email"]
+        self.assertEqual(meta.get("provided_by"), "brain-assist")
+
+    def test_provided_by_radarr(self):
+        meta = registry.CONNECTORS["radarr"]
+        self.assertEqual(meta.get("provided_by"), "media-agent")
+
+    def test_provided_by_immich(self):
+        meta = registry.CONNECTORS["immich"]
+        self.assertEqual(meta.get("provided_by"), "mem0-ingest")
+
+    def test_reuses_caldav(self):
+        meta = registry.CONNECTORS["caldav"]
+        self.assertEqual(meta.get("reuses"), "nextcloud")
+
+    def test_nextcloud_has_no_provided_by(self):
+        meta = registry.CONNECTORS["nextcloud"]
+        self.assertNotIn("provided_by", meta)
+
+
 class TestEveryConnectorIsExplained(unittest.TestCase):
     """#381: a person who has not linked a connector reads, on its card, what
     linking it unlocks and where its documentation is."""

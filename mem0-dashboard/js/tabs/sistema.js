@@ -11,6 +11,7 @@
  * rimasto in coda — è visibile in "Panoramica" e "Sorgenti", letto da
  * GET /v1/ingest/overview.
  */
+import { assist } from '../chat/client.js';
 import { api, RAG, errMessage } from '../api.js';
 import { escHtml, toast, modal, spinner, icon } from '../ui.js';
 import { state, loadUsers } from '../app.js';
@@ -23,7 +24,7 @@ import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
-import { sharedConfigured } from './connectors-model.js';
+import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled } from '../space-state.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
@@ -180,6 +181,13 @@ export async function init(el) {
       <div id="set-body" class="set-body">${spinner()}</div>
     </section>`;
   await renderSection();
+  try {
+    const focus = sessionStorage.getItem('sb-set-focus');
+    if (focus) {
+      sessionStorage.removeItem('sb-set-focus');
+      focusService(focus);
+    }
+  } catch { /* private mode */ }
 }
 
 // The sub-navigation column (DESIGN.md §4: «a sub-nav column replaces the
@@ -288,6 +296,20 @@ async function getOverview() {
     overviewAt = Date.now();
   }
   return overview;
+}
+
+// 30 s cache per user; any error → null (callers fall back to old behaviour)
+let integrations = null, integrationsFor = '', integrationsAt = 0;
+async function getIntegrations(uid) {
+  if (integrations && integrationsFor === uid && Date.now() - integrationsAt < 30000) return integrations;
+  try {
+    integrations = await assist(`/v1/integrations?user_id=${encodeURIComponent(uid)}`, { space: false });
+  } catch {
+    integrations = null;
+  }
+  integrationsFor = uid;
+  integrationsAt = Date.now();
+  return integrations;
 }
 
 // ── Router di sezione ────────────────────────────────────────────────────────
@@ -631,29 +653,38 @@ async function saveSiyuanNotebookOwner(notebookId) {
 // arrivano da packages/brain_core/connectors/. Aggiungere un servizio al progetto non
 // richiede di toccare questo file.
 
-function connectorCard(key, c, st) {
+function connectorCard(key, c, st, it) {
   const cfg = st?.config || {};
   const fromEnv = new Set(st?.from_env || []);
   const elsewhere = st?.elsewhere;
   const missing = st?.missing || [];
   const ok = st?.configured && !missing.length;
-  const badge = elsewhere ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_env'))}</span>`
-    : ok ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_linked'))}</span>`
-    : st?.configured ? `<span class="settings-warn">● ${escHtml(t('tab.sistema.svc.badge_incomplete'))}</span>`
-    : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`;
+  let badgeHtml = '';
+  if (it) {
+    const badgeCls = it.state === 'needs_action' ? 'settings-warn' : (it.state === 'off' || it.state === 'unavailable') ? 'svc-unset' : 'svc-set';
+    badgeHtml = `<span class="${escHtml(badgeCls)}">● ${escHtml(t(integrationStateKey(it.state)))}</span>`;
+  } else {
+    badgeHtml = elsewhere ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_env'))}</span>`
+      : ok ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.badge_linked'))}</span>`
+      : st?.configured ? `<span class="settings-warn">● ${escHtml(t('tab.sistema.svc.badge_incomplete'))}</span>`
+      : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`;
+  }
+
+  const integrationNoteHtml = it && (it.state === 'provided_by_server' || it.reason === 'reuses') ? `<div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>` : '';
+  const unlocksHtml = !it && !st?.configured && !elsewhere && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
+  const envWarningHtml = !it && elsewhere ? `<div class="settings-note settings-warn settings-tight">${escHtml(t('tab.sistema.svc.env_warning'))}</div>` : '';
+  const docsHtml = c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
 
   return `
     <div class="svc" data-svc="${escHtml(key)}">
       <div class="svc-head">
         <span>${escHtml(c.icon)}</span><span>${escHtml(cText(key, 'label', c.label))}</span>
-        <span style="margin-left:auto;font-size:var(--f-xs)">${badge}</span>
+        <span style="margin-left:auto;font-size:var(--f-xs)">${badgeHtml}</span>
       </div>
       <div class="settings-note settings-tight">
-        ${escHtml(cText(key, 'summary', c.summary))}
-        ${c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : ''}
+        ${escHtml(cText(key, 'summary', c.summary))}${docsHtml}
       </div>
-      ${!st?.configured && !elsewhere && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : ''}
-      ${elsewhere ? `<div class="settings-note settings-warn settings-tight">${escHtml(t('tab.sistema.svc.env_warning'))}</div>` : ''}
+      ${integrationNoteHtml}${unlocksHtml}${envWarningHtml}
       <div class="svc-fields">
         ${(c.fields || []).map(f => {
           const k = f.key;
@@ -719,10 +750,19 @@ function instanceField(key, iid, cfg, f) {
   }
 }
 
-function multiConnectorCard(key, c, st) {
+function multiConnectorCard(key, c, st, it) {
   const inst = st?.instances || {};
   const ids = Object.keys(inst);
   const label = cText(key, 'label', c.label);
+  let badgeHtml = '';
+  if (it) {
+    const badgeCls = it.state === 'needs_action' ? 'settings-warn' : (it.state === 'off' || it.state === 'unavailable') ? 'svc-unset' : 'svc-set';
+    badgeHtml = `<span class="${escHtml(badgeCls)}">● ${escHtml(t(integrationStateKey(it.state)))}</span>`;
+  } else {
+    badgeHtml = ids.length
+      ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.multi_count', { count: ids.length }))}</span>`
+      : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`;
+  }
   const rows = ids.map(iid => {
     const cfg = inst[iid].config || {};
     const missing = inst[iid].missing || [];
@@ -741,19 +781,20 @@ function multiConnectorCard(key, c, st) {
     </details>`;
   }).join('');
   const room = ids.length < (c.max_instances || 10);
+  const integrationNoteHtml = it && (it.state === 'provided_by_server' || it.reason === 'reuses') ? `<div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>` : '';
+  const unlocksHtml = !it && !ids.length && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
+  const docsHtml = c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
+
   return `
     <div class="svc" data-svc="${escHtml(key)}" data-multi="1">
       <div class="svc-head">
         <span>${escHtml(c.icon)}</span><span>${escHtml(label)}</span>
-        <span style="margin-left:auto;font-size:var(--f-xs)">${ids.length
-          ? `<span class="svc-set">● ${escHtml(t('tab.sistema.svc.multi_count', { count: ids.length }))}</span>`
-          : `<span class="svc-unset">○ ${escHtml(t('tab.sistema.svc.badge_unset'))}</span>`}</span>
+        <span style="margin-left:auto;font-size:var(--f-xs)">${badgeHtml}</span>
       </div>
       <div class="settings-note settings-tight">
-        ${escHtml(cText(key, 'summary', c.summary))}
-        ${c.docs ? ` <a href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : ''}
+        ${escHtml(cText(key, 'summary', c.summary))}${docsHtml}
       </div>
-      ${!ids.length && c.unlocks ? `<div class="settings-note settings-tight svc-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : ''}
+      ${integrationNoteHtml}${unlocksHtml}
       ${rows}
       ${room ? `<details class="svc-inst" data-svc="${escHtml(key)}" data-inst="">
         <summary>＋ ${escHtml(t('tab.sistema.svc.multi_add', { service: label }))}</summary>
@@ -832,15 +873,20 @@ function actingAsBanner(uid) {
 async function renderConnectorForms(uid, container) {
   svcTargetUser = uid;
   container.innerHTML = spinner();
-  let services = {};
+  let services = {}, intData = null;
   try {
-    services = (await api(`/v1/users/${encodeURIComponent(uid)}/services`)).services || {};
+    // getIntegrations never throws: without it the cards keep their old badges
+    const [svcs, ints] = await Promise.all([api(`/v1/users/${encodeURIComponent(uid)}/services`),
+                                            getIntegrations(uid)]);
+    services = svcs.services || {};
+    intData = ints;
   } catch (e) {
     container.innerHTML = `<div class="settings-err">${escHtml(t('tab.sistema.svc.unavailable', { message: e.message }))}</div>`;
     return;
   }
+  const ints = integrationsById(intData);
   const cards = connectorsByScope('per_user').map(([key, c]) =>
-    (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key]));
+    (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key], ints[key]));
   const orphans = Object.entries(services).filter(([k, v]) => v.unknown)
     .map(([k, v]) => `<div class="settings-note settings-warn">
       ${escHtml(t('tab.sistema.svc.orphan', { key: k, config: JSON.stringify(v.config) }))}</div>`);
@@ -1045,28 +1091,39 @@ function catMark(label) {
   return clean.slice(0, 2) || '?';
 }
 
-function catCard(key, c, src) {
+function catCard(key, c, src, it) {
   const tone = CAT_TONE[c.category] || 'other';
   const configured = !!src?.configured;
   // Il catalogo non ha un flag `beta` e non lo inventiamo: le uniche due
   // condizioni che sappiamo distinguere davvero sono «collegato» e «non
   // collegato», più l'errore dell'ultimo run se c'è stato.
   const linkState = src?.last_error ? 'error' : configured ? 'linked' : 'unlinked';
-  const chipCls = linkState === 'error' ? 'set-chip--bad' : linkState === 'linked' ? 'set-chip--ok' : '';
+  let chipCls = linkState === 'error' ? 'set-chip--bad' : linkState === 'linked' ? 'set-chip--ok' : '';
+  let chipText = t(`tab.sistema.cat.state_${linkState}`);
+  // When integration item exists, use its state instead
+  if (it) {
+    chipCls = integrationChipClass(it.state);
+    chipText = t(integrationStateKey(it.state));
+  }
   // Dove si configura questo connettore dipende dal suo ambito, ed è la sola
   // informazione che l'utente non può dedurre guardando la card.
   const target = c.category === 'ai' ? 'modelli'
     : c.scope === 'shared' ? 'connettori' : 'collegamenti';
+
+  const itReasonHtml = it ? `<div class="cat-desc">${escHtml(integrationReason(it, t))}</div>` : '';
+  const unset = it ? (it.state === 'off' || it.state === 'unavailable') : linkState === 'unlinked';
+  const unlocksHtml = unset && c.unlocks ? `<div class="cat-desc cat-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
+  const docsHtml = unset && c.docs ? `<a class="cat-docs" href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
+
   return `
     <div class="cat-card">
       <div class="cat-head">
         <span class="cat-mark cat-mark--${escHtml(tone)}" aria-hidden="true">${escHtml(catMark(cText(key, 'label', c.label)))}</span>
         <span class="cat-name">${escHtml(cText(key, 'label', c.label))}</span>
       </div>
-      <div><span class="set-chip ${escHtml(chipCls)}">${escHtml(t(`tab.sistema.cat.state_${linkState}`))}</span></div>
+      <div><span class="set-chip ${escHtml(chipCls)}">${escHtml(chipText)}</span></div>
       <div class="cat-desc">${escHtml(cText(key, 'summary', c.summary))}</div>
-      ${linkState === 'unlinked' && c.unlocks ? `<div class="cat-desc cat-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : ''}
-      ${linkState === 'unlinked' && c.docs ? `<a class="cat-docs" href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : ''}
+      ${itReasonHtml}${unlocksHtml}${docsHtml}
       <div class="cat-foot">
         <span class="cat-meta">${escHtml(t(`tab.sistema.scope.${c.scope}`, null, c.scope))} · ${escHtml(c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '—')}</span>
         <button class="cat-cfg" data-action="set-section" data-section="${escHtml(target)}"
@@ -1076,8 +1133,14 @@ function catCard(key, c, src) {
 }
 
 async function renderConnettori(body) {
-  const [cat, ov] = await Promise.all([getCatalog(), getOverview()]);
+  const me = await getMe();
+  const [cat, ov, intData] = await Promise.all([
+    getCatalog(),
+    getOverview(),
+    getIntegrations(me.user_id),
+  ]);
   const byKey = Object.fromEntries((ov.sources || []).map(s => [s.key, s]));
+  const ints = integrationsById(intData);
   // Ordinato sul testo tradotto, come connectorsByScope: un elenco ordinato
   // sull'inglese in una pagina italiana sembra non ordinato affatto.
   const entries = Object.entries(cat).sort((a, b) => cText(a[0], 'label', a[1].label)
@@ -1087,7 +1150,7 @@ async function renderConnettori(body) {
     ${sect(t('tab.sistema.cat.title'), `
       <p class="cat-intro">${escHtml(t('tab.sistema.cat.intro'))}</p>
       <div class="cat-grid">
-        ${entries.map(([k, c]) => catCard(k, c, byKey[k])).join('')}
+        ${entries.map(([k, c]) => catCard(k, c, byKey[k], ints[k])).join('')}
         <div class="cat-slot">
           <span class="cat-slot-title">${escHtml(t('tab.sistema.cat.add'))}</span>
           <span class="cat-slot-hint">${escHtml(t('tab.sistema.cat.sdk'))}</span>
@@ -1175,6 +1238,47 @@ async function renderModelli(body) {
   await renderSharedConnectors(body.querySelector('#shared-list'), c => c.category === 'ai');
 }
 
+// ── 2a. Server and tools integrations ────────────────────────────────────────
+async function renderIntegrationExtras(container, target) {
+  if (!container) return;
+  const intData = await getIntegrations(target);
+  if (!intData) return;
+
+  const items = Array.isArray(intData.items) ? intData.items : [];
+  const github = items.filter(it => it.id === 'github_app' || it.id === 'github_connect' || it.id.startsWith('forge:'));
+  const tools = items.filter(it => it.kind === 'tool_server');
+  const addons = items.filter(it => it.kind === 'addon');
+
+  if (!github.length && !tools.length && !addons.length) return;
+
+  const renderGroup = (title, items) => {
+    if (!items.length) return '';
+    const rows = items.map(it => {
+      const noteHtml = it.note
+        ? '<div class="settings-note settings-tight settings-dim">' + escHtml(it.note) + '</div>'
+        : '';
+      const envHtml = it.configure_at?.route === 'server.env'
+        ? '<div class="settings-note settings-dim">' + escHtml(t('tab.sistema.int.server_env')) + '</div>'
+        : '';
+      return `<div class="svc" data-int="${escHtml(it.id)}">
+        <div class="svc-head">
+          <span>${escHtml(it.name)}</span>
+          <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
+        </div>
+        <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
+        ${noteHtml}${envHtml}</div>`;
+    }).join('');
+    return sect(title, rows);
+  };
+
+  let html = '';
+  html += renderGroup(t('tab.sistema.int.github_title'), github);
+  html += renderGroup(t('tab.sistema.int.tools_title'), tools);
+  html += renderGroup(t('tab.sistema.int.addons_title'), addons);
+
+  container.innerHTML = html;
+}
+
 // ── 2b. I miei collegamenti (self-service, visibile a chiunque) ──────────────
 async function renderCollegamenti(body) {
   const who = await getMe();
@@ -1191,6 +1295,7 @@ async function renderCollegamenti(body) {
     ${who.is_admin ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.links.shared_note'))}</div>`}
     <div id="code-forges"></div>
     <div id="github-app"></div>
+    <div id="int-extra"></div>
     ${target === who.user_id ? sect(t('tab.gestisci.my_audit_title'), '<div id="my-audit"></div>') : ''}`;
   // «Connetti GitHub» (SPEC §89): everyone's, first — Chat, Lavoro and ERI Code use it
   if (target === who.user_id) {
@@ -1204,6 +1309,7 @@ async function renderCollegamenti(body) {
   if (target === who.user_id) await renderCodeForges(body.querySelector('#code-forges'));
   // «Collega GitHub»: the install's GitHub App for ERI Code (SPEC §88), administrators
   if (target === who.user_id && who.is_admin) await renderGithubApp(body.querySelector('#github-app'));
+  await renderIntegrationExtras(body.querySelector('#int-extra'), target);
 }
 
 // ── 3. Utenti (amministrazione) ──────────────────────────────────────────────
@@ -2094,7 +2200,7 @@ async function revokeToken(id, name) {
 // comunque quella richiesta.
 function focusService(key) {
   if (!key) return;
-  const el = root?.querySelector(`.svc[data-svc="${CSS.escape(key)}"]`);
+  const el = root?.querySelector(`.svc[data-svc="${CSS.escape(key)}"], [data-int="${CSS.escape(key)}"]`);
   // `block: 'center'` e non 'start': in cima alla colonna il riquadro finirebbe
   // sotto la topbar, che è sovrapposta e non scorre.
   if (el) el.scrollIntoView({ block: 'center' });

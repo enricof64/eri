@@ -13,6 +13,7 @@ class Wearables(Connector):
     docs = "https://github.com/the-momentum/open-wearables"
     unlocks = "Sleep, activity and vitals in ERI Health and the morning brief."
     order = 40
+    provided_by = "mem0-ingest"
 
     fields = [
         field("url", "URL istanza", "url", required=True, placeholder="http://192.0.2.10:8010"),

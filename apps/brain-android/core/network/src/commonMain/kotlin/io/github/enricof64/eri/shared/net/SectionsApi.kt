@@ -23,6 +23,8 @@ import io.github.enricof64.eri.shared.model.InboxCountResult
 import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.InboxReadResult
 import io.github.enricof64.eri.shared.model.InboxUnread
+import io.github.enricof64.eri.shared.model.Integrations
+import io.github.enricof64.eri.shared.model.IntegrationsParser
 import io.github.enricof64.eri.shared.model.GraphEntity
 import io.github.enricof64.eri.shared.model.GraphSearch
 import io.github.enricof64.eri.shared.model.JournalAudioResult
@@ -234,6 +236,8 @@ class SectionsApi(
 
     // ── Sistema ─────────────────────────────────────────────────────────────
     suspend fun system(): SystemStatus = SystemParser.parse(getJson("/v1/app/system", JsonObject.serializer()))
+
+    suspend fun integrations(): Integrations = IntegrationsParser.parse(getJson("/v1/integrations", JsonObject.serializer()))
 
     // ── Servizi (2026-10-07): Finanza, Salute, Wiki, Meteo, Calendario ──────
     /** Patrimonio e conti; con `historyDays` > 0 anche l'andamento (più lento: ~14 chiamate a Wealthfolio, in cache 15 min). */

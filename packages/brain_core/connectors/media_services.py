@@ -27,6 +27,7 @@ class _MediaService(Connector):
     category = "media"
     scope = SCOPE_PER_USER
     consumers = ["brain-assist", "media-agent"]
+    provided_by = "media-agent"
     status_path = ""
     key_header = "X-Api-Key"
     testable = True

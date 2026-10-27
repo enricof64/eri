@@ -163,6 +163,8 @@ class Connector:
     env: dict = {}                   # campo → variabile d'ambiente storica
     routing: dict = {}               # regola di attribuzione (solo scope shared)
     consumers: list = []             # servizi che leggono questo connettore
+    provided_by: str = ""            # servizio di cui usare le env come ripiego (primario)
+    reuses: str = ""                 # chiave di un altro connettore per le credenziali
 
     # ── più account per persona (es. più caselle di posta) ──────────────────
     # `multi`: ogni persona può collegare N istanze dello stesso connettore,
@@ -224,6 +226,10 @@ class Connector:
             out["routing"] = dict(cls.routing)
         if cls.testable:
             out["testable"] = True
+        if cls.provided_by:
+            out["provided_by"] = cls.provided_by
+        if cls.reuses:
+            out["reuses"] = cls.reuses
         return out
 
     # ── prova di collegamento (pulsante «Prova» nei moduli collegati) ───────

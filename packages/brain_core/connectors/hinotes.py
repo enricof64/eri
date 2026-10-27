@@ -13,6 +13,7 @@ class HiNotes(Connector):
     docs = "https://www.hidock.com/"
     unlocks = "Your voice recordings, transcribed and searchable."
     order = 50
+    provided_by = "mem0-ingest"
 
     fields = [
         field("url", "URL istanza", "url", required=True),

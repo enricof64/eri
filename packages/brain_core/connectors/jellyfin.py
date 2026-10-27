@@ -26,6 +26,7 @@ class Jellyfin(Connector):
     unlocks = "Films and series: ask what is new and what to watch (ERI media)."
     order = 190
     testable = True
+    provided_by = "media-agent"
 
     fields = [
         field("url", "URL istanza", "url", placeholder="http://jellyfin:8096",

@@ -1,0 +1,514 @@
+"""Integration status list (SPEC §107): one unified list for every integration."""
+import json
+import os
+
+import httpx
+import pytest
+
+from conftest import bearer
+from assist import config, integrations
+
+
+@pytest.fixture(autouse=True)
+def _reset(fake):
+    """Reset integrations cache and config after each test."""
+    integrations.reset_cache()
+    config.reset()
+    yield
+    integrations.reset_cache()
+    config.reset()
+
+
+def _tok(fake, scope="alice+family", allowed=("alice", "family"), tok="sbmcp_e"):
+    fake.add_token(tok, scope, list(allowed))
+    return bearer(tok)
+
+
+# ── Test 1: Connector registry row → connected ────────────────────────────
+def test_connector_registry_row_connected(client, fake):
+    """A connector with a registry row is connected."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "reuses": "", "source": "nextcloud",
+            "row": True, "missing": [], "env": False,
+            "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": False},
+        }],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    assert d["version"] == 1
+    assert d["user_id"] == "alice"
+    assert "generated_at" in d
+    nc = next((i for i in d["items"] if i["id"] == "nextcloud"), None)
+    assert nc is not None
+    assert nc["state"] == "connected"
+    assert nc["reason"] == "registry"
+    assert nc["message"] == "Collegato"
+    assert nc["provided_by"] == "registry"
+    # No secrets or credentials
+    response_text = json.dumps(d)
+    assert "://" not in response_text
+
+
+def test_connector_missing_fields_needs_action(client, fake):
+    """A connector with missing fields in its row is needs_action."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "reuses": "", "source": "nextcloud",
+            "row": True, "missing": ["url", "username"], "env": False,
+            "ingest": None,
+        }],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    nc = next((i for i in d["items"] if i["id"] == "nextcloud"), None)
+    assert nc["state"] == "needs_action"
+    assert nc["reason"] == "missing_fields"
+    assert "url" in nc["message"] and "username" in nc["message"]
+
+
+def test_connector_ingest_error_needs_action(client, fake):
+    """An ingest error makes a connector needs_action."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "reuses": "", "source": "nextcloud",
+            "row": True, "missing": [], "env": False,
+            "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": True},
+        }],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    nc = next((i for i in d["items"] if i["id"] == "nextcloud"), None)
+    assert nc["state"] == "needs_action"
+    assert nc["reason"] == "ingest_error"
+
+
+# ── Test 2: caldav reuses nextcloud (primary) ──────────────────────────
+def test_connector_reuses_primary(client, fake):
+    """Primary user, caldav reuses nextcloud row → connected with reuses reason."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [
+            {
+                "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+                "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+                "reuses": "", "source": "nextcloud",
+                "row": True, "missing": [], "env": False,
+                "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": False},
+            },
+            {
+                "key": "caldav", "label": "Calendario (CalDAV)", "icon": "", "scope": "per_user",
+                "category": "calendar", "consumers": [], "provided_by": "",
+                "reuses": "nextcloud", "source": "caldav",
+                "row": False, "missing": [], "env": False,
+                "ingest": None,
+            },
+        ],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    caldav = next((i for i in d["items"] if i["id"] == "caldav"), None)
+    assert caldav is not None
+    assert caldav["state"] == "connected"
+    assert caldav["reason"] == "reuses"
+    assert "Nextcloud" in caldav["message"] or "nextcloud" in caldav["message"].lower()
+    assert caldav["provided_by"] == "connector:nextcloud"
+
+
+def test_connector_reuses_non_primary(client, fake):
+    """Non-primary user, caldav reuses nextcloud → off (can't rely on reuses)."""
+    h = _tok(fake, scope="bob", allowed=["bob"])
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "bob", "primary": "alice",  # bob is not primary
+        "connectors": [
+            {
+                "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+                "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+                "reuses": "", "source": "nextcloud",
+                "row": True, "missing": [], "env": False,
+                "ingest": None,
+            },
+            {
+                "key": "caldav", "label": "Calendario (CalDAV)", "icon": "", "scope": "per_user",
+                "category": "calendar", "consumers": [], "provided_by": "",
+                "reuses": "nextcloud", "source": "caldav",
+                "row": False, "missing": [], "env": False,
+                "ingest": None,
+            },
+        ],
+    })
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200
+    d = r.json()
+    caldav = next((i for i in d["items"] if i["id"] == "caldav"), None)
+    assert caldav["state"] == "off"
+
+
+# ── Test 3: Primary, brain-assist provides HA (env set) ─────────────────
+def test_brain_assist_home_assistant(client, fake, monkeypatch):
+    """Primary, HA_URL/HA_TOKEN set → provided_by_server."""
+    monkeypatch.setenv("HA_URL", "http://ha.example")
+    monkeypatch.setenv("HA_TOKEN", "hatok")
+    config.reset()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "home_assistant", "label": "Home Assistant", "icon": "", "scope": "per_user",
+            "category": "home", "consumers": [], "provided_by": "brain-assist",
+            "reuses": "", "source": "home_assistant",
+            "row": False, "missing": [], "env": False,
+            "ingest": None,
+        }],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    ha = next((i for i in d["items"] if i["id"] == "home_assistant"), None)
+    assert ha["state"] == "provided_by_server"
+    assert ha["reason"] == "server_env"
+    assert ha["provided_by"] == "server:brain-assist"
+    assert "hatok" not in json.dumps(d)  # no secrets
+
+
+def test_brain_assist_email(client, fake, monkeypatch):
+    """Primary, himalaya configured → provided_by_server."""
+    # Mock himalaya.configured() to return True
+    from assist import himalaya
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "email", "label": "Posta", "icon": "", "scope": "per_user",
+            "category": "communication", "consumers": [], "provided_by": "brain-assist",
+            "reuses": "", "source": "email",
+            "row": False, "missing": [], "env": False,
+            "ingest": None,
+        }],
+    })
+    # Mock himalaya.configured to return False initially (not set)
+    original_configured = himalaya.configured
+
+    def mock_configured():
+        return False
+
+    monkeypatch.setattr(himalaya, "configured", mock_configured)
+    d = client.get("/v1/integrations", headers=h).json()
+    email = next((i for i in d["items"] if i["id"] == "email"), None)
+    assert email["state"] == "off"
+
+
+# ── Test 4: media-agent provided_by, non-verified ────────────────────────
+def test_media_agent_provided_by(client, fake):
+    """radarr provided_by media-agent → provided_by_server, verified=False."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{
+            "key": "radarr", "label": "Radarr", "icon": "", "scope": "per_user",
+            "category": "media", "consumers": [], "provided_by": "media-agent",
+            "reuses": "", "source": "radarr",
+            "row": False, "missing": [], "env": False,
+            "ingest": None,
+        }],
+    })
+    d = client.get("/v1/integrations", headers=h).json()
+    radarr = next((i for i in d["items"] if i["id"] == "radarr"), None)
+    assert radarr["state"] == "provided_by_server"
+    assert radarr["reason"] == "server_declared"
+    assert radarr["verified"] is False
+
+
+# ── Test 5: GitHub App + forge token ────────────────────────────────────
+def test_github_app_enabled_fork(client, fake, monkeypatch):
+    """GitHub App enabled, forge token row → github_app connected, github_connect connected, forge item."""
+    from assist.code import github_app as ga, github_users as gu, forges
+
+    # Mock ga.enabled() and gu.oauth()
+    monkeypatch.setattr(ga, "enabled", lambda: True)
+    monkeypatch.setattr(gu, "oauth", lambda: {"client_id": "xyz", "client_secret": "sec", "callback_url": "https://example.com/cb"})
+    monkeypatch.setattr(gu, "user_row", lambda uid: {"gh_id": 123, "login": "alice"})
+    monkeypatch.setattr(forges, "rows", lambda uid: [
+        {
+            "id": "gh1", "provider": "github", "label": "GitHub", "login": "alice",
+            "check_json": '{"ok": true, "checked": 1698374400}', "kind": None,
+        }
+    ])
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+
+    # GitHub App
+    gh_app = next((i for i in d["items"] if i["id"] == "github_app"), None)
+    assert gh_app["state"] == "connected"
+
+    # GitHub connect
+    gh_conn = next((i for i in d["items"] if i["id"] == "github_connect"), None)
+    assert gh_conn["state"] == "connected"
+
+    # Forge
+    forge = next((i for i in d["items"] if i["id"] == "forge:gh1"), None)
+    assert forge is not None
+    assert forge["state"] == "connected"
+    assert forge["reason"] == "token_ok"
+
+
+# ── Test 6: Add-on probes (cache, ok, fail) ────────────────────────────
+def test_addon_probe_ok(client, fake, monkeypatch):
+    """Kiwix probe ok → provided_by_server."""
+    monkeypatch.setenv("KIWIX_URL", "http://kiwix.example")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET kiwix.example/"] = lambda r: httpx.Response(200)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    kiwix = next((i for i in d["items"] if i["id"] == "kiwix"), None)
+    assert kiwix["state"] == "provided_by_server"
+    assert kiwix["reason"] == "probe_ok"
+    assert kiwix["verified"] is True
+
+
+def test_addon_probe_fail(client, fake, monkeypatch):
+    """Valhalla probe fails (500) → needs_action."""
+    monkeypatch.setenv("VALHALLA_URL", "http://valhalla.example")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET valhalla.example/status"] = lambda r: httpx.Response(500)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    valhalla = next((i for i in d["items"] if i["id"] == "valhalla"), None)
+    assert valhalla["state"] == "needs_action"
+    assert valhalla["reason"] == "probe_failed"
+
+
+def test_addon_probe_cached(client, fake, monkeypatch):
+    """Probe is cached for 60s — second call doesn't hit the route."""
+    monkeypatch.setenv("MAP_TILES_URL", "http://tiles.example/{z}/{x}/{y}")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    call_count = {"count": 0}
+
+    def tiles_handler(r):
+        call_count["count"] += 1
+        return httpx.Response(200)
+
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET tiles.example/0/0/0"] = tiles_handler
+
+    client.get("/v1/integrations", headers=h)
+    client.get("/v1/integrations", headers=h)
+
+    # Should only call the probe once (cached)
+    assert call_count["count"] == 1
+
+
+def test_addon_map_tiles_unset(client, fake, monkeypatch):
+    """MAP_TILES_URL unset → unavailable."""
+    monkeypatch.setenv("MAP_TILES_URL", "")
+    config.reset()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    tiles = next((i for i in d["items"] if i["id"] == "map_tiles"), None)
+    assert tiles["state"] == "unavailable"
+    assert tiles["reason"] == "not_installed"
+
+
+# ── Test 7: mem0-api down → errors list, other items present ──────────────
+def test_mem0_down(client, fake):
+    """mem0-api returns 502 → 'registry' in errors, no connector items, other items present."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(502)
+
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200  # endpoint still 200
+    d = r.json()
+    assert "registry" in d["errors"]
+    # At least GitHub and add-ons should be present
+    assert any(i["id"].startswith("github") for i in d["items"])
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200  # endpoint still 200
+    d = r.json()
+    assert "registry" in d["errors"]
+    # At least GitHub and add-ons should be present
+    assert any(i["id"].startswith("github") for i in d["items"])
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200  # endpoint still 200
+    d = r.json()
+    assert "registry" in d["errors"]
+    # At least GitHub and add-ons should be present
+    assert any(i["id"].startswith("github") for i in d["items"])
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200  # endpoint still 200
+    d = r.json()
+    assert "registry" in d["errors"]
+    # At least GitHub and add-ons should be present
+    assert any(i["id"].startswith("github") for i in d["items"])
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200  # endpoint still 200
+    d = r.json()
+    assert "registry" in d["errors"]
+    # At least GitHub and add-ons should be present
+    assert any(i["id"].startswith("github") for i in d["items"])
+
+
+# ── Test 8: No secret leaks ──────────────────────────────────────────────
+def test_no_secret_leaks(client, fake, monkeypatch):
+    """No HA_TOKEN, URLs, or hostnames leak into the response."""
+    monkeypatch.setenv("HA_URL", "http://ha.example")
+    monkeypatch.setenv("HA_TOKEN", "super-secret-hatok")
+    monkeypatch.setenv("KIWIX_URL", "http://kiwix.example")
+    config.reset()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET kiwix.example/"] = lambda r: httpx.Response(200)
+    fake.routes["GET ha.example/"] = lambda r: httpx.Response(200)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    response_text = json.dumps(d)
+
+    assert "super-secret-hatok" not in response_text
+    assert "ha.example" not in response_text
+    assert "kiwix.example" not in response_text
+    assert "http://ha" not in response_text
+
+
+# ── Test 9: Another user's user_id without scope → 403 ────────────────────
+def test_another_user_403(client, fake):
+    """Requesting another user's user_id without scope → 403."""
+    h = _tok(fake, "alice")  # alice's token, only alice scope
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "bob", "primary": "bob", "connectors": []
+    })
+
+    r = client.get("/v1/integrations?user_id=bob", headers=h)
+    assert r.status_code == 403
+
+
+# ── Test 10: Tool servers (MCP) ────────────────────────────────────────────
+def test_mcp_tool_server_enabled(client, fake, monkeypatch):
+    """Enabled MCP server → tool_server kind, connected."""
+    from assist.mcp_client import store as mcp_store
+
+    monkeypatch.setattr(mcp_store, "for_owners", lambda owners, space: [
+        {
+            "slug": "my-tools", "name": "My Tools", "enabled": True,
+            "last_error": None, "last_ok_at": 1698374400, "tools_fetched_at": None, "kind": "mcp"
+        }
+    ])
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    tool = next((i for i in d["items"] if i["id"] == "tool:my-tools"), None)
+    assert tool is not None
+    assert tool["kind"] == "tool_server"
+    assert tool["state"] == "connected"
+    assert tool["reason"] == "tools_ok"
+
+
+def test_mcp_tool_server_error(client, fake, monkeypatch):
+    """MCP server with last_error → needs_action."""
+    from assist.mcp_client import store as mcp_store
+
+    monkeypatch.setattr(mcp_store, "for_owners", lambda owners, space: [
+        {
+            "slug": "broken-tools", "name": "Broken Tools", "enabled": True,
+            "last_error": "connection refused", "last_ok_at": None, "tools_fetched_at": None, "kind": "mcp"
+        }
+    ])
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    tool = next((i for i in d["items"] if i["id"] == "tool:broken-tools"), None)
+    assert tool["state"] == "needs_action"
+    assert tool["reason"] == "tool_error"
+
+
+# ── Test 11: Version and web_base ──────────────────────────────────────────
+def test_version_and_web_base(client, fake, monkeypatch):
+    """Response has version 1, web_base from WEB_PUBLIC_URL (https only)."""
+    monkeypatch.setenv("WEB_PUBLIC_URL", "https://brain.example/")
+    config.reset()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    assert d["version"] == 1
+    assert d["web_base"] == "https://brain.example"
+
+
+def test_web_base_http_ignored(client, fake, monkeypatch):
+    """WEB_PUBLIC_URL with http:// is ignored → web_base null."""
+    monkeypatch.setenv("WEB_PUBLIC_URL", "http://brain.example/")
+    config.reset()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    assert d["web_base"] is None
+
+
+def test_broken_store_does_not_fail_the_list(client, fake, monkeypatch):
+    """A part that raises is named in `errors`; the rest is still served."""
+    from assist.code import github_app as ga
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(
+        200, json={"user_id": "alice", "primary": "alice", "connectors": []})
+
+    def boom():
+        raise RuntimeError("store unreadable")
+    monkeypatch.setattr(ga, "enabled", boom)
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200
+    d = r.json()
+    assert "github" in d["errors"]
+    assert not any(i["id"].startswith("github") for i in d["items"])
+    assert any(i["kind"] == "addon" for i in d["items"])

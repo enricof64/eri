@@ -523,6 +523,30 @@
         "shared": "condiviso",
         "per_user": "per utente"
       },
+      "int": {
+        "state": {
+          "connected": "Collegato",
+          "needs_action": "Da sistemare",
+          "off": "Spento",
+          "provided_by_server": "Fornito dal server",
+          "unavailable": "Non disponibile su questo server"
+        },
+        "reason": {
+          "registry": "Collegato",
+          "ingest_error": "Ultima importazione non riuscita",
+          "no_github_app": "Non disponibile su questo server: manca la GitHub App",
+          "not_set": "Non collegato",
+          "not_installed": "Non disponibile su questo server",
+          "probe_ok": "Attivo",
+          "probe_failed": "Configurato ma non risponde",
+          "token_ok": "Token valido",
+          "token_failed": "Token rifiutato o scaduto"
+        },
+        "server_env": "Si imposta nell'ambiente del server",
+        "github_title": "GitHub e forge",
+        "tools_title": "Strumenti per agenti",
+        "addons_title": "Funzioni del server"
+      },
       "cat": {
         "title": "Catalogo dei connettori",
         "intro": "Il brain non sostituisce i tuoi servizi: si collega a quelli che già usi. Ogni connettore è un pacchetto indipendente, la community può aggiungerne di nuovi.",

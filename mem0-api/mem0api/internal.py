@@ -117,6 +117,119 @@ def internal_connections(service: str, act = Depends(require_service)):
         out[primary] = env_cfg
     return {"service": service, "scope": scope, "users": out}
 
+def _missing_now(key: str, eff: dict) -> list:
+    """Required fields with no value AND no default: a field with a default
+    (embeddings `dims` = 1024) is what the consumer uses when it is unset."""
+    return [f["label"] for f in conn_catalog.CONNECTORS.get(key, {}).get("fields", [])
+            if f["required"] and not (eff or {}).get(f["key"]) and not f.get("default")]
+
+
+@router.get("/v1/internal/integrations")
+def internal_integrations(user_id: str, act = Depends(require_service)):
+    """Stato della configurazione di un utente: connessioni, credenziali mancanti, sorgenti d'ingest.
+
+    Per brain-assist /v1/integrations che lo aggrega: solo booleani, nessun valore
+    di configurazione. Rotta interna: token di servizio + blocco nginx su /api/v1/internal/.
+    """
+    uid = (user_id or "").strip().lower()
+    if uid not in known_users():
+        raise HTTPException(404, f"user '{uid}' not found")
+
+    reg = registry(force=True)
+    catalog = conn_catalog.catalog()
+
+    # Leggi lo stato dell'ingest
+    ingest_rows = {}
+    conn = None
+    try:
+        conn = get_pg_conn()
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT source, status, details FROM ingest_source_status")
+            for source, status, details in cur.fetchall():
+                try:
+                    details_dict = json.loads(details) if isinstance(details, str) else (details or {})
+                except (json.JSONDecodeError, TypeError):
+                    details_dict = {}
+                ingest_rows[source] = {"status": status, "details": details_dict}
+    except Exception:
+        ingest_rows = {}
+    finally:
+        if conn is not None:
+            conn.close()
+
+    connectors = []
+    for key, meta in catalog.items():
+        scope = meta["scope"]
+
+        # Determina se c'è una riga e che campi mancano
+        row = False
+        missing = []
+        env = False
+
+        if scope == conn_catalog.SCOPE_SHARED:
+            # Connettore condiviso
+            cfg = reg["shared"].get(key, {})
+            row = any(v not in ("", None) for v in cfg.values())
+            eff = _with_env(key, cfg)
+            env = any(k not in cfg or cfg.get(k) in ("", None) for k in eff)
+            missing = _missing_now(key, eff) if eff else []
+        elif conn_catalog.is_multi(key):
+            # Multi-account per utente
+            instances = []
+            for (u, k), cfg in reg["services"].items():
+                base, iid = conn_catalog.split_key(k)
+                if base == key and iid and cfg and u == uid:
+                    instances.append(cfg)
+            row = bool(instances)
+            if instances:
+                missing_sets = [set(_missing_now(key, cfg)) for cfg in instances]
+                missing = sorted(set().union(*missing_sets)) if missing_sets else []
+            env = False
+        else:
+            # Single-account per utente
+            cfg = reg["services"].get((uid, key), {})
+            row = any(v not in ("", None) for v in cfg.values())
+            primary = uid == reg["primary"]
+            if primary:
+                eff = _with_env(key, cfg)
+                env = any(k not in cfg or cfg.get(k) in ("", None) for k in eff)
+                missing = _missing_now(key, eff) if eff else []
+            else:
+                eff = {k: v for k, v in cfg.items() if v not in ("", None)}
+                env = False
+                missing = _missing_now(key, eff) if eff else []
+
+        # Ingest status
+        source = conn_catalog.source_name(key)
+        ingest = None
+        if source in ingest_rows:
+            st = ingest_rows[source]
+            details_dict = st.get("details", {})
+            ingest = {
+                "status": st.get("status"),
+                "last_completed_at": details_dict.get("last_completed_at"),
+                "error": bool(details_dict.get("last_error"))
+            }
+
+        connectors.append({
+            "key": key,
+            "label": meta.get("label"),
+            "icon": meta.get("icon"),
+            "scope": scope,
+            "category": meta.get("category"),
+            "consumers": meta.get("consumers", []),
+            "provided_by": meta.get("provided_by", ""),
+            "reuses": meta.get("reuses", ""),
+            "source": source,
+            "row": row,
+            "missing": missing,
+            "env": env,
+            "ingest": ingest
+        })
+
+    return {"user_id": uid, "primary": reg["primary"], "connectors": connectors}
+
+
 class DistilledPurgeRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=64)
     source: str = Field(min_length=1, max_length=40)

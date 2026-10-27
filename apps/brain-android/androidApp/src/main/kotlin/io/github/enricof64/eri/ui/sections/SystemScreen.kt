@@ -1,6 +1,10 @@
 package io.github.enricof64.eri.ui.sections
 
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.core.net.toUri
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,9 @@ import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.BuildConfig
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.model.IngestSource
+import io.github.enricof64.eri.shared.model.Integration
+import io.github.enricof64.eri.shared.model.Integrations
+import io.github.enricof64.eri.shared.model.IntegrationsUi
 import io.github.enricof64.eri.shared.model.SystemStatus
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
@@ -55,11 +63,14 @@ class SystemViewModel(app: AppContainer) : SectionViewModel(app) {
     private val _state = MutableStateFlow<Load<SystemStatus>>(Load.Loading)
     val state: StateFlow<Load<SystemStatus>> = _state.asStateFlow()
 
+    private val _ints = MutableStateFlow<Integrations?>(null)
+    val ints: StateFlow<Integrations?> = _ints.asStateFlow()
+
     /** Debug design gallery: fixed sample data, no server. */
     internal fun preview(s: SystemStatus) { _state.value = Load.Ok(s) }
 
     init { reload() }
-    override fun onProfileChanged() { _state.value = Load.Loading; reload() }
+    override fun onProfileChanged() { _state.value = Load.Loading; _ints.value = null; reload() }
 
     fun reload() {
         (_state.value as? Load.Ok)?.let { ok -> _state.value = ok.copy(refreshing = true) }
@@ -73,6 +84,15 @@ class SystemViewModel(app: AppContainer) : SectionViewModel(app) {
             }
             _state.update { r }
         }
+        viewModelScope.launch {
+            try {
+                _ints.value = repo.api().integrations()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ints.value = null
+            }
+        }
     }
 }
 
@@ -82,6 +102,7 @@ fun SystemScreen() {
     val app = LocalContext.current.container
     val vm = viewModel { SystemViewModel(app) }
     val st by vm.state.collectAsStateWithLifecycle()
+    val ints by vm.ints.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         SectionHeader("Sistema", "Sola lettura · app ${BuildConfig.VERSION_NAME}")
         LoadBox(st, onRetry = vm::reload) { s, refreshing ->
@@ -97,6 +118,7 @@ fun SystemScreen() {
                     item { ServicesCard(s) }
                     item { MemoriesCard(s) }
                     item(span = StaggeredGridItemSpan.FullLine) { IngestCard(s) }
+                    ints?.let { d -> item(span = StaggeredGridItemSpan.FullLine) { IntegrationsCard(d) } }
                 }
             }
         }
@@ -196,5 +218,84 @@ private fun SourceRow(src: IngestSource) {
             src.lastError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 2) }
         }
         if (src.docs > 0) Text("%,d doc".format(src.docs).replace(',', '.'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun IntegrationsCard(d: Integrations) {
+    val c = BrainTheme.colors
+    val ctx = LocalContext.current
+    SectionCard("Collegamenti e funzioni", Icons.Rounded.Link, BrainTheme.colors.aqua) {
+        val groups = IntegrationsUi.groups(d.items)
+        groups.forEach { (groupTitle, items) ->
+            Text(groupTitle, style = MaterialTheme.typography.labelSmall, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+            items.forEach { item ->
+                IntegrationRow(item, d.webBase, ctx)
+            }
+        }
+        if (d.errors.isNotEmpty()) {
+            Text(
+                "Alcune parti non sono disponibili: ${d.errors.joinToString(", ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.t3,
+                modifier = Modifier.padding(top = Space.sm),
+            )
+        }
+    }
+}
+
+@Composable
+private fun IntegrationRow(item: Integration, webBase: String?, ctx: Context) {
+    val c = BrainTheme.colors
+    val stateColor = when (item.state) {
+        io.github.enricof64.eri.shared.model.IntegrationState.CONNECTED,
+        io.github.enricof64.eri.shared.model.IntegrationState.PROVIDED_BY_SERVER -> BrainTheme.colors.aqua
+        io.github.enricof64.eri.shared.model.IntegrationState.NEEDS_ACTION -> BrainTheme.colors.rose
+        else -> c.t3
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(item.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), color = c.t1)
+            Text(
+                IntegrationsUi.stateLabel(item.state),
+                style = MaterialTheme.typography.labelSmall,
+                color = stateColor,
+            )
+        }
+        if (item.message.isNotBlank()) {
+            Text(item.message, style = MaterialTheme.typography.labelSmall, color = c.t3)
+        }
+        item.note?.takeIf { it.isNotBlank() }?.let { note ->
+            Text(note, style = MaterialTheme.typography.labelSmall, color = c.t3)
+        }
+        IntegrationsUi.placeLabel(item.route)?.let { place ->
+            val link = IntegrationsUi.webLink(webBase, item)
+            if (link != null) {
+                Text(
+                    "Configurato in $place ›",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stateColor,
+                    modifier = Modifier
+                        .padding(top = Space.xs)
+                        .clickable { ctx.openInBrowser(link) },
+                )
+            } else {
+                Text(
+                    "Configurato in $place",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.t3,
+                    modifier = Modifier.padding(top = Space.xs),
+                )
+            }
+        }
+    }
+}
+
+/** A link in the browser (only https). */
+private fun Context.openInBrowser(url: String) {
+    if (!url.startsWith("https://")) return
+    runCatching {
+        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
