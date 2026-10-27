@@ -439,6 +439,8 @@ Variabili totali: **291** (100 righe attive, 191 esempi commentati).
 | `SEARXNG_URL` | no | `http://SearXNG:8080` | Endpoint di ricerca usato dalla ricerca approfondita |
 | `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Lettore web per la ricerca; vuoto = il lettore pubblico integrato |
 | `KIWIX_URL` | no | (vuoto) | kiwix-serve locale opzionale (es. `http://kiwix:8080`) per gli strumenti di conoscenza offline `cerca_wiki`/`leggi_wiki`; vuoto = strumenti non registrati |
+| `VALHALLA_URL` | no | (vuoto) | Server Valhalla locale opzionale (es. `http://valhalla:8002`) per gli strumenti di percorso offline `percorso`/`isocrona` (SPEC §102); vuoto = strumenti non registrati. I nomi dei luoghi si geocodificano con `NOMINATIM_URL`; le tappe `"lat,lon"` non ne hanno bisogno |
+| `MAP_TILES_URL` | no | (vuoto) | Modello opzionale delle tessere vettoriali a monte (basemap Protomaps, es. `http://pmtiles:8080/<tileset>/{z}/{x}/{y}.mvt` da `pmtiles serve`), servito senza autenticazione su `/v1/map/tiles/{z}/{x}/{y}.mvt` per le mappe dei percorsi; vuoto = mappe su sfondo semplice |
 | `BG_MODEL` | no | `eri-high` | Modello dei lavori in background (ricerca) |
 | `BG_BUDGET_S` | no | `600` | Budget di tempo di un lavoro in background (secondi) |
 | `RESEARCH_LIVE` | no | `1` | 0 = solo il rapporto, nessun passo in diretta nella chat |

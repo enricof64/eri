@@ -162,7 +162,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # solo il proprietario e solo con WhatsApp acceso
              "whatsapp_trust",
              # offline knowledge (Kiwix): in coda
-             "cerca_wiki", "leggi_wiki"]
+             "cerca_wiki", "leggi_wiki",
+             # offline routing (Valhalla, SPEC §102): in coda
+             "percorso", "isocrona"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -253,6 +255,8 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.weather_enabled)
             elif feature == "kiwix":
                 checks[feature] = bool(s.kiwix_url)
+            elif feature == "valhalla":
+                checks[feature] = bool(s.valhalla_url)
             elif feature == "home":
                 from .home import available
                 checks[feature] = await available(principal)
@@ -293,3 +297,4 @@ from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces on
 from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)
 from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice)
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
+from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)

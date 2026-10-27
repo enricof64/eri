@@ -417,6 +417,9 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if spec.is_binary(art["type"]):
         raise spec.ArtifactInvalid(f"{art['id']} is a converted file ({art['type']}): it cannot "
                                    "be edited; change its source and call convert_file again")
+    if art["type"] in spec.MAP_TYPES:
+        raise spec.ArtifactInvalid(f"{art['id']} is a map: call percorso/isocrona again with "
+                                   "mappa=true for a new one")
     if art["type"] not in spec.TYPES:
         raise spec.ArtifactInvalid(f"{art['id']} is a {art['type']} card: call mostra_ui again "
                                    "for a new one")
