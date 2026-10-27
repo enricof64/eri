@@ -20,6 +20,8 @@ interface ArtifactSource {
     suspend fun download(id: String, version: Int?): ByteArray
     /** #354: an action tapped in an OpenUI card -> an approval request; the server's `status`. */
     suspend fun cardAction(id: String, version: Int, action: String, form: Map<String, String>): String = "failed"
+    /** The active profile's server base URL (no token): where a `map` artifact's tiles come from; null = unknown. */
+    suspend fun serverBaseUrl(): String? = null
 }
 
 /** The real one: the API of the ACTIVE profile (same server and token as the history). */
@@ -32,4 +34,5 @@ class ApiArtifactSource(private val repository: BrainRepository) : ArtifactSourc
     override suspend fun download(id: String, version: Int?) = repository.history().downloadArtifact(id, version)
     override suspend fun cardAction(id: String, version: Int, action: String, form: Map<String, String>) =
         repository.history().cardAction(id, version, action, form).status
+    override suspend fun serverBaseUrl(): String? = repository.history().baseUrl
 }

@@ -228,13 +228,14 @@ private fun Preview(state: ArtifactViewerState, actions: ArtifactViewerActions) 
     when {
         html != null -> ArtifactWebView(
             html = html,
-            // a new WebView for every document (artifact, version, theme)
-            documentKey = Triple(state.ref?.id, state.version, System.identityHashCode(html)),
+            // a new WebView for every document (artifact, version, theme, type)
+            documentKey = listOf(state.ref?.id, state.version, System.identityHashCode(html), state.type),
             background = bg,
             onRendererGone = actions.onPreviewCrashed,
             modifier = Modifier.fillMaxSize(),
             onCardMessage = actions.onCardMessage,
             artifactType = state.type,
+            serverBaseUrl = state.serverBaseUrl,
         )
         state.error != null -> ViewerError(state.error, actions.onRetry)
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
