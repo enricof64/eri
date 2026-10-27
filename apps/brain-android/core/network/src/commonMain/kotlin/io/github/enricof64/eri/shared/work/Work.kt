@@ -199,6 +199,16 @@ data class HubProject(
 )
 
 @Serializable
+data class ArchSummary(
+    val available: Boolean = false,
+    val reason: String? = null,
+    val repo: String? = null,
+    val stats: JsonObject? = null,
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val fallback: String? = null,
+)
+
+@Serializable
 data class HubSections(
     val tickets: HubTickets? = null,
     val decisions: HubDocs? = null,
@@ -206,6 +216,7 @@ data class HubSections(
     val activity: HubActivity? = null,
     val chats: HubChats? = null,
     val code: ProjectCode? = null,
+    val architecture: ArchSummary? = null,
 )
 
 @Serializable
@@ -282,8 +293,18 @@ data class ForgeView(
     val ci: List<ForgeRun> = emptyList(),
     @SerialName("ci_available") val ciAvailable: Boolean? = null,
     val branches: List<JsonObject> = emptyList(),
+    val commits: List<ForgeCommit> = emptyList(),
+    val forks: List<ForgeFork> = emptyList(),
+    val upstream: ForgeUpstream? = null,
     val errors: Map<String, String> = emptyMap(),
     val stale: Boolean = false,
+)
+
+@Serializable
+data class ForgeParent(
+    @SerialName("full_name") val fullName: String? = null,
+    val url: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
 )
 
 @Serializable
@@ -293,6 +314,39 @@ data class ForgeRepo(
     val private: Boolean = false,
     val url: String? = null,
     @SerialName("open_issues") val openIssues: Int? = null,
+    val fork: Boolean = false,
+    @SerialName("forks_count") val forksCount: Int? = null,
+    val stars: Int? = null,
+    val parent: ForgeParent? = null,
+)
+
+@Serializable
+data class ForgeCommit(
+    val sha: String = "",
+    val short: String = "",
+    val message: String = "",
+    val author: String? = null,
+    val date: String? = null,
+    val url: String? = null,
+)
+
+@Serializable
+data class ForgeFork(
+    @SerialName("full_name") val fullName: String? = null,
+    val url: String? = null,
+    val owner: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+@Serializable
+data class ForgeUpstream(
+    @SerialName("full_name") val fullName: String? = null,
+    val url: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    @SerialName("ahead_by") val aheadBy: Int? = null,
+    @SerialName("behind_by") val behindBy: Int? = null,
+    val status: String? = null,
 )
 
 @Serializable
@@ -304,6 +358,7 @@ data class ForgePull(
     val url: String? = null,
     val head: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    val ci: JsonObject? = null,
 )
 
 @Serializable
@@ -359,6 +414,24 @@ data class HeldComment(
     val title: String? = null,
     val body: String? = null,
     val author: String? = null,
+)
+
+/** `GET …/projects/{pid}/links/browse` (SPEC §62): folder picker browsing. */
+@Serializable
+data class FolderEntry(
+    val name: String = "",
+    val path: String = "",
+    val notes: Int? = null,
+)
+
+@Serializable
+data class FolderBrowse(
+    val kind: String = "",
+    val path: String = "",
+    val parent: String? = null,
+    val ok: Boolean = false,
+    val reason: String? = null,
+    val folders: List<FolderEntry> = emptyList(),
 )
 
 /** `GET …/projects/{pid}/architecture` (ticket #10): one layer of the diagram, or why not. */

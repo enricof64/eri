@@ -56,7 +56,7 @@ def test_workspace_with_known_project(monkeypatch):
     monkeypatch.setattr(work, "projects", fake_projects)
 
     # Fake graph.call
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         assert tool == "architecture_diagram"
         assert args["repo"] == "shop"
         assert args["level"] == "services"
@@ -117,7 +117,7 @@ def test_workspace_project_slug_matching(monkeypatch):
     monkeypatch.setattr(work, "projects", fake_projects)
 
     call_args = []
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         call_args.append(args)
         return json.dumps({
             "available": True, "mermaid": "", "details": {}, "stats": {"nodes": 0}
@@ -221,7 +221,7 @@ def test_graph_unavailable(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         raise graph.GraphError("timeout")
     monkeypatch.setattr(graph, "call", fake_call)
 
@@ -248,7 +248,7 @@ def test_diagram_not_available_with_reason(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         return json.dumps({"available": False, "reason": "no_compose"})
     monkeypatch.setattr(graph, "call", fake_call)
 
@@ -276,7 +276,7 @@ def test_scope_parameter_passed_to_graph(monkeypatch):
     monkeypatch.setattr(work, "projects", fake_projects)
 
     call_args = []
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         call_args.append(args)
         return json.dumps({
             "available": True, "mermaid": "", "details": {}, "stats": {"nodes": 0}
@@ -315,7 +315,7 @@ def test_bad_scope_rejected(monkeypatch):
     monkeypatch.setattr(work, "projects", fake_projects)
 
     call_count = [0]
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         call_count[0] += 1
         return json.dumps({"available": True, "mermaid": "", "details": {}, "stats": {}})
     monkeypatch.setattr(graph, "call", fake_call)
@@ -345,7 +345,7 @@ def test_no_conversation_returns_fenced_mermaid(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         return json.dumps({
             "available": True, "mermaid": "flowchart LR\n  A --> B\n",
             "details": {}, "stats": {"nodes": 2}
@@ -380,7 +380,7 @@ def test_drillable_nodes_listed(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         return json.dumps({
             "available": True, "mermaid": "flowchart LR\n  A --> B\n", "stats": {"nodes": 3},
             "details": {
@@ -423,7 +423,7 @@ def test_truncated_diagram_noted(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         return json.dumps({
             "available": True, "mermaid": "flowchart LR\n  A --> B\n", "details": {}, "stats": {
                 "nodes": 50, "total_nodes": 150, "truncated": True
@@ -456,7 +456,7 @@ def test_fallback_to_code_graph_noted(monkeypatch):
                  "code_paths": [], "graph_repo": ""}]
     monkeypatch.setattr(work, "projects", fake_projects)
 
-    async def fake_call(tool, args, timeout=None):
+    async def fake_call(tool, args, timeout=None, max_chars=None):
         return json.dumps({
             "available": True, "mermaid": "flowchart LR\n  m_api[\"api\"]\n  m_web[\"web\"]\n",
             "details": {

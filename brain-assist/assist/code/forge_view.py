@@ -1,7 +1,8 @@
 """A project's primary repository, read-only, for the project page (SPEC §63).
 
 The «Codice» tab of a work project shows its primary repo, open pull requests,
-recent CI runs and branches. They are read through the SPACE's forge connection
+recent CI runs, branches, recent commits, and forks. For forks, it also shows
+the parent repo and upstream progress. Read through the SPACE's forge connection
 (`forges.space_rows`, a linked one reads its person's token at use time, §54.7)
 whose host is the primary's — never a mirror, never a person's own connection.
 
@@ -16,12 +17,13 @@ Read-only and rate-limit-safe:
   `CODE_FORGE_VIEW_MIN_REMAINING`, default 100) or answers 429 / a secondary
   limit (403 with `Retry-After` or remaining 0), the view stops calling until
   the reset and serves the last answer marked `stale`;
-* each part (repo, pulls, ci, branches) fails alone (`errors`).
+* each part (repo, pulls, ci, branches, commits, forks) fails alone (`errors`).
 
-GitHub: `/repos/{o}/{r}`, `/pulls?state=open`, `/actions/runs`, `/branches`.
+GitHub: `/repos/{o}/{r}`, `/pulls?state=open`, `/actions/runs`, `/branches`,
+`/commits`, `/forks`, and `/compare` (for upstream progress on forks).
 Forgejo/Gitea: `/api/v1/repos/{o}/{r}`, `/pulls?state=open`, `/actions/tasks`
 (older servers without Actions answer 404: `ci` is then `[]` with
-`ci_available: false`), `/branches`.
+`ci_available: false`), `/branches`, `/commits`, `/forks`.
 """
 from __future__ import annotations
 
@@ -40,6 +42,8 @@ log = logging.getLogger("brain-assist.code.forge_view")
 PULLS_MAX = 10
 RUNS_MAX = 10
 BRANCHES_MAX = 20
+COMMITS_MAX = 5
+FORKS_MAX = 10
 TIMEOUT_S = 10.0
 
 #: (connection id, owner/repo) -> (expires, summary)
@@ -150,10 +154,17 @@ async def _get(conn: Dict[str, Any], token: str, path: str, params: Dict[str, An
 
 
 def _repo(conn: Dict[str, Any], d: Dict[str, Any]) -> Dict[str, Any]:
+    par = d.get("parent")
+    parent = None
+    if isinstance(par, dict) and par.get("full_name"):
+        parent = {"full_name": par.get("full_name"), "url": par.get("html_url"),
+                  "default_branch": par.get("default_branch")}
     return {"full_name": d.get("full_name"), "default_branch": d.get("default_branch"),
             "private": bool(d.get("private")), "archived": bool(d.get("archived")),
             "url": d.get("html_url"), "open_issues": d.get("open_issues_count"),
-            "updated_at": d.get("updated_at") or d.get("pushed_at")}
+            "updated_at": d.get("updated_at") or d.get("pushed_at"),
+            "fork": bool(d.get("fork")), "forks_count": d.get("forks_count"),
+            "stars": d.get("stargazers_count", d.get("stars_count")), "parent": parent}
 
 
 def _pull(d: Dict[str, Any]) -> Dict[str, Any]:
@@ -186,6 +197,26 @@ def _branch(d: Dict[str, Any]) -> Dict[str, Any]:
             "protected": bool(d.get("protected"))}
 
 
+def _commit(d: Dict[str, Any]) -> Dict[str, Any]:
+    commit = d.get("commit") or {}
+    author = commit.get("author") or {}
+    sha = d.get("sha") or ""
+    message = (commit.get("message") or "").split("\n")[0].strip()
+    if len(message) > 200:
+        message = message[:200]
+    return {"sha": sha, "short": sha[:7], "message": message,
+            "author": author.get("name") or (d.get("author") or {}).get("login"),
+            "date": author.get("date") or (commit.get("committer") or {}).get("date") or d.get("created"),
+            "url": d.get("html_url")}
+
+
+def _fork(d: Dict[str, Any]) -> Dict[str, Any]:
+    owner = d.get("owner") or {}
+    return {"full_name": d.get("full_name"), "url": d.get("html_url"),
+            "owner": owner.get("login"), "default_branch": d.get("default_branch"),
+            "updated_at": d.get("pushed_at") or d.get("updated_at")}
+
+
 async def summary(space_id: str, primary: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """The «Codice» view of a primary repo; never raises for a forge problem."""
     if not primary or not primary.get("owner") or not primary.get("repo"):
@@ -212,6 +243,9 @@ async def summary(space_id: str, primary: Optional[Dict[str, Any]]) -> Dict[str,
         "pulls": ("/pulls", {"state": "open", ("per_page" if gh else "limit"): PULLS_MAX}),
         "ci": ("/actions/runs" if gh else "/actions/tasks", {("per_page" if gh else "limit"): RUNS_MAX}),
         "branches": ("/branches", {("per_page" if gh else "limit"): BRANCHES_MAX}),
+        "commits": ("/commits", {("per_page" if gh else "limit"): COMMITS_MAX,
+                                  **({"stat": "false", "verification": "false", "files": "false"} if not gh else {})}),
+        "forks": ("/forks", {("per_page" if gh else "limit"): FORKS_MAX, **({"sort": "newest"} if gh else {})}),
     }
     out: Dict[str, Any] = {"available": True, "provider": conn["provider"],
                            "connection_id": conn["id"], "errors": {}, "fetched_at": now}
@@ -241,8 +275,38 @@ async def summary(space_id: str, primary: Optional[Dict[str, Any]]) -> Dict[str,
                 fn = _run_github if gh else _run_forgejo
                 out["ci"] = [fn(x) for x in (runs or [])[:RUNS_MAX] if isinstance(x, dict)]
                 out["ci_available"] = True
-        else:
+        elif name == "branches":
             out["branches"] = [_branch(x) for x in (body or [])[:BRANCHES_MAX] if isinstance(x, dict)]
+        elif name == "commits":
+            out["commits"] = [_commit(x) for x in (body or [])[:COMMITS_MAX] if isinstance(x, dict)]
+        elif name == "forks":
+            out["forks"] = [_fork(x) for x in (body or [])[:FORKS_MAX] if isinstance(x, dict)]
+    # Handle upstream comparison for forks on GitHub
+    if out.get("repo", {}).get("fork"):
+        parent = out.get("repo", {}).get("parent")
+        if parent and parent.get("full_name") and "/" in parent.get("full_name"):
+            po, pr = parent.get("full_name").split("/", 1)
+            our_default = out.get("repo", {}).get("default_branch")
+            parent_default = parent.get("default_branch")
+            up = {"full_name": parent.get("full_name"), "url": parent.get("url"),
+                  "default_branch": parent.get("default_branch")}
+            if gh and parent_default and our_default:
+                try:
+                    cmp = await _get(conn, token,
+                                     f"/repos/{quote(po, safe='')}/{quote(pr, safe='')}/compare/"
+                                     f"{quote(parent_default, safe='')}...{quote(o, safe='')}:{quote(our_default, safe='')}",
+                                     {"per_page": 1})       # only the counts, not the commit list
+                    if isinstance(cmp, dict):
+                        up["ahead_by"] = cmp.get("ahead_by")
+                        up["behind_by"] = cmp.get("behind_by")
+                        up["status"] = cmp.get("status")
+                except _Limited:
+                    limited = True
+                    out["errors"]["upstream"] = "rate_limited"
+                except ApiError as e:
+                    out["errors"]["upstream"] = e.code
+            out["upstream"] = up
+
     # Add CI info to each pull from the runs (match by head branch)
     if "pulls" in out and "ci" in out:
         for pull in out["pulls"]:

@@ -23,6 +23,8 @@ chats          brain-assist history: the project's chat folder, as the caller
                sees it (shared and their own private chats)
 code           brain-assist ERI Code: the project's sessions — only when the
                caller may use ERI Code there and the project has a codebase
+architecture   eri-coding-mcp: the services diagram's summary (stats, source),
+               never the diagram
 =============  ================================================================
 
 ``GET /v1/app/spaces/{sid}/projects/{pid}/architecture?level=services|modules|files&scope=``
@@ -88,7 +90,7 @@ _PROJECT_RE = re.compile(r"pr_[0-9A-HJKMNP-TV-Z]{26}")
 _ATT_RE = re.compile(r"ta_[0-9A-HJKMNP-TV-Z]{26}")
 _REF_RE = re.compile(r"(tk_[0-9A-HJKMNP-TV-Z]{26}|[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,9})")
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-SECTIONS = ("tickets", "decisions", "docs", "memory", "activity", "chats", "code")
+SECTIONS = ("tickets", "decisions", "docs", "memory", "activity", "chats", "code", "architecture")
 SECTION_TIMEOUT_S = 8.0
 
 
@@ -286,6 +288,12 @@ async def _code(p: Principal, pid: str, project: Dict[str, Any]) -> Dict[str, An
             "primary": work.public(d)["primary"], "sessions": sessions, "forge": forge}
 
 
+async def _arch_brief(p: Principal, pid: str, project: Dict[str, Any]) -> Dict[str, Any]:
+    """The architecture summary: stats, source, but never the mermaid diagram."""
+    a = await _architecture(p, pid, project, "services")
+    return {k: a[k] for k in ("available", "reason", "repo", "stats", "generated_at", "source", "fallback") if k in a}
+
+
 @router.get("/spaces/{space_id}/projects/{project_id}/code")
 async def project_code(space_id: str, project_id: str, p: Principal = Depends(require_principal)):
     """The «Codice» tab on its own (the same as the hub's `code` section)."""
@@ -370,6 +378,7 @@ async def project_hub(space_id: str, project_id: str, p: Principal = Depends(req
         "activity": lambda: _activity(space_id, project_id, who),
         "chats": lambda: _chats(p, project_id),
         "code": lambda: _code(p, project_id, project),
+        "architecture": lambda: _arch_brief(p, project_id, project),
     }
 
     async def one(name: str) -> Any:
@@ -429,7 +438,7 @@ async def _architecture(p: Principal, pid: str, project: Dict[str, Any], level: 
     if scope:
         args["scope"] = scope
     try:
-        raw = json.loads(await graph.call("architecture_diagram", args))
+        raw = json.loads(await graph.call("architecture_diagram", args, max_chars=graph.JSON_MAX_CHARS))
     except (graph.GraphError, ValueError):
         return {**base, "repo": gid, "reason": "unavailable"}
     if not isinstance(raw, dict):
@@ -596,8 +605,8 @@ async def _space_nextcloud(p: Principal):
     return conf if conf is not None and not conf.root else None
 
 
-async def _note_count(conf, category: str) -> int:
-    """Notes in `category` or below it (Notes has no category endpoint)."""
+async def _note_categories(conf) -> List[str]:
+    """All note categories from the Notes API."""
     import httpx
     from . import http as _http
     try:
@@ -616,9 +625,15 @@ async def _note_count(conf, category: str) -> int:
         rows = r.json() or []
     except ValueError:
         raise ApiError(502, "notes.provider_error", "unreadable answer from Nextcloud Notes")
+    return [str(n.get("category") or "") for n in rows if isinstance(n, dict)]
+
+
+async def _note_count(conf, category: str) -> int:
+    """Notes in `category` or below it (Notes has no category endpoint)."""
+    categories = await _note_categories(conf)
     pre = category + "/"
-    return sum(1 for n in rows if isinstance(n, dict)
-               and (str(n.get("category") or "") == category or str(n.get("category") or "").startswith(pre)))
+    return sum(1 for c in categories
+               if c == category or c.startswith(pre))
 
 
 @router.get("/spaces/{space_id}/projects/{project_id}/links/check")
@@ -660,4 +675,115 @@ async def check_folder_link(space_id: str, project_id: str, kind: str, ref: str,
     except ApiError:
         return {**out, "ok": False, "reason": "provider_error"}
     return {**out, "ok": True, "exists": n > 0, "notes": n}
+
+
+@router.get("/spaces/{space_id}/projects/{project_id}/links/browse")
+async def browse_folder_links(space_id: str, project_id: str, kind: str, path: str = "",
+                              p: Principal = Depends(require_principal)):
+    """Browse the subfolders of a linked folder in the SPACE's Nextcloud or
+    ERI Notes. Returns `{kind, path (normalised), parent, ok, folders, reason?}`.
+
+    Paths are normalised: empty or "/" → root; for nextcloud_folder the root
+    path is "/"; for note_folder it is "". The parent path is None at the root.
+    For nextcloud folders, returns WebDAV subfolders up to 500. For note
+    folders, returns unique immediate category children (a level of the
+    tree), with the count of notes in each subtree.
+
+    `ok: false` with `reason`: `not_configured` (no space account), `not_found`
+    (the path does not exist in Nextcloud), `provider_error` (Nextcloud or
+    Notes API unreachable)."""
+    who = _in_space(p, space_id)
+    if not _PROJECT_RE.fullmatch(project_id or ""):
+        raise ApiError(404, "project.not_found", "project not found")
+    await _project(space_id, project_id, who)                 # readable by the person, or 404
+    k = (kind or "").strip().lower()
+    if k not in FOLDER_KINDS:
+        raise ApiError(422, "project.bad_link", "kind: nextcloud_folder or note_folder")
+
+    # Normalize path
+    norm_path = path.strip() if path else ""
+    if norm_path in ("/", ""):
+        norm_path = ""
+    else:
+        norm_path = _folder_ref(k, norm_path)
+
+    # Root path value for the answer
+    root_path = "/" if k == "nextcloud_folder" else ""
+    norm_path_answer = root_path if norm_path == "" else norm_path
+
+    # Calculate parent
+    if norm_path == "":
+        parent = None
+    elif k == "nextcloud_folder":
+        # nextcloud: "/a/b" → "/a", "/a" → "/"
+        stripped = norm_path.rstrip("/")
+        if "/" in stripped:
+            parent = stripped.rsplit("/", 1)[0] or "/"
+        else:
+            parent = "/"
+    else:
+        # note_folder: "a/b" → "a", "a" → ""
+        parts = norm_path.rsplit("/", 1)
+        parent = parts[0] if len(parts) > 1 else ""
+
+    conf = await _space_nextcloud(p)
+    if conf is None:
+        return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
+                "reason": "not_configured", "folders": []}
+
+    if k == "nextcloud_folder":
+        from . import project_folders
+        from .docstores import StoreError
+        try:
+            rows = await project_folders.browse(conf, norm_path_answer)
+        except StoreError:
+            return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
+                    "reason": "provider_error", "folders": []}
+        if rows is None:
+            return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
+                    "reason": "not_found", "folders": []}
+        folders = rows[:500]
+        return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": True,
+                "folders": folders}
+
+    # note_folder
+    try:
+        categories = await _note_categories(conf)
+    except ApiError:
+        return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
+                "reason": "provider_error", "folders": []}
+
+    # Build immediate children (unique first segments at this level)
+    children_set: set = set()
+    prefix = "" if norm_path == "" else norm_path + "/"
+    for cat in categories:
+        if norm_path == "":
+            # root: get first segment of each category
+            child = cat.split("/")[0] if cat else ""
+        elif cat.startswith(prefix):
+            # non-root: get the next segment after prefix
+            remainder = cat[len(prefix):]
+            child = remainder.split("/")[0] if remainder else ""
+        else:
+            continue
+
+        if child:  # skip empty children
+            children_set.add(child)
+
+    # Count notes for each child (entire subtree)
+    children_map: Dict[str, int] = {}
+    for child in children_set:
+        child_prefix = "" if norm_path == "" else prefix
+        child_full = child_prefix + child
+        child_pre = child_full + "/"
+        count = sum(1 for c in categories
+                    if c == child_full or c.startswith(child_pre))
+        children_map[child] = count
+
+    folders = [{"name": name, "path": ("" if norm_path == "" else prefix) + name, "notes": count}
+               for name, count in sorted(children_map.items(), key=lambda x: x[0].lower())]
+    folders = folders[:500]
+
+    return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": True,
+            "folders": folders}
 

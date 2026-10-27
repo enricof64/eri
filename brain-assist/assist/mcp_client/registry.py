@@ -610,7 +610,9 @@ def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
                       source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}")
 
 
-def format_result(res: Dict[str, Any]) -> Tuple[str, bool]:
+def format_result(res: Dict[str, Any], cap: Optional[int] = None) -> Tuple[str, bool]:
+    """Text of a tool result, capped at `cap` (default MCP_RESULT_MAX_CHARS,
+    sized for a model's context; a machine-read JSON answer passes its own)."""
     parts: List[str] = []
     for c in res.get("content") or []:
         if not isinstance(c, dict):
@@ -628,7 +630,7 @@ def format_result(res: Dict[str, Any]) -> Tuple[str, bool]:
     if not any(x.strip() for x in parts) and res.get("structuredContent") is not None:
         parts = [json.dumps(res["structuredContent"], ensure_ascii=False)]
     text = CTRL.sub("", "\n".join(parts)).strip() or "(empty result)"
-    cap = result_max_chars()
+    cap = cap or result_max_chars()
     if len(text) > cap:
         text = text[:cap] + f"\n… (truncated, {len(text) - cap} more characters)"
     return text, bool(res.get("isError"))

@@ -63,8 +63,15 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9._-]+", "-", (name or "").lower()).strip("-")[:100]
 
 
-async def call(tool: str, args: Dict[str, Any], timeout: Optional[float] = None) -> str:
-    """Text answer of a read-only eri-coding MCP tool; GraphError otherwise."""
+#: A JSON answer (``format: json``) is parsed, not shown to a model: the
+#: model-sized MCP_RESULT_MAX_CHARS cap (4000) would cut it mid-document.
+JSON_MAX_CHARS = 2_000_000
+
+
+async def call(tool: str, args: Dict[str, Any], timeout: Optional[float] = None,
+               max_chars: Optional[int] = None) -> str:
+    """Text answer of a read-only eri-coding MCP tool; GraphError otherwise.
+    `max_chars`: the length cap of the answer (default: the model-sized one)."""
     if tool not in READ_TOOLS:
         raise GraphError(f"tool {tool!r} is not a read-only graph tool")
     c = cfg()
@@ -78,7 +85,7 @@ async def call(tool: str, args: Dict[str, Any], timeout: Optional[float] = None)
         res = await protocol.call_tool(ep, tool, args)
     except Exception as e:  # noqa: BLE001
         raise GraphError(f"code graph unreachable ({type(e).__name__})")
-    text, is_err = format_result(res)
+    text, is_err = format_result(res, max_chars)
     if is_err:
         raise GraphError((text or "graph tool error")[:300])
     return text or ""
