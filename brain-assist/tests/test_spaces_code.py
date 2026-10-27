@@ -268,8 +268,11 @@ def test_session_opens_on_the_primary_only(client, world):
     assert "code.project_required" in _new(client, path="diary").text
     assert "code.not_primary" in _new(client, path="app-mirror", project_id=P1).text
     assert _new(client, path="svc", project_id=P3).status_code == 404
-    # no in-place edits, no new repositories in a work space
+    # no new repositories in a work space; in-place edits only for owners/admins
     assert "code.mode_work" in _new(client, mode="direct").text
+    d = _ok(_new(client, "alice", mode="direct"))
+    assert d["project_id"] == P1
+    assert d["mode"] == "direct" and d["status"] == "pending_approval"    # starts after the phone approval
     assert "code.mode_work" in _new(client, mode="new", slug="x").text
     # carol (project-scoped) may code in Acme, not in Beta
     assert _new(client, "carol").status_code == 200

@@ -1330,7 +1330,8 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                         project=project, visibility=visibility)
     if mode == "direct":
         insert(sid, p, mode, shown, title, executor.id, planner.id if planner else None,
-               "pending_approval", cid, start_request=req, paid=paid, session_mode=meta_session_mode, code_mode=code_mode)
+               "pending_approval", cid, start_request=req, paid=paid, session_mode=meta_session_mode, code_mode=code_mode,
+               project=project, visibility=visibility)
         if not task:
             update(sid, first_context=json.dumps({"mode": mode, "path": path or graph_repo,
                                                   "graph_repo": graph_repo}))
