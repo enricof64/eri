@@ -18,7 +18,6 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -148,15 +147,6 @@ class RefreshNewsAction : ActionCallback {
     }
 }
 
-private val NEWS_FILTER = ActionParameters.Key<String>("news_filter")
-
-class SetNewsFilterAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val section = parameters[NEWS_FILTER]?.ifBlank { null }
-        newsRepository(context).setFilter(section)
-        NewsWidget.reload(context)
-    }
-}
 
 class OpenEditionAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
@@ -514,9 +504,7 @@ private fun LargeLayout(
                                     if (chip == NewsDesign.MORE_CHIP) {
                                         actionStartActivity(NewsSectionPickerActivity.intent(context))
                                     } else {
-                                        actionRunCallback<SetNewsFilterAction>(
-                                            actionParametersOf(NEWS_FILTER to (if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
-                                        )
+                                        actionStartActivity(NewsSectionPickerActivity.applyIntent(context, if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
                                     }
                                 ),
                             contentAlignment = Alignment.Center,
