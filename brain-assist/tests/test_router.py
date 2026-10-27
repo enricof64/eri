@@ -20,7 +20,8 @@ def test_offers_all_server_and_device_tools():
     # then ERI Agenda (SPEC §35), always registered, and nearby_places (SPEC §40)
     tail = [n for n in ["camera_look", "location", "stato_server", "paperless_upload", "nextcloud_upload",
                         "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
-                        "nearby_places", "load_skill", "whatsapp_trust"]  # SPEC §40, §42; 2026-10-22
+                        "nearby_places", "load_skill", "whatsapp_trust",
+                        "cerca_wiki", "leggi_wiki"]  # SPEC §40, §42; 2026-10-22; offline knowledge (Kiwix)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

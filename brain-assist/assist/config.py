@@ -88,6 +88,8 @@ class Settings:
     # Empty disables the expensive extractor while ordinary web_search remains
     # available through SearXNG.
     firecrawl_url: str = "http://firecrawl-api:3002"
+    # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
+    kiwix_url: str = ""
     ha_url: str = ""
     ha_token: str = ""
     timezone: str = "UTC"
@@ -147,6 +149,7 @@ class Settings:
             tts_base=e.get("TTS_BASE", "").rstrip("/"),
             searxng_url=e.get("SEARXNG_URL", "http://SearXNG:8080").rstrip("/"),
             firecrawl_url=e.get("FIRECRAWL_URL", "http://firecrawl-api:3002").rstrip("/"),
+            kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             ha_url=e.get("HA_URL", "").rstrip("/"),
             ha_token=e.get("HA_TOKEN", "").strip(),
             timezone=inst["timezone"],

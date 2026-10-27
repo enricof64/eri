@@ -35,7 +35,7 @@ EGRESS_TOOLS = frozenset({"read_url"})
 
 # Tools that never read private data: a run made ONLY of these may keep
 # `read_url` (e.g. a scheduled "news digest" with web_search + read_url).
-PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather"})
+PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "leggi_wiki"})
 
 # Automatic continuation after an approval (autoresume.py): read-only, no
 # egress. The router still picks among these per turn; the agent's MCP/OpenAPI
