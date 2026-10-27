@@ -291,8 +291,8 @@ object WorkProjectRules {
     fun budgetFraction(view: BudgetView?): Float? {
         if (view == null) return null
         val fractions = listOfNotNull(
-            view.limits.monthlyTokens?.let { limit -> view.usage.tokens.toFloat() / limit },
-            view.limits.monthlyAmount.takeIf { it > 0 }?.let { limit -> (view.usage.amount.toFloat() / limit).coerceAtMost(1f) },
+            view.limits.monthlyTokens?.takeIf { it > 0 }?.let { limit -> view.usage.tokens.toFloat() / limit },
+            view.limits.monthlyAmount?.takeIf { it > 0 }?.let { limit -> (view.usage.amount / limit).toFloat() },
         )
         return fractions.maxOrNull()
     }
@@ -305,11 +305,11 @@ object WorkProjectRules {
             n < 1000 -> n.toString()
             n < 1_000_000 -> {
                 val k = n / 1000.0
-                String.format("%.1f", k).replace(".", ",") + "k"
+                String.format("%.1f", k).replace(".", ",").removeSuffix(",0") + "k"
             }
             else -> {
                 val m = n / 1_000_000.0
-                String.format("%.1f", m).replace(".", ",") + "M"
+                String.format("%.1f", m).replace(".", ",").removeSuffix(",0") + "M"
             }
         }
     }

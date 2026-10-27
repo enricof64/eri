@@ -1,7 +1,11 @@
 package io.github.enricof64.eri.ui.work
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +80,11 @@ private fun SectionFailed(hub: ProjectHub?, name: String) {
 
 @Composable
 fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
+    val routineSavedMsg = stringResource(R.string.work_routine_saved)
+    val routineStartedMsg = stringResource(R.string.work_routine_started)
+    val routineDeletedMsg = stringResource(R.string.work_routine_deleted)
+    val budgetResumedMsg = stringResource(R.string.work_budget_resumed)
+    val budgetSavedMsg = stringResource(R.string.work_budget_saved)
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val hub = ui.hubs[pid]
@@ -127,8 +137,8 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                         Column(Modifier.weight(1f)) {
                                             Text(goal.title, style = BrainType.body, color = c.t1)
                                             Text(io.github.enricof64.eri.shared.work.WorkProjectRules.goalLabel(goal), style = BrainType.meta, color = c.t3)
-                                            if (goal.targetDate != null) {
-                                                Text(goal.targetDate, style = BrainType.bodySmall, color = c.t3)
+                                            goal.targetDate?.let { d ->
+                                                Text(d, style = BrainType.bodySmall, color = c.t3)
                                             }
                                         }
                                         MiniChip(when(goal.status) { "active" -> stringResource(R.string.work_goal_active); "done" -> stringResource(R.string.work_goal_done); else -> stringResource(R.string.work_goal_dropped) },
@@ -137,7 +147,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                     androidx.compose.material3.LinearProgressIndicator(
                                         progress = { io.github.enricof64.eri.shared.work.WorkProjectRules.goalFraction(goal) },
                                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                                        trackColor = c.bg2,
+                                        trackColor = c.s2,
                                     )
                                 }
                                 if (showDialog && gl.canEdit) {
@@ -185,8 +195,8 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                         Column(Modifier.weight(1f)) {
                                             Text(routine.name, style = BrainType.body, color = c.t1)
                                             Text(io.github.enricof64.eri.shared.work.WorkProjectRules.scheduleLine(routine.schedule), style = BrainType.meta, color = c.t3)
-                                            if (routine.nextRun != null) {
-                                                Text(stringResource(R.string.work_routine_next_run) + ": " + relative(routine.nextRun), style = BrainType.bodySmall, color = c.t3)
+                                            routine.nextRun?.let { nr ->
+                                                Text(stringResource(R.string.work_routine_next_run) + ": " + relative(nr), style = BrainType.bodySmall, color = c.t3)
                                             }
                                             if (routine.lastStatus != null) {
                                                 Text(stringResource(R.string.work_routine_last_status) + ": " + routine.lastStatus + (routine.lastTicket?.let { " · $it" } ?: ""), style = BrainType.bodySmall, color = c.t3)
@@ -194,13 +204,13 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                         }
                                         androidx.compose.material3.Switch(
                                             checked = routine.enabled,
-                                            onCheckedChange = { vm.toggleRoutine(pid, routine.id, !routine.enabled, stringResource(R.string.work_routine_saved)) },
+                                            onCheckedChange = { vm.toggleRoutine(pid, routine.id, !routine.enabled, routineSavedMsg) },
                                             enabled = rl.canEdit
                                         )
                                     }
                                     if (rl.canEdit) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            TextButton(onClick = { vm.runRoutineNow(pid, routine.id, stringResource(R.string.work_routine_started)) }, modifier = Modifier.weight(1f)) {
+                                            TextButton(onClick = { vm.runRoutineNow(pid, routine.id, routineStartedMsg) }, modifier = Modifier.weight(1f)) {
                                                 Text(stringResource(R.string.work_routine_run_now))
                                             }
                                             TextButton(onClick = { showDelete = true }, modifier = Modifier.weight(1f)) {
@@ -215,7 +225,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                         title = { Text(stringResource(R.string.work_routine_delete)) },
                                         text = { Text(routine.name) },
                                         confirmButton = {
-                                            TextButton(onClick = { vm.deleteRoutine(pid, routine.id, stringResource(R.string.work_routine_deleted)); showDelete = false }) {
+                                            TextButton(onClick = { vm.deleteRoutine(pid, routine.id, routineDeletedMsg); showDelete = false }) {
                                                 Text(stringResource(R.string.work_routine_delete), color = c.rose)
                                             }
                                         },
@@ -262,7 +272,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                 androidx.compose.material3.LinearProgressIndicator(
                                     progress = { frac },
                                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                                    trackColor = c.bg2,
+                                    trackColor = c.s2,
                                 )
                                 Text(
                                     "${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())} / ${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.limits.monthlyTokens?.toLong() ?: 0)}" +
@@ -279,7 +289,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         Text(stringResource(R.string.work_budget_attribution_note), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (bv.state == "paused" && bv.canManage) {
-                                TextButton(onClick = { vm.overrideBudget(pid, stringResource(R.string.work_budget_resumed)) }, modifier = Modifier.weight(1f)) {
+                                TextButton(onClick = { vm.overrideBudget(pid, budgetResumedMsg) }, modifier = Modifier.weight(1f)) {
                                     Text(stringResource(R.string.work_budget_resume))
                                 }
                             }
@@ -530,6 +540,11 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
 @Composable
 private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkViewModel, pid: String, onDismiss: () -> Unit, canDelete: Boolean) {
+    val goalSavedMsg = stringResource(R.string.work_goal_saved)
+    val goalDeletedMsg = stringResource(R.string.work_goal_deleted)
+    val goalCanceledMsg = stringResource(R.string.work_goal_cancel)
+    val goalSaveButtonMsg = stringResource(R.string.work_goal_save)
+    val goalDeleteButtonMsg = stringResource(R.string.work_goal_delete)
     var title by remember { mutableStateOf(goal.title) }
     var description by remember { mutableStateOf(goal.description) }
     var targetDate by remember { mutableStateOf(goal.targetDate ?: "") }
@@ -565,14 +580,14 @@ private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkV
                     put("target_date", targetDate.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
                     put("status", JsonPrimitive(status))
                 }.toString()
-                vm.updateGoal(pid, goal.id, json, stringResource(R.string.work_goal_saved))
+                vm.updateGoal(pid, goal.id, json, goalSavedMsg)
                 onDismiss()
             }) { Text(stringResource(R.string.work_goal_save)) }
         },
         dismissButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (canDelete) {
-                    TextButton(onClick = { vm.deleteGoal(pid, goal.id, stringResource(R.string.work_goal_deleted)); onDismiss() }) {
+                    TextButton(onClick = { vm.deleteGoal(pid, goal.id, goalDeletedMsg); onDismiss() }) {
                         Text(stringResource(R.string.work_goal_delete), color = c.rose)
                     }
                 }
@@ -584,6 +599,8 @@ private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkV
 
 @Composable
 private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
+    val goalSavedMsg = stringResource(R.string.work_goal_saved)
+    val goalCanceledMsg = stringResource(R.string.work_goal_cancel)
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var targetDate by remember { mutableStateOf("") }
@@ -606,7 +623,7 @@ private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit)
                     targetDate = targetDate.takeIf { it.isNotBlank() },
                     status = "active"
                 )
-                vm.createGoal(pid, draft, stringResource(R.string.work_goal_saved))
+                vm.createGoal(pid, draft, goalSavedMsg)
                 onDismiss()
             }) { Text(stringResource(R.string.work_goal_save)) }
         },
@@ -618,6 +635,8 @@ private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit)
 
 @Composable
 private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.github.enricof64.eri.shared.work.Goal>, onDismiss: () -> Unit) {
+    val routineSavedMsg = stringResource(R.string.work_routine_saved)
+    val routineCanceledMsg = stringResource(R.string.work_routine_cancel)
     var name by remember { mutableStateOf("") }
     var frequencyKind by remember { mutableStateOf("daily") }
     var dailyTime by remember { mutableStateOf("09:00") }
@@ -635,13 +654,12 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.work_routine_new)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth().heightIn(maxHeight = 500.dp).verticalScroll(rememberScrollState())) {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.work_routine_name)) }, modifier = Modifier.fillMaxWidth())
-                androidx.compose.material3.SegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("daily" to stringResource(R.string.work_routine_daily), "weekly" to stringResource(R.string.work_routine_weekly), "cron" to stringResource(R.string.work_routine_cron)).forEach { (kind, label) ->
-                        androidx.compose.material3.SegmentedButton(selected = frequencyKind == kind, onClick = { frequencyKind = kind }, modifier = Modifier.weight(1f)) {
-                            Text(label)
-                        }
+                        androidx.compose.material3.FilterChip(selected = frequencyKind == kind, onClick = { frequencyKind = kind }, label = {
+                            Text(label)})
                     }
                 }
                 when (frequencyKind) {
@@ -658,7 +676,7 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                 if (goals.isNotEmpty()) {
                     Text(stringResource(R.string.work_routine_goal_label), style = BrainType.label)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        listOf("" to stringResource(R.string.work_goal_no_goals)) forEach { (gid, glabel) ->
+                        listOf("" to stringResource(R.string.work_goal_no_goals)).forEach { (gid, glabel) ->
                             androidx.compose.material3.FilterChip(selected = selectedGoalId == gid, onClick = { selectedGoalId = gid }, label = { Text(glabel) })
                         }
                         goals.forEach { goal ->
@@ -694,7 +712,7 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                     template = template,
                     enabled = true
                 )
-                vm.createRoutine(pid, draft, stringResource(R.string.work_routine_saved))
+                vm.createRoutine(pid, draft, routineSavedMsg)
                 onDismiss()
             }) { Text(stringResource(R.string.work_routine_save)) }
         },
@@ -706,6 +724,8 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
 
 @Composable
 private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetView, vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
+    val budgetSavedMsg = stringResource(R.string.work_budget_saved)
+    val budgetCanceledMsg = stringResource(R.string.work_budget_cancel)
     var monthlyTokens by remember { mutableStateOf((bv.limits.monthlyTokens ?: 0).toString()) }
     var monthlyAmount by remember { mutableStateOf((bv.limits.monthlyAmount ?: 0.0).toString()) }
     var alertPct by remember { mutableStateOf((bv.limits.alertPct).toString()) }
@@ -734,7 +754,7 @@ private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetVie
                     alertPct = alertPct.toIntOrNull(),
                     hardStop = hardStop
                 )
-                vm.setBudget(pid, draft, stringResource(R.string.work_budget_saved))
+                vm.setBudget(pid, draft, budgetSavedMsg)
                 onDismiss()
             }) { Text(stringResource(R.string.work_budget_save)) }
         },

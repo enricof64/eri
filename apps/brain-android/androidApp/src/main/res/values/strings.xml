@@ -416,8 +416,6 @@
     <string name="work_cat_review">In review</string>
     <string name="work_cat_backlog">Backlog</string>
     <!-- Field labels -->
-    <string name="work_f_due">Due</string>
-    <string name="work_f_due_hint">Due (YYYY-MM-DD)</string>
     <string name="work_goal_label">Goal</string>
     <!-- Goals (SPEC §106) -->
     <string name="work_goals_title">Goals</string>
@@ -488,5 +486,4 @@
     <string name="work_budget_attribution_note">Only ERI Code sessions, routines, and project scheduled tasks are counted.</string>
     <string name="work_budget_saved">Budget limits saved</string>
     <string name="work_budget_resumed">Budget resumed for this month</string>
-    <string name="work_cancel">Cancel</string>
 </resources>
