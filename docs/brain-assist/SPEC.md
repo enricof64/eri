@@ -2279,10 +2279,11 @@ geolocation, multiple windows, JS-opened windows **off**; `blockNetworkLoads`, n
 cookies, no `addJavascriptInterface`; permission requests, file choosers, popups and JS dialogs
 refused. `shouldInterceptRequest` answers every request with an empty 403 except `data:`/`blob:`
 (the document itself arrives as a `data:` main-frame request — measured on API 35; neither leaves
-the device) and `shouldOverrideUrlLoading` refuses every navigation. No separate app process (a
-pane must live in the chat window); the renderer is already an isolated process, and a renderer
-crash only drops the preview. Known limit: WebRTC cannot be disabled in a WebView nor by CSP, so a
-hostile `html` artifact could leak its own content via a STUN request.
+the device). The one exception is the `map` type (§102). `shouldOverrideUrlLoading` refuses every
+navigation. No separate app process (a pane must live in the chat window); the renderer is already
+an isolated process, and a renderer crash only drops the preview. Known limit: WebRTC cannot be
+disabled in a WebView nor by CSP, so a hostile `html` artifact could leak its own content via a
+STUN request.
 
 #### 18.3.1 The channel out of an OpenUI card (#354)
 A `ui` card (`mostra_ui`) may send ONE kind of message back, and only from our own nonce'd
@@ -12243,5 +12244,9 @@ Modules: brain-assist `tools/valhalla.py`, `maptiles.py`, the `map` artifact in 
   unauthenticated on purpose: a sandboxed page cannot send the token, the data is public OpenStreetMap tiles and
   the upstream is fixed by the operator. Unset = the offline drawing only. No labels on the map (no glyph server):
   the stops are numbered markers and listed under the map.
-- The Android artifact viewer blocks every network load (§18.3), so on the phone the map is the offline drawing;
-  the web viewer gets the full map.
+- **Android** artifact viewer (§18.3): keeps every WebView switch of §18.3 (`blockNetworkLoads`
+  included); for an artifact whose server-side type is `map` only, `shouldInterceptRequest` lets
+  the app itself fetch (GET, no cookies, no token, no page headers, no redirects, size-capped)
+  exactly the two pinned MapLibre URLs and `https://artifact.invalid/v1/map/tiles/{z}/{x}/{y}.mvt`,
+  forwarded to the same path on the active profile's server (z ≤ 15, x/y in range); everything
+  else stays a 403 and offline the drawing stays (`ArtifactMapNetPolicy.kt`, unit-tested).

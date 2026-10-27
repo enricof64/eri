@@ -29,6 +29,8 @@ data class ArtifactViewerState(
     val content: ArtifactContent? = null,
     /** Viewer document of [version] for the preview (§18.3). */
     val html: String? = null,
+    /** Server of the profile that rendered [html] (no token), for a `map` artifact's tiles. */
+    val serverBaseUrl: String? = null,
     val mode: ArtifactViewMode = ArtifactViewMode.PREVIEW,
     /** The other artifacts of the conversation (switcher in the title). */
     val others: List<ArtifactSummary> = emptyList(),
@@ -210,7 +212,8 @@ class ArtifactViewModel(
         renderJob = viewModelScope.launch {
             try {
                 val html = source.render(ref.id, version, theme, lang)
-                _state.update { cur -> if (cur.ref?.id != ref.id || cur.version != version) cur else cur.copy(html = html, rendering = false) }
+                val server = try { source.serverBaseUrl() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                _state.update { cur -> if (cur.ref?.id != ref.id || cur.version != version) cur else cur.copy(html = html, serverBaseUrl = server, rendering = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

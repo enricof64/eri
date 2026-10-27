@@ -42,6 +42,7 @@ fun ArtifactWebView(
     /** #354: the messages of an OpenUI card ([ArtifactCardChannel]); null = none (every other type). */
     onCardMessage: ((ArtifactCardChannel.Message) -> Unit)? = null,
     artifactType: String = "",
+    serverBaseUrl: String? = null,
 ) {
     val gone = rememberUpdatedState(onRendererGone)
     val card = rememberUpdatedState(onCardMessage)
@@ -50,7 +51,8 @@ fun ArtifactWebView(
             factory = { ctx ->
                 WebView(ctx).apply {
                     applyArtifactPolicy({ gone.value() }, cardReader(html, artifactType) { m -> card.value?.invoke(m) }
-                        .takeIf { onCardMessage != null && artifactType == "ui" })
+                        .takeIf { onCardMessage != null && artifactType == "ui" },
+                        mapNet = ArtifactMapNet(artifactType, serverBaseUrl).takeIf { artifactType == ArtifactMapNetPolicy.TYPE })
                     setBackgroundColor(background.toArgb())
                     loadDataWithBaseURL(ArtifactWebViewPolicy.BASE_URL, html, ArtifactWebViewPolicy.MIME, ArtifactWebViewPolicy.ENCODING, null)
                 }
@@ -75,6 +77,7 @@ fun WebView.applyArtifactPolicy(
     onRefusedNavigation: ((WebResourceRequest) -> Unit)? = null,
     /** The document finished loading (an inline card then measures itself, InlineCardView.kt). */
     onPageFinished: ((WebView) -> Unit)? = null,
+    mapNet: ArtifactMapNet? = null,
 ) {
     val cookies = CookieManager.getInstance()
     for ((flag, on) in ArtifactWebViewPolicy.FLAGS) {
@@ -100,7 +103,7 @@ fun WebView.applyArtifactPolicy(
     }
     settings.cacheMode = WebSettings.LOAD_NO_CACHE
     // No addJavascriptInterface anywhere (ArtifactWebViewPolicy.JS_INTERFACES is empty).
-    webViewClient = ArtifactWebViewClient(onRendererGone, onRefusedNavigation, onPageFinished)
+    webViewClient = ArtifactWebViewClient(onRendererGone, onRefusedNavigation, onPageFinished, mapNet)
     webChromeClient = ArtifactChromeClient()
 }
 
@@ -124,15 +127,17 @@ private class ArtifactWebViewClient(
     private val onRendererGone: () -> Unit,
     private val onRefusedNavigation: ((WebResourceRequest) -> Unit)? = null,
     private val onPageFinished: ((WebView) -> Unit)? = null,
+    private val mapNet: ArtifactMapNet? = null,
 ) : WebViewClient() {
 
     override fun onPageFinished(view: WebView?, url: String?) {
         if (view != null) onPageFinished?.invoke(view)
     }
 
-    /** Every request that could leave the WebView gets an empty local 403 (only data:/blob: pass, see the policy). */
+    /** Every request that could leave the WebView gets an empty local 403 (only data:/blob: pass, see the policy). SPEC §102: a `map` artifact's pinned library and tiles, fetched by the app (ArtifactMapNetPolicy). */
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
         if (ArtifactWebViewPolicy.isAllowedRequest(request?.url?.toString())) return null
+        mapNet?.intercept(request)?.let { return it }
         return blocked()
     }
 
