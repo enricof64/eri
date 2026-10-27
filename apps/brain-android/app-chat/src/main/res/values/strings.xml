@@ -147,6 +147,13 @@
     <string name="reasoning_on">on</string>
     <string name="reasoning_off">off</string>
     <string name="reasoning_hint">Thinks before answering (slower). Applies to whoever answers this chat and is remembered for the conversation.</string>
+    <string name="reasoning_level">Reasoning level</string>
+    <string name="reasoning_level_low">Low</string>
+    <string name="reasoning_level_medium">Medium</string>
+    <string name="reasoning_level_high">High</string>
+    <string name="ironic_tone_title">Ironic tone</string>
+    <string name="ironic_tone_body">Dry, light jokes in typed chats, never on serious topics. Not for voice.</string>
+    <string name="ironic_tone_error">Could not save: %1$s</string>
     <string name="voice_input">Dictate</string>
     <string name="dictation_stop">Stop dictation</string>
     <string name="dictation_transcribing">Transcribing…</string>

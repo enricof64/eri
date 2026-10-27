@@ -86,6 +86,16 @@ class WsMessagesTest {
         assertEquals("text", o.str("type")); assertEquals("t2", o.str("turn_id")); assertEquals("che tempo fa?", o.str("text"))
     }
 
+    @Test fun textWithThinkingAndReasoningLevel() {
+        val o = enc(ClientMessage.Text("t2", "ciao", thinking = true, reasoningLevel = "low"))
+        assertEquals("text", o.str("type"))
+        assertEquals("true", o.str("thinking"))
+        assertEquals("low", o.str("reasoning_level"))
+        val plain = enc(ClientMessage.Text("t3", "hello"))
+        assertFalse("thinking" in plain, "null thinking should not be encoded")
+        assertFalse("reasoning_level" in plain, "null reasoning_level should not be encoded")
+    }
+
     @Test fun screenshot() {
         val o = enc(ClientMessage.Screenshot("t3", dataB64 = "AAA="))
         assertEquals("screenshot", o.str("type")); assertEquals("image/jpeg", o.str("mime")); assertEquals("AAA=", o.str("data_b64"))

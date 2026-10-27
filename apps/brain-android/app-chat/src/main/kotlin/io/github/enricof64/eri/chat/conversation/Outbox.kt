@@ -23,6 +23,8 @@ data class OutboxEntry(
     val model: String? = null,
     val askAnswer: AskAnswer? = null,
     val mode: String? = null,
+    val thinking: Boolean? = null,
+    val reasoningLevel: String? = null,
     /** Attachments went with it. They are not kept: such a message is never re-sent by itself. */
     val hadFiles: Boolean = false,
     val sentAtMs: Long = 0,

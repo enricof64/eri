@@ -242,7 +242,12 @@ const val MAX_HISTORY = 50
  * Where a turn goes, read at every turn (a voice chat inside ERI Chat): its
  * conversation and the model asked for ("Reason" toggle, model selector).
  */
-data class TurnOptions(val conversationId: String? = null, val model: String? = null)
+data class TurnOptions(
+    val conversationId: String? = null,
+    val model: String? = null,
+    val thinking: Boolean? = null,
+    val reasoningLevel: String? = null,
+)
 
 sealed class VoiceEvent {
     /** Un turno chiuso: serve alla chat in-app per aggiungere i due messaggi. */
@@ -1067,7 +1072,7 @@ class AssistVoiceSession(
         // P3: il fotogramma (videochiamata) o lo screenshot («Guarda») parte PRIMA di audio_end.
         attachImage(t, ImageStage.VOICE_END, null)
         val o = turnOptions?.invoke()
-        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model))
+        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel))
     }
 
     // ── P3 «Occhi»: contesto per turno e immagini ───────────────────────────
@@ -1224,7 +1229,7 @@ class AssistVoiceSession(
 
     private fun textMessage(turnId: String, text: String): ClientMessage.Text {
         val o = turnOptions?.invoke()
-        return ClientMessage.Text(turnId, text, conversationId = o?.conversationId, model = o?.model)
+        return ClientMessage.Text(turnId, text, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel)
     }
 
     /** Annulla il turno in corso (barge-in, nuovo testo, tasto stop). */

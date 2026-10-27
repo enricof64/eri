@@ -352,7 +352,13 @@ sealed interface ProjectTarget {
 data class BranchRequest(@SerialName("message_id") val messageId: String)
 
 @Serializable
-data class RegenerateRequest(val model: String? = null)
+data class RegenerateRequest(
+    val model: String? = null,
+    /** Whether reasoning was requested; null = not sent. */
+    val thinking: Boolean? = null,
+    /** The reasoning level selected; null = not sent. */
+    @SerialName("reasoning_level") val reasoningLevel: String? = null,
+)
 
 @Serializable
 data class RegenerateResponse(

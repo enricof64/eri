@@ -111,6 +111,10 @@ sealed class ClientMessage {
         @SerialName("conversation_id") val conversationId: String? = null,
         /** Explicit model (the chat's "Reason" toggle or model selector); honoured only if allowed. */
         val model: String? = null,
+        /** Whether reasoning/thinking was requested; null = not sent. */
+        val thinking: Boolean? = null,
+        /** The reasoning level selected by the user; null = not sent. */
+        @SerialName("reasoning_level") val reasoningLevel: String? = null,
     ) : ClientMessage()
 
     @Serializable @SerialName("text")
@@ -127,6 +131,10 @@ sealed class ClientMessage {
         @SerialName("ask_answer") val askAnswer: AskAnswer? = null,
         /** Composer mode (SPEC §29.1): [MODE_DEEP_RESEARCH] = the «Deep Search» toggle; null = a normal turn. */
         val mode: String? = null,
+        /** Whether reasoning/thinking was requested; null = not sent. */
+        val thinking: Boolean? = null,
+        /** The reasoning level selected by the user; null = not sent. */
+        @SerialName("reasoning_level") val reasoningLevel: String? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */

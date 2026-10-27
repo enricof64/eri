@@ -328,9 +328,37 @@ def _explicit_model_ok(req_model: Optional[str], who: Any = None) -> bool:
     return bool(person) and model_registry.chat_model_ok(person, req_model, scope)
 
 
-def _pick_model(req_model: Optional[str], r: Route, who: Any = None) -> str:
+def _ironic(p: Principal, sess: Session, channel: Optional[dict], input_kind: str, prompt_variant: str) -> bool:
+    """«Tono ironico» (SPEC §37.3): typed ERI Chat turns only — never voice,
+    channels (WhatsApp, mail, notifications), jobs, briefings or ERI Code."""
+    if input_kind != "text" or prompt_variant != "assistant" or channel:
+        return False
+    if history.channel_of(sess, channel) != "chat":
+        return False
+    from . import chat_prefs
+    try:
+        return bool(chat_prefs.get(p.user_id).get("ironic_tone"))
+    except Exception:
+        return False
+
+
+def _pick_model(req_model: Optional[str], r: Route, who: Any = None, thinking: Optional[bool] = None,
+                level: Optional[str] = None) -> str:
+    """The turn's model. `thinking` (SPEC §37.3.1) maps the explicit model, or
+    «Automatico», to its configured alias (`off`, `on`, `levels[level]`); an
+    explicit False beats the router's «ragiona» heuristic. None = the legacy
+    rule (old clients): the explicit model, else deep/default."""
     s = settings()
-    if _explicit_model_ok(req_model, who):
+    if thinking is not None:
+        from . import model_registry, paid_models
+        th = model_registry.thinking_of(req_model if _explicit_model_ok(req_model, who) else None)
+        v = model_registry.resolve_thinking(th, thinking, level)
+        if v:
+            if model_registry.is_paid(v):
+                paid_models.ensure_budget(v)
+            return v
+    explicit = _explicit_model_ok(req_model, who)
+    if explicit:
         from . import model_registry, paid_models
         if model_registry.is_paid(req_model):
             paid_models.ensure_budget(req_model)     # 402 models.budget_exceeded
@@ -358,7 +386,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      mode: Optional[str] = None,
                      agent_draft: Optional[Dict[str, Any]] = None,
                      agent_servers: bool = False,
-                     deep: bool = False) -> TurnResult:
+                     deep: bool = False,
+                     thinking: Optional[bool] = None,
+                     reasoning_level: Optional[str] = None) -> TurnResult:
     """Un turno. I parametri P9 (canali):
 
     - `allowed_tools`: insieme CHIUSO di strumenti server per il profilo del
@@ -406,6 +436,14 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     `deep`: use the reasoning model for this turn (a channel that already
     stripped a «/pensa» command). A leading «/pensa», «/rifletti»,
     «/ragiona» or «/think» in `text` does the same and is removed here.
+
+    `thinking` (Optional[bool]; SPEC §37.3.1): explicit thinking on/off flag for
+    the model. None = legacy behaviour (use `deep` or explicit model). False wins
+    over the router's «ragiona» heuristic.
+
+    `reasoning_level` (Optional[str]): reasoning level name (e.g. "low",
+    "medium", "high") when `thinking` is True. Ignored if `thinking` is None
+    or False.
     """
     s = settings()
     t0 = t0 or time.perf_counter()
@@ -415,6 +453,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     text = (text or "").strip()
     text, think = think_command(text)
     deep = deep or think
+    asked_think = deep  # Track whether the user asked for thinking (before deep is reassigned)
     files = list(files or [])
     if image is None:
         image = next((f.image for f in files if f.image is not None), None)
@@ -546,7 +585,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             r.brain_intent = r.brain_intent and agent.allows("ask_brain")
             if agent.model and not _explicit_model_ok(model, speaker):
                 model = agent.model
-        model = _pick_model(model, r, speaker)
+        model = _pick_model(model, r, speaker, thinking=True if asked_think else thinking, level=reasoning_level)
         # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
         # default model to avoid reasoning overruns (eri-high reasoned 250 s until
         # max_tokens on 2026-10-24 with a deep response pending approval)
@@ -664,6 +703,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         if ctx.sources is not None:
             # constant for the chat clients: the cached prefix stays the same
             system = f"{system}\n\n{sources.PROMPT_RULE}"
+        if _ironic(speaker, sess, channel, input_kind, prompt_variant):
+            # SPEC §37.3: constant per person, so the cached prefix stays the same
+            system = f"{system}\n\n{prompt.IRONY_RULE}"
         timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
 
         # Tutto cio' che cambia a ogni turno (ora, testo dello schermo, immagine)

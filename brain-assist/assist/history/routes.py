@@ -740,6 +740,8 @@ def _forget_sessions(cid: str, p: Principal) -> None:
 
 class RegenerateIn(BaseModel):
     model: Optional[str] = Field(None, max_length=64)
+    thinking: Optional[bool] = None
+    reasoning_level: Optional[str] = Field(None, max_length=16)
 
 
 @router.post("/conversations/{cid}/regenerate")
@@ -764,7 +766,9 @@ async def regenerate(cid: str, req: Optional[RegenerateIn] = None,
             res = await orchestrator.start_turn(p, sess, user_msg["content"], None,
                                                 (req.model if req else None),
                                                 conversation_id=cid, regenerate_of=user_msg["id"],
-                                                client="api")
+                                                client="api",
+                                                thinking=req.thinking if req else None,
+                                                reasoning_level=req.reasoning_level if req else None)
     finally:
         orchestrator.SESSIONS.pop(sess.id, None)
     _forget_sessions(cid, p)

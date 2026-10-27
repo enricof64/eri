@@ -67,7 +67,10 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     except model_registry.RegistryError as e:
         raise ApiError(500, "models.registry_invalid", str(e))
     reg = model_registry.load()
-    return {"use": use, "results": rows, "defaults": reg.defaults}
+    result = {"use": use, "results": rows, "defaults": reg.defaults}
+    if use == "chat":
+        result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
+    return result
 
 
 @router.get("/v1/code/models")

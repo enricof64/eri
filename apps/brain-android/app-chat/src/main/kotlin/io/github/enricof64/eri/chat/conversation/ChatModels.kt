@@ -2,19 +2,24 @@ package io.github.enricof64.eri.chat.conversation
 
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.PaidAmount
 import io.github.enricof64.eri.shared.history.PaidUsage
 
 /** Where the chat's model selector reads its models and what a conversation cost (ERI Code P3, contract §6). */
 interface ChatModelSource {
     /** `GET /v1/models/registry?use=chat`. */
-    suspend fun chatModels(): List<CodeModelInfo>
+    suspend fun chatModels(): List<CodeModelInfo> = chatModelList().results
+    /** `GET /v1/models/registry?use=chat` with full response. */
+    suspend fun chatModelList(): CodeModelList = CodeModelList(chatModels())
     /** `GET /v1/models/paid/usage?ref=<conversation id>`. */
     suspend fun paidUsage(conversationId: String): PaidUsage
 }
 
 class ApiChatModelSource(private val repository: BrainRepository) : ChatModelSource {
-    override suspend fun chatModels() = repository.code().registry("chat").results
+    override suspend fun chatModelList() = repository.code().registry("chat")
+    override suspend fun chatModels() = chatModelList().results
     override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
 }
 
@@ -40,6 +45,8 @@ data class ModelChoiceState(
      * by name; null = not downloaded or not loadable: not offered.
      */
     val localModel: String? = null,
+    /** Capabilities of «Automatico» (no model picked). Null = older server. */
+    val auto: ModelThinking? = null,
 ) {
     val selectedModel: CodeModelInfo? get() = models.firstOrNull { it.id == selected }
     /** «Sul telefono» is picked: turns are answered on the phone, online or not. */
@@ -47,6 +54,25 @@ data class ModelChoiceState(
     /** Something to pick from: the registry's models, or at least the phone's. */
     val hasSelector: Boolean get() = models.isNotEmpty() || localModel != null
 }
+
+/** What a turn sends: model, thinking, and reasoning level. */
+data class TurnModel(
+    val model: String?,
+    val thinking: Boolean? = null,
+    val reasoningLevel: String? = null,
+)
+
+/** Thinking UI state: whether the chip is shown, locked, and what reasoning levels are available. */
+data class ThinkingUi(
+    /** «Ragiona» chip is offered. */
+    val shown: Boolean = false,
+    /** «Ragiona» chip is shown but disabled. */
+    val locked: Boolean = false,
+    /** Reasoning level chip options; empty = no level chip offered. */
+    val levels: List<String> = emptyList(),
+    /** The selected reasoning level; null = not set. */
+    val level: String? = null,
+)
 
 /** The pure rules of the chat's model choice: unit-tested without Android. */
 object ChatModels {
@@ -93,4 +119,32 @@ object ChatModels {
 
     /** The key is the work space's, not the person's. */
     fun isSpaceKey(m: CodeModelInfo): Boolean = m.key == "space"
+
+    /** Thinking capabilities of whoever answers the next turn; null = older server (legacy toggle). */
+    fun caps(state: ModelChoiceState): ModelThinking? {
+        val auto = state.auto ?: return null
+        val sel = state.selected?.takeUnless { it == PHONE } ?: return auto
+        return state.models.firstOrNull { it.id == sel }?.thinking ?: ModelThinking()
+    }
+
+    /** The level actually sent: the chosen one if offered, else the server's default, else the first. */
+    fun level(caps: ModelThinking, chosen: String?): String? =
+        if (caps.reasoningLevels.isEmpty()) null
+        else chosen?.takeIf { it in caps.reasoningLevels } ?: caps.defaultReasoningLevel?.takeIf { it in caps.reasoningLevels } ?: caps.reasoningLevels.firstOrNull()
+
+    /** What a turn sends: an older server gets the legacy `model`; a newer one `thinking` + `reasoning_level`, only when the model supports them. */
+    fun turnModel(state: ModelChoiceState, reasoning: Boolean, chosenLevel: String?, reasoningModel: String?): TurnModel {
+        val c = caps(state) ?: return TurnModel(effective(state.selected, reasoning, reasoningModel))
+        val model = state.selected?.takeUnless { it == PHONE }
+        if (!c.supportsThinking) return TurnModel(model)
+        return TurnModel(model, thinking = reasoning, reasoningLevel = if (reasoning) level(c, chosenLevel) else null)
+    }
+
+    /** The chips above the composer. */
+    fun thinkingUi(state: ModelChoiceState, reasoning: Boolean, chosenLevel: String?, reasoningModel: String?): ThinkingUi {
+        if (state.phoneSelected) return ThinkingUi()
+        val c = caps(state) ?: return ThinkingUi(shown = reasoningModel != null, locked = state.selected != null)
+        if (!c.supportsThinking) return ThinkingUi()
+        return ThinkingUi(shown = true, levels = c.reasoningLevels, level = level(c, chosenLevel))
+    }
 }

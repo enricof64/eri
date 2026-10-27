@@ -158,6 +158,7 @@ fun ChatHome(
     val modelChoice by conversation.modelChoice.collectAsStateWithLifecycle()
     val inlineApprovals by conversation.approvals.collectAsStateWithLifecycle()
     val showThinking by conversation.showThinking.collectAsStateWithLifecycle()
+    val thinkingUi by conversation.thinkingUi.collectAsStateWithLifecycle()
     val sourcePreview by conversation.sourcePreview.collectAsStateWithLifecycle()
     val ags by agents.state.collectAsStateWithLifecycle()
     val openRequest by openRequests.collectAsStateWithLifecycle()
@@ -665,6 +666,7 @@ fun ChatHome(
                 voiceChatOffered = io.github.enricof64.eri.chat.voice.ComposerVoice.voiceChatOffered(
                     online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
                     paidPending = modelChoice.let { conversation.needsPaidConfirmation() }),
+                thinking = thinkingUi,
             ),
             actions = ConversationPaneActions(
                 onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
@@ -676,6 +678,7 @@ fun ChatHome(
                 onLoadOlder = conversation::loadOlder,
                 onRetry = { conversation.reload(); history.refresh() },
                 onReasoning = conversation::setReasoning,
+                onReasoningLevel = conversation::setReasoningLevel,
                 onDeepSearch = conversation::setDeepSearch,
                 onCondense = conversation::condenseNow,
                 onShowThinking = conversation::setShowThinking,

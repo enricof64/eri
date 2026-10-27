@@ -5896,6 +5896,52 @@ condensation (§34). `thinking.strip_think` does the same for non-streamed answe
 block entirely (the server still stores it). Web: a toggle in the chat's ⋯ menu; Android:
 a switch in the chat settings.
 
+`ironic_tone` (default `false`, 2026-10-27): «Tono ironico». `PUT` accepts either field
+alone; an omitted field is unchanged. When `true` the server appends ONE constant line to
+the system prompt (`prompt.IRONY_RULE`: dry, light irony, at most one short joke, never on
+health, money, errors, grief or other serious topics) in typed ERI Chat turns only — session
+client `chat`, text input, no channel, plain assistant prompt. Never in voice turns, channels
+(WhatsApp, mail), notifications, briefings, jobs or ERI Code. Constant per person, so the
+cached prefix stays the same. Android: a «Tono ironico» switch in ERI Chat → Impostazioni,
+hidden with an older server (no `ironic_tone` in the GET).
+
+### 37.3.1 Thinking controls (2026-10-27)
+
+The chat's «Ragiona» toggle and reasoning level, model-agnostic: the server says which
+model supports what, and maps the choice to backend aliases.
+
+- **Turn fields** (optional, on WS `text` / `audio_end`, `POST /v1/assist` and
+  `POST /v1/history/conversations/{id}/regenerate`): `thinking` (bool) and
+  `reasoning_level` (string, `^[a-z][a-z0-9_-]{0,15}$`). Absent = the old behaviour: an
+  explicit `model` (e.g. the old toggle's `eri-high`) is still honoured, «/pensa» and the
+  «ragiona» keyword still pick `ASSIST_MODEL_DEEP`.
+- **Mapping**: base = the explicit `model` if allowed, else «Automatico». `thinking:false`
+  → the base's `off` alias; `true` → `levels[reasoning_level]`, or `on` for a missing or
+  unknown level. An explicit `false` beats the «ragiona» keyword heuristic; a leading
+  «/pensa» forces `true`. A base without thinking support ignores both fields.
+- **Configuration**: registry model field `thinking: {off, on?, levels?: {name: model},
+  default_level?}` (`on` defaults to the default level's model; `default_level` to the level
+  whose model is `on`, else `medium`, else the first). «Automatico»: `off` =
+  `ASSIST_MODEL`, `on` = `ASSIST_MODEL_DEEP`, levels from `ASSIST_REASONING_LEVELS`
+  (`low=eri-low,medium=eri-medium,high=eri-high`; default empty = toggle only, no levels),
+  `ASSIST_REASONING_DEFAULT_LEVEL` (ignored if not a level). Same `off` and `on` and no
+  levels = no thinking support. A registry entry for `ASSIST_MODEL` with its own `thinking`
+  wins over the env. The aliases must be reachable with brain-assist's LiteLLM key.
+- **Listing**: `GET /v1/models/registry?use=chat` rows add `supports_thinking`,
+  `reasoning_levels`, `default_reasoning_level`; the response adds `auto` (the same three
+  keys, for «Automatico»). The «Automatico» model itself and every thinking variant are not
+  listed for chat (they are what the toggle and the level pick); they are still accepted
+  when sent explicitly. `use=code` is unchanged.
+- **Why aliases**: the backend applies `enable_thinking` / `reasoning_effort`
+  (`chat_template_kwargs`) per LiteLLM alias, as brain-assist already did for «Ragiona».
+  A level changes the system prompt prefix (on Qwen3.8 `reasoning_effort` injects a
+  sentence; `medium` injects none), so the cached prefix is lost on a change: clients keep
+  the level per conversation (Android: on the device, per conversation, like the toggle).
+- **Android**: the «Ragiona» chip shows only if the selected model (or «Automatico»)
+  `supports_thinking`; a level chip next to it (Basso / Medio / Alto, other names as sent)
+  only while «Ragiona» is on and the model has `reasoning_levels`. With an older server
+  (no `auto`) the app keeps the legacy toggle (`model = REASONING_MODEL`).
+
 ### 37.4 Limits
 
 - A link the model writes in the prose (`[text](url)`) is not checked against the tool

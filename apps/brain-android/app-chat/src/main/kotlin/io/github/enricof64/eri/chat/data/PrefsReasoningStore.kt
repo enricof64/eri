@@ -15,4 +15,14 @@ class PrefsReasoningStore(context: Context, profileId: String) : ReasoningStore 
     override fun set(conversationId: String, on: Boolean) {
         prefs.edit().putBoolean(conversationId, on).apply()
     }
+
+    override fun level(conversationId: String): String? {
+        val key = "level:" + conversationId
+        return if (prefs.contains(key)) prefs.getString(key, null) else null
+    }
+
+    override fun setLevel(conversationId: String, level: String) {
+        val key = "level:" + conversationId
+        prefs.edit().putString(key, level).apply()
+    }
 }

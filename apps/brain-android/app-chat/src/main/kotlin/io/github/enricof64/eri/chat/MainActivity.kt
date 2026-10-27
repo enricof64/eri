@@ -510,6 +510,7 @@ private fun ChatApp(
             androidx.compose.foundation.layout.Column {
                 io.github.enricof64.eri.ui.components.BrainThemePicker(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
                 io.github.enricof64.eri.chat.ui.NotificationsSection(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
+                io.github.enricof64.eri.chat.ui.ChatToneSection(app.history, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
                 io.github.enricof64.eri.chat.ui.LocationSection(active.id, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
                 AccountSection(account, online)
             }

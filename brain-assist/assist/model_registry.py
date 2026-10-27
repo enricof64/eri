@@ -28,6 +28,11 @@ added them — a person, or a work space — and only that scope sees them
 (`MODEL_BYOK`: `all` = every person may add keys, the default; `owners` =
 only `MODEL_PAID_USERS`; `off` = nobody). Every listing carries the cost note.
 
+Thinking controls (SPEC §37.3.1): per-model `thinking` config maps "off" and "on"
+model aliases, optional reasoning levels, and a default level. Env vars:
+ASSIST_REASONING_LEVELS ("low=eri-low,medium=eri-medium,high=eri-high") and
+ASSIST_REASONING_DEFAULT_LEVEL (must be in levels or is ignored).
+
 Source: `MODEL_REGISTRY_FILE` (JSON, see `model-registry.example.json`). Without
 a file the registry holds the local defaults (from ASSIST_MODEL_DEEP and
 CODE_MODEL). CLI:
@@ -52,6 +57,7 @@ DEFAULT_BASE = {"openai": "https://api.openai.com/v1", "anthropic": "https://api
 USES = ("chat", "code")
 CODE_ROLES = ("executor", "planner")
 ID_RX = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,79}$")
+LEVEL_RX = re.compile(r"^[a-z][a-z0-9_-]{0,15}$")
 # Model kinds a client can actually call today (see the module docstring).
 WIRED = {"chat": ("litellm",), "code": ("litellm",)}
 
@@ -92,6 +98,7 @@ class Model:
     owner: str = ""
     vendor: str = ""                  # anthropic | openai | gemini | openrouter (BYOK only)
     vision: bool = False
+    thinking: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,171 @@ class Registry:
 
 def _csv(name: str) -> Tuple[str, ...]:
     return tuple(x.strip().lower() for x in os.getenv(name, "").split(",") if x.strip())
+
+
+def parse_thinking(raw: Any, where: str) -> Dict[str, Any]:
+    """Parse the thinking config for a model. Returns {} if off/on are not both
+    non-empty strings, else {off, on, levels (dict), default_level}."""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise RegistryError(f"{where}: thinking must be an object")
+
+    off = str(raw.get("off") or "").strip()
+    on = str(raw.get("on") or "").strip()
+    levels_raw = raw.get("levels") or {}
+    if not isinstance(levels_raw, dict):
+        raise RegistryError(f"{where}: thinking.levels must be an object")
+
+    # Validate all ids
+    if off and not ID_RX.match(off):
+        raise RegistryError(f"{where}: thinking.off must match ID pattern")
+    if on and not ID_RX.match(on):
+        raise RegistryError(f"{where}: thinking.on must match ID pattern")
+
+    levels = {}
+    for level_name, level_id in levels_raw.items():
+        level_name_str = str(level_name).strip().lower()
+        level_id_str = str(level_id or "").strip()
+        if not LEVEL_RX.match(level_name_str):
+            raise RegistryError(f"{where}: thinking level name '{level_name_str}' must match pattern")
+        if not ID_RX.match(level_id_str):
+            raise RegistryError(f"{where}: thinking level id '{level_id_str}' must match ID pattern")
+        levels[level_name_str] = level_id_str
+
+    # Determine default_level
+    default_level = str(raw.get("default_level") or "").strip().lower()
+    if default_level:
+        if default_level not in levels:
+            raise RegistryError(f"{where}: thinking.default_level '{default_level}' not in levels")
+    elif levels:
+        # If no explicit default_level but levels exist: use the level whose id equals "on" if any, else "medium" if present, else first
+        if on and on in levels.values():
+            default_level = next(k for k, v in levels.items() if v == on)
+        elif "medium" in levels:
+            default_level = "medium"
+        elif levels:
+            default_level = next(iter(levels.keys()))
+
+    # Without "on", the default level's model thinks
+    if not on and levels and default_level:
+        on = levels[default_level]
+    if not (off and on) or (off == on and not levels):
+        return {}          # nothing to switch: no Think toggle
+
+    return {"off": off, "on": on, "levels": dict(levels), "default_level": default_level or ""}
+
+
+def _env_levels() -> Dict[str, str]:
+    """Parse env ASSIST_REASONING_LEVELS formatted 'low=eri-low,medium=eri-medium,high=eri-high'."""
+    raw = os.getenv("ASSIST_REASONING_LEVELS", "").strip()
+    result = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if "=" not in pair:
+            continue
+        name, mid = pair.split("=", 1)
+        name = name.strip().lower()
+        mid = mid.strip()
+        if not LEVEL_RX.match(name) or not ID_RX.match(mid):
+            continue
+        result[name] = mid
+    return result
+
+
+def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
+    """The thinking config of «Automatico» (no model picked). Built from env
+    ASSIST_REASONING_LEVELS and ASSIST_REASONING_DEFAULT_LEVEL."""
+    try:
+        if reg is None:
+            reg = load()
+    except RegistryError:
+        pass
+
+    # Check if the default model has thinking config
+    if reg:
+        default_model = next((m for m in reg.models.values() if m.id == settings().model_default), None)
+        if default_model and default_model.thinking:
+            return dict(default_model.thinking)
+
+    # Build from env
+    s = settings()
+    levels = _env_levels()
+    default_level = os.getenv("ASSIST_REASONING_DEFAULT_LEVEL", "").strip().lower()
+
+    # If levels and default level mismatches, ignore the bad default_level
+    if default_level and default_level not in levels:
+        default_level = ""
+
+    try:
+        result = parse_thinking(
+            {"off": s.model_default, "on": s.model_deep, "levels": levels,
+             "default_level": default_level or None},
+            "ASSIST_REASONING_LEVELS")
+        # If no thinking support from env, return {}
+        if not result:
+            return {}
+        return result
+    except RegistryError:
+        # Fallback: try without default_level if it was bad
+        if default_level:
+            try:
+                return parse_thinking(
+                    {"off": s.model_default, "on": s.model_deep, "levels": levels, "default_level": None},
+                    "ASSIST_REASONING_LEVELS")
+            except RegistryError:
+                pass
+        return {}
+
+
+def caps(th: Dict[str, Any]) -> Dict[str, Any]:
+    """Thinking capabilities: supports_thinking, reasoning_levels, default_reasoning_level."""
+    if not th:
+        return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None}
+    levels = list(th.get("levels") or {})
+    default_level = th.get("default_level") or None
+    return {"supports_thinking": True, "reasoning_levels": levels,
+            "default_reasoning_level": default_level if levels else None}
+
+
+def thinking_of(model_id: Optional[str], reg: Optional[Registry] = None) -> Dict[str, Any]:
+    """The thinking config of a model: auto_thinking for default model, else from registry."""
+    if not model_id or model_id == settings().model_default:
+        return auto_thinking(reg)
+    try:
+        if reg is None:
+            reg = load()
+        m = reg.models.get(model_id)
+        return dict(m.thinking) if m else {}
+    except RegistryError:
+        return {}
+
+
+def resolve_thinking(th: Dict[str, Any], thinking: Optional[bool], level: Optional[str]) -> Optional[str]:
+    """Resolve thinking flag and level to a model id. Returns None if not supported."""
+    if not th or thinking is None:
+        return None
+    if not thinking:
+        return th.get("off")
+    levels = th.get("levels") or {}
+    if level and level in levels:
+        return levels[level]
+    return th.get("on")
+
+
+def _variants(th: Dict[str, Any]) -> set:
+    return ({th.get("off"), th.get("on")} | set((th.get("levels") or {}).values())) - {None, ""}
+
+
+def hidden_chat_ids(reg: Registry) -> set:
+    """Chat models not listed in the picker: the «Automatico» model itself and
+    every thinking variant (of «Automatico» or of another model): the Think
+    toggle and the level chip choose them. They stay accepted if sent."""
+    hidden = {settings().model_default} | _variants(auto_thinking(reg))
+    for m in reg.models.values():
+        if m.thinking:
+            hidden |= _variants(m.thinking) - {m.id}
+    return hidden
 
 
 def paid_users() -> Tuple[str, ...]:
@@ -227,11 +399,12 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
             raise RegistryError(f"model {mid}: a paid model needs a cost or a note")
         upstream = str(raw.get("upstream") or mid)
         vision = bool(raw.get("vision")) or (mid.lower() in vision_ids or upstream.lower() in vision_ids)
+        thinking = parse_thinking(raw.get("thinking"), f"model {mid}")
         models[mid] = Model(mid, prov.id, upstream,
                             str(raw.get("label") or mid)[:60], uses, roles,
                             int(raw.get("context_window") or 122880), int(raw.get("max_tokens") or 16384),
                             paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300],
-                            vision=vision)
+                            vision=vision, thinking=thinking)
     defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
     for k, v in defaults.items():
         if v not in models:
@@ -319,9 +492,12 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
     """The models a user sees for `use` (chat|code), with availability and
     cost. `scope`: whose BYOK models (default: the person's own)."""
     reg = reg or load()
+    hidden = hidden_chat_ids(reg) if use == "chat" else set()
     out = []
     for m in reg.models.values():
         if use not in m.uses or not m.enabled:
+            continue
+        if use == "chat" and m.id in hidden:
             continue
         if not may_use(m, user_id, scope):
             continue
@@ -330,6 +506,9 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
                "paid": m.paid, "available": ok, "context_window": m.context_window, "vision": m.vision}
         if use == "code":
             row["code_roles"] = list(m.code_roles)
+        else:
+            # For chat, add thinking capabilities
+            row.update(caps(m.thinking))
         if m.paid:
             row["cost"] = m.cost
             row["cost_note"] = m.note or "Paid API model: usage is billed by the provider."
