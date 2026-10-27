@@ -11756,19 +11756,36 @@ person's settings on the server, never code. Module `brain-assist/assist/news/`;
   oggi») and `evening` (default 19:00, `NEWS_EVENING_TIME`: «com'è andata la giornata»). The cron runs
   every 15 minutes; an edition goes out when its time has passed today, it was not sent yet, and it is
   less than `NEWS_DIGEST_GRACE_H` (3) hours late (later = skipped, it would be stale).
-- Stories: visible, not hidden, not in a previous edition, seen since the previous edition (first one:
-  `NEWS_DIGEST_WINDOW_H`, 14 h), at most `digest_max` (default 8). Fewer than `NEWS_DIGEST_MIN` (3):
-  no edition, the slot counts as done (`niente di nuovo`), nothing is notified. A story similar to one
-  of a previous edition of the last 4 days is marked `continua`.
-- One call to `NEWS_DIGEST_MODEL` (default the instance's deep model, `model_deep`), no tools: Italian
-  markdown with «In breve» (3-5 points), one section per present section with 2-3 stories (context, why
-  it matters, multi-source synthesis, `[Fonte](url)` links), «Da tenere d'occhio» for continuing
-  stories. A link that is not one of the stories' sources is turned into plain text. Model down → a
-  text built from the data, with every source link.
+- Candidates: visible, not hidden, not in a previous edition, seen since the previous edition (first
+  one: `NEWS_DIGEST_WINDOW_H`, 14 h). A candidate similar to one of a previous edition of the last 4
+  days is marked `continua`.
+- Editing, not a ranking cut (`assist/news/edition.py`, since 2026-10-27: a ranking cut let one prolific
+  feed scored 3 by the person's interests fill every slot — editions made of one team's news):
+  - the same news told by several stories the poll did not merge (another language, another angle) is
+    ONE item: title or summary token Jaccard >= `NEWS_EDITION_JACCARD` (0.35), or >= 2 shared capitalised
+    names in the same section; the strongest story (rank, sources, newest) is the representative, up
+    to 4 sources, every member marked as sent;
+  - `edition.top_stories` (3) strongest items are the leads («Il punto»); each section gets
+    `edition.quotas[section]` items (default `edition.section_quota`, 2; `Altro` 0), leads included;
+    the main body is capped at `digest_max` (14, 3-30), weakest non-leads dropped first;
+  - `edition.corner_sections` (`[Sport]`) never enter the main body: at most `edition.corner_max` (2)
+    items scored >= `edition.corner_min_score` (3), opinion headlines (`Name: "…"`, a leading quote)
+    out, the most covered first; heading = the subtopic they all share (§99.2), else the section.
+  Fewer than `NEWS_DIGEST_MIN` (3) items: no edition, the slot counts as done (`niente di nuovo`).
+- One call to `NEWS_DIGEST_MODEL` (default `JOBS_MODEL`, else the base model — not the deep model, whose
+  reasoning spent the budget and left editions empty), background lane, no tools, data = ONLY the
+  selected items (title, summary, 600-char excerpt, why, sources): Italian markdown, 400-700 words,
+  `## Il punto` (2-3 lines on the leads), one `## <section>` per section with 2-4 one-line bullets
+  (what happened; why it matters; `[Fonte](url)`), the corner last. A link that is not one of the
+  items' sources becomes plain text. Model down or empty answer → the curated list itself (same
+  headings, one bullet per item with summary and every source link).
+- Spoken script (hook for a future audio bulletin, `edition.spoken_script`, off by default): a second
+  call turns the written edition into a ~90-second TG-style text (no markdown, no URLs), stored in the
+  message `meta.spoken_script` and returned as `spoken` by the preview. TODO: TTS it (pocket-tts voice
+  of the instance) and attach the audio to the edition / notification; nothing generates audio yet.
 - Delivery: an assistant message (`meta.kind = news_digest`, `edition`, `date`) in the person's «ERI
   News» conversation (`channel` `news`, `channel_key` `news:digest`, created on first use, id kept in
-  the prefs), then ONE notification (`category` `briefing`, `source` `job:news`, body = the first
-  points of «In breve», `deep_link` `brain://chat/<id>`). Undelivered → kept in `news_pending`
+  the prefs), then ONE notification (`category` `briefing`, `source` `job:news`, body = «Il punto», `deep_link` `brain://chat/<id>`). Undelivered → kept in `news_pending`
   (`JOBS_STATE`) and retried by the next runs without rewriting or re-posting.
 - Job outcome as §7.4 (`status`, `delivered`, `detail`, per `<user>:<edition>`). Body: `dry_run`,
   `users`, `mode` = `scheduled` | `now` (+ `edition`). E-mail delivery: not yet.
@@ -11783,7 +11800,7 @@ person's news). No `user_id` parameter.
 | `GET /v1/news/status` | `{linked, enabled, last_poll, last_error, counts: {stories, visible, unread}}` |
 | `GET /v1/news/items?include_low=&include_hidden=&section=&limit=` | `{sections, priority_sections, stories: [{id, title, url, summary, why, section, score, rank, published, sources: [{feed, url, item_id}], state: new\|read\|hidden, feedback: up\|down\|less\|null, priority, low, image, topic}], subtopics, low_count, hidden_count}` (last 48 h; `image` = the first http(s) `<img>` of the story's items, else null) |
 | `POST /v1/news/items/{id}/feedback` | `{action: read\|unread\|hide\|unhide\|up\|down\|less\|clear}` → `{story, freshrss_synced?}`; read/unread also mark every item of the story in FreshRSS (best effort); up/down/less are stored and teach the filter; another person's story → 404 |
-| `GET` / `PUT /v1/news/prefs` | `{enabled, sections, priority_sections, filters (≤ 2000), include_topics, exclude_topics, min_score 0-3 (2), per_source_cap 1-50 (8), digest_max 3-15 (8), editions: [{key: morning\|evening, time, enabled}], subtopics: {section: [topic]} (§99.2), default_sections, conversation_id}`; PUT is partial, 422 `news.<field>` on a bad value |
+| `GET` / `PUT /v1/news/prefs` | `{enabled, sections, priority_sections, filters (≤ 2000), include_topics, exclude_topics, min_score 0-3 (2), per_source_cap 1-50 (8), digest_max 3-30 (14), edition: {top_stories 0-6 (3), section_quota 0-6 (2), quotas {section: 0-6}, corner_sections ([Sport]), corner_max 0-4 (2), corner_min_score 0-3 (3), spoken_script (false)} (§96.4; PUT merges, unknown key → 422 `news.edition`), editions: [{key: morning\|evening, time, enabled}], subtopics: {section: [topic]} (§99.2), default_sections, conversation_id}`; PUT is partial, 422 `news.<field>` on a bad value |
 | `GET /v1/news/image/{id}` | the story's image through the server (§100): image bytes, `Cache-Control: private, max-age=86400`; 404 `news.no_image` for a story that is not the caller's, has no image, or whose image cannot be fetched |
 | `POST /v1/news/refresh` | poll now → `{new, classified, pending, read_synced, images: {tried, found}}`; 409 `news.not_linked`, 502 `news.freshrss`, 429 within a minute |
 | `POST /v1/news/digest` | `{edition, send}`: `send:false` = preview `{title, text, llm, stories}` (nothing posted, sent or marked); `send:true` = deliver now (429 within a minute); 409 `news.empty` |
