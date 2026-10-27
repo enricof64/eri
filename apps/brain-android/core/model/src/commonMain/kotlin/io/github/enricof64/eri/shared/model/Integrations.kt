@@ -1,0 +1,141 @@
+package io.github.enricof64.eri.shared.model
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+
+enum class IntegrationState(val wire: String) {
+    CONNECTED("connected"),
+    NEEDS_ACTION("needs_action"),
+    OFF("off"),
+    PROVIDED_BY_SERVER("provided_by_server"),
+    UNAVAILABLE("unavailable");
+
+    companion object {
+        fun of(s: String?): IntegrationState =
+            entries.firstOrNull { it.wire == s } ?: OFF
+    }
+}
+
+data class Integration(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val state: IntegrationState,
+    val reason: String,
+    val message: String,
+    val route: String,
+    val webPath: String?,
+    val providedBy: String,
+    val verified: Boolean,
+    val checkedAt: String?,
+    val note: String?,
+)
+
+data class Integrations(
+    val version: Int,
+    val webBase: String?,
+    val items: List<Integration>,
+    val errors: List<String>,
+)
+
+object IntegrationsParser {
+    fun parse(root: JsonObject): Integrations {
+        val version = (root["version"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 1
+        val webBase = root.str("web_base")?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        val items = mutableListOf<Integration>()
+        val errors = mutableListOf<String>()
+
+        (root["items"] as? JsonArray)?.forEach { el ->
+            val o = el as? JsonObject ?: return@forEach
+            val id = o.str("id") ?: return@forEach
+            val name = o.str("name") ?: id
+            val kind = o.str("kind") ?: ""
+            val state = IntegrationState.of(o.str("state"))
+            val reason = o.str("reason") ?: ""
+            val message = o.str("message") ?: ""
+            val configAt = o["configure_at"] as? JsonObject
+            val route = configAt?.str("route") ?: ""
+            val webPath = configAt?.str("web")?.takeIf { it.startsWith("/") }
+            val providedBy = o.str("provided_by") ?: ""
+            val verified = (o["verified"] as? JsonPrimitive)?.booleanOrNull ?: false
+            val checkedAt = o.str("checked_at")
+            val note = o.str("note")
+
+            items += Integration(
+                id = id,
+                name = name,
+                kind = kind,
+                state = state,
+                reason = reason,
+                message = message,
+                route = route,
+                webPath = webPath,
+                providedBy = providedBy,
+                verified = verified,
+                checkedAt = checkedAt,
+                note = note,
+            )
+        }
+
+        (root["errors"] as? JsonArray)?.forEach { el ->
+            val e = (el as? JsonPrimitive)?.contentOrNull
+            if (e != null) errors += e
+        }
+
+        return Integrations(version, webBase, items, errors)
+    }
+}
+
+object IntegrationsUi {
+    /** Italian label of the state. */
+    fun stateLabel(s: IntegrationState): String = when (s) {
+        IntegrationState.CONNECTED -> "Collegato"
+        IntegrationState.NEEDS_ACTION -> "Da sistemare"
+        IntegrationState.OFF -> "Spento"
+        IntegrationState.PROVIDED_BY_SERVER -> "Fornito dal server"
+        IntegrationState.UNAVAILABLE -> "Non disponibile su questo server"
+    }
+
+    /** «Configurato in …» place for a route; null for unknown routes. */
+    fun placeLabel(route: String): String? = when (route) {
+        "settings.links" -> "Impostazioni › Collegamenti"
+        "settings.connectors" -> "Impostazioni › Connettori"
+        "settings.models" -> "Impostazioni › Modelli"
+        "settings.tools" -> "Impostazioni › Sorgenti"
+        "settings.github_app" -> "Impostazioni › Collegamenti"
+        "settings.spaces" -> "Impostazioni › Spazi"
+        "server.env" -> "ambiente del server"
+        else -> null
+    }
+
+    /** Absolute https link to the web page, or null (no web base, server.env, no path). */
+    fun webLink(webBase: String?, it: Integration): String? =
+        if (webBase == null || it.webPath == null || !webBase.startsWith("https://")) null
+        else webBase.trimEnd('/') + it.webPath
+
+    /**
+     * Groups for the screen, in this order, empty groups dropped:
+     * "Account personali" = kind personal; "Servizi del server" = kind server or space;
+     * "Strumenti per agenti" = kind tool_server; "Funzioni del server" = kind addon.
+     */
+    fun groups(items: List<Integration>): List<Pair<String, List<Integration>>> {
+        val groups = mutableListOf<Pair<String, List<Integration>>>()
+
+        val personal = items.filter { it.kind == "personal" }
+        if (personal.isNotEmpty()) groups += "Account personali" to personal
+
+        val server = items.filter { it.kind == "server" || it.kind == "space" }
+        if (server.isNotEmpty()) groups += "Servizi del server" to server
+
+        val toolServer = items.filter { it.kind == "tool_server" }
+        if (toolServer.isNotEmpty()) groups += "Strumenti per agenti" to toolServer
+
+        val addon = items.filter { it.kind == "addon" }
+        if (addon.isNotEmpty()) groups += "Funzioni del server" to addon
+
+        return groups
+    }
+}

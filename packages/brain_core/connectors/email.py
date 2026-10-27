@@ -99,6 +99,7 @@ class Email(Connector):
     multi = True
     max_instances = 10
     exclusive = ("default",)
+    provided_by = "brain-assist"
 
     fields = [
         field("label", "Nome della casella", placeholder="personale",

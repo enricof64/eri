@@ -28,6 +28,7 @@ from .work_merge import router as work_merge_router
 from .push import router as push_router
 from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
+from .integrations import router as integrations_router
 from . import approvals, auth_exchange, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
@@ -200,6 +201,7 @@ app.include_router(project_move_router)  # move a project to another space (SPEC
 app.include_router(push_router)  # notifiche UnifiedPush (SPEC 4.A)
 app.include_router(app_brain_router)   # sezioni dell'app (Memorie, Diario, File, Mappa, Grafo, Sistema)
 app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola lettura)
+app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
 app.include_router(notify.router)       # P9: preferenze dei canali di notifica
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)

@@ -13,6 +13,7 @@ class Immich(Connector):
     docs = "https://immich.app/"
     unlocks = "Places, people and captions of your photos in search and the journal."
     order = 30
+    provided_by = "mem0-ingest"
 
     fields = [
         field("url", "URL istanza", "url", required=True, placeholder="http://192.0.2.10:2283"),

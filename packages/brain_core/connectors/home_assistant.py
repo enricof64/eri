@@ -26,6 +26,7 @@ class HomeAssistant(Connector):
     unlocks = "Lights, climate, sensors and cameras from chat and voice."
     order = 180
     testable = True
+    provided_by = "brain-assist"
 
     fields = [
         field("url", "URL istanza", "url", placeholder="http://homeassistant:8123",

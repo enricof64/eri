@@ -192,6 +192,7 @@ class CalDAV(Connector):
     docs = "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/calendar.html"
     unlocks = "Your calendar in chat and on Today: read, add and move events."
     order = 70
+    reuses = "nextcloud"
 
     fields = [
         # `required=False` e non True: l'aiuto qui sotto dice di lasciarlo
