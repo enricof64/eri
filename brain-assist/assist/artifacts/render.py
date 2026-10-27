@@ -120,13 +120,12 @@ CHART_CSS = """
 """
 
 MAP_CSS = """
-body{display:flex;flex-direction:column;height:100vh}
 #sum{padding:10px 16px;font-weight:600}
-#map{flex:1;min-height:280px;position:relative}
+#map{height:62vh;min-height:280px;position:relative}
 #map svg,#map .ml{position:absolute;inset:0;width:100%;height:100%}
 #map .pin{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;border:2px solid #fff;
 display:flex;align-items:center;justify-content:center;font:700 12px system-ui,sans-serif}
-#stops{margin:0;padding:8px 16px 12px 40px;max-height:30vh;overflow:auto;color:var(--muted)}
+#stops{margin:0;padding:8px 16px 16px 40px;color:var(--muted)}
 """
 
 MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"
