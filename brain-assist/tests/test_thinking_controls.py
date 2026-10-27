@@ -1,4 +1,5 @@
 """Thinking controls (SPEC §37.3.1): reasoning levels, per-model aliases, and ironic tone."""
+import asyncio
 import json
 import re
 import tempfile
@@ -317,27 +318,24 @@ class TestChatPrefs:
         assert prefs["show_thinking"] is True
         assert prefs["ironic_tone"] is False
 
-    @pytest.mark.asyncio
-    async def test_chat_prefs_put_ironic(self, tmp_path, monkeypatch):
+    def test_chat_prefs_put_ironic(self, tmp_path, monkeypatch):
         """PUT ironic_tone=True."""
         monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
-        prefs = await chat_prefs.put("alice", ironic_tone=True)
+        prefs = asyncio.run(chat_prefs.put("alice", ironic_tone=True))
         assert prefs["ironic_tone"] is True
         assert prefs["show_thinking"] is True  # unchanged
 
-    @pytest.mark.asyncio
-    async def test_chat_prefs_put_show_thinking(self, tmp_path, monkeypatch):
+    def test_chat_prefs_put_show_thinking(self, tmp_path, monkeypatch):
         """PUT show_thinking=False."""
         monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
-        prefs = await chat_prefs.put("alice", show_thinking=False)
+        prefs = asyncio.run(chat_prefs.put("alice", show_thinking=False))
         assert prefs["show_thinking"] is False
         assert prefs["ironic_tone"] is False  # unchanged
 
-    @pytest.mark.asyncio
-    async def test_chat_prefs_put_both(self, tmp_path, monkeypatch):
+    def test_chat_prefs_put_both(self, tmp_path, monkeypatch):
         """PUT both fields."""
         monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
-        prefs = await chat_prefs.put("alice", show_thinking=False, ironic_tone=True)
+        prefs = asyncio.run(chat_prefs.put("alice", show_thinking=False, ironic_tone=True))
         assert prefs["show_thinking"] is False
         assert prefs["ironic_tone"] is True
 
@@ -477,9 +475,8 @@ class _Sess:
     ("chat", "text", None, "briefing", True, False),
     ("assist", "text", None, "assistant", True, False),
 ])
-@pytest.mark.asyncio
-async def test_ironic_only_typed_chat(think_env, client, kind, channel, variant, on, expected):
-    await chat_prefs.put("alice", ironic_tone=on)
+def test_ironic_only_typed_chat(think_env, client, kind, channel, variant, on, expected):
+    asyncio.run(chat_prefs.put("alice", ironic_tone=on))
     from types import SimpleNamespace
     p = SimpleNamespace(user_id="alice")
     assert orchestrator._ironic(p, _Sess(client), channel, kind, variant) is expected
