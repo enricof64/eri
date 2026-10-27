@@ -39,6 +39,8 @@ data class Ticket(
     /** SPEC §58.3: PRs, the ERI Code session working on it (`code_session`, §85)… */
     val links: List<TicketLink> = emptyList(),
     val can: TicketCan? = null,
+    @SerialName("goal_id") val goalId: String? = null,
+    val goal: GoalBrief? = null,
 ) {
     val open: Boolean get() = statusCategory !in WorkRules.CLOSED
 }
@@ -133,6 +135,7 @@ data class TicketDraft(
     val assignee: String? = null,
     val due: String? = null,
     val version: Int? = null,
+    @SerialName("goal_id") val goalId: String? = null,
 )
 
 @Serializable
@@ -458,10 +461,10 @@ data class ProjectStatus(
     val error: String? = null,
 )
 
-/** One row of activity: ticket, commit, PR, CI, code session, or other event. */
+/** One row of activity: ticket, commit, PR, CI, code session, routine run, or other event. */
 @Serializable
 data class ActivityItem(
-    val kind: String = "", // ticket_created|ticket_comment|ticket_status|ticket_link|ticket_sync_in|ticket_*|commit|pr_open|ci|code_session|other
+    val kind: String = "", // ticket_created|ticket_comment|ticket_status|ticket_link|ticket_sync_in|ticket_*|commit|pr_open|ci|code_session|routine_run|other
     val at: String? = null,
     val actor: String? = null,
     @SerialName("actor_kind") val actorKind: String? = null, // "person"|"agent"
@@ -480,4 +483,173 @@ data class ProjectActivity(
     val next: String? = null,
     val errors: Map<String, String> = emptyMap(),
     val partial: Boolean = false,
+)
+
+// ── Goals (SPEC §105) ──────────────────────────────────────────────────────
+@Serializable
+data class GoalProgress(val done: Int = 0, val total: Int = 0)
+
+@Serializable
+data class Goal(
+    val id: String = "",
+    @SerialName("project_id") val projectId: String = "",
+    val title: String = "",
+    val description: String = "",
+    @SerialName("target_date") val targetDate: String? = null,
+    val status: String = "active", // active | done | dropped
+    val position: Int = 0,
+    @SerialName("created_by") val createdBy: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val progress: GoalProgress = GoalProgress(),
+)
+
+@Serializable
+data class GoalBrief(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    @SerialName("target_date") val targetDate: String? = null,
+    val status: String = "active",
+)
+
+@Serializable
+data class GoalList(
+    @SerialName("project_id") val projectId: String = "",
+    val goals: List<Goal> = emptyList(),
+    @SerialName("can_edit") val canEdit: Boolean = false,
+    @SerialName("can_delete") val canDelete: Boolean = false,
+    @SerialName("max_goals") val maxGoals: Int = 5,
+)
+
+@Serializable
+data class GoalDraft(
+    val title: String? = null,
+    val description: String? = null,
+    @SerialName("target_date") val targetDate: String? = null,
+    val status: String? = null,
+    val position: Int? = null,
+)
+
+// ── Routines (SPEC §105) ───────────────────────────────────────────────────
+@Serializable
+data class ScheduleSpecDto(
+    val kind: String = "", // daily | weekly | cron | ...
+    val time: String? = null, // HH:MM for daily/weekly
+    val days: List<String>? = null, // [mon, tue, ...] for weekly
+    @SerialName("every_hours") val everyHours: Int? = null,
+    val minute: Int? = null,
+    val cron: String? = null,
+)
+
+@Serializable
+data class RoutineTemplate(
+    val title: String = "",
+    val body: String = "",
+    val labels: List<String> = emptyList(),
+    @SerialName("goal_id") val goalId: String? = null,
+    val assignee: String? = null,
+    @SerialName("agent_id") val agentId: String? = null,
+)
+
+@Serializable
+data class Routine(
+    val id: String = "",
+    val name: String = "",
+    val schedule: ScheduleSpecDto = ScheduleSpecDto(),
+    val cron: String = "",
+    val enabled: Boolean = true,
+    @SerialName("next_run") val nextRun: String? = null,
+    @SerialName("last_run_at") val lastRunAt: String? = null,
+    @SerialName("last_status") val lastStatus: String? = null,
+    @SerialName("last_error") val lastError: String? = null,
+    @SerialName("last_ticket") val lastTicket: String? = null,
+    val template: RoutineTemplate = RoutineTemplate(),
+    @SerialName("run_as") val runAs: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class RoutineRun(
+    val id: String = "",
+    val status: String = "", // success | error | skipped
+    val created: String? = null,
+    val finished: String? = null,
+    val ticket: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class RoutineRuns(
+    val runs: List<RoutineRun> = emptyList(),
+)
+
+@Serializable
+data class RoutineList(
+    val routines: List<Routine> = emptyList(),
+    @SerialName("can_edit") val canEdit: Boolean = false,
+)
+
+@Serializable
+data class RoutineDraft(
+    val name: String? = null,
+    val schedule: ScheduleSpecDto? = null,
+    val template: RoutineTemplate? = null,
+    val enabled: Boolean? = null,
+)
+
+// ── Budget (SPEC §105) ─────────────────────────────────────────────────────
+@Serializable
+data class BudgetUsage(
+    val input: Int = 0,
+    val output: Int = 0,
+    val tokens: Int = 0,
+    val amount: Double = 0.0,
+    val currency: String? = null,
+    val seconds: Double = 0.0,
+    val runs: Int = 0,
+)
+
+@Serializable
+data class BudgetModel(
+    val model: String = "",
+    val paid: Boolean = false,
+    val input: Int = 0,
+    val output: Int = 0,
+    val tokens: Int = 0,
+    val amount: Double = 0.0,
+    val seconds: Double = 0.0,
+)
+
+@Serializable
+data class BudgetLimits(
+    @SerialName("monthly_tokens") val monthlyTokens: Int? = null,
+    @SerialName("monthly_amount") val monthlyAmount: Double? = null,
+    val currency: String = "",
+    @SerialName("alert_pct") val alertPct: Int = 80,
+    @SerialName("hard_stop") val hardStop: Boolean = false,
+)
+
+@Serializable
+data class BudgetLimitsDraft(
+    @SerialName("monthly_tokens") val monthlyTokens: Int? = null,
+    @SerialName("monthly_amount") val monthlyAmount: Double? = null,
+    val currency: String? = null,
+    @SerialName("alert_pct") val alertPct: Int? = null,
+    @SerialName("hard_stop") val hardStop: Boolean? = null,
+)
+
+@Serializable
+data class BudgetView(
+    @SerialName("space_id") val spaceId: String = "",
+    @SerialName("project_id") val projectId: String = "",
+    val month: String = "", // YYYY-MM
+    val usage: BudgetUsage = BudgetUsage(),
+    @SerialName("by_model") val byModel: List<BudgetModel> = emptyList(),
+    @SerialName("by_source") val bySource: Map<String, Int> = emptyMap(), // code, routine, schedule -> tokens
+    val limits: BudgetLimits = BudgetLimits(),
+    val state: String = "ok", // ok | alert | over | paused
+    val override: Boolean = false,
+    @SerialName("can_manage") val canManage: Boolean = false,
+    val attribution: JsonObject? = null,
 )

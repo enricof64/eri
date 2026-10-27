@@ -236,7 +236,7 @@ def ensure_conversation(sch: Dict[str, Any]) -> str:
 # ── one run ─────────────────────────────────────────────────────────────────
 
 async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str, Any],
-                cid: str) -> tuple:
+                cid: str, usage: Optional[Dict[str, Any]] = None) -> tuple:
     from ..bgtasks import BG_TOOLS
     from ..mcp_client import tools_for as mcp_tools_for
     from ..tools import REGISTRY, ToolContext, enabled, schemas, visible
@@ -267,12 +267,12 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     model = agent.model or c["model"]
     # Scheduled job LLM work goes through the background lane (2026-10-25).
     with llm.background():
-        text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000)
+        text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000, usage=usage)
     return text, steps, used, model
 
 
 async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
-    """Run one queued run to the end (never raises)."""
+    """Run one queued run to the end (never raises). Handles both tasks and routines."""
     if not store.start_run(rid, now or time.time()):
         return None                                    # someone else started it
     run = store.get_run(rid) or {}
@@ -280,11 +280,32 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
     if sch is None:
         store.update_run(rid, {"status": "failed", "finished": time.time(), "error": "schedule deleted"})
         return store.get_run(rid)
+
+    # SPEC §106.2: a routine's run creates its ticket (assist/routines.py)
+    if sch.get("kind") == "routine":
+        from .. import routines
+        return await routines.execute(rid, sch, now or time.time())
+    if sch.get("space_id") and sch.get("project_id"):
+        # SPEC §106.3: a project in budget hard stop pauses its agent runs
+        from .. import work_budget
+        reason = work_budget.blocked(sch["space_id"], sch["project_id"])
+        if reason:
+            store.update_run(rid, {"status": "skipped", "finished": time.time(), "error": reason})
+            store.update(sch["id"], {"last_run_at": time.time(), "last_status": "skipped",
+                                     "last_error": reason}, touch=False)
+            return store.get_run(rid)
+
     c = cfg()
     p = principal_of(sch)
     status, text, error, steps, used, model = "ok", "", None, 0, [], None
     cid = mid = None
     um: Optional[Dict[str, Any]] = None
+    usage_dict: Optional[Dict[str, Any]] = None
+
+    # Track usage for work_budget if in a project
+    if sch.get("space_id") and sch.get("project_id"):
+        usage_dict = {}
+
     try:
         from ..auth import current_scope
         p = await current_scope(p)        # the scope of NOW, not of the creation
@@ -297,7 +318,8 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         agent = await resolve_agent(p, sch.get("agent_id"))
         limit = min(float(sch.get("max_runtime_s") or c["default_runtime"]), c["max_runtime"])
         try:
-            text, steps, used, model = await asyncio.wait_for(_loop(p, sch, agent, c, cid), timeout=limit)
+            text, steps, used, model = await asyncio.wait_for(_loop(p, sch, agent, c, cid, usage=usage_dict),
+                                                              timeout=limit)
             if not text:
                 status, error = "failed", t("empty")
         except asyncio.TimeoutError:
@@ -335,6 +357,19 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         except Exception:  # noqa: BLE001
             log.exception("scheduled task %s: notification failed", sch["id"])
             notified = False
+
+    # Record usage for work budget if applicable
+    if usage_dict and sch.get("space_id") and sch.get("project_id"):
+        from .. import work_budget
+        try:
+            work_budget.record(sch["space_id"], sch["project_id"], "schedule", rid, model or c["model"],
+                             usage_dict.get("prompt_tokens", 0),
+                             usage_dict.get("completion_tokens", 0),
+                             seconds=usage_dict.get("ms", 0) / 1000,
+                             person=sch.get("run_as"))
+        except Exception:  # noqa: BLE001
+            log.exception("scheduled task %s: usage recording failed", sch["id"])
+
     fin = time.time()
     store.update_run(rid, {"status": status, "finished": fin, "conversation_id": cid, "message_id": mid,
                            "result": text[:600], "error": error, "notified": notified, "steps": steps,

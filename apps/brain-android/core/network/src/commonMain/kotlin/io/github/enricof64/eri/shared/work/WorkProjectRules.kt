@@ -232,7 +232,7 @@ object WorkProjectRules {
     }
 
     /**
-     * Categorize an activity item by kind: "ticket" for ticket_*, "commit", "pr", "ci", "code", else "other".
+     * Categorize an activity item by kind: "ticket" for ticket_*, "commit", "pr", "ci", "code", "routine", else "other".
      */
     fun activityGroup(kind: String): String = when {
         kind.startsWith("ticket_") -> "ticket"
@@ -240,6 +240,7 @@ object WorkProjectRules {
         kind == "pr_open" || kind == "pr" -> "pr"
         kind == "ci" -> "ci"
         kind == "code_session" -> "code"
+        kind == "routine_run" -> "routine"
         else -> "other"
     }
 
@@ -265,5 +266,68 @@ object WorkProjectRules {
 
         // Final sort by at descending to ensure correct order
         return result.sortedByDescending { it.at }
+    }
+
+    /**
+     * Goal progress fraction: done / total, or 0 when total is 0.
+     */
+    fun goalFraction(goal: Goal?): Float {
+        if (goal == null) return 0f
+        return if (goal.progress.total == 0) 0f else goal.progress.done.toFloat() / goal.progress.total
+    }
+
+    /**
+     * Goal label: "done/total".
+     */
+    fun goalLabel(goal: Goal?): String {
+        if (goal == null) return "0/0"
+        return "${goal.progress.done}/${goal.progress.total}"
+    }
+
+    /**
+     * Budget fraction: max of tokens/limit and amount/limit (for the progress bar).
+     * Returns null if no limit is set.
+     */
+    fun budgetFraction(view: BudgetView?): Float? {
+        if (view == null) return null
+        val fractions = listOfNotNull(
+            view.limits.monthlyTokens?.takeIf { it > 0 }?.let { limit -> view.usage.tokens.toFloat() / limit },
+            view.limits.monthlyAmount?.takeIf { it > 0 }?.let { limit -> (view.usage.amount / limit).toFloat() },
+        )
+        return fractions.maxOrNull()
+    }
+
+    /**
+     * Format tokens: "950", "12,3k", "1,2M" with Italian decimal comma.
+     */
+    fun formatTokens(n: Long): String {
+        return when {
+            n < 1000 -> n.toString()
+            n < 1_000_000 -> {
+                val k = n / 1000.0
+                String.format("%.1f", k).replace(".", ",").removeSuffix(",0") + "k"
+            }
+            else -> {
+                val m = n / 1_000_000.0
+                String.format("%.1f", m).replace(".", ",").removeSuffix(",0") + "M"
+            }
+        }
+    }
+
+    /**
+     * Schedule summary line: brief description of the schedule (cron, daily, weekly, etc.).
+     * Used in the UI to show when a routine runs next.
+     */
+    fun scheduleLine(schedule: io.github.enricof64.eri.shared.work.ScheduleSpecDto?): String {
+        if (schedule == null) return ""
+        return when (schedule.kind) {
+            "daily" -> schedule.time ?: "daily"
+            "weekly" -> {
+                val days = (schedule.days ?: emptyList()).joinToString(", ").takeIf { it.isNotEmpty() } ?: "weekly"
+                "$days ${schedule.time ?: ""}"
+            }
+            "cron" -> schedule.cron ?: "cron"
+            else -> schedule.kind
+        }
     }
 }

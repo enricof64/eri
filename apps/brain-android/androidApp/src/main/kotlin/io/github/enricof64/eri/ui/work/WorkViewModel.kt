@@ -92,6 +92,12 @@ data class WorkUi(
     val status: Map<String, Part<ProjectStatus>> = emptyMap(),
     /** SPEC §105: project activity per project; items accumulated across pages, `next` from last page. */
     val activity: Map<String, Part<ProjectActivity>> = emptyMap(),
+    /** SPEC §105: goals per project. */
+    val goals: Map<String, Part<io.github.enricof64.eri.shared.work.GoalList>> = emptyMap(),
+    /** SPEC §105: routines per project. */
+    val routines: Map<String, Part<io.github.enricof64.eri.shared.work.RoutineList>> = emptyMap(),
+    /** SPEC §105: budget per project. */
+    val budget: Map<String, Part<io.github.enricof64.eri.shared.work.BudgetView>> = emptyMap(),
     /** A one-shot message (saved, refused…), already in words. */
     val message: String? = null,
     /** Set after a successful save: the sheet closes. */
@@ -544,6 +550,101 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
     private fun conflictOr(ref: String, e: Throwable) {
         say(e)
         if (e is BrainApiException && e.code == "tickets.conflict") openTicket(ref)
+    }
+
+    // ── Goals (SPEC §105) ──────────────────────────────────────────────────
+    fun loadGoals(pid: String) {
+        _state.update { it.copy(goals = it.goals + (pid to (it.goals[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(goals = it.goals + (pid to Part(it.goals[pid]?.data, error = e))) } }) {
+            val g = api().goals(pid)
+            _state.update { it.copy(goals = it.goals + (pid to Part(g))) }
+        }
+    }
+
+    fun createGoal(pid: String, draft: io.github.enricof64.eri.shared.work.GoalDraft, done: String) = launchSafe {
+        api().createGoal(pid, draft)
+        loadGoals(pid)
+        tell(done)
+    }
+
+    fun updateGoal(pid: String, goalId: String, json: String, done: String) = launchSafe {
+        api().updateGoal(pid, goalId, json)
+        loadGoals(pid)
+        tell(done)
+    }
+
+    fun deleteGoal(pid: String, goalId: String, done: String) = launchSafe {
+        api().deleteGoal(pid, goalId)
+        loadGoals(pid)
+        tell(done)
+    }
+
+    fun setTicketGoal(ref: String, goalId: String?, version: Int, done: String) = launchSafe {
+        val t = api().setTicketGoal(ref, goalId, version)
+        _state.update { it.copy(ticket = Part(t), message = done) }
+        refreshAllOpen()
+        t.project?.id?.let { loadProjectTickets(it) }
+    }
+
+    // ── Routines (SPEC §105) ───────────────────────────────────────────────
+    fun loadRoutines(pid: String) {
+        _state.update { it.copy(routines = it.routines + (pid to (it.routines[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(routines = it.routines + (pid to Part(it.routines[pid]?.data, error = e))) } }) {
+            val r = api().routines(pid)
+            _state.update { it.copy(routines = it.routines + (pid to Part(r))) }
+        }
+    }
+
+    fun createRoutine(pid: String, draft: io.github.enricof64.eri.shared.work.RoutineDraft, done: String) = launchSafe {
+        api().createRoutine(pid, draft)
+        loadRoutines(pid)
+        tell(done)
+    }
+
+    fun updateRoutine(pid: String, routineId: String, draft: io.github.enricof64.eri.shared.work.RoutineDraft, done: String) = launchSafe {
+        api().updateRoutine(pid, routineId, draft)
+        loadRoutines(pid)
+        tell(done)
+    }
+
+    fun toggleRoutine(pid: String, routineId: String, enabled: Boolean, done: String) = launchSafe {
+        val draft = io.github.enricof64.eri.shared.work.RoutineDraft(enabled = enabled)
+        api().updateRoutine(pid, routineId, draft)
+        loadRoutines(pid)
+        tell(done)
+    }
+
+    fun deleteRoutine(pid: String, routineId: String, done: String) = launchSafe {
+        api().deleteRoutine(pid, routineId)
+        loadRoutines(pid)
+        tell(done)
+    }
+
+    fun runRoutineNow(pid: String, routineId: String, done: String) = launchSafe {
+        api().runRoutine(pid, routineId)
+        loadRoutines(pid)
+        tell(done)
+    }
+
+    // ── Budget (SPEC §105) ─────────────────────────────────────────────────
+    fun loadBudget(pid: String) {
+        _state.update { it.copy(budget = it.budget + (pid to (it.budget[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(budget = it.budget + (pid to Part(it.budget[pid]?.data, error = e))) } }) {
+            val b = api().budget(pid)
+            _state.update { it.copy(budget = it.budget + (pid to Part(b))) }
+        }
+    }
+
+    fun setBudget(pid: String, draft: io.github.enricof64.eri.shared.work.BudgetLimitsDraft, done: String) = launchSafe {
+        api().setBudget(pid, draft)
+        loadBudget(pid)
+        tell(done)
+    }
+
+    fun overrideBudget(pid: String, done: String) = launchSafe {
+        api().overrideBudget(pid)
+        loadBudget(pid)
+        tell(done)
     }
 
     // ── Altro ────────────────────────────────────────────────────────────────

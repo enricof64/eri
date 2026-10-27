@@ -467,6 +467,13 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
         raise ApiError(409, "code.state", f"session is {r['status']}")
     if p is not None:
         svc.drive(r, p)
+    # Per-project budget check (SPEC §106.3)
+    if r.get("space_id") and r.get("project_id"):
+        from .. import work_budget as wb
+        try:
+            wb.ensure_runnable(r["space_id"], r["project_id"])
+        except ApiError as e:
+            raise _mapped(e)
     if r.get("paid"):
         from .. import paid_models
         for m in (r.get("model"), r.get("planner_model")):

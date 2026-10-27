@@ -141,6 +141,9 @@ TEXTS = {
     "task_intro": {"it": "Lavora su questo ticket del progetto «{project}» ({kind}{priority}).",
                    "en": "Work on this ticket of the project «{project}» ({kind}{priority}).",
                    "fr": "Travaille sur ce ticket du projet «{project}» ({kind}{priority})."},
+    "task_goal": {"it": "Obiettivo del progetto (il perché): {title}",
+                  "en": "Project goal (the why): {title}",
+                  "fr": "Objectif du projet (le pourquoi) : {title}"},
     "task_rules": {"it": "Quando hai finito, riassumi in poche righe cosa hai fatto e cosa resta. "
                          "Se ti serve una decisione, chiedimela.",
                    "en": "When you are done, sum up in a few lines what you did and what is left. "

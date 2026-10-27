@@ -544,6 +544,24 @@ async def get_activity(
         except Exception:
             errors["code"] = "error"
 
+    # SPEC §106.2: routine runs (every reader of the project sees the tickets they create)
+    try:
+        from .schedules import store as sstore
+        for routine in sstore.routines_for(space_id, project_id):
+            for run in sstore.runs_for(routine["id"], 50):
+                at = run.get("finished") or run.get("created")
+                if not at or run.get("status") in ("queued", "running"):
+                    continue
+                ok = run.get("status") == "ok" and run.get("result")
+                items.append({
+                    "kind": "routine_run", "at": _iso_utc(at), "actor": "ERI", "actor_kind": "agent",
+                    "for": routine.get("run_as"),
+                    "title": f"{routine['name']} · " + (run["result"] if ok else
+                                                         f"{run.get('status')}: {run.get('error') or ''}".strip(": ")),
+                    "ref": run.get("result") if ok else None, "url": None})
+    except Exception:  # noqa: BLE001
+        errors["routines"] = "error"
+
     # Normalise, filter by `before`, sort newest first, paginate
     for it in items:
         it["at"] = _normalize_iso(it.get("at"))

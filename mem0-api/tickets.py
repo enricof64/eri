@@ -93,6 +93,9 @@ TRASH = {"on": False}
 TRASH_VERSION = "0011_trash"
 #: Days a trashed ticket or comment is kept before the daily purge.
 TRASH_RETENTION_DEFAULT = 30
+#: SPEC §106.1: project goals once 0013 is applied (server.py sets it).
+GOALS = {"on": False}
+GOALS_VERSION = "0013_ticket_goals"
 
 
 def trash_retention_days(env: Optional[Mapping[str, str]] = None) -> int:
@@ -120,6 +123,32 @@ def _from(e: Exception) -> HTTPException:
 
 def _iso(v: Any) -> Any:
     return v.isoformat() if hasattr(v, "isoformat") else v
+
+
+# ── Goal validation helpers (SPEC §106.1) ────────────────────────────────────────
+
+def clean_goal_title(value: str) -> str:
+    """Validate and clean a goal title (1–120 chars)."""
+    s = str(value or "").strip() if value else ""
+    if not (1 <= len(s) <= 120):
+        raise tk.TicketError("goals.bad_title", "Goal title must be 1–120 characters")
+    return s
+
+
+def clean_goal_description(value: str) -> str:
+    """Validate and clean a goal description (≤4000 bytes)."""
+    s = str(value or "").strip() if value else ""
+    if len(s.encode("utf-8")) > 4000:
+        raise tk.TicketError("goals.bad_description", "Goal description must be ≤4000 bytes")
+    return s
+
+
+def clean_goal_status(value: str) -> str:
+    """Validate goal status."""
+    s = str(value or "active").strip().lower()
+    if s not in ("active", "done", "dropped"):
+        raise tk.TicketError("goals.bad_status", "Goal status must be one of: active, done, dropped")
+    return s
 
 
 # ── Schema mirror of migration 0007 (`ensure_tickets_tables`) ────────────────
@@ -228,6 +257,53 @@ def ensure_trash_columns(get_pg_conn: Callable[[], Any], log=print) -> str:
         conn.close()
 
 
+_GOALS_PROBE = ("SELECT to_regclass('public.brain_project_goals') IS NOT NULL AND "
+                "count(*) = 1 FROM information_schema.columns WHERE table_schema = 'public' "
+                "AND table_name = 'brain_tickets' AND column_name = 'goal_id'")
+
+
+def ensure_goals_schema(get_pg_conn: Callable[[], Any], log=print) -> str:
+    """Apply 0013 when missing (SPEC §106.1, the §49.4 pattern): a read-only probe
+    first, so a database that has it takes no ALTER (no lock) at start. Needs
+    0007 (the ticket tables): without it nothing is done."""
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(_GOALS_PROBE)
+            row = cur.fetchone()
+            cur.execute("SELECT to_regclass('public.brain_tickets') IS NOT NULL")
+            r2 = cur.fetchone()
+        conn.rollback()
+        if row and row[0]:
+            return "present"
+        if not (r2 and r2[0]):
+            log("tickets: schema 0013 waits for 0007 (brain_tickets missing)")
+            return "waiting"
+        import brain_core
+        sql = (Path(brain_core.__file__).resolve().parent / "db" / "migrations"
+               / f"{GOALS_VERSION}.sql").read_text(encoding="utf-8")
+        from brain_core.db import migrate as _mig
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            cur.execute("SELECT to_regclass('public.schema_migrations') IS NOT NULL")
+            has = cur.fetchone()
+            if has and has[0]:
+                cur.execute("INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s) "
+                            "ON CONFLICT (version) DO NOTHING",
+                            (GOALS_VERSION, _mig.compute_checksum(sql)))
+        conn.commit()
+        log(f"tickets: schema {GOALS_VERSION} applied")
+        return "applied"
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    finally:
+        conn.close()
+
+
 # ── Storage ──────────────────────────────────────────────────────────────────
 
 TICKET_FIELDS = ("id", "project_id", "number", "type", "title", "body", "status",
@@ -236,13 +312,16 @@ TICKET_FIELDS = ("id", "project_id", "number", "type", "title", "body", "status"
                  "trust", "version", "created_at", "updated_at", "closed_at")
 #: Columns a PATCH / transition / workflow change may write.
 WRITABLE = ("type", "title", "body", "status", "status_category", "priority", "assignee",
-            "labels", "parent_id", "due", "estimate", "closed_at")
+            "labels", "parent_id", "due", "estimate", "closed_at", "goal_id")
 
 def _select() -> str:
-    """The ticket SELECT; with the trash on it also reads who trashed it, when."""
-    return ("SELECT " + ", ".join(f"t.{c}" for c in TICKET_FIELDS) +
-            ", p.space_id, p.key, p.slug" + (", t.deleted_at, t.deleted_by" if TRASH["on"] else "") +
-            " FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id ")
+    """The ticket SELECT; with the trash on it also reads who trashed it, when;
+    with goals on it also reads goal_id."""
+    sel = ("SELECT " + ", ".join(f"t.{c}" for c in TICKET_FIELDS) +
+           ", p.space_id, p.key, p.slug" + (", t.deleted_at, t.deleted_by" if TRASH["on"] else "") +
+           ("" if not GOALS["on"] else ", t.goal_id") +
+           " FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id ")
+    return sel
 
 
 def _ticket(r) -> Dict[str, Any]:
@@ -252,8 +331,17 @@ def _ticket(r) -> Dict[str, Any]:
     for k in ("due", "created_at", "updated_at", "closed_at"):
         d[k] = _iso(d.get(k))
     d["space_id"], d["project_key"], d["project_slug"] = r[n:n + 3]
-    if len(r) > n + 3:
-        d["deleted_at"], d["deleted_by"] = _iso(r[n + 3]), r[n + 4]
+    idx = n + 3
+    if TRASH["on"]:
+        d["deleted_at"], d["deleted_by"] = _iso(r[idx]), r[idx + 1]
+        idx += 2
+    else:
+        d.pop("deleted_at", None)
+        d.pop("deleted_by", None)
+    if GOALS["on"]:
+        d["goal_id"] = r[idx] if idx < len(r) else None
+    else:
+        d.pop("goal_id", None)
     return d
 
 
@@ -383,6 +471,84 @@ class PgTicketStore:
             return n or cur.rowcount
         return bool(self._tx(run))
 
+    # -- goals (SPEC §106.1) -----------------------------------------------------------
+    @staticmethod
+    def _goal_sql(where: str) -> str:
+        """Goals with their progress: live tickets linked to each (trashed ones
+        left out when the trash exists); `cancelled` does not count in the total."""
+        live = " AND t.deleted_at IS NULL" if TRASH["on"] else ""
+        return ("SELECT g.id, g.project_id, g.title, g.description, g.target_date, g.status, "
+                "g.position, g.created_by, g.created_at, g.updated_at, "
+                f"count(t.id) FILTER (WHERE t.status_category = 'done'{live}), "
+                f"count(t.id) FILTER (WHERE t.status_category <> 'cancelled'{live}) "
+                "FROM brain_project_goals g LEFT JOIN brain_tickets t ON t.goal_id = g.id "
+                f"WHERE {where} GROUP BY g.id ORDER BY g.position, g.created_at")
+
+    @staticmethod
+    def _goal(r) -> Dict[str, Any]:
+        return {"id": r[0], "project_id": r[1], "title": r[2], "description": r[3],
+                "target_date": _iso(r[4]), "status": r[5], "position": int(r[6]),
+                "created_by": r[7], "created_at": _iso(r[8]), "updated_at": _iso(r[9]),
+                "progress": {"done": int(r[10]), "total": int(r[11])}}
+
+    def goals(self, project_id: str) -> List[Dict[str, Any]]:
+        """Goals of the project, ordered by position and creation time."""
+        if not GOALS["on"]:
+            return []
+        return [self._goal(r) for r in self._q(self._goal_sql("g.project_id = %s"), (project_id,))]
+
+    def get_goal(self, project_id: str, goal_id: str) -> Optional[Dict[str, Any]]:
+        """A goal of the project, with progress."""
+        if not GOALS["on"]:
+            return None
+        r = self._q(self._goal_sql("g.project_id = %s AND g.id = %s"), (project_id, goal_id), one=True)
+        return self._goal(r) if r else None
+
+    def goal_count_active(self, project_id: str) -> int:
+        """Count of non-dropped goals."""
+        if not GOALS["on"]:
+            return 0
+        r = self._q("SELECT count(*) FROM brain_project_goals WHERE project_id=%s AND status<>'dropped'",
+                    (project_id,), one=True)
+        return int(r[0]) if r else 0
+
+    def create_goal(self, row: Mapping[str, Any], event: Mapping[str, Any]) -> Dict[str, Any]:
+        """Create a new goal, return the full goal record."""
+        def run(cur):
+            cur.execute(
+                "INSERT INTO brain_project_goals (id, project_id, title, description, target_date, "
+                "status, created_by) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                (row["id"], row["project_id"], row["title"], row.get("description") or "",
+                 row.get("target_date"), row.get("status") or "active", event["actor"]))
+        self._tx(run)
+        return self.get_goal(row["project_id"], row["id"])
+
+    def update_goal(self, goal_id: str, fields: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+        """Update a goal's fields, return the full goal record."""
+        if not GOALS["on"]:
+            return None
+        allowed = ("title", "description", "target_date", "status", "position")
+        sets = [f"{k}=%s" for k in fields if k in allowed]
+        vals = [v for k, v in fields.items() if k in allowed]
+
+        def run(cur):
+            cur.execute(f"UPDATE brain_project_goals SET {', '.join(sets + ['updated_at=now()'])} "
+                        "WHERE id=%s RETURNING project_id", (*vals, goal_id))
+            r = cur.fetchone()
+            return r[0] if r else None
+        pid = self._tx(run)
+        return self.get_goal(pid, goal_id) if pid else None
+
+    def delete_goal(self, goal_id: str) -> bool:
+        """Delete a goal; linked tickets' goal_id → NULL."""
+        if not GOALS["on"]:
+            return False
+        def run(cur):
+            cur.execute("UPDATE brain_tickets SET goal_id=NULL WHERE goal_id=%s", (goal_id,))
+            cur.execute("DELETE FROM brain_project_goals WHERE id=%s", (goal_id,))
+            return cur.rowcount
+        return bool(self._tx(run))
+
     # -- tickets --------------------------------------------------------------------
     def ticket_count(self, project_id: str) -> int:
         try:
@@ -426,8 +592,13 @@ class PgTicketStore:
                  row.get("trust") or "member", row.get("idempotency_key"),
                  row["status_category"] in tk.CLOSED_CATEGORIES))
             self._labels(cur, row["project_id"], row.get("labels") or ())
+            diff = {**(event.get("diff") or {}), "number": number}
+            if GOALS["on"] and row.get("goal_id"):
+                cur.execute("UPDATE brain_tickets SET goal_id=%s WHERE id=%s",
+                            (row["goal_id"], row["id"]))
+                diff["goal_id"] = row["goal_id"]
             self._event(cur, {**event, "ticket_id": row["id"], "project_id": row["project_id"],
-                              "diff": {**(event.get("diff") or {}), "number": number}})
+                              "diff": diff})
             return row["id"], True
         try:
             return self._tx(run)
@@ -860,6 +1031,8 @@ class TicketCreate(BaseModel):
     parent_id: Optional[str] = None
     due: Optional[date] = None
     estimate: Optional[int] = None
+    # SPEC §106.1: goal this ticket serves
+    goal_id: Optional[str] = None
     # SPEC §69: «Pubblica su GitHub» — publish to the project's tracker when its
     # export setting is `ask` (ignored for `all` / `none`)
     export: Optional[bool] = None
@@ -876,7 +1049,23 @@ class TicketPatch(BaseModel):
     parent_id: Optional[str] = None
     due: Optional[date] = None
     estimate: Optional[int] = None
+    goal_id: Optional[str] = None
     version: Optional[int] = None
+
+
+class GoalCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    target_date: Optional[date] = None
+    status: str = "active"
+
+
+class GoalPatch(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    description: Optional[str] = None
+    target_date: Optional[date] = None
+    status: Optional[str] = None
+    position: Optional[int] = None
 
 
 class TransitionBody(BaseModel):
@@ -1088,12 +1277,30 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             cur, depth = t.get("parent_id"), depth + 1
         return v
 
+    def check_goal(pid: str, value: Any) -> Optional[str]:
+        """Validate a goal_id: None/"" clears, GOALS off and a value → error,
+        must be a goal of the same project else error."""
+        if not GOALS["on"] and value:
+            raise _err(422, "goals.unavailable", "goals are not available on this server")
+        v = str(value or "").strip()
+        if not v:
+            return None
+        st = get_store()
+        g = st.get_goal(pid, v)
+        if not g:
+            raise _err(422, "tickets.bad_goal", "the goal must exist in this project")
+        return v
+
     def view(t: Mapping[str, Any]) -> Dict[str, Any]:
         out = {k: t.get(k) for k in TICKET_FIELDS}
         out["key"] = tk.ticket_key(t.get("project_key"), t["number"])
         out["space_id"] = t.get("space_id")
         out["project"] = {"id": t["project_id"], "key": t.get("project_key"),
                           "slug": t.get("project_slug")}
+        if GOALS["on"]:
+            out["goal_id"] = t.get("goal_id")
+        else:
+            out.pop("goal_id", None)
         return out
 
     def comment_view(c: Mapping[str, Any], act) -> Dict[str, Any]:
@@ -1102,7 +1309,7 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
     def full(s, ms, t: Mapping[str, Any], act) -> Dict[str, Any]:
         st = get_store()
         pid = t["project_id"]
-        return {**view(t),
+        out = {**view(t),
                 "comments": [comment_view(c, act) for c in st.comments(t["id"])],
                 "links": st.links(t["id"]),
                 "attachments": st.attachments(t["id"]),
@@ -1110,6 +1317,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
                         "close": sp.can(ms, sp.C_TICKETS_CLOSE, pid),
                         "delete": sp.can(ms, sp.C_TICKETS_DELETE, pid),
                         "comment": sp.can(ms, sp.C_COMMENTS_WRITE, pid)}}
+        if GOALS["on"] and t.get("goal_id"):
+            g = st.get_goal(pid, t["goal_id"])
+            if g:
+                out["goal"] = {k: g.get(k) for k in ("id", "title", "description", "status", "target_date")}
+        return out
 
     def clean(fn, *a, **kw):
         try:
@@ -1191,11 +1403,12 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
                "assignee": check_assignee(s, p["id"], req.assignee, act),
                "reporter": act.user_id, "labels": clean(tk.clean_labels, req.labels),
                "parent_id": check_parent(s, ms, p["id"], req.parent_id),
+               "goal_id": check_goal(p["id"], req.goal_id),
                "due": req.due, "estimate": clean(tk.clean_estimate, req.estimate),
                "origin": "native", "trust": "member", "idempotency_key": key}
-        diff = tk.event_diff({k: row[k] for k in ("title", "body", "type", "status",
-                                                  "status_category", "priority", "assignee",
-                                                  "labels", "parent_id", "due", "estimate")
+        diff_fields = ("title", "body", "type", "status", "status_category", "priority", "assignee",
+                       "labels", "parent_id", "due", "estimate", "goal_id")
+        diff = tk.event_diff({k: row[k] for k in diff_fields
                               if row.get(k) not in (None, "", [])})
         tid, created = st.create_ticket(row, ev(act, "created", diff, export=bool(req.export)))
         t = st.get_ticket(s["id"], tid)
@@ -1351,6 +1564,8 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             ch["due"] = req.due
         if "estimate" in given:
             ch["estimate"] = clean(tk.clean_estimate, req.estimate)
+        if "goal_id" in given:
+            ch["goal_id"] = check_goal(pid, req.goal_id)
         kind = "status" if set(ch) <= {"status", "status_category"} and ch else "field"
         return apply_change(s, ms, t, act, version, ch, kind)
 
@@ -1750,6 +1965,96 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             raise _err(404, "tickets.label_not_found", "label not found")
         space_audit(s["id"], act, "tickets.label.delete", p["id"])
         return {"project_id": p["id"], "labels": get_store().labels(p["id"])}
+
+    # -- goals (SPEC §106.1) -----------------------------------------------------------------------
+    @router.get(B + "/spaces/{space_id}/projects/{project_id}/goals")
+    def get_goals(space_id: str, project_id: str, act=Depends(any_actor)):
+        """List goals of a project."""
+        if not GOALS["on"]:
+            raise _err(404, "goals.unavailable", "goals are not available on this server")
+        s, ms = load(space_id, act)
+        p = project(s, ms, project_id)
+        ensure(ms, sp.C_TICKETS_READ, p["id"])
+        st = get_store()
+        return {"project_id": p["id"],
+                "goals": st.goals(p["id"]),
+                "can_edit": sp.can(ms, sp.C_TICKETS_WRITE, p["id"]),
+                "can_delete": sp.can(ms, sp.C_TICKETS_DELETE, p["id"]),
+                "max_goals": 5}
+
+    @router.post(B + "/spaces/{space_id}/projects/{project_id}/goals", status_code=201)
+    def create_goal(space_id: str, project_id: str, req: GoalCreate, act=Depends(any_actor)):
+        """Create a new goal."""
+        if not GOALS["on"]:
+            raise _err(404, "goals.unavailable", "goals are not available on this server")
+        s, ms = load(space_id, act)
+        p = project(s, ms, project_id)
+        ensure(ms, sp.C_TICKETS_WRITE, p["id"])
+        if p.get("status") == "archived":
+            raise _err(422, "tickets.project_archived", "the project is archived")
+        st = get_store()
+        count = st.goal_count_active(p["id"])
+        if count >= 5:
+            raise _err(409, "goals.limit", "maximum 5 active goals per project")
+        goal = {"id": tk.new_ticket_id().replace("tk_", "tg_"), "project_id": p["id"],
+                "title": clean(clean_goal_title, req.title),
+                "description": clean(clean_goal_description, req.description),
+                "target_date": req.target_date,
+                "status": clean(clean_goal_status, req.status)}
+        g = st.create_goal(goal, ev(act, "goal.created"))
+        space_audit(s["id"], act, "goal.created", p["id"], goal_id=g["id"])
+        return g
+
+    @router.patch(B + "/spaces/{space_id}/projects/{project_id}/goals/{goal_id}")
+    def patch_goal(space_id: str, project_id: str, goal_id: str, req: GoalPatch,
+                   act=Depends(any_actor)):
+        """Update a goal."""
+        if not GOALS["on"]:
+            raise _err(404, "goals.unavailable", "goals are not available on this server")
+        s, ms = load(space_id, act)
+        p = project(s, ms, project_id)
+        ensure(ms, sp.C_TICKETS_WRITE, p["id"])
+        st = get_store()
+        g = st.get_goal(p["id"], goal_id)
+        if not g:
+            raise _err(404, "goals.not_found", "goal not found")
+        fields = {}
+        given = req.model_fields_set
+        if "title" in given:
+            fields["title"] = clean(clean_goal_title, req.title)
+        if "description" in given:
+            fields["description"] = clean(clean_goal_description, req.description)
+        if "target_date" in given:
+            fields["target_date"] = req.target_date
+        if "status" in given:
+            fields["status"] = clean(clean_goal_status, req.status)
+        if "position" in given:
+            fields["position"] = req.position
+        if not fields:
+            return g
+        # If moving back to active from dropped, check limit
+        if fields.get("status") in ("active", "done") and g["status"] == "dropped":
+            count = st.goal_count_active(p["id"])
+            if count >= 5:
+                raise _err(409, "goals.limit", "maximum 5 active goals per project")
+        g_new = st.update_goal(goal_id, fields)
+        space_audit(s["id"], act, "goal.updated", p["id"], goal_id=goal_id)
+        return g_new or g
+
+    @router.delete(B + "/spaces/{space_id}/projects/{project_id}/goals/{goal_id}")
+    def delete_goal(space_id: str, project_id: str, goal_id: str, act=Depends(any_actor)):
+        """Delete a goal; linked tickets' goal_id → NULL."""
+        if not GOALS["on"]:
+            raise _err(404, "goals.unavailable", "goals are not available on this server")
+        s, ms = load(space_id, act)
+        p = project(s, ms, project_id)
+        ensure(ms, sp.C_TICKETS_DELETE, p["id"])
+        st = get_store()
+        if not st.get_goal(p["id"], goal_id):
+            raise _err(404, "goals.not_found", "goal not found")
+        st.delete_goal(goal_id)
+        space_audit(s["id"], act, "goal.deleted", p["id"], goal_id=goal_id)
+        return {"status": "deleted", "id": goal_id}
 
     return router
 

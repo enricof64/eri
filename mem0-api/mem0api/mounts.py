@@ -169,6 +169,12 @@ except Exception as _e:
     print(f"trash schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
+    # SPEC §106.1: the 0013 table exists → project goals are available
+    _tickets_api.GOALS["on"] = _tickets_api.ensure_goals_schema(get_pg_conn) in ("present", "applied")
+except Exception as _e:
+    print(f"goals schema init failed (will be retried at next start): {type(_e).__name__}")
+
+try:
     # SPEC §69: the outbox exists → local changes of synced tickets queue their push
     _tickets_api.OUTBOX["on"] = _sync_api.ensure_sync_tables(get_pg_conn) in ("present", "applied")
 except Exception as _e:
