@@ -476,68 +476,68 @@ private fun LargeLayout(
         }
         Spacer(GlanceModifier.height(14.dp))
 
-        LazyColumn(GlanceModifier.fillMaxSize()) {
-            // Chips rows
-            item {
-                val choices = NewsView.filterChoices(snap)
-                val rows = NewsDesign.chipRows(
-                    choices,
-                    selected = filter,
-                    widthDp = LocalSize.current.width.value - 32f,
-                    forYouLabel = context.getString(R.string.news_for_you),
-                    moreLabel = context.getString(R.string.news_more_sections),
-                    maxRows = 1,
-                    maxPerRow = 8,
-                )
-                Column(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                    rows.rows.forEach { row ->
-                        Row(GlanceModifier.fillMaxWidth()) {
-                            row.forEachIndexed { i, chip ->
-                                if (i > 0) Spacer(GlanceModifier.width(8.dp))
-                                val isSelected = when (chip) {
-                                    NewsDesign.FOR_YOU_CHIP -> filter == null
-                                    NewsDesign.MORE_CHIP -> false
-                                    else -> chip.equals(filter, ignoreCase = true)
-                                }
-                                val label = when (chip) {
-                                    NewsDesign.FOR_YOU_CHIP -> context.getString(R.string.news_for_you)
-                                    NewsDesign.MORE_CHIP -> context.getString(R.string.news_more_sections)
-                                    else -> chip
-                                }
-                                Box(
-                                    GlanceModifier
-                                        .height(32.dp)
-                                        .cornerRadius(16.dp)
-                                        .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
-                                        .padding(horizontal = 12.dp)
-                                        .clickable(
-                                            if (chip == NewsDesign.MORE_CHIP) {
-                                                actionStartActivity(NewsSectionPickerActivity.intent(context))
-                                            } else {
-                                                actionRunCallback<SetNewsFilterAction>(
-                                                    actionParametersOf(NEWS_FILTER to (if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
-                                                )
-                                            }
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        label,
-                                        maxLines = 1,
-                                        style = TextStyle(
-                                            color = if (isSelected) cp { it.chipSelectedText } else cp { it.chipText },
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        ),
-                                    )
-                                }
-                            }
+        // Chips OUTSIDE the LazyColumn: clicks inside collection items go through
+        // fill-in intents, which did not reach the filter callback on the phone.
+        // Here they are plain RemoteViews clicks, and the row stays put while scrolling.
+        val choices = NewsView.filterChoices(snap)
+        val rows = NewsDesign.chipRows(
+            choices,
+            selected = filter,
+            widthDp = LocalSize.current.width.value - 32f,
+            forYouLabel = context.getString(R.string.news_for_you),
+            moreLabel = context.getString(R.string.news_more_sections),
+            maxRows = 1,
+            maxPerRow = 8,
+        )
+        Column(GlanceModifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            rows.rows.forEach { row ->
+                Row(GlanceModifier.fillMaxWidth()) {
+                    row.forEachIndexed { i, chip ->
+                        if (i > 0) Spacer(GlanceModifier.width(8.dp))
+                        val isSelected = when (chip) {
+                            NewsDesign.FOR_YOU_CHIP -> filter == null
+                            NewsDesign.MORE_CHIP -> false
+                            else -> chip.equals(filter, ignoreCase = true)
                         }
-                        if (row != rows.rows.last()) Spacer(GlanceModifier.height(8.dp))
+                        val label = when (chip) {
+                            NewsDesign.FOR_YOU_CHIP -> context.getString(R.string.news_for_you)
+                            NewsDesign.MORE_CHIP -> context.getString(R.string.news_more_sections)
+                            else -> chip
+                        }
+                        Box(
+                            GlanceModifier
+                                .height(32.dp)
+                                .cornerRadius(16.dp)
+                                .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
+                                .padding(horizontal = 12.dp)
+                                .clickable(
+                                    if (chip == NewsDesign.MORE_CHIP) {
+                                        actionStartActivity(NewsSectionPickerActivity.intent(context))
+                                    } else {
+                                        actionRunCallback<SetNewsFilterAction>(
+                                            actionParametersOf(NEWS_FILTER to (if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
+                                        )
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                maxLines = 1,
+                                style = TextStyle(
+                                    color = if (isSelected) cp { it.chipSelectedText } else cp { it.chipText },
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                            )
+                        }
                     }
                 }
+                if (row != rows.rows.last()) Spacer(GlanceModifier.height(8.dp))
             }
+        }
 
+        LazyColumn(GlanceModifier.fillMaxSize()) {
             if (page.featured == null) {
                 item {
                     Text(
