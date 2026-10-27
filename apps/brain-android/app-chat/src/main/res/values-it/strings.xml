@@ -758,8 +758,9 @@
     <string name="code_host_access_always">Accesso al server: sempre attivo in questo progetto</string>
     <string name="code_host_access_on">Accesso al server attivo · Revoca</string>
     <string name="code_host_access_request">Accesso al server…</string>
-    <string name="code_host_access_help">Chiede l\'approvazione sul telefono. Le letture poi sono libere; scritture e comandi chiedono sempre.</string>
-    <string name="code_host_access_requested">Richiesta inviata: approva sul telefono</string>
+    <string name="code_host_access_help">Chiede la tua approvazione. Le letture poi sono libere; scritture e comandi chiedono sempre.</string>
+    <string name="code_approval_host_access">Attivare l\'accesso al server?</string>
+    <string name="code_host_access_requested">Richiesta inviata: serve un\'approvazione</string>
     <string name="steps_auto_readonly">auto (sola lettura): %1$s</string>
     <string name="steps_permission_mode">Modalità: %1$s</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->

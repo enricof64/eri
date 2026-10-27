@@ -643,6 +643,52 @@ class CodeModesViewModelTest {
         vm.home()
     }
 
+    @Test fun hostAccessApprovalShowsInlineAtOnce() = runTest {
+        val f = FakeCode().apply { approver = true }
+        f.session = f.session.copy(status = "idle")
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        vm.requestHostAccess()
+        runCurrent()
+        var o = vm.state.value.open!!
+        assertTrue(CodeNotice.HostAccessRequested in notices)
+        assertTrue(CodeApprovals.HOST_ACCESS in o.pendingKeys)
+        assertIs<CodeApprovalUi.CanDecide>(o.approvals[CodeApprovals.HOST_ACCESS])
+        vm.decide(CodeApprovals.HOST_ACCESS, approve = true)
+        runCurrent()
+        assertEquals("host_access" to "approve", f.decisions.last().let { it.first to it.second })
+        // the runner turns it on: the card goes away
+        f.session = f.session.copy(hostAccess = io.github.enricof64.eri.shared.history.CodeHostAccess(state = "on"))
+        f.live.send(ev("""{"seq":1,"type":"host_access","state":"on"}"""))
+        runCurrent()
+        o = vm.state.value.open!!
+        assertFalse(CodeApprovals.HOST_ACCESS in o.pendingKeys)
+        job.cancel()
+        vm.home()
+    }
+
+    @Test fun hostAccessApprovalOnAnotherDeviceWaitsAndDeniedGoesAway() = runTest {
+        val f = FakeCode().apply { approver = false }
+        f.session = f.session.copy(status = "idle")
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        vm.requestHostAccess()
+        runCurrent()
+        assertIs<CodeApprovalUi.WaitingPhone>(vm.state.value.open!!.approvals[CodeApprovals.HOST_ACCESS])
+        vm.home()
+        // decided elsewhere (denied): reopening shows no card
+        val g = FakeCode().apply { approver = true }
+        g.session = g.session.copy(status = "idle", approvals = mapOf("host_access" to "ap-old"))
+        g.approvalStatus = "denied"
+        val vm2 = CodeViewModel(g, { it.message ?: "?" })
+        vm2.open("s1")
+        runCurrent()
+        assertFalse(CodeApprovals.HOST_ACCESS in vm2.state.value.open!!.pendingKeys)
+        vm2.home()
+    }
+
     @Test fun modeEventUpdatesTheBadge() = runTest {
         val f = FakeCode()
         f.session = f.session.copy(codeMode = "classic")

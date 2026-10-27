@@ -769,8 +769,9 @@
     <string name="code_host_access_always">Server access: always on in this project</string>
     <string name="code_host_access_on">Server access on · Revoke</string>
     <string name="code_host_access_request">Server access…</string>
-    <string name="code_host_access_help">Asks for approval on your phone. Reads are then free; writes and commands always ask.</string>
-    <string name="code_host_access_requested">Request sent: approve it on your phone</string>
+    <string name="code_host_access_help">Asks for your approval. Reads are then free; writes and commands always ask.</string>
+    <string name="code_approval_host_access">Turn on server access?</string>
+    <string name="code_host_access_requested">Request sent: approval needed</string>
     <string name="steps_auto_readonly">auto (read-only): %1$s</string>
     <string name="steps_permission_mode">Mode: %1$s</string>
     <!-- Ticket #42: Full-auto phone approval notices -->

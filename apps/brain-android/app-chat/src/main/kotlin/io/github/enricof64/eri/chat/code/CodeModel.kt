@@ -369,6 +369,8 @@ object CodeApprovals {
     const val PUBLISH = "publish"
     /** A switch to Full-auto waiting for its approval (SPEC §25): the key brain-assist stores it under. */
     const val FULL_AUTO = "full_auto"
+    /** Server access asked for this session (SPEC §27.9), same key as brain-assist. */
+    const val HOST_ACCESS = "host_access"
 
     /**
      * [request] = `GET /v1/app/approvals/{id}`, or null when the token cannot

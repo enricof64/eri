@@ -119,9 +119,10 @@ class FakeCode : CodeSource {
         else CodeFinishResult(action = body.action, commit = "abc")
     }
     override suspend fun delete(id: String) {}
+    var approvalStatus = "pending"
     override suspend fun approval(approvalId: String): ApprovalRequest {
         if (!approver) throw BrainApiException(403, "approvals.forbidden", "not an approver")
-        return ApprovalRequest(id = approvalId, status = "pending", expires = 4_000_000_000.0, nonce = "n".repeat(32))
+        return ApprovalRequest(id = approvalId, status = approvalStatus, expires = 4_000_000_000.0, nonce = "n".repeat(32))
     }
     override suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean) {
         decisions += Triple(key, decision, nonce)
@@ -142,6 +143,12 @@ class FakeCode : CodeSource {
     /** Non-null: a switch to `full_auto` answers `{status: "approval_pending"}` instead of switching at once. */
     var fullAutoApprovalId: String? = "ap-fa"
     var modeFullAutoRefused = false
+    /** Server access (SPEC §27.9): answers `{status: "approval_pending", approval_id}` and records the key like brain-assist. */
+    var hostApprovalId = "ap-host"
+    override suspend fun hostAccess(id: String, enable: Boolean, reason: String): JsonObject {
+        session = session.copy(approvals = session.approvals + ("host_access" to hostApprovalId))
+        return BrainJson.parseToJsonElement("""{"status":"approval_pending","approval_id":"$hostApprovalId"}""").jsonObject
+    }
     override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?):
         io.github.enricof64.eri.shared.history.CodeModeResult {
         modeCalls += codeMode to openspecInit

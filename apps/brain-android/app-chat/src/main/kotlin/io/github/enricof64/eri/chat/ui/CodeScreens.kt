@@ -1071,6 +1071,7 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
         CodeApprovals.PR -> stringResource(R.string.code_approval_pr, o.session.branch ?: "")
         CodeApprovals.PUBLISH -> stringResource(R.string.code_approval_publish, o.session.path ?: "")
         CodeApprovals.FULL_AUTO -> stringResource(R.string.code_mode_confirm_title, codeModeLabel(CodeMode.FULL_AUTO))
+        CodeApprovals.HOST_ACCESS -> stringResource(R.string.code_approval_host_access)
         else -> stringResource(R.string.code_approval_tool, p?.reason ?: "?")
     }
     val unlockTitle = stringResource(R.string.code_unlock_title, title)
@@ -1085,6 +1086,8 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
             if (key == CodeApprovals.START) Text(stringResource(R.string.code_approval_start_why), style = MaterialTheme.typography.bodySmall,
+                color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
+            if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(R.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             if (key == CodeApprovals.FULL_AUTO) Text(stringResource(R.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
