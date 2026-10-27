@@ -13,6 +13,7 @@ import pytest
 from conftest import bearer
 
 from assist import docstores, errors, jobs, push
+from assist.config import settings
 from assist.mcp_client import netguard
 from assist.news import digest, poll, prefs, rank, routes, store, stream
 
@@ -683,7 +684,7 @@ def _news_messages():
     return conv, (st.all_messages(conv["id"]) if conv else [])
 
 
-DIGEST = ("## In breve\n- Approvata la riforma delle pensioni\n- Un chip nuovo\n\n## Italia\n"
+DIGEST = ("## Il punto\n- Approvata la riforma delle pensioni\n- Un chip nuovo\n\n## Italia\n"
           "**Riforma** Notizie A e Notizie B dicono... [Notizie A](https://news-a.example.com/politica/riforma?utm_source=rss)\n"
           "Vedi anche [qui](https://evil.example.net/x)")
 
@@ -695,9 +696,9 @@ def test_digest_job_posts_notifies_and_marks(client, fake, users, tmp_path, monk
     assert r.status_code == 200, r.text
     u = r.json()["users"]["alice:morning"]
     assert u["delivered"] is True and u["stories"] == 2 and u["llm"] is True
-    # the deep model writes it, with the stories as data
+    # the model writes it, with the stories as data
     req = fake.llm_requests[-1]
-    assert req["model"] == "eri-high"
+    assert req["model"] == settings().model_default
     assert "dati_esterni" in req["messages"][1]["content"] and "Notizie B" in req["messages"][1]["content"]
     conv, msgs = _news_messages()
     assert conv["title"] == "ERI News" and conv["owner"] == "alice" and conv["category"] == "chat"
@@ -744,7 +745,7 @@ def test_digest_preview_posts_nothing(client, fake, users, tmp_path, monkeypatch
     r = client.post("/v1/news/digest", headers=h, json={"edition": "morning", "send": False})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["dry_run"] and d["stories"] == 2 and "In breve" in d["text"]
+    assert d["dry_run"] and d["stories"] == 2 and "Il punto" in d["text"]
     assert seen == [] and _news_messages()[0] is None
     assert not any(s["digested"] for s in store.stories("alice", 0))
     assert client.post("/v1/news/digest", headers=h, json={"edition": "noon"}).status_code == 422
@@ -760,7 +761,7 @@ def test_digest_fallback_on_llm_error(client, fake, users, tmp_path, monkeypatch
     u = client.post("/v1/internal/jobs/news-digest", headers=H_INT, json={}).json()["users"]["alice:morning"]
     assert u["delivered"] and u["llm"] is False
     text = _news_messages()[1][-1]["content"]
-    assert "## In breve" in text and "## Italia" in text and "## Tecnologia" in text
+    assert "## Il punto" in text and "## Italia" in text and "## Tecnologia" in text
     for url in ("https://news-a.example.com/politica/riforma?utm_source=rss",
                 "https://news-b.example.com/riforma-pensioni", "https://news-a.example.com/tech/chip"):
         assert f"({url})" in text

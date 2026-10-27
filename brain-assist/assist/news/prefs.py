@@ -11,7 +11,11 @@
 - `subtopics`: {section: [topic, …]} sub-topics inside a section (at most 10 each); the classifier tags a story with one, the section view groups them first;
 - `min_score`: the stream shows stories scored at least this (0-3);
 - `per_source_cap`: at most this many visible stories per feed and day;
-- `digest_max`: stories in a newsletter edition;
+- `digest_max`: stories in a newsletter edition (main body cap, default 14, 3-30);
+- `edition`: how the newsletter is edited (`edition.select`): `top_stories` (3) leads,
+  `section_quota` (2) items per section, `quotas` {section: n} overrides, `corner_sections`
+  ([Sport]) kept to `corner_max` (2) items scored >= `corner_min_score` (3) at the end,
+  `spoken_script` (off) also writes a ~90 s spoken version;
 - `editions`: `morning` / `evening`, each with a time and an on/off.
 """
 from __future__ import annotations
@@ -31,6 +35,18 @@ MAX_FILTERS = 2000
 MAX_LIST = 30
 MAX_ITEM = 60
 MAX_SUBTOPICS = 10
+
+# The newsletter's editorial rules (edition.select): the defaults suit a general
+# reader — a few leads, two items per section, at most two from the «corner».
+DEFAULT_EDITION = {
+    "top_stories": 3,
+    "section_quota": 2,
+    "quotas": {},
+    "corner_sections": ["Sport"],
+    "corner_max": 2,
+    "corner_min_score": 3,
+    "spoken_script": False,
+}
 
 
 def _default_time(edition: str) -> str:
@@ -56,6 +72,47 @@ def _int(v: Any, field: str, lo: int, hi: int) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
         raise ApiError(422, f"news.{field}", f"{field}: an integer between {lo} and {hi}")
     return v
+
+
+_EDITION_INTS = {"top_stories": (0, 6), "section_quota": (0, 6), "corner_max": (0, 4),
+                 "corner_min_score": (0, 3)}
+
+
+def _edition_value(key: str, val: Any) -> Any:
+    """One `edition` setting, validated (422 `news.edition` on a bad one)."""
+    bad = lambda msg: ApiError(422, "news.edition", f"edition.{key}: {msg}")  # noqa: E731
+    if key in _EDITION_INTS:
+        lo, hi = _EDITION_INTS[key]
+        if isinstance(val, bool) or not isinstance(val, int) or not lo <= val <= hi:
+            raise bad(f"an integer between {lo} and {hi}")
+        return val
+    if key == "quotas":
+        if not isinstance(val, dict) or len(val) > MAX_LIST or not all(
+                isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 6
+                for k, v in val.items()):
+            raise bad(f"an object {{section: integer 0-6}}, at most {MAX_LIST}")
+        return {" ".join(k.split())[:MAX_ITEM]: v for k, v in val.items() if k.strip()}
+    if key == "corner_sections":
+        try:
+            return _strs(val, "corner_sections")
+        except ApiError:
+            raise bad(f"a list of at most {MAX_LIST} strings") from None
+    if key == "spoken_script":
+        if not isinstance(val, bool):
+            raise bad("true or false")
+        return val
+    raise ApiError(422, "news.edition", f"edition: unknown setting «{key}»")
+
+
+def _edition(v: Any) -> Dict[str, Any]:
+    """The stored `edition` block over the defaults; a bad stored value is ignored."""
+    out = dict(DEFAULT_EDITION)
+    for k, x in (v.items() if isinstance(v, dict) else ()):
+        try:
+            out[k] = _edition_value(k, x)
+        except ApiError:
+            pass
+    return out
 
 
 def _editions(v: Any) -> List[Dict[str, Any]]:
@@ -118,7 +175,8 @@ def get(user_id: str) -> Dict[str, Any]:
             "include_topics": lst("include_topics"), "exclude_topics": lst("exclude_topics"),
             "subtopics": subtopics,
             "min_score": num("min_score", 2, 0, 3), "per_source_cap": num("per_source_cap", 8, 1, 50),
-            "digest_max": num("digest_max", 8, 3, 15), "editions": editions,
+            "digest_max": num("digest_max", 14, 3, 30), "editions": editions,
+            "edition": _edition(raw.get("edition")),
             "default_sections": list(DEFAULT_SECTIONS),
             "conversation_id": raw.get("conversation_id")}
 
@@ -165,9 +223,16 @@ async def put(user_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
 
         block["subtopics"] = subtopics_out
 
-    for k, lo, hi in (("min_score", 0, 3), ("per_source_cap", 1, 50), ("digest_max", 3, 15)):
+    for k, lo, hi in (("min_score", 0, 3), ("per_source_cap", 1, 50), ("digest_max", 3, 30)):
         if body.get(k) is not None:
             block[k] = _int(body[k], k, lo, hi)
+
+    if body.get("edition") is not None:
+        if not isinstance(body["edition"], dict):
+            raise ApiError(422, "news.edition", "edition: an object of settings")
+        new = {k: _edition_value(k, v) for k, v in body["edition"].items()}
+        block["edition"] = {**get(user_id)["edition"], **new}
+
     if body.get("editions") is not None:
         cur = {e["key"]: e for e in get(user_id)["editions"]}
         for e in _editions(body["editions"]):

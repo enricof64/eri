@@ -135,6 +135,7 @@ class PrefsIn(BaseModel):
     min_score: Optional[int] = None
     per_source_cap: Optional[int] = None
     digest_max: Optional[int] = None
+    edition: Optional[Dict[str, Any]] = None
     editions: Optional[List[Dict[str, Any]]] = Field(None, max_length=2)
 
 
