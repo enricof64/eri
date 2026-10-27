@@ -70,6 +70,7 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     result = {"use": use, "results": rows, "defaults": reg.defaults}
     if use == "chat":
         result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
+        result["default_model"] = model_registry.default_row(reg)    # §25.4.1
     return result
 
 

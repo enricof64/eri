@@ -1,8 +1,9 @@
-"""The model's thought written inline as `<think>…</think>` (SPEC §37.2).
+"""The model's thought written inline in `content` (SPEC §37.2, §37.3.3).
 
 Local reasoning models (qwen3.x through LiteLLM / llama-swap) send their thought
 either as `reasoning_content` or inline in `content`, wrapped in `<think>` tags.
-Inline, it must never reach the answer: `ThinkSplitter` separates it while the
+The same holds for the other inline formats in `PAIRS` (Magistral `[THINK]`,
+gpt-oss harmony channels, Gemma 4 channels). Inline, it must never reach the answer: `ThinkSplitter` separates it while the
 answer streams (a tag may be split across chunks), `strip_think` does the same
 for a whole text.
 
@@ -18,6 +19,26 @@ from typing import List, Tuple
 OPEN = "<think>"
 CLOSE = "</think>"
 
+# Inline reasoning formats (SPEC §37.3.3), (open, close). Used only when the
+# backend does not split the thought into `reasoning_content` itself.
+PAIRS: Tuple[Tuple[str, str], ...] = (
+    (OPEN, CLOSE),                                   # Qwen3, DeepSeek-R1, GLM-4.5/4.6
+    ("[THINK]", "[/THINK]"),                         # Magistral
+    ("<|channel|>analysis<|message|>", "<|end|>"),   # gpt-oss (harmony)
+    ("<|channel>thought", "<channel|>"),             # Gemma 4 (from model docs, unverified)
+)
+# Markers that are neither thought nor answer: dropped (harmony's final channel).
+DROP: Tuple[str, ...] = ("<|start|>assistant<|channel|>final<|message|>",
+                         "<|channel|>final<|message|>", "<|start|>assistant", "<|return|>")
+OPENS = tuple(o for o, _ in PAIRS)
+CLOSES = tuple(c for _, c in PAIRS)
+_ALL = OPENS + CLOSES + DROP
+
+
+def has_marker(text: str) -> bool:
+    """Does `text` carry any inline reasoning marker?"""
+    return bool(text) and any(t in text for t in _ALL)
+
 
 def _partial_suffix(buf: str, tag: str) -> int:
     """Length of the longest suffix of `buf` that is a proper prefix of `tag`."""
@@ -25,6 +46,16 @@ def _partial_suffix(buf: str, tag: str) -> int:
         if tag.startswith(buf[-n:]):
             return n
     return 0
+
+
+def _first(buf: str, tags: Tuple[str, ...]) -> Tuple[int, str]:
+    """(index, tag) of the earliest tag in `buf` (longest on a tie); (-1, "") if none."""
+    best, tag = -1, ""
+    for t in tags:
+        i = buf.find(t)
+        if i >= 0 and (best < 0 or i < best or (i == best and len(t) > len(tag))):
+            best, tag = i, t
+    return best, tag
 
 
 class ThinkSplitter:
@@ -35,7 +66,7 @@ class ThinkSplitter:
     """
 
     def __init__(self) -> None:
-        self.inside = False
+        self.inside = ""          # the close tag awaited ("" = in the answer)
         self.buf = ""
         self.started = False      # some answer text was already emitted
         self.seen_tag = False     # a think tag was met
@@ -46,37 +77,39 @@ class ThinkSplitter:
         thought: List[str] = []
         while self.buf:
             if self.inside:
-                i = self.buf.find(CLOSE)
+                i = self.buf.find(self.inside)
                 if i >= 0:
                     thought.append(self.buf[:i])
-                    self.buf = self.buf[i + len(CLOSE):]
-                    self.inside = False
+                    self.buf = self.buf[i + len(self.inside):]
+                    self.inside = ""
                     self.seen_tag = True
                     continue
-                keep = _partial_suffix(self.buf, CLOSE)
+                keep = _partial_suffix(self.buf, self.inside)
                 thought.append(self.buf[:len(self.buf) - keep])
                 self.buf = self.buf[len(self.buf) - keep:]
                 break
-            i = self.buf.find(OPEN)
-            j = self.buf.find(CLOSE)
-            if j >= 0 and (i < 0 or j < i) and not self.started and not self.seen_tag:
-                # the template opened <think> itself: all so far was thought
-                thought.append(self.buf[:j])
-                self.buf = self.buf[j + len(CLOSE):]
-                self.seen_tag = True
+            i, tag = _first(self.buf, _ALL)
+            if i >= 0 and tag in CLOSES:
+                if not self.started and not self.seen_tag:
+                    # the template opened the thought itself: all so far was thought
+                    thought.append(self.buf[:i])
+                    self.seen_tag = True
+                else:
+                    # an orphan close tag later in the answer: drop the tag only
+                    answer.append(self.buf[:i])
+                self.buf = self.buf[i + len(tag):]
                 continue
-            if j >= 0 and (i < 0 or j < i):
-                # an orphan </think> later in the answer: drop the tag only
-                answer.append(self.buf[:j])
-                self.buf = self.buf[j + len(CLOSE):]
+            if i >= 0 and tag in DROP:
+                answer.append(self.buf[:i])
+                self.buf = self.buf[i + len(tag):]
                 continue
             if i >= 0:
                 answer.append(self.buf[:i])
-                self.buf = self.buf[i + len(OPEN):]
-                self.inside = True
+                self.buf = self.buf[i + len(tag):]
+                self.inside = dict(PAIRS)[tag]
                 self.seen_tag = True
                 continue
-            keep = max(_partial_suffix(self.buf, OPEN), _partial_suffix(self.buf, CLOSE))
+            keep = max(_partial_suffix(self.buf, t) for t in _ALL)
             answer.append(self.buf[:len(self.buf) - keep])
             self.buf = self.buf[len(self.buf) - keep:]
             break
@@ -99,12 +132,12 @@ def split_think(text: str) -> Tuple[str, str]:
     streamed content at the end). A `</think>` before any `<think>` closes a
     thought the template opened — even when the stream had already shown its
     beginning as answer (`ThinkSplitter` cannot take back what it emitted)."""
-    if not text or (OPEN not in text and CLOSE not in text):
+    if not has_marker(text):
         return text or "", ""
     thought = ""
-    i, j = text.find(OPEN), text.find(CLOSE)
-    if j >= 0 and (i < 0 or j < i):
-        thought, text = text[:j], text[j + len(CLOSE):]
+    i, tag = _first(text, OPENS + CLOSES)
+    if i >= 0 and tag in CLOSES:
+        thought, text = text[:i], text[i + len(tag):]
     sp = ThinkSplitter()
     sp.seen_tag = bool(thought)
     a, t = sp.feed(text)

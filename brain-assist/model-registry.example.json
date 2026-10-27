@@ -17,7 +17,9 @@
      "note": "Added to LiteLLM as an API model; billed per token. Owner only."},
     {"id": "anthropic/claude-sonnet", "provider": "anthropic", "upstream": "claude-sonnet-4-5",
      "label": "Sonnet (direct)", "uses": ["chat"], "paid": true,
-     "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"}}
+     "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"}},
+    {"id": "local-vision", "provider": "litellm", "label": "Gemma 4 31B", "uses": ["chat"],
+     "vision": true, "thinking": {"preset": "gemma4"}}
   ],
   "defaults": {"code_executor": "eri-nothink", "code_planner": "eri-high"}
 }

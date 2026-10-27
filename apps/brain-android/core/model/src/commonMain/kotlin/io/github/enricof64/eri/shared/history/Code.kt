@@ -491,6 +491,8 @@ data class ModelThinking(
     @SerialName("supports_thinking") val supportsThinking: Boolean = false,
     @SerialName("reasoning_levels") val reasoningLevels: List<String> = emptyList(),
     @SerialName("default_reasoning_level") val defaultReasoningLevel: String? = null,
+    /** false = the model always thinks: no «Ragiona» toggle, only the level is chosen. */
+    @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
 )
 
 /** A model of the shared registry usable by Code (`GET /v1/code/models`, SPEC §25.4). */
@@ -519,10 +521,16 @@ data class CodeModelInfo(
     @SerialName("supports_thinking") val supportsThinking: Boolean = false,
     @SerialName("reasoning_levels") val reasoningLevels: List<String> = emptyList(),
     @SerialName("default_reasoning_level") val defaultReasoningLevel: String? = null,
+    /** The model reads images. */
+    val vision: Boolean = false,
+    /** The chat's default model (`default_model`): answers when no `model` is sent. */
+    @SerialName("default") val isDefault: Boolean = false,
+    /** false = the model always thinks: no «Ragiona» toggle, only the level is chosen. */
+    @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
 ) {
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
-        get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel)
+        get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle)
 }
 
 /** Price of a paid model, per million tokens. */
@@ -550,6 +558,8 @@ data class CodeModelList(
     val defaults: Map<String, String> = emptyMap(),
     /** Capabilities of «Automatico» (no model picked). Null = older server. */
     val auto: ModelThinking? = null,
+    /** The default chat model, named (null = older server: show «Automatico»). */
+    @SerialName("default_model") val defaultModel: CodeModelInfo? = null,
 )
 
 @Serializable

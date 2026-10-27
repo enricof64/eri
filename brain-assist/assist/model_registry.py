@@ -51,6 +51,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import thinking_presets
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -142,9 +143,11 @@ def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
     model = str(raw.get("model") or "").strip()
     if not ID_RX.match(model):
         raise RegistryError(f"{where}: thinking.model must match ID pattern")
-    if raw.get("off") is None:
+    always_on = bool(raw.get("always_on"))          # §37.3.3: cannot be switched off
+    if raw.get("off") is None and not always_on:
         raise RegistryError(f"{where}: thinking.off is required")
-    off_kw = _validate_kwargs_dict(raw.get("off"), f"{where}: thinking.off")
+    off_kw = (_validate_kwargs_dict(raw.get("off"), f"{where}: thinking.off")
+              if raw.get("off") is not None else None)
     on_kw = (_validate_kwargs_dict(raw["on"], f"{where}: thinking.on")
              if raw.get("on") is not None else None)
     levels_raw = raw.get("levels") or {}
@@ -166,21 +169,35 @@ def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
         default_level = same[0] if same else "medium" if "medium" in levels else next(iter(levels))
     if on_kw is None and levels:
         on_kw = levels[default_level]
-    if on_kw is None or (off_kw == on_kw and not levels):
+    if always_on:
+        if not levels:
+            return {}      # always thinking, nothing to choose: no Think toggle
+        off_kw = None
+    elif on_kw is None or (off_kw == on_kw and not levels):
         return {}          # nothing to switch: no Think toggle
-    return {"off": model, "on": model, "levels": {n: model for n in levels},
-            "default_level": default_level or "",
-            "kwargs": {"off": off_kw, "on": on_kw, "levels": levels}}
+    out = {"off": model, "on": model, "levels": {n: model for n in levels},
+           "default_level": default_level or "",
+           "kwargs": {"off": off_kw, "on": on_kw, "levels": levels}}
+    if always_on:
+        out["always_on"] = True
+    return out
 
 
-def parse_thinking(raw: Any, where: str) -> Dict[str, Any]:
+def parse_thinking(raw: Any, where: str, model_id: str = "") -> Dict[str, Any]:
     """Parse the thinking config for a model. Alias form: returns {} if off/on
     are not both non-empty strings, else {off, on, levels (dict), default_level}.
-    A `model` key selects the params form (SPEC §37.3.2, `_parse_thinking_params`)."""
+    A `model` key selects the params form (SPEC §37.3.2, `_parse_thinking_params`);
+    a `preset` key expands a model family's preset into it (§37.3.3; `model`
+    defaults to `model_id`)."""
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
         raise RegistryError(f"{where}: thinking must be an object")
+    if raw.get("preset"):
+        try:
+            raw = thinking_presets.expand(raw, model_id, where)
+        except ValueError as e:
+            raise RegistryError(str(e))
     if str(raw.get("model") or "").strip():
         return _parse_thinking_params(raw, where)
 
@@ -268,13 +285,13 @@ def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
     if params_json:
         try:
             obj = json.loads(params_json)
-            if not isinstance(obj, dict) or not str(obj.get("model") or "").strip():
-                raise RegistryError("must be a JSON object with a 'model'")
+            if not isinstance(obj, dict) or not (str(obj.get("model") or "").strip() or obj.get("preset")):
+                raise RegistryError("must be a JSON object with a 'model' or a 'preset'")
             if not obj.get("default_level"):
                 env_level = os.getenv("ASSIST_REASONING_DEFAULT_LEVEL", "").strip().lower()
                 if env_level and env_level in (obj.get("levels") or {}):
                     obj = dict(obj, default_level=env_level)
-            result = parse_thinking(obj, "ASSIST_REASONING_PARAMS")
+            result = parse_thinking(obj, "ASSIST_REASONING_PARAMS", settings().model_default)
             if result:
                 return result
         except (ValueError, RegistryError) as e:
@@ -313,11 +330,14 @@ def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
 def caps(th: Dict[str, Any]) -> Dict[str, Any]:
     """Thinking capabilities: supports_thinking, reasoning_levels, default_reasoning_level."""
     if not th:
-        return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None}
+        return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None,
+                "thinking_toggle": False}
     levels = list(th.get("levels") or {})
     default_level = th.get("default_level") or None
+    # thinking_toggle False = always thinks (§37.3.3): only the level is chosen
     return {"supports_thinking": True, "reasoning_levels": levels,
-            "default_reasoning_level": default_level if levels else None}
+            "default_reasoning_level": default_level if levels else None,
+            "thinking_toggle": not th.get("always_on")}
 
 
 def thinking_of(model_id: Optional[str], reg: Optional[Registry] = None) -> Dict[str, Any]:
@@ -353,7 +373,7 @@ def resolve_thinking_kwargs(th: Dict[str, Any], thinking: Optional[bool], level:
     kwargs = th.get("kwargs") or {}
     if not kwargs:
         return None
-    if not thinking:
+    if not thinking and not th.get("always_on"):
         off_kw = kwargs.get("off")
         return dict(off_kw) if off_kw else None
     levels_kw = kwargs.get("levels") or {}
@@ -372,7 +392,10 @@ def hidden_chat_ids(reg: Registry) -> set:
     """Chat models not listed in the picker: the «Automatico» model itself and
     every thinking variant (of «Automatico» or of another model): the Think
     toggle and the level chip choose them. They stay accepted if sent."""
-    hidden = {settings().model_default} | _variants(auto_thinking(reg))
+    s = settings()
+    # the default model is listed apart (`default_row`); its deep alias and the
+    # alias-form level models are variants of it, never picker entries
+    hidden = {s.model_default, s.model_deep} | set(_env_levels().values()) | _variants(auto_thinking(reg))
     for m in reg.models.values():
         if m.thinking:
             hidden |= _variants(m.thinking) - {m.id}
@@ -428,8 +451,43 @@ def default_document() -> Dict[str, Any]:
         models.append({"id": planner, "provider": "litellm", "label": "ERI (ragiona)",
                        "uses": ["chat", "code"], "code_roles": ["planner", "executor"],
                        "max_tokens": 32768})
-    return {"providers": [{"id": "litellm", "kind": "litellm"}], "models": models,
+    return {"providers": [{"id": "litellm", "kind": "litellm"}], "models": models + [x for x in env_chat_models()
+                                 if x["id"] not in {executor, planner}],
             "defaults": {"code_executor": executor, "code_planner": planner}}
+
+
+def env_chat_models() -> List[Dict[str, Any]]:
+    """ASSIST_CHAT_MODELS (SPEC §25.4.1): a JSON list of extra local chat models,
+    `[{"id", "label", "vision"?, "thinking"?: {"preset": ...}}]`, all LiteLLM
+    models for chat only. Invalid JSON: none (logged)."""
+    raw = os.getenv("ASSIST_CHAT_MODELS", "").strip()
+    if not raw:
+        return []
+    try:
+        rows = json.loads(raw)
+        if not isinstance(rows, list):
+            raise ValueError("not a list")
+    except ValueError as e:
+        log.warning("ASSIST_CHAT_MODELS ignored (%s)", e)
+        return []
+    out = []
+    for r in rows:
+        if isinstance(r, dict) and r.get("id"):
+            out.append({k: r[k] for k in ("id", "label", "vision", "thinking", "context_window", "max_tokens")
+                        if k in r} | {"provider": "litellm", "uses": ["chat"]})
+    return out
+
+
+def default_row(reg: Registry) -> Dict[str, Any]:
+    """The chat's default model (what answers when no `model` is sent), named:
+    the first entry of the picker (SPEC §25.4.1). Label: ASSIST_MODEL_LABEL,
+    else the registry label of ASSIST_MODEL, else its id."""
+    mid = settings().model_default
+    m = reg.models.get(mid)
+    label = os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or (m.label if m and m.label != mid else "") or mid
+    vision = bool(m and m.vision) or mid.lower() in _csv("MODEL_VISION_IDS")
+    return {"id": mid, "label": label, "default": True, "paid": False, "available": True,
+            "vision": vision, **caps(auto_thinking(reg))}
 
 
 def _key_available(p: Provider) -> bool:
@@ -501,7 +559,7 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
             raise RegistryError(f"model {mid}: a paid model needs a cost or a note")
         upstream = str(raw.get("upstream") or mid)
         vision = bool(raw.get("vision")) or (mid.lower() in vision_ids or upstream.lower() in vision_ids)
-        thinking = parse_thinking(raw.get("thinking"), f"model {mid}")
+        thinking = parse_thinking(raw.get("thinking"), f"model {mid}", mid)
         models[mid] = Model(mid, prov.id, upstream,
                             str(raw.get("label") or mid)[:60], uses, roles,
                             int(raw.get("context_window") or 122880), int(raw.get("max_tokens") or 16384),
@@ -527,7 +585,8 @@ def load() -> Registry:
     except OSError:
         mtime = None
     from . import paid_models
-    key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version())
+    key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version(),
+           os.getenv("ASSIST_CHAT_MODELS", ""))
     if _CACHE.get("key") == key:
         return _CACHE["reg"]
     if path and mtime is not None:
@@ -535,6 +594,9 @@ def load() -> Registry:
             doc = json.load(f)
         base = default_document()
         doc.setdefault("defaults", base["defaults"])
+        known = {str(x.get("id")) for x in doc.get("models") or []}
+        if any(p.get("id") == "litellm" for p in doc.get("providers") or []):
+            doc["models"] = list(doc.get("models") or []) + [x for x in env_chat_models() if x["id"] not in known]
     else:
         doc = default_document()
     reg, _ = parse(doc)
