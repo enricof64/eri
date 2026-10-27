@@ -21,7 +21,9 @@ import io.github.enricof64.eri.shared.history.AgentTemplates
 import io.github.enricof64.eri.shared.history.AgentTool
 import io.github.enricof64.eri.shared.history.AgentVersion
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HubCatalog
 import io.github.enricof64.eri.shared.history.InstructionsRequest
+import io.github.enricof64.eri.shared.model.Integrations
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -190,6 +192,8 @@ class StudioHelpersTest {
 
 class FakeStudio : StudioSource {
     var templates = AgentTemplates(presets = listOf(AgentPresetCard("eri-chef", name = "ERI Chef")))
+    var catalog = HubCatalog()
+    var integrations = Integrations(version = 1, webBase = null, items = emptyList(), errors = emptyList())
     val installed = mutableListOf<String>()
     val imported = mutableListOf<JsonObject>()
     val written = mutableListOf<InstructionsRequest>()
@@ -198,6 +202,8 @@ class FakeStudio : StudioSource {
     var fail = false
 
     override suspend fun templates(lang: String) = templates
+    override suspend fun hubCatalog(lang: String) = catalog
+    override suspend fun integrations() = integrations
     override suspend fun installPreset(id: String, lang: String?): ChatAgent {
         installedLang += lang
         if (fail) throw BrainApiException(409, "agents.preset_installed", "already installed")

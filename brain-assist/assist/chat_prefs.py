@@ -1,9 +1,11 @@
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
-Today two: `show_thinking` — show the model's «Ragionamento» block (default yes);
-`ironic_tone` — let ERI use irony with you (default no). The server stores both;
-the clients decide how to apply them. A JSON file in /data, like the notification
-preferences.
+Five fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, no —
+«Pensiero» starts on in new chats), `reasoning_level` (str|None, None — default reasoning level,
+None means the model's default), `default_model` (str|None, None — default chat model, None means
+automatic/server default). GET returns all five; PUT accepts any subset, omitted/null leaves it
+unchanged, empty string "" clears reasoning_level and default_model. The server stores all;
+the clients decide how to apply them. A JSON file in /data, like the notification preferences.
 """
 from __future__ import annotations
 
@@ -14,13 +16,19 @@ import os
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import Principal, require_principal
 
 log = logging.getLogger("brain-assist.chat_prefs")
 
-DEFAULTS: Dict[str, Any] = {"show_thinking": True, "ironic_tone": False}
+DEFAULTS: Dict[str, Any] = {
+    "show_thinking": True,
+    "ironic_tone": False,
+    "reasoning_default": False,
+    "reasoning_level": None,
+    "default_model": None,
+}
 
 _LOCK = asyncio.Lock()
 
@@ -58,10 +66,23 @@ def get(user_id: str) -> Dict[str, Any]:
         out["show_thinking"] = raw["show_thinking"]
     if isinstance(raw.get("ironic_tone"), bool):
         out["ironic_tone"] = raw["ironic_tone"]
+    if isinstance(raw.get("reasoning_default"), bool):
+        out["reasoning_default"] = raw["reasoning_default"]
+    if isinstance(raw.get("reasoning_level"), str) and raw["reasoning_level"]:
+        out["reasoning_level"] = raw["reasoning_level"]
+    if isinstance(raw.get("default_model"), str) and raw["default_model"]:
+        out["default_model"] = raw["default_model"]
     return out
 
 
-async def put(user_id: str, show_thinking: Optional[bool] = None, ironic_tone: Optional[bool] = None) -> Dict[str, Any]:
+async def put(
+    user_id: str,
+    show_thinking: Optional[bool] = None,
+    ironic_tone: Optional[bool] = None,
+    reasoning_default: Optional[bool] = None,
+    reasoning_level: Optional[str] = None,
+    default_model: Optional[str] = None,
+) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
         users = data.setdefault("users", {})
@@ -70,6 +91,18 @@ async def put(user_id: str, show_thinking: Optional[bool] = None, ironic_tone: O
             mine["show_thinking"] = bool(show_thinking)
         if ironic_tone is not None:
             mine["ironic_tone"] = bool(ironic_tone)
+        if reasoning_default is not None:
+            mine["reasoning_default"] = bool(reasoning_default)
+        if reasoning_level is not None:
+            if reasoning_level == "":
+                mine.pop("reasoning_level", None)
+            else:
+                mine["reasoning_level"] = reasoning_level
+        if default_model is not None:
+            if default_model == "":
+                mine.pop("default_model", None)
+            else:
+                mine["default_model"] = default_model
         _save(data)
     return get(user_id)
 
@@ -80,6 +113,9 @@ router = APIRouter(prefix="/v1/app/chat")
 class PrefsIn(BaseModel):
     show_thinking: Optional[bool] = None
     ironic_tone: Optional[bool] = None
+    reasoning_default: Optional[bool] = None
+    reasoning_level: Optional[str] = Field(None, max_length=32, pattern=r"^[a-z0-9_-]*$")
+    default_model: Optional[str] = Field(None, max_length=128, pattern=r"^[A-Za-z0-9._:/@-]*$")
 
 
 @router.get("/prefs")
@@ -89,4 +125,11 @@ async def get_prefs(p: Principal = Depends(require_principal)):
 
 @router.put("/prefs")
 async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
-    return await put(p.user_id, req.show_thinking, req.ironic_tone)
+    return await put(
+        p.user_id,
+        req.show_thinking,
+        req.ironic_tone,
+        req.reasoning_default,
+        req.reasoning_level,
+        req.default_model,
+    )

@@ -60,4 +60,10 @@ data class ChatPrefs(
     @SerialName("show_thinking") val showThinking: Boolean = true,
     /** «Tono ironico»: dry, light jokes in typed chats, never on serious topics; null = older server or not changed. */
     @SerialName("ironic_tone") val ironicTone: Boolean? = null,
+    /** «Pensiero» starts ON in new chats; null = older server (or not sent: unchanged). */
+    @SerialName("reasoning_default") val reasoningDefault: Boolean? = null,
+    /** Default reasoning level; null = the model's default. In a PUT, "" clears it. */
+    @SerialName("reasoning_level") val reasoningLevel: String? = null,
+    /** Default chat model id; null = automatic. In a PUT, "" clears it. */
+    @SerialName("default_model") val defaultModel: String? = null,
 )

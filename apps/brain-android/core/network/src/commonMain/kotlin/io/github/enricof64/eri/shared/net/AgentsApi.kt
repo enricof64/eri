@@ -85,6 +85,11 @@ class AgentsApi(
 
     // ── Agent Studio (SPEC §17.7) ───────────────────────────────────────────
 
+    /** The agents of the Catalogo (SPEC §42): packaged presets and every configured hub's, with `installed_id`. */
+    suspend fun hubCatalog(lang: String): io.github.enricof64.eri.shared.history.HubCatalog =
+        decode(call { http.get("$baseUrl/v1/hub/catalog") { auth(); parameter("kind", "agent"); parameter("lang", lang) } },
+            io.github.enricof64.eri.shared.history.HubCatalog.serializer())
+
     /** Instruction templates of the builder and the packaged presets shelf, in [lang]. */
     suspend fun templates(lang: String): AgentTemplates =
         decode(call { http.get("$baseUrl/v1/agents/templates") { auth(); parameter("lang", lang) } }, AgentTemplates.serializer())

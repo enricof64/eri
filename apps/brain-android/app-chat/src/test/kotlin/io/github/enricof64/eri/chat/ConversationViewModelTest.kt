@@ -796,4 +796,58 @@ class ConversationViewModelTest {
         assertTrue(s.busy)
         assertEquals(turn, s.turnId)
     }
+
+    // ── SPEC §37.3: the server's defaults for new chats ─────────────────────
+
+    @Test fun serverPrefsReasoningDefaultAppliedOnNewChat() = runTest {
+        history.prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true, reasoningDefault = true, reasoningLevel = "high")
+        val v = vm()
+        v.newChat()
+        advanceUntilIdle()
+        assertTrue(v.reasoning.value)
+        assertEquals("high", v.reasoningLevel.value)
+    }
+
+    @Test fun aToggleTouchedInTheNewChatIsKeptUntilTheNextNewChat() = runTest {
+        history.prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true, reasoningDefault = true)
+        val v = vm()
+        v.newChat()
+        advanceUntilIdle()
+        v.setReasoning(false)
+        v.loadChatPrefs()
+        advanceUntilIdle()
+        assertFalse(v.reasoning.value)
+        v.newChat()
+        advanceUntilIdle()
+        assertTrue(v.reasoning.value)
+    }
+
+    @Test fun deviceLevelsAreMigratedOnceToTheServer() = runTest {
+        val store = MemoryReasoningStore()
+        store.setLevel("c1", "low"); store.setLevel("c2", "high"); store.setLevel("c3", "high")
+        reasoningStore = store
+        history.prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true, reasoningDefault = false)
+        val v = vm()
+        v.newChat()
+        advanceUntilIdle()
+        assertEquals("high", history.prefs?.reasoningLevel)
+        assertTrue(store.levelMigrated())
+        val puts = history.prefsPuts.size
+        v.newChat()
+        advanceUntilIdle()
+        assertEquals(puts, history.prefsPuts.size)
+    }
+
+    @Test fun anOlderServerGetsNoMigration() = runTest {
+        val store = MemoryReasoningStore()
+        store.setLevel("c1", "high")
+        reasoningStore = store
+        history.prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true)
+        val v = vm()
+        v.newChat()
+        advanceUntilIdle()
+        assertTrue(history.prefsPuts.isEmpty())
+        assertFalse(store.levelMigrated())
+        assertFalse(v.reasoning.value)
+    }
 }

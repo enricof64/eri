@@ -5924,6 +5924,18 @@ client `chat`, text input, no channel, plain assistant prompt. Never in voice tu
 cached prefix stays the same. Android: a «Tono ironico» switch in ERI Chat → Impostazioni,
 hidden with an older server (no `ironic_tone` in the GET).
 
+**Reasoning defaults** (2026-10-27): `reasoning_default` (bool, default `false`), `reasoning_level`
+(str|null, default `null`), and `default_model` (str|null, default `null`). When `reasoning_default`
+is `true`, the «Pensiero» toggle starts ON in new chats (existing chats keep their state).
+`reasoning_level` sets the default reasoning level (null = the model's default); `default_model`
+picks the default chat model (null = automatic/server default). Clients apply these to NEW chats
+only; the composer can still change them for the open conversation. Web: editable in Impostazioni
+→ Chat, alongside `show_thinking` and `ironic_tone`. Android: in ERI Chat → Impostazioni → Chat.
+**Migration**: if a phone had a reasoning level stored per conversation and the server now has
+none, the phone pushes its most-used level once to `reasoning_level` on sync. Both `reasoning_level`
+and `default_model` are cleared by sending an empty string `""` in a PUT request; `null` in the
+body leaves them unchanged.
+
 ### 37.3.1 Thinking controls (2026-10-27)
 
 The chat's «Ragiona» toggle and reasoning level, model-agnostic: the server says which
@@ -12588,7 +12600,13 @@ Lavoro, and stay `connected` when the App is missing; the `note` says this in on
 
 **Tool servers** (`tool:<slug>`): off when disabled, `needs_action` after a failed call, else `connected`.
 **Add-ons**: Kiwix (`/`), Valhalla (`/status`) and the map tiles (tile 0/0/0) are probed with a GET, 2 s timeout,
-result cached 60 s per process; voice STT/TTS, reasoning levels and weather come from the environment.
+result cached 60 s per process; voice STT/TTS, reasoning levels and weather come from the environment. The optional
+`ocr` add-on (only when `OCR_PROXY_URL` is set in brain-assist; probes GET `<url>/health`, 2 s, cached 60 s) shows
+`provided_by_server` / `unavailable` depending on the probe.
+
+**Template field**: each item now includes `template` (stable MCP template id, or `null`). Integration rows that a native
+Studio template covers show «Integrato» instead of «+» (e.g. `home_assistant`, `paperless`, `github`). Connectors
+`home_assistant` → `"home-assistant"` and `paperless` → `"paperless"`, GitHub token/App → `"github"`, Forgejo → `null`.
 
 **Consumers in this release:** web Impostazioni → Connettori (catalogue chips) and → Collegamenti (badges, «Fornito dal
 server (brain-assist)», «Usa le credenziali di Nextcloud», plus read-only GitHub, tools and server features), ERI Brain

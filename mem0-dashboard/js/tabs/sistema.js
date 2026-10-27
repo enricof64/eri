@@ -26,6 +26,7 @@ import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled } from '../space-state.js';
+import { normalizePrefs, modelChoices, levelChoices, prefsPatch } from './chat-prefs-model.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
 // L'API serve `label`/`summary`/`fields[].label`/`fields[].help` in inglese
@@ -101,6 +102,9 @@ const SECTIONS = [
   // mem0-api risponde 403 a chiunque altro (GET /v1/system/updates).
   { id: 'aggiornamenti', admin: true, group: 'admin' },
   { id: 'collegamenti', admin: false, group: 'personale' },
+  // The person's chat preferences (SPEC §37.3), the same ones ERI Chat shows
+  // in Impostazioni → Chat.
+  { id: 'chat',         admin: false, group: 'personale' },
   // Former main-nav sections (DESIGN.md §4: «Utenti and Accessi become
   // sub-sections»): who may read whose memories (js/tabs/accessi.js) and an
   // administrator configuring another person's modules — for everyone else,
@@ -324,6 +328,7 @@ async function renderSection() {
   });
   try {
     if (section === 'collegamenti') await renderCollegamenti(body);
+    else if (section === 'chat')       await renderChatPrefs(body);
     else if (section === 'panoramica')  await renderPanoramica(body);
     else if (section === 'connettori')  await renderConnettori(body);
     else if (section === 'modelli')     await renderModelli(body);
@@ -1778,6 +1783,59 @@ async function renderInstallPaths(body) {
     el.outerHTML = v ? copyable(v)
       : `<span class="settings-dim">${escHtml(t('tab.sistema.paths.unset'))}</span>`;
   });
+}
+
+// ── Chat preferences (SPEC §37.3): the same ones ERI Chat shows ─────────────
+async function renderChatPrefs(body) {
+  let prefs;
+  try {
+    prefs = normalizePrefs(await assist('/v1/app/chat/prefs'));
+  } catch (e) {
+    body.innerHTML = `<div class="empty settings-err">${escHtml(t('tab.sistema.chatprefs.error', { message: errMessage(e) }))}</div>`;
+    return;
+  }
+  // without the registry the two menus offer only the defaults
+  let registry = null;
+  try { registry = await assist('/v1/models/registry?use=chat'); } catch { /* menus: defaults only */ }
+
+  const check = (field, label, on) => `
+    <div class="settings-row settings-row--center"><label class="set-inline-label">
+      <input type="checkbox" data-pref="${escHtml(field)}"${on ? ' checked' : ''}> ${escHtml(label)}
+    </label></div>`;
+  const option = (value, label, selected, disabled = false) =>
+    `<option value="${escHtml(value)}"${selected ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escHtml(label)}</option>`;
+  const levelOpts = option('', t('tab.sistema.chatprefs.reasoning_level_default'), !prefs.reasoningLevel)
+    + levelChoices(registry, prefs.defaultModel).map(l => option(l, l, prefs.reasoningLevel === l)).join('');
+  const modelOpts = modelChoices(registry).map(m => {
+    const label = m.label === null ? t('tab.sistema.chatprefs.default_model_auto') : m.label;
+    return option(m.id, m.available ? label : t('tab.sistema.chatprefs.unavailable_model', { label }),
+      prefs.defaultModel === m.id, !m.available);
+  }).join('');
+  const checks = check('show_thinking', t('tab.sistema.chatprefs.thinking_label'), prefs.showThinking)
+    + check('ironic_tone', t('tab.sistema.chatprefs.ironic_label'), prefs.ironicTone)
+    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault);
+  const select = (id, field, label, opts) => `
+    <div class="settings-row settings-row--center">
+      <label class="settings-key settings-key--auto" for="${escHtml(id)}">${escHtml(label)}</label>
+      <select id="${escHtml(id)}" data-pref="${escHtml(field)}" class="search-input set-select">` + opts + `</select>
+    </div>`;
+  const inner = `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.intro'))}</div>` + checks
+    + select('chat-level', 'reasoning_level', t('tab.sistema.chatprefs.reasoning_level_label'), levelOpts)
+    + select('chat-model', 'default_model', t('tab.sistema.chatprefs.default_model_label'), modelOpts)
+    + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.note'))}</div>`;
+  body.innerHTML = sect(t('tab.sistema.chatprefs.title'), inner);
+
+  body.querySelectorAll('[data-pref]').forEach(el => el.addEventListener('change', async () => {
+    const field = el.dataset.pref;
+    const value = el.type === 'checkbox' ? el.checked : el.value;
+    try {
+      await assist('/v1/app/chat/prefs', { method: 'PUT', body: prefsPatch(field, value) });
+      toast(t('tab.sistema.chatprefs.saved'));
+    } catch (e) {
+      toast(errMessage(e));
+    }
+    renderChatPrefs(body);          // the server's view, also after a failure
+  }));
 }
 
 // ── 6. Aspetto ───────────────────────────────────────────────────────────────

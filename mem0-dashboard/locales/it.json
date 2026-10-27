@@ -198,6 +198,7 @@
       },
       "section": {
         "collegamenti": "I miei collegamenti",
+        "chat": "Chat",
         "panoramica": "Panoramica",
         "sorgenti": "Sorgenti",
         "utenti": "Utenti",
@@ -595,6 +596,21 @@
         "state_set": "registro",
         "state_env": "ambiente",
         "state_unknown": "illeggibile"
+      },
+      "chatprefs": {
+        "title": "Chat",
+        "intro": "Le tue preferenze della chat: le stesse che ERI Chat mostra in Impostazioni → Chat.",
+        "thinking_label": "Mostra il ragionamento",
+        "ironic_label": "Tono ironico",
+        "reasoning_default_label": "Pensiero acceso nelle nuove chat",
+        "reasoning_level_label": "Livello di ragionamento predefinito",
+        "reasoning_level_default": "Predefinito del modello",
+        "default_model_label": "Modello predefinito",
+        "default_model_auto": "Automatico",
+        "unavailable_model": "{label} (non disponibile)",
+        "error": "Impossibile caricare le preferenze: {message}",
+        "saved": "Preferenze aggiornate",
+        "note": "Valgono per ERI Chat e per la chat del web. Il compositore può cambiarle per la conversazione aperta."
       },
       "asp": {
         "title": "Aspetto",
@@ -3265,7 +3281,7 @@
           "agents": "Agenti",
           "hub": "Hub",
           "presets": "Catalogo",
-          "sources": "Sorgenti di strumenti",
+          "sources": "Strumenti",
           "skills": "Skill"
         },
         "imp": {

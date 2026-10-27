@@ -56,5 +56,5 @@
     <string name="code_open_session_on">Open a session on %1$s</string>
     <string name="studio_seg_agents">Agents</string>
     <string name="studio_seg_presets">Catalog</string>
-    <string name="studio_seg_sources">Sources</string>
+    <string name="studio_seg_sources">Tools</string>
 </resources>

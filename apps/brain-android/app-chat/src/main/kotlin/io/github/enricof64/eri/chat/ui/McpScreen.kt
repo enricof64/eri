@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -157,6 +158,8 @@ fun McpScreen(
     agents: List<ChatAgent> = emptyList(),
     /** «Crea agente» on a server's detail; null = not offered. */
     onMakeAgent: ((McpServer) -> Unit)? = null,
+    /** The web integration state; null = web links not available. */
+    integrations: io.github.enricof64.eri.shared.model.Integrations? = null,
 ) {
     val st by vm.state.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf<McpPage>(McpPage.List) }
@@ -168,12 +171,12 @@ fun McpScreen(
 
     when (val p = page) {
         McpPage.List -> if (embedded) {
-            McpList(st, vm, agents, onOpen = { page = McpPage.Detail(it.id) }, onAdd = { page = McpPage.Add() },
+            McpList(st, vm, agents, integrations, onOpen = { page = McpPage.Detail(it.id) }, onAdd = { page = McpPage.Add() },
                 onTemplate = { t -> page = if (t.custom) McpPage.Add(t.type) else McpPage.Template(t.id) }, modifier = modifier)
         } else AutomationScaffold(stringResource(R.string.mcp_title), onClose, modifier, actions = {
             ChatIconButton(Icons.Rounded.Refresh, stringResource(R.string.retry), { vm.refresh() })
         }) {
-            McpList(st, vm, agents, onOpen = { page = McpPage.Detail(it.id) }, onAdd = { page = McpPage.Add() },
+            McpList(st, vm, agents, integrations, onOpen = { page = McpPage.Detail(it.id) }, onAdd = { page = McpPage.Add() },
                 onTemplate = { t -> page = if (t.custom) McpPage.Add(t.type) else McpPage.Template(t.id) })
         }
         is McpPage.Add -> AutomationScaffold(stringResource(R.string.mcp_add), { page = McpPage.List }, modifier) {
@@ -231,6 +234,7 @@ private fun McpList(
     st: McpState,
     vm: McpViewModel,
     agents: List<ChatAgent>,
+    integrations: io.github.enricof64.eri.shared.model.Integrations? = null,
     onOpen: (McpServer) -> Unit,
     onAdd: () -> Unit,
     onTemplate: (McpTemplate) -> Unit,
@@ -293,8 +297,10 @@ private fun McpList(
                     val shape = RoundedCornerShape(22.dp)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
                         list.forEachIndexed { i, t ->
+                            val integrated = if (t.added) null else integrations?.let { Studio.integratedFor(t.id, it.items) }
+                            val context = LocalContext.current
                             Row(
-                                Modifier.fillMaxWidth().then(if (manage) Modifier.clickable { onTemplate(t) } else Modifier).padding(vertical = 12.dp),
+                                Modifier.fillMaxWidth().then(if (manage && integrated == null) Modifier.clickable { onTemplate(t) } else Modifier).padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Icon(sourceIcon(t.id + " " + t.name), null, Modifier.size(21.dp), tint = c.t2)
@@ -306,9 +312,20 @@ private fun McpList(
                                     }
                                     if (t.description.isNotBlank()) Text(t.description, style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (integrated != null) {
+                                        integrated.webPath?.let { path ->
+                                            WebLinks.of(integrations?.webBase, path)?.let { link ->
+                                                Text(stringResource(R.string.catalog_configured_web), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp),
+                                                    color = c.aqua, modifier = Modifier.clickable { context.openHttps(link) })
+                                            } ?: Text(stringResource(R.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp), color = c.t3)
+                                        } ?: Text(stringResource(R.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp), color = c.t3)
+                                    }
                                 }
-                                if (t.added) Text(stringResource(R.string.studio_src_added), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
-                                else if (manage) Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = c.t3)
+                                when {
+                                    t.added -> Text(stringResource(R.string.studio_src_added), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
+                                    integrated != null -> Text(stringResource(R.string.catalog_integrated), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.aqua)
+                                    manage -> Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = c.t3)
+                                }
                             }
                             if (i < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                         }

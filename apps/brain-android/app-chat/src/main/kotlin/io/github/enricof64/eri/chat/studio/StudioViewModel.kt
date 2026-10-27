@@ -9,7 +9,11 @@ import io.github.enricof64.eri.shared.automation.McpAgentDraft
 import io.github.enricof64.eri.shared.history.AgentTemplates
 import io.github.enricof64.eri.shared.history.AgentVersion
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HubCatalog
 import io.github.enricof64.eri.shared.history.InstructionsRequest
+import io.github.enricof64.eri.shared.model.Integrations
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.net.SectionsApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +29,8 @@ import kotlinx.serialization.json.JsonObject
 /** What the Agent Studio needs beyond the agents list (SPEC §17.7, §19.8); a fake in tests. */
 interface StudioSource {
     suspend fun templates(lang: String): AgentTemplates
+    suspend fun hubCatalog(lang: String): HubCatalog
+    suspend fun integrations(): Integrations
     suspend fun installPreset(id: String, lang: String? = null): ChatAgent
     suspend fun importPreset(preset: JsonObject, lang: String? = null): ChatAgent
     suspend fun export(id: String): JsonObject
@@ -35,8 +41,11 @@ interface StudioSource {
 }
 
 /** The real one: the APIs of the ACTIVE profile. */
-class ApiStudioSource(private val repository: BrainRepository) : StudioSource {
+class ApiStudioSource(private val repository: BrainRepository, private val sections: suspend () -> SectionsApi? = { null }) : StudioSource {
     override suspend fun templates(lang: String) = repository.agents().templates(lang)
+    override suspend fun hubCatalog(lang: String) = repository.agents().hubCatalog(lang)
+    override suspend fun integrations(): Integrations =
+        sections()?.integrations() ?: throw BrainApiException(0, "no_profile", "")
     override suspend fun installPreset(id: String, lang: String?) = repository.agents().installPreset(id, lang = lang)
     override suspend fun importPreset(preset: JsonObject, lang: String?) =
         repository.agents().importPreset(preset, lang = lang)
@@ -50,6 +59,8 @@ class ApiStudioSource(private val repository: BrainRepository) : StudioSource {
 data class StudioState(
     val templates: AgentTemplates? = null,
     val templatesLoading: Boolean = false,
+    val catalog: HubCatalog? = null,
+    val integrations: Integrations? = null,
     /** Versions of the agent open in the Versions dialog. */
     val versions: List<AgentVersion>? = null,
     val versionsLoading: Boolean = false,
@@ -98,6 +109,23 @@ class StudioViewModel(
             } catch (e: Exception) {
                 _state.update { it.copy(templatesLoading = false) }
                 fail(e)
+            }
+            // Load catalog and integrations separately, failures are silently ignored
+            viewModelScope.launch {
+                try {
+                    val cat = source.hubCatalog(lang)
+                    _state.update { it.copy(catalog = cat) }
+                } catch (_: Exception) {
+                    // Catalogo falls back to packaged presets
+                }
+            }
+            viewModelScope.launch {
+                try {
+                    val int = source.integrations()
+                    _state.update { it.copy(integrations = int) }
+                } catch (_: Exception) {
+                    // Strumenti falls back to no «Integrato» rows
+                }
             }
         }
     }

@@ -171,6 +171,8 @@ class ConversationViewModel(
     val reasoning: StateFlow<Boolean> = _reasoning.asStateFlow()
 
     private val _reasoningLevel = MutableStateFlow<String?>(null)
+    /** The reasoning level chosen for the open conversation / new chat (null = the model's default). */
+    val reasoningLevel: StateFlow<String?> = _reasoningLevel.asStateFlow()
 
     /**
      * The «Deep Search» toggle (SPEC §29.1): ON = the next message is sent as a
@@ -196,6 +198,14 @@ class ConversationViewModel(
 
     private val _modelChoice = MutableStateFlow(ModelChoiceState())
     val modelChoice: StateFlow<ModelChoiceState> = _modelChoice.asStateFlow()
+
+    /** SPEC §37.3: the person's defaults for NEW chats (reasoning, level, model), from the server. */
+    private var chatDefaults: io.github.enricof64.eri.shared.history.ChatPrefs? = null
+    /** A new chat is on screen (not an opened conversation) … */
+    private var inNewChat = true
+    /** … and the person changed its toggles/model: the defaults no longer apply. */
+    private var touchedNewChat = false
+
     /** The «Ragiona» and level chips above the composer (SPEC §37.3.1). */
     val thinkingUi: StateFlow<ThinkingUi> = combine(_modelChoice, _reasoning, _reasoningLevel) { mc, r, l ->
         ChatModels.thinkingUi(mc, r, l, reasoningModel)
@@ -264,6 +274,7 @@ class ConversationViewModel(
      * just added turns), so the conversation already on screen is reloaded too.
      */
     fun open(id: String, refresh: Boolean = false) {
+        inNewChat = false
         val cur = _state.value
         if (cur.conversation?.id == id && !cur.offlineCopy && cur.error == null) {
             // a notification of a turn that finished in the background: show the answer
@@ -330,7 +341,22 @@ class ConversationViewModel(
 
     private fun restoreReasoning(c: HistoryConversation) {
         _reasoning.value = ReasoningToggle.initial(c, reasoningStore.get(c.id), reasoningModel, supported = true)
-        _reasoningLevel.value = reasoningStore.level(c.id)
+        _reasoningLevel.value = reasoningStore.level(c.id) ?: chatDefaults?.reasoningLevel
+    }
+
+    private fun applyDefaults() {
+        val d = chatDefaults ?: return
+        if (!inNewChat || touchedNewChat || _state.value.conversation != null) return
+
+        if (d.reasoningDefault == true) {
+            val supported = reasoningModel != null || ChatModels.caps(_modelChoice.value)?.supportsThinking == true
+            if (supported) _reasoning.value = true
+        }
+        d.reasoningLevel?.let { _reasoningLevel.value = it }
+
+        if (d.defaultModel != null) {
+            _modelChoice.update { it.copy(selected = ChatModels.validSelection(it.models, d.defaultModel, it.localModel)) }
+        }
     }
 
     /** Older messages of the active branch (scrolling up). */
@@ -375,6 +401,10 @@ class ConversationViewModel(
         val agent = if (projectId != null && projectAgentId != null) projectAgentId else null
         _state.value = ConversationState(newChatProjectId = projectId, newChatAgentId = agent,
             newChatProjectAgentId = projectAgentId.takeIf { projectId != null }, offlineRoute = _state.value.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
+        inNewChat = true
+        touchedNewChat = false
+        applyDefaults()
+        loadChatPrefs()        // changed on the web or in Impostazioni meanwhile
     }
 
     /** A new chat with [text] in the composer, not sent: the user adds the question and sends. */
@@ -445,6 +475,7 @@ class ConversationViewModel(
 
     /** The «Reason» toggle: valid for any agent, remembered for the open conversation. */
     fun setReasoning(on: Boolean) {
+        touchedNewChat = true
         _reasoning.value = on && (reasoningModel != null || ChatModels.caps(_modelChoice.value)?.supportsThinking == true)
         _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) }
             ?.let { reasoningStore.set(it, _reasoning.value) }
@@ -452,6 +483,7 @@ class ConversationViewModel(
 
     /** Set the reasoning level for this conversation. */
     fun setReasoningLevel(level: String) {
+        touchedNewChat = true
         _reasoningLevel.value = level
         _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) }
             ?.let { reasoningStore.setLevel(it, level) }
@@ -499,6 +531,33 @@ class ConversationViewModel(
             }
             _showThinking.value = prefs.showThinking
             chatPrefsStore.setShowThinking(prefs.showThinking)
+
+            chatDefaults = prefs
+            // once: the level this phone used to keep per conversation becomes the person's default
+            val levelToMigrate = io.github.enricof64.eri.chat.settings.ChatSettings.levelToMigrate(
+                prefs, reasoningStore.levelMigrated(), reasoningStore.allLevels()
+            )
+            if (levelToMigrate != null) {
+                try {
+                    val saved = source.setChatPrefs(
+                        io.github.enricof64.eri.shared.history.ChatPrefs(
+                            showThinking = prefs.showThinking,
+                            reasoningLevel = levelToMigrate
+                        )
+                    )
+                    reasoningStore.setLevelMigrated()
+                    chatDefaults = saved
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // not marked: tried again next time
+                }
+            } else if (prefs.reasoningDefault != null) {
+                // a server that knows the field: nothing (more) to move. An older one: wait for it.
+                reasoningStore.setLevelMigrated()
+            }
+
+            applyDefaults()
         }
     }
 
@@ -580,6 +639,7 @@ class ConversationViewModel(
                 return@launch
             }
             _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
+            applyDefaults()
         }
     }
 
@@ -601,6 +661,7 @@ class ConversationViewModel(
 
     /** [id] null = «Automatico»; [ChatModels.PHONE] = the phone's model. */
     fun selectModel(id: String?) {
+        touchedNewChat = true
         _modelChoice.update { it.copy(selected = ChatModels.validSelection(it.models, id, it.localModel)) }
     }
 

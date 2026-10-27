@@ -64,7 +64,56 @@ data class ChatAgent(
     /** `openwebui` for imported agents. */
     val source: String? = null,
     @SerialName("unmapped_tools") val unmappedTools: List<String> = emptyList(),
+    /** Where it was installed from (SPEC §42.12): a hub or a packaged preset; null = made here. */
+    val hub: AgentHubRef? = null,
 )
+
+/** `hub` of an agent: the catalog item it came from and the sha256 of what was installed. */
+@Serializable
+data class AgentHubRef(
+    val ref: String? = null,
+    val version: String? = null,
+    val sha256: String? = null,
+    val base: String? = null,
+)
+
+/** One agent of `GET /v1/hub/catalog?kind=agent` (SPEC §42): bundled presets and every hub's agents. */
+@Serializable
+data class HubCatalogItem(
+    val key: String = "",
+    /** `bundled` or the hub's id. */
+    val hub: String = "",
+    val kind: String = "agent",
+    val id: String,
+    val name: String = "",
+    val description: String = "",
+    val emoji: String? = null,
+    val color: String? = null,
+    val version: String? = null,
+    val sha256: String? = null,
+    @SerialName("installed_id") val installedId: String? = null,
+    @SerialName("missing_servers") val missingServers: List<String> = emptyList(),
+    val verified: Boolean = false,
+) {
+    val bundled: Boolean get() = hub == HubCatalog.BUNDLED
+}
+
+@Serializable
+data class HubCatalogHub(
+    val id: String,
+    val name: String? = null,
+    val official: Boolean = false,
+    val error: String? = null,
+    val count: Int = 0,
+)
+
+@Serializable
+data class HubCatalog(
+    val hubs: List<HubCatalogHub> = emptyList(),
+    val items: List<HubCatalogItem> = emptyList(),
+) {
+    companion object { const val BUNDLED = "bundled" }
+}
 
 @Serializable
 data class AgentList(val results: List<ChatAgent> = emptyList())

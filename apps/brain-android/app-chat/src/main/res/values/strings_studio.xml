@@ -19,6 +19,9 @@
     <string name="studio_open">Open</string>
     <string name="studio_install">Install</string>
     <string name="studio_installed">«%1$s» installed</string>
+    <string name="studio_show">Show</string>
+    <string name="studio_hide">Hide</string>
+    <string name="studio_delete">Delete</string>
     <string name="studio_tools_all_short">all tools</string>
     <plurals name="studio_tools_n">
         <item quantity="one">%1$d tool</item>

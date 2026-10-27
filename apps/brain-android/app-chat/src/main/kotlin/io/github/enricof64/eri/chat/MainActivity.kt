@@ -430,10 +430,17 @@ private fun ChatApp(
     val mcp = viewModel(key = "mcp-$vmKey") { McpViewModel(automation, describe) }
     val schedules = viewModel(key = "schedules-$vmKey") { SchedulesViewModel(automation, describe) }
     val studio = viewModel(key = "studio-$vmKey") {
-        io.github.enricof64.eri.chat.studio.StudioViewModel(io.github.enricof64.eri.chat.studio.ApiStudioSource(app.repository), describe)
+        io.github.enricof64.eri.chat.studio.StudioViewModel(io.github.enricof64.eri.chat.studio.ApiStudioSource(app.repository) { app.sections(null) }, describe)
     }
     val projectFolders = viewModel(key = "project-folders-$vmKey") {
         ProjectFoldersViewModel(ApiProjectFolderSource(app.repository), describe)
+    }
+    val chatSettings = viewModel(key = "chat-settings-$vmKey") {
+        io.github.enricof64.eri.chat.settings.ChatSettingsViewModel(
+            io.github.enricof64.eri.chat.settings.ApiChatSettingsSource(
+                app.history, { app.sections(null) }, io.github.enricof64.eri.chat.conversation.ApiChatModelSource(app.repository)
+            ), describe
+        )
     }
 
     val code = viewModel(key = "code-$vmKey") {
@@ -506,14 +513,18 @@ private fun ChatApp(
             pendingDraft = pendingDraft,
             onPendingDraftHandled = { pendingDraft = null },
         ),
-        accountSection = {
-            androidx.compose.foundation.layout.Column {
-                io.github.enricof64.eri.ui.components.BrainThemePicker(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
-                io.github.enricof64.eri.chat.ui.NotificationsSection(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
-                io.github.enricof64.eri.chat.ui.ChatToneSection(app.history, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
-                io.github.enricof64.eri.chat.ui.LocationSection(active.id, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md))
-                AccountSection(account, online)
-            }
+        settingsPage = { onClose, modifier ->
+            io.github.enricof64.eri.chat.ui.ChatSettingsPage(
+                chatSettings,
+                io.github.enricof64.eri.chat.ui.SettingsSlots(
+                    account = { AccountSection(account, online) },
+                    notifications = { io.github.enricof64.eri.chat.ui.NotificationsSection(Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md)) },
+                    location = { io.github.enricof64.eri.chat.ui.LocationSection(active.id, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md)) },
+                    appearance = { io.github.enricof64.eri.ui.components.BrainThemePicker() }
+                ),
+                onClose = { onClose(); conversation.loadChatPrefs() },
+                modifier = modifier
+            )
         },
     )
     }

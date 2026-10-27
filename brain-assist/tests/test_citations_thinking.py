@@ -360,10 +360,22 @@ def test_research_report_cites_numbered_evidence(fake, monkeypatch):
 # ── preference ──────────────────────────────────────────────────────────────
 
 def test_show_thinking_preference(client, alice):
-    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": True, "ironic_tone": False}
+    data = client.get("/v1/app/chat/prefs", headers=H).json()
+    assert data["show_thinking"] is True
+    assert data["ironic_tone"] is False
+    assert data["reasoning_default"] is False
+    assert data["reasoning_level"] is None
+    assert data["default_model"] is None
     r = client.put("/v1/app/chat/prefs", json={"show_thinking": False}, headers=H)
-    assert r.json() == {"show_thinking": False, "ironic_tone": False}
-    assert client.get("/v1/app/chat/prefs", headers=H).json() == {"show_thinking": False, "ironic_tone": False}
+    data = r.json()
+    assert data["show_thinking"] is False
+    assert data["ironic_tone"] is False
+    assert data["reasoning_default"] is False
+    assert data["reasoning_level"] is None
+    assert data["default_model"] is None
+    data = client.get("/v1/app/chat/prefs", headers=H).json()
+    assert data["show_thinking"] is False
+    assert data["ironic_tone"] is False
     assert client.get("/v1/app/chat/prefs").status_code == 401
 
 
