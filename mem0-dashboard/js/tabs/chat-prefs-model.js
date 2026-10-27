@@ -1,0 +1,113 @@
+/**
+ * Chat preferences model (no DOM, no imports of DOM modules) — SPEC §37.3.
+ * The person's chat preferences shared with the Android app:
+ * show_thinking, ironic_tone, reasoning_default, reasoning_level, default_model.
+ *
+ * Unit-tested in tests/chat-prefs-model.test.mjs.
+ */
+
+/**
+ * Raw response from GET /v1/app/chat/prefs → normalized object.
+ * Tolerant of missing keys, null values, and null input.
+ *
+ * Returns: {
+ *   showThinking: bool (default true),
+ *   ironicTone: bool (default false),
+ *   reasoningDefault: bool (default false),
+ *   reasoningLevel: string ('' when null),
+ *   defaultModel: string ('' when null)
+ * }
+ */
+export function normalizePrefs(raw) {
+  if (!raw || typeof raw !== 'object') raw = {};
+  return {
+    showThinking: raw.show_thinking !== false,
+    ironicTone: raw.ironic_tone === true,
+    reasoningDefault: raw.reasoning_default === true,
+    reasoningLevel: raw.reasoning_level || '',
+    defaultModel: raw.default_model || '',
+  };
+}
+
+/**
+ * GET /v1/models/registry?use=chat → the chat model menu for settings.
+ * First entry is always {id:'', label:null (means «Automatico»), available:true}.
+ * Others: {id, label, available} from results[].
+ */
+export function modelChoices(registry) {
+  const rows = Array.isArray(registry) ? registry : (registry && (registry.results || registry.models)) || [];
+  const out = [{ id: '', label: null, available: true }];
+  const seen = new Set();
+  for (const r of rows) {
+    if (!r || !r.id || seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push({ id: String(r.id), label: r.label || r.id, available: r.available !== false });
+  }
+  return out;
+}
+
+/**
+ * Reasoning levels offered for a given model.
+ * - If modelId is '' (Automatico): try registry's auto/default_model caps, else union of all.
+ * - Otherwise: the reasoning_levels of the model with that id.
+ * Deduped and order-kept.
+ */
+export function levelChoices(registry, modelId) {
+  const rows = Array.isArray(registry) ? registry : (registry && (registry.results || registry.models)) || [];
+  const rowMap = new Map();
+  for (const r of rows) {
+    if (r && r.id) rowMap.set(String(r.id), r);
+  }
+
+  if (modelId === '') {
+    // Auto: check registry.auto and registry.default_model first
+    const reg = (typeof registry === 'object' && registry) || {};
+    // `default_model` is a registry row (caps under `thinking`), `auto` the caps themselves
+    const named = levelsOf(reg.default_model);
+    if (named.length) return named;
+    if (reg.auto && Array.isArray(reg.auto.reasoning_levels)) return dedup(reg.auto.reasoning_levels);
+    // Fall back to union of all models' levels
+    return dedup(rows.flatMap(levelsOf));
+  }
+
+  // Explicit model
+  const model = rowMap.get(modelId);
+  return levelsOf(model);
+}
+
+/** The reasoning levels of one registry row (`thinking.reasoning_levels`). */
+function levelsOf(row) {
+  const lv = row && row.thinking && row.thinking.reasoning_levels;
+  return Array.isArray(lv) ? dedup(lv) : [];
+}
+
+/** Deduplicate while keeping order. */
+function dedup(arr) {
+  const seen = new Set();
+  return arr.filter(x => {
+    if (seen.has(x)) return false;
+    seen.add(x);
+    return true;
+  });
+}
+
+/**
+ * Single field change → PUT body: one of the five fields.
+ * field: 'show_thinking' | 'ironic_tone' | 'reasoning_default' | 'reasoning_level' | 'default_model'
+ * value: boolean (for 'show_thinking', 'ironic_tone', 'reasoning_default') or string (for 'reasoning_level', 'default_model')
+ *        For string fields, '' is sent as '' (clears to null on the server).
+ *
+ * Returns the object to PUT.
+ */
+export function prefsPatch(field, value) {
+  const map = {
+    'show_thinking': 'show_thinking',
+    'ironic_tone': 'ironic_tone',
+    'reasoning_default': 'reasoning_default',
+    'reasoning_level': 'reasoning_level',
+    'default_model': 'default_model',
+  };
+  const key = map[field];
+  if (!key) return {};
+  return { [key]: value };
+}

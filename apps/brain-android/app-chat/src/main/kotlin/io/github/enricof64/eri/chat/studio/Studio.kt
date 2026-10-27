@@ -9,6 +9,8 @@ import io.github.enricof64.eri.shared.history.AgentPreset
 import io.github.enricof64.eri.shared.history.AgentTemplate
 import io.github.enricof64.eri.shared.history.AgentTool
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.model.Integration
+import io.github.enricof64.eri.shared.model.IntegrationState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -269,4 +271,8 @@ object Studio {
         }
         return out
     }
+
+    /** Integration covering a template, or null if not connected/provided. */
+    fun integratedFor(templateId: String, items: List<Integration>): Integration? =
+        items.firstOrNull { it.template == templateId && (it.state == IntegrationState.CONNECTED || it.state == IntegrationState.PROVIDED_BY_SERVER) }
 }

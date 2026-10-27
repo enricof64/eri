@@ -32,6 +32,8 @@ data class Integration(
     val verified: Boolean,
     val checkedAt: String?,
     val note: String?,
+    /** The MCP template a native integration covers (`github`, `home-assistant`…); null = none. */
+    val template: String? = null,
 )
 
 data class Integrations(
@@ -63,6 +65,7 @@ object IntegrationsParser {
             val verified = (o["verified"] as? JsonPrimitive)?.booleanOrNull ?: false
             val checkedAt = o.str("checked_at")
             val note = o.str("note")
+            val template = o.str("template")?.takeIf { it.isNotBlank() }
 
             items += Integration(
                 id = id,
@@ -77,6 +80,7 @@ object IntegrationsParser {
                 verified = verified,
                 checkedAt = checkedAt,
                 note = note,
+                template = template,
             )
         }
 

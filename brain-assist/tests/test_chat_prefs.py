@@ -1,0 +1,46 @@
+"""Chat preferences (SPEC §37.3): the three defaults for new chats next to show_thinking / ironic_tone."""
+import pytest
+
+from conftest import bearer
+
+A, B = bearer("sbmcp_alice"), bearer("sbmcp_bob")
+URL = "/v1/app/chat/prefs"
+
+
+@pytest.fixture
+def users(fake, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
+    fake.add_token("sbmcp_alice", "alice", ["alice"])
+    fake.add_token("sbmcp_bob", "bob", ["bob"])
+    yield fake
+
+
+def test_defaults_have_all_five(client, users):
+    assert client.get(URL, headers=A).json() == {
+        "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
+        "reasoning_level": None, "default_model": None}
+
+
+def test_put_one_field_keeps_the_others(client, users):
+    client.put(URL, json={"ironic_tone": True, "reasoning_level": "high"}, headers=A)
+    d = client.put(URL, json={"default_model": "eri-high"}, headers=A).json()
+    assert d["ironic_tone"] is True and d["reasoning_level"] == "high" and d["default_model"] == "eri-high"
+    d = client.put(URL, json={"reasoning_default": True, "reasoning_level": None}, headers=A).json()
+    assert d["reasoning_default"] is True and d["reasoning_level"] == "high"
+
+
+def test_empty_string_clears(client, users):
+    client.put(URL, json={"reasoning_level": "low", "default_model": "eri-high"}, headers=A)
+    d = client.put(URL, json={"reasoning_level": "", "default_model": ""}, headers=A).json()
+    assert d["reasoning_level"] is None and d["default_model"] is None
+
+
+@pytest.mark.parametrize("body", [{"reasoning_level": "Hi there!"}, {"reasoning_level": "x" * 33},
+                                  {"default_model": "a b"}, {"default_model": "m" * 129}])
+def test_invalid_values_422(client, users, body):
+    assert client.put(URL, json=body, headers=A).status_code == 422
+
+
+def test_per_person(client, users):
+    client.put(URL, json={"reasoning_level": "high"}, headers=A)
+    assert client.get(URL, headers=B).json()["reasoning_level"] is None

@@ -542,6 +542,8 @@ services:
       # SPEC §81: `convert_file` (PDF downloadable in the chat). Empty = off;
       # with `--profile convert`: http://gotenberg:3000
       CONVERT_URL: ${CONVERT_URL:-}
+      # SPEC §107: OCR add-on URL (only feeds the «OCR documenti» row of /v1/integrations)
+      OCR_PROXY_URL: ${OCR_PROXY_URL:-}
       # #354: OpenUI cards (mostra_ui) for the chat apps; with OPENUI_WHATSAPP=1
       # also on WhatsApp, as a PNG drawn by Gotenberg (OPENUI_RENDER_URL, default
       # CONVERT_URL); text when the image is not ready in OPENUI_PNG_TIMEOUT_S.

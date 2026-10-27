@@ -512,3 +512,159 @@ def test_broken_store_does_not_fail_the_list(client, fake, monkeypatch):
     assert "github" in d["errors"]
     assert not any(i["id"].startswith("github") for i in d["items"])
     assert any(i["kind"] == "addon" for i in d["items"])
+
+
+# ── Test 12: OCR add-on probing ────────────────────────────────────────────
+def test_ocr_addon_probe_ok(client, fake, monkeypatch):
+    """OCR_PROXY_URL set + health probe ok → provided_by_server."""
+    monkeypatch.setenv("OCR_PROXY_URL", "http://ocr.example")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET ocr.example/health"] = lambda r: httpx.Response(200)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    ocr = next((i for i in d["items"] if i["id"] == "ocr"), None)
+    assert ocr is not None
+    assert ocr["state"] == "provided_by_server"
+    assert ocr["reason"] == "probe_ok"
+    assert ocr["message"] == "Attivo"
+    assert ocr["verified"] is True
+
+
+def test_ocr_addon_probe_fail(client, fake, monkeypatch):
+    """OCR_PROXY_URL set but health probe fails → unavailable."""
+    monkeypatch.setenv("OCR_PROXY_URL", "http://ocr.example")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET ocr.example/health"] = lambda r: httpx.Response(500)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    ocr = next((i for i in d["items"] if i["id"] == "ocr"), None)
+    assert ocr is not None
+    assert ocr["state"] == "unavailable"
+    assert ocr["reason"] == "probe_failed"
+    assert ocr["message"] == "Configurato ma non risponde"
+
+
+def test_ocr_addon_unset(client, fake, monkeypatch):
+    """OCR_PROXY_URL unset → no ocr item."""
+    monkeypatch.setenv("OCR_PROXY_URL", "")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    ocr = next((i for i in d["items"] if i["id"] == "ocr"), None)
+    assert ocr is None
+
+
+# ── Test 13: Template field ───────────────────────────────────────────────
+def test_template_on_connectors(client, fake):
+    """Connector items have template field from TEMPLATE_OF."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [
+            {
+                "key": "home_assistant", "label": "Home Assistant", "icon": "", "scope": "per_user",
+                "category": "automation", "consumers": [], "provided_by": "", "reuses": "",
+                "source": "home_assistant", "row": True, "missing": [], "env": False, "ingest": None,
+            },
+            {
+                "key": "paperless", "label": "Paperless", "icon": "", "scope": "per_user",
+                "category": "files", "consumers": [], "provided_by": "", "reuses": "",
+                "source": "paperless", "row": True, "missing": [], "env": False, "ingest": None,
+            },
+            {
+                "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
+                "category": "files", "consumers": [], "provided_by": "", "reuses": "",
+                "source": "nextcloud", "row": True, "missing": [], "env": False, "ingest": None,
+            },
+        ],
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    ha = next((i for i in d["items"] if i["id"] == "home_assistant"), None)
+    assert ha["template"] == "home-assistant"
+    
+    paperless = next((i for i in d["items"] if i["id"] == "paperless"), None)
+    assert paperless["template"] == "paperless"
+    
+    nc = next((i for i in d["items"] if i["id"] == "nextcloud"), None)
+    assert nc["template"] is None
+
+
+def test_template_on_github_connect(client, fake):
+    """GitHub connect item has template='github'."""
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+
+    d = client.get("/v1/integrations", headers=h).json()
+    gh = next((i for i in d["items"] if i["id"] == "github_connect"), None)
+    assert gh is not None
+    assert gh["template"] == "github"
+
+
+def test_template_on_forge(client, fake, monkeypatch):
+    """Forge token items have template='github' if GitHub, else None."""
+    h = _tok(fake, "alice")
+    from assist.code import forges
+    
+    # Mock forges.rows to return GitHub and Forgejo items
+    original_rows = forges.rows
+    
+    def mock_rows(uid):
+        return [
+            {"id": "gh1", "kind": "token", "provider": "github", "label": "GitHub token", "check_json": "{}"},
+            {"id": "fj1", "kind": "token", "provider": "forgejo", "label": "Forgejo token", "check_json": "{}"},
+        ]
+    
+    monkeypatch.setattr(forges, "rows", mock_rows)
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    
+    d = client.get("/v1/integrations", headers=h).json()
+    gh_forge = next((i for i in d["items"] if i["id"] == "forge:gh1"), None)
+    assert gh_forge is not None
+    assert gh_forge["template"] == "github"
+    
+    fj_forge = next((i for i in d["items"] if i["id"] == "forge:fj1"), None)
+    assert fj_forge is not None
+    assert fj_forge["template"] is None
+
+
+def test_addon_no_secrets_leak_with_ocr(client, fake, monkeypatch):
+    """OCR_PROXY_URL does not leak into response."""
+    monkeypatch.setenv("OCR_PROXY_URL", "http://ocr.example:9091")
+    config.reset()
+    integrations.reset_cache()
+
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": []
+    })
+    fake.routes["GET ocr.example:9091/health"] = lambda r: httpx.Response(200)
+
+    d = client.get("/v1/integrations", headers=h).json()
+    response_text = json.dumps(d)
+
+    assert "ocr.example" not in response_text
+    assert ":9091" not in response_text
+    assert "http://ocr" not in response_text

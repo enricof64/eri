@@ -1,0 +1,110 @@
+// Unit tests of the chat preferences model (js/tabs/chat-prefs-model.js). Fictional data only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as PM from '../js/tabs/chat-prefs-model.js';
+
+const REGISTRY = {
+  results: [
+    { id: 'eri-nothink', label: 'ERI (fast)', available: true, thinking: { reasoning_levels: [] } },
+    { id: 'eri-low', label: 'ERI Low', available: true, thinking: { reasoning_levels: ['low', 'medium'] } },
+    { id: 'eri-high', label: 'ERI High', available: true, thinking: { reasoning_levels: ['low', 'medium', 'high'] } },
+    { id: 'paid-model', label: 'Paid', available: false, thinking: { reasoning_levels: ['medium', 'high'] } },
+  ],
+  reasoning_levels: ['low', 'medium', 'high'],
+  auto: { reasoning_levels: ['low', 'medium'] },
+  default_model: { id: 'eri-high', thinking: { reasoning_levels: ['low', 'medium', 'high'] } },
+};
+
+test('normalizePrefs: defaults and tolerance', () => {
+  const p1 = PM.normalizePrefs(null);
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '' });
+
+  const p2 = PM.normalizePrefs({});
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '' });
+
+  const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high' });
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high' });
+
+  // null reasoning_level and default_model → ''
+  const p4 = PM.normalizePrefs({ reasoning_level: null, default_model: null });
+  assert.equal(p4.reasoningLevel, '');
+  assert.equal(p4.defaultModel, '');
+});
+
+test('modelChoices: Automatico first, then available and unavailable', () => {
+  const opts = PM.modelChoices(REGISTRY);
+  assert.equal(opts.length, 5);
+  assert.deepEqual(opts[0], { id: '', label: null, available: true });
+  assert.equal(opts[1].id, 'eri-nothink');
+  assert.equal(opts[1].available, true);
+  assert.equal(opts[4].id, 'paid-model');
+  assert.equal(opts[4].available, false);
+});
+
+test('modelChoices: null and [] registry', () => {
+  assert.deepEqual(PM.modelChoices(null).map(x => x.id), ['']);
+  assert.deepEqual(PM.modelChoices([]).map(x => x.id), ['']);
+  assert.deepEqual(PM.modelChoices({ results: [] }).map(x => x.id), ['']);
+});
+
+test('modelChoices: deduped by id', () => {
+  const dup = {
+    results: [
+      { id: 'eri-high', label: 'First' },
+      { id: 'eri-high', label: 'Duplicate' },
+    ],
+  };
+  const opts = PM.modelChoices(dup);
+  assert.equal(opts.length, 2); // Automatico + eri-high
+  assert.equal(opts[1].label, 'First');
+});
+
+test('levelChoices: for an explicit model', () => {
+  const levels = PM.levelChoices(REGISTRY, 'eri-high');
+  assert.deepEqual(levels, ['low', 'medium', 'high']);
+
+  const lowLevels = PM.levelChoices(REGISTRY, 'eri-low');
+  assert.deepEqual(lowLevels, ['low', 'medium']);
+
+  const noLevels = PM.levelChoices(REGISTRY, 'eri-nothink');
+  assert.deepEqual(noLevels, []);
+
+  const unknown = PM.levelChoices(REGISTRY, 'unknown-model');
+  assert.deepEqual(unknown, []);
+});
+
+test('levelChoices: for Automatico (empty id)', () => {
+  // the named default model first, then auto, then the union
+  assert.deepEqual(PM.levelChoices(REGISTRY, ''), ['low', 'medium', 'high']);
+  assert.deepEqual(PM.levelChoices({ ...REGISTRY, default_model: null }, ''), ['low', 'medium']);
+
+  // Without auto/default_model, fall back to union
+  const noAutoRegistry = { results: REGISTRY.results };
+  const unionLevels = PM.levelChoices(noAutoRegistry, '');
+  assert.deepEqual(unionLevels, ['low', 'medium', 'high']); // union of all
+
+  // Empty registry
+  assert.deepEqual(PM.levelChoices(null, ''), []);
+});
+
+test('levelChoices: deduplicated and order-kept', () => {
+  const dup = {
+    results: [
+      { id: 'a', thinking: { reasoning_levels: ['high', 'low', 'high'] } },
+      { id: 'b', thinking: { reasoning_levels: ['medium', 'low'] } },
+    ],
+  };
+  const levels = PM.levelChoices(dup, 'a');
+  assert.deepEqual(levels, ['high', 'low']); // dedup but keep order
+});
+
+test('prefsPatch: each field', () => {
+  assert.deepEqual(PM.prefsPatch('show_thinking', true), { show_thinking: true });
+  assert.deepEqual(PM.prefsPatch('ironic_tone', false), { ironic_tone: false });
+  assert.deepEqual(PM.prefsPatch('reasoning_default', true), { reasoning_default: true });
+  assert.deepEqual(PM.prefsPatch('reasoning_level', 'high'), { reasoning_level: 'high' });
+  assert.deepEqual(PM.prefsPatch('reasoning_level', ''), { reasoning_level: '' });
+  assert.deepEqual(PM.prefsPatch('default_model', 'eri-high'), { default_model: 'eri-high' });
+  assert.deepEqual(PM.prefsPatch('default_model', ''), { default_model: '' });
+  assert.deepEqual(PM.prefsPatch('unknown', 'value'), {});
+});

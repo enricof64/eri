@@ -38,6 +38,7 @@ _PROBES: Dict[str, Tuple[float, bool, float]] = {}   # name -> (expires monotoni
 SECTION = {"settings.links": "collegamenti", "settings.connectors": "connettori",
            "settings.models": "modelli", "settings.tools": "sorgenti",
            "settings.github_app": "collegamenti", "settings.spaces": "spazi"}
+TEMPLATE_OF = {"home_assistant": "home-assistant", "paperless": "paperless"}
 NOTE_GITHUB = ("«Connetti GitHub» (GitHub App) dà a ERI Chat la lettura dei tuoi repository; "
                "il token GitHub o Forgejo serve a ERI Code e a Lavoro.")
 INGEST_FAILED = ("needs_action", "ingest_error", "Ultima importazione non riuscita")
@@ -57,14 +58,15 @@ def _iso(x: Any) -> Optional[str]:
 
 def _item(id: str, name: str, kind: str, st: Tuple[str, str, str], route: str, *,
           focus: str = "", provided_by: str = "", used_by: Any = (), verified: bool = True,
-          checked_at: Any = None, note: str = "") -> Dict[str, Any]:
+          checked_at: Any = None, note: str = "", template: str = "") -> Dict[str, Any]:
     web = None
     if route != "server.env":
         web = f"/?settings={SECTION[route]}" + (f"&focus={quote(focus, safe='')}" if focus else "")
     state, reason, message = st
     return {"id": id, "name": name, "kind": kind, "state": state, "reason": reason, "message": message,
             "configure_at": {"route": route, "web": web}, "provided_by": provided_by,
-            "used_by": list(used_by), "verified": verified, "checked_at": _iso(checked_at), "note": note}
+            "used_by": list(used_by), "verified": verified, "checked_at": _iso(checked_at), "note": note,
+            "template": template or None}
 
 
 # ── A. connectors of the catalog (mem0-api /v1/internal/integrations) ───────
@@ -118,9 +120,11 @@ def _connectors(data: Dict[str, Any], uid: str) -> List[Dict[str, Any]]:
         route = ("settings.links" if per_user else
                  "settings.models" if c.get("category") == "ai" else "settings.connectors")
         st, src, verified = _connector_state(c, is_primary, by_key)
+        tmpl = TEMPLATE_OF.get(c["key"], "")
         out.append(_item(c["key"], c.get("label") or c["key"], "personal" if per_user else "server", st,
                          route, focus=c["key"], provided_by=src, used_by=c.get("consumers") or (),
-                         verified=verified, checked_at=(c.get("ingest") or {}).get("last_completed_at")))
+                         verified=verified, checked_at=(c.get("ingest") or {}).get("last_completed_at"),
+                         template=tmpl))
     return out
 
 
@@ -146,7 +150,7 @@ def _github(uid: str) -> List[Dict[str, Any]]:
         st = OFF if row is None else (("needs_action", "broken", "Da ricollegare") if row.get("broken")
                                       else ("connected", "registry", "Collegato"))
     me = _item("github_connect", "Connetti GitHub", "personal", st, "settings.links", focus="github",
-               provided_by="github_app", used_by=("eri-chat",), note=NOTE_GITHUB)
+               provided_by="github_app", used_by=("eri-chat",), note=NOTE_GITHUB, template="github")
     return [app, me]
 
 
@@ -161,9 +165,10 @@ def _forge(r: Dict[str, Any], prefix: str, kind: str, route: str, focus: str) ->
     else:
         st, verified = ("connected", "token_unchecked", "Token salvato (non ancora verificato)"), False
     name = r.get("label") or (("GitHub" if github else "Forgejo") + " · token")
+    tmpl = "github" if github else ""
     return _item(f"{prefix}:{r['id']}", name, kind, st, route, focus=focus, provided_by="forge",
                  used_by=("eri-code", "work"), verified=verified, checked_at=check.get("checked"),
-                 note=NOTE_GITHUB if github else "")
+                 note=NOTE_GITHUB if github else "", template=tmpl)
 
 
 def _forges(uid: str, p: Principal) -> List[Dict[str, Any]]:
@@ -208,9 +213,12 @@ async def _probe(name: str, url: str) -> Tuple[bool, float]:
 async def _addons() -> List[Dict[str, Any]]:
     s = config.settings()
     tiles = s.map_tiles_url.replace("{z}", "0").replace("{x}", "0").replace("{y}", "0")
+    ocr_url = os.getenv("OCR_PROXY_URL", "").strip().rstrip("/")
     probed = [("kiwix", "Kiwix (Wikipedia offline)", s.kiwix_url and s.kiwix_url + "/", ("eri-chat", "eri-code")),
               ("valhalla", "Valhalla (percorsi offline)", s.valhalla_url and s.valhalla_url + "/status", ("eri-chat",)),
               ("map_tiles", "Mappe (tessere)", tiles, ("eri-chat", "artifacts"))]
+    if ocr_url:
+        probed.append(("ocr", "OCR documenti", ocr_url + "/health", ("documents",)))
     res = iter(await asyncio.gather(*[_probe(n, u) for n, _, u, _ in probed if u]))
     out = []
     for n, label, url, used in probed:
@@ -219,6 +227,7 @@ async def _addons() -> List[Dict[str, Any]]:
             continue
         ok, at = next(res)
         st = ("provided_by_server", "probe_ok", "Attivo") if ok else \
+             ("unavailable", "probe_failed", "Configurato ma non risponde") if n == "ocr" else \
              ("needs_action", "probe_failed", "Configurato ma non risponde")
         out.append(_item(n, label, "addon", st, "server.env", provided_by="env", used_by=used, checked_at=at))
     reasoning = os.getenv("ASSIST_REASONING_PARAMS", "").strip() or os.getenv("ASSIST_REASONING_LEVELS", "").strip()

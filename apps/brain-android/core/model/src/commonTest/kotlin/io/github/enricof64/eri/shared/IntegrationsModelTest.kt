@@ -273,4 +273,17 @@ class IntegrationsModelTest {
         val d = IntegrationsParser.parse(root)
         assertEquals(listOf("registry", "ingest"), d.errors)
     }
+
+    @Test
+    fun templateParsedBlankIsNull() {
+        val root = BrainJson.decodeFromString(JsonObject.serializer(), """{"items": [
+            {"id": "home_assistant", "kind": "server", "state": "provided_by_server", "template": "home-assistant"},
+            {"id": "kiwix", "kind": "addon", "state": "provided_by_server", "template": null},
+            {"id": "x", "kind": "addon", "state": "off", "template": ""}
+        ]}""")
+        val items = IntegrationsParser.parse(root).items
+        assertEquals("home-assistant", items[0].template)
+        assertNull(items[1].template)
+        assertNull(items[2].template)
+    }
 }

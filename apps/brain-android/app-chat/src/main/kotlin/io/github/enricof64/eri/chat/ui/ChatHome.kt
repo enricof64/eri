@@ -69,7 +69,7 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage { MCP, SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, STUDIO, TRASH }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -138,8 +138,8 @@ fun ChatHome(
     /** A Code session to open (`brain://code/<id>`, the end-of-run notification). */
     codeRequests: StateFlow<String?>? = null,
     onCodeRequestHandled: () -> Unit = {},
-    /** Content of the «Account / Profilo» page (core:onboarding's AccountSection); null = no entry. */
-    accountSection: (@Composable () -> Unit)? = null,
+    /** The «Impostazioni» page (Account, Chat, Collegamenti…, see ChatSettingsPage); null = no entry. */
+    settingsPage: (@Composable (onClose: () -> Unit, modifier: Modifier) -> Unit)? = null,
     /** The Agent Studio (SPEC §17.7); null = not offered. */
     studio: io.github.enricof64.eri.chat.studio.StudioViewModel? = null,
     /** The person's spaces and the active one (SPEC §56); null or not [ChatSpaces.visible] = as before. */
@@ -428,9 +428,7 @@ fun ChatHome(
     val hiddenText = stringResource(R.string.gallery_hidden_done)
     val shownText = stringResource(R.string.gallery_shown_done)
     val copyOfText = stringResource(R.string.gallery_copy_of)
-    // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): this phone's choice
-    val galleryPrefs = remember { context.getSharedPreferences("chat_agent_gallery", android.content.Context.MODE_PRIVATE) }
-    var galleryResume by remember { mutableStateOf(galleryPrefs.getBoolean("resume_last_chat", false)) }
+    var agentPicker by remember { mutableStateOf(false) }
 
     val messageActions = MessageActions(
         onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
@@ -573,13 +571,6 @@ fun ChatHome(
         onArchive = { c, on -> inItsSpace(c) { history.setArchived(c, on) } },
         onMove = { c -> inItsSpace(c) { dialog = Dialog.Move(c, fromPane = false) } },
         onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
-        onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
-        onOpenMcp = {
-            // the tool sources live in the Agent Studio (SPEC §19.8)
-            if (studio != null) { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.SOURCES; settings = SettingsPage.STUDIO }
-            else settings = SettingsPage.MCP
-            scope.launch { drawer.close() }
-        },
         onOpenStudio = studio?.let { { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
@@ -587,7 +578,7 @@ fun ChatHome(
         onOpenProjects = { settings = SettingsPage.PROJECTS; scope.launch { drawer.close() } },
         onOpenArtifacts = { settings = SettingsPage.ARTIFACTS; scope.launch { drawer.close() } },
         onOpenCode = if (codeOffered) { { settings = SettingsPage.CODE; scope.launch { drawer.close() } } } else null,
-        onOpenAccount = accountSection?.let { { settings = SettingsPage.ACCOUNT; scope.launch { drawer.close() } } },
+        onOpenAccount = settingsPage?.let { { settings = SettingsPage.ACCOUNT; scope.launch { drawer.close() } } },
     )
 
     /** A Code conversation (SPEC §91): the same [ConversationPane], fed by the Code session. */
@@ -702,7 +693,7 @@ fun ChatHome(
                 onNotice = ::toast,
                 message = messageActions,
                 onPickAgent = conversation::selectAgent,
-                onManageAgents = { settings = SettingsPage.AGENTS },
+                onManageAgents = { agentPicker = true },
                 onStarter = { t -> if (online) conversation.send(t) },
                 onPickModel = { id -> conversation.selectAgent(id) },
                 onAnswerAsk = { ask, draft -> if (online) conversation.answerAsk(ask, draft) },
@@ -788,7 +779,6 @@ fun ChatHome(
     @Composable
     fun Page(modifier: Modifier): Boolean {
         when (settings) {
-            SettingsPage.MCP -> if (mcp != null) McpScreen(mcp, onClose = closePage, onNotice = ::toast, modifier = modifier) else return false
             SettingsPage.SCHEDULES -> if (schedules != null) SchedulesScreen(schedules, onClose = closePage,
                 onOpenChat = { id -> settings = null; conversation.open(id) }, onNotice = ::toast, modifier = modifier) else return false
             SettingsPage.PROJECTS -> ProjectsPage(
@@ -889,36 +879,6 @@ fun ChatHome(
                 TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,
                     onPurge = history::purge, onEmpty = history::emptyTrash), modifier = modifier)
             }
-            SettingsPage.AGENTS -> AgentGalleryPage(
-                ags, assistantName, currentId = cs.agentId, resume = galleryResume,
-                actions = AgentGalleryActions(
-                    onClose = closePage,
-                    onPick = { a ->
-                        when (val pick = io.github.enricof64.eri.chat.agents.AgentGallery.pick(a, galleryResume)) {
-                            is io.github.enricof64.eri.chat.agents.GalleryPick.Resume -> { settings = null; conversation.open(pick.conversationId) }
-                            is io.github.enricof64.eri.chat.agents.GalleryPick.NewChat -> {
-                                newChatIn(null)
-                                conversation.selectAgent(pick.agentId)
-                                a?.let { agents.markUsed(it) }
-                            }
-                        }
-                    },
-                    onNew = { dialog = Dialog.EditAgent(null) },
-                    onAction = { a, act ->
-                        when (act) {
-                            io.github.enricof64.eri.chat.agents.GalleryAction.EDIT -> dialog = Dialog.EditAgent(a)
-                            io.github.enricof64.eri.chat.agents.GalleryAction.DUPLICATE ->
-                                agents.duplicate(a, copyOfText.format(a.name)) { copy -> dialog = Dialog.EditAgent(copy) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.HIDE -> agents.setHidden(a, true) { toast(hiddenText.format(a.name)) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.SHOW -> agents.setHidden(a, false) { toast(shownText.format(a.name)) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.DELETE -> dialog = Dialog.DeleteAgent(a)
-                        }
-                    },
-                    onRetry = agents::refresh,
-                    onResume = { on -> galleryResume = on; galleryPrefs.edit().putBoolean("resume_last_chat", on).apply() },
-                ),
-                modifier = modifier,
-            )
             SettingsPage.STUDIO -> if (studio != null && sts != null) StudioPage(
                 tab = studioTab, agents = ags, studio = sts, mcp = mcp,
                 actions = StudioActions(
@@ -934,8 +894,8 @@ fun ChatHome(
                     onDuplicate = { a -> agents.duplicate(a, copyOfText.format(a.name)) { copy -> dialog = Dialog.EditAgent(copy) } },
                     onExport = { a -> exportAgent(a) },
                     onImport = { studioDialog = StudioDialog.Import },
-                    onInstall = { p ->
-                        studio.install(p.id, studioLang) { a ->
+                    onInstall = { presetId ->
+                        studio.install(presetId, studioLang) { a ->
                             agents.upsert(a)
                             toast(installedText.format(a.name))
                             dialog = Dialog.EditAgent(a)
@@ -955,10 +915,12 @@ fun ChatHome(
                     },
                     onLoad = { studio.loadTemplates(studioLang); agents.refresh() },
                     onNotice = ::toast,
+                    onHide = { a, on -> agents.setHidden(a, on) { toast((if (on) hiddenText else shownText).format(a.name)) } },
+                    onDelete = { a -> dialog = Dialog.DeleteAgent(a) },
                 ),
                 modifier = modifier,
             ) else return false
-            SettingsPage.ACCOUNT -> if (accountSection != null) AccountPage(onClose = closePage, modifier = modifier, content = accountSection) else return false
+            SettingsPage.ACCOUNT -> if (settingsPage != null) settingsPage(closePage, modifier) else return false
             null -> return false
         }
         return true
@@ -1119,7 +1081,7 @@ fun ChatHome(
                 agents.save(d.existing, form) { saved ->
                     toast(savedText)
                     // a new agent made from an empty chat (not from the gallery) is picked for it
-                    if (d.existing == null && cs.conversation == null && settings != SettingsPage.AGENTS) conversation.selectAgent(saved.id)
+                    if (d.existing == null && cs.conversation == null) conversation.selectAgent(saved.id)
                     dialog = null
                 }
             },
@@ -1139,6 +1101,22 @@ fun ChatHome(
             ChatPushManager.refresh(context.applicationContext)
         })
         null -> Unit
+    }
+
+    if (agentPicker) {
+        AgentPickerSheet(
+            st = ags,
+            assistantName = assistantName,
+            currentId = cs.agentId,
+            onPick = { a ->
+                agentPicker = false
+                newChatIn(null)
+                conversation.selectAgent(a?.id)
+                a?.let { agents.markUsed(it) }
+            },
+            onManage = studio?.let { { agentPicker = false; studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO } },
+            onDismiss = { agentPicker = false }
+        )
     }
 
     codeDelete?.let { conv ->

@@ -23,8 +23,7 @@ import io.github.enricof64.eri.chat.code.CodeViewModel
 import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.studio.StudioState
 import io.github.enricof64.eri.chat.studio.StudioTab
-import io.github.enricof64.eri.chat.ui.AgentGalleryActions
-import io.github.enricof64.eri.chat.ui.AgentGalleryPage
+import io.github.enricof64.eri.chat.ui.AgentPickerSheet
 import io.github.enricof64.eri.chat.ui.ArtifactsPage
 import io.github.enricof64.eri.chat.ui.CodePage
 import io.github.enricof64.eri.chat.ui.ConversationPane
@@ -100,7 +99,7 @@ object GalleryPages {
     val historyActions = HistoryPaneActions(
         onNewChat = {}, onOpen = {}, onCategory = {}, onScope = {}, onArchived = {}, onProject = {}, onQuery = {}, onLoadMore = {}, onRetry = {},
         onEditProject = {}, onDeleteProject = {}, onRename = {}, onPin = { _, _ -> }, onArchive = { _, _ -> }, onMove = {}, onDelete = {},
-        onAgents = {}, onOpenStudio = {}, onOpenCode = {},
+        onOpenStudio = {}, onOpenCode = {},
     )
 
     private val automation: AutomationSource = fake(mapOf(
@@ -207,8 +206,10 @@ object GalleryPages {
                 HistoryPane(history, "c1", "ERI Chat", false, historyActions, chrome.width(300.dp).fillMaxHeight(), userName = "Alice",
                     agentName = { id -> agents.firstOrNull { it.id == id }?.name })
             }
-            "agenti" -> AgentGalleryPage(AgentsState(agents = agents), "ERI", currentId = "media", resume = false,
-                actions = AgentGalleryActions(onClose = {}, onPick = {}, onNew = {}, onAction = { _, _ -> }, onRetry = {}, onResume = {}), modifier = chrome)
+            "agenti" -> Box(Modifier.fillMaxSize()) {
+                ConversationPane(GalleryData.model(), GalleryData.actions(), chrome)
+                AgentPickerSheet(AgentsState(agents = agents), "ERI", currentId = "media", onPick = {}, onManage = {}, onDismiss = {})
+            }
             "studio", "studio-modelli", "studio-sorgenti", "studio-skill" -> {
                 val mcp = remember { McpViewModel(automation) { it.message ?: "?" } }
                 val tab = when (screen) {

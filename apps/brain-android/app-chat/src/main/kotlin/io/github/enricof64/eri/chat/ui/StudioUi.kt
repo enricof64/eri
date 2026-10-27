@@ -63,6 +63,8 @@ import io.github.enricof64.eri.chat.automation.McpViewModel
 import io.github.enricof64.eri.chat.studio.Studio
 import io.github.enricof64.eri.chat.studio.StudioState
 import io.github.enricof64.eri.chat.studio.StudioTab
+import io.github.enricof64.eri.chat.studio.Catalog
+import io.github.enricof64.eri.chat.studio.CatalogAction
 import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.history.AgentPresetCard
 import io.github.enricof64.eri.shared.history.AgentTemplate
@@ -87,6 +89,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import kotlinx.coroutines.Dispatchers
@@ -110,11 +113,13 @@ class StudioActions(
     val onExport: (ChatAgent) -> Unit,
     val onImport: () -> Unit,
     /** A packaged preset: installed, then opened in the builder. */
-    val onInstall: (AgentPresetCard) -> Unit,
+    val onInstall: (String) -> Unit,
     /** «Crea agente» on a tool source. */
     val onMakeAgent: (McpServer) -> Unit,
     val onLoad: () -> Unit,
     val onNotice: (String) -> Unit,
+    val onHide: (ChatAgent, Boolean) -> Unit = { _, _ -> },
+    val onDelete: (ChatAgent) -> Unit = { _ -> },
 )
 
 /**
@@ -155,10 +160,10 @@ fun StudioPage(
         )
         when (tab) {
             StudioTab.AGENTS -> StudioAgents(agents, actions)
-            StudioTab.PRESETS -> StudioPresets(studio, actions)
+            StudioTab.PRESETS -> StudioPresets(studio, actions, agents.agents)
             StudioTab.SOURCES -> if (mcp != null) McpScreen(
                 mcp, onClose = actions.onClose, onNotice = actions.onNotice, embedded = true,
-                agents = agents.agents, onMakeAgent = actions.onMakeAgent,
+                agents = agents.agents, onMakeAgent = actions.onMakeAgent, integrations = studio.integrations,
             )
             StudioTab.SKILLS -> StudioSkills()
         }
@@ -221,6 +226,10 @@ private fun StudioAgentCard(a: ChatAgent, actions: StudioActions) {
                         onClick = { menu = false; actions.onDuplicate(a) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.studio_export)) }, leadingIcon = { Icon(Icons.Rounded.IosShare, null) },
                         onClick = { menu = false; actions.onExport(a) })
+                    DropdownMenuItem(text = { Text(stringResource(if (a.hidden) R.string.studio_show else R.string.studio_hide)) },
+                        onClick = { menu = false; actions.onHide(a, !a.hidden) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_delete)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                        onClick = { menu = false; actions.onDelete(a) })
                 }
             }
         }
@@ -228,56 +237,70 @@ private fun StudioAgentCard(a: ChatAgent, actions: StudioActions) {
 }
 
 @Composable
-private fun StudioPresets(st: StudioState, actions: StudioActions) {
+private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<ChatAgent>) {
     val t = st.templates
     val c = BrainTheme.colors
+    val rows = remember(t, st.catalog, agents) { Catalog.rows(t, st.catalog, agents) }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item("tpl-h") {
+        item("lead") {
             Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Overline(stringResource(R.string.studio_templates))
+                Overline(stringResource(R.string.studio_templates_hint_short))
                 Text(stringResource(R.string.studio_templates_hint), style = BrainType.meta, color = c.t3)
             }
         }
         if (t == null) item("load") { Loading() }
-        val templates = t?.templates.orEmpty()
-        if (templates.isNotEmpty()) item("tpl") {
-            ListCard(templates) { tp, _ ->
-                Icon(templateIcon(tp.id + " " + tp.name), null, Modifier.size(21.dp), tint = c.t2)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tp.name, style = BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1)
-                    if (tp.description.isNotBlank()) Text(tp.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_use_template), onClick = { actions.onEdit(null, Studio.formOf(tp)) },
-                    filled = false, height = 30.dp)
-            }
-        }
-        item("pre-h") {
-            Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Overline(stringResource(R.string.studio_presets))
-                Text(stringResource(R.string.studio_presets_hint), style = BrainType.meta, color = c.t3)
-            }
-        }
-        if (t != null && t.presets.isEmpty()) item("pre-e") {
-            Text(stringResource(R.string.studio_presets_empty), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(horizontal = 4.dp))
-        }
-        val presets = t?.presets.orEmpty()
-        if (presets.isNotEmpty()) item("pre") {
-            ListCard(presets) { p, _ ->
-                val dot = AgentLook.dot(AgentLook.kind(ChatAgent(p.id, name = p.name, emoji = p.emoji)))
-                Box(Modifier.size(8.dp).clip(CircleShape).background(dot?.let { c.dot(it) } ?: c.t3))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(p.name, style = BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1)
-                    if (p.description.isNotBlank()) Text(p.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (p.missingServers.isNotEmpty()) Text(stringResource(R.string.studio_needs_sources, p.missingServers.joinToString(", ")),
-                        style = BrainType.meta, color = c.rose)
-                }
-                if (p.installedId != null) {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_open), onClick = { p.installedId?.let(actions.onOpen) },
-                        filled = false, height = 30.dp)
+        if (rows.isNotEmpty()) item("catalog") {
+            ListCard(rows) { row, _ ->
+                if (row.template != null) {
+                    Icon(templateIcon(row.template.id + " " + row.template.name), null, Modifier.size(21.dp), tint = c.t2)
                 } else {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_install), onClick = { actions.onInstall(p) },
-                        enabled = !st.busy, height = 30.dp)
+                    val dot = AgentLook.dot(AgentLook.kind(ChatAgent(row.key, name = row.name, emoji = row.emoji)))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot?.let { c.dot(it) } ?: c.t3))
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(row.name, style = BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f, fill = false))
+                        if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = 10.sp), color = c.t2)
+                    }
+                    if (row.description.isNotBlank()) Text(row.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (row.missingServers.isNotEmpty()) Text(stringResource(R.string.studio_needs_sources, row.missingServers.joinToString(", ")), style = BrainType.meta, color = c.rose)
+                    if (row.action == CatalogAction.INSTALL_ON_WEB || row.action == CatalogAction.UPDATE_ON_WEB)
+                        Text(stringResource(R.string.catalog_from_web), style = BrainType.meta, color = c.t3)
+                }
+                val buttonText = when (row.action) {
+                    CatalogAction.USE_TEMPLATE -> R.string.studio_use_template
+                    CatalogAction.INSTALL -> R.string.studio_install
+                    CatalogAction.OPEN -> R.string.studio_open
+                    CatalogAction.INSTALL_ON_WEB -> R.string.catalog_web_action
+                    CatalogAction.UPDATE_ON_WEB -> R.string.catalog_web_update
+                }
+                val context = LocalContext.current
+                val webLink = WebLinks.of(st.integrations?.webBase, "/")
+                io.github.enricof64.eri.ui.components.BrainButton(
+                    stringResource(buttonText),
+                    onClick = {
+                        when (row.action) {
+                            CatalogAction.USE_TEMPLATE -> actions.onEdit(null, Studio.formOf(row.template!!))
+                            CatalogAction.INSTALL -> actions.onInstall(row.presetId!!)
+                            CatalogAction.OPEN -> actions.onOpen(row.installedId!!)
+                            CatalogAction.INSTALL_ON_WEB, CatalogAction.UPDATE_ON_WEB -> {
+                                webLink?.let { context.openHttps(it) }
+                            }
+                        }
+                    },
+                    enabled = when (row.action) {
+                        CatalogAction.INSTALL -> !st.busy
+                        CatalogAction.INSTALL_ON_WEB, CatalogAction.UPDATE_ON_WEB -> webLink != null
+                        else -> true
+                    },
+                    filled = row.action == CatalogAction.USE_TEMPLATE || row.action == CatalogAction.OPEN,
+                    height = 30.dp
+                )
+            }
+        }
+        Catalog.hubErrors(st.catalog).forEach { hubName ->
+            item("hub-err-$hubName") {
+                Text(stringResource(R.string.catalog_hub_error, hubName), style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
         item("imp") {

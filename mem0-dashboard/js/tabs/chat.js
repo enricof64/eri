@@ -32,6 +32,7 @@
  * The assistant's name comes from `/v1/me` → `assistant_name`, else the
  * translated fallback: nothing about one installation is written here.
  */
+import { normalizePrefs } from './chat-prefs-model.js';
 import { t, lang, d as fmtDate } from '../i18n.js';
 import { escHtml, toast, modal, icon, orb } from '../ui.js';
 import { assist, ChatSocket, AssistError, BASE } from '../chat/client.js';
@@ -123,6 +124,7 @@ const S = {
   turn: null,                      // TurnState of the streaming turn
   openSteps: new Set(),            // expanded timeline rows (SPEC §23), kept across re-renders
   showThinking: true,              // SPEC §37.3: the person's «Ragionamento» preference
+  chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '' }, // full chat prefs from /v1/app/chat/prefs
   turnKind: '',                    // 'send' | 'edit' | 'regenerate'
   editing: null,                   // message id being edited
   sideOpen: false,                 // drawer (narrow screens)
@@ -473,9 +475,12 @@ function errorText(e) {
 
 // ── data ─────────────────────────────────────────────────────────────────────
 /** The chat models of the registry (paid ones only for who may use them). No list = no selector. */
-/** SPEC §37.3: show the reasoning block? (server-side, shared with the app) */
+/** SPEC §37.3: load the person's chat preferences (server-side, shared with the app) */
 async function loadChatPrefs() {
-  try { S.showThinking = (await assist('/v1/app/chat/prefs')).show_thinking !== false; } catch { /* default: shown */ }
+  try {
+    S.chatPrefs = normalizePrefs(await assist('/v1/app/chat/prefs'));
+    S.showThinking = S.chatPrefs.showThinking;
+  } catch { /* default: shown */ }
 }
 
 async function toggleThinking() {
@@ -748,6 +753,14 @@ function newChat(projectId = null, { noProject = false, visibility = '' } = {}) 
   art?.setConversation(null);
   closeSide();
   syncCode();
+  // Load chat prefs (non-blocking): changes made in settings → chat apply here
+  loadChatPrefs();
+  // Apply chat preferences to the new chat
+  S.reason = S.chatPrefs.reasoningDefault && !!reasoningModel();
+  if (S.chatPrefs.defaultModel && S.models) {
+    const opt = pickOption(S.models, S.chatPrefs.defaultModel);
+    if (opt && opt.key === S.chatPrefs.defaultModel) S.modelChoice = S.chatPrefs.defaultModel;
+  }
   renderSideChrome(); renderList(); renderMain(true);
   root.querySelector('.chat-input')?.focus();
 }

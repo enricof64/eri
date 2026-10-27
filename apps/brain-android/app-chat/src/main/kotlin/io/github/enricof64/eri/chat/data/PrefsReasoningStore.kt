@@ -25,4 +25,16 @@ class PrefsReasoningStore(context: Context, profileId: String) : ReasoningStore 
         val key = "level:" + conversationId
         prefs.edit().putString(key, level).apply()
     }
+
+    override fun allLevels(): List<String> =
+        prefs.all.entries
+            .filter { it.key.startsWith("level:") && it.value is String }
+            .mapNotNull { it.value as? String }
+
+    override fun levelMigrated(): Boolean =
+        prefs.getBoolean("_migrated_level", false)
+
+    override fun setLevelMigrated() {
+        prefs.edit().putBoolean("_migrated_level", true).apply()
+    }
 }

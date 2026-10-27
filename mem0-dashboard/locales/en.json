@@ -196,6 +196,7 @@
       },
       "section": {
         "collegamenti": "My links",
+        "chat": "Chat",
         "panoramica": "Overview",
         "sorgenti": "Sources",
         "utenti": "Users",
@@ -588,6 +589,21 @@
         "state_set": "registry",
         "state_env": "environment",
         "state_unknown": "unreadable"
+      },
+      "chatprefs": {
+        "title": "Chat",
+        "intro": "Your chat preferences: the same ones ERI Chat shows in Settings → Chat.",
+        "thinking_label": "Show reasoning",
+        "ironic_label": "Ironic tone",
+        "reasoning_default_label": "Thinking on in new chats",
+        "reasoning_level_label": "Default reasoning level",
+        "reasoning_level_default": "Model default",
+        "default_model_label": "Default model",
+        "default_model_auto": "Automatic",
+        "unavailable_model": "{label} (unavailable)",
+        "error": "Could not load preferences: {message}",
+        "saved": "Preferences updated",
+        "note": "Apply to ERI Chat and the web chat. The composer can change them for the open conversation."
       },
       "asp": {
         "title": "Appearance",
@@ -3190,7 +3206,7 @@
           "agents": "Agents",
           "hub": "Hub",
           "presets": "Catalog",
-          "sources": "Tool sources",
+          "sources": "Tools",
           "skills": "Skills"
         },
         "imp": {
