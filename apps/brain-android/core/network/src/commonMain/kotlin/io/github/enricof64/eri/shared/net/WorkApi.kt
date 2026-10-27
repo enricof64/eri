@@ -1,11 +1,15 @@
 package io.github.enricof64.eri.shared.net
 
+import io.github.enricof64.eri.shared.history.AgentList
+import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.CodeForkCleanup
 import io.github.enricof64.eri.shared.history.CodeForkCleanupRequest
 import io.github.enricof64.eri.shared.history.CodeForkList
 import io.github.enricof64.eri.shared.history.ForkGraph
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.model.Integrations
+import io.github.enricof64.eri.shared.model.IntegrationsParser
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.ArchitectureView
@@ -92,6 +96,13 @@ class WorkApi(
 
     // ── «my work» and tickets ──────────────────────────────────────────────
     suspend fun myWork(): MyWork = get("/v1/app/me/work", MyWork.serializer())
+
+    suspend fun integrations(): Integrations = IntegrationsParser.parse(decode(call {
+        http.get("$baseUrl/v1/integrations") { auth(); space() }
+    }, kotlinx.serialization.json.JsonObject.serializer()))
+
+    suspend fun agents(): List<ChatAgent> = decode(call { http.get("$baseUrl/v1/agents") { auth(); space(); parameter("archived", false) } },
+        AgentList.serializer()).results
 
     suspend fun tickets(
         project: String? = null,

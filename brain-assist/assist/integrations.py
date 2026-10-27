@@ -35,8 +35,8 @@ PROBE_TTL_S = 60.0
 PROBE_TIMEOUT_S = 2.0
 _PROBES: Dict[str, Tuple[float, bool, float]] = {}   # name -> (expires monotonic, ok, checked epoch)
 
-SECTION = {"settings.links": "collegamenti", "settings.connectors": "connettori",
-           "settings.models": "modelli", "settings.tools": "sorgenti",
+SECTION = {"settings.links": "collegamenti", "settings.connectors": "servizi",
+           "settings.models": "modelli",
            "settings.github_app": "collegamenti", "settings.spaces": "spazi"}
 TEMPLATE_OF = {"home_assistant": "home-assistant", "paperless": "paperless"}
 NOTE_GITHUB = ("«Connetti GitHub» (GitHub App) dà a ERI Chat la lettura dei tuoi repository; "
@@ -60,7 +60,9 @@ def _item(id: str, name: str, kind: str, st: Tuple[str, str, str], route: str, *
           focus: str = "", provided_by: str = "", used_by: Any = (), verified: bool = True,
           checked_at: Any = None, note: str = "", template: str = "") -> Dict[str, Any]:
     web = None
-    if route != "server.env":
+    if route == "settings.tools":
+        web = "/?studio=tools" + (f"&focus={quote(focus, safe='')}" if focus else "")
+    elif route != "server.env":
         web = f"/?settings={SECTION[route]}" + (f"&focus={quote(focus, safe='')}" if focus else "")
     state, reason, message = st
     return {"id": id, "name": name, "kind": kind, "state": state, "reason": reason, "message": message,

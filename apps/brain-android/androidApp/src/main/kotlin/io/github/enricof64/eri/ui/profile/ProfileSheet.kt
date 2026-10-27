@@ -171,11 +171,8 @@ fun ProfileSheet(
             // SPEC §41: voice cues of the pill (only when the server offers a pack to this profile)
             io.github.enricof64.eri.assist.earcons.EarconsSettingsCard(state.active?.id)
             Spacer(Modifier.height(Space.md))
-            // ERI Skills (SPEC §42): on/off and mode, «Modalità ADHD / focus» included
-            SkillsSettingsCard(state.active?.id)
-            Spacer(Modifier.height(Space.md))
-            // SPEC §89: «Connetti GitHub» (the sign-in runs in the browser)
-            GithubCard(state.active?.id)
+            // SPEC §89: «Connetti GitHub», skill di sistema, collegamento account
+            LinksCard(state.active?.id)
             Spacer(Modifier.height(Space.md))
             // P4b: voce offline (STT/TTS sul telefono, modalità privata, parola di attivazione)
             OfflineVoiceCard()

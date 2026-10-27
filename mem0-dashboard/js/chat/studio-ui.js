@@ -4,15 +4,18 @@
  * separate from the gallery where they pick who to talk to.
  *
  *   Agenti            mine / of my shared accounts / published by others
- *   Hub               the bundled presets and the configured hubs in one
- *                     catalogue, installed after a per-tool consent (§42.12,
- *                     js/chat/hub-ui.js)
- *   Catalogo  instruction templates, packaged agents (ERI Chef…),
- *                     import a preset file
- *   Sorgenti          tool sources: MCP and OpenAPI servers, their tools and
- *                     approvals, templates to add one, «Create agent»
+ *   Catalogo          instruction templates and one list of the packaged
+ *                     agents (ERI Chef…) and the configured hubs' agents:
+ *                     Usa / Installa / Apri / Aggiornamento; hub items are
+ *                     installed after a per-tool consent (§42.12,
+ *                     js/chat/hub-ui.js); import a preset file
+ *   Strumenti         tool sources: MCP and OpenAPI servers, their tools and
+ *                     approvals, templates to add one («Integrato» when a
+ *                     native integration covers it), «Create agent»
  *   Skill             ERI Skills (§42): text-only guidance, on/off and mode per
- *                     person (js/chat/skills-ui.js)
+ *                     person (js/chat/skills-ui.js), plus the hubs' skills
+ *   deep link         /?studio=<agents|catalog|tools|skills>&focus=<id>
+ *                     (js/settings-link.js) opens a tab on one item
  *   builder           full page: identity, instructions (templates + «help me
  *                     write it»), model, tools grouped by source with their
  *                     approval state, knowledge, starters, who can use it,
@@ -42,13 +45,15 @@ let host = null;       // the .chat-page element
 let root = null;       // our wrapper inside it (listeners live here)
 
 const ST = {
-  sub: 'agents',       // agents | hub | presets | sources | skills
+  sub: 'agents',       // agents | presets | sources | skills
   page: 'list',        // list | builder | source | add
+  focus: null,         // Deep link focus: id or key to scroll to after render
   mcp: null,           // GET /v1/mcp (can_manage, approvals_available…)
   servers: null,
   srcTpl: null,        // GET /v1/mcp/templates
   agentTpl: null,      // GET /v1/agents/templates
   catalogue: null,     // GET /v1/agents/tools
+  integrations: [],    // GET /v1/integrations
   builder: null,       // {agent, base, selected, mode, prevInstr, busy}
   source: null,        // {server, tools}
   add: null,           // {tpl, probe}
@@ -67,7 +72,7 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 export function configure(c) {
   ctx = c;
   skillsUi.configure({ render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
-  hubUi.configure({ render: () => { if (alive() && ST.sub === 'hub' && ST.page === 'list') render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
+  hubUi.configure({ render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 
 export function mount(el) {
@@ -96,9 +101,14 @@ export function refresh() {
   if (alive() && (ST.page === 'list' || ST.page === 'source')) render();
 }
 
-/** Opens a sub view (`agents`, `hub`, `presets`, `sources`, `skills`) — e.g. from the account menu. */
-export function show(sub) {
+/**
+ * Opens a sub view (`agents`, `presets`, `sources`, `skills`).
+ * @param {string} sub - Subview name
+ * @param {string} focus - Optional id or key to focus after render
+ */
+export function show(sub, focus) {
   if (SX.SUBVIEWS.includes(sub)) ST.sub = sub;
+  ST.focus = focus || null;
   skillsUi.reset();
   hubUi.reset();
   leaveBuilder();
@@ -136,9 +146,14 @@ async function loadBasics() {
 
 async function loadSources() {
   try {
-    const [list, tpl] = await Promise.all([assist('/v1/mcp/servers'), assist(`/v1/mcp/templates?lang=${enc(lang)}`)]);
+    const [list, tpl, integ] = await Promise.all([
+      assist('/v1/mcp/servers'),
+      assist(`/v1/mcp/templates?lang=${enc(lang)}`),
+      assist('/v1/integrations').catch(() => null)
+    ]);
     ST.servers = list.servers || [];
     ST.srcTpl = tpl;
+    ST.integrations = (integ && integ.items) || [];
   } catch (e) { fail(e); ST.servers = ST.servers || []; ST.srcTpl = ST.srcTpl || { templates: [], groups: [] }; }
 }
 
@@ -160,12 +175,28 @@ function render() {
   if (ST.page === 'source') { root.innerHTML = headHtml() + sourceHtml(); return; }
   if (ST.page === 'add') { root.innerHTML = headHtml() + addHtml(); root.querySelector('.st-add input:not([type=hidden])')?.focus(); return; }
   let body = '';
-  if (ST.sub === 'agents') body = agentsHtml();
-  else if (ST.sub === 'hub') body = hubUi.html();
+  // «Installa» on a hub item opens its consent screen in the tab it came from
+  if (hubUi.hasCur() && (ST.sub === 'presets' || ST.sub === 'skills')) body = hubUi.consent();
+  else if (ST.sub === 'agents') body = agentsHtml();
   else if (ST.sub === 'presets') body = presetsHtml();
-  else if (ST.sub === 'skills') body = skillsUi.html();
+  else if (ST.sub === 'skills') body = skillsUi.html() + hubUi.skillsHtml();
   else body = sourcesHtml();
   root.innerHTML = headHtml() + body;
+  applyFocus();
+}
+
+function applyFocus() {
+  if (!ST.focus || !root || ST.page !== 'list') return;
+  const sel = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(ST.focus) : String(ST.focus).replace(/["\\]/g, '');
+  const el = root.querySelector(`[data-focus="${sel}"]`);
+  if (!el) return;
+  ST.focus = null;
+  el.classList.add('st-focus');
+  try {
+    el.scrollIntoView({ block: 'center' });
+  } catch {
+    // old browsers
+  }
 }
 
 function headHtml() {
@@ -178,7 +209,7 @@ function headHtml() {
     </header>
     <p class="chat-auto-dim st-lead">${escHtml(t('tab.chat.studio.lead'))}</p>
     <nav class="st-tabs" role="tablist" aria-label="${escHtml(t('tab.chat.studio.title'))}">`
-    + tab('agents', t('tab.chat.studio.sub.agents')) + tab('hub', t('tab.chat.studio.sub.hub')) + tab('presets', t('tab.chat.studio.sub.presets'))
+    + tab('agents', t('tab.chat.studio.sub.agents')) + tab('presets', t('tab.chat.studio.sub.presets'))
     + tab('sources', t('tab.chat.studio.sub.sources')) + tab('skills', t('tab.chat.studio.sub.skills')) + `</nav>
     <input type="file" accept="application/json,.json" class="st-file" hidden>`;
 }
@@ -199,7 +230,7 @@ function agentCard(a) {
   if (a.editable) acts.push(`<button type="button" class="btn" data-st="edit" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.gallery.act_edit'))}</button>`);
   acts.push(`<button type="button" class="btn" data-st="dup" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.gallery.act_duplicate'))}</button>`);
   acts.push(`<button type="button" class="btn" data-st="export" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.export'))}</button>`);
-  return `<li class="st-agent"${color ? ` style="--gal-color:${escHtml(color)}"` : ''}>
+  return `<li class="st-agent" data-focus="${escHtml(a.id)}"${color ? ` style="--gal-color:${escHtml(color)}"` : ''}>
     <button type="button" class="st-agent-main" data-st="${a.editable ? 'edit' : 'chat'}" data-id="${escHtml(a.id)}">
       <span class="chat-gal-av" aria-hidden="true">${escHtml(agentGlyph(a))}</span>
       <span class="st-agent-txt"><strong>${escHtml(a.name)}</strong>
@@ -230,27 +261,47 @@ function presetsHtml() {
       <strong>${escHtml(x.name)}</strong><small>${escHtml(x.description || '')}</small>
       <button type="button" class="btn" data-st="from-template" data-id="${escHtml(x.id)}">${escHtml(t('tab.chat.studio.use_template'))}</button>
     </li>`).join('');
-  const presets = (d.presets || []).map(p => {
-    const missing = (p.missing_servers || []).length
-      ? `<small class="chat-auto-err">${escHtml(t('tab.chat.studio.needs_sources', { list: p.missing_servers.join(', ') }))}</small>` : '';
-    const btn = p.installed_id
-      ? `<button type="button" class="btn" data-st="edit" data-id="${escHtml(p.installed_id)}">${escHtml(t('tab.chat.studio.open'))}</button>`
-      : `<button type="button" class="btn btn--primary" data-st="install" data-id="${escHtml(p.id)}">${escHtml(t('tab.chat.studio.install'))}</button>`;
-    const pc = cssColor(p.color);
-    return `<li class="st-tile"${pc ? ` style="--gal-color:${escHtml(pc)}"` : ''}>
-      <span class="chat-gal-av" aria-hidden="true">${escHtml(p.emoji || '✦')}</span>
-      <strong>${escHtml(p.name)}</strong><small>${escHtml(p.description || '')}</small>` + missing + `
-      <div class="chat-form-actions chat-auto-actions">` + btn
-      + ((p.missing_servers || []).length ? `<button type="button" class="btn" data-st-sub="sources">${escHtml(t('tab.chat.studio.sub.sources'))}</button>` : '')
+
+  hubUi.ensure();
+  const rows = SX.catalogAgentRows(hubUi.data(), d.presets, ctx.agents());
+  const presets = rows.map(r => {
+    const missing = (r.missing || []).length
+      ? `<small class="chat-auto-err">${escHtml(t('tab.chat.studio.needs_sources', { list: r.missing.join(', ') }))}</small>` : '';
+    let actionBtn = '';
+    if (r.action === 'install') {
+      actionBtn = `<button type="button" class="btn btn--primary" data-st="install" data-id="${escHtml(r.presetId)}">${escHtml(t('tab.chat.studio.install'))}</button>`;
+    } else if (r.action === 'review') {
+      actionBtn = `<button type="button" class="btn btn--primary" data-hub="review" data-key="${escHtml(r.key)}">${escHtml(t('tab.chat.studio.install'))}</button>`;
+    } else if (r.action === 'open' || r.action === 'update') {
+      actionBtn = `<button type="button" class="btn" data-st="edit" data-id="${escHtml(r.installedId)}">${escHtml(t('tab.chat.studio.open'))}</button>`;
+      if (r.action === 'update') actionBtn += `<small class="chat-auto-dim">${escHtml(t('tab.chat.studio.update_hint'))}</small>`;
+    }
+    let badges = '';
+    if (r.origin) badges += badge('Hub · ' + r.origin, 'idle');
+    if (!r.verified) badges += ' ' + badge(t('tab.chat.hub.unverified'), 'warn');
+    if (r.action === 'update') badges += ' ' + badge(t('tab.chat.studio.update_available'), 'warn');
+    return `<li class="st-tile" data-focus="${escHtml(r.key)}">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(r.emoji || '✦')}</span>
+      <strong>${escHtml(r.name)}</strong><small>${escHtml(r.description || '')}</small>
+      <span>` + badges + `</span>` + missing + `
+      <div class="chat-form-actions chat-auto-actions">` + actionBtn
+      + ((r.missing || []).length ? `<button type="button" class="btn" data-st-sub="sources">${escHtml(t('tab.chat.studio.sub.sources'))}</button>` : '')
       + '</div></li>';
   }).join('');
-  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.templates'))}</h3>
+
+  let out = `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.templates'))}</h3>
       <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.templates_hint'))}</p>
       <ul class="st-tiles">` + tpls + `</ul></section>
     <section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.presets'))}</h3>
-      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.presets_hint'))}</p>`
-    + (presets ? '<ul class="st-tiles">' + presets + '</ul>' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.presets_empty'))}</p>`)
-    + '</section>';
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.presets_hint'))}</p>`;
+
+  for (const err of hubUi.hubErrors()) {
+    out += note(err, 'warn');
+  }
+
+  out += presets ? '<ul class="st-tiles">' + presets + '</ul>' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.presets_empty'))}</p>`;
+  out += '</section>';
+  return out;
 }
 
 // ── tool sources ────────────────────────────────────────────────────────────
@@ -261,7 +312,7 @@ function sourceCard(s) {
   const st = SX.sourceState(s);
   const used = SX.agentsUsing(ctx.agents(), s.slug, s.type);
   const tp = tplOf(s.template);
-  return `<li class="st-src">
+  return `<li class="st-src" data-focus="${escHtml(s.slug || s.id)}">
     <button type="button" class="st-src-main" data-st="source" data-id="${escHtml(s.id)}">
       <span class="chat-gal-av" aria-hidden="true">${escHtml((tp && tp.emoji) || (s.type === 'openapi' ? '🧾' : '🔌'))}</span>
       <span class="st-agent-txt"><strong>${escHtml(s.name)}</strong>
@@ -290,14 +341,21 @@ function sourcesHtml() {
   if (manage) {
     for (const g of SX.groupTemplates(ST.srcTpl.templates, ST.srcTpl.groups)) {
       html += `<section class="chat-gal-sec"><h3>${escHtml(t(`tab.chat.studio.src.group.${g.group}`))}</h3><ul class="st-tiles">`
-        + g.items.map(x => `<li class="st-tile">
+        + g.items.map(x => {
+          const it = x.added ? null : SX.integratedFor(x.id, ST.integrations);
+          const href = it && it.configure_at && typeof it.configure_at.web === 'string' && it.configure_at.web.startsWith('/') ? it.configure_at.web : '/?settings=collegamenti';
+          const actionHtml = it
+            ? badge(t('tab.chat.studio.src.integrated'), 'ok') + `<a class="btn" href="${escHtml(href)}">${escHtml(t('tab.chat.studio.src.configured_in_links'))} ›</a>`
+            : `<button type="button" class="btn" data-st="add" data-id="${escHtml(x.id)}">${escHtml(t('tab.chat.studio.src.add'))}</button>`;
+          return `<li class="st-tile" data-focus="${escHtml(x.id)}">
             <span class="chat-gal-av" aria-hidden="true">${escHtml(x.emoji)}</span>
             <strong>${escHtml(x.custom ? t(`tab.chat.studio.src.custom.${x.type}`) : x.name)}</strong>
             <small>${escHtml(x.description || '')}</small>
             <span class="chat-auto-row">` + badge(t(`tab.chat.mcp.type.${x.type === 'openapi' ? 'openapi' : 'mcp'}`), 'idle')
             + (x.added ? badge(t('tab.chat.studio.src.added'), 'ok') : '') + `</span>
-            <button type="button" class="btn" data-st="add" data-id="${escHtml(x.id)}">${escHtml(t('tab.chat.studio.src.add'))}</button>
-          </li>`).join('') + '</ul></section>';
+            <div class="chat-form-actions">` + actionHtml + `</div>
+          </li>`;
+        }).join('') + '</ul></section>';
     }
   }
   return html;
@@ -976,14 +1034,14 @@ async function onClick(e) {
     const to = sub.dataset.stSub || sub.dataset.stSubGo;
     if (ST.page === 'builder' && sub.dataset.stSubGo && !confirm(t('tab.chat.studio.b.leave'))) return;
     show(to);
-    if (to === 'hub') hubUi.load();
+    if (to === 'presets' || to === 'skills') hubUi.load();
     if (to === 'sources') loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); });
     if (to === 'presets') reloadPresets().then(() => { if (alive() && ST.sub === 'presets' && ST.page === 'list') render(); });
     if (to === 'skills') skillsUi.load();
     return;
   }
+  if ((ST.sub === 'presets' || ST.sub === 'skills') && hubUi.onClick(e)) return;
   if (ST.sub === 'skills' && skillsUi.onClick(e)) return;
-  if (ST.sub === 'hub' && hubUi.onClick(e)) return;
   const b = x.closest('[data-st]');
   if (!b) return;
   const id = b.dataset.id;
@@ -1081,7 +1139,7 @@ async function onClick(e) {
 
 async function onChange(e) {
   if (ST.sub === 'skills' && skillsUi.onChange(e)) return;
-  if (ST.sub === 'hub' && hubUi.onChange(e)) return;
+  if ((ST.sub === 'presets' || ST.sub === 'skills') && hubUi.onChange(e)) return;
   const x = e.target;
   if (x.matches('.st-file')) { const f = x.files && x.files[0]; x.value = ''; importFile(f); return; }
   if (x.name === 'toolsMode' && ST.builder) {

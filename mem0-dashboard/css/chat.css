@@ -1067,6 +1067,8 @@ button.chat-title:hover { color: var(--accent); }
 .st-skill-body { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto;
   border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--s-3); font-size: var(--f-xs); }
 .st-tile small { color: var(--text-muted); font-size: var(--f-xs); }
+/* deep link /?studio=…&focus=… : the item the link points to */
+.st-focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .st-tile .btn { margin-top: auto; }
 .st-agent-main, .st-src-main { display: flex; gap: var(--s-3); align-items: flex-start; text-align: left; width: 100%;
   border-radius: var(--radius-m); padding: 2px; }

@@ -198,12 +198,10 @@
         "collegamenti": "My links",
         "chat": "Chat",
         "panoramica": "Overview",
-        "sorgenti": "Sources",
         "utenti": "Users",
         "visibilita": "Visibility",
         "accessi": "Access",
         "automazioni": "Automation",
-        "connettori": "Connectors",
         "modelli": "Models",
         "aspetto": "Appearance",
         "app": "Connect the app",
@@ -212,7 +210,8 @@
         "spazi": "Spaces",
         "mymodels": "My models",
         "memaccess": "Memory access",
-        "gestisci": "Manage users"
+        "gestisci": "Manage users",
+        "servizi": "Services"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1113,6 +1112,9 @@
         "web_only": "Open the settings in the browser to connect GitHub.",
         "via_connect": "via «Connect GitHub»",
         "error": "GitHub: {message}"
+      },
+      "servizi": {
+        "addons_note": "Switched on by the server environment: shown here, changed in the server configuration."
       }
     },
     "journal": {
@@ -3204,7 +3206,6 @@
         "presets_empty": "No packaged agents on this server.",
         "sub": {
           "agents": "Agents",
-          "hub": "Hub",
           "presets": "Catalog",
           "sources": "Tools",
           "skills": "Skills"
@@ -3296,7 +3297,9 @@
             "pending": "connecting",
             "no_tools": "no tools",
             "ok": "connected"
-          }
+          },
+          "integrated": "Integrated",
+          "configured_in_links": "Configured in Links"
         },
         "sk": {
           "lead": "Skills are text-only guidance that changes how ERI answers you. «Always on»: the full text is always in ERI's instructions. «On request»: ERI sees the name and description and reads the text when a request needs it. «Catalog»: ERI sees nothing of it until you ask it to use the skill («use the … skill»); then it finds it, reads it and follows it for the rest of the conversation. A skill never gives ERI tools or permissions.",
@@ -3431,14 +3434,12 @@
             "show": "Show",
             "all": "All"
           }
-        }
+        },
+        "update_available": "Update available",
+        "update_hint": "A newer version is in the catalog; your installed copy is unchanged."
       },
       "hub": {
         "lead": "One catalogue of the agents and skills shipped with ERI and of the hubs your administrator added. Before installing you see what each item can do and tick what it may use.",
-        "kind_label": "Show",
-        "kind_all": "Everything",
-        "kind_agents": "Agents",
-        "kind_skills": "Skills",
         "hub_error": "This hub cannot be read right now ({code}).",
         "badge_bundled": "Included in ERI",
         "badge_official": "Official hub",
@@ -3476,7 +3477,8 @@
         "install": "Install",
         "back": "Back",
         "done": "Installed",
-        "empty": "Nothing to show."
+        "empty": "Nothing to show.",
+        "skills_title": "Skills from the hubs"
       },
       "space": {
         "which_project": "Which project?",

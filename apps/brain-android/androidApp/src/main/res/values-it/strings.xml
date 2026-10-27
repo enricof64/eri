@@ -252,8 +252,6 @@
     <string name="work_more_members">Membri e inviti</string>
     <string name="work_more_members_hint">%1$d persone · chi lavora con te, su quali progetti</string>
     <string name="work_more_forges">GitHub e Forgejo</string>
-    <string name="work_more_forges_unknown">Le connessioni si vedono da proprietari e amministratori dello spazio.</string>
-    <string name="work_more_forges_none">Nessuna connessione collegata a questo spazio.</string>
     <string name="work_more_forges_hint">Connessioni collegate, mai una copia del token. Si collegano dalla dashboard.</string>
     <string name="work_tracker_none">nessun tracker</string>
     <string name="work_tracker_paused">tracker in pausa (%1$s)</string>
@@ -270,6 +268,12 @@
     <string name="work_more_calendar_hint">Livello Lavoro: oggi le scadenze dei ticket; le riunioni quando il calendario avrà il livello Lavoro</string>
     <string name="work_more_settings">Impostazioni di Lavoro</string>
     <string name="work_more_settings_hint">Nome, membri, brief del mattino</string>
+    <string name="work_more_agents_none">Nessun agente in questo spazio</string>
+    <string name="work_more_loading">Caricamento…</string>
+    <string name="work_more_manage_web">Gestisci in Studio sul web ›</string>
+    <string name="work_more_space_links">Connessioni dello spazio</string>
+    <string name="work_more_space_links_none">Nessuna connessione</string>
+    <string name="work_more_configure_web">Configura sul web ›</string>
     <string name="work_err_conflict">Qualcuno ha modificato il ticket nel frattempo: ecco la versione aggiornata, riprova.</string>
     <string name="work_err_forbidden">Non puoi farlo in questo progetto.</string>
     <string name="work_err_not_found">Non trovato, o non più visibile per te.</string>

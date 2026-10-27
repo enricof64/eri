@@ -106,9 +106,9 @@ object IntegrationsUi {
     /** «Configurato in …» place for a route; null for unknown routes. */
     fun placeLabel(route: String): String? = when (route) {
         "settings.links" -> "Impostazioni › Collegamenti"
-        "settings.connectors" -> "Impostazioni › Connettori"
+        "settings.connectors" -> "Impostazioni › Servizi"
         "settings.models" -> "Impostazioni › Modelli"
-        "settings.tools" -> "Impostazioni › Sorgenti"
+        "settings.tools" -> "Studio › Strumenti"
         "settings.github_app" -> "Impostazioni › Collegamenti"
         "settings.spaces" -> "Impostazioni › Spazi"
         "server.env" -> "ambiente del server"
@@ -141,5 +141,56 @@ object IntegrationsUi {
         if (addon.isNotEmpty()) groups += "Funzioni del server" to addon
 
         return groups
+    }
+
+    /** Studio path with optional focus and space: `/?studio=tab&focus=key` or `/?space=id&studio=tab&focus=key`. */
+    fun studioPath(tab: String, focus: String? = null, spaceId: String? = null): String {
+        val encoded = StringBuilder()
+        if (spaceId != null) {
+            encoded.append("space=").append(enc(spaceId)).append("&")
+        }
+        encoded.append("studio=").append(enc(tab))
+        if (!focus.isNullOrEmpty()) {
+            encoded.append("&focus=").append(enc(focus))
+        }
+        return "/?" + encoded.toString()
+    }
+
+    /** Settings path with optional space: `/?settings=section` or `/?space=id&settings=section`. */
+    fun settingsPath(section: String, spaceId: String? = null): String {
+        val encoded = StringBuilder()
+        if (spaceId != null) {
+            encoded.append("space=").append(enc(spaceId)).append("&")
+        }
+        encoded.append("settings=").append(enc(section))
+        return "/?" + encoded.toString()
+    }
+
+    /** Absolute https link to a relative path, or null (no web base or non-https). */
+    fun link(webBase: String?, path: String): String? {
+        if (webBase == null || !webBase.startsWith("https://") || !path.startsWith("/")) return null
+        return webBase.trimEnd('/') + path
+    }
+
+    /** Count of connected/provided integrations and count needing action. */
+    fun summary(items: List<Integration>): Pair<Int, Int> {
+        val connected = items.count { it.state == IntegrationState.CONNECTED || it.state == IntegrationState.PROVIDED_BY_SERVER }
+        val needsAction = items.count { it.state == IntegrationState.NEEDS_ACTION }
+        return connected to needsAction
+    }
+
+    private const val HEX = "0123456789ABCDEF"
+
+    private fun enc(s: String): String {
+        val bytes = s.encodeToByteArray()
+        val result = StringBuilder()
+        for (b in bytes) {
+            val c = b.toInt() and 0xFF
+            when (c) {
+                in 48..57, in 65..90, in 97..122, 45, 46, 95, 126 -> result.append(c.toChar())
+                else -> result.append('%').append(HEX[c shr 4]).append(HEX[c and 0xF])
+            }
+        }
+        return result.toString()
     }
 }

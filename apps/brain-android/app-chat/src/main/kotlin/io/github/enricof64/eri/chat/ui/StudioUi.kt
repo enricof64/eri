@@ -275,7 +275,7 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
                     CatalogAction.UPDATE_ON_WEB -> R.string.catalog_web_update
                 }
                 val context = LocalContext.current
-                val webLink = WebLinks.of(st.integrations?.webBase, "/")
+                val webLink = io.github.enricof64.eri.shared.model.IntegrationsUi.link(st.integrations?.webBase, Catalog.webPath(row))
                 io.github.enricof64.eri.ui.components.BrainButton(
                     stringResource(buttonText),
                     onClick = {

@@ -52,7 +52,7 @@ class IntegrationsModelTest {
                     "state": "off",
                     "reason": "unavailable",
                     "message": "Spento",
-                    "configure_at": {"route": "settings.tools", "web": "/?settings=sorgenti&focus=tool:chef"},
+                    "configure_at": {"route": "settings.tools", "web": "/?studio=tools&focus=chef"},
                     "provided_by": "",
                     "verified": false,
                     "checked_at": null,
@@ -209,9 +209,9 @@ class IntegrationsModelTest {
     @Test
     fun placeLabelKnownRoutes() {
         assertEquals("Impostazioni › Collegamenti", IntegrationsUi.placeLabel("settings.links"))
-        assertEquals("Impostazioni › Connettori", IntegrationsUi.placeLabel("settings.connectors"))
+        assertEquals("Impostazioni › Servizi", IntegrationsUi.placeLabel("settings.connectors"))
         assertEquals("Impostazioni › Modelli", IntegrationsUi.placeLabel("settings.models"))
-        assertEquals("Impostazioni › Sorgenti", IntegrationsUi.placeLabel("settings.tools"))
+        assertEquals("Studio › Strumenti", IntegrationsUi.placeLabel("settings.tools"))
         assertEquals("Impostazioni › Collegamenti", IntegrationsUi.placeLabel("settings.github_app"))
         assertEquals("Impostazioni › Spazi", IntegrationsUi.placeLabel("settings.spaces"))
         assertEquals("ambiente del server", IntegrationsUi.placeLabel("server.env"))
@@ -285,5 +285,90 @@ class IntegrationsModelTest {
         assertEquals("home-assistant", items[0].template)
         assertNull(items[1].template)
         assertNull(items[2].template)
+    }
+
+    @Test
+    fun studioPathBasic() {
+        assertEquals("/?studio=agents", IntegrationsUi.studioPath("agents"))
+    }
+
+    @Test
+    fun studioPathWithFocus() {
+        assertEquals("/?studio=catalog&focus=github%3Aagent%3Ax", IntegrationsUi.studioPath("catalog", "github:agent:x"))
+    }
+
+    @Test
+    fun studioPathWithSpace() {
+        assertEquals("/?space=ws_1&studio=agents", IntegrationsUi.studioPath("agents", null, "ws_1"))
+    }
+
+    @Test
+    fun studioPathWithFocusAndSpace() {
+        assertEquals("/?space=ws_1&studio=catalog&focus=key", IntegrationsUi.studioPath("catalog", "key", "ws_1"))
+    }
+
+    @Test
+    fun studioPathEncodesSpecialChars() {
+        val path = IntegrationsUi.studioPath("skills", "test key", null)
+        assertTrue(path.contains("test%20key"))
+    }
+
+    @Test
+    fun settingsPathBasic() {
+        assertEquals("/?settings=collegamenti", IntegrationsUi.settingsPath("collegamenti"))
+    }
+
+    @Test
+    fun settingsPathWithSpace() {
+        assertEquals("/?space=ws_1&settings=spazi", IntegrationsUi.settingsPath("spazi", "ws_1"))
+    }
+
+    @Test
+    fun linkNullForNullWebBase() {
+        assertNull(IntegrationsUi.link(null, "/?x"))
+    }
+
+    @Test
+    fun linkNullForHttpWebBase() {
+        assertNull(IntegrationsUi.link("http://example.com", "/?x"))
+    }
+
+    @Test
+    fun linkBuildsHttpsUrl() {
+        assertEquals("https://brain.example/?x", IntegrationsUi.link("https://brain.example", "/?x"))
+    }
+
+    @Test
+    fun linkTrimsTrailingSlash() {
+        assertEquals("https://brain.example/?x", IntegrationsUi.link("https://brain.example/", "/?x"))
+    }
+
+    @Test
+    fun summaryCountsConnected() {
+        val items = listOf(
+            Integration("a", "A", "personal", IntegrationState.CONNECTED, "", "", "", null, "", false, null, null),
+            Integration("b", "B", "personal", IntegrationState.PROVIDED_BY_SERVER, "", "", "", null, "", false, null, null),
+        )
+        val (connected, needs) = IntegrationsUi.summary(items)
+        assertEquals(2, connected)
+        assertEquals(0, needs)
+    }
+
+    @Test
+    fun summaryCountsNeedsAction() {
+        val items = listOf(
+            Integration("a", "A", "personal", IntegrationState.NEEDS_ACTION, "", "", "", null, "", false, null, null),
+            Integration("b", "B", "personal", IntegrationState.OFF, "", "", "", null, "", false, null, null),
+        )
+        val (connected, needs) = IntegrationsUi.summary(items)
+        assertEquals(0, connected)
+        assertEquals(1, needs)
+    }
+
+    @Test
+    fun summaryEmpty() {
+        val (connected, needs) = IntegrationsUi.summary(emptyList())
+        assertEquals(0, connected)
+        assertEquals(0, needs)
     }
 }

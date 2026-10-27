@@ -10,7 +10,7 @@
  * visibility, model, tools, starters, instructions (+ knowledge when set).
  */
 
-export const SUBVIEWS = ['agents', 'hub', 'presets', 'sources', 'skills'];
+export const SUBVIEWS = ['agents', 'presets', 'sources', 'skills'];
 export const PRESET_KEYS = ['name', 'emoji', 'color', 'description', 'visibility', 'model', 'tools',
   'starters', 'instructions'];
 export const PRESET_MAX_BYTES = 64000;
@@ -196,4 +196,74 @@ export function ownerChoices(me) {
   const mine = me.user_id;
   const declared = String(me.declared_scope || '').split('+');
   return [mine].concat((me.scope || []).filter(s => s !== mine && declared.includes(s)));
+}
+
+/**
+ * Catalog rows for the agents part of Catalogo tab.
+ * Merges bundled presets with hub items when hubData is provided.
+ * @param {Object|null} hubData - Hub data with items[], hubs[] (from /v1/hub/catalog), or null for fallback
+ * @param {Array} presets - Preset items (packaged agents)
+ * @param {Array} agents - Installed agents (for version comparison)
+ * @returns {Array} Agent rows for display
+ */
+export function catalogAgentRows(hubData, presets, agents) {
+  if (hubData && Array.isArray(hubData.items)) {
+    const rows = [];
+    for (const item of hubData.items) {
+      if (item.kind !== 'agent') continue;
+      const bundled = item.hub === 'bundled';
+      const installed = (agents || []).find(a => a && a.id === item.installed_id);
+      let action = 'review';
+      if (!item.installed_id) {
+        action = bundled ? 'install' : 'review';
+      } else {
+        if (installed && installed.hub && installed.hub.sha256 && item.sha256 && installed.hub.sha256 !== item.sha256) {
+          action = 'update';
+        } else {
+          action = 'open';
+        }
+      }
+      const origin = bundled ? null : (
+        (hubData.hubs || []).find(h => h.id === item.hub)?.name || item.hub
+      );
+      rows.push({
+        key: item.key,
+        name: item.name || item.id,
+        description: item.description || '',
+        emoji: item.emoji || null,
+        origin: origin,
+        action: action,
+        installedId: item.installed_id || null,
+        missing: item.missing_servers || [],
+        presetId: bundled ? item.id : null,
+        verified: item.verified !== false,
+      });
+    }
+    return rows;
+  }
+  // Fallback: use presets
+  return (presets || []).map(p => ({
+    key: `bundled:agent:${p.id}`,
+    name: p.name || p.id,
+    description: p.description || '',
+    emoji: p.emoji || null,
+    origin: null,
+    action: p.installed_id ? 'open' : 'install',
+    installedId: p.installed_id || null,
+    missing: p.missing_servers || [],
+    presetId: p.id,
+    verified: true,
+  }));
+}
+
+/**
+ * Find the first integrated source that matches a template.
+ * @param {string} templateId - The template id (e.g. a tool's server slug)
+ * @param {Array} items - Integrations items (from /v1/integrations)
+ * @returns {Object|null} First integrated item or null
+ */
+export function integratedFor(templateId, items) {
+  return (items || []).find(item =>
+    item && item.template === templateId && (item.state === 'connected' || item.state === 'provided_by_server')
+  ) || null;
 }
