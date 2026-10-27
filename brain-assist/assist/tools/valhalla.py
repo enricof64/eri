@@ -608,6 +608,8 @@ PERCORSO = ServerTool(
     "Calcola un percorso stradale offline (Italia e Francia) fra due o più tappe: km e tempo totali e per tratta. "
     "Usalo per viaggi, gite, distanze stradali, tempi di guida/bici/a piedi, «quanto ci metto da A a B», "
     "e con ordina=true per trovare l'ordine migliore delle tappe intermedie (prima e ultima restano fisse). "
+    "Per un road trip o un giro con 4 o più tappe usa ordina=true, a meno che l'utente chieda esplicitamente quell'ordine; "
+    "nella risposta di' se l'ordine è cambiato e quanti km si risparmiano. "
     "Con mappa=true mostra all'utente una mappa con le tappe numerate e la linea del percorso: usala quando chiede la mappa o pianifica un road trip.",
     {
         "type": "object",
