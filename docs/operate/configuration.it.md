@@ -466,6 +466,12 @@ Variabili totali: **291** (100 righe attive, 191 esempi commentati).
 | `SB_AGENTMEM_BIND` | no | `100.x.y.z` | Indirizzo su cui ascolta il gateway (predefinito loopback) |
 | `SB_AGENTMEM_PORT` | no | `3110` | Porta del gateway |
 
+## eri-coding-mcp: documentazione di programmazione offline (opzionale, SPEC §103)
+
+| Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |
+|---|---|---|---|
+| `KIWIX_URL` | no | (vuoto) | kiwix-serve locale opzionale (es. `http://kiwix:8080`) per `search_offline_docs` / `read_offline_doc` (siti Stack Exchange di programmazione, Arch Wiki, DevDocs) e per `docs_search` / `docs_read` di ERI Code; vuoto = strumenti non registrati. Va messa nell'`environment` del servizio `eri-coding-mcp` (es. un overlay del compose): quel servizio non legge tutto il `.env` |
+
 ## Install-specific hosts, names and paths
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |

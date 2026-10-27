@@ -240,7 +240,7 @@ def plan_writable(path: str, change: str, workspace: str = "/work") -> bool:
 
 
 GRAPH_READONLY = ("graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report",
-                  "graph_repos", "coding_sessions", "graph_architecture")
+                  "graph_repos", "coding_sessions", "graph_architecture", "docs_search", "docs_read")
 
 
 def plan_decide(tool: str, args: Dict[str, Any], change: str) -> Tuple[bool, str]:
