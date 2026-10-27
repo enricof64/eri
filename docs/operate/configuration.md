@@ -437,6 +437,7 @@ Total variables: **291** (100 active lines, 191 commented examples).
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
 | `SEARXNG_URL` | no | `http://SearXNG:8080` | Search endpoint used by deep research |
 | `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Web reader for research; empty = the built-in public reader |
+| `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for the offline knowledge tools `cerca_wiki`/`leggi_wiki`; empty = tools not registered |
 | `BG_MODEL` | no | `eri-high` | Model for background jobs (research) |
 | `BG_BUDGET_S` | no | `600` | Time budget of a background job (seconds) |
 | `RESEARCH_LIVE` | no | `1` | 0 = report only, no live steps in the chat |

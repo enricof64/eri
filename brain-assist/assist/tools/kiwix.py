@@ -3,6 +3,7 @@ DevDocs, Arch Wiki, iFixit, medical docs, travel guides, dictionaries."""
 from __future__ import annotations
 
 import html
+import os
 import re
 import time
 from html.parser import HTMLParser
@@ -14,7 +15,7 @@ import httpx
 
 from .. import http
 from ..config import settings
-from . import ServerTool, ToolContext, register, report
+from . import REGISTRY, ServerTool, ToolContext, register, report
 
 
 # ── Catalog cache ────────────────────────────────────────────────────────────
@@ -424,7 +425,7 @@ async def _leggi_wiki(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 # ── Registration ─────────────────────────────────────────────────────────────
-register(ServerTool(
+CERCA = ServerTool(
     "cerca_wiki",
     "Cerca offline in Wikipedia, Stack Exchange, documentazione tecnica (DevDocs), "
     "Arch Wiki, iFixit, medicina, viaggi, dizionario. Usalo PRIMA di rispondere a memoria su "
@@ -440,9 +441,9 @@ register(ServerTool(
                   "o una tecnologia come python/docker"},
         "limite": {"type": "integer", "description": "risultati massimi, 1-10 (default 5)"}
     }, "required": ["query"]},
-    _cerca_wiki, source="kiwix", feature="kiwix", untrusted="kiwix"))
+    _cerca_wiki, source="kiwix", feature="kiwix", untrusted="kiwix")
 
-register(ServerTool(
+LEGGI = ServerTool(
     "leggi_wiki",
     "Legge il testo di un articolo della biblioteca offline (Wikipedia, Stack Exchange, DevDocs...) "
     "dal percorso restituito da cerca_wiki: titoli e blocchi di codice conservati.",
@@ -450,4 +451,19 @@ register(ServerTool(
         "percorso": {"type": "string", "description": "percorso da cerca_wiki"},
         "max_chars": {"type": "integer", "description": "massimo dei caratteri, 500-20000 (default 8000)"}
     }, "required": ["percorso"]},
-    _leggi_wiki, source="kiwix", feature="kiwix", untrusted="kiwix", max_chars=20500))
+    _leggi_wiki, source="kiwix", feature="kiwix", untrusted="kiwix", max_chars=20500)
+
+
+def install() -> bool:
+    """Optional add-on: register the tools only when `KIWIX_URL` is set, so an
+    install without Kiwix never offers them. Idempotent; called at import."""
+    on = bool((os.getenv("KIWIX_URL") or "").strip())
+    for t in (CERCA, LEGGI):
+        if on:
+            register(t)
+        else:
+            REGISTRY.pop(t.name, None)
+    return on
+
+
+install()

@@ -438,6 +438,7 @@ Variabili totali: **291** (100 righe attive, 191 esempi commentati).
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Archivio on/off per persona (spento di default) |
 | `SEARXNG_URL` | no | `http://SearXNG:8080` | Endpoint di ricerca usato dalla ricerca approfondita |
 | `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Lettore web per la ricerca; vuoto = il lettore pubblico integrato |
+| `KIWIX_URL` | no | (vuoto) | kiwix-serve locale opzionale (es. `http://kiwix:8080`) per gli strumenti di conoscenza offline `cerca_wiki`/`leggi_wiki`; vuoto = strumenti non registrati |
 | `BG_MODEL` | no | `eri-high` | Modello dei lavori in background (ricerca) |
 | `BG_BUDGET_S` | no | `600` | Budget di tempo di un lavoro in background (secondi) |
 | `RESEARCH_LIVE` | no | `1` | 0 = solo il rapporto, nessun passo in diretta nella chat |

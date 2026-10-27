@@ -15,11 +15,16 @@ ALICE = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_s
 
 
 @pytest.fixture
-def kiwix_reset():
-    """Reset kiwix cache and config after test."""
+def kiwix_reset(monkeypatch):
+    """Install the opt-in tools for the test, remove them afterwards."""
     from assist.tools import kiwix
 
+    monkeypatch.setenv("KIWIX_URL", "http://kiwix.test:8080")
+    config.reset()
+    kiwix.install()
     yield
+    monkeypatch.delenv("KIWIX_URL")
+    kiwix.install()
     kiwix.reset_cache()
     config.reset()
     http.reset(None)
@@ -541,32 +546,23 @@ def test_leggi_wiki_max_chars_clamping(mock_http):
     asyncio.run(run())
 
 
-def test_tools_in_registry(kiwix_reset):
-    """Both tools are registered in REGISTRY."""
-    assert "cerca_wiki" in REGISTRY
-    assert "leggi_wiki" in REGISTRY
+def test_tools_absent_without_kiwix_url(monkeypatch):
+    """Optional add-on: no KIWIX_URL = the tools are not registered at all."""
+    from assist.tools import kiwix
+    monkeypatch.delenv("KIWIX_URL", raising=False)
+    assert kiwix.install() is False
+    assert "cerca_wiki" not in REGISTRY and "leggi_wiki" not in REGISTRY
+    monkeypatch.setenv("KIWIX_URL", "  ")
+    assert kiwix.install() is False
+    assert "cerca_wiki" not in REGISTRY
 
 
-def test_cerca_wiki_feature_flag(monkeypatch, kiwix_reset):
-    """cerca_wiki feature flag: disabled when KIWIX_URL is empty."""
-    async def run():
-        from assist.tools import enabled
-
-        # With KIWIX_URL set
-        monkeypatch.setenv("KIWIX_URL", "http://kiwix:8080")
-        config.reset()
-        tools = await enabled(["cerca_wiki", "leggi_wiki"], ALICE)
-        assert "cerca_wiki" in tools
-        assert "leggi_wiki" in tools
-
-        # With KIWIX_URL empty
-        monkeypatch.setenv("KIWIX_URL", "")
-        config.reset()
-        tools = await enabled(["cerca_wiki", "leggi_wiki"], ALICE)
-        assert "cerca_wiki" not in tools
-        assert "leggi_wiki" not in tools
-
-    asyncio.run(run())
+def test_tools_present_with_kiwix_url(kiwix_reset):
+    """KIWIX_URL set = both tools registered and offered."""
+    from assist.tools import CANONICAL, enabled
+    assert "cerca_wiki" in REGISTRY and "leggi_wiki" in REGISTRY
+    names = [n for n in CANONICAL if n in REGISTRY]
+    assert asyncio.run(enabled(names, ALICE))[-2:] == ["cerca_wiki", "leggi_wiki"]
 
 
 def test_html_to_text_keeps_pre_indentation():
