@@ -479,7 +479,7 @@ def test_whatsapp_trust_only_for_the_owner_with_whatsapp_on(wa, fake):
     from assist.auth import Principal
     from assist.channels import identity
     from assist.tools import CANONICAL, visible
-    assert CANONICAL[-1] == "whatsapp_trust"
+    assert CANONICAL[CANONICAL.index("whatsapp_trust") - 1] == "load_skill"  # appended after load_skill
     erin = Principal(user_id="erin", scopes=("erin",), token_name="t", declared_scope="erin")
     cleo = Principal(user_id="cleo", scopes=("cleo",), token_name="t", declared_scope="cleo")
     assert "whatsapp_trust" in visible(["whatsapp_trust"], erin)

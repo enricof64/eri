@@ -160,7 +160,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "load_skill",
              # contatti fidati del segretario WhatsApp (2026-10-22): in coda,
              # solo il proprietario e solo con WhatsApp acceso
-             "whatsapp_trust"]
+             "whatsapp_trust",
+             # offline knowledge (Kiwix): in coda
+             "cerca_wiki", "leggi_wiki"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -249,6 +251,8 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.searxng_url or s.firecrawl_url)
             elif feature == "weather":
                 checks[feature] = bool(s.weather_enabled)
+            elif feature == "kiwix":
+                checks[feature] = bool(s.kiwix_url)
             elif feature == "home":
                 from .home import available
                 checks[feature] = await available(principal)
@@ -288,3 +292,4 @@ from .. import openui as _openui  # noqa: E402,F401  (mostra_ui, #354, OPENUI_EN
 from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces only, SPEC §59)
 from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)
 from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice)
+from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
