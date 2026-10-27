@@ -172,6 +172,17 @@ def get(tid: str) -> Optional[Dict[str, Any]]:
     return next((t for t in TEMPLATES if t["id"] == tid), None)
 
 
+def of_server(s: Dict[str, Any]) -> Optional[str]:
+    """The template a server was added from: its `template` column, else (a
+    server added before the column existed) the ERI agent template with the
+    same fixed slug and kind. Other templates get free slugs: never guessed."""
+    if s.get("template"):
+        return s["template"]
+    tp = next((t for t in TEMPLATES if t["group"] == "eri" and t.get("slug") == s.get("slug")
+               and t["type"] == s.get("kind")), None)
+    return tp["id"] if tp else None
+
+
 def public(tp: Dict[str, Any], lang: str) -> Dict[str, Any]:
     """What a client shows: no auth header format with a secret in it (there
     never is one), labels in the person's language."""

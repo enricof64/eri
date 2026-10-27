@@ -476,7 +476,7 @@ def _lang(raw: Optional[str]) -> str:
 @router.get("/templates")
 async def list_templates(lang: str = Query("en", max_length=8), p: Principal = Depends(require_principal)):
     """Ready-made tool servers (fields to fill, never a secret)."""
-    have = {s.get("template") for s in store.for_owners(await registry.owners_for_async(p))}
+    have = {templates.of_server(s) for s in store.for_owners(await registry.owners_for_async(p))}
     return {"groups": list(templates.GROUPS), "can_manage": can_manage(p),
             "templates": [{**templates.public(tp, _lang(lang)), "added": tp["id"] in have}
                           for tp in templates.TEMPLATES]}

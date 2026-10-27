@@ -74,7 +74,7 @@
     <string name="spaces_new_project">Nuovo progetto</string>
     <string name="spaces_connections">Connessioni GitHub / Forgejo</string>
     <string name="spaces_no_connections">Ancora nessuna collegata.</string>
-    <string name="spaces_connections_web">Collega una delle tue connessioni salvate dalla dashboard web (Chat → Code → Connessioni): il token non viene mai copiato.</string>
+    <string name="spaces_connections_web">Collega una delle tue connessioni salvate dalla dashboard web (Impostazioni → I miei collegamenti): il token non viene mai copiato.</string>
     <string name="spaces_pick_person">Scegli una persona</string>
     <string name="spaces_no_candidates">Nessun altro da invitare</string>
     <string name="spaces_role">Ruolo</string>

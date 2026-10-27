@@ -315,7 +315,7 @@ fun NewsScreen() {
                                     val noMsg = if (ui.filter != null) {
                                         "Nessuna notizia in questa sezione."
                                     } else {
-                                        "Nessuna notizia. Collega FreshRSS da Impostazioni → Connettori (dashboard)."
+                                        "Nessuna notizia. Collega FreshRSS dalla dashboard web: Impostazioni → I miei collegamenti."
                                     }
                                     Text(noMsg, style = MaterialTheme.typography.bodyMedium, color = c(tk.text2))
                                 }

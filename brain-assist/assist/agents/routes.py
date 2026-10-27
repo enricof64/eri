@@ -61,7 +61,7 @@ async def list_agents(archived: Optional[bool] = False,
 async def tools(p: Principal = Depends(require_principal)):
     """What the agent editor offers: the caller's tools (checklist) and the
     models an agent may pin."""
-    return {"tools": svc.catalogue(p), "models": svc.models()}
+    return {"tools": svc.catalogue(p), "models": svc.models(p)}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
@@ -81,8 +81,7 @@ async def templates(lang: str = Query("en", max_length=8), p: Principal = Depend
     (with the tool servers each one needs and whether the caller installed it)."""
     lg = studio.lang_of(lang)
     have = _servers_of(p)
-    presets = [studio.preset_card(pr, have, svc.store().by_source(p.user_id, studio.PRESET_SOURCE + pr["id"]),
-                                  lang)
+    presets = [studio.preset_card(pr, have, studio.installed_preset(p.user_id, pr), lang)
                for pr in studio.packaged()]
     return {"templates": studio.templates(lg), "presets": presets}
 
@@ -104,7 +103,7 @@ async def install_preset(pid: str, req: InstallIn, p: Principal = Depends(requir
     if pr is None:
         raise ApiError(404, "agents.preset_not_found", "preset not found")
     key = studio.PRESET_SOURCE + pid
-    if svc.store().by_source(owner, key) is not None:
+    if studio.installed_preset(owner, pr) is not None:
         raise ApiError(409, "agents.preset_installed", "this preset is already installed")
     from ..hub import catalog, permissions
     preset = {k: v for k, v in pr.items() if k != "id"}

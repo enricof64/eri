@@ -118,7 +118,10 @@ def test_tools_catalogue_and_models(client, fam):
     got = [t["name"] for t in d["tools"]]
     assert got[:3] == ["ask_brain", "remember", "journal_note"] and got[-1] == "device:*"
     assert "leave_message" not in got                          # channel-only tool
-    assert {m["id"]: m["kind"] for m in d["models"]}["eri-high"] == "reasoning"
+    # B7: the composer's models: the default first (fast), hidden aliases left out
+    from assist.config import settings
+    assert d["models"][0]["id"] == settings().model_default and d["models"][0]["kind"] == "fast"
+    assert settings().model_deep not in [m["id"] for m in d["models"]]
 
 
 def test_owner_only_tools_are_not_offered_to_other_profiles(client, fam, monkeypatch):

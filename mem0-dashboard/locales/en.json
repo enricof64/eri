@@ -1301,7 +1301,7 @@
       "newsletter_preview": "Preview newsletter",
       "empty": "No stories match your preferences.",
       "error": "Error: {message}",
-      "not_linked": "No FreshRSS connection. Link it under Settings → Connectors.",
+      "not_linked": "No FreshRSS connection. Link it under Settings → My links.",
       "action_error": "Error: {message}",
       "refreshed": "{new} new, {classified} classified",
       "refresh_rate_limited": "Wait 60 seconds before refreshing again",
@@ -3165,7 +3165,7 @@
         "sub": {
           "agents": "Agents",
           "hub": "Hub",
-          "presets": "Templates & presets",
+          "presets": "Catalog",
           "sources": "Tool sources",
           "skills": "Skills"
         },

@@ -343,9 +343,9 @@ def validate(data: Dict[str, Any], p: Any, partial: bool = False) -> Dict[str, A
         out["instructions"] = str(data.get("instructions") or "").strip()[:INSTR_CHARS]
     if has("model"):
         m = (data.get("model") or "").strip() or None
-        if m is not None and m not in settings().models_allowed:
+        if m is not None and not model_ok(m, p):
             raise ApiError(422, "agents.model_invalid",
-                           f"model must be one of: {', '.join(settings().models_allowed)}")
+                           "model must be one of the chat models (GET /v1/agents/tools → models)")
         out["model"] = m
     if has("tools"):
         out["tools"] = _tools(data.get("tools"), p)
@@ -408,14 +408,38 @@ def note_use(user_id: str, aid: str, binding: Any = None) -> None:
         pass
 
 
-def models() -> List[Dict[str, Any]]:
-    """The models an agent may pin, with the role the server gives them."""
+def models(p: Any = None) -> List[Dict[str, Any]]:
+    """The models an agent may pin: the chat composer's list (the model
+    registry, `use=chat`: the default model first, then the caller's visible
+    models, hidden aliases and thinking variants left out), each with `kind`
+    (fast = the default). A registry that cannot be read: the legacy
+    `ASSIST_MODELS_ALLOWED` list."""
     s = settings()
-    out = []
-    for m in s.models_allowed:
-        kind = "fast" if m == s.model_default else "reasoning" if m == s.model_deep else "other"
-        out.append({"id": m, "kind": kind})
-    return out
+    try:
+        from .. import model_registry as mr
+        reg = mr.load()
+        person, scope = mr.caller(p) if p is not None else ("", None)
+        rows = [{**mr.default_row(reg), "kind": "fast"}]
+        rows += [{**r, "kind": "other"} for r in mr.visible(person, "chat", reg, scope=scope)
+                 if r["id"] != s.model_default]
+        return rows
+    except Exception:  # noqa: BLE001 - registry missing or invalid
+        return [{"id": m, "kind": "fast" if m == s.model_default else "reasoning" if m == s.model_deep
+                 else "other"} for m in s.models_allowed]
+
+
+def model_ok(m: str, p: Any) -> bool:
+    """May an agent of this caller pin `m`? The default model, a legacy
+    `ASSIST_MODELS_ALLOWED` id, or a registry chat model the caller may use."""
+    s = settings()
+    if m == s.model_default or m in s.models_allowed:
+        return True
+    try:
+        from .. import model_registry as mr
+        person, scope = mr.caller(p)
+        return mr.chat_model_ok(person, m, scope)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 # ── turns ───────────────────────────────────────────────────────────────────

@@ -25,6 +25,7 @@ allow. A draft agent (test chat) is validated the same way and is never stored.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -173,7 +174,7 @@ def portable(src: Dict[str, Any], p: Any, keep_visibility: bool = False,
                 kept.append(t)
         tools = kept
     model = src.get("model")
-    if model and model not in settings().models_allowed:
+    if model and not svc.model_ok(model, p):
         model = None
     vis = (src.get("visibility") or "private") if keep_visibility else "private"
     fields = svc.validate({
@@ -298,6 +299,76 @@ def servers_needed(tools: Optional[Iterable[str]]) -> List[str]:
         if m and m.group(2) not in out:
             out.append(m.group(2))
     return out
+
+
+def _preset_names(pr: Dict[str, Any]) -> set:
+    names = {str(v.get("name") or "").strip().casefold() for v in languages(pr).values()}
+    names.add(str(pr.get("name") or "").strip().casefold())
+    return names - {""}
+
+
+def _name_match(owner: str, pr: Dict[str, Any], rows: Optional[List[Dict[str, Any]]] = None
+                ) -> Optional[Dict[str, Any]]:
+    """The owner's one unlinked personal agent named exactly like the preset
+    (an agent made by hand before the Studio). Two such agents = ambiguous:
+    None, nothing is guessed."""
+    names = _preset_names(pr)
+    rows = svc.store().personal_active() if rows is None else rows
+    hits = [a for a in rows if a["owner"] == owner and not a.get("source_key") and not a.get("hub_ref")
+            and str(a.get("name") or "").strip().casefold() in names]
+    return hits[0] if len(hits) == 1 else None
+
+
+def installed_preset(owner: str, pr: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The owner's agent installed from a packaged preset: by its source key,
+    else (an agent created before the Studio, not reconciled yet) by name."""
+    return svc.store().by_source(owner, PRESET_SOURCE + pr["id"]) or _name_match(owner, pr)
+
+
+def reconcile_presets() -> List[Tuple[str, str, str]]:
+    """Startup, idempotent, additive: links the agents created by hand before
+    the Studio to their packaged preset (`source_key=preset:<id>`,
+    `hub_ref=bundled/<id>`) when exactly one unlinked personal agent of an
+    owner has the preset's name and no agent of that owner carries the key;
+    fills the missing `hub_ref` of agents already keyed `preset:<id>`. Only
+    NULL fields are written; nothing is merged or deleted.
+    Returns the (owner, agent id, preset id) linked or completed."""
+    st = svc.store()
+    rows = st.personal_active()
+    done: List[Tuple[str, str, str]] = []
+    for pr in packaged():
+        key, ref = PRESET_SOURCE + pr["id"], f"bundled/{pr['id']}"
+        for a in rows:
+            if a.get("source_key") == key and not a.get("hub_ref"):
+                st.fill_source(a["id"], key, ref)
+                a["hub_ref"] = ref
+                done.append((a["owner"], a["id"], pr["id"]))
+        for owner in sorted({a["owner"] for a in rows}):
+            if st.by_source(owner, key) is not None:
+                continue
+            a = _name_match(owner, pr, rows)
+            if a is not None:
+                st.fill_source(a["id"], key, ref)
+                a["source_key"], a["hub_ref"] = key, ref
+                done.append((owner, a["id"], pr["id"]))
+    return done
+
+
+def startup_reconcile() -> None:
+    """Startup: the preset links of the agents and the templates of the tool
+    servers made before the Studio, each logged; never fails the start."""
+    log = logging.getLogger("brain-assist.studio")
+    try:
+        for owner, aid, pid in reconcile_presets():
+            log.warning("studio: agent %s of %s linked to preset %s", aid, owner, pid)
+    except Exception:  # noqa: BLE001
+        log.exception("studio: preset links at startup")
+    try:
+        from ..mcp_client import store as mcp_store
+        for slug, tid in mcp_store.backfill_templates():
+            log.warning("studio: tool server %s linked to template %s", slug, tid)
+    except Exception:  # noqa: BLE001
+        log.exception("studio: server templates at startup")
 
 
 def preset_card(pr: Dict[str, Any], have_servers: set, installed: Optional[Dict[str, Any]],

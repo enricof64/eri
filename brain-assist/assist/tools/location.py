@@ -172,7 +172,7 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
             loc.log_lookup(me, target, "no_connector", role=role, channel=channel, requester_name=who_asks)
         report(source="dawarich", results=0)
         if not other:
-            return ("Non hai ancora collegato Dawarich: dashboard → Impostazioni → Connettori → "
+            return ("Non hai ancora collegato Dawarich: dashboard → Impostazioni → I miei collegamenti → "
                     "Dawarich (URL e API key del tuo account)." + phone_note)
         return f"{name} non ha ancora collegato Dawarich."
 

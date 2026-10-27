@@ -269,7 +269,7 @@ fun AgentEditor(
                                 else -> null
                             }
                             FilterChip(selected = f.model == m.id, onClick = { f = f.copy(model = m.id) },
-                                label = { Text(kind?.let { "$it · ${m.id}" } ?: m.id) })
+                                label = { Text(kind?.let { "$it · ${m.label ?: m.id}" } ?: (m.label ?: m.id)) })
                         }
                     }
 

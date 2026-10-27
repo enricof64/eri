@@ -82,7 +82,7 @@ async def get_catalog(kind: Optional[str] = Query(None), lang: Optional[str] = Q
                                    "count": len(packaged) + len(builtin_ids)}]
     if kind in (None, "agent"):
         for pr in packaged:
-            inst = svc.store().by_source(p.user_id, studio.PRESET_SOURCE + pr["id"])
+            inst = studio.installed_preset(p.user_id, pr)
             card = studio.preset_card(pr, have, inst, lang)
             items.append(_item(catalog.BUNDLED, "agent", pr["id"], None, name=card["name"],
                                description=card["description"], emoji=card["emoji"], color=card["color"],
@@ -262,7 +262,8 @@ async def install(req: HubItemInstallIn, p: Principal = Depends(require_principa
     iid = res["item"]["id"]
     if bundled:
         key, ref, origin = studio.PRESET_SOURCE + iid, f"bundled/{iid}", iid
-        taken = svc.store().by_source(owner, key)
+        pr = next((x for x in studio.packaged() if x["id"] == iid), None)
+        taken = studio.installed_preset(owner, pr) if pr else svc.store().by_source(owner, key)
     else:
         key, origin = f"hub:{res['where']}/{iid}", f"hub:{iid}"
         ref = f"{res['where']}/{iid}" + (f"@{res['commit']}" if res["commit"] else "")

@@ -161,3 +161,17 @@ def delete(sid: str) -> bool:
             return c.execute("DELETE FROM mcp_servers WHERE id=?", (sid,)).rowcount == 1
     finally:
         c.close()
+
+
+def backfill_templates() -> List[tuple]:
+    """Startup, idempotent, additive: fills the NULL `template` of the
+    servers of ERI's own agents (fixed slug + kind, `templates.of_server`).
+    Returns the (slug, template) written."""
+    from . import templates
+    done = []
+    for s in rows("SELECT * FROM mcp_servers WHERE template IS NULL"):
+        tid = templates.of_server(s)
+        if tid:
+            rows("UPDATE mcp_servers SET template=? WHERE id=? AND template IS NULL", (tid, s["id"]))
+            done.append((s["slug"], tid))
+    return done
