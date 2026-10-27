@@ -146,8 +146,15 @@
     <string name="work_status">Stato</string>
     <string name="work_decisions">Ultime decisioni</string>
     <string name="work_decisions_none">Ancora nessuna decisione.</string>
+    <string name="work_project_status">Stato del progetto</string>
+    <string name="work_status_no_text">Ancora nessuno stato.</string>
+    <string name="work_status_updating">ERI sta scrivendo lo stato…</string>
+    <string name="work_status_written_by">Scritto da ERI · %1$s</string>
+    <string name="work_activity_eri_for">ERI per %1$s</string>
+    <string name="work_status_refresh">Aggiorna</string>
     <string name="work_activity">Attività</string>
     <string name="work_activity_none">Ancora nessuna attività.</string>
+    <string name="work_activity_show_more">Mostra altro</string>
     <string name="work_ev_created">ha creato</string>
     <string name="work_ev_comment">ha commentato</string>
     <string name="work_ev_status">ha spostato</string>

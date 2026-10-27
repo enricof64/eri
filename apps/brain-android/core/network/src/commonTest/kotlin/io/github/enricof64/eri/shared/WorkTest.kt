@@ -11,9 +11,12 @@ import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TicketDraft
 import io.github.enricof64.eri.shared.work.WorkRules
+import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.FolderBrowse
 import io.github.enricof64.eri.shared.work.ForgeView
 import io.github.enricof64.eri.shared.work.ForgeRepo
+import io.github.enricof64.eri.shared.work.ProjectActivity
+import io.github.enricof64.eri.shared.work.ProjectStatus
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -340,5 +344,132 @@ class WorkTest {
         assertEquals(2, browse.folders.size)
         assertEquals("Projects", browse.folders[0].name)
         assertEquals(3, browse.folders[1].notes)
+    }
+
+    @Test
+    fun projectStatusDecodes() {
+        val status = BrainJson.decodeFromString(ProjectStatus.serializer(), """{
+            "space_id":"$ws",
+            "project_id":"pr_1",
+            "available":true,
+            "text":"Backend API is stable.",
+            "generated_at":"2026-10-27T10:00:00Z",
+            "stale":false,
+            "refreshing":false
+        }""")
+        assertEquals(ws, status.spaceId)
+        assertEquals("pr_1", status.projectId)
+        assertTrue(status.available)
+        assertEquals("Backend API is stable.", status.text)
+        assertEquals("2026-10-27T10:00:00Z", status.generatedAt)
+        assertFalse(status.stale)
+        assertFalse(status.refreshing)
+    }
+
+    @Test
+    fun projectStatusWithErrorDecodes() {
+        val status = BrainJson.decodeFromString(ProjectStatus.serializer(), """{
+            "space_id":"$ws",
+            "project_id":"pr_1",
+            "available":false,
+            "error":"no_code_permission"
+        }""")
+        assertEquals(ws, status.spaceId)
+        assertFalse(status.available)
+        assertNull(status.text)
+        assertEquals("no_code_permission", status.error)
+    }
+
+    @Test
+    fun activityItemDecodes() {
+        val item = BrainJson.decodeFromString(ActivityItem.serializer(), """{
+            "kind":"ticket_created",
+            "at":"2026-10-27T10:00:00Z",
+            "actor":"alice",
+            "actor_kind":"person",
+            "title":"Login broken",
+            "ref":"ACME-42",
+            "url":"https://brain.example/space/project/tickets/ACME-42"
+        }""")
+        assertEquals("ticket_created", item.kind)
+        assertEquals("2026-10-27T10:00:00Z", item.at)
+        assertEquals("alice", item.actor)
+        assertEquals("person", item.actorKind)
+        assertNull(item.forWhom)
+        assertEquals("Login broken", item.title)
+        assertEquals("ACME-42", item.ref)
+    }
+
+    @Test
+    fun activityItemWithAgentDecodes() {
+        val item = BrainJson.decodeFromString(ActivityItem.serializer(), """{
+            "kind":"ticket_comment",
+            "at":"2026-10-27T11:00:00Z",
+            "actor":"eri",
+            "actor_kind":"agent",
+            "for":"ACME-42",
+            "title":"Here is a suggestion.",
+            "url":"https://brain.example/space/project/tickets/ACME-42"
+        }""")
+        assertEquals("ticket_comment", item.kind)
+        assertEquals("agent", item.actorKind)
+        assertEquals("ACME-42", item.forWhom)
+    }
+
+    @Test
+    fun projectActivityDecodes() {
+        val activity = BrainJson.decodeFromString(ProjectActivity.serializer(), """{
+            "space_id":"$ws",
+            "project_id":"pr_1",
+            "items":[
+                {"kind":"ticket_created","at":"2026-10-27T10:00:00Z","actor":"alice","actor_kind":"person","title":"New ticket","ref":"ACME-1"},
+                {"kind":"commit","at":"2026-10-27T09:00:00Z","actor":"bob","actor_kind":"person","title":"Fix bug","ref":"abc123"}
+            ],
+            "next":"2026-10-27T08:00:00Z",
+            "partial":false
+        }""")
+        assertEquals(ws, activity.spaceId)
+        assertEquals("pr_1", activity.projectId)
+        assertEquals(2, activity.items.size)
+        assertEquals("ticket_created", activity.items[0].kind)
+        assertEquals("alice", activity.items[0].actor)
+        assertEquals("commit", activity.items[1].kind)
+        assertEquals("2026-10-27T08:00:00Z", activity.next)
+        assertFalse(activity.partial)
+    }
+
+    @Test
+    fun projectActivityWithErrorsDecodes() {
+        val activity = BrainJson.decodeFromString(ProjectActivity.serializer(), """{
+            "space_id":"$ws",
+            "project_id":"pr_1",
+            "items":[],
+            "errors":{"forge":"connection_timeout"},
+            "partial":true
+        }""")
+        assertTrue(activity.errors.containsKey("forge"))
+        assertTrue(activity.partial)
+    }
+
+    @Test
+    fun projectStatusAndActivityCallsCarryTheSpace() = runTest {
+        val seen = mutableListOf<Triple<String, String?, String>>()
+        val engine = MockEngine { req ->
+            seen += Triple(req.method.value + " " + req.url.encodedPath + (req.url.encodedQuery.takeIf { it.isNotBlank() }?.let { "?$it" } ?: ""),
+                req.headers["X-Brain-Space"], "")
+            val json = when {
+                req.url.encodedPath.endsWith("/status/refresh") -> """{"space_id":"$ws","project_id":"pr_1","available":true,"text":"Updated","generated_at":"2026-10-27T11:00:00Z"}"""
+                req.url.encodedPath.endsWith("/status") -> """{"space_id":"$ws","project_id":"pr_1","available":true,"text":"All good","generated_at":"2026-10-27T10:00:00Z"}"""
+                else -> """{"space_id":"$ws","project_id":"pr_1","items":[],"next":null}"""
+            }
+            respond(json, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val api = WorkApi("https://brain.example", "sbmcp_alice", brainHttpClient(engine), ws)
+        val status = api.projectStatus("pr_1")
+        assertEquals("All good", status.text)
+        assertEquals(ws, api.projectActivity("pr_1").spaceId)
+        val refreshed = api.refreshProjectStatus("pr_1")
+        assertEquals("Updated", refreshed.text)
+        assertTrue(seen.all { it.second == ws })
     }
 }

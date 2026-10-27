@@ -444,3 +444,40 @@ data class ArchitectureView(
     val mermaid: String? = null,
     val fallback: String? = null,
 )
+
+/** `GET {sp}/projects/{pid}/status` (SPEC §105): one-sentence project state, or why none. */
+@Serializable
+data class ProjectStatus(
+    @SerialName("space_id") val spaceId: String = "",
+    @SerialName("project_id") val projectId: String = "",
+    val available: Boolean = false,
+    val text: String? = null,
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val stale: Boolean = false,
+    val refreshing: Boolean = false,
+    val error: String? = null,
+)
+
+/** One row of activity: ticket, commit, PR, CI, code session, or other event. */
+@Serializable
+data class ActivityItem(
+    val kind: String = "", // ticket_created|ticket_comment|ticket_status|ticket_link|ticket_sync_in|ticket_*|commit|pr_open|ci|code_session|other
+    val at: String? = null,
+    val actor: String? = null,
+    @SerialName("actor_kind") val actorKind: String? = null, // "person"|"agent"
+    @SerialName("for") val forWhom: String? = null,
+    val title: String? = null,
+    val ref: String? = null,
+    val url: String? = null,
+)
+
+/** `GET {sp}/projects/{pid}/activity?limit=30&before=<iso>`: the project's timeline. */
+@Serializable
+data class ProjectActivity(
+    @SerialName("space_id") val spaceId: String = "",
+    @SerialName("project_id") val projectId: String = "",
+    val items: List<ActivityItem> = emptyList(),
+    val next: String? = null,
+    val errors: Map<String, String> = emptyMap(),
+    val partial: Boolean = false,
+)
