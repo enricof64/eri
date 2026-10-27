@@ -31,6 +31,7 @@ from .channels.routes import router as channels_router
 from .history.routes import router as history_router
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
+from .maptiles import router as maptiles_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .tasks.routes import router as tasks_router
@@ -220,6 +221,7 @@ app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)
+app.include_router(maptiles_router)     # map tiles proxy for map artifacts (SPEC §102)
 app.include_router(timers.router)       # in-chat timers (SPEC §33)
 app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)

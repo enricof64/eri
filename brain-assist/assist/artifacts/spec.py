@@ -19,15 +19,18 @@ FILE_TYPES = ("pdf",)
 # Issue #354: an OpenUI card made by `mostra_ui` (content: JSON {openui, testo}),
 # validated there; never a type of the `artifact` tool (its enum is unchanged).
 UI_TYPES = ("ui",)
-ALL_TYPES = TYPES + FILE_TYPES + UI_TYPES
+# SPEC §102: a route/isochrone map made by `percorso`/`isocrona` (content: JSON,
+# see render.py); never a type of the `artifact` tool (its enum is unchanged).
+MAP_TYPES = ("map",)
+ALL_TYPES = TYPES + FILE_TYPES + UI_TYPES + MAP_TYPES
 CHART_KINDS = ("line", "bar", "area", "pie", "scatter")
 
 # File extension for downloads; `code` uses its language.
 EXT = {"html": "html", "svg": "svg", "mermaid": "mmd", "markdown": "md", "chart": "json",
-       "pdf": "pdf", "ui": "json"}
+       "pdf": "pdf", "ui": "json", "map": "json"}
 MIME = {"html": "text/html", "svg": "image/svg+xml", "mermaid": "text/plain",
         "markdown": "text/markdown", "code": "text/plain", "chart": "application/json",
-        "pdf": "application/pdf", "ui": "application/json"}
+        "pdf": "application/pdf", "ui": "application/json", "map": "application/json"}
 
 
 def is_binary(type_: str) -> bool:

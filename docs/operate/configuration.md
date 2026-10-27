@@ -438,6 +438,8 @@ Total variables: **291** (100 active lines, 191 commented examples).
 | `SEARXNG_URL` | no | `http://SearXNG:8080` | Search endpoint used by deep research |
 | `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Web reader for research; empty = the built-in public reader |
 | `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for the offline knowledge tools `cerca_wiki`/`leggi_wiki`; empty = tools not registered |
+| `VALHALLA_URL` | no | (empty) | Optional local Valhalla server (e.g. `http://valhalla:8002`) for the offline routing tools `percorso`/`isocrona` (SPEC §102); empty = tools not registered. Place names are geocoded through `NOMINATIM_URL`; `"lat,lon"` stops need no geocoder |
+| `MAP_TILES_URL` | no | (empty) | Optional upstream vector-tile template (Protomaps basemap, e.g. `http://pmtiles:8080/<tileset>/{z}/{x}/{y}.mvt` from `pmtiles serve`), proxied without auth at `/v1/map/tiles/{z}/{x}/{y}.mvt` for the route maps; empty = maps drawn on a plain background |
 | `BG_MODEL` | no | `eri-high` | Model for background jobs (research) |
 | `BG_BUDGET_S` | no | `600` | Time budget of a background job (seconds) |
 | `RESEARCH_LIVE` | no | `1` | 0 = report only, no live steps in the chat |

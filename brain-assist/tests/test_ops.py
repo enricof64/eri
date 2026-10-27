@@ -74,9 +74,10 @@ def test_in_canonical_last_so_prefix_changes_once():
     assert CANONICAL.index("stato_server") == CANONICAL.index("location") + 1
     from assist.tools.agenda import AGENDA_TOOL_NAMES
     tail = (["paperless_upload", "nextcloud_upload", "azione_server"] + AGENDA_TOOL_NAMES
-            + ["nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki"])
+            + ["nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
+               "percorso", "isocrona"])
     # ERI Agenda (SPEC §35), nearby_places (§40), load_skill (§42), whatsapp_trust (2026-10-22)
-    # offline knowledge (Kiwix)
+    # offline knowledge (Kiwix), offline routing (Valhalla)
     assert CANONICAL[-len(tail):] == tail
 
 

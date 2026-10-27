@@ -45,9 +45,22 @@ def _lib(name: str) -> str:
 
 def csp(type_: str, nonce: str, header: bool) -> str:
     script = "'unsafe-inline'" if type_ == "html" else f"'nonce-{nonce}'"
-    parts = ["default-src 'none'", f"script-src {script}", "style-src 'unsafe-inline'",
-             "img-src data: blob:", "font-src data:", "media-src data: blob:",
-             "connect-src 'none'", "frame-src 'none'", "worker-src 'none'",
+    # Map: page made only from server data; library from pinned CDN with SRI, network limited to
+    # this server's tile proxy; network blocked on Android viewer, falls back to offline SVG.
+    if type_ == "map":
+        script = f"'nonce-{nonce}' https://cdn.jsdelivr.net"
+        style = "'unsafe-inline' https://cdn.jsdelivr.net"
+        connect = "'self'"
+        worker = "blob:"
+        img = "data: blob:"
+    else:
+        style = "'unsafe-inline'"
+        connect = "'none'"
+        worker = "'none'"
+        img = "data: blob:"
+    parts = ["default-src 'none'", f"script-src {script}", f"style-src {style}",
+             f"img-src {img}", "font-src data:", "media-src data: blob:",
+             f"connect-src {connect}", "frame-src 'none'", f"worker-src {worker}",
              "object-src 'none'", "form-action 'none'", "base-uri 'none'"]
     if header:
         # `sandbox` and `frame-ancestors` only work as a header
@@ -105,6 +118,21 @@ CHART_CSS = """
 #root .pl{fill:#fff;font-weight:600}#root .slice{stroke:var(--bg);stroke-width:2}
 #root .pt{stroke:var(--bg);stroke-width:1.5}
 """
+
+MAP_CSS = """
+body{display:flex;flex-direction:column;height:100vh}
+#sum{padding:10px 16px;font-weight:600}
+#map{flex:1;min-height:280px;position:relative}
+#map svg,#map .ml{position:absolute;inset:0;width:100%;height:100%}
+#map .pin{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;border:2px solid #fff;
+display:flex;align-items:center;justify-content:center;font:700 12px system-ui,sans-serif}
+#stops{margin:0;padding:8px 16px 12px 40px;max-height:30vh;overflow:auto;color:var(--muted)}
+"""
+
+MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"
+MAPLIBRE_JS_SRI = "sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp"
+MAPLIBRE_CSS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css"
+MAPLIBRE_CSS_SRI = "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"
 
 MERMAID_CSS = """
 #root{max-width:none;display:flex;justify-content:center}
@@ -340,6 +368,94 @@ if(window.ResizeObserver)new ResizeObserver(later).observe(r);
 window.addEventListener('load',later);setTimeout(later,300);later();}})();"""
 
 
+# The map viewer (SPEC §102). Data and settings come from two JSON elements;
+# the script draws an offline SVG first, then — where the network is allowed
+# — swaps it for a MapLibre map (pinned CDN build, SRI) on this server's tiles.
+MAP_JS = r"""(function(){
+var NS='http://www.w3.org/2000/svg',m=document.getElementById('map');
+function J(id){try{return JSON.parse(document.getElementById(id).textContent);}catch(e){return null;}}
+var D=J('artifact-data')||{},C=J('map-config')||{};
+var L=Array.isArray(D.line)?D.line:[],P=Array.isArray(D.polygon)?D.polygon:[],S=Array.isArray(D.stops)?D.stops:[];
+document.getElementById('sum').textContent=D.summary||'';
+var ol=document.getElementById('stops');
+S.forEach(function(s,i){var li=document.createElement('li');li.value=s.n||i+1;li.textContent=String(s.name||'');ol.appendChild(li);});
+var all=L.concat(P).concat(S.map(function(s){return [s.lon,s.lat];})).filter(function(c){
+  return c&&isFinite(c[0])&&isFinite(c[1]);});
+if(!all.length){m.className='err';m.textContent=C.empty||'No coordinates';return;}
+var x0=1/0,x1=-1/0,y0=1/0,y1=-1/0;
+all.forEach(function(c){x0=Math.min(x0,c[0]);x1=Math.max(x1,c[0]);y0=Math.min(y0,c[1]);y1=Math.max(y1,c[1]);});
+var k=Math.cos((y0+y1)/2*Math.PI/180),w=Math.max((x1-x0)*k,0.01),h=Math.max(y1-y0,0.01),pd=Math.max(w,h)*0.08;
+function X(c){return ((c[0]-x0)*k+pd).toFixed(5);}function Y(c){return ((y1-c[1])+pd).toFixed(5);}
+function pts(a){return a.map(function(c){return X(c)+','+Y(c);}).join(' ');}
+var svg=document.createElementNS(NS,'svg');
+svg.setAttribute('viewBox','0 0 '+(w+2*pd)+' '+(h+2*pd));svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+var r=Math.max(w,h)/40;
+function el(t,a){var e=document.createElementNS(NS,t);for(var n in a)e.setAttribute(n,a[n]);svg.appendChild(e);return e;}
+if(P.length)el('polygon',{points:pts(P),fill:C.accent,'fill-opacity':'0.25',stroke:C.accent,'stroke-width':'2','vector-effect':'non-scaling-stroke'});
+if(L.length)el('polyline',{points:pts(L),fill:'none',stroke:C.accent,'stroke-width':'4','stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'});
+S.forEach(function(s,i){var c=[s.lon,s.lat];el('circle',{cx:X(c),cy:Y(c),r:r,fill:C.accent,stroke:'#fff','stroke-width':'1.5','vector-effect':'non-scaling-stroke'});
+  var t=el('text',{x:X(c),y:Y(c),dy:'0.35em','text-anchor':'middle',fill:'#fff','font-size':r*1.2,'font-weight':'700','font-family':'system-ui,sans-serif'});
+  t.textContent=String(s.n||i+1);});
+m.appendChild(svg);
+if(!window.fetch||!C.js)return;
+var css=document.createElement('link');css.rel='stylesheet';css.href=C.css;css.integrity=C.css_sri;css.crossOrigin='anonymous';
+document.head.appendChild(css);
+var sc=document.createElement('script');sc.src=C.js;sc.integrity=C.js_sri;sc.crossOrigin='anonymous';sc.nonce=C.nonce;
+sc.onload=function(){try{
+  var sources={},layers=[{id:'bg',type:'background',paint:{'background-color':C.bg}}];
+  if(C.tiles){
+    sources.b={type:'vector',tiles:[location.protocol+'//'+location.host+'/v1/map/tiles/{z}/{x}/{y}.mvt'],maxzoom:15,
+      attribution:'\u00a9 OpenStreetMap'};
+    layers.push({id:'earth',type:'fill',source:'b','source-layer':'earth',paint:{'fill-color':C.earth}},
+      {id:'landuse',type:'fill',source:'b','source-layer':'landuse',paint:{'fill-color':C.landuse,'fill-opacity':0.35}},
+      {id:'water',type:'fill',source:'b','source-layer':'water',paint:{'fill-color':C.water}},
+      {id:'roads',type:'line',source:'b','source-layer':'roads',paint:{'line-color':C.road,
+        'line-width':['interpolate',['linear'],['zoom'],5,0.5,10,1.5,14,4]}},
+      {id:'boundaries',type:'line',source:'b','source-layer':'boundaries',paint:{'line-color':'#9a8fb0','line-dasharray':[3,2]}});}
+  if(P.length){sources.area={type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[P]}}};
+    layers.push({id:'area',type:'fill',source:'area',paint:{'fill-color':C.accent,'fill-opacity':0.25}},
+      {id:'area-line',type:'line',source:'area',paint:{'line-color':C.accent,'line-width':2}});}
+  if(L.length){sources.route={type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:L}}};
+    layers.push({id:'route',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},
+      paint:{'line-color':C.accent,'line-width':5}});}
+  var box=document.createElement('div');box.className='ml';m.appendChild(box);
+  var map=new maplibregl.Map({container:box,style:{version:8,sources:sources,layers:layers},
+    bounds:[[x0,y0],[x1,y1]],fitBoundsOptions:{padding:40,maxZoom:14},attributionControl:{compact:true}});
+  S.forEach(function(s,i){var d=document.createElement('div');d.className='pin';d.textContent=String(s.n||i+1);
+    new maplibregl.Marker({element:d}).setLngLat([s.lon,s.lat]).addTo(map);});
+  map.on('load',function(){if(svg.parentNode)svg.parentNode.removeChild(svg);});
+  map.on('error',function(){if(!map.loaded()&&box.parentNode)box.parentNode.removeChild(box);});
+}catch(e){}};
+document.head.appendChild(sc);
+})();"""
+
+MAP_COLORS = {"light": {"accent": "#2f6fdb", "bg": "#eef0f3", "earth": "#f7f5f0", "water": "#aad3df",
+                        "landuse": "#dfe9d6", "road": "#ffffff"},
+              "dark": {"accent": "#7aa7ff", "bg": "#14171d", "earth": "#1e222a", "water": "#1b3a4b",
+                       "landuse": "#23302a", "road": "#3a4050"}}
+MAP_EMPTY = {"it": "Nessuna coordinata", "fr": "Aucune coordonn\u00e9e", "en": "No coordinates"}
+
+
+def _map_page(title: str, theme: str, nonce: str, content: str, lang: str) -> str:
+    """A route/isochrone map: offline SVG first, MapLibre on top where it loads."""
+    try:
+        data = json.loads(content)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        body = '<div id="root" class="err">Invalid map data</div>'
+        return _page("map", title, theme, nonce, MAP_CSS, body, lang)
+    cfg = dict(MAP_COLORS["dark" if theme == "dark" else "light"],
+               tiles=bool((os.getenv("MAP_TILES_URL") or "").strip()), nonce=nonce,
+               js=MAPLIBRE_JS, js_sri=MAPLIBRE_JS_SRI, css=MAPLIBRE_CSS, css_sri=MAPLIBRE_CSS_SRI,
+               empty=MAP_EMPTY.get(lang, MAP_EMPTY["en"]))
+    body = ('<div id="sum"></div><div id="map"></div><ol id="stops"></ol>'
+            f'<script type="application/json" id="artifact-data">{_json_script(data)}</script>'
+            f'<script type="application/json" id="map-config">{_json_script(cfg)}</script>'
+            f'<script nonce="{nonce}">{MAP_JS}</script>')
+    return _page("map", title, theme, nonce, MAP_CSS, body, lang)
+
+
 def _ui_page(title: str, theme: str, nonce: str, content: str, lang: str, shot: bool = False) -> str:
     """Issue #354: an OpenUI card, drawn by the vendored OpenUI browser bundle
     (React + renderer + components, MIT), nonce'd, no network. Its plain-text
@@ -404,6 +520,8 @@ def document(art: Dict[str, object], version: Dict[str, object], theme: str = "l
         return _page(type_, title, theme, nonce, PDF_CSS, body, lang), nonce
     if type_ == "ui":
         return _ui_page(title, theme, nonce, content, lang, shot), nonce
+    if type_ == "map":
+        return _map_page(title, theme, nonce, content, lang), nonce
     data = f'<script type="application/json" id="artifact-data">{_json_script(content if type_ != "chart" else json.loads(content))}</script>'
     if type_ == "markdown":
         boot = ("(function(){var r=document.getElementById('root');try{"

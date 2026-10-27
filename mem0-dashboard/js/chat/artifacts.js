@@ -16,7 +16,7 @@
  * a frozen action, its height), each checked against the frame that sent it.
  */
 
-export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'ui'];
+export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'ui', 'map'];
 
 /** Binary artifacts (SPEC §81): a preview card and Download, no source view. */
 export const BINARY_TYPES = ['pdf'];
@@ -25,13 +25,13 @@ export const BINARY_TYPES = ['pdf'];
 export const IFRAME_SANDBOX = 'allow-scripts';
 
 export const ICONS = {
-  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', ui: '▦',
+  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', ui: '▦', map: '⌖',
 };
 
 /** Language for the source view's highlighter, per type. */
 export function sourceLang(type, language) {
   if (type === 'code') return language || '';
-  return { html: 'html', svg: 'xml', markdown: 'markdown', chart: 'json', mermaid: '', ui: 'json' }[type] || '';
+  return { html: 'html', svg: 'xml', markdown: 'markdown', chart: 'json', mermaid: '', ui: 'json', map: 'json' }[type] || '';
 }
 
 /** Translated label of a type (literal keys, so the i18n linter sees them). */

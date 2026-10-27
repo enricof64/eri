@@ -90,6 +90,10 @@ class Settings:
     firecrawl_url: str = "http://firecrawl-api:3002"
     # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
     kiwix_url: str = ""
+    # Optional add-on (SPEC §102): empty = the routing tools are not registered.
+    valhalla_url: str = ""
+    # upstream XYZ vector-tile template proxied at /v1/map/tiles
+    map_tiles_url: str = ""
     ha_url: str = ""
     ha_token: str = ""
     timezone: str = "UTC"
@@ -150,6 +154,8 @@ class Settings:
             searxng_url=e.get("SEARXNG_URL", "http://SearXNG:8080").rstrip("/"),
             firecrawl_url=e.get("FIRECRAWL_URL", "http://firecrawl-api:3002").rstrip("/"),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
+            valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),
+            map_tiles_url=(e.get("MAP_TILES_URL") or "").strip(),
             ha_url=e.get("HA_URL", "").rstrip("/"),
             ha_token=e.get("HA_TOKEN", "").strip(),
             timezone=inst["timezone"],
