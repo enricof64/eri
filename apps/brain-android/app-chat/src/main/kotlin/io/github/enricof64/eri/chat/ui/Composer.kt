@@ -396,14 +396,12 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
     val phoneLabel = localModel?.let { stringResource(R.string.model_phone, it) }
     val selectorLabel = stringResource(R.string.model_selector)
     val autoLabel = stringResource(R.string.model_auto)
-    val chipLabel = if (phone) phoneLabel
-        else current?.label?.ifBlank { current.id }
-        ?: defaultModel?.label?.ifBlank { defaultModel.id }
-        ?: stringResource(R.string.model_auto_short)
+    val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
+    val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(R.string.model_auto_short)
     Box {
         // the REAL models of the server's registry (never a fixed list); nothing picked = the default model
         ChatChip(
-            label = chipLabel!!,
+            label = chipLabel,
             selected = false,
             onClick = { open = true },
             enabled = enabled,

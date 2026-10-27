@@ -127,11 +127,8 @@ object ChatModels {
     /** The label of the selected registry model; if selected == null: the default model label; else null. */
     fun chipLabel(state: ModelChoiceState): String? {
         val sel = state.selected
-        return if (sel != null) {
-            state.models.firstOrNull { it.id == sel }?.label?.ifBlank { it.id }
-        } else {
-            state.defaultModel?.label?.ifBlank { it.id }
-        }
+        val m = if (sel != null) state.models.firstOrNull { it.id == sel } else state.defaultModel
+        return m?.let { it.label.ifBlank { it.id } }
     }
 
     /** A model running on the user's server (not a cloud model). */
