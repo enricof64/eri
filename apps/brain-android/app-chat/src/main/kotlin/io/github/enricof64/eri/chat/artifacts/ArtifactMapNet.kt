@@ -14,7 +14,7 @@ import java.net.URL
  * null and the caller answers 403, so the page keeps its offline drawing.
  * Runs on the WebView's IO thread (shouldInterceptRequest), never the main one.
  */
-internal class ArtifactMapNet(private val artifactType: String, private val serverBaseUrl: String?) {
+class ArtifactMapNet(private val artifactType: String, private val serverBaseUrl: String?) {
 
     fun intercept(request: WebResourceRequest?): WebResourceResponse? {
         val r = request ?: return null
