@@ -12569,7 +12569,8 @@ code, clients translate it), `message` (short Italian fallback; names the servic
 - Five states, the same everywhere: `connected`, `needs_action` (missing fields, failed import, rejected token,
   add-on not responding), `off`, `provided_by_server`, `unavailable` (this server lacks the piece).
 - `configure_at.route` ∈ `settings.links`, `settings.connectors`, `settings.models`, `settings.tools`,
-  `settings.github_app`, `settings.spaces`, `server.env`; `web` is the dashboard path `/?settings=<section>&focus=<id>`
+  `settings.github_app`, `settings.spaces`, `server.env`; `web` is the dashboard path `/?settings=<section>&focus=<id>` (`/?studio=tools&focus=<slug>` for
+  `settings.tools`, §108)
   (`null` for `server.env`: set in the server environment). `web_base` (env `WEB_PUBLIC_URL`, https only) lets an
   app build the absolute link; the dashboard opens the section from the query (`js/settings-link.js`).
 - `provided_by`: `registry`, `server:<service>`, `connector:<key>`, `forge`, `github_app`, `env`, `""`.
@@ -12611,3 +12612,28 @@ Studio template covers show «Integrato» instead of «+» (e.g. `home_assistant
 **Consumers in this release:** web Impostazioni → Connettori (catalogue chips) and → Collegamenti (badges, «Fornito dal
 server (brain-assist)», «Usa le credenziali di Nextcloud», plus read-only GitHub, tools and server features), ERI Brain
 → Sistema («Collegamenti e funzioni», read-only, «Configurato in … ›» opens the web). ERI Chat follows (plan PR 3).
+
+## 108. One place per thing: web Studio, «Servizi», deep links (2026-10-27, branch `feat/studio-cleanup`)
+
+**Web Studio** has the app's four tabs: Agenti · Catalogo · Strumenti · Skill. The «Hub» tab is gone: Catalogo
+lists the instruction templates, then ONE list of the packaged agents and the configured hubs' agents
+(`GET /v1/hub/catalog`, fallback the packaged presets) with real states: «Installa» (packaged: direct; hub: the
+consent screen of §42.12), «Apri», «Aggiornamento disponibile» (the installed `hub.sha256` differs from the
+catalogue's). The hubs' skills sit at the bottom of Skill. Strumenti shows a template a native integration
+already covers (`/v1/integrations` item `template`, state connected or provided by the server) as «Integrato»
+with «Configurato in Collegamenti ›» instead of «Aggiungi».
+
+**Deep links.** `/?studio=<agents|catalog|tools|skills>&focus=<id>` opens the web chat on that Studio tab and
+highlights the item (agent id, catalogue `key`, tool server slug); `focus` ≤ 80 chars, unknown tabs ignored.
+`space=<id>` may precede it (§56). ERI Chat's «Installa / Aggiorna sul web ›» uses
+`/?studio=catalog&focus=<key>`.
+
+**Web admin «Servizi»** replaces «Connettori» and «Sorgenti»: the connector catalogue and shared services, the
+server add-ons («da ambiente», from `/v1/integrations` kind `addon`) and the ingest pipelines. `?settings=connettori`
+and `?settings=sorgenti` (and stored choices) open «Servizi». `settings.connectors` links to `servizi`.
+
+**Apps show, the web edits.** ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
+(summary from `/v1/integrations`, rows «Configurato in … ›» to the web); device-only cards stay. ERI Work → Altro
+shows read-only «Connessioni dello spazio» (`/v1/integrations` in the space, kind `space`) and «Agenti dello
+spazio» (`GET /v1/agents` in the space) with links to `/?space=<id>&settings=spazi` and
+`/?space=<id>&studio=agents`. No client computes a state.

@@ -2,10 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  SUBVIEWS,
   studioGroups, toolGroups, isSelected, groupState, toggleGroup, toggleTool, extraSelected,
   presetFromAgent, parsePreset, exportFileName, draftFromBody, sourceState, groupTemplates,
   templateValues, agentsUsing, ownerChoices, serverPrefix, PRESET_KEYS,
+  catalogAgentRows, integratedFor,
 } from '../js/chat/studio.js';
+
+test('SUBVIEWS contains agents, presets, sources, skills (no hub)', () => {
+  assert.deepEqual(SUBVIEWS, ['agents', 'presets', 'sources', 'skills']);
+});
 
 const CAT = [
   { name: 'ask_brain', kind: 'server', group: 'builtin' },
@@ -126,4 +132,82 @@ test('agents using a source and owner choices', () => {
   assert.deepEqual(ownerChoices({ user_id: 'alice', scope: ['alice', 'family', 'other'], declared_scope: 'alice+family' }),
     ['alice', 'family']);
   assert.deepEqual(ownerChoices(null), []);
+});
+
+test('catalogAgentRows: bundled not installed → install with presetId', () => {
+  const hubData = {
+    items: [{ kind: 'agent', id: 'chef', key: 'chef-key', hub: 'bundled', name: 'Chef', description: 'Cook', emoji: '👨‍🍳', verified: true }],
+    hubs: [],
+  };
+  const rows = catalogAgentRows(hubData, [], []);
+  assert.equal(rows[0].action, 'install');
+  assert.equal(rows[0].presetId, 'chef');
+  assert.equal(rows[0].origin, null);
+});
+
+test('catalogAgentRows: hub not installed → review with origin', () => {
+  const hubData = {
+    items: [{ kind: 'agent', id: 'a1', key: 'a1-key', hub: 'hub1', name: 'Agent1', description: '', emoji: null, verified: true }],
+    hubs: [{ id: 'hub1', name: 'My Hub' }],
+  };
+  const rows = catalogAgentRows(hubData, [], []);
+  assert.equal(rows[0].action, 'review');
+  assert.equal(rows[0].origin, 'My Hub');
+  assert.equal(rows[0].presetId, null);
+});
+
+test('catalogAgentRows: installed with different sha → update', () => {
+  const hubData = {
+    items: [{ kind: 'agent', id: 'a1', key: 'a1-key', hub: 'bundled', name: 'A1', installed_id: 'inst1', sha256: 'new-sha', verified: true }],
+    hubs: [],
+  };
+  const agents = [{ id: 'inst1', hub: { sha256: 'old-sha' } }];
+  const rows = catalogAgentRows(hubData, [], agents);
+  assert.equal(rows[0].action, 'update');
+});
+
+test('catalogAgentRows: installed with same sha → open', () => {
+  const hubData = {
+    items: [{ kind: 'agent', id: 'a1', key: 'a1-key', hub: 'bundled', name: 'A1', installed_id: 'inst1', sha256: 'same-sha', verified: true }],
+    hubs: [],
+  };
+  const agents = [{ id: 'inst1', hub: { sha256: 'same-sha' } }];
+  const rows = catalogAgentRows(hubData, [], agents);
+  assert.equal(rows[0].action, 'open');
+});
+
+test('catalogAgentRows: fallback to presets when hubData null', () => {
+  const presets = [{ id: 'p1', name: 'Preset1', description: 'desc', emoji: '📌', installed_id: null, missing_servers: [] }];
+  const rows = catalogAgentRows(null, presets, []);
+  assert.equal(rows[0].action, 'install');
+  assert.equal(rows[0].key, 'bundled:agent:p1');
+  assert.equal(rows[0].presetId, 'p1');
+});
+
+test('integratedFor: finds connected integration', () => {
+  const items = [
+    { template: 'slack', state: 'connected', configure_at: { web: '/settings/slack' } },
+    { template: 'github', state: 'off' },
+  ];
+  const result = integratedFor('slack', items);
+  assert(result);
+  assert.equal(result.state, 'connected');
+});
+
+test('integratedFor: finds provided_by_server integration', () => {
+  const items = [{ template: 'github', state: 'provided_by_server' }];
+  const result = integratedFor('github', items);
+  assert(result);
+});
+
+test('integratedFor: returns null for off state', () => {
+  const items = [{ template: 'slack', state: 'off' }];
+  const result = integratedFor('slack', items);
+  assert.equal(result, null);
+});
+
+test('integratedFor: returns null when not found', () => {
+  const items = [{ template: 'slack', state: 'connected' }];
+  const result = integratedFor('github', items);
+  assert.equal(result, null);
 });

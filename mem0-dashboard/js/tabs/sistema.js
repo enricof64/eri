@@ -47,7 +47,10 @@ const cField = (key, f, attr) =>
 
 let root;
 let overview = null;          // cache di /v1/ingest/overview per la sessione di tab
-let section = localStorage.getItem('sb-set-section') || 'panoramica';
+// Old links and stored choices: «Connettori» and «Sorgenti» are now «Servizi».
+const SECTION_ALIASES = { connettori: 'servizi', sorgenti: 'servizi' };
+const canon = id => (id && Object.hasOwn(SECTION_ALIASES, id) ? SECTION_ALIASES[id] : id);
+let section = canon(localStorage.getItem('sb-set-section')) || 'panoramica';
 
 // `admin: false` = visibile a chiunque. Chi non amministra vede i propri
 // collegamenti e il proprio aspetto: è il self-service richiesto, e il resto non
@@ -62,7 +65,7 @@ let section = localStorage.getItem('sb-set-section') || 'panoramica';
 // Il design propone sei voci e ne perde tre per strada — `collegamenti`,
 // `visibilita`, `accessi` — che sono funzionalità recenti e deliberate. Qui le
 // due liste sono unite, non sostituite: nessuna sezione esistente è sparita,
-// due sono nate (`connettori`, `modelli`) e una è la nuova `aspetto`.
+// due sono nate (`servizi`) e una è la nuova `aspetto`.
 //
 // `group` disegna il separatore. Divide l'amministrazione dell'IMPIANTO (cosa
 // c'è dentro, chi può cosa, cosa gira da solo) dalle due sezioni PERSONALI, che
@@ -75,18 +78,15 @@ const SECTIONS = [
   // voce, vocabolario STT): prima stavano nel compose o nel sorgente. Vedi
   // js/tabs/istanza.js e packages/brain_core/instance.py.
   { id: 'istanza',      admin: true,  group: 'admin' },
-  // Il CATALOGO dei connettori: cosa il brain sa collegare, e a che punto sta
-  // ciascuno. Le credenziali condivise (Paperless, SiYuan, AFFiNE) stavano in
-  // fondo a "Utenti", dove non c'entravano nulla: un connettore condiviso non è
-  // una proprietà di un utente, ed erano il terzo riquadro lungo di una sezione
-  // che ne aveva già due. Spostate qui, non rimosse.
-  { id: 'connettori',   admin: true,  group: 'admin' },
+  // SERVIZI: il catalogo dei connettori, gli strumenti server add-on, e lo stato
+  // dell'ingest. Una sola sezione per le sorgenti, i connettori condivisi
+  // (Paperless, SiYuan, AFFiNE) e le integrazioni server.
+  { id: 'servizi',      admin: true,  group: 'admin' },
   // I due connettori di categoria `ai` (modello generativo e modello di
   // embedding). Sono connettori come gli altri per il registro, ma non per chi
   // legge: gli altri portano DATI dentro il brain, questi decidono come il brain
   // pensa. Il design li vuole separati e ha ragione.
   { id: 'modelli',      admin: true,  group: 'admin' },
-  { id: 'sorgenti',     admin: true,  group: 'admin' },
   { id: 'utenti',       admin: true,  group: 'admin' },
   // Sezione a sé, non un blocco dentro "Utenti": lì si decide *chi esiste* e con
   // quali credenziali, qui *chi vede chi*. Sono due domande diverse, e "Utenti"
@@ -156,7 +156,7 @@ export async function init(el) {
   root = el;
   // A link from another page (the welcome, the GitHub return) names the
   // section in localStorage; the module-level read happens only once.
-  try { section = localStorage.getItem('sb-set-section') || section; } catch { /* private mode */ }
+  try { section = canon(localStorage.getItem('sb-set-section')) || section; } catch { /* private mode */ }
   el.innerHTML = spinner();
   // refresh() rientra da init() sullo *stesso* elemento: senza rimuoverlo prima,
   // il gestore si accumulerebbe e ogni clic salverebbe due volte.
@@ -330,10 +330,9 @@ async function renderSection() {
     if (section === 'collegamenti') await renderCollegamenti(body);
     else if (section === 'chat')       await renderChatPrefs(body);
     else if (section === 'panoramica')  await renderPanoramica(body);
-    else if (section === 'connettori')  await renderConnettori(body);
+    else if (section === 'servizi')     await renderServizi(body);
     else if (section === 'modelli')     await renderModelli(body);
     else if (section === 'mymodels')    await renderPaidModels(body);
-    else if (section === 'sorgenti')    await renderSorgenti(body);
     else if (section === 'utenti')      await renderUtenti(body);
     else if (section === 'visibilita')  await renderVisibilita(body);
     else if (section === 'accessi')     await renderAccessi(body);
@@ -1067,11 +1066,29 @@ async function reloadCurrentForms() {
   if (sh) return renderSharedConnectors(sh, sharedFilter);
 }
 
-// ── 1b. Connettori — il catalogo ─────────────────────────────────────────────
-// Sezione nuova della fase 12. Non duplica «Sorgenti»: lì si vede cosa ciascuna
-// pipeline HA INDICIZZATO (documenti, chunk, ultimo run), qui cosa il brain SA
-// COLLEGARE e a che punto sta ciascun pacchetto. È la differenza fra il registro
-// di magazzino e il catalogo dei fornitori, e il design la fa esplicitamente.
+// ── 1b. Servizi — connettori, server add-on, sorgenti ──────────────────────
+// Sezione unificata: il catalogo dei connettori (cosa il brain sa collegare),
+// gli add-on server (Kiwix, mappe, OCR), e lo stato delle sorgenti di ingest
+// (cosa la pipeline ha indicizzato). È una sola domanda amministrativa:
+// «come parla con il mondo esterno?» — connettori, estensioni, e flussi dati.
+async function renderServizi(body) {
+  const me = await getMe();
+  body.innerHTML = '<div id="svc-cat"></div><div id="svc-addons"></div><div id="svc-ingest"></div>';
+  await renderConnettori(body.querySelector('#svc-cat'));
+  const intData = await getIntegrations(me.user_id);
+  const addons = ((intData && intData.items) || []).filter(it => it.kind === 'addon');
+  if (addons.length) {
+    body.querySelector('#svc-addons').innerHTML = sect(t('tab.sistema.int.addons_title'), `<p class="settings-note">${escHtml(t('tab.sistema.servizi.addons_note'))}</p>` + integrationRowsHtml(addons));
+  }
+  // the ingest pipelines and what they indexed (its own titled sections)
+  await renderSorgenti(body.querySelector('#svc-ingest'));
+}
+
+// ── 1c. Connettori — il catalogo ─────────────────────────────────────────────
+// Non duplica più «Sorgenti»: lì si vede cosa ciascuna pipeline HA INDICIZZATO
+// (documenti, chunk, ultimo run), qui cosa il brain SA COLLEGARE e a che punto
+// sta ciascun pacchetto. È la differenza fra il registro di magazzino e il
+// catalogo dei fornitori, e il design la fa esplicitamente.
 //
 // Le credenziali dei connettori condivisi (Paperless, SiYuan, AFFiNE) vivevano
 // in fondo alla sezione «Utenti». Nessuna funzione è stata tolta: sono state
@@ -1113,7 +1130,7 @@ function catCard(key, c, src, it) {
   // Dove si configura questo connettore dipende dal suo ambito, ed è la sola
   // informazione che l'utente non può dedurre guardando la card.
   const target = c.category === 'ai' ? 'modelli'
-    : c.scope === 'shared' ? 'connettori' : 'collegamenti';
+    : c.scope === 'shared' ? 'servizi' : 'collegamenti';
 
   const itReasonHtml = it ? `<div class="cat-desc">${escHtml(integrationReason(it, t))}</div>` : '';
   const unset = it ? (it.state === 'off' || it.state === 'unavailable') : linkState === 'unlinked';
@@ -1172,7 +1189,7 @@ async function renderConnettori(body) {
   await renderSharedConnectors(body.querySelector('#shared-list'), c => c.category !== 'ai');
 }
 
-// ── 1c. Modelli ──────────────────────────────────────────────────────────────
+// ── 1d. Modelli ──────────────────────────────────────────────────────────────
 // Il design chiede una tabella RUOLO / MODELLO / HARNESS / STATO con sei righe
 // (assistente conversazionale, distillazione, embedding, trascrizione vocale,
 // agente di coding, riflessione lunga). Qui ne compaiono quattro e senza la
@@ -1244,6 +1261,24 @@ async function renderModelli(body) {
 }
 
 // ── 2a. Server and tools integrations ────────────────────────────────────────
+function integrationRowsHtml(items) {
+  return items.map(it => {
+    const noteHtml = it.note
+      ? '<div class="settings-note settings-tight settings-dim">' + escHtml(it.note) + '</div>'
+      : '';
+    const envHtml = it.configure_at?.route === 'server.env'
+      ? '<div class="settings-note settings-dim">' + escHtml(t('tab.sistema.int.server_env')) + '</div>'
+      : '';
+    return `<div class="svc" data-int="${escHtml(it.id)}">
+      <div class="svc-head">
+        <span>${escHtml(it.name)}</span>
+        <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
+      </div>
+      <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
+      ${noteHtml}${envHtml}</div>`;
+  }).join('');
+}
+
 async function renderIntegrationExtras(container, target) {
   if (!container) return;
   const intData = await getIntegrations(target);
@@ -1258,22 +1293,7 @@ async function renderIntegrationExtras(container, target) {
 
   const renderGroup = (title, items) => {
     if (!items.length) return '';
-    const rows = items.map(it => {
-      const noteHtml = it.note
-        ? '<div class="settings-note settings-tight settings-dim">' + escHtml(it.note) + '</div>'
-        : '';
-      const envHtml = it.configure_at?.route === 'server.env'
-        ? '<div class="settings-note settings-dim">' + escHtml(t('tab.sistema.int.server_env')) + '</div>'
-        : '';
-      return `<div class="svc" data-int="${escHtml(it.id)}">
-        <div class="svc-head">
-          <span>${escHtml(it.name)}</span>
-          <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
-        </div>
-        <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
-        ${noteHtml}${envHtml}</div>`;
-    }).join('');
-    return sect(title, rows);
+    return sect(title, integrationRowsHtml(items));
   };
 
   let html = '';
@@ -2287,7 +2307,7 @@ function handleClick(e) {
   if (!btn) return;
   switch (btn.dataset.action) {
     case 'set-section':
-      section = btn.dataset.section;
+      section = canon(btn.dataset.section);
       localStorage.setItem('sb-set-section', section);
       // `data-focus` arriva dalle card del catalogo: porta alla sezione giusta
       // *e* al riquadro del connettore, che in fondo a una pagina di quattordici

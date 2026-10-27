@@ -442,6 +442,8 @@ def test_mcp_tool_server_enabled(client, fake, monkeypatch):
     assert tool["kind"] == "tool_server"
     assert tool["state"] == "connected"
     assert tool["reason"] == "tools_ok"
+    # tool servers are configured in the web Studio, not in Impostazioni
+    assert tool["configure_at"]["web"] == "/?studio=tools&focus=my-tools"
 
 
 def test_mcp_tool_server_error(client, fake, monkeypatch):

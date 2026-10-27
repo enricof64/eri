@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.ui.work
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.model.IntegrationsUi
+import io.github.enricof64.eri.ui.profile.openWeb
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -109,9 +113,10 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
 private enum class MoreSub { MEMBERS }
 
 /**
- * Altro in Lavoro: members and invitations, GitHub/Forgejo (connections, each
- * project's tracker and webhook), linked folders, agents and approvals, the
- * calendar layer, Lavoro settings, and «Torna a Personale».
+ * Altro in Lavoro: members and invitations, the space's connections and agents
+ * (read-only, from /v1/integrations and /v1/agents in the space, with links to
+ * the web where they are configured), each project's tracker and webhook,
+ * linked folders, the calendar layer, Lavoro settings, and «Torna a Personale».
  */
 @Composable
 fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
@@ -146,15 +151,6 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
         }
         item {
             LabeledCard(stringResource(R.string.work_more_forges)) {
-                val conns = ui.connections
-                when {
-                    conns == null -> Text(stringResource(R.string.work_more_forges_unknown), style = BrainType.bodySmall, color = c.t2)
-                    conns.isEmpty() -> Text(stringResource(R.string.work_more_forges_none), style = BrainType.bodySmall, color = c.t2)
-                    else -> conns.forEach { cn ->
-                        Text(listOfNotNull(cn.provider.ifBlank { null }, cn.label.ifBlank { null }, cn.login).joinToString(" · "), style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
                 projects.filter { it.hasRepo }.forEach { p ->
                     val tr = ui.trackers[p.id]
                     val wh = ui.webhooks[p.id]
@@ -202,8 +198,50 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
             }
         }
         item {
-            BrainCard {
-                MoreRow(stringResource(R.string.work_more_agents), stringResource(R.string.work_more_agents_hint, ui.held.size))
+            LabeledCard(stringResource(R.string.work_more_agents)) {
+                val agents = ui.spaceAgents
+                when {
+                    agents == null -> Text(stringResource(R.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
+                    agents.isEmpty() -> Text(stringResource(R.string.work_more_agents_none), style = BrainType.bodySmall, color = c.t2)
+                    else -> agents.forEach { a ->
+                        Text("${a.emoji?.takeIf { it.isNotBlank() }?.let { "$it " } ?: ""}${a.name}".trim(), style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.work_more_agents_hint, ui.held.size), style = BrainType.meta, color = c.t3)
+                val webPath = IntegrationsUi.link(ui.spaceIntegrations?.webBase, IntegrationsUi.studioPath("agents", null, space.id))
+                if (webPath != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth().clickable { ctx.openWeb(webPath) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.work_more_manage_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+        item {
+            LabeledCard(stringResource(R.string.work_more_space_links)) {
+                val spaceItems = ui.spaceIntegrations?.items?.filter { it.kind == "space" }.orEmpty()
+                when {
+                    ui.spaceIntegrations == null -> Text(stringResource(R.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
+                    spaceItems.isEmpty() -> Text(stringResource(R.string.work_more_space_links_none), style = BrainType.bodySmall, color = c.t2)
+                    else -> spaceItems.forEach { item ->
+                        val link = IntegrationsUi.link(ui.spaceIntegrations?.webBase, item.webPath ?: IntegrationsUi.settingsPath("spazi", space.id))
+                        Column(Modifier.fillMaxWidth().then(if (link != null) Modifier.clickable { ctx.openWeb(link) } else Modifier).padding(vertical = 6.dp)) {
+                            Text(item.name, style = BrainType.body, color = c.t1)
+                            Text("${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: "web"}", style = BrainType.meta, color = c.t3)
+                        }
+                    }
+                }
+                if (ui.spaceIntegrations?.webBase != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth().clickable {
+                        IntegrationsUi.link(ui.spaceIntegrations?.webBase, IntegrationsUi.settingsPath("spazi", space.id))?.let { ctx.openWeb(it) }
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.work_more_configure_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))
+                    }
+                }
             }
         }
         item {

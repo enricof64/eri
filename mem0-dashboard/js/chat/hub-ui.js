@@ -1,5 +1,5 @@
 /**
- * Hub — the «Hub» tab of the Agent Studio (docs/brain-assist/SPEC.md §42.12):
+ * Hub — inside the Agent Studio's «Catalogo» (agents) and «Skill» (skills) tabs (docs/brain-assist/SPEC.md §42.12):
  * one catalogue of the agents and skills shipped with ERI and of the hubs the
  * administrator configured. «Vedi e installa» opens the consent screen: what
  * the item may do, recomputed by the server from the item's own files (reads,
@@ -16,11 +16,12 @@ import { assist } from './client.js';
 import * as HUB from './hub.js';
 
 const enc = encodeURIComponent;
-const H = { data: null, kind: '', cur: null, ticked: [], confirm: false, busy: false };
+const H = { data: null, cur: null, ticked: [], confirm: false, busy: false };
 let redraw = () => {};
 let errorText = e => String((e && e.message) || e);
 let openAgent = () => {};
 let reloadAgents = () => {};
+let loading = false;
 
 const badge = (text, tone) => `<span class="chat-auto-badge" data-tone="${escHtml(tone || 'idle')}">${escHtml(text)}</span>`;
 const note = (text, tone) => `<p class="chat-auto-note" data-tone="${escHtml(tone || 'warn')}">${escHtml(text)}</p>`;
@@ -37,6 +38,19 @@ export function configure(c) {
 
 export function reset() { H.cur = null; H.ticked = []; H.confirm = false; }
 
+export function data() { return H.data; }
+
+export function hasCur() { return !!H.cur; }
+
+export function consent() { return consentHtml(); }
+
+export function ensure() {
+  if (!H.data && !loading) {
+    loading = true;
+    load().finally(() => { loading = false; });
+  }
+}
+
 export async function load() {
   try { H.data = await assist(`/v1/hub/catalog?lang=${enc(lang)}`); } catch (e) {
     fail(e);
@@ -46,11 +60,6 @@ export async function load() {
 }
 
 // ── rendering ───────────────────────────────────────────────────────────────
-
-export function html() {
-  if (!H.data) { load(); return `<p class="chat-auto-empty">${escHtml(t('tab.chat.loading'))}</p>`; }
-  return H.cur ? consentHtml() : listHtml();
-}
 
 function itemBadges(it) {
   const bk = HUB.badgeKey(it);
@@ -76,20 +85,20 @@ function tile(it) {
       <div class="chat-form-actions chat-auto-actions">` + actHtml + '</div></li>';
 }
 
-function listHtml() {
-  const d = H.data;
-  const opt = (v, k) => `<option value="${escHtml(v)}"${H.kind === v ? ' selected' : ''}>${escHtml(tx(k))}</option>`;
-  let out = `<p class="chat-auto-dim">${escHtml(tx('lead'))}</p>
-    <div class="chat-auto-row"><label class="chat-check">${escHtml(tx('kind_label'))}
-      <select data-hub-c="kind">` + opt('', 'kind_all') + opt('agent', 'kind_agents') + opt('skill', 'kind_skills')
-    + '</select></label></div>';
-  for (const h of d.hubs || []) {
-    if (h.error) out += note((h.name || h.url || h.id) + ': ' + tx('hub_error', { code: h.error }), 'warn');
+export function skillsHtml() {
+  if (!H.data) {
+    ensure();
+    return '';
   }
-  const items = HUB.filterItems(d.items, H.kind);
-  out += items.length ? '<ul class="st-tiles">' + items.map(tile).join('') + '</ul>'
-    : `<p class="chat-auto-empty">${escHtml(tx('empty'))}</p>`;
-  return out;
+  const items = (H.data.items || []).filter(it => it.kind === 'skill');
+  if (!items.length) return '';
+  return `<section class="chat-gal-sec"><h3>${escHtml(tx('skills_title'))}</h3><p class="chat-auto-dim">${escHtml(tx('lead'))}</p><ul class="st-tiles">` + items.map(tile).join('') + '</ul></section>';
+}
+
+export function hubErrors() {
+  if (!H.data) return [];
+  return (H.data.hubs || []).filter(h => h.error)
+    .map(h => (h.name || h.url || h.id) + ': ' + tx('hub_error', { code: h.error }));
 }
 
 function entryRow(e) {
@@ -161,7 +170,7 @@ function consentHtml() {
 
 // ── actions ─────────────────────────────────────────────────────────────────
 
-async function review(key) {
+export async function review(key) {
   const it = ((H.data && H.data.items) || []).find(x => x.key === key);
   if (!it || H.busy) return;
   H.busy = true;
@@ -205,8 +214,7 @@ export function onClick(e) {
 export function onChange(e) {
   const c = e.target.closest('[data-hub-c]');
   if (!c) return false;
-  if (c.dataset.hubC === 'kind') H.kind = c.value;
-  else if (c.dataset.hubC === 'confirm') H.confirm = c.checked;
+  if (c.dataset.hubC === 'confirm') H.confirm = c.checked;
   else if (c.dataset.hubC === 'tick') {
     const set = new Set(H.ticked);
     if (c.checked) set.add(c.dataset.tool); else set.delete(c.dataset.tool);

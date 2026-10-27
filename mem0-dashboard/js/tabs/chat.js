@@ -33,6 +33,7 @@
  * translated fallback: nothing about one installation is written here.
  */
 import { normalizePrefs } from './chat-prefs-model.js';
+import { readStudioLink } from '../settings-link.js';
 import { t, lang, d as fmtDate } from '../i18n.js';
 import { escHtml, toast, modal, icon, orb } from '../ui.js';
 import { assist, ChatSocket, AssistError, BASE } from '../chat/client.js';
@@ -89,6 +90,9 @@ const store = {
 };
 // retired key: the agent of the next new chat is no longer remembered (new chats start with ERI)
 store.drop('sb-chat-agent');
+
+// Studio deep link: set by takeStudioLink() and consumed in init()
+let studioLink = null;
 
 // Module state survives tab switches (the module is imported once); the DOM
 // does not — init() gets a fresh container each time and re-renders.
@@ -176,6 +180,7 @@ export async function init(el) {
   root = el;
   root.classList.add('chat-host');
   root.innerHTML = skeleton();
+  studioLink = readStudioLink() || studioLink;
   art = createArtifactPanel({
     state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
     assist, base: BASE, t, escHtml, toast, copyText, lang: () => lang,
@@ -219,7 +224,15 @@ export function openLater(what) { pending = what || null; }
 function consumePending() {
   const w = pending;
   pending = null;
-  if (!w || !alive()) return;
+  if (!alive()) return;
+  if (studioLink) {
+    const sl = studioLink;
+    studioLink = null;
+    studioUi.show(sl.sub, sl.focus);
+    showView('studio');
+    return;
+  }
+  if (!w) return;
   if (w.code && /^[A-Za-z0-9_-]{1,64}$/.test(w.code)) codeUi.openInChat(w.code);
   else if (w.codeNew) {
     showView('code');
@@ -257,7 +270,7 @@ async function boot() {
     return;
   }
   const last = store.get('sb-chat-conv', '');
-  if (last && !S.current) openConversation(last, { quiet: true });
+  if (last && !S.current && !studioLink) openConversation(last, { quiet: true });
 }
 
 async function refreshLists() {

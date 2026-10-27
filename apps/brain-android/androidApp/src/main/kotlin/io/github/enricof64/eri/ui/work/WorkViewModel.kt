@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
+import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.CodeForkCleanup
 import io.github.enricof64.eri.shared.history.CodeForkList
 import io.github.enricof64.eri.shared.history.ForkGraph
+import io.github.enricof64.eri.shared.model.Integrations
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.net.WorkApi
 import io.github.enricof64.eri.shared.spaces.SpaceMember
@@ -79,6 +81,8 @@ data class WorkUi(
     val trackers: Map<String, TrackerStatus> = emptyMap(),
     val webhooks: Map<String, WebhookStatus> = emptyMap(),
     val folders: Map<String, LinkCheck> = emptyMap(),
+    val spaceIntegrations: Integrations? = null,
+    val spaceAgents: List<ChatAgent>? = null,
     /** Folder browser state per project/kind: key is "$pid/$kind". */
     val folderBrowse: Map<String, Part<FolderBrowse>> = emptyMap(),
     val connections: List<CodeForgeConnection>? = null,
@@ -653,6 +657,14 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
         launchSafe({ _state.update { it.copy(connections = null) } }) {
             val c = app.repository.spacesApi().spaceConnections(spaceId)
             _state.update { it.copy(connections = c) }
+        }
+        launchSafe({ _state.update { it.copy(spaceIntegrations = Integrations(1, null, emptyList(), emptyList())) } }) {
+            val ints = api().integrations()
+            _state.update { it.copy(spaceIntegrations = ints) }
+        }
+        launchSafe({ _state.update { it.copy(spaceAgents = emptyList()) } }) {
+            val agents = api().agents()
+            _state.update { it.copy(spaceAgents = agents) }
         }
         launchSafe({ }) {
             val ps = _state.value.projects.data ?: app.repository.spacesApi().projects(spaceId).also { p -> _state.update { it.copy(projects = Part(p)) } }

@@ -6,7 +6,7 @@ import { initSpaces, spaceName, switchTo } from './spaces.js';
 import * as SM from './shell-model.js';
 import * as M from './work/model.js';
 import { takeGithubReturn } from './github-return.js';
-import { takeSettingsLink } from './settings-link.js';
+import { takeSettingsLink, takeStudioLink } from './settings-link.js';
 // Registers <eri-orb> (DESIGN.md §3). A side-effect import: no exports.
 import './orb.js';
 
@@ -625,6 +625,7 @@ applyStatic();                                   // etichette statiche di index.
 // SPEC §89: back from GitHub («Connetti GitHub»): open Impostazioni → I miei
 // collegamenti, whose GitHub card finishes it with the person's session.
 if (takeGithubReturn() || takeSettingsLink()) state.tab = 'sistema';
+else if (takeStudioLink()) state.tab = 'chat';
 // Il tema è già applicato da theme-boot.js prima del paint; qui si scrive solo
 // l'etichetta del bottone, che altrimenti resterebbe il glifo nudo di
 // index.html. Non è applyTheme(): quella riscriverebbe localStorage a ogni

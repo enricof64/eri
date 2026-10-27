@@ -256,8 +256,6 @@
     <string name="work_more_members">Members and invitations</string>
     <string name="work_more_members_hint">%1$d people · who works with you, on which projects</string>
     <string name="work_more_forges">GitHub and Forgejo</string>
-    <string name="work_more_forges_unknown">Connections are shown to the space\'s owners and admins.</string>
-    <string name="work_more_forges_none">No connection linked to this space.</string>
     <string name="work_more_forges_hint">Linked connections, never a copy of the token. Linking is done from the dashboard.</string>
     <string name="work_tracker_none">no tracker</string>
     <string name="work_tracker_paused">tracker paused (%1$s)</string>
@@ -274,6 +272,12 @@
     <string name="work_more_calendar_hint">Work layer: ticket due dates today; meetings when the calendar has a work layer</string>
     <string name="work_more_settings">Lavoro settings</string>
     <string name="work_more_settings_hint">Name, members, morning brief</string>
+    <string name="work_more_agents_none">No agent in this space</string>
+    <string name="work_more_loading">Loading…</string>
+    <string name="work_more_manage_web">Manage in Studio on the web ›</string>
+    <string name="work_more_space_links">Space connections</string>
+    <string name="work_more_space_links_none">No connection</string>
+    <string name="work_more_configure_web">Configure on the web ›</string>
     <string name="work_err_conflict">Someone changed this ticket meanwhile: here is the latest version, try again.</string>
     <string name="work_err_forbidden">You cannot do this in this project.</string>
     <string name="work_err_not_found">Not found, or no longer visible to you.</string>

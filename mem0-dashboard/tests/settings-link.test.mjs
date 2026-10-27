@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LINK_SECTIONS,
+  SECTION_ALIASES,
+  STUDIO_TABS,
   parseSettingsLink,
   cleanSettingsLink,
+  parseStudioLink,
+  cleanStudioLink,
 } from '../js/settings-link.js';
 
 test('LINK_SECTIONS contains expected values', () => {
-  assert.deepEqual(LINK_SECTIONS, ['collegamenti', 'connettori', 'modelli', 'sorgenti', 'spazi']);
+  assert.deepEqual(LINK_SECTIONS, ['collegamenti', 'servizi', 'connettori', 'modelli', 'sorgenti', 'spazi']);
 });
 
 test('parseSettingsLink: valid section with focus', () => {
@@ -18,7 +22,7 @@ test('parseSettingsLink: valid section with focus', () => {
 
 test('parseSettingsLink: valid section without focus', () => {
   const result = parseSettingsLink('?settings=connettori');
-  assert.deepEqual(result, { section: 'connettori' });
+  assert.deepEqual(result, { section: 'servizi' });
 });
 
 test('parseSettingsLink: returns null for invalid section', () => {
@@ -45,7 +49,7 @@ test('parseSettingsLink: accepts focus exactly 80 chars', () => {
 
 test('parseSettingsLink: ignores empty focus param', () => {
   const result = parseSettingsLink('?settings=connettori&focus=');
-  assert.deepEqual(result, { section: 'connettori' });
+  assert.deepEqual(result, { section: 'servizi' });
 });
 
 test('cleanSettingsLink: removes settings and focus params', () => {
@@ -79,4 +83,62 @@ test('cleanSettingsLink: removes settings from complete URL', () => {
   const result = cleanSettingsLink(href);
   assert(!result.includes('settings='));
   assert(result.includes('other=1'));
+});
+
+test('SECTION_ALIASES maps connettori and sorgenti to servizi', () => {
+  assert.equal(SECTION_ALIASES.connettori, 'servizi');
+  assert.equal(SECTION_ALIASES.sorgenti, 'servizi');
+});
+
+test('parseSettingsLink: applies alias for connettori', () => {
+  const result = parseSettingsLink('?settings=connettori');
+  assert.deepEqual(result, { section: 'servizi' });
+});
+
+test('parseSettingsLink: applies alias for sorgenti', () => {
+  const result = parseSettingsLink('?settings=sorgenti');
+  assert.deepEqual(result, { section: 'servizi' });
+});
+
+test('STUDIO_TABS maps tab names to subviews', () => {
+  assert.equal(STUDIO_TABS.agents, 'agents');
+  assert.equal(STUDIO_TABS.catalog, 'presets');
+  assert.equal(STUDIO_TABS.presets, 'presets');
+  assert.equal(STUDIO_TABS.hub, 'presets');
+  assert.equal(STUDIO_TABS.tools, 'sources');
+  assert.equal(STUDIO_TABS.sources, 'sources');
+  assert.equal(STUDIO_TABS.skills, 'skills');
+});
+
+test('parseStudioLink: valid tab with focus', () => {
+  const result = parseStudioLink('?studio=catalog&focus=agent-1');
+  assert.deepEqual(result, { sub: 'presets', focus: 'agent-1' });
+});
+
+test('parseStudioLink: valid tab without focus', () => {
+  const result = parseStudioLink('?studio=tools');
+  assert.deepEqual(result, { sub: 'sources' });
+});
+
+test('parseStudioLink: returns null for invalid tab', () => {
+  const result = parseStudioLink('?studio=invalid');
+  assert.equal(result, null);
+});
+
+test('parseStudioLink: returns null for focus > 80 chars', () => {
+  const result = parseStudioLink(`?studio=agents&focus=${'a'.repeat(81)}`);
+  assert.equal(result, null);
+});
+
+test('parseStudioLink: ignores empty focus param', () => {
+  const result = parseStudioLink('?studio=agents&focus=');
+  assert.deepEqual(result, { sub: 'agents' });
+});
+
+test('cleanStudioLink: removes studio and focus params', () => {
+  const result = cleanStudioLink('https://example.com/?studio=catalog&focus=agent-1&other=value#hash');
+  assert(!result.includes('studio='));
+  assert(!result.includes('focus='));
+  assert(result.includes('other=value'));
+  assert(result.includes('#hash'));
 });

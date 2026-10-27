@@ -200,12 +200,10 @@
         "collegamenti": "I miei collegamenti",
         "chat": "Chat",
         "panoramica": "Panoramica",
-        "sorgenti": "Sorgenti",
         "utenti": "Utenti",
         "visibilita": "Visibilità",
         "accessi": "Accessi",
         "automazioni": "Automazioni",
-        "connettori": "Connettori",
         "modelli": "Modelli",
         "aspetto": "Aspetto",
         "app": "Collega l'app",
@@ -214,7 +212,8 @@
         "spazi": "Spazi",
         "mymodels": "I miei modelli",
         "memaccess": "Accessi alle memorie",
-        "gestisci": "Gestisci utenti"
+        "gestisci": "Gestisci utenti",
+        "servizi": "Servizi"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1127,6 +1126,9 @@
         "web_only": "Apri le impostazioni dal browser per collegare GitHub.",
         "via_connect": "via «Connetti GitHub»",
         "error": "GitHub: {message}"
+      },
+      "servizi": {
+        "addons_note": "Accese dall'ambiente del server: si vedono qui, si cambiano nella configurazione del server."
       }
     },
     "journal": {
@@ -3279,7 +3281,6 @@
         "presets_empty": "Nessun agente pronto su questo server.",
         "sub": {
           "agents": "Agenti",
-          "hub": "Hub",
           "presets": "Catalogo",
           "sources": "Strumenti",
           "skills": "Skill"
@@ -3371,7 +3372,9 @@
             "pending": "in collegamento",
             "no_tools": "nessuno strumento",
             "ok": "collegata"
-          }
+          },
+          "integrated": "Integrato",
+          "configured_in_links": "Configurato in Collegamenti"
         },
         "sk": {
           "lead": "Le skill sono indicazioni di solo testo che cambiano come ERI ti risponde. «Sempre attiva»: il testo intero è sempre nelle istruzioni di ERI. «Su richiesta»: ERI vede nome e descrizione e legge il testo quando una richiesta lo richiede. «Catalogo»: ERI non ne vede nulla finché non gli chiedi di usarla («usa la skill …»); allora la cerca, la legge e la segue per il resto della conversazione. Una skill non dà mai a ERI strumenti o permessi.",
@@ -3506,14 +3509,12 @@
             "show": "Mostra",
             "all": "Tutte"
           }
-        }
+        },
+        "update_available": "Aggiornamento disponibile",
+        "update_hint": "Nel catalogo c'è una versione più recente; la copia installata resta com'è."
       },
       "hub": {
         "lead": "Un solo catalogo degli agenti e delle skill inclusi in ERI e degli hub aggiunti dall'amministratore. Prima di installare vedi cosa può fare ogni elemento e spunti cosa può usare.",
-        "kind_label": "Mostra",
-        "kind_all": "Tutto",
-        "kind_agents": "Agenti",
-        "kind_skills": "Skill",
         "hub_error": "Questo hub ora non si legge ({code}).",
         "badge_bundled": "Incluso in ERI",
         "badge_official": "Hub ufficiale",
@@ -3551,7 +3552,8 @@
         "install": "Installa",
         "back": "Indietro",
         "done": "Installato",
-        "empty": "Niente da mostrare."
+        "empty": "Niente da mostrare.",
+        "skills_title": "Skill dagli hub"
       },
       "space": {
         "which_project": "A quale progetto?",

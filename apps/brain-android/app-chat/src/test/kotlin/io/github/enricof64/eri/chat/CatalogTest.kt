@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.studio.Catalog
 import io.github.enricof64.eri.chat.studio.CatalogAction
+import io.github.enricof64.eri.chat.studio.CatalogRow
 import io.github.enricof64.eri.chat.studio.Studio
 import io.github.enricof64.eri.shared.history.AgentHubRef
 import io.github.enricof64.eri.shared.history.AgentPresetCard
@@ -210,5 +211,11 @@ class CatalogTest {
         )
         val result = Studio.integratedFor("github", items)
         assertNull(result)
+    }
+
+    @Test fun webPathBuildsStudioPath() {
+        val row = CatalogRow(key = "github:agent:x", name = "GitHub Agent", description = "test", emoji = null, origin = null, action = CatalogAction.INSTALL)
+        val path = Catalog.webPath(row)
+        assertEquals("/?studio=catalog&focus=github%3Aagent%3Ax", path)
     }
 }

@@ -6,6 +6,7 @@ import io.github.enricof64.eri.shared.history.AgentTemplates
 import io.github.enricof64.eri.shared.history.AgentHubRef
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HubCatalog
+import io.github.enricof64.eri.shared.model.IntegrationsUi
 
 enum class CatalogAction { USE_TEMPLATE, INSTALL, INSTALL_ON_WEB, OPEN, UPDATE_ON_WEB }
 
@@ -23,6 +24,9 @@ data class CatalogRow(
 )
 
 object Catalog {
+    /** Web path for a catalog row: `/?studio=catalog&focus=key` */
+    fun webPath(row: CatalogRow): String = IntegrationsUi.studioPath("catalog", row.key)
+
     /**
      * Rows for the Catalogo tab: templates first, then agents from catalog or bundled presets.
      * - Templates: key "tpl:<id>", action USE_TEMPLATE, template set
