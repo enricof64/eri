@@ -41,6 +41,9 @@ OPS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "repos": ("list_repos", ()),
     # ticket #10: «draw the architecture of X», Mermaid made without any LLM
     "architecture": ("architecture_diagram", ()),
+    # offline programming docs (Kiwix), only when eri-coding-mcp has KIWIX_URL
+    "docs_search": ("search_offline_docs", ("query",)),
+    "docs_read": ("read_offline_doc", ("path",)),
 }
 ARCH_LEVELS = ("services", "modules", "files")
 _SCOPE_RX = re.compile(r"^[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*)*$")
@@ -76,7 +79,7 @@ def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str,
         raise GraphError(f"unknown graph operation {op!r}")
     tool, needed = OPS[op]
     repo = str(req.get("repo") or default_repo or "").strip()
-    if op not in ("repos", "search_sessions") and not repo:
+    if op not in ("repos", "search_sessions", "docs_search", "docs_read") and not repo:
         raise GraphError("no repository: pass `repo` (see graph_repos)")
     if repo and not REPO_RX.match(repo):
         raise GraphError("invalid repository name")
@@ -123,6 +126,25 @@ def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str,
         if repo:
             args["project"] = repo
         return tool, args
+    if op == "docs_search":
+        try:
+            limit = int(req.get("limit") if req.get("limit") is not None else 5)
+        except (TypeError, ValueError):
+            limit = 5
+        args = {"query": s("query", 300), "limit": max(1, min(limit, 10))}
+        source = s("source", 100)
+        if source:
+            args["source"] = source
+        return tool, args
+    if op == "docs_read":
+        path = s("path", 500)
+        if ".." in path.split("/"):
+            raise GraphError("invalid docs path")
+        try:
+            max_chars = int(req.get("max_chars") if req.get("max_chars") is not None else 8000)
+        except (TypeError, ValueError):
+            max_chars = 8000
+        return tool, {"path": path, "max_chars": max(500, min(max_chars, 12000))}
     return tool, {}
 
 
@@ -224,10 +246,17 @@ async def execute(req: Dict[str, Any], default_repo: str, owner: str, s: Optiona
                   transport: Optional[httpx.AsyncBaseTransport] = None) -> Dict[str, Any]:
     """The sandbox's answer: {ok, output} or {ok: false, error}. Never raises."""
     s = s or settings()
+    op = str(req.get("op") or "")
     try:
         tool, args = build_call(req, default_repo, owner)
         out = await call_tool(tool, args, s, transport)
     except GraphError as e:
+        err_text = str(e).lower()
+        # Check if the error is about unknown tool for docs_search/docs_read
+        if op in ("docs_search", "docs_read"):
+            tool_name = "search_offline_docs" if op == "docs_search" else "read_offline_doc"
+            if tool_name in err_text or "unknown tool" in err_text:
+                return {"ok": False, "error": "offline docs are not enabled on this server (KIWIX_URL on eri-coding-mcp)"}
         return {"ok": False, "error": str(e)}
     except Exception as e:  # noqa: BLE001 - the agent gets a message, the run goes on
         log.warning("graph tool failed: %s", type(e).__name__)

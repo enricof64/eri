@@ -295,3 +295,47 @@ def test_build_call_architecture():
     for bad in ({"level": "everything"}, {"level": "files", "scope": "../etc"}, {"level": "modules", "scope": "a b"}):
         with pytest.raises(graph.GraphError):
             graph.build_call({"op": "architecture", **bad}, "shop", "alice")
+
+
+def test_build_call_docs_search():
+    """Offline docs search (Kiwix): query required, source and limit optional."""
+    assert graph.build_call({"op": "docs_search", "query": "docker basics"}, "", "alice") == (
+        "search_offline_docs", {"query": "docker basics", "limit": 5})
+    assert graph.build_call({"op": "docs_search", "query": "auth", "limit": 10}, "", "alice")[1]["limit"] == 10
+    assert graph.build_call({"op": "docs_search", "query": "q", "limit": 99}, "", "alice")[1]["limit"] == 10  # clamped
+    assert graph.build_call({"op": "docs_search", "query": "q", "limit": 0}, "", "alice")[1]["limit"] == 1  # clamped
+    assert graph.build_call({"op": "docs_search", "query": "q", "source": "python"}, "", "alice")[1] == {
+        "query": "q", "source": "python", "limit": 5}
+    assert "source" not in graph.build_call({"op": "docs_search", "query": "q", "source": ""}, "", "alice")[1]
+    for bad in ({"op": "docs_search"}, {"op": "docs_search", "query": ""}):
+        with pytest.raises(graph.GraphError):
+            graph.build_call(bad, "", "alice")
+
+
+def test_build_call_docs_read():
+    """Offline docs read (Kiwix): path required, max_chars optional, path validation."""
+    assert graph.build_call({"op": "docs_read", "path": "docs/index.html"}, "", "alice") == (
+        "read_offline_doc", {"path": "docs/index.html", "max_chars": 8000})
+    assert graph.build_call({"op": "docs_read", "path": "x", "max_chars": 12000}, "", "alice")[1]["max_chars"] == 12000
+    assert graph.build_call({"op": "docs_read", "path": "x", "max_chars": 50000}, "", "alice")[1]["max_chars"] == 12000  # clamped
+    assert graph.build_call({"op": "docs_read", "path": "x", "max_chars": 200}, "", "alice")[1]["max_chars"] == 500  # clamped
+    with pytest.raises(graph.GraphError) as exc:
+        graph.build_call({"op": "docs_read", "path": "../etc/passwd"}, "", "alice")
+    assert "invalid docs path" in str(exc.value)
+    for bad in ({"op": "docs_read"}, {"op": "docs_read", "path": ""}):
+        with pytest.raises(graph.GraphError):
+            graph.build_call(bad, "", "alice")
+
+
+def test_execute_docs_search_not_enabled(graph_env):
+    """When the MCP doesn't have KIWIX_URL, docs_search returns a friendly error."""
+    out = asyncio.run(graph.execute({"op": "docs_search", "query": "python"}, "", "alice",
+                                    transport=mcp_transport([], answer="Unknown tool: search_offline_docs", error=True)))
+    # error answer with tool name or "unknown tool" → "not enabled"
+    assert out["ok"] is False and "offline docs are not enabled" in out["error"]
+
+
+def test_plan_mode_allows_docs_tools():
+    """Docs search and read are read-only, so allowed in Plan mode."""
+    assert modes.plan_decide("docs_search", {"query": "x"}, "c") == (True, "")
+    assert modes.plan_decide("docs_read", {"path": "x"}, "c") == (True, "")

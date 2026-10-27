@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Optional
 PI_TOOLS = "read,bash,edit,write,grep,find,ls,host_ls,host_read,host_write,host_exec"
 # Code graph + coding journal (SPEC §28.4): read-only, answered by the runner
 GRAPH_TOOLS = ("graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report",
-               "graph_repos", "coding_sessions", "graph_architecture")
+               "graph_repos", "coding_sessions", "graph_architecture", "docs_search", "docs_read")
 PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
 # The session's pull request (SPEC §97): status is read-only; open_pr pushes and
 # opens/updates the PR with the agent's title and body (approval like a push);
