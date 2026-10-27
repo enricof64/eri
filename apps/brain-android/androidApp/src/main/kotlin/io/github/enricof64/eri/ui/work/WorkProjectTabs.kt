@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +73,7 @@ private fun SectionFailed(hub: ProjectHub?, name: String) {
 @Composable
 fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
     val c = BrainTheme.colors
+    val ctx = LocalContext.current
     val hub = ui.hubs[pid]
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
@@ -87,9 +89,144 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                     if (prs != null) MiniChip(pluralStringResource(R.plurals.work_prs, prs, prs), c.lilac)
                     if (members > 0) MiniChip(pluralStringResource(R.plurals.work_members, members, members))
                 }
+                // Ticket status categories
+                val categories = t?.byCategory.orEmpty()
+                if (categories.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        categories.forEach { (cat, count) ->
+                            val catLabel = when (cat) {
+                                "unstarted" -> stringResource(R.string.work_cat_unstarted)
+                                "started" -> stringResource(R.string.work_cat_started)
+                                "review" -> stringResource(R.string.work_cat_review)
+                                "backlog" -> stringResource(R.string.work_cat_backlog)
+                                else -> cat
+                            }
+                            Text("$catLabel · $count", style = BrainType.meta, color = c.t3)
+                        }
+                    }
+                }
                 SectionFailed(h, "tickets")
             }
         }
+        // Repository card
+        val code = ui.code[pid] ?: h.sections.code
+        val (primary, _) = WorkRules.repos(h.project.links)
+        if (primary != null) item {
+            LabeledCard(stringResource(R.string.work_repository)) {
+                val repo = code?.forge?.repo
+                Text(repoShort(primary.ref), style = BrainType.body, color = c.t1)
+                repo?.defaultBranch?.let { br ->
+                    Text(stringResource(R.string.work_default_branch, br), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                repo?.parent?.fullName?.let { up ->
+                    val u = io.github.enricof64.eri.shared.work.WorkProjectRules.upstreamLine(code?.forge?.upstream)
+                    val counts = listOfNotNull(
+                        u?.ahead?.let { stringResource(R.string.work_commits_ahead, it) },
+                        u?.behind?.let { stringResource(R.string.work_commits_behind, it) },
+                    ).joinToString(" · ")
+                    LinkRow(stringResource(R.string.work_fork_of, up), counts, c.lilac) { openWeb(ctx, repo.parent?.url) }
+                }
+                val ci = WorkRules.ciState(code?.forge)
+                if (ci != null) {
+                    Text(
+                        when (ci) {
+                            "ok" -> stringResource(R.string.work_ci_green)
+                            "failed" -> stringResource(R.string.work_ci_red)
+                            "running" -> stringResource(R.string.work_ci_running)
+                            else -> ""
+                        },
+                        style = BrainType.meta, color = when (ci) { "ok" -> c.aqua; "failed" -> c.rose; else -> c.amber },
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                val commits = code?.forge?.commits.orEmpty().take(3)
+                if (commits.isNotEmpty()) {
+                    Text(stringResource(R.string.work_last_commits), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(vertical = 4.dp))
+                    commits.forEach { cm ->
+                        LinkRow(cm.short.ifBlank { cm.sha.take(7) }, cm.message.take(40) + (if (cm.message.length > 40) "…" else ""), c.t3) { openWeb(ctx, cm.url) }
+                    }
+                }
+            }
+        }
+
+        // Open PRs card
+        val pulls = io.github.enricof64.eri.shared.work.WorkProjectRules.prRows(code)
+        if (pulls.isNotEmpty()) item {
+            LabeledCard(stringResource(R.string.work_open_prs)) {
+                pulls.take(3).forEach { pr ->
+                    LinkRow(
+                        "#${pr.number} ${pr.title}",
+                        listOfNotNull(
+                            pr.head,
+                            when (pr.ci) {
+                                "success" -> stringResource(R.string.work_ci_green)
+                                "failure" -> stringResource(R.string.work_ci_red)
+                                "pending" -> stringResource(R.string.work_ci_running)
+                                else -> null
+                            }
+                        ).joinToString(" · "),
+                        when (pr.ci) {
+                            "success" -> c.aqua
+                            "failure" -> c.rose
+                            "pending" -> c.amber
+                            else -> c.t3
+                        }
+                    ) { openWeb(ctx, pr.url) }
+                }
+            }
+        }
+
+        // Recent ERI Code sessions
+        if (code?.eriCode == true) item {
+            LabeledCard(stringResource(R.string.work_eri_code_sessions)) {
+                val sessions = code.sessions.take(3)
+                if (sessions.isEmpty()) {
+                    Text(stringResource(R.string.work_code_no_sessions), style = BrainType.meta, color = c.t3)
+                } else {
+                    sessions.forEach { s ->
+                        val id = WorkRules.str(s, "id")
+                        LinkRow(
+                            WorkRules.str(s, "title") ?: WorkRules.str(s, "path") ?: (id ?: ""),
+                            listOfNotNull(WorkRules.str(s, "visibility")?.let { if (it == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared) }).joinToString(" · "),
+                            c.lilac,
+                        ) { WorkHandoff.code(ctx, space.id, pid, id) }
+                    }
+                }
+            }
+        }
+
+        // Linked folders
+        val folders = io.github.enricof64.eri.shared.work.WorkProjectRules.folderRows(h.project.links, emptyList())
+        val folderItems = folders.filter { it.kind in listOf("nextcloud_folder", "note_folder") }
+        item {
+            LabeledCard(stringResource(R.string.work_linked_folders)) {
+                if (folderItems.isEmpty()) {
+                    Text(stringResource(R.string.work_no_linked_folders), style = BrainType.meta, color = c.t3)
+                } else {
+                    folderItems.forEach { f ->
+                        Text(f.ref, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            }
+        }
+
+        // Architecture summary
+        val arch = h.sections.architecture
+        if (arch != null && arch.available) item {
+            val stats = io.github.enricof64.eri.shared.work.WorkProjectRules.archStats(arch)
+            LabeledCard(stringResource(R.string.work_architecture_summary)) {
+                stats?.let { (nodes, edges) ->
+                    Text(
+                        stringResource(R.string.work_arch_components, nodes, edges) +
+                            (arch.generatedAt?.let { " · " + relative(it) } ?: ""),
+                        style = BrainType.meta, color = c.t3
+                    )
+                }
+            }
+        }
+
         val mine = t?.assignedToMe.orEmpty()
         if (mine.isNotEmpty()) item {
             LabeledCard(stringResource(R.string.work_assigned_to_me)) {
@@ -247,6 +384,73 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                 runs.take(5).forEach { r ->
                     val col = when { r.status != null && r.status != "completed" -> c.amber; r.conclusion == "success" -> c.aqua; else -> c.rose }
                     LinkRow(r.name ?: "CI", listOfNotNull(r.branch, r.conclusion ?: r.status).joinToString(" · "), col) { openWeb(ctx, r.url) }
+                }
+            }
+        }
+        // Fork and upstream info
+        val repo = code?.forge?.repo
+        if (repo?.fork == true || repo?.parent != null) item {
+            LabeledCard(stringResource(R.string.work_repo_primary, repoShort(repo?.url ?: ""))) {
+                repo?.parent?.let { p ->
+                    LinkRow(
+                        stringResource(R.string.work_fork_of, p.fullName ?: ""),
+                        "",
+                        c.lilac,
+                    ) { openWeb(ctx, p.url ?: "") }
+                }
+                val upstreamState = io.github.enricof64.eri.shared.work.WorkProjectRules.upstreamLine(code?.forge?.upstream)
+                upstreamState?.let { u ->
+                    val aheadBehind = listOfNotNull(
+                        u.ahead?.let { stringResource(R.string.work_commits_ahead, it) },
+                        u.behind?.let { stringResource(R.string.work_commits_behind, it) },
+                    ).joinToString(" · ")
+                    if (aheadBehind.isNotBlank()) {
+                        Text(aheadBehind, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            }
+        }
+        // Latest commits
+        val commits = code?.forge?.commits.orEmpty()
+        if (commits.isNotEmpty()) item {
+            LabeledCard(stringResource(R.string.work_latest_commits)) {
+                commits.take(3).forEach { cm ->
+                    LinkRow(
+                        cm.short.ifBlank { cm.sha.take(7) },
+                        cm.message.take(60) + (if (cm.message.length > 60) "…" else ""),
+                        c.t3,
+                    ) { openWeb(ctx, cm.url) }
+                    cm.author?.let { a ->
+                        Text(listOfNotNull(a, cm.date?.let { relative(it) }).joinToString(" · "),
+                            style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+        }
+        // Branches
+        val branches = code?.forge?.branches.orEmpty().take(10)
+        if (branches.isNotEmpty()) item {
+            LabeledCard(stringResource(R.string.work_branches)) {
+                branches.forEach { b ->
+                    Text(WorkRules.str(b, "name") ?: "?", style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                if (code?.forge?.branches?.size ?: 0 > 10) Text(
+                    stringResource(R.string.work_more_branches, (code?.forge?.branches?.size ?: 0) - 10),
+                    style = BrainType.meta, color = c.t3
+                )
+            }
+        }
+        // Known forks
+        val knownForks = code?.forge?.forks.orEmpty()
+        if (knownForks.isNotEmpty()) item {
+            val forkCount = code?.forge?.repo?.forksCount
+            LabeledCard(stringResource(R.string.work_known_forks, if (forkCount != null && forkCount > knownForks.size) forkCount else knownForks.size)) {
+                knownForks.forEach { f ->
+                    LinkRow(
+                        f.fullName ?: "",
+                        listOfNotNull(f.owner, f.updatedAt?.let { relative(it) }).joinToString(" · "),
+                        c.t3,
+                    ) { openWeb(ctx, f.url) }
                 }
             }
         }
@@ -491,18 +695,102 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
         }
     }
     if (linking) {
-        var path by remember { mutableStateOf("") }
+        var path by remember { mutableStateOf(if (kind == "note_folder") "" else "/") }
+        var manualMode by remember { mutableStateOf(false) }
+        val browse = ui.folderBrowse["$pid/$kind"]
+
+        var newName by remember { mutableStateOf("") }
+        LaunchedEffect(path, manualMode) {
+            if (!manualMode) vm.browseFolder(pid, kind, path)
+        }
+
         AlertDialog(
             onDismissRequest = { linking = false },
             title = { Text(stringResource(R.string.work_link_folder)) },
             text = {
                 Column {
-                    Text(stringResource(if (kind == "note_folder") R.string.work_link_note_hint else R.string.work_link_nc_hint), style = BrainType.meta, color = c.t3)
-                    OutlinedTextField(path, { path = it }, singleLine = true, label = { Text(stringResource(R.string.work_folder_path)) })
+                    if (!manualMode) {
+                        // Folder picker mode
+                        Text(stringResource(if (kind == "note_folder") R.string.work_folder_picker_hint else R.string.work_folder_picker_hint), style = BrainType.meta, color = c.t3)
+                        Spacer(Modifier.height(8.dp))
+
+                        // Current path display
+                        Text(path.ifBlank { "/" }, style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
+
+                        // Parent navigation
+                        val browse_data = browse?.data
+                        if (browse_data?.parent != null) {
+                            TextButton(onClick = { path = browse_data.parent!! }) {
+                                Text(".. " + stringResource(R.string.work_folder_up), style = BrainType.meta)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+
+                        // Scrollable folder list
+                        when {
+                            browse?.loading == true -> Text(stringResource(R.string.work_loading), style = BrainType.meta, color = c.t3)
+                            browse?.error != null -> Text(browse.error?.message ?: stringResource(R.string.work_error), style = BrainType.meta, color = c.rose)
+                            browse_data?.reason == "not_configured" -> Text(notConfigured, style = BrainType.meta, color = c.t2)
+                            browse_data?.ok == false -> Text(stringResource(if (browse_data.reason == "not_found") R.string.work_folder_not_found else R.string.work_error), style = BrainType.meta, color = c.rose)
+                            else -> {
+                                val folders = browse_data?.folders.orEmpty()
+                                if (folders.isEmpty()) {
+                                    Text(stringResource(R.string.work_folder_empty), style = BrainType.meta, color = c.t3)
+                                } else {
+                                    LazyColumn(
+                                        Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        items(folders.size) { i ->
+                                            val f = folders[i]
+                                            val subpath = f.path.takeIf { it.isNotBlank() }
+                                            Row(
+                                                Modifier.fillMaxWidth().clickable(enabled = subpath != null) { if (subpath != null) path = subpath }
+                                                    .padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(f.name, style = BrainType.body, color = c.t1)
+                                                    f.notes?.let { n ->
+                                                        Text(pluralStringResource(R.plurals.work_notes_count, n, n), style = BrainType.meta, color = c.t3)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (kind == "note_folder" && browse_data?.ok == true) {
+                            // a new ERI Note folder: the first note creates it
+                            Spacer(Modifier.height(8.dp))
+                            val target = io.github.enricof64.eri.shared.work.WorkProjectRules.newFolderPath(kind, path, newName)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(newName, { newName = it }, singleLine = true, modifier = Modifier.weight(1f),
+                                    label = { Text(stringResource(R.string.work_folder_new)) })
+                                TextButton(enabled = target != null, onClick = {
+                                    if (target != null) { linking = false; vm.linkFolder(pid, kind, target, notConfigured) }
+                                }) { Text(stringResource(R.string.work_folder_create_here)) }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { manualMode = true }) {
+                            Text(stringResource(R.string.work_folder_manual))
+                        }
+                    } else {
+                        // Manual path entry mode
+                        Text(stringResource(if (kind == "note_folder") R.string.work_link_note_hint else R.string.work_link_nc_hint), style = BrainType.meta, color = c.t3)
+                        OutlinedTextField(path, { path = it }, singleLine = true, label = { Text(stringResource(R.string.work_folder_path)) })
+                    }
                 }
             },
             confirmButton = {
-                TextButton(enabled = path.isNotBlank(), onClick = { linking = false; vm.linkFolder(pid, kind, path.trim(), notConfigured) }) { Text(stringResource(R.string.work_link)) }
+                val canPick = io.github.enricof64.eri.shared.work.WorkProjectRules.canPick(kind, path)
+                TextButton(enabled = canPick, onClick = { linking = false; vm.linkFolder(pid, kind, path.trim(), notConfigured) }) {
+                    Text(stringResource(R.string.work_link))
+                }
             },
             dismissButton = { TextButton({ linking = false }) { Text(stringResource(R.string.work_cancel)) } },
         )

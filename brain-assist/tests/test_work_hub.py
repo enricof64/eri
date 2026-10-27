@@ -158,6 +158,24 @@ def test_hub_chats_from_the_project_folder(client, fake, world):
     assert r.json()["sections"]["chats"]["folder_id"] == folder["id"]
 
 
+def test_hub_architecture_section_present(client, fake, world, arch):
+    r = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/hub", headers=H)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert "architecture" in d["sections"]
+    a = d["sections"]["architecture"]
+    assert "available" in a and "stats" in a
+    assert "mermaid" not in a  # never the diagram in the hub
+
+
+def test_hub_architecture_unavailable_when_no_repo(client, fake, world):
+    # Project without repo
+    r = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/hub", headers=H)
+    d = r.json()
+    a = d["sections"]["architecture"]
+    assert a["available"] is False and a["reason"] == "no_repo"
+
+
 # ── attachments ───────────────────────────────────────────────────────────────
 
 def _files(tmp_path):
@@ -337,7 +355,7 @@ def folders(fake, world, monkeypatch):
     from assist.project_folders import Entry
     box = {"linked": {SC: {"url": "http://dav", "user": "work", "password": "pw"},
                       "alice": {"url": "http://dav", "user": "alice", "password": "pa"}},
-           "stat_users": [], "notes_users": []}
+           "stat_users": [], "notes_users": [], "browse_calls": []}
     fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
         200, json={"service": "nextcloud", "scope": "per_user", "users": dict(box["linked"])})
     tree = {"/Lavoro/Acme Care": True, "/Lavoro/brief.pdf": False}
@@ -348,6 +366,16 @@ def folders(fake, world, monkeypatch):
             return None
         return Entry(path.rsplit("/", 1)[-1], path, tree[path], "/remote.php/dav/files/work" + path)
     monkeypatch.setattr(project_folders, "stat", stat)
+
+    async def browse(conf, path):
+        box["browse_calls"].append(path)
+        if path == "/":
+            return [{"name": "Lavoro", "path": "/Lavoro"}]
+        elif path == "/Lavoro":
+            return [{"name": "Acme Care", "path": "/Lavoro/Acme Care"}]
+        else:
+            return None
+    monkeypatch.setattr(project_folders, "browse", browse)
 
     def notes(req):
         box["notes_users"].append(req.headers.get("authorization"))
@@ -400,6 +428,86 @@ def test_folder_check_refusals(client, fake, world, folders):
     assert r.status_code == 404 and r.json()["error"]["code"] == "project.not_found"
 
 
+def _browse(client, kind, path="", h=H, pid=PID):
+    return client.get(f"/v1/app/spaces/{WS}/projects/{pid}/links/browse", headers=h,
+                      params={"kind": kind, "path": path})
+
+
+def test_nextcloud_browse_at_root(client, fake, world, folders):
+    r = _browse(client, "nextcloud_folder", "").json()
+    assert r["kind"] == "nextcloud_folder" and r["path"] == "/" and r["parent"] is None
+    assert r["ok"] is True
+    assert len(r["folders"]) == 1 and r["folders"][0]["name"] == "Lavoro"
+    r = _browse(client, "nextcloud_folder", "/").json()
+    assert r["path"] == "/" and r["ok"] is True
+
+
+def test_nextcloud_browse_at_subfolder(client, fake, world, folders):
+    r = _browse(client, "nextcloud_folder", "Lavoro").json()
+    assert r["path"] == "/Lavoro" and r["parent"] == "/" and r["ok"] is True
+    assert [f["name"] for f in r["folders"]] == ["Acme Care"]
+    # "/Lavoro/Acme Care" exists in the tree but browse on it returns None (no children)
+    r = _browse(client, "nextcloud_folder", "/Lavoro/Acme Care").json()
+    assert r["path"] == "/Lavoro/Acme Care" and r["parent"] == "/Lavoro"
+    assert r["ok"] is False and r["reason"] == "not_found"
+    assert r["folders"] == []
+
+
+def test_nextcloud_browse_unknown_folder(client, fake, world, folders):
+    r = _browse(client, "nextcloud_folder", "Nope").json()
+    assert r["ok"] is False and r["reason"] == "not_found"
+
+
+def test_notes_browse_at_root(client, fake, world, folders):
+    r = _browse(client, "note_folder", "").json()
+    assert r["kind"] == "note_folder" and r["path"] == "" and r["parent"] is None
+    assert r["ok"] is True
+    assert len(r["folders"]) == 2
+    folders_by_name = {f["name"]: f for f in r["folders"]}
+    assert "Lavoro" in folders_by_name and "Personale" in folders_by_name
+    assert folders_by_name["Lavoro"]["notes"] == 2
+    assert folders_by_name["Personale"]["notes"] == 1
+    r = _browse(client, "note_folder", "/").json()
+    assert r["path"] == "" and r["ok"] is True
+
+
+def test_notes_browse_at_subfolder(client, fake, world, folders):
+    r = _browse(client, "note_folder", "Lavoro").json()
+    assert r["path"] == "Lavoro" and r["parent"] == "" and r["ok"] is True
+    assert len(r["folders"]) == 1
+    assert r["folders"][0]["name"] == "Acme Care" and r["folders"][0]["notes"] == 2
+    r = _browse(client, "note_folder", "Lavoro/Acme Care").json()
+    assert r["path"] == "Lavoro/Acme Care" and r["parent"] == "Lavoro"
+    assert len(r["folders"]) == 1 and r["folders"][0]["name"] == "Riunioni"
+    assert r["folders"][0]["notes"] == 1
+
+
+def test_notes_browse_empty_folder(client, fake, world, folders):
+    # An empty folder (no notes in it): ok is still True
+    r = _browse(client, "note_folder", "Lavoro/Acme Care/Riunioni").json()
+    assert r["ok"] is True and r["path"] == "Lavoro/Acme Care/Riunioni"
+    assert r["folders"] == []
+
+
+def test_folder_browse_without_space_nextcloud(client, fake, world, folders):
+    del folders["linked"][SC]
+    for kind in ("nextcloud_folder", "note_folder"):
+        r = _browse(client, kind, "Lavoro").json()
+        assert r["ok"] is False and r["reason"] == "not_configured"
+        assert r["folders"] == []
+    assert folders["browse_calls"] == []
+
+
+def test_folder_browse_refusals(client, fake, world, folders):
+    for kind, path in (("repo", "x"), ("note_folder", "a/../b")):
+        r = _browse(client, kind, path)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "project.bad_link", (kind, path)
+    r = _browse(client, "note_folder", "x", h={"Authorization": "Bearer sbmcp_alice"})
+    assert r.status_code == 404                                   # not in the space
+    r = _browse(client, "note_folder", "x", pid="pr_01JZZZZZZZZZZZZZZZZZZZZZZZ")
+    assert r.status_code == 404 and r.json()["error"]["code"] == "project.not_found"
+
+
 # ── the «Codice» section (SPEC §63) ─────────────────────────────────────────
 
 def test_code_section_with_a_primary_repo(client, fake, world, monkeypatch):
@@ -441,8 +549,9 @@ def arch(fake, world, monkeypatch):
     monkeypatch.setenv("CODE_GRAPH_MCP_URL", "http://graph.example/mcp")
     box = {"calls": [], "fail": False, "extra": {}}
 
-    async def call(tool, args, timeout=None):
+    async def call(tool, args, timeout=None, max_chars=None):
         box["calls"].append((tool, args))
+        box["max_chars"] = max_chars
         if box["fail"]:
             raise graph.GraphError("code graph unreachable (ConnectError)")
         return json.dumps({**box["extra"], "repo": args["repo"], "level": args["level"], "available": True,
@@ -546,3 +655,22 @@ def test_plain_mermaid_artifacts_are_unchanged():
     from assist.artifacts import render
     doc, _ = render.document({"type": "mermaid", "title": "t"}, {"type": "mermaid", "content": MMD})
     assert "pz(" not in doc and "pz-tools" not in doc
+
+
+def test_architecture_json_is_never_cut_at_the_model_cap(monkeypatch):
+    """A diagram over MCP_RESULT_MAX_CHARS (4000) used to be truncated with a
+    trailing note, so json.loads failed and the tab said «unavailable»."""
+    import asyncio
+
+    from assist.code import graph
+    from assist.mcp_client import protocol
+    monkeypatch.setenv("CODE_GRAPH_MCP_URL", "http://graph.example/mcp")
+    big = json.dumps({"available": True, "mermaid": "flowchart LR\n" + "  a --> b\n" * 2000})
+    assert len(big) > 4000
+
+    async def call_tool(ep, name, arguments):
+        return {"content": [{"type": "text", "text": big}]}
+    monkeypatch.setattr(protocol, "call_tool", call_tool)
+    full = asyncio.run(graph.call("architecture_diagram", {"repo": "acme"}, max_chars=graph.JSON_MAX_CHARS))
+    assert json.loads(full)["available"] is True
+    assert "truncated" in asyncio.run(graph.call("architecture_diagram", {"repo": "acme"}))

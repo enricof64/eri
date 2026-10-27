@@ -11,6 +11,9 @@ import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TicketDraft
 import io.github.enricof64.eri.shared.work.WorkRules
+import io.github.enricof64.eri.shared.work.FolderBrowse
+import io.github.enricof64.eri.shared.work.ForgeView
+import io.github.enricof64.eri.shared.work.ForgeRepo
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -276,5 +279,66 @@ class WorkTest {
         assertTrue("\"plan\":true" in seen[1].third, seen[1].third)
         assertEquals("/v1/app/spaces/$ws/tickets/ACME-1/eri/execute", seen[2].first.substringAfter(' '))
         assertTrue("\"pr\":\"12\"" in seen[3].third, seen[3].third)
+    }
+
+    @Test
+    fun forgeRepoWithForkAndParentDecodes() {
+        val repo = BrainJson.decodeFromString(ForgeRepo.serializer(), """{
+            "full_name":"alice/fork",
+            "default_branch":"main",
+            "fork":true,
+            "forks_count":3,
+            "stars":5,
+            "parent":{"full_name":"upstream/repo","url":"https://git/upstream/repo","default_branch":"main"},
+            "url":"https://git/alice/fork"
+        }""")
+        assertTrue(repo.fork)
+        assertEquals(3, repo.forksCount)
+        assertEquals(5, repo.stars)
+        assertEquals("upstream/repo", repo.parent?.fullName)
+    }
+
+    @Test
+    fun forgeViewWithCommitsAndUpstreamDecodes() {
+        val view = BrainJson.decodeFromString(ForgeView.serializer(), """{
+            "available":true,
+            "provider":"github",
+            "repo":{"full_name":"user/repo","url":"https://github.com/user/repo"},
+            "commits":[
+                {"sha":"abc123","short":"abc123","message":"Fix bug","author":"Alice","date":"2026-10-27","url":"https://github.com/user/repo/commit/abc123"}
+            ],
+            "forks":[
+                {"full_name":"bob/fork","url":"https://github.com/bob/fork","owner":"bob","default_branch":"main","updated_at":"2026-10-26"}
+            ],
+            "upstream":{"full_name":"upstream/repo","url":"https://github.com/upstream/repo","default_branch":"main","ahead_by":5,"behind_by":2}
+        }""")
+        assertEquals(1, view.commits.size)
+        assertEquals("abc123", view.commits[0].sha)
+        assertEquals(1, view.forks.size)
+        assertEquals("bob/fork", view.forks[0].fullName)
+        assertEquals("upstream/repo", view.upstream?.fullName)
+        assertEquals(5, view.upstream?.aheadBy)
+        assertEquals(2, view.upstream?.behindBy)
+    }
+
+    @Test
+    fun folderBrowseDecodes() {
+        val browse = BrainJson.decodeFromString(FolderBrowse.serializer(), """{
+            "kind":"nextcloud_folder",
+            "path":"/Work",
+            "parent":"/",
+            "ok":true,
+            "folders":[
+                {"name":"Projects","path":"/Work/Projects"},
+                {"name":"Notes","path":"/Work/Notes","notes":3}
+            ]
+        }""")
+        assertEquals("nextcloud_folder", browse.kind)
+        assertEquals("/Work", browse.path)
+        assertEquals("/", browse.parent)
+        assertTrue(browse.ok)
+        assertEquals(2, browse.folders.size)
+        assertEquals("Projects", browse.folders[0].name)
+        assertEquals(3, browse.folders[1].notes)
     }
 }

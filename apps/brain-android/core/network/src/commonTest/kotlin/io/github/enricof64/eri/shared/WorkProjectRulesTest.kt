@@ -9,11 +9,14 @@ import io.github.enricof64.eri.shared.work.ForgeView
 import io.github.enricof64.eri.shared.work.ProjectCode
 import io.github.enricof64.eri.shared.work.ProjectLink
 import io.github.enricof64.eri.shared.work.WorkProjectRules
+import io.github.enricof64.eri.shared.work.ArchSummary
+import io.github.enricof64.eri.shared.work.ForgeUpstream
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // Fictional data only.
@@ -165,5 +168,76 @@ class WorkProjectRulesTest {
     fun webUrlEncodesSpecialCharacters() {
         val url = WorkProjectRules.webUrl("https://example.com", "ws space", "pr/project")
         assertEquals("https://example.com/?space=ws%20space&project=pr%2Fproject", url)
+    }
+
+    @Test
+    fun newFolderPathBuildsCorrectPaths() {
+        // Nextcloud: "/" parent
+        assertEquals("/folder", WorkProjectRules.newFolderPath("nextcloud_folder", "/", "folder"))
+        // Nextcloud: nested parent
+        assertEquals("/parent/folder", WorkProjectRules.newFolderPath("nextcloud_folder", "/parent", "folder"))
+        // Note: empty parent
+        assertEquals("folder", WorkProjectRules.newFolderPath("note_folder", "", "folder"))
+        // Note: nested parent
+        assertEquals("parent/folder", WorkProjectRules.newFolderPath("note_folder", "parent", "folder"))
+    }
+
+    @Test
+    fun newFolderPathRejectsInvalidNames() {
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", ""))
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", "  "))
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", "folder/sub"))
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", "folder\\sub"))
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", "."))
+        assertNull(WorkProjectRules.newFolderPath("nextcloud_folder", "/", ".."))
+    }
+
+    @Test
+    fun canPickAllowsOnlyNonRootPaths() {
+        assertFalse(WorkProjectRules.canPick("nextcloud_folder", "/"))
+        assertTrue(WorkProjectRules.canPick("nextcloud_folder", "/folder"))
+        assertFalse(WorkProjectRules.canPick("note_folder", ""))
+        assertTrue(WorkProjectRules.canPick("note_folder", "folder"))
+        assertFalse(WorkProjectRules.canPick("unknown", "any"))
+    }
+
+    @Test
+    fun upstreamLineExtractsValues() {
+        val upstream = ForgeUpstream(fullName = "org/upstream", aheadBy = 5, behindBy = 3)
+        val state = WorkProjectRules.upstreamLine(upstream)
+        assertEquals("org/upstream", state?.fullName)
+        assertEquals(5, state?.ahead)
+        assertEquals(3, state?.behind)
+    }
+
+    @Test
+    fun upstreamLineReturnsNullWhenAbsent() {
+        assertNull(WorkProjectRules.upstreamLine(null))
+    }
+
+    @Test
+    fun archStatsExtractsNodesAndEdges() {
+        val stats = ArchSummary(
+            available = true,
+            stats = buildJsonObject {
+                put("nodes", 9)
+                put("edges", 7)
+            }
+        )
+        val pair = WorkProjectRules.archStats(stats)
+        assertEquals(Pair(9, 7), pair)
+    }
+
+    @Test
+    fun archStatsReturnsNullWhenStatsAbsent() {
+        val arch1 = ArchSummary(available = true)
+        assertNull(WorkProjectRules.archStats(arch1))
+        assertNull(WorkProjectRules.archStats(null))
+    }
+
+    @Test
+    fun archStatsReturnsNullWhenFieldsMissing() {
+        val stats1 = ArchSummary(available = true, stats = buildJsonObject { put("nodes", 5) })
+        assertNull(WorkProjectRules.archStats(stats1))
     }
 }

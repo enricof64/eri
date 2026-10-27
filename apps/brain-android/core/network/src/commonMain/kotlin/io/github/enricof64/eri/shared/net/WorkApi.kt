@@ -10,6 +10,7 @@ import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.work.ArchitectureView
 import io.github.enricof64.eri.shared.work.EriStart
 import io.github.enricof64.eri.shared.work.EriStatus
+import io.github.enricof64.eri.shared.work.FolderBrowse
 import io.github.enricof64.eri.shared.work.HeldComments
 import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.LinkCheck
@@ -218,6 +219,12 @@ class WorkApi(
             auth(); space(); parameter("kind", kind); parameter("ref", ref)
         }
     }, LinkCheck.serializer())
+
+    suspend fun browseLinks(projectId: String, kind: String, path: String): FolderBrowse = decode(call {
+        http.get("$baseUrl$sp/projects/${seg(projectId)}/links/browse") {
+            auth(); space(); parameter("kind", kind); parameter("path", path)
+        }
+    }, FolderBrowse.serializer())
 
     suspend fun addLink(projectId: String, kind: String, ref: String): ProjectLink =
         send("$sp/projects/${seg(projectId)}/links", Verb.POST,

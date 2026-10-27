@@ -58,12 +58,16 @@ def forge(fake, monkeypatch):
         {"id": 1, "name": "CI", "status": "completed", "conclusion": "success", "head_branch": "main",
          "html_url": "https://github.com/acme/care/actions/runs/1"}]})
     fake.routes[f"GET {g}/branches"] = route([{"name": "main", "commit": {"sha": "abc"}, "protected": True}])
+    fake.routes[f"GET {g}/commits"] = route([])
+    fake.routes[f"GET {g}/forks"] = route([])
     f = "forge.example/api/v1/repos/acme/care"
     fake.routes[f"GET {f}"] = route({"full_name": "acme/care", "default_branch": "main", "private": False})
     fake.routes[f"GET {f}/pulls"] = route([])
     fake.routes[f"GET {f}/branches"] = route([{"name": "main", "commit": {"id": "def"}}])
     fake.routes[f"GET {f}/actions/tasks"] = route({"workflow_runs": [
         {"id": 9, "display_title": "build", "status": "failure", "head_branch": "main"}]})
+    fake.routes[f"GET {f}/commits"] = route([])
+    fake.routes[f"GET {f}/forks"] = route([])
     return box
 
 
@@ -149,3 +153,60 @@ def test_another_space_has_no_connection(forge):
     import asyncio
     d = asyncio.run(fv.summary("ws_01JZZZZZZZZZZZZZZZZZZZZZZ0", PRIMARY))
     assert d["reason"] == "no_connection" and not forge["calls"]
+
+
+def test_github_non_fork_has_no_upstream(forge):
+    import asyncio
+    d = asyncio.run(_sum())
+    assert d["available"] is True
+    assert "upstream" not in d
+    assert "commits" in d  # but commits/forks should exist
+    assert "forks" in d
+
+
+
+
+def test_github_fork_commits_forks_and_upstream(forge, fake):
+    import asyncio
+    calls = []
+    g = "api.github.com/repos/bob/care"
+    fake.routes[f"GET {g}"] = lambda r: httpx.Response(200, json={
+        "full_name": "bob/care", "default_branch": "dev", "fork": True, "forks_count": 2,
+        "parent": {"full_name": "acme/care", "html_url": "https://github.com/acme/care", "default_branch": "main"}})
+    for part in ("pulls", "branches"):
+        fake.routes[f"GET {g}/{part}"] = lambda r: httpx.Response(200, json=[])
+    fake.routes[f"GET {g}/actions/runs"] = lambda r: httpx.Response(200, json={"workflow_runs": []})
+    fake.routes[f"GET {g}/commits"] = lambda r: httpx.Response(200, json=[
+        {"sha": "a" * 40, "html_url": "https://github.com/bob/care/commit/a",
+         "commit": {"message": "Fix login\n\nbody", "author": {"name": "alice", "date": "2026-10-20T10:00:00Z"}}}])
+    fake.routes[f"GET {g}/forks"] = lambda r: httpx.Response(200, json=[
+        {"full_name": "carol/care", "html_url": "https://github.com/carol/care", "owner": {"login": "carol"}}])
+
+    def compare(req):
+        calls.append((req.url.path, dict(req.url.params)))
+        return httpx.Response(forge["cmp"], json={"ahead_by": 3, "behind_by": 1, "status": "diverged"})
+    fake.routes["GET api.github.com/repos/acme/care/compare/main...bob:dev"] = compare
+    forge["cmp"] = 200
+    d = asyncio.run(_sum({**PRIMARY, "url": "https://github.com/bob/care", "owner": "bob"}))
+    assert d["repo"]["fork"] is True and d["repo"]["parent"]["full_name"] == "acme/care"
+    assert d["commits"][0]["short"] == "a" * 7 and d["commits"][0]["message"] == "Fix login"
+    assert d["commits"][0]["author"] == "alice" and d["forks"][0]["owner"] == "carol"
+    assert d["upstream"] == {"full_name": "acme/care", "url": "https://github.com/acme/care",
+                             "default_branch": "main", "ahead_by": 3, "behind_by": 1, "status": "diverged"}
+    assert calls and calls[0][1].get("per_page") == "1"
+    fv.reset_cache()
+    fv._ETAGS.clear()
+    forge["cmp"] = 500                                       # a failing compare fails alone
+    d = asyncio.run(_sum({**PRIMARY, "url": "https://github.com/bob/care", "owner": "bob"}))
+    assert "upstream" in d["errors"] and "ahead_by" not in d["upstream"] and d["commits"]
+
+
+def test_forgejo_fork_has_upstream_without_compare(forge, fake):
+    import asyncio
+    f = "forge.example/api/v1/repos/acme/care"
+    fake.routes[f"GET {f}"] = lambda r: httpx.Response(200, json={
+        "full_name": "acme/care", "default_branch": "main", "fork": True,
+        "parent": {"full_name": "up/care", "html_url": "https://forge.example/up/care", "default_branch": "main"}})
+    d = asyncio.run(_sum(FPRIMARY))
+    assert d["upstream"]["full_name"] == "up/care" and "ahead_by" not in d["upstream"]
+    assert not any("compare" in c[2] for c in forge["calls"])

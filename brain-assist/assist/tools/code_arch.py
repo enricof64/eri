@@ -119,7 +119,7 @@ async def _handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
         call_args: Dict[str, Any] = {"repo": gid, "level": level, "format": "json"}
         if scope:
             call_args["scope"] = scope
-        raw = json.loads(await graph.call("architecture_diagram", call_args))
+        raw = json.loads(await graph.call("architecture_diagram", call_args, max_chars=graph.JSON_MAX_CHARS))
     except (graph.GraphError, ValueError, json.JSONDecodeError):
         report(source="code_graph", err="unavailable")
         return "The code graph did not answer, try again later."

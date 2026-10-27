@@ -12,6 +12,7 @@ import io.github.enricof64.eri.shared.net.WorkApi
 import io.github.enricof64.eri.shared.spaces.SpaceMember
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.work.EriStatus
+import io.github.enricof64.eri.shared.work.FolderBrowse
 import io.github.enricof64.eri.shared.work.HeldComment
 import io.github.enricof64.eri.shared.work.LinkCheck
 import io.github.enricof64.eri.shared.work.MyWork
@@ -74,6 +75,8 @@ data class WorkUi(
     val trackers: Map<String, TrackerStatus> = emptyMap(),
     val webhooks: Map<String, WebhookStatus> = emptyMap(),
     val folders: Map<String, LinkCheck> = emptyMap(),
+    /** Folder browser state per project/kind: key is "$pid/$kind". */
+    val folderBrowse: Map<String, Part<FolderBrowse>> = emptyMap(),
     val connections: List<CodeForgeConnection>? = null,
     /** Architecture diagrams per project (server decides availability and fallback reason). */
     val architecture: Map<String, Part<io.github.enricof64.eri.shared.work.ArchitectureView>> = emptyMap(),
@@ -270,6 +273,16 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
         }
         a.addLink(pid, kind, c.ref ?: ref)
         openProject(pid)
+    }
+
+    /** Browses folders for linking (folder picker, SPEC §62). */
+    fun browseFolder(pid: String, kind: String, path: String) = launchSafe({ e ->
+        _state.update { it.copy(folderBrowse = it.folderBrowse + ("$pid/$kind" to Part(error = e))) }
+    }) {
+        val key = "$pid/$kind"
+        _state.update { it.copy(folderBrowse = it.folderBrowse + (key to (it.folderBrowse[key] ?: Part()).copy(loading = true, error = null))) }
+        val result = api().browseLinks(pid, kind, path)
+        _state.update { it.copy(folderBrowse = it.folderBrowse + (key to Part(result))) }
     }
 
     fun loadWorkflow(pid: String) = launchSafe({ }) {

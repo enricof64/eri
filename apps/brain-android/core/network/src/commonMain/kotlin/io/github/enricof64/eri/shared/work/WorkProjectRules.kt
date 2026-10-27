@@ -7,6 +7,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
+data class UpstreamState(val fullName: String?, val ahead: Int?, val behind: Int?)
+
 /**
  * Pure functions for the work project hub's UI (SPEC §61–§63): colors, visibility rules, link formatting.
  * No IO, no dependencies on Android or platform APIs.
@@ -181,5 +183,51 @@ object WorkProjectRules {
         val encodedSpace = BrainUri.percentEncode(spaceId)
         val encodedProject = BrainUri.percentEncode(projectId)
         return "$url/?space=$encodedSpace&project=$encodedProject"
+    }
+
+    /**
+     * Builds a folder path for browsing: nextcloud parent "/" → "/name", else "$parent/name";
+     * notes parent "" → "name", else "$parent/name". Returns null if the name is blank,
+     * contains '/', '\\', or is "." or "..".
+     */
+    fun newFolderPath(kind: String, parent: String, name: String): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed.contains('/') || trimmed.contains('\\') || trimmed == "." || trimmed == "..") {
+            return null
+        }
+        return when (kind) {
+            "nextcloud_folder" -> if (parent == "/") "/$trimmed" else "$parent/$trimmed"
+            "note_folder" -> if (parent.isEmpty()) trimmed else "$parent/$trimmed"
+            else -> null
+        }
+    }
+
+    /**
+     * Whether a folder path is pickable (can be linked). False at the root ("/" or "").
+     */
+    fun canPick(kind: String, path: String): Boolean {
+        return when (kind) {
+            "nextcloud_folder" -> path != "/"
+            "note_folder" -> path.isNotEmpty()
+            else -> false
+        }
+    }
+
+    /**
+     * Extracts upstream state from ForgeUpstream: full_name, ahead, behind, or null if upstream is absent.
+     */
+    fun upstreamLine(upstream: ForgeUpstream?): UpstreamState? {
+        return upstream?.let { UpstreamState(it.fullName, it.aheadBy, it.behindBy) }
+    }
+
+    /**
+     * Extracts node/edge stats from ArchSummary's JsonObject stats: returns Pair(nodes, edges) if both
+     * are present as integers, else null.
+     */
+    fun archStats(arch: ArchSummary?): Pair<Int, Int>? {
+        val stats = arch?.stats ?: return null
+        val nodes = (stats["nodes"] as? JsonObject)?.let { it.jsonPrimitive.intOrNull } ?: stats["nodes"]?.jsonPrimitive?.intOrNull
+        val edges = (stats["edges"] as? JsonObject)?.let { it.jsonPrimitive.intOrNull } ?: stats["edges"]?.jsonPrimitive?.intOrNull
+        return if (nodes != null && edges != null) Pair(nodes, edges) else null
     }
 }
