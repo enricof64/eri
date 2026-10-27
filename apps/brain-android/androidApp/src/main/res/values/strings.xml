@@ -150,8 +150,15 @@
     <string name="work_status">Status</string>
     <string name="work_decisions">Latest decisions</string>
     <string name="work_decisions_none">No decisions yet.</string>
+    <string name="work_project_status">Project status</string>
+    <string name="work_status_no_text">No status yet.</string>
+    <string name="work_status_updating">ERI is writing the status…</string>
+    <string name="work_status_written_by">Written by ERI · %1$s</string>
+    <string name="work_activity_eri_for">ERI for %1$s</string>
+    <string name="work_status_refresh">Refresh</string>
     <string name="work_activity">Activity</string>
     <string name="work_activity_none">No activity yet.</string>
+    <string name="work_activity_show_more">Show more</string>
     <string name="work_ev_created">created</string>
     <string name="work_ev_comment">commented on</string>
     <string name="work_ev_status">moved</string>

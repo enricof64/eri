@@ -11,19 +11,23 @@ import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.net.WorkApi
 import io.github.enricof64.eri.shared.spaces.SpaceMember
 import io.github.enricof64.eri.shared.spaces.SpaceProject
+import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.EriStatus
 import io.github.enricof64.eri.shared.work.FolderBrowse
 import io.github.enricof64.eri.shared.work.HeldComment
 import io.github.enricof64.eri.shared.work.LinkCheck
 import io.github.enricof64.eri.shared.work.MyWork
+import io.github.enricof64.eri.shared.work.ProjectActivity
 import io.github.enricof64.eri.shared.work.ProjectCode
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.work.ProjectStatus
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketDraft
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TrackerStatus
 import io.github.enricof64.eri.shared.work.WebhookStatus
+import io.github.enricof64.eri.shared.work.WorkProjectRules
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.shared.work.WorkflowStatus
 import kotlinx.coroutines.CancellationException
@@ -84,6 +88,10 @@ data class WorkUi(
     val architectureHtml: Map<String, Part<String>> = emptyMap(),
     /** ERI Code sessions whose «Mergia» is in flight (their button waits). */
     val merging: Set<String> = emptySet(),
+    /** SPEC §105: project status per project. */
+    val status: Map<String, Part<ProjectStatus>> = emptyMap(),
+    /** SPEC §105: project activity per project; items accumulated across pages, `next` from last page. */
+    val activity: Map<String, Part<ProjectActivity>> = emptyMap(),
     /** A one-shot message (saved, refused…), already in words. */
     val message: String? = null,
     /** Set after a successful save: the sheet closes. */
@@ -295,6 +303,48 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
         if (_state.value.members.isNotEmpty()) return@launchSafe
         val m = app.repository.spacesApi().members(spaceId).members
         _state.update { it.copy(members = m) }
+    }
+
+    fun loadStatus(pid: String) {
+        _state.update { it.copy(status = it.status + (pid to (it.status[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(status = it.status + (pid to Part(it.status[pid]?.data, error = e))) } }) {
+            val s = api().projectStatus(pid)
+            _state.update { it.copy(status = it.status + (pid to Part(s))) }
+            // the server is writing a new status in the background: fetch it once more
+            if (s.refreshing) {
+                kotlinx.coroutines.delay(20_000)
+                val fresh = api().projectStatus(pid)
+                _state.update { it.copy(status = it.status + (pid to Part(fresh))) }
+            }
+        }
+    }
+
+    fun refreshStatus(pid: String) {
+        _state.update { it.copy(status = it.status + (pid to (it.status[pid] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(status = it.status + (pid to Part(it.status[pid]?.data, error = e))) } }) {
+            val s = api().refreshProjectStatus(pid)
+            _state.update { it.copy(status = it.status + (pid to Part(s))) }
+        }
+    }
+
+    fun loadActivity(pid: String, more: Boolean = false) {
+        val key = pid
+        val before = if (more) _state.value.activity[key]?.data?.next else null
+        _state.update { it.copy(activity = it.activity + (key to (it.activity[key] ?: Part()).copy(loading = true, error = null))) }
+        launchSafe({ e -> _state.update { it.copy(activity = it.activity + (key to Part(it.activity[key]?.data, error = e))) } }) {
+            val a = api().projectActivity(pid, before = before)
+            _state.update { st ->
+                val oldActivity = st.activity[key]?.data
+                val merged = if (more && oldActivity != null) {
+                    // Merge old items with new ones, accumulating
+                    val mergedItems = WorkProjectRules.mergeActivity(oldActivity.items, a.items)
+                    a.copy(items = mergedItems)
+                } else {
+                    a
+                }
+                st.copy(activity = st.activity + (key to Part(merged)))
+            }
+        }
     }
 
     /** «Architettura» (SPEC §98): the view, then — when there is a diagram — the viewer page in this look. */

@@ -7,6 +7,7 @@ import io.github.enricof64.eri.shared.history.ForkGraph
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.spaces.SpaceRules
+import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.ArchitectureView
 import io.github.enricof64.eri.shared.work.EriStart
 import io.github.enricof64.eri.shared.work.EriStatus
@@ -15,9 +16,11 @@ import io.github.enricof64.eri.shared.work.HeldComments
 import io.github.enricof64.eri.shared.work.HubProject
 import io.github.enricof64.eri.shared.work.LinkCheck
 import io.github.enricof64.eri.shared.work.MyWork
+import io.github.enricof64.eri.shared.work.ProjectActivity
 import io.github.enricof64.eri.shared.work.ProjectCode
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.work.ProjectStatus
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TicketComment
@@ -194,6 +197,18 @@ class WorkApi(
     suspend fun hub(projectId: String): ProjectHub = get("$sp/projects/${seg(projectId)}/hub", ProjectHub.serializer(), inSpace = true)
 
     suspend fun code(projectId: String): ProjectCode = get("$sp/projects/${seg(projectId)}/code", ProjectCode.serializer(), inSpace = true)
+
+    suspend fun projectStatus(projectId: String): ProjectStatus = get("$sp/projects/${seg(projectId)}/status", ProjectStatus.serializer(), inSpace = true)
+
+    suspend fun refreshProjectStatus(projectId: String): ProjectStatus =
+        send("$sp/projects/${seg(projectId)}/status/refresh", Verb.POST, "{}", ProjectStatus.serializer()) { space() }
+
+    suspend fun projectActivity(projectId: String, before: String? = null, limit: Int = 30): ProjectActivity = decode(call {
+        http.get("$baseUrl$sp/projects/${seg(projectId)}/activity") {
+            auth(); space(); parameter("limit", limit)
+            before?.takeIf { it.isNotBlank() }?.let { parameter("before", it) }
+        }
+    }, ProjectActivity.serializer())
 
     /** SPEC §86: the local forks of the project's repo (code permission), in the space. */
     suspend fun forks(projectId: String): CodeForkList =

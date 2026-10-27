@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,11 +76,33 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val hub = ui.hubs[pid]
+    LaunchedEffect(pid) { vm.loadStatus(pid); vm.loadActivity(pid) }
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
         val t = h.sections.tickets
         val prs = (ui.code[pid] ?: h.sections.code)?.forge?.pulls?.size
         val members = ui.members.count { m -> m.projectScope == "all" || pid in m.projects.keys }
+        // SPEC §105: the status written by ERI (no card at all when the request failed: degrade silently)
+        val statusPart = ui.status[pid]
+        if (statusPart != null && !(statusPart.data == null && statusPart.error != null)) item {
+            LabeledCard(stringResource(R.string.work_project_status)) {
+                val st = statusPart.data
+                val text = st?.text
+                when {
+                    text != null -> {
+                        Text(text, style = BrainType.body, color = c.t1)
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.work_status_written_by, st.generatedAt?.let { relative(it) } ?: ""),
+                            style = BrainType.meta, color = c.t3)
+                    }
+                    st?.refreshing == true || statusPart.loading -> Text(stringResource(R.string.work_status_updating), style = BrainType.bodySmall, color = c.t2)
+                    else -> Text(stringResource(R.string.work_status_no_text), style = BrainType.bodySmall, color = c.t2)
+                }
+                Spacer(Modifier.height(8.dp))
+                BrainButton(stringResource(R.string.work_status_refresh), { vm.refreshStatus(pid) }, filled = false, height = 32.dp, enabled = !statusPart.loading)
+            }
+        }
+        // SPEC §105: a later «Obiettivi» section goes here, between the status and the repository cards
         item {
             LabeledCard(stringResource(R.string.work_status)) {
                 h.project.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.body, color = c.t1) }
@@ -246,17 +269,64 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                 SectionFailed(h, "decisions")
             }
         }
+        // SPEC §105: Project activity timeline (merged activity from API)
         item {
             LabeledCard(stringResource(R.string.work_activity)) {
-                val ev = h.sections.activity?.events.orEmpty().take(8)
-                if (ev.isEmpty()) Text(stringResource(R.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
-                ev.forEach { e ->
-                    Text(
-                        listOfNotNull(e.actor, eventVerb(e.kind), e.key).joinToString(" ") + (e.at?.let { " · " + relative(it) } ?: ""),
-                        style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp),
-                    )
+                val activityPart = ui.activity[pid]
+                val items = activityPart?.data?.items.orEmpty()
+                val next = activityPart?.data?.next
+
+                if (activityPart?.data == null) {
+                    // the merged timeline is not there (yet, or it failed): the hub's ticket events
+                    val ev = h.sections.activity?.events.orEmpty().take(8)
+                    if (ev.isEmpty()) Text(stringResource(R.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
+                    ev.forEach { e ->
+                        Text(
+                            listOfNotNull(e.actor, eventVerb(e.kind), e.key).joinToString(" ") + (e.at?.let { " · " + relative(it) } ?: ""),
+                            style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    SectionFailed(h, "activity")
+                } else if (items.isEmpty()) {
+                    Text(stringResource(R.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
+                } else {
+                    var displayCount by remember { mutableStateOf(10) }
+                    items.take(displayCount).forEach { item ->
+                        val groupKind = io.github.enricof64.eri.shared.work.WorkProjectRules.activityGroup(item.kind)
+                        val dotColor = when (groupKind) {
+                            "ticket" -> c.amber
+                            "commit" -> c.aqua
+                            "pr" -> c.lilac
+                            "ci" -> if (item.title?.contains("failure", ignoreCase = true) == true) c.rose else c.aqua
+                            "code" -> c.lilac
+                            else -> c.t3
+                        }
+                        val forWhom = item.forWhom
+                        val actorLabel = when {
+                            item.actorKind == "agent" && forWhom != null -> stringResource(R.string.work_activity_eri_for, forWhom)
+                            item.actorKind == "agent" -> item.actor ?: "ERI"
+                            else -> item.actor
+                        }
+                        LinkRow(
+                            title = item.title ?: groupKind,
+                            meta = listOfNotNull(actorLabel, item.at?.let { relative(it) }).joinToString(" · "),
+                            dot = dotColor
+                        ) { openWeb(ctx, item.url) }
+                    }
+
+                    if (displayCount < items.size || next != null) {
+                        Spacer(Modifier.height(8.dp))
+                        if (displayCount < items.size) {
+                            androidx.compose.material3.TextButton(onClick = { displayCount += 10 }) {
+                                Text(stringResource(R.string.work_activity_show_more))
+                            }
+                        } else if (next != null) {
+                            androidx.compose.material3.TextButton(onClick = { vm.loadActivity(pid, more = true) }) {
+                                Text(stringResource(R.string.work_activity_show_more))
+                            }
+                        }
+                    }
                 }
-                SectionFailed(h, "activity")
             }
         }
     }

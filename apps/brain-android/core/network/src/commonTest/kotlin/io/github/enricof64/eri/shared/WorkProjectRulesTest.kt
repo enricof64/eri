@@ -11,6 +11,7 @@ import io.github.enricof64.eri.shared.work.ProjectLink
 import io.github.enricof64.eri.shared.work.WorkProjectRules
 import io.github.enricof64.eri.shared.work.ArchSummary
 import io.github.enricof64.eri.shared.work.ForgeUpstream
+import io.github.enricof64.eri.shared.work.ActivityItem
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -239,5 +240,51 @@ class WorkProjectRulesTest {
     fun archStatsReturnsNullWhenFieldsMissing() {
         val stats1 = ArchSummary(available = true, stats = buildJsonObject { put("nodes", 5) })
         assertNull(WorkProjectRules.archStats(stats1))
+    }
+
+    @Test
+    fun activityGroupCategorizesByKind() {
+        assertEquals("ticket", WorkProjectRules.activityGroup("ticket_created"))
+        assertEquals("ticket", WorkProjectRules.activityGroup("ticket_comment"))
+        assertEquals("ticket", WorkProjectRules.activityGroup("ticket_status"))
+        assertEquals("ticket", WorkProjectRules.activityGroup("ticket_link"))
+        assertEquals("commit", WorkProjectRules.activityGroup("commit"))
+        assertEquals("pr", WorkProjectRules.activityGroup("pr_open"))
+        assertEquals("pr", WorkProjectRules.activityGroup("pr"))
+        assertEquals("ci", WorkProjectRules.activityGroup("ci"))
+        assertEquals("code", WorkProjectRules.activityGroup("code_session"))
+        assertEquals("other", WorkProjectRules.activityGroup("unknown"))
+        assertEquals("other", WorkProjectRules.activityGroup(""))
+    }
+
+    @Test
+    fun mergeActivityDropsDuplicatesAndSortsNewestFirst() {
+        val old = listOf(
+            ActivityItem(kind = "ticket_created", at = "2026-10-27T10:00:00Z", ref = "tk1"),
+            ActivityItem(kind = "commit", at = "2026-10-27T09:00:00Z", ref = "abc123"),
+        )
+        val new = listOf(
+            ActivityItem(kind = "pr_open", at = "2026-10-27T11:00:00Z", ref = "pr1"),
+            ActivityItem(kind = "ticket_created", at = "2026-10-27T10:00:00Z", ref = "tk1"), // duplicate
+        )
+        val merged = WorkProjectRules.mergeActivity(old, new)
+
+        assertEquals(3, merged.size)
+        assertEquals("2026-10-27T11:00:00Z", merged[0].at) // newest first
+        assertEquals("2026-10-27T10:00:00Z", merged[1].at)
+        assertEquals("2026-10-27T09:00:00Z", merged[2].at)
+        assertEquals("pr_open", merged[0].kind)
+        assertEquals("ticket_created", merged[1].kind)
+        assertEquals("commit", merged[2].kind)
+    }
+
+    @Test
+    fun mergeActivityHandlesEmptyLists() {
+        val old = listOf(ActivityItem(kind = "commit", at = "2026-10-27T10:00:00Z", ref = "abc"))
+        val new = emptyList<ActivityItem>()
+        assertEquals(old, WorkProjectRules.mergeActivity(old, new))
+
+        val result = WorkProjectRules.mergeActivity(emptyList(), old)
+        assertEquals(old, result)
     }
 }

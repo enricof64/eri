@@ -230,4 +230,40 @@ object WorkProjectRules {
         val edges = (stats["edges"] as? JsonObject)?.let { it.jsonPrimitive.intOrNull } ?: stats["edges"]?.jsonPrimitive?.intOrNull
         return if (nodes != null && edges != null) Pair(nodes, edges) else null
     }
+
+    /**
+     * Categorize an activity item by kind: "ticket" for ticket_*, "commit", "pr", "ci", "code", else "other".
+     */
+    fun activityGroup(kind: String): String = when {
+        kind.startsWith("ticket_") -> "ticket"
+        kind == "commit" -> "commit"
+        kind == "pr_open" || kind == "pr" -> "pr"
+        kind == "ci" -> "ci"
+        kind == "code_session" -> "code"
+        else -> "other"
+    }
+
+    /**
+     * Merge new activity items with old ones: append new items, drop duplicates by (kind, at, ref),
+     * then sort newest-first (by at descending).
+     */
+    fun mergeActivity(old: List<ActivityItem>, new: List<ActivityItem>): List<ActivityItem> {
+        val seen = mutableSetOf<Triple<String, String?, String?>>()
+        val result = mutableListOf<ActivityItem>()
+
+        // Add old items (they are already in order newest-first)
+        for (item in old) {
+            val key = Triple(item.kind, item.at, item.ref)
+            if (seen.add(key)) result.add(item)
+        }
+
+        // Add new items that are not duplicates, maintaining newest-first order
+        for (item in new) {
+            val key = Triple(item.kind, item.at, item.ref)
+            if (seen.add(key)) result.add(0, item)  // Insert at beginning to keep newest-first
+        }
+
+        // Final sort by at descending to ensure correct order
+        return result.sortedByDescending { it.at }
+    }
 }
