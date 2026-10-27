@@ -579,7 +579,7 @@ class ConversationViewModel(
             } catch (_: Exception) {
                 return@launch
             }
-            _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
+            _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
         }
     }
 

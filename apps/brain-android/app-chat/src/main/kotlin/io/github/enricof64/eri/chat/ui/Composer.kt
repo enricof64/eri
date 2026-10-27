@@ -141,12 +141,16 @@ fun Composer(
     onDraftConsumed: () -> Unit = {},
     /** «Collega cartella» in the "+" menu (SPEC §21.11); null = not offered. */
     onLinkFolder: (() -> Unit)? = null,
-    /** The model selector (P3): registry chat models; empty = no selector. [selectedModel] null = «Automatico». */
+    /** The model selector (P3): registry chat models; empty = no selector. [selectedModel] null = the default model (no `model` sent). */
     models: List<CodeModelInfo> = emptyList(),
     selectedModel: String? = null,
     onSelectModel: (String?) -> Unit = {},
     /** The phone's own model, by name, offered as «Sul telefono» ([ChatModels.PHONE]); null = not downloaded/loadable: not offered. */
     localModel: String? = null,
+    /** The default chat model (null = older server: show «Automatico»). */
+    defaultModel: CodeModelInfo? = null,
+    /** The model always thinks: no «Ragiona» toggle, only the level chip. */
+    reasoningAlwaysOn: Boolean = false,
     /** «Questa chat ≈ 0,05 $»: what the conversation cost on paid models; null = nothing to show. */
     chatTotal: String? = null,
     /** Starts the in-chat voice mode (the empty composer's button); null = not offered now. */
@@ -301,7 +305,7 @@ fun Composer(
                 leadingChips?.invoke()
                 // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
                 if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
-                if (reasoningAvailable && offlineLabel == null) {
+                if (reasoningAvailable && !reasoningAlwaysOn && offlineLabel == null) {
                     val state = stringResource(if (reasoning) R.string.reasoning_on else R.string.reasoning_off)
                     val hint = stringResource(if (reasoningLocked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
                     val label = stringResource(R.string.reasoning_toggle)
@@ -315,12 +319,12 @@ fun Composer(
                         description = "$label. $state. $hint",
                     )
                 }
-                if (reasoning && !reasoningLocked && reasoningLevels.isNotEmpty() && offlineLabel == null) {
+                if ((reasoning || reasoningAlwaysOn) && !reasoningLocked && reasoningLevels.isNotEmpty() && offlineLabel == null) {
                     ReasoningLevelChip(reasoningLevels, reasoningLevel, enabled = !busy, onSelect = onReasoningLevel)
                 }
-                if (models.isNotEmpty() || localModel != null) {
+                if (models.isNotEmpty() || localModel != null || defaultModel != null) {
                     // offline the phone answers anyway (locked); picked on purpose it can be switched back
-                    ModelSelector(models, selectedModel, localModel,
+                    ModelSelector(models, selectedModel, localModel, defaultModel,
                         enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel)
                 }
                 chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
@@ -380,40 +384,69 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
         height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
 }
 
-/** «Modello: Automatico ▾»: Automatico (the server routes) or one of the registry's chat models; paid ones badged. */
+/**
+ * «Modello: Main 27B ▾»: the default model (by name), the registry's chat models, and the phone's model.
+ * If defaultModel is null (older server), shows «Automatico» instead.
+ */
 @Composable
-private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, enabled: Boolean, onSelect: (String?) -> Unit) {
+private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean, onSelect: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = models.firstOrNull { it.id == selected }
     val phone = localModel != null && selected == ChatModels.PHONE
     val phoneLabel = localModel?.let { stringResource(R.string.model_phone, it) }
     val selectorLabel = stringResource(R.string.model_selector)
     val autoLabel = stringResource(R.string.model_auto)
+    val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
+    val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(R.string.model_auto_short)
     Box {
-        // the REAL models of the server's registry (never a fixed list): «Auto» = the server routes
+        // the REAL models of the server's registry (never a fixed list); nothing picked = the default model
         ChatChip(
-            label = if (phone) phoneLabel!! else current?.let { it.label.ifBlank { it.id } } ?: stringResource(R.string.model_auto_short),
+            label = chipLabel,
             selected = false,
             onClick = { open = true },
             enabled = enabled,
             icon = if (phone) Icons.Rounded.PhoneAndroid else Icons.Rounded.Memory,
             height = 34.dp, fontSize = 12.5.sp,
             modifier = Modifier.widthIn(max = 200.dp),
-            description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: autoLabel}",
+            description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: autoLabel}",
             trailing = if (current?.paid == true) { { PaidBadge() } } else null,
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.model_auto))
-                        Text(stringResource(R.string.model_auto_help), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
-                onClick = { open = false; onSelect(null) },
-            )
+            // Default model or «Automatico» if older server
+            if (defaultModel != null) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(defaultModel.label.ifBlank { defaultModel.id })
+                            Text(
+                                buildString {
+                                    append(stringResource(R.string.model_default_detail))
+                                    if (defaultModel.vision) {
+                                        append(" · ")
+                                        append(stringResource(R.string.model_vision))
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
+                    onClick = { open = false; onSelect(null) },
+                )
+            } else {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.model_auto))
+                            Text(stringResource(R.string.model_auto_help), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
+                    onClick = { open = false; onSelect(null) },
+                )
+            }
             // the phone's own model (ERI Brain's, the pill's): offline too, no server tools
             if (phoneLabel != null) {
                 DropdownMenuItem(
@@ -438,7 +471,18 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                                 Text(m.label.ifBlank { m.id }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 if (m.paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
                             }
-                            modelDetail(m.copy(label = "", paid = false)).takeIf { it.isNotBlank() }?.let {
+                            val subtitle = buildString {
+                                append(modelDetail(m.copy(label = "", paid = false)))
+                                if (ChatModels.isLocalServer(m)) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(stringResource(R.string.model_server))
+                                }
+                                if (m.vision) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(stringResource(R.string.model_vision))
+                                }
+                            }
+                            subtitle.takeIf { it.isNotBlank() }?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

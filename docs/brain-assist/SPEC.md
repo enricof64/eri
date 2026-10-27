@@ -3271,6 +3271,22 @@ Without a file: the local models (`CODE_MODEL`, default `eri-nothink`, and `ASSI
   same rules (owner-only paid models, cost note shown before the first paid turn of a chat, usage
   tagged per model in LiteLLM). The «Ragiona» toggle maps to `defaults.chat_reasoning`.
 
+### 25.4.1 Chat picker: named models (2026-10-27)
+
+- `GET /v1/models/registry?use=chat` adds `default_model`: the model that answers when no
+  `model` is sent (`ASSIST_MODEL`), named — `{id, label, default: true, paid: false,
+  available: true, vision, supports_thinking, reasoning_levels, default_reasoning_level,
+  thinking_toggle}`. `label` = `ASSIST_MODEL_LABEL`, else the registry label, else the id;
+  thinking caps = the «Automatico» ones (§37.3.1). `auto` stays (older apps). The app lists
+  it first and sends no `model` for it; there is no «Automatico» entry any more.
+- `results` never lists the default model, `ASSIST_MODEL_DEEP`, the alias-form level models
+  (`ASSIST_REASONING_LEVELS`) or any thinking variant: they are chosen by the Think toggle and
+  the level chip (this removes the stale «deep» row next to the default).
+- Extra local chat models: `ASSIST_CHAT_MODELS` = JSON list `[{id, label, vision?,
+  thinking?: {preset: ...}, context_window?, max_tokens?}]`, LiteLLM chat models, merged into
+  the registry (a file's own entries win). Every chat row carries `vision` and
+  `thinking_toggle`. API models are listed as before (§73).
+
 ### 25.5 Events (step timeline, §23)
 Runner event log per session (`events.jsonl`, `seq`), replayed from any seq:
 `created`, `user_message {text, delivery}`, `status {status: queued(position)|running|
@@ -5980,6 +5996,38 @@ per level.
   `on`; a base without thinking support ignores the fields), whichever config form is used.
 - **Prompt cache**: unchanged — the level stays fixed per conversation on the client; a
   change of level changes the prompt prefix (§37.3.1).
+
+### 37.3.3 Thinking presets and inline reasoning (2026-10-27)
+
+- **Preset**: a `thinking` config may be `{"preset": "<family>", ...overrides}`
+  (`assist/thinking_presets.py`); it expands to the params form (§37.3.2) with `model` = the
+  registry model's id (or the override, or `ASSIST_MODEL` in `ASSIST_REASONING_PARAMS`).
+  Any params-form key overrides the preset (`off`, `on`, `levels`, `default_level`, `model`).
+  Unknown preset = registry error.
+
+  | preset | switch | levels | inline format | verified |
+  |---|---|---|---|---|
+  | `qwen3` | kwarg `enable_thinking` | — | `<think>` | from model docs |
+  | `qwen3.8` | `enable_thinking` + `reasoning_effort` | low / medium / high (= `xhigh`), default high | `<think>` | yes (2026-10-27: off → 0 reasoning chars; low/xhigh add 28/40 prompt tokens) |
+  | `gemma4` | kwarg `enable_thinking` | — | `<\|channel>thought … <channel\|>` | from model docs (live test not possible: model not loadable) |
+  | `gpt-oss` | none, always on | native `reasoning_effort` low / medium / high, default medium | harmony `<\|channel\|>analysis<\|message\|> … <\|end\|>` | from model docs |
+  | `deepseek-r1` | none, always on | — (no toggle) | `<think>`, opening tag from the template | from model docs |
+  | `glm4.5`, `glm4.6` | kwarg `enable_thinking` | — | `<think>` | from model docs |
+  | `magistral` | system prompt asking for `[THINK]` | — | `[THINK] … [/THINK]` | from model docs |
+  | `nemotron` | system line `detailed thinking on/off` | — | `<think>` | from model docs |
+
+- **Always on** (`always_on: true`): `off` is not required; turning thinking off sends the
+  default level's parameters. Capabilities add `thinking_toggle: false` (the app shows the
+  level chip without «Ragiona»). Always on without levels = no Think controls.
+- **System-line switch**: the reserved kwarg key `_system_line` is not sent as
+  `chat_template_kwargs`; `llm._payload` writes it as the first line of the system message
+  (a new one if missing). It changes the prompt prefix, like a level change.
+- **Inline reasoning reader** (`assist/thinking.py`): when the backend does not split the
+  thought into `reasoning_content`, `ThinkSplitter` separates every format of the table from
+  `content`, streaming-safe (a tag split across chunks is held back), including a closing tag
+  without its opening one at the start of the answer; harmony's `final` channel markers are
+  dropped. The thought goes where `reasoning_content` goes (the step timeline's reasoning,
+  §23); the answer stays clean.
 
 ### 37.4 Limits
 

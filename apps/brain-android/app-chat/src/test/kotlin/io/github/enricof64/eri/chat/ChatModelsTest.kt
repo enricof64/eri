@@ -7,6 +7,7 @@ import io.github.enricof64.eri.chat.conversation.ModelChoiceState
 import io.github.enricof64.eri.chat.conversation.ThinkingUi
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.ConversationViewModel
 import io.github.enricof64.eri.chat.conversation.Role
@@ -287,5 +288,104 @@ class ChatModelSelectionTest {
         assertTrue(uiWithThink.shown)
         assertFalse(uiWithThink.locked)
         assertEquals(listOf("medium", "high"), uiWithThink.levels)
+    }
+
+    @Test fun capsWhenNothingSelectedUsesDefaultModelsThenAuto() {
+        val auto = ModelThinking(true, listOf("low", "high"), "high")
+        // No default model: use auto
+        val stateNoDefault = ModelChoiceState(auto = auto, selected = null)
+        assertEquals(auto, ChatModels.caps(stateNoDefault))
+
+        // With default model: use it
+        val defaultM = LOCAL.copy(supportsThinking = true, reasoningLevels = listOf("low", "medium"), defaultReasoningLevel = "medium")
+        val stateWithDefault = ModelChoiceState(auto = auto, defaultModel = defaultM, selected = null)
+        assertEquals(defaultM.thinking, ChatModels.caps(stateWithDefault))
+
+        // Explicitly selected: ignore default
+        val selected = LOCAL.copy(id = "other")
+        val stateSelected = ModelChoiceState(auto = auto, models = listOf(selected), defaultModel = defaultM, selected = selected.id)
+        assertEquals(selected.thinking, ChatModels.caps(stateSelected))
+    }
+
+    @Test fun chipLabelShowsSelectedOrDefaultOrNull() {
+        val main = LOCAL.copy(label = "Main 27B")
+        val other = PAID.copy(label = "Other")
+
+        // Selected model
+        val stateSelected = ModelChoiceState(models = listOf(main, other), selected = other.id)
+        assertEquals("Other", ChatModels.chipLabel(stateSelected))
+
+        // Default model when nothing selected
+        val stateDefault = ModelChoiceState(models = listOf(main, other), defaultModel = main, selected = null)
+        assertEquals("Main 27B", ChatModels.chipLabel(stateDefault))
+
+        // No selection, no default
+        val stateNone = ModelChoiceState(models = listOf(main, other), selected = null)
+        assertNull(ChatModels.chipLabel(stateNone))
+    }
+
+    @Test fun alwaysOnModelHidesToggleButKeepsLevel() = runTest {
+        val alwaysOn = LOCAL.copy(
+            supportsThinking = true,
+            reasoningLevels = listOf("low", "medium", "high"),
+            defaultReasoningLevel = "medium",
+            thinkingToggle = false
+        )
+        val state = ModelChoiceState(models = listOf(alwaysOn), selected = alwaysOn.id)
+
+        // thinkingUi should show alwaysOn=true
+        val ui = ChatModels.thinkingUi(state, reasoning = false, chosenLevel = null, reasoningModel = null)
+        assertFalse(ui.shown, "toggle hidden")
+        assertTrue(ui.alwaysOn)
+        assertEquals(listOf("low", "medium", "high"), ui.levels)
+        assertEquals("medium", ui.level, "default level")
+
+        // turnModel should always send thinking=true
+        val tm = ChatModels.turnModel(state, reasoning = false, chosenLevel = "low", reasoningModel = null)
+        assertEquals(alwaysOn.id, tm.model)
+        assertEquals(true, tm.thinking, "always thinking")
+        assertEquals("low", tm.reasoningLevel)
+    }
+
+    @Test fun modelWithThinkingToggleKeepsCurrentBehavior() = runTest {
+        val normal = LOCAL.copy(
+            supportsThinking = true,
+            reasoningLevels = listOf("low", "high"),
+            defaultReasoningLevel = "high",
+            thinkingToggle = true
+        )
+        val state = ModelChoiceState(models = listOf(normal), selected = normal.id)
+
+        val ui = ChatModels.thinkingUi(state, reasoning = true, chosenLevel = null, reasoningModel = null)
+        assertTrue(ui.shown)
+        assertFalse(ui.alwaysOn)
+
+        val tm = ChatModels.turnModel(state, reasoning = true, chosenLevel = "low", reasoningModel = null)
+        assertEquals(true, tm.thinking)
+        assertEquals("low", tm.reasoningLevel)
+
+        val tmOff = ChatModels.turnModel(state, reasoning = false, chosenLevel = "low", reasoningModel = null)
+        assertEquals(false, tmOff.thinking)
+        assertNull(tmOff.reasoningLevel)
+    }
+
+    @Test fun jsonDecodingOfDefaultModel() {
+        val json = """{"id":"main","label":"Main 27B","default":true,"vision":true,"thinking_toggle":false,"supports_thinking":true,"reasoning_levels":["low","medium"],"default_reasoning_level":"medium"}"""
+        val model = BrainJson.decodeFromString(CodeModelInfo.serializer(), json)
+        assertEquals("main", model.id)
+        assertTrue(model.isDefault)
+        assertTrue(model.vision)
+        assertFalse(model.thinkingToggle)
+        assertEquals(listOf("low", "medium"), model.reasoningLevels)
+    }
+
+    @Test fun isLocalServer() {
+        val local = CodeModelInfo(id = "local", paid = false, cloud = false)
+        val cloud = CodeModelInfo(id = "claude-x", paid = false, cloud = true)
+        val paid = CodeModelInfo(id = "model-x", paid = true, cloud = false)
+
+        assertTrue(ChatModels.isLocalServer(local))
+        assertFalse(ChatModels.isLocalServer(cloud))
+        assertFalse(ChatModels.isLocalServer(paid))
     }
 }

@@ -10,7 +10,7 @@ import httpx
 
 import logging
 
-from . import http, stt_filter, thinking, toolcall_text
+from . import http, stt_filter, thinking, thinking_presets, toolcall_text
 from .config import settings
 from .errors import ApiError
 
@@ -39,8 +39,25 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
     if template_kwargs:
-        p["chat_template_kwargs"] = dict(template_kwargs)
+        kw = dict(template_kwargs)
+        line = kw.pop(thinking_presets.SYSTEM_KEY, None)
+        if line:
+            p["messages"] = _with_system_line(messages, str(line))
+        if kw:
+            p["chat_template_kwargs"] = kw
     return p
+
+
+def _with_system_line(messages: List[dict], line: str) -> List[dict]:
+    """A thinking preset's system-prompt switch (SPEC §37.3.3, e.g. Nemotron's
+    «detailed thinking on»): first line of the system message (a new one if
+    there is none). The caller's list is not modified."""
+    msgs = list(messages or [])
+    if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
+        msgs[0] = dict(msgs[0], content=f"{line}\n\n{msgs[0]['content']}")
+    else:
+        msgs.insert(0, {"role": "system", "content": line})
+    return msgs
 
 
 async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
@@ -70,7 +87,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
         d = r.json()
         choice = (d.get("choices") or [{}])[0] or {}
         msg = choice.get("message") or {}
-        if isinstance(msg.get("content"), str) and "think>" in msg["content"]:
+        if isinstance(msg.get("content"), str) and thinking.has_marker(msg["content"]):
             # SPEC §37.2: an inline <think> block is the thought, never the answer
             answer, thought = thinking.split_think(msg["content"])
             msg = dict(msg, content=answer)
@@ -176,10 +193,11 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         if shown:
             yield {"delta": shown}
         text = "".join(content)
-        if "</think>" in "".join(raw) and not think.seen_tag:
+        joined = "".join(raw)
+        if any(c in joined for c in thinking.CLOSES) and not think.seen_tag:
             # the template opened <think>: what streamed as answer was the thought.
             # The final text (text_done) is authoritative and replaces it.
-            text, late = thinking.split_think("".join(raw))
+            text, late = thinking.split_think(joined)
             if late:
                 yield {"reasoning": late}
         msg: Dict[str, Any] = {"role": "assistant", "content": text or None}

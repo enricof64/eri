@@ -58,6 +58,9 @@
     <string name="model_space_key">work space key</string>
     <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model\'s provider.</string>
     <string name="model_byok_hint">Cloud models use your own API key (Claude, Gemini, OpenAI): add it on the web, Settings → My models.</string>
+    <string name="model_default_detail">on the server (default)</string>
+    <string name="model_server">on the server</string>
+    <string name="model_vision">sees images</string>
     <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
     <string name="code_merge">Merge</string>
     <string name="code_extend">+1 h</string>

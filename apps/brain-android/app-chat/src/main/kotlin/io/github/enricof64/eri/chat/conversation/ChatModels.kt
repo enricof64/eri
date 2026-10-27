@@ -35,7 +35,7 @@ data class PaidConfirm(
 data class ModelChoiceState(
     /** Registry chat models; empty = no selector (older server, or the call failed). */
     val models: List<CodeModelInfo> = emptyList(),
-    /** null = «Automatico»: no `model` is sent, the server routes. */
+    /** null = the default model, no `model` sent to the server. */
     val selected: String? = null,
     val confirm: PaidConfirm? = null,
     /** What this conversation cost on paid models so far. */
@@ -47,12 +47,14 @@ data class ModelChoiceState(
     val localModel: String? = null,
     /** Capabilities of «Automatico» (no model picked). Null = older server. */
     val auto: ModelThinking? = null,
+    /** The default chat model, named (null = older server: show «Automatico»). */
+    val defaultModel: CodeModelInfo? = null,
 ) {
     val selectedModel: CodeModelInfo? get() = models.firstOrNull { it.id == selected }
     /** «Sul telefono» is picked: turns are answered on the phone, online or not. */
     val phoneSelected: Boolean get() = selected == ChatModels.PHONE && localModel != null
     /** Something to pick from: the registry's models, or at least the phone's. */
-    val hasSelector: Boolean get() = models.isNotEmpty() || localModel != null
+    val hasSelector: Boolean get() = models.isNotEmpty() || localModel != null || defaultModel != null
 }
 
 /** What a turn sends: model, thinking, and reasoning level. */
@@ -72,6 +74,8 @@ data class ThinkingUi(
     val levels: List<String> = emptyList(),
     /** The selected reasoning level; null = not set. */
     val level: String? = null,
+    /** The model always thinks: no «Ragiona» toggle, only the level chip. */
+    val alwaysOn: Boolean = false,
 )
 
 /** The pure rules of the chat's model choice: unit-tested without Android. */
@@ -120,11 +124,24 @@ object ChatModels {
     /** The key is the work space's, not the person's. */
     fun isSpaceKey(m: CodeModelInfo): Boolean = m.key == "space"
 
+    /** The label of the selected registry model; if selected == null: the default model label; else null. */
+    fun chipLabel(state: ModelChoiceState): String? {
+        val sel = state.selected
+        val m = if (sel != null) state.models.firstOrNull { it.id == sel } else state.defaultModel
+        return m?.let { it.label.ifBlank { it.id } }
+    }
+
+    /** A model running on the user's server (not a cloud model). */
+    fun isLocalServer(m: CodeModelInfo): Boolean = !isCloud(m)
+
     /** Thinking capabilities of whoever answers the next turn; null = older server (legacy toggle). */
     fun caps(state: ModelChoiceState): ModelThinking? {
-        val auto = state.auto ?: return null
-        val sel = state.selected?.takeUnless { it == PHONE } ?: return auto
-        return state.models.firstOrNull { it.id == sel }?.thinking ?: ModelThinking()
+        val sel = state.selected?.takeUnless { it == PHONE }
+        return if (sel != null) {
+            state.models.firstOrNull { it.id == sel }?.thinking ?: ModelThinking()
+        } else {
+            state.defaultModel?.thinking ?: state.auto
+        }
     }
 
     /** The level actually sent: the chosen one if offered, else the server's default, else the first. */
@@ -137,7 +154,9 @@ object ChatModels {
         val c = caps(state) ?: return TurnModel(effective(state.selected, reasoning, reasoningModel))
         val model = state.selected?.takeUnless { it == PHONE }
         if (!c.supportsThinking) return TurnModel(model)
-        return TurnModel(model, thinking = reasoning, reasoningLevel = if (reasoning) level(c, chosenLevel) else null)
+        // Model always thinks: send thinking=true regardless of the reasoning toggle
+        val actualReasoning = if (!c.thinkingToggle) true else reasoning
+        return TurnModel(model, thinking = actualReasoning, reasoningLevel = if (actualReasoning) level(c, chosenLevel) else null)
     }
 
     /** The chips above the composer. */
@@ -145,6 +164,10 @@ object ChatModels {
         if (state.phoneSelected) return ThinkingUi()
         val c = caps(state) ?: return ThinkingUi(shown = reasoningModel != null, locked = state.selected != null)
         if (!c.supportsThinking) return ThinkingUi()
+        // When the model always thinks, hide the toggle but show the level chip if available
+        if (!c.thinkingToggle) {
+            return ThinkingUi(shown = false, alwaysOn = true, levels = c.reasoningLevels, level = level(c, chosenLevel))
+        }
         return ThinkingUi(shown = true, levels = c.reasoningLevels, level = level(c, chosenLevel))
     }
 }

@@ -502,6 +502,8 @@ fun ConversationPane(
                     selectedModel = model.modelChoice.selected,
                     onSelectModel = actions.onSelectModel,
                     localModel = model.modelChoice.localModel,
+                    defaultModel = model.modelChoice.defaultModel,
+                    reasoningAlwaysOn = model.thinking.alwaysOn,
                     chatTotal = model.modelChoice.total?.let { t -> stringResource(R.string.model_chat_total, moneyText(t.amount, t.currency)) },
                     onVoiceChat = actions.voice.onStart.takeIf { model.voiceChatOffered },
                     contextRing = extras?.contextRing ?: ringContext?.let { ctx ->
