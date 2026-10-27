@@ -1325,7 +1325,7 @@
       "newsletter_preview": "Anteprima newsletter",
       "empty": "Nessuna storia corrisponde alle tue preferenze.",
       "error": "Errore: {message}",
-      "not_linked": "Nessuna connessione FreshRSS. Collegala in Impostazioni → Connettori.",
+      "not_linked": "Nessuna connessione FreshRSS. Collegala in Impostazioni → I miei collegamenti.",
       "action_error": "Errore: {message}",
       "refreshed": "{new} nuovo, {classified} classificato",
       "refresh_rate_limited": "Attendi 60 secondi prima di aggiornare di nuovo",
@@ -3240,7 +3240,7 @@
         "sub": {
           "agents": "Agenti",
           "hub": "Hub",
-          "presets": "Modelli e preset",
+          "presets": "Catalogo",
           "sources": "Sorgenti di strumenti",
           "skills": "Skill"
         },

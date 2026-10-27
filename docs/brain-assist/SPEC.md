@@ -1975,7 +1975,7 @@ through `meta.agent_id` (no history migration); conversations expose `agent_id`.
 | Method and path | |
 |---|---|
 | `GET /v1/agents?scope=mine\|shared\|all&archived=` | own + shared accounts' + (`all`) public agents, by name; each has `editable`, `shared` |
-| `GET /v1/agents/tools` | `{tools: [{name, description, kind: server\|device}], models: [{id, kind: fast\|reasoning\|other}]}` — the editor's checklist |
+| `GET /v1/agents/tools` | `{tools: [{name, description, kind: server\|device}], models: [{id, label, kind: fast\|reasoning\|other, …}]}` — the editor's checklist. `models` is the chat composer's list (`GET /v1/models/registry?use=chat`: the default model first with `kind: fast`, then the caller's visible models with the same fields; hidden aliases and thinking variants left out); only if the registry cannot be read, the legacy `ASSIST_MODELS_ALLOWED`. An agent may pin the default model, a registry chat model the caller may use, or (legacy) an `ASSIST_MODELS_ALLOWED` id |
 | `POST /v1/agents` · `GET/PATCH/DELETE /v1/agents/{id}` | create (`owner?`), read, partial update, delete (bound conversations continue as plain ERI) |
 | `POST /v1/history/conversations` · `PATCH …/{id}` | accept `agent_id` (`null`/`"none"` = unbind); 404 for an agent the caller cannot use |
 | turns: `POST /v1/assist`, WS `text`/`audio_end` | optional `agent_id` = override for this turn (`"none"` = plain ERI); on a **new** conversation it binds the agent |
@@ -2086,7 +2086,7 @@ A **separate place to build agents**, distinct from the gallery (§17.6) where p
 pick who to talk to. Web: the «Studio» entry of the Chat side panel (`studio` view,
 `js/chat/studio-ui.js`, pure helpers `js/chat/studio.js`); the gallery's «Modifica»,
 «Duplica» and «+ Nuovo agente» open the Studio's builder. Sub-views: **Agenti** (mine /
-of my shared accounts / published by others), **Modelli e preset** (instruction
+of my shared accounts / published by others), **Catalogo** (instruction
 templates, the packaged agents, import from file), **Sorgenti di strumenti** (§19.8).
 
 Android (ERI Chat): the «Studio» entry of the side panel (`ui/StudioUi.kt`, pure helpers
@@ -2150,6 +2150,8 @@ gets its current state as version 1 before the first edit. Restore = a new versi
 | `GET /v1/agents/{id}/versions` | editors only (403 for a public agent of someone else) |
 | `POST /v1/agents/{id}/versions/{n}/restore` | editors only |
 | `POST /v1/agents/instructions` `{name?, description?, instructions?, goal?, tools?, starters?, lang}` | `{instructions}`; 422 `agents.writer_empty` without name/description/goal/instructions |
+
+**Agents and servers made before the Studio.** `installed_id` (here and in `GET /v1/hub/catalog`) and the «already installed» 409 of both install routes read the owner's agent keyed `preset:<id>`, else the owner's ONE non-archived personal agent with no `source_key`/`hub_ref` named like the preset (any language, case-insensitive; two such agents = none). At startup `studio.startup_reconcile()` makes that link permanent (idempotent, writes only NULL fields, logs each row): it sets `source_key=preset:<id>` + `hub_ref=bundled/<id>` on those agents, `hub_ref` on agents already keyed `preset:<id>`, and the NULL `template` of tool servers whose fixed slug and kind are an `eri` template's (`chef` → `eri-chef`…); `GET /v1/mcp/templates` computes `added` the same way. Nothing is merged or deleted.
 
 ### 17.8 Preset languages (2026-10-14, branch `feat/agents-i18n`)
 

@@ -117,6 +117,17 @@ class AgentsApiTest {
         assertNull(c.tools[0].serverSlug)
     }
 
+    @Test fun catalogueModelsCarryTheRegistryLabel() {
+        // B7: the editor's models are the composer's (model registry, use=chat)
+        val c = BrainJson.decodeFromString(AgentCatalogue.serializer(), """{"tools":[],"models":[
+            {"id":"m-default","label":"Automatico","default":true,"available":true,"kind":"fast"},
+            {"id":"m-other","label":"Other model","provider":"litellm","vision":true,"kind":"other"},
+            {"id":"m-legacy","kind":"reasoning"}]}""")
+        assertEquals(listOf("fast", "other", "reasoning"), c.models.map { it.kind })
+        assertEquals("Automatico", c.models[0].label)
+        assertNull(c.models[2].label)
+    }
+
     @Test fun templatesAndPresetsShelf() = runTest {
         val got = api(body = """{"templates":[{"id":"research","emoji":"🔎","name":"Ricercatore","instructions":"Sei {name}",
             "starters":["a"],"tools":["web_search"]}],"presets":[{"id":"eri-chef","name":"ERI Chef","tools":["oapi__chef__*"],

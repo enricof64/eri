@@ -7,7 +7,7 @@
  *   Hub               the bundled presets and the configured hubs in one
  *                     catalogue, installed after a per-tool consent (§42.12,
  *                     js/chat/hub-ui.js)
- *   Modelli e preset  instruction templates, packaged agents (ERI Chef…),
+ *   Catalogo  instruction templates, packaged agents (ERI Chef…),
  *                     import a preset file
  *   Sorgenti          tool sources: MCP and OpenAPI servers, their tools and
  *                     approvals, templates to add one, «Create agent»
@@ -552,7 +552,8 @@ function builderHtml() {
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
   const modelOpts = [`<option value="">${escHtml(t('tab.chat.agents.model_default'))}</option>`]
     .concat(models.map(m => `<option value="${escHtml(m.id)}"${m.id === f.model ? ' selected' : ''}>`
-      + escHtml(m.kind === 'other' ? m.id : t(`tab.chat.agents.model_${m.kind}`) + ' — ' + m.id) + '</option>'));
+      + escHtml(m.kind === 'other' ? (m.label || m.id) : t(`tab.chat.agents.model_${m.kind}`) + ' — ' + (m.label || m.id))
+      + '</option>'));
   if (f.model && !models.some(m => m.id === f.model)) modelOpts.push(`<option value="${escHtml(f.model)}" selected>${escHtml(f.model)}</option>`);
   const mode = (v, label) => `<label class="chat-check"><input type="radio" name="toolsMode" value="${escHtml(v)}"${b.mode === v ? ' checked' : ''}> ${escHtml(label)}</label>`;
   const title = a ? (editable ? t('tab.chat.agents.edit') : a.name) : t('tab.chat.agents.new');

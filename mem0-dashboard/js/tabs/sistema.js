@@ -23,6 +23,7 @@ import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
+import { sharedConfigured } from './connectors-model.js';
 import { spacesEnabled } from '../space-state.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
@@ -1261,7 +1262,7 @@ async function renderSharedConnectors(container, filter = () => true) {
     try { st = await api(`/v1/services/${encodeURIComponent(key)}`); } catch {}
     const routing = c.routing || {};
     out.push(connectorCard(key, c, { ...st,
-        configured: Object.keys(st.config || {}).length > 0 || !(st.missing || []).length }) +
+        configured: sharedConfigured(st.config) }) +
       (routing.label ? `<div class="settings-note" style="margin:-6px 0 var(--s-3) var(--s-3)">
          <b>${escHtml(t('tab.sistema.conn.routing'))}</b> ${escHtml(t(`connector.${key}.routing.label`, null, routing.label))}${
            routing.help ? ' — ' + escHtml(t(`connector.${key}.routing.help`, null, routing.help)) : ''}

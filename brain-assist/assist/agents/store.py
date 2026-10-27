@@ -278,6 +278,17 @@ class AgentStore:
             "UPDATE agents SET hub_ref=?, hub_version=?, hub_sha256=?, hub_base=? WHERE id=?",
             (ref, version, sha256, base, aid))
 
+    def personal_active(self) -> List[Dict[str, Any]]:
+        """Every non-archived agent of a personal space (the preset link's
+        candidates, `studio.reconcile_presets`)."""
+        return self._rows("SELECT * FROM agents WHERE archived=0 AND space_id IS NULL ORDER BY created_at, id")
+
+    def fill_source(self, aid: str, source_key: str, hub_ref: str) -> None:
+        """Sets `source_key` / `hub_ref` only where they are NULL: additive,
+        never overwrites a link, never touches `updated_at`."""
+        self._rows("UPDATE agents SET source_key=COALESCE(source_key, ?), hub_ref=COALESCE(hub_ref, ?) "
+                   "WHERE id=?", (source_key, hub_ref, aid))
+
 
 def open_store(path: str) -> AgentStore:
     if path.startswith("sqlite:///"):

@@ -131,6 +131,8 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("MCP: refresh at startup")
     await schedules.start()
+    from .agents import studio as agent_studio
+    agent_studio.startup_reconcile()      # B1/B2: links of the agents/servers made before the Studio
     from . import work_folders
     work_folders.start()                  # SPEC §98: one-time reconciliation of the work folders
     # ERI Code (SPEC §25): follow again the sessions that were running

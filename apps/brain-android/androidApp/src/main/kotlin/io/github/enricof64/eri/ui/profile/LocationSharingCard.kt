@@ -97,7 +97,7 @@ fun LocationSharingCard(activeProfileId: String?) {
                     Text("Condividi la mia posizione con la famiglia", style = MaterialTheme.typography.titleSmall)
                     Text(
                         when {
-                            d.dawarichConnected == false -> "Dawarich non è collegato: dashboard → Impostazioni → Connettori."
+                            d.dawarichConnected == false -> "Dawarich non è collegato: dashboard web → Impostazioni → I miei collegamenti."
                             on -> "ERI può dire dove sei a chi è di casa, con l'ora dell'ultimo punto GPS."
                             else -> "ERI non dice a nessuno dove sei. La tua posizione la vedi solo tu."
                         },

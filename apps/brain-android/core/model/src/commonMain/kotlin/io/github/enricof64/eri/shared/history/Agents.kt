@@ -95,9 +95,10 @@ data class AgentTool(
     val trusted: Boolean = false,
 )
 
-/** A model an agent can pin (`kind`: `fast` | `reasoning` | `other`). */
+/** A model an agent can pin (`kind`: `fast` | `reasoning` | `other`), as the
+ *  composer lists it (the server's model registry; `label` = its display name). */
 @Serializable
-data class AgentModel(val id: String, val kind: String = "other")
+data class AgentModel(val id: String, val kind: String = "other", val label: String? = null)
 
 @Serializable
 data class AgentCatalogue(val tools: List<AgentTool> = emptyList(), val models: List<AgentModel> = emptyList())
