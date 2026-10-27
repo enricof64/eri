@@ -732,7 +732,7 @@ Aggiunte **retro-compatibili**: l'app non cambia. Progetto completo nelle note d
 | Metodo e percorso | Auth | Uso |
 |---|---|---|
 | `GET /v1/models` | Bearer `sbmcp_*` | `eri` (default `eri-tastiera`, escalation automatica) e `eri-high` (ragionamento) |
-| `POST /v1/chat/completions` | Bearer `sbmcp_*` | OpenAI-compatibile, `stream` sì/no. Tutti gli strumenti server dell'app; scope = scope del token |
+| `POST /v1/chat/completions` | Bearer `sbmcp_*` | OpenAI-compatibile, `stream` sì/no. Accetta `reasoning_effort` e `thinking` (§37.3.2). Tutti gli strumenti server dell'app; scope = scope del token |
 | `GET /v1/channels/whatsapp/health` | token del proprietario | stato del bridge (`connected`/`disconnected`/`pairing`/`logged_out`/`banned`/`unreachable`) + contatori (`handled`, `replied`, `ignored{motivo}`, `rate_limited`, `config_error`, `send_failed`, `notify_failed`, `voice_in/out`, ultimi orari) |
 | `GET /v1/channels/messages?limit=` | token del proprietario | messaggi presi dal segretario (più recenti prima) |
 
@@ -5926,21 +5926,59 @@ model supports what, and maps the choice to backend aliases.
   (`low=eri-low,medium=eri-medium,high=eri-high`; default empty = toggle only, no levels),
   `ASSIST_REASONING_DEFAULT_LEVEL` (ignored if not a level). Same `off` and `on` and no
   levels = no thinking support. A registry entry for `ASSIST_MODEL` with its own `thinking`
-  wins over the env. The aliases must be reachable with brain-assist's LiteLLM key.
+  wins over the env. Alternatively, reasoning can be configured as request parameters (§37.3.2).
+  The aliases must be reachable with brain-assist's LiteLLM key.
 - **Listing**: `GET /v1/models/registry?use=chat` rows add `supports_thinking`,
   `reasoning_levels`, `default_reasoning_level`; the response adds `auto` (the same three
   keys, for «Automatico»). The «Automatico» model itself and every thinking variant are not
   listed for chat (they are what the toggle and the level pick); they are still accepted
   when sent explicitly. `use=code` is unchanged.
 - **Why aliases**: the backend applies `enable_thinking` / `reasoning_effort`
-  (`chat_template_kwargs`) per LiteLLM alias, as brain-assist already did for «Ragiona».
-  A level changes the system prompt prefix (on Qwen3.8 `reasoning_effort` injects a
-  sentence; `medium` injects none), so the cached prefix is lost on a change: clients keep
-  the level per conversation (Android: on the device, per conversation, like the toggle).
+  (`chat_template_kwargs`) per LiteLLM alias. This was the first form of configuration (via
+  registry `thinking` field with off/on/levels). An alternative params-based form now exists
+  (§37.3.2) for per-request control. A level changes the system prompt prefix (on Qwen3.8
+  `reasoning_effort` injects a sentence; `medium` injects none), so the cached prefix is lost
+  on a change: clients keep the level per conversation (Android: on the device, per
+  conversation, like the toggle).
 - **Android**: the «Ragiona» chip shows only if the selected model (or «Automatico»)
   `supports_thinking`; a level chip next to it (Basso / Medio / Alto, other names as sent)
   only while «Ragiona» is on and the model has `reasoning_levels`. With an older server
   (no `auto`) the app keeps the legacy toggle (`model = REASONING_MODEL`).
+
+### 37.3.2 Reasoning as request parameters (2026-10-27)
+
+One model name, the reasoning choice sent with each LLM call instead of one LiteLLM alias
+per level.
+
+- **Params form** of the registry `thinking` field (recognised by the `model` key):
+  `{"model": "qwen3.8-27b", "off": {"enable_thinking": false}, "on"?: {...},
+  "levels"?: {"low": {"reasoning_effort": "low"}, "medium": {"reasoning_effort": "medium"},
+  "high": {"reasoning_effort": "xhigh"}}, "default_level"?: "high"}`. `off` is required;
+  every value is an object of `chat_template_kwargs` (keys `^[a-z_][a-z0-9_]{0,39}$`,
+  values string / number / bool, nothing nested). `on` and `default_level` default as in the
+  alias form (`on` = the default level's parameters). It normalises to the alias-form keys
+  (every variant is `model`) plus `kwargs: {off, on, levels}`, so listing and capabilities
+  are unchanged. The alias form keeps working as before.
+- **«Automatico»**: `ASSIST_REASONING_PARAMS` = the same JSON object. Precedence: a registry
+  entry for `ASSIST_MODEL` with `thinking` > `ASSIST_REASONING_PARAMS` > the alias env
+  (§37.3.1). Invalid JSON, no `model` or a schema error logs a warning and falls back to the
+  alias env. If the JSON has no `default_level`, `ASSIST_REASONING_DEFAULT_LEVEL` applies.
+  Empty (default) = today's behaviour.
+- **On the wire**: the chosen object goes as top-level `chat_template_kwargs` in the request
+  to LiteLLM (what the OpenAI SDK sends for `extra_body`). Verified on LiteLLM 2026-10-27:
+  the request's object **replaces** the alias's configured `chat_template_kwargs` (no merge),
+  so brain-assist always sends the complete object. Only the turn's main LLM calls carry it;
+  automatic continuations (`auto_resume`) use `ASSIST_MODEL` without it. The model must be
+  allowed for brain-assist's LiteLLM key.
+- **OpenAI-compatible API** (`POST /v1/chat/completions`, the `eri` agent): optional
+  `reasoning_effort` (`none` | `minimal` → off; `low` | `medium` | `high` → on with that
+  level) and `thinking` (bool; `false` wins over any effort, `true` alone = the default
+  level). Other values → 422 `request.invalid` (this endpoint's validation style). With
+  either field, `model: "eri-high"` no longer forces `ASSIST_MODEL_DEEP`: the fields decide.
+  Neither field = unchanged behaviour. The mapping is the one of §37.3.1 (unknown level →
+  `on`; a base without thinking support ignores the fields), whichever config form is used.
+- **Prompt cache**: unchanged — the level stays fixed per conversation on the client; a
+  change of level changes the prompt prefix (§37.3.1).
 
 ### 37.4 Limits
 

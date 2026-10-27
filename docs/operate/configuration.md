@@ -23,7 +23,7 @@ Italian version: [configuration.it.md](configuration.it.md). Column *Default / e
 shows the value in `.env.example`; `(empty)` means the file leaves it blank.
 Descriptions are one line each; the comments in `.env.example` have the detail.
 
-Total variables: **291** (100 active lines, 191 commented examples).
+Total variables: **294** (103 active lines, 191 commented examples).
 
 
 ## Core (required)
@@ -206,6 +206,9 @@ Total variables: **291** (100 active lines, 191 commented examples).
 | `SKILLS_IMPORT_MAX_BYTES` | no | `131072` | Largest SKILL.md that can be imported from a URL (bytes) |
 | `SKILLS_HUB_URL` | no | (empty) | Skills hub index (GitHub repo or URL) for the catalog; empty = installed skills only |
 | `ASSIST_REASONING_MODEL` | no | (empty) | Model behind the chat's Reason toggle; empty = toggle hidden |
+| `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
+| `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
+| `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS` |
 | `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
 
 ## Instance settings (dashboard: System, Instance)

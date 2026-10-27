@@ -24,7 +24,7 @@ Versione inglese: [configuration.md](configuration.md). La colonna *Predefinito 
 mostra il valore in `.env.example`; `(vuoto)` significa che il file lo lascia in bianco.
 Ogni descrizione è su una riga; i commenti in `.env.example` hanno il dettaglio.
 
-Variabili totali: **291** (100 righe attive, 191 esempi commentati).
+Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 
 
 ## Nucleo (obbligatorio)
@@ -207,6 +207,9 @@ Variabili totali: **291** (100 righe attive, 191 esempi commentati).
 | `SKILLS_IMPORT_MAX_BYTES` | no | `131072` | SKILL.md più grande importabile da URL (byte) |
 | `SKILLS_HUB_URL` | no | (vuoto) | Indice dell'hub di skill (repo GitHub o URL) per il catalogo; vuoto = solo le skill installate |
 | `ASSIST_REASONING_MODEL` | no | (vuoto) | Modello dietro il pulsante Ragiona della chat; vuoto = pulsante nascosto |
+| `ASSIST_REASONING_LEVELS` | no | (vuoto) | Livelli di ragionamento di «Automatico» come alias (`low=eri-low,medium=eri-medium,high=eri-high`); vuoto = solo il pulsante |
+| `ASSIST_REASONING_DEFAULT_LEVEL` | no | (vuoto) | Livello predefinito; ignorato se non è un livello |
+| `ASSIST_REASONING_PARAMS` | no | (vuoto) | Ragionamento di «Automatico» come parametri della richiesta su un solo modello (JSON, SPEC §37.3.2); vince su `ASSIST_REASONING_LEVELS` |
 | `ASSISTANT_NAME` | no | (vuoto) | Nome dell'assistente nelle app di chat |
 
 ## Instance settings (dashboard: Sistema → Istanza)

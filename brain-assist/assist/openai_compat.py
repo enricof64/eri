@@ -20,6 +20,11 @@ Regole che non si vedono dal codice:
   existing conversation of the caller (404 otherwise); the id is returned in
   the `X-Conversation-Id` response header when known before the answer, and
   always as `conversation_id` in the JSON body / the final stream chunk.
+- Reasoning (SPEC §37.3.2): optional `reasoning_effort` (`none`/`minimal` = off,
+  `low`/`medium`/`high` = on at that level) and `thinking` (bool, `false` wins),
+  mapped like the chat's Think toggle; other values -> 422 `request.invalid`.
+  With either field `eri-high` no longer forces ASSIST_MODEL_DEEP; without
+  them nothing changes.
 """
 from __future__ import annotations
 
@@ -137,6 +142,45 @@ def _usage(timings: Dict[str, Any]) -> Dict[str, int]:
     return {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct}
 
 
+def _parse_thinking_fields(body: dict) -> Tuple[Optional[bool], Optional[str]]:
+    """Parse reasoning_effort and thinking fields. Returns (thinking, reasoning_level).
+    Raises ApiError on invalid values."""
+    thinking_val = body.get("thinking")
+    effort_val = body.get("reasoning_effort")
+
+    # Validate thinking field
+    if thinking_val is not None and not isinstance(thinking_val, bool):
+        raise ApiError(422, "request.invalid", "thinking must be a boolean")
+
+    # Validate reasoning_effort field
+    if effort_val is not None:
+        if not isinstance(effort_val, str):
+            raise ApiError(422, "request.invalid", "reasoning_effort must be a string")
+        if effort_val not in ("none", "minimal", "low", "medium", "high"):
+            raise ApiError(422, "request.invalid",
+                          "reasoning_effort must be one of none, minimal, low, medium, high")
+
+    # Determine thinking and level
+    thinking = None
+    level = None
+
+    if thinking_val is False:
+        # thinking=False wins over any effort
+        thinking = False
+    elif effort_val in ("none", "minimal"):
+        # These turn off thinking
+        thinking = False
+    elif effort_val in ("low", "medium", "high"):
+        # These turn on thinking with a level
+        thinking = True
+        level = effort_val
+    elif thinking_val is True:
+        # thinking=True with no effort
+        thinking = True
+
+    return thinking, level
+
+
 @router.post("/chat/completions")
 async def chat_completions(request: Request, p: Principal = Depends(require_principal)):
     try:
@@ -148,9 +192,16 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
     req_model = body.get("model") or "eri"
     if req_model not in MODELS:
         raise ApiError(404, "model.not_found", f"model '{req_model}' not available: use eri or eri-high")
+
+    # Parse thinking fields
+    thinking, reasoning_level = _parse_thinking_fields(body)
+
     parsed = parse_messages(body.get("messages"))
     image = await asyncio.to_thread(_image, parsed["images"]) if parsed["images"] else None
-    model = settings().model_deep if req_model == "eri-high" else None
+    # Only force model_deep for "eri-high" if thinking fields are not present
+    model = None
+    if req_model == "eri-high" and thinking is None and reasoning_level is None:
+        model = settings().model_deep
     ctx = {"channel_note": CHANNEL_NOTE}
     if parsed["client_instructions"]:
         ctx["client_instructions"] = parsed["client_instructions"]
@@ -171,7 +222,8 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
             sess.history = list(hist)
             return await orchestrator.start_turn(p, sess, parsed["text"], ctx, model,
                                                  on_delta=on_delta, on_status=on_status,
-                                                 image=image, conversation_id=conv_id, client="api")
+                                                 image=image, conversation_id=conv_id, client="api",
+                                                 thinking=thinking, reasoning_level=reasoning_level)
 
     if not body.get("stream"):
         res = await run()

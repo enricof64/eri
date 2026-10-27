@@ -29,9 +29,10 @@ added them — a person, or a work space — and only that scope sees them
 only `MODEL_PAID_USERS`; `off` = nobody). Every listing carries the cost note.
 
 Thinking controls (SPEC §37.3.1): per-model `thinking` config maps "off" and "on"
-model aliases, optional reasoning levels, and a default level. Env vars:
-ASSIST_REASONING_LEVELS ("low=eri-low,medium=eri-medium,high=eri-high") and
-ASSIST_REASONING_DEFAULT_LEVEL (must be in levels or is ignored).
+model aliases, optional reasoning levels, and a default level. Two forms:
+1. Alias form (original): ASSIST_REASONING_LEVELS ("low=eri-low,medium=eri-medium,high=eri-high")
+   and ASSIST_REASONING_DEFAULT_LEVEL (must be in levels or is ignored).
+2. Params form (new): ASSIST_REASONING_PARAMS (JSON with model, off kwargs, on/levels kwargs).
 
 Source: `MODEL_REGISTRY_FILE` (JSON, see `model-registry.example.json`). Without
 a file the registry holds the local defaults (from ASSIST_MODEL_DEEP and
@@ -43,6 +44,7 @@ CODE_MODEL). CLI:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sys
@@ -50,6 +52,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .config import settings
+
+log = logging.getLogger(__name__)
 
 KINDS = ("litellm", "openai", "anthropic", "openrouter", "openai_compatible")
 DEFAULT_BASE = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com",
@@ -112,13 +116,73 @@ def _csv(name: str) -> Tuple[str, ...]:
     return tuple(x.strip().lower() for x in os.getenv(name, "").split(",") if x.strip())
 
 
+KWARG_KEY_RX = re.compile(r"^[a-z_][a-z0-9_]{0,39}$")
+
+
+def _validate_kwargs_dict(obj: Any, where: str) -> Dict[str, Any]:
+    """A chat_template_kwargs object: keys match KWARG_KEY_RX, values are
+    str/int/float/bool (nothing nested, no null)."""
+    if not isinstance(obj, dict):
+        raise RegistryError(f"{where}: must be an object")
+    result = {}
+    for k, v in obj.items():
+        k_str = str(k).strip()
+        if not KWARG_KEY_RX.match(k_str):
+            raise RegistryError(f"{where}: key '{k_str}' must match pattern")
+        if v is None or not isinstance(v, (str, int, float, bool)):
+            raise RegistryError(f"{where}: key '{k_str}' must be a string, number or boolean")
+        result[k_str] = v
+    return result
+
+
+def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
+    """Params form (SPEC §37.3.2): {model, off: kwargs, on?: kwargs,
+    levels?: {name: kwargs}, default_level?}. Returns the alias-form keys (every
+    variant is `model`) plus `kwargs: {off, on, levels}`; {} = no Think toggle."""
+    model = str(raw.get("model") or "").strip()
+    if not ID_RX.match(model):
+        raise RegistryError(f"{where}: thinking.model must match ID pattern")
+    if raw.get("off") is None:
+        raise RegistryError(f"{where}: thinking.off is required")
+    off_kw = _validate_kwargs_dict(raw.get("off"), f"{where}: thinking.off")
+    on_kw = (_validate_kwargs_dict(raw["on"], f"{where}: thinking.on")
+             if raw.get("on") is not None else None)
+    levels_raw = raw.get("levels") or {}
+    if not isinstance(levels_raw, dict):
+        raise RegistryError(f"{where}: thinking.levels must be an object")
+    levels: Dict[str, Dict[str, Any]] = {}
+    for name, kw in levels_raw.items():
+        name_str = str(name).strip().lower()
+        if not LEVEL_RX.match(name_str):
+            raise RegistryError(f"{where}: thinking level name '{name_str}' must match pattern")
+        levels[name_str] = _validate_kwargs_dict(kw, f"{where}: thinking.levels.{name_str}")
+    # default_level: same rules as the alias form
+    default_level = str(raw.get("default_level") or "").strip().lower()
+    if default_level:
+        if default_level not in levels:
+            raise RegistryError(f"{where}: thinking.default_level '{default_level}' not in levels")
+    elif levels:
+        same = [n for n, kw in levels.items() if on_kw is not None and kw == on_kw]
+        default_level = same[0] if same else "medium" if "medium" in levels else next(iter(levels))
+    if on_kw is None and levels:
+        on_kw = levels[default_level]
+    if on_kw is None or (off_kw == on_kw and not levels):
+        return {}          # nothing to switch: no Think toggle
+    return {"off": model, "on": model, "levels": {n: model for n in levels},
+            "default_level": default_level or "",
+            "kwargs": {"off": off_kw, "on": on_kw, "levels": levels}}
+
+
 def parse_thinking(raw: Any, where: str) -> Dict[str, Any]:
-    """Parse the thinking config for a model. Returns {} if off/on are not both
-    non-empty strings, else {off, on, levels (dict), default_level}."""
+    """Parse the thinking config for a model. Alias form: returns {} if off/on
+    are not both non-empty strings, else {off, on, levels (dict), default_level}.
+    A `model` key selects the params form (SPEC §37.3.2, `_parse_thinking_params`)."""
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
         raise RegistryError(f"{where}: thinking must be an object")
+    if str(raw.get("model") or "").strip():
+        return _parse_thinking_params(raw, where)
 
     off = str(raw.get("off") or "").strip()
     on = str(raw.get("on") or "").strip()
@@ -183,8 +247,10 @@ def _env_levels() -> Dict[str, str]:
 
 
 def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
-    """The thinking config of «Automatico» (no model picked). Built from env
-    ASSIST_REASONING_LEVELS and ASSIST_REASONING_DEFAULT_LEVEL."""
+    """The thinking config of «Automatico» (no model picked). Precedence:
+    1. Registry entry for ASSIST_MODEL with thinking config
+    2. ASSIST_REASONING_PARAMS env (params form JSON)
+    3. ASSIST_REASONING_LEVELS env (alias form, original)"""
     try:
         if reg is None:
             reg = load()
@@ -197,7 +263,24 @@ def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
         if default_model and default_model.thinking:
             return dict(default_model.thinking)
 
-    # Build from env
+    # SPEC §37.3.2: ASSIST_REASONING_PARAMS (params form) before the alias env
+    params_json = os.getenv("ASSIST_REASONING_PARAMS", "").strip()
+    if params_json:
+        try:
+            obj = json.loads(params_json)
+            if not isinstance(obj, dict) or not str(obj.get("model") or "").strip():
+                raise RegistryError("must be a JSON object with a 'model'")
+            if not obj.get("default_level"):
+                env_level = os.getenv("ASSIST_REASONING_DEFAULT_LEVEL", "").strip().lower()
+                if env_level and env_level in (obj.get("levels") or {}):
+                    obj = dict(obj, default_level=env_level)
+            result = parse_thinking(obj, "ASSIST_REASONING_PARAMS")
+            if result:
+                return result
+        except (ValueError, RegistryError) as e:
+            log.warning("ASSIST_REASONING_PARAMS ignored (%s): using the alias env", e)
+
+    # Fall back to alias form (original)
     s = settings()
     levels = _env_levels()
     default_level = os.getenv("ASSIST_REASONING_DEFAULT_LEVEL", "").strip().lower()
@@ -260,6 +343,25 @@ def resolve_thinking(th: Dict[str, Any], thinking: Optional[bool], level: Option
     if level and level in levels:
         return levels[level]
     return th.get("on")
+
+
+def resolve_thinking_kwargs(th: Dict[str, Any], thinking: Optional[bool], level: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Resolve thinking flag and level to chat_template_kwargs. Returns None if not supported
+    or no kwargs configured. The returned dict is a copy and safe to modify."""
+    if not th or thinking is None:
+        return None
+    kwargs = th.get("kwargs") or {}
+    if not kwargs:
+        return None
+    if not thinking:
+        off_kw = kwargs.get("off")
+        return dict(off_kw) if off_kw else None
+    levels_kw = kwargs.get("levels") or {}
+    if level and level in levels_kw:
+        kw = levels_kw[level]
+        return dict(kw) if kw else None
+    on_kw = kwargs.get("on")
+    return dict(on_kw) if on_kw else None
 
 
 def _variants(th: Dict[str, Any]) -> set:

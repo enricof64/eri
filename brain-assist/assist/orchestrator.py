@@ -105,6 +105,8 @@ class TurnState:
     ask_answer: Optional[Dict[str, Any]] = None
     # Composer mode of the turn (SPEC §29.1, `deep_research`): kept on the user message.
     mode: Optional[str] = None
+    # Chat template kwargs for the LLM (reasoning params).
+    template_kwargs: Optional[Dict[str, Any]] = None
     # Step timeline and loop guard (SPEC §23).
     steps: "steps.StepLog" = field(default_factory=lambda: steps.StepLog())
     guard: "steps.LoopGuard" = field(default_factory=lambda: steps.LoopGuard())
@@ -341,6 +343,18 @@ def _ironic(p: Principal, sess: Session, channel: Optional[dict], input_kind: st
         return bool(chat_prefs.get(p.user_id).get("ironic_tone"))
     except Exception:
         return False
+
+
+def _pick_template_kwargs(req_model: Optional[str], who: Any = None,
+                          thinking: Optional[bool] = None,
+                          level: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Resolve thinking flag and level to chat_template_kwargs. Returns None if not supported
+    or thinking is not requested."""
+    if thinking is None:
+        return None
+    from . import model_registry
+    th = model_registry.thinking_of(req_model if _explicit_model_ok(req_model, who) else None)
+    return model_registry.resolve_thinking_kwargs(th, thinking, level)
 
 
 def _pick_model(req_model: Optional[str], r: Route, who: Any = None, thinking: Optional[bool] = None,
@@ -586,12 +600,15 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             r.brain_intent = r.brain_intent and agent.allows("ask_brain")
             if agent.model and not _explicit_model_ok(model, speaker):
                 model = agent.model
+        tkw = _pick_template_kwargs(model, speaker, thinking=True if asked_think else thinking,
+                                    level=reasoning_level)
         model = _pick_model(model, r, speaker, thinking=True if asked_think else thinking, level=reasoning_level)
         # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
         # default model to avoid reasoning overruns (eri-high reasoned 250 s until
         # max_tokens on 2026-10-24 with a deep response pending approval)
         if (channel or {}).get("auto_resume"):
             model = settings().model_default
+            tkw = None
         # MCP tools (SPEC §19): LAST, in a stable order, so the prefix up to them
         # (built-in + device tools) stays cached whatever the user connects.
         mcp_allowed = allowed_tools
@@ -777,7 +794,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                        attachments_meta=_attachments_meta(files, image), input_kind=input_kind,
                        client=client,
                        agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
-                       steps=step_log, ctx_window=window,
+                       template_kwargs=tkw, steps=step_log, ctx_window=window,
                        ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed)
         _offered_now = {(t.get("function") or {}).get("name") for t in tools}
         ctx.may_call = lambda n: n in _offered_now and _agent_ok(st, n, sess)
@@ -1001,7 +1018,7 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
     note = st.step_note
     sent = _for_llm(st.messages) + ([{"role": "user", "content": note}] if note else [])
     if on_delta is None:
-        res = await llm.chat(sent, tools, st.model, max_tokens)
+        res = await llm.chat(sent, tools, st.model, max_tokens, template_kwargs=st.template_kwargs)
         thought = res["message"].get("reasoning_content") or res["message"].get("reasoning")
         if isinstance(thought, str) and thought.strip():
             await st.steps.reasoning(rid, res["ms"], thought)
@@ -1020,7 +1037,8 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
             await st.steps.reasoning_flush(rid)
             await st.steps.reasoning(rid, (time.perf_counter() - t_think) * 1000, "".join(thought))
 
-    async for ev in llm.chat_stream(sent, tools, st.model, max_tokens):
+    async for ev in llm.chat_stream(sent, tools, st.model, max_tokens,
+                                    template_kwargs=st.template_kwargs):
         if "reasoning" in ev:
             if t_think is None:
                 t_think, thinking = time.perf_counter(), True
