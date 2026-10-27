@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.studio.Catalog
 import io.github.enricof64.eri.chat.studio.CatalogAction
+import io.github.enricof64.eri.chat.studio.CatalogRow
 import io.github.enricof64.eri.chat.studio.Studio
 import io.github.enricof64.eri.shared.history.AgentHubRef
 import io.github.enricof64.eri.shared.history.AgentPresetCard

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.ui.sections.sections
 import io.github.enricof64.eri.shared.model.Integrations
 import io.github.enricof64.eri.shared.model.IntegrationsUi
 import io.github.enricof64.eri.ui.theme.BrainTheme
