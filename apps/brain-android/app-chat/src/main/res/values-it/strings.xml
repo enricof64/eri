@@ -111,6 +111,7 @@
     <string name="step_tool_remember">memoria</string>
     <string name="step_tool_camera_look">telecamere</string>
     <string name="step_tool_project_files">file del progetto</string>
+    <string name="step_tool_piano_lavoro">piano di lavoro</string>
 
     <string name="action_copy">Copia</string>
     <string name="action_edit">Modifica</string>

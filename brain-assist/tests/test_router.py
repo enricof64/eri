@@ -22,7 +22,7 @@ def test_offers_all_server_and_device_tools():
                         "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
                         "nearby_places", "load_skill", "whatsapp_trust",
                         "cerca_wiki", "leggi_wiki",  # offline knowledge (Kiwix)
-                        "percorso", "isocrona"]  # offline routing (Valhalla, SPEC §102)
+                        "percorso", "isocrona", "piano_lavoro"]  # offline routing (Valhalla, SPEC §102)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

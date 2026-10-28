@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from . import llm, notify, prompt, research_limits, unattended, workers
+from . import llm, longjob, notify, prompt, research_limits, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -63,6 +63,8 @@ def _cfg() -> Dict[str, Any]:
             # (RESEARCH_BUDGET_S) plus a margin for the report, never less.
             "research_budget": max(float(e.get("BG_BUDGET_S", "600")),
                                    research_limits.limits().budget_s + 120),
+            # SPEC §109: a long job, its whole budget plus the final synthesis
+            "long_budget": longjob.limits()["budget"] + 2 * longjob.SYNTH_RESERVE_S,
             "steps": int(e.get("BG_MAX_STEPS", "12")),
             "enabled": e.get("BG_TASKS_ENABLED", "1") not in ("0", "false", "no")}
 
@@ -170,6 +172,12 @@ def enqueue(p: Principal, goal: str, origin: str = "assist",
     return get(tid)
 
 
+def save_meta(tid: str, meta: Dict[str, Any], steps: int) -> None:
+    """A long job's progress (SPEC §109): the plan's results, after every subtask."""
+    _exec("UPDATE bg_tasks SET meta=?, steps=? WHERE id=?",
+          (json.dumps(meta, ensure_ascii=False), steps, tid))
+
+
 def get(tid: str) -> Optional[Dict[str, Any]]:
     rows = _exec("SELECT * FROM bg_tasks WHERE id=?", (tid,))
     return rows[0] if rows else None
@@ -187,6 +195,8 @@ def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
         out["notified"] = False
     out["deep_link"] = _link(r)
     out["conversation_id"] = r.get("conversation_id")
+    if r.get("origin") == longjob.ORIGIN:   # SPEC §109: the checklist
+        out["plan"] = longjob.public_plan(_meta(r))
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
     return out
@@ -254,7 +264,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
     friendly = ""
     extra: Dict[str, Any] = {}          # Deep Search: sources + note (SPEC §37.1)
     deep = row.get("origin") == "deep_research"
-    budget = cfg["research_budget"] if deep else cfg["budget"]
+    long = row.get("origin") == longjob.ORIGIN
+    budget = cfg["research_budget"] if deep else cfg["long_budget"] if long else cfg["budget"]
     live = None                          # SPEC §76.5: the research shown live in its chat
     stopped = False
     try:
@@ -266,6 +277,9 @@ async def run_task(tid: str) -> Dict[str, Any]:
             work = research.run(row["goal"], cfg["model"], extra, tid=tid,
                                 entities=_meta(row).get("entities") or (),
                                 progress=live.progress if live else None)
+        elif long:
+            # SPEC §109: chat turns in the person's conversation (background lane too)
+            work = longjob.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
         else:
             work = _loop(p, row["goal"], cfg)
         # 2026-10-25: background work takes the background LLM lane (§26.9);
@@ -287,6 +301,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
             stopped = True
             raise asyncio.TimeoutError   # handled below, then overridden by `stopped`
         result, steps = job.result()
+        if long and longjob.cancelled(tid):
+            stopped = True               # «Ferma»: the note is in the chat already
         if not result:
             status, error = "failed", "il modello non ha prodotto un resoconto"
     except asyncio.TimeoutError:
@@ -305,7 +321,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         steps = steps or int(extra.get("steps") or 0)
         log.info("research %s outcome=%s steps=%d empty=%s error=%s", tid, status, steps,
                  bool(extra.get("empty")), (error or "").split(":", 1)[0] or "-")
-    result = result[:24_000 if deep else RESULT_CHARS]
+    result = result[:24_000 if deep or long else RESULT_CHARS]
     short_goal = row["goal"][:80]
     if status == "done" and extra.get("empty"):
         head = "Fonti insufficienti" if extra.get("insufficient") else "Nessuna fonte trovata"
@@ -324,8 +340,9 @@ async def run_task(tid: str) -> Dict[str, Any]:
     # the per-user limit).
     _exec("UPDATE bg_tasks SET status=?, finished=?, result=?, error=?, steps=? WHERE id=?",
           (status, time.time(), result, error, steps, tid))
-    if row.get("conversation_id"):
+    if row.get("conversation_id") and not long:
         # The report also lands in the conversation that asked for it.
+        # (A long job's synthesis is a chat turn there already, SPEC §109.)
         try:
             from .history import service as history
             note = {"task_id": tid, "status": status}
@@ -352,7 +369,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         _exec("UPDATE bg_tasks SET delivery=? WHERE id=?",
               (json.dumps({"delivered": False, "reason": "cancelled"}), tid))
         return get(tid) or {}
-    if row.get("origin") == "deep_research":
+    if deep or long:
         # Keep the complete evidence report in history, a short preview in the push.
         payload["body"] = payload["body"][:300]
     try:
@@ -466,6 +483,22 @@ def visible_to(r: Optional[Dict[str, Any]], p: Principal) -> bool:
     if sid is None:
         return not r.get("space_id")
     return r.get("space_id") == sid and r.get("requested_by") == spaces.person(p)
+
+
+@router.post("/{tid}/cancel")
+async def cancel_task(tid: str, p: Principal = Depends(require_principal)):
+    """Cancel a queued task, or stop a running long job (SPEC §109)."""
+    r = get(tid)
+    if not visible_to(r, p):
+        raise ApiError(404, "bg.not_found", "task not found")
+    if r["status"] == "queued":
+        _exec("UPDATE bg_tasks SET status='failed', error='cancelled', finished=? "
+              "WHERE id=? AND status='queued'", (time.time(), tid))
+    elif r["status"] == "running" and r.get("origin") == longjob.ORIGIN:
+        longjob.cancel(tid)
+    elif r["status"] == "running":
+        raise ApiError(409, "bg.not_cancellable", "this running task cannot be cancelled")
+    return _public(get(tid) or r, full=True)
 
 
 @router.get("/{tid}")

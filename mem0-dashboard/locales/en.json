@@ -3062,7 +3062,8 @@
           "camera_look": "cameras",
           "artifact": "artifact",
           "project_files": "project files",
-          "ask_user": "questions"
+          "ask_user": "questions",
+          "piano_lavoro": "work plan"
         },
         "auto_approved": "Auto-approved: {what}",
         "auto_readonly": "auto (read-only): {what}",

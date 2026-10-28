@@ -306,5 +306,6 @@ private fun toolLabel(name: String): String = when (name) {
     "remember" -> stringResource(R.string.step_tool_remember)
     "camera_look" -> stringResource(R.string.step_tool_camera_look)
     "project_files" -> stringResource(R.string.step_tool_project_files)
+    "piano_lavoro" -> stringResource(R.string.step_tool_piano_lavoro)
     else -> StepTimeline.pretty(name)
 }

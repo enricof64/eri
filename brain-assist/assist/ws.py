@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import __version__, attachments, config, earcons, live_stt, llm, memory_end, orchestrator, spaces, turns, vision
+from . import __version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces, turns, vision
 from .history import service as history
 from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
                    verify_token)
@@ -705,7 +705,10 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             # rumore, vedi SpeechEvidence): l'audio raccolto non serve piu'
             conn.audio = None
             conn.stop_partials()
-        was = conn.cancel_turn()
+        # SPEC §109: «Ferma» on a long job's subtask stops the whole job (first:
+        # the job must know before its turn is cancelled)
+        stopped_job = longjob.cancel_from(conn, str(turn_id or ""))
+        was = conn.cancel_turn() or stopped_job
         if not was:
             # SPEC §76.5: «Ferma» on a live Deep Search this chat is showing
             from . import research_live
