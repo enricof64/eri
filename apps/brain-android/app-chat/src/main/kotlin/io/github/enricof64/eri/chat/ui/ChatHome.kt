@@ -69,7 +69,7 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, STUDIO, TRASH }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -429,6 +429,9 @@ fun ChatHome(
     val shownText = stringResource(R.string.gallery_shown_done)
     val copyOfText = stringResource(R.string.gallery_copy_of)
     var agentPicker by remember { mutableStateOf(false) }
+    // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): this phone's choice
+    val galleryPrefs = remember { context.getSharedPreferences("chat_agent_gallery", android.content.Context.MODE_PRIVATE) }
+    var galleryResume by remember { mutableStateOf(galleryPrefs.getBoolean("resume_last_chat", false)) }
 
     val messageActions = MessageActions(
         onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
@@ -571,6 +574,7 @@ fun ChatHome(
         onArchive = { c, on -> inItsSpace(c) { history.setArchived(c, on) } },
         onMove = { c -> inItsSpace(c) { dialog = Dialog.Move(c, fromPane = false) } },
         onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
+        onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
         onOpenStudio = studio?.let { { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
@@ -879,6 +883,36 @@ fun ChatHome(
                 TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,
                     onPurge = history::purge, onEmpty = history::emptyTrash), modifier = modifier)
             }
+            SettingsPage.AGENTS -> AgentGalleryPage(
+                ags, assistantName, currentId = cs.agentId, resume = galleryResume,
+                actions = AgentGalleryActions(
+                    onClose = closePage,
+                    onPick = { a ->
+                        when (val pick = io.github.enricof64.eri.chat.agents.AgentGallery.pick(a, galleryResume)) {
+                            is io.github.enricof64.eri.chat.agents.GalleryPick.Resume -> { settings = null; conversation.open(pick.conversationId) }
+                            is io.github.enricof64.eri.chat.agents.GalleryPick.NewChat -> {
+                                newChatIn(null)
+                                conversation.selectAgent(pick.agentId)
+                                a?.let { agents.markUsed(it) }
+                            }
+                        }
+                    },
+                    onNew = { dialog = Dialog.EditAgent(null) },
+                    onAction = { a, act ->
+                        when (act) {
+                            io.github.enricof64.eri.chat.agents.GalleryAction.EDIT -> dialog = Dialog.EditAgent(a)
+                            io.github.enricof64.eri.chat.agents.GalleryAction.DUPLICATE ->
+                                agents.duplicate(a, copyOfText.format(a.name)) { copy -> dialog = Dialog.EditAgent(copy) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.HIDE -> agents.setHidden(a, true) { toast(hiddenText.format(a.name)) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.SHOW -> agents.setHidden(a, false) { toast(shownText.format(a.name)) }
+                            io.github.enricof64.eri.chat.agents.GalleryAction.DELETE -> dialog = Dialog.DeleteAgent(a)
+                        }
+                    },
+                    onRetry = agents::refresh,
+                    onResume = { on -> galleryResume = on; galleryPrefs.edit().putBoolean("resume_last_chat", on).apply() },
+                ),
+                modifier = modifier,
+            )
             SettingsPage.STUDIO -> if (studio != null && sts != null) StudioPage(
                 tab = studioTab, agents = ags, studio = sts, mcp = mcp,
                 actions = StudioActions(

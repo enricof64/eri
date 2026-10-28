@@ -290,7 +290,9 @@ private fun McpList(
             }
         }
         if (templates != null) {
-            Studio.groupTemplates(templates.templates, templates.groups).forEach { (group, list) ->
+            // already-added templates are the «Collegate» cards above: list only what can still be added
+            Studio.groupTemplates(templates.templates.filterNot { it.added }, templates.groups)
+                .filter { (_, list) -> list.isNotEmpty() }.forEach { (group, list) ->
                 item("tg-$group") { PageOverline(stringResource(R.string.studio_src_add) + " · " + templateGroupLabel(group)) }
                 item("tl-$group") {
                     val manage = st.canManage && templates.canManage

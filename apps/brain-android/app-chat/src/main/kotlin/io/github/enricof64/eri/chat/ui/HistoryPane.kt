@@ -136,6 +136,8 @@ class HistoryPaneActions(
     val onArchive: (HistoryConversation, Boolean) -> Unit,
     val onMove: (HistoryConversation) -> Unit,
     val onDelete: (HistoryConversation) -> Unit,
+    /** Opens the agents screen (SPEC §17): pick one and chat; null = no entry. */
+    val onAgents: (() -> Unit)? = null,
     /** Opens the Agent Studio (SPEC §17.7); null = no entry. */
     val onOpenStudio: (() -> Unit)? = null,
     /** Pages of the panel: scheduled tasks, projects, artifacts, code. */
@@ -354,6 +356,7 @@ private fun NavTiles(actions: HistoryPaneActions) {
         actions.onOpenCode?.let { Triple(Icons.Rounded.Code, R.string.nav_code, it) },
         Triple(Icons.Rounded.Dashboard, R.string.nav_artifacts, actions.onOpenArtifacts),
         Triple(Icons.Rounded.Schedule, R.string.nav_scheduled, actions.onOpenSchedules),
+        actions.onAgents?.let { Triple(Icons.Rounded.SmartToy, R.string.nav_agents, it) },
         actions.onOpenStudio?.let { Triple(Icons.Rounded.Handyman, R.string.nav_studio, it) },
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
