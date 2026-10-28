@@ -191,3 +191,29 @@ def test_turn_run_keeps_latest_step_and_moves_interim_text():
     assert run.text == ""                    # the attach snapshot does not repeat it
     got = [(e["step"]["id"], e["step"].get("status")) for e in run.events if e["type"] == "step"]
     assert got == [("t1", None), ("s1", "ok")]
+
+
+def test_reading_many_files_with_some_404_is_not_a_loop():
+    """2026-10-28: ten read_url on different files of a repo, a few 404, stopped
+    the turn as a loop because the 404 text repeats. Distinct URLs are progress."""
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    for i in range(12):
+        failed = i % 4 == 3
+        res = "L'URL ha risposto HTTP 404" if failed else f"file {i} content"
+        assert g.observe("read_url", {"url": f"https://example.org/f{i}"}, res, failed=failed) is None
+    assert not g.blocked("read_url")
+
+
+def test_five_failures_in_a_row_still_stop():
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    hit = [g.observe("read_url", {"url": f"https://example.org/x{i}"}, "HTTP 404", failed=True) for i in range(5)]
+    assert hit[-1] == 5 and g.blocked("read_url")
+
+
+def test_same_result_twice_after_five_calls_stops():
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    out = [g.observe("web_search", {"q": f"q{i}"}, "same page") for i in range(5)]
+    assert out[-1] == 5

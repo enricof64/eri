@@ -20,7 +20,8 @@ final list is stored, compact and capped, on the assistant message (`steps`).
 
 The loop guard: the same tool with the same (normalized) arguments 3 times in
 one turn (2 for the tools that CREATE something, `PER_TOOL_SAME_ARGS`), or the
-same tool 5 times with a result already seen, is a loop. The model gets a note
+same tool 5 times with a successful result already seen twice, or 5 failures
+of it in a row, is a loop (different arguments failing alike are not). The model gets a note
 in the tool result; if it calls that tool again the call is not executed and
 the turn ends with an honest message that says what went wrong (SPEC §81:
 the last result, failed or not, and a hint for the tool), in the person's
@@ -121,6 +122,8 @@ class LoopGuard:
     seen: Dict[str, set] = field(default_factory=dict)
     flagged: Dict[str, int] = field(default_factory=dict)   # tool -> count when flagged
     last: Dict[str, Any] = field(default_factory=dict)      # tool -> (result, failed)
+    stale_hits: Dict[str, int] = field(default_factory=dict)  # tool -> successful results already seen
+    fails: Dict[str, int] = field(default_factory=dict)       # tool -> consecutive failures
 
     def blocked(self, name: str) -> bool:
         """The tool was flagged as looping in this turn: do not run it again."""
@@ -138,10 +141,16 @@ class LoopGuard:
         n = self.calls[name] = self.calls.get(name, 0) + 1
         k = name + "\x00" + args_key(args)
         same = self.by_args[k] = self.by_args.get(k, 0) + 1
+        # A failure's text is the same for different arguments («HTTP 404»), so it
+        # is not "a result already seen": reading ten different files, two of them
+        # missing, is progress, not a loop (2026-10-28). Failures count apart.
         d = _digest(result)
         known = self.seen.setdefault(name, set())
-        stale = d in known
+        stale = (not failed) and d in known
         known.add(d)
+        if stale:
+            self.stale_hits[name] = self.stale_hits.get(name, 0) + 1
+        self.fails[name] = self.fails.get(name, 0) + 1 if failed else 0
         self.last[name] = (result, failed)
         if name in self.flagged:
             return None
@@ -150,8 +159,11 @@ class LoopGuard:
         if same >= limit:
             self.flagged[name] = same
             return same
-        if n >= self.same_tool and stale:
+        if n >= self.same_tool and stale and self.stale_hits.get(name, 0) >= 2:
             self.flagged[name] = n
+            return n
+        if self.fails.get(name, 0) >= self.same_tool:
+            self.flagged[name] = n      # five failures in a row, whatever the arguments
             return n
         return None
 
