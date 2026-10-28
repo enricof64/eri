@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,7 +17,7 @@ import (
 // *Bridge (whatsmeow); nei test è un finto.
 type WA interface {
 	Status() Status
-	SendText(ctx context.Context, chat, text string) (string, error)
+	SendText(ctx context.Context, chat, text string, mentions []string) (string, error)
 	SendAudio(ctx context.Context, chat string, audio []byte, mime string, seconds uint32) (string, error)
 	SendImage(ctx context.Context, chat string, img []byte, mime, caption string) (string, error)
 	Typing(ctx context.Context, chat string, on, audio bool) error
@@ -24,6 +25,7 @@ type WA interface {
 	StartPairing(ctx context.Context) error
 	PairCode(ctx context.Context, phone string) (string, error)
 	CurrentQR() string
+	Participants(ctx context.Context, chat string) ([]Participant, error)
 }
 
 // Status è lo stato del collegamento. State:
@@ -76,6 +78,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /pair/start", a.auth(a.pairStart))
 	mux.HandleFunc("POST /pair/code", a.auth(a.pairCode))
 	mux.HandleFunc("GET /pair/qr", a.auth(a.pairQR))
+	mux.HandleFunc("GET /groups/participants", a.auth(a.participants))
 	return mux
 }
 
@@ -151,19 +154,32 @@ func sendErr(w http.ResponseWriter, err error) {
 
 func (a *API) send(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Chat string `json:"chat"`
-		Text string `json:"text"`
+		Chat     string   `json:"chat"`
+		Text     string   `json:"text"`
+		Mentions []string `json:"mentions"`
 	}
 	if err := decode(r, &in); err != nil || in.Chat == "" || strings.TrimSpace(in.Text) == "" {
 		fail(w, http.StatusUnprocessableEntity, "request.invalid", "chat and text are required")
 		return
 	}
-	id, err := a.wa.SendText(r.Context(), in.Chat, in.Text)
+	ment := []string{}
+	if len(in.Mentions) > 0 && strings.HasSuffix(in.Chat, "@g.us") {
+		parts, err := a.wa.Participants(r.Context(), in.Chat)
+		if err != nil {
+			log.Printf("send: mentions dropped, participants unavailable: %v", err)
+		} else {
+			ment = FilterMentions(in.Text, in.Mentions, parts)
+		}
+		if len(ment) < len(in.Mentions) {
+			log.Printf("send: %d of %d mentions dropped", len(in.Mentions)-len(ment), len(in.Mentions))
+		}
+	}
+	id, err := a.wa.SendText(r.Context(), in.Chat, in.Text, ment)
 	if err != nil {
 		sendErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": id})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "mentions": ment})
 }
 
 func (a *API) sendAudio(w http.ResponseWriter, r *http.Request) {
@@ -294,4 +310,19 @@ func (a *API) pairQR(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"qr": qr})
+}
+
+// Ottiene i partecipanti di un gruppo.
+func (a *API) participants(w http.ResponseWriter, r *http.Request) {
+	chat := r.URL.Query().Get("chat")
+	if chat == "" || !strings.HasSuffix(chat, "@g.us") {
+		fail(w, http.StatusUnprocessableEntity, "request.invalid", "chat must be a group jid")
+		return
+	}
+	parts, err := a.wa.Participants(r.Context(), chat)
+	if err != nil {
+		sendErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"participants": parts})
 }
