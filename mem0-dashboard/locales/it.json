@@ -3137,7 +3137,8 @@
           "camera_look": "telecamere",
           "artifact": "artifact",
           "project_files": "file del progetto",
-          "ask_user": "domande"
+          "ask_user": "domande",
+          "piano_lavoro": "piano di lavoro"
         },
         "auto_approved": "Approvato in automatico: {what}",
         "auto_readonly": "auto (sola lettura): {what}",

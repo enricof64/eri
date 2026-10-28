@@ -164,7 +164,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # offline knowledge (Kiwix): in coda
              "cerca_wiki", "leggi_wiki",
              # offline routing (Valhalla, SPEC §102): in coda
-             "percorso", "isocrona"]
+             "percorso", "isocrona",
+             # long jobs (SPEC §109): in coda
+             "piano_lavoro"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

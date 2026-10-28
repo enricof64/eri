@@ -62,3 +62,54 @@ register(ServerTool(
     {"type": "object", "properties": {"task_id": {"type": "string"}}, "required": ["task_id"]},
     # the report is written from web pages and mail: data (SPEC §39)
     _status, untrusted="resoconto del lavoro in background", max_chars=8000))
+
+
+async def _plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    """SPEC §109: queue a long job from the model's plan."""
+    from .. import bgtasks, longjob
+    if (ctx.channel or {}).get("long_job"):
+        return "Sei già dentro un lavoro lungo: svolgi solo il passo richiesto, senza un nuovo piano."
+    conv = ctx.conversation
+    if not conv:
+        return ("Un lavoro lungo ha bisogno di una chat salvata: qui rispondi nel turno o usa "
+                "delegate_task.")
+    goal = " ".join(str(args.get("goal") or "").split())
+    if not goal:
+        return "Serve l'obiettivo complessivo (goal)."
+    try:
+        plan = longjob.clean_plan(args.get("subtasks"), longjob.limits()["max_subtasks"])
+    except ValueError as e:
+        return f"Piano non valido: {e}. Correggilo e richiama piano_lavoro."
+    try:
+        t = bgtasks.enqueue(ctx.principal, goal, origin=longjob.ORIGIN,
+                            conversation_id=conv["id"], meta={"plan": plan})
+    except ApiError as e:
+        if e.code == "bg.too_many":
+            return "Ci sono già troppi lavori in corso: riprova quando ne finisce uno."
+        if e.code == "bg.disabled":
+            return "I lavori in background sono disattivati: fai quello che puoi in questo turno."
+        raise
+    return (f"Lavoro lungo accodato (id {t['id']}, {len(plan)} passi):\n"
+            f"{longjob.checklist(plan, [])}\n"
+            "Mostra all'utente questo piano come elenco numerato e digli in una frase che parte da "
+            "solo appena finisci di rispondere, che vedrà ogni passo in questa chat, che può fermarlo "
+            "con «Ferma» e che riceverà una notifica alla fine. NON svolgere i passi in questo turno.")
+
+
+register(ServerTool(
+    "piano_lavoro",
+    "Avvia un LAVORO LUNGO a passi quando la richiesta è grande o in più parti («esamina tutto in "
+    "dettaglio», «crea un progetto completo», analisi di molte cose con un documento finale) o "
+    "l'utente scrive /lavoro: scrivi un piano di sotto-compiti (titolo + risultato atteso). ERI li "
+    "esegue uno alla volta in questa chat con tutti gli strumenti, poi scrive la sintesi finale e "
+    "avvisa. NON per domande veloci, azioni singole o una sola ricerca (deep_research, delegate_task).",
+    {"type": "object", "properties": {
+        "goal": {"type": "string", "description": "l'obiettivo complessivo, autonomo e dettagliato"},
+        "subtasks": {"type": "array", "minItems": 3, "maxItems": 15,
+                     "description": "i passi in ordine, ognuno svolgibile da solo",
+                     "items": {"type": "object", "properties": {
+                         "title": {"type": "string", "description": "cosa fare in questo passo"},
+                         "expected": {"type": "string", "description": "il risultato atteso del passo"}},
+                         "required": ["title"]}}},
+     "required": ["goal", "subtasks"]},
+    _plan))

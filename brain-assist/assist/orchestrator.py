@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, llm, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
+from . import agents, attachments, brain, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -467,6 +467,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         text = ask_user.answer_text(answer)
     text = (text or "").strip()
     text, think = think_command(text)
+    # SPEC §109: «/lavoro …» asks for a long job (the model writes the plan)
+    text, long_cmd = longjob.command(text)
     deep = deep or think
     asked_think = deep  # Track whether the user asked for thinking (before deep is reassigned)
     files = list(files or [])
@@ -714,6 +716,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             pb = await proj_task
             if pb:
                 blocks.append(pb)
+        if long_cmd:
+            blocks.append(longjob.COMMAND_BLOCK)
         if deep:
             blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
         brain_block = "\n".join(blocks)
@@ -1340,7 +1344,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     text = ""
     try:
         while True:
-            last = st.step >= s.max_steps
+            # SPEC §109: a long job's subtask brings its own step budget
+            last = st.step >= int((st.ctx.channel or {}).get("max_steps") or s.max_steps)
             st.step += 1
             # The last step offers no tools: say so, or the model still writes
             # a call — as text, since nothing can parse it (2026-10-14).
