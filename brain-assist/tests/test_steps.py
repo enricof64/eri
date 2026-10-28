@@ -217,3 +217,24 @@ def test_same_result_twice_after_five_calls_stops():
     g = LoopGuard()
     out = [g.observe("web_search", {"q": f"q{i}"}, "same page") for i in range(5)]
     assert out[-1] == 5
+
+
+def test_reading_an_artifact_twice_does_not_block_its_update():
+    """2026-10-28: two identical artifact reads flagged the whole tool and the
+    update right after was refused («artifact 3 volte di seguito»)."""
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    a = {"action": "read", "id": "art_x"}
+    assert g.observe("artifact", a, "v4 content") is None
+    assert g.observe("artifact", a, "v4 content") is None
+    assert not g.blocked("artifact")
+    assert g.observe("artifact", {"action": "update", "id": "art_x", "content": "v5"}, "ok v5") is None
+    assert not g.blocked("artifact")
+
+
+def test_identical_artifact_create_still_stops_at_two():
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    c = {"action": "create", "title": "t", "content": "x"}
+    g.observe("artifact", c, "created a1")
+    assert g.observe("artifact", c, "created a2") == 2
