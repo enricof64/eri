@@ -278,8 +278,3 @@ private fun AgentCard(a: ChatAgent, selected: Boolean, actions: AgentGalleryActi
     }
 }
 
-/** The agent's glyph (redesign v1): Material icon on s2 + its colour dot (the family's agents), neutral for the user's own. */
-@Composable
-fun AgentTile(a: ChatAgent, size: androidx.compose.ui.unit.Dp = 40.dp) {
-    AgentGlyph(a, size = size)
-}
