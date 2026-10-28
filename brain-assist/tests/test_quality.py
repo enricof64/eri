@@ -326,8 +326,7 @@ class TestCoverageTable:
         assert "section/part" in result
 
 
-@pytest.mark.asyncio
-async def test_extract_ledger_with_mock_llm(monkeypatch):
+def test_extract_ledger_with_mock_llm(monkeypatch):
     """Test extract_ledger with mocked LLM."""
     _env(monkeypatch, QUALITY_LOOP="1")
 
@@ -340,21 +339,19 @@ async def test_extract_ledger_with_mock_llm(monkeypatch):
 
     monkeypatch.setattr(quality.llm, "chat", mock_chat)
 
-    result = await quality.extract_ledger(["user text"])
+    result = asyncio.run(quality.extract_ledger(["user text"]))
     assert len(result) == 1
     assert result[0]["req"] == "feature"
 
 
-@pytest.mark.asyncio
-async def test_extract_ledger_empty_texts_returns_empty(monkeypatch):
+def test_extract_ledger_empty_texts_returns_empty(monkeypatch):
     """Test extract_ledger with empty texts."""
     _env(monkeypatch, QUALITY_LOOP="1")
-    result = await quality.extract_ledger([])
+    result = asyncio.run(quality.extract_ledger([]))
     assert result == []
 
 
-@pytest.mark.asyncio
-async def test_extract_ledger_llm_error_returns_empty(monkeypatch):
+def test_extract_ledger_llm_error_returns_empty(monkeypatch):
     """Test extract_ledger handles LLM errors gracefully."""
     _env(monkeypatch, QUALITY_LOOP="1")
 
@@ -363,12 +360,11 @@ async def test_extract_ledger_llm_error_returns_empty(monkeypatch):
 
     monkeypatch.setattr(quality.llm, "chat", mock_chat)
 
-    result = await quality.extract_ledger(["user text"])
+    result = asyncio.run(quality.extract_ledger(["user text"]))
     assert result == []
 
 
-@pytest.mark.asyncio
-async def test_review_with_mock_llm(monkeypatch):
+def test_review_with_mock_llm(monkeypatch):
     """Test review with mocked LLM."""
     _env(monkeypatch, QUALITY_LOOP="1")
 
@@ -382,13 +378,12 @@ async def test_review_with_mock_llm(monkeypatch):
     monkeypatch.setattr(quality.llm, "chat", mock_chat)
 
     ledger = [{"req": "app scanner", "weight": "normal", "quote": ""}]
-    result = await quality.review("Draft document", ledger, "piano")
+    result = asyncio.run(quality.review("Draft document", ledger, "piano"))
     assert result is not None
     assert len(result["coverage"]) == 1
 
 
-@pytest.mark.asyncio
-async def test_revise_truncated_response(monkeypatch):
+def test_revise_truncated_response(monkeypatch):
     """Test revise when LLM returns truncated response."""
     _env(monkeypatch, QUALITY_LOOP="1")
 
@@ -399,14 +394,13 @@ async def test_revise_truncated_response(monkeypatch):
 
     ledger = [{"req": "feature", "weight": "normal", "quote": ""}]
     review = {"coverage": [], "gaps": [{"issue": "missing", "weight": "normal", "fix": "add"}]}
-    doc, cov = await quality.revise("x" * 1000, review, ledger, "piano")
+    doc, cov = asyncio.run(quality.revise("x" * 1000, review, ledger, "piano"))
     # Should return empty due to finish_reason == "length"
     assert doc == ""
     assert cov is None
 
 
-@pytest.mark.asyncio
-async def test_revise_too_short(monkeypatch):
+def test_revise_too_short(monkeypatch):
     """Test revise when output is too short."""
     _env(monkeypatch, QUALITY_LOOP="1")
 
@@ -418,54 +412,50 @@ async def test_revise_too_short(monkeypatch):
 
     ledger = [{"req": "feature", "weight": "normal", "quote": ""}]
     review = {"coverage": [], "gaps": [{"issue": "missing", "weight": "normal", "fix": "add"}]}
-    doc, cov = await quality.revise("x" * 1000, review, ledger, "piano")
+    doc, cov = asyncio.run(quality.revise("x" * 1000, review, ledger, "piano"))
     # Should return empty due to length check
     assert doc == ""
     assert cov is None
 
 
-@pytest.mark.asyncio
-async def test_improve_no_loop_returns_draft(monkeypatch):
+def test_improve_no_loop_returns_draft(monkeypatch):
     """Test improve when QUALITY_LOOP is disabled."""
     _env(monkeypatch, QUALITY_LOOP="0")
 
     draft = "Draft document"
     ledger = [{"req": "feature", "weight": "normal", "quote": ""}]
-    result_doc, record = await quality.improve(draft, ledger, "piano")
+    result_doc, record = asyncio.run(quality.improve(draft, ledger, "piano"))
 
     assert result_doc == draft
     assert record["calls"] == 0
     assert record["revised"] is False
 
 
-@pytest.mark.asyncio
-async def test_improve_no_review_returns_draft(monkeypatch):
+def test_improve_no_review_returns_draft(monkeypatch):
     """Test improve when QUALITY_REVIEW is disabled."""
     _env(monkeypatch, QUALITY_LOOP="1", QUALITY_REVIEW="0")
 
     draft = "Draft document"
     ledger = [{"req": "feature", "weight": "normal", "quote": ""}]
-    result_doc, record = await quality.improve(draft, ledger, "piano")
+    result_doc, record = asyncio.run(quality.improve(draft, ledger, "piano"))
 
     assert result_doc == draft
     assert record["calls"] == 0
 
 
-@pytest.mark.asyncio
-async def test_improve_already_reviewed_returns_draft(monkeypatch):
+def test_improve_already_reviewed_returns_draft(monkeypatch):
     """Test improve when draft already contains review table."""
     _env(monkeypatch, QUALITY_LOOP="1", QUALITY_REVIEW="1")
 
     draft = "Draft document\n## Richieste coperte\nTable"
     ledger = [{"req": "feature", "weight": "normal", "quote": ""}]
-    result_doc, record = await quality.improve(draft, ledger, "piano")
+    result_doc, record = asyncio.run(quality.improve(draft, ledger, "piano"))
 
     assert result_doc == draft
     assert record["calls"] == 0
 
 
-@pytest.mark.asyncio
-async def test_improve_full_flow_no_revision(monkeypatch):
+def test_improve_full_flow_no_revision(monkeypatch):
     """Test improve with review but no revision needed."""
     _env(monkeypatch, QUALITY_LOOP="1", QUALITY_REVIEW="1")
 
@@ -484,15 +474,14 @@ async def test_improve_full_flow_no_revision(monkeypatch):
 
     draft = "This is a draft about app scanner."
     ledger = [{"req": "app scanner", "weight": "normal", "quote": "scanner"}]
-    result_doc, record = await quality.improve(draft, ledger, "piano")
+    result_doc, record = asyncio.run(quality.improve(draft, ledger, "piano"))
 
     assert record["calls"] == 1
     assert record["revised"] is False
     assert "Richieste coperte" in result_doc
 
 
-@pytest.mark.asyncio
-async def test_improve_full_flow_with_revision(monkeypatch):
+def test_improve_full_flow_with_revision(monkeypatch):
     """Test improve with review and revision."""
     _env(monkeypatch, QUALITY_LOOP="1", QUALITY_REVIEW="1")
 
@@ -521,7 +510,7 @@ async def test_improve_full_flow_with_revision(monkeypatch):
 
     draft = "Original draft."
     ledger = [{"req": "app scanner", "weight": "high", "quote": "important"}]
-    result_doc, record = await quality.improve(draft, ledger, "piano")
+    result_doc, record = asyncio.run(quality.improve(draft, ledger, "piano"))
 
     assert record["calls"] == 2
     assert record["revised"] is True
