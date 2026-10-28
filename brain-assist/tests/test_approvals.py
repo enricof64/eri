@@ -122,7 +122,7 @@ def test_last_in_canonical_and_in_ops_group():
     # offline knowledge (Kiwix), and offline routing (Valhalla) were appended after it
     assert CANONICAL[CANONICAL.index("azione_server") + 1:] == AGENDA_TOOL_NAMES + [
         "nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
-        "percorso", "isocrona", "piano_lavoro"]
+        "percorso", "isocrona", "piano_lavoro", "github_repo"]
     assert "ops" in route("riavvia il container mem0-api").groups
 
 
