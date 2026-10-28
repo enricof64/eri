@@ -41,6 +41,9 @@ type Bridge struct {
 	detail    string
 	qr        string
 	lastEvent time.Time
+
+	gmu    sync.Mutex
+	groups map[string]cachedGroup
 }
 
 func NewBridge(ctx context.Context, dbPath string, q *Queue, al *Alerter, maxMedia int, level string) (*Bridge, error) {
@@ -260,7 +263,7 @@ func parseJID(s string) (types.JID, error) {
 	return j, nil
 }
 
-func (b *Bridge) SendText(ctx context.Context, chat, text string) (string, error) {
+func (b *Bridge) SendText(ctx context.Context, chat, text string, mentions []string) (string, error) {
 	cli, err := b.ready()
 	if err != nil {
 		return "", err
@@ -269,7 +272,18 @@ func (b *Bridge) SendText(ctx context.Context, chat, text string) (string, error
 	if err != nil {
 		return "", err
 	}
-	resp, err := cli.SendMessage(ctx, to, &waE2E.Message{Conversation: proto.String(text)})
+	msg := &waE2E.Message{}
+	if len(mentions) == 0 {
+		msg.Conversation = proto.String(text)
+	} else {
+		msg.ExtendedTextMessage = &waE2E.ExtendedTextMessage{
+			Text: proto.String(text),
+			ContextInfo: &waE2E.ContextInfo{
+				MentionedJID: mentions,
+			},
+		}
+	}
+	resp, err := cli.SendMessage(ctx, to, msg)
 	if err != nil {
 		return "", err
 	}

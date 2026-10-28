@@ -24,7 +24,7 @@ import os
 import re
 import time
 import wave
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import httpx
 
@@ -32,7 +32,7 @@ from .. import http, llm, orchestrator, vision, workers
 from ..errors import ApiError
 from ..router import think_command
 from ..untrusted import neutralise
-from . import identity
+from . import identity, wa_mentions
 
 log = logging.getLogger("brain-assist.whatsapp")
 
@@ -116,8 +116,27 @@ class Bridge:
         except (httpx.HTTPError, ValueError) as e:
             raise BridgeError(f"/health: {type(e).__name__}")
 
-    async def send(self, chat: str, text: str) -> str:
-        return (await self._post("/send", {"chat": chat, "text": text})).get("id", "")
+    async def send(self, chat: str, text: str, mentions: List[str] | None = None) -> str:
+        body = {"chat": chat, "text": text}
+        if mentions:
+            body["mentions"] = mentions
+        return (await self._post("/send", body)).get("id", "")
+
+    async def participants(self, chat: str) -> List[dict]:
+        try:
+            r = await http.client().get(f"{self.url}/groups/participants", params={"chat": chat},
+                                       headers=self._h(), timeout=10)
+        except httpx.HTTPError as e:
+            raise BridgeError(f"/groups/participants: {type(e).__name__}")
+        if r.status_code >= 400:
+            raise BridgeError(f"/groups/participants: HTTP {r.status_code}")
+        try:
+            d = r.json()
+        except ValueError:
+            raise BridgeError("/groups/participants: invalid JSON")
+        if not isinstance(d, dict):
+            raise BridgeError("/groups/participants: unexpected body")
+        return [p for p in (d.get("participants") or []) if isinstance(p, dict)]
 
     async def send_audio(self, chat: str, audio: bytes, mime: str, seconds: int) -> str:
         return (await self._post("/send-audio", {"chat": chat, "audio_b64": base64.b64encode(audio).decode(),
@@ -157,6 +176,9 @@ def _wav_seconds(raw: bytes) -> int:
         return 0
 
 
+PARTICIPANTS_TTL_S = 300
+
+
 class WhatsAppChannel:
     def __init__(self, conf: identity.ChannelsConf, bridge: Bridge):
         self.conf = conf
@@ -178,6 +200,10 @@ class WhatsAppChannel:
         # chat -> (sent at, [choices], card ref) of the last card (#354);
         # a choice is {"kind": "followup", "text"} or {"kind": "action", "id", "label"}
         self.choices: Dict[str, "tuple[float, List[Dict[str, str]], Dict[str, Any]]"] = {}
+        # norm_id -> names seen in groups
+        self.group_names: Dict[str, Set[str]] = {}
+        # chat -> (fetched_at, [participants])
+        self.participants_cache: Dict[str, "tuple[float, List[dict]]"] = {}
 
     # ── ingresso ────────────────────────────────────────────────────────────
     def _ignore(self, reason: str) -> None:
@@ -188,6 +214,8 @@ class WhatsAppChannel:
         """Gestisce un messaggio; restituisce il testo della risposta (o None)."""
         self.stats["last_inbound_at"] = int(time.time())
         dec = identity.resolve(self.conf, msg)
+        if msg.get("is_group"):
+            self._learn_names(msg, dec)
         if dec.action != "reply":
             self._ignore(dec.reason)
             return None
@@ -368,7 +396,8 @@ class WhatsAppChannel:
         elif not reply:
             return None
         else:
-            ok = await self._send(chat, reply)
+            out, ment = await self._mentions(chat, reply)
+            ok = await self._send(chat, out, ment)
         if ok and voice and w.voice_reply:
             await self._send_voice(chat, reply)
         if msg.get("id"):
@@ -386,6 +415,49 @@ class WhatsAppChannel:
             c = items[int(m.group(1)) - 1]
             return c["text"] if c["kind"] == "followup" else {**c, "ref": ref}
         return text
+
+    def _learn_names(self, msg: Dict[str, Any], dec: identity.Decision) -> None:
+        """Raccoglie i nomi visti nei messaggi di gruppo."""
+        # nome configurato (identita') e push_name scelto da chi scrive
+        names = {n for n in (str(dec.name or "").strip()[:60], str(msg.get("push_name") or "").strip()[:60]) if n}
+        if not names:
+            return
+        for k in ("sender", "sender_alt"):
+            i = identity.norm_id(str(msg.get(k) or ""))
+            if i:
+                self.group_names.setdefault(i, set()).update(names)
+        if len(self.group_names) > 1000:
+            self.group_names.clear()
+
+    def _known_names(self) -> Dict[str, Set[str]]:
+        """Index {norm_id -> {nomi}} da identita' configurate e contatti fidati."""
+        out = {k: set(v) for k, v in self.group_names.items()}
+        for i in self.conf.whatsapp.identities:
+            for id_ in i.ids:
+                n = identity.norm_id(id_)
+                if n and i.name:
+                    out.setdefault(n, set()).add(i.name)
+        for t in self.conf.whatsapp.secretary.trusted:
+            for id_ in t.ids:
+                n = identity.norm_id(id_)
+                if n and t.name:
+                    out.setdefault(n, set()).add(t.name)
+        return out
+
+    async def _mentions(self, chat: str, text: str) -> tuple[str, List[str]]:
+        """Risolvi menzioni @Nome in un messaggio di gruppo."""
+        if not chat.endswith("@g.us") or "@" not in text:
+            return text, []
+        now = time.time()
+        cached_at, parts = self.participants_cache.get(chat, (0, None))
+        if parts is None or now - cached_at > PARTICIPANTS_TTL_S:
+            try:
+                parts = await self.bridge.participants(chat)
+                self.participants_cache[chat] = (now, parts)
+            except BridgeError as e:
+                log.warning("whatsapp: partecipanti del gruppo non disponibili: %s", e)
+                return text, []
+        return wa_mentions.resolve_mentions(text, parts, self._known_names())
 
     @staticmethod
     def choices_text(items: List[Dict[str, str]]) -> str:
@@ -464,9 +536,9 @@ class WhatsAppChannel:
             self.choices[chat] = (time.time(), items, {"id": ref.get("id"), "version": ref.get("version")})
         return sent, text
 
-    async def _send(self, chat: str, text: str) -> bool:
+    async def _send(self, chat: str, text: str, mentions: Optional[List[str]] = None) -> bool:
         try:
-            await self.bridge.send(chat, text)
+            await self.bridge.send(chat, text, mentions)
         except BridgeError as e:
             self.stats["send_failed"] += 1
             log.error("whatsapp: invio fallito: %s", e)

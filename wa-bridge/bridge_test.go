@@ -160,17 +160,22 @@ func TestAPIMessagesBoot(t *testing.T) {
 }
 
 type fakeWA struct {
-	st     Status
-	sent   []string
-	images []string
+	st         Status
+	sent       []string
+	mentions   [][]string
+	images     []string
+	parts      []Participant
+	partsErr   error
+	partsCalls int
 }
 
 func (f *fakeWA) Status() Status { return f.st }
-func (f *fakeWA) SendText(_ context.Context, chat, text string) (string, error) {
+func (f *fakeWA) SendText(_ context.Context, chat, text string, mentions []string) (string, error) {
 	if f.st.State != "connected" {
 		return "", ErrNotConnected
 	}
 	f.sent = append(f.sent, chat+"|"+text)
+	f.mentions = append(f.mentions, mentions)
 	return "ID1", nil
 }
 func (f *fakeWA) SendAudio(context.Context, string, []byte, string, uint32) (string, error) {
@@ -188,6 +193,13 @@ func (f *fakeWA) MarkRead(context.Context, string, string, []string) error { ret
 func (f *fakeWA) StartPairing(context.Context) error                       { return nil }
 func (f *fakeWA) PairCode(context.Context, string) (string, error)         { return "ABCD-1234", nil }
 func (f *fakeWA) CurrentQR() string                                        { return "" }
+func (f *fakeWA) Participants(ctx context.Context, chat string) ([]Participant, error) {
+	f.partsCalls++
+	if f.st.State != "connected" {
+		return nil, ErrNotConnected
+	}
+	return f.parts, f.partsErr
+}
 
 func do(t *testing.T, h http.Handler, method, path, tok string, body any) *httptest.ResponseRecorder {
 	var raw []byte
@@ -339,6 +351,179 @@ func TestAPISendImage(t *testing.T) {
 	f.st.State = "logged_out"
 	if rr := do(t, h, "POST", "/send-image", testToken, body); rr.Code != 503 {
 		t.Fatalf("send image while logged out must be 503, got %d", rr.Code)
+	}
+}
+
+func TestMentionedInText(t *testing.T) {
+	if !mentionedInText("@111 ciao", "111") {
+		t.Fatal("@111 ciao should match user 111")
+	}
+	if mentionedInText("@1112", "111") {
+		t.Fatal("@1112 should not match user 111")
+	}
+	if mentionedInText("ciao", "111") {
+		t.Fatal("ciao should not match user 111")
+	}
+	if !mentionedInText("@111,", "111") {
+		t.Fatal("@111, should match user 111")
+	}
+	if !mentionedInText("x @222 e @111", "111") {
+		t.Fatal("x @222 e @111 should match user 111")
+	}
+}
+
+func TestFilterMentions(t *testing.T) {
+	parts := []Participant{
+		{JID: "33600000001@s.whatsapp.net"},
+		{JID: "111@lid", Phone: "33600000002@s.whatsapp.net", LID: "111@lid"},
+		{JID: "999@lid", Self: true},
+	}
+	text := "@33600000001 e @111 e @999"
+	mentions := []string{"33600000001@s.whatsapp.net", "111:5@lid", "999@lid", "33600000009@s.whatsapp.net", "111@lid", "bad"}
+	result := FilterMentions(text, mentions, parts)
+	if len(result) != 2 || result[0] != "33600000001@s.whatsapp.net" || result[1] != "111@lid" {
+		t.Fatalf("FilterMentions failed: got %v", result)
+	}
+
+	// Menzione col phone del partecipante LID con testo "@33600000002"
+	text2 := "@33600000002"
+	result2 := FilterMentions(text2, []string{"33600000002@s.whatsapp.net"}, parts)
+	if len(result2) != 1 || result2[0] != "33600000002@s.whatsapp.net" {
+		t.Fatalf("should find participant by phone: got %v", result2)
+	}
+
+	// Menzione col token non in testo
+	text3 := "@111"
+	result3 := FilterMentions(text3, []string{"33600000002@s.whatsapp.net"}, parts)
+	if len(result3) != 0 {
+		t.Fatalf("should drop mention not in text: got %v", result3)
+	}
+}
+
+func TestAPISendMentions(t *testing.T) {
+	f := &fakeWA{
+		st: Status{State: "connected"},
+		parts: []Participant{
+			{JID: "33600000001@s.whatsapp.net"},
+			{JID: "33600000002@s.whatsapp.net"},
+		},
+	}
+	h := (&API{wa: f, queue: NewQueue(10), token: testToken}).Handler()
+	var rr *httptest.ResponseRecorder
+	var resp struct {
+		ID       string   `json:"id"`
+		Mentions []string `json:"mentions"`
+	}
+
+	// Group chat con mentions
+	body := map[string]any{
+		"chat":     "120363000000000001@g.us",
+		"text":     "@33600000001 hello",
+		"mentions": []string{"33600000001@s.whatsapp.net"},
+	}
+	rr = do(t, h, "POST", "/send", testToken, body)
+	if rr.Code != 200 {
+		t.Fatalf("send with mentions %d", rr.Code)
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+	if len(resp.Mentions) != 1 || resp.Mentions[0] != "33600000001@s.whatsapp.net" {
+		t.Fatalf("response mentions: %v", resp.Mentions)
+	}
+	if len(f.mentions) != 1 || len(f.mentions[0]) != 1 {
+		t.Fatalf("fake received mentions: %v", f.mentions)
+	}
+
+	// DM chat con mentions (ignorate)
+	f.mentions = [][]string{}
+	f.partsCalls = 0
+	body2 := map[string]any{
+		"chat":     "33600000001@s.whatsapp.net",
+		"text":     "hello",
+		"mentions": []string{"33600000002@s.whatsapp.net"},
+	}
+	rr = do(t, h, "POST", "/send", testToken, body2)
+	if rr.Code != 200 {
+		t.Fatalf("send to DM %d", rr.Code)
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+	if len(resp.Mentions) != 0 {
+		t.Fatalf("DM should have empty mentions: %v", resp.Mentions)
+	}
+	if f.partsCalls != 0 {
+		t.Fatalf("Participants should not be called for DM")
+	}
+
+	// partsErr set
+	f.partsErr = errors.New("group error")
+	f.mentions = [][]string{}
+	rr = do(t, h, "POST", "/send", testToken, body)
+	if rr.Code != 200 {
+		t.Fatalf("send with error %d", rr.Code)
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+	if len(resp.Mentions) != 0 {
+		t.Fatalf("should have empty mentions on error: %v", resp.Mentions)
+	}
+	if len(f.mentions[0]) != 0 {
+		t.Fatalf("fake should receive empty mentions on error: %v", f.mentions[0])
+	}
+
+	// Send without mentions
+	f.mentions = [][]string{}
+	f.partsCalls = 0
+	f.partsErr = nil
+	body3 := map[string]any{
+		"chat": "120363000000000001@g.us",
+		"text": "hello",
+	}
+	rr = do(t, h, "POST", "/send", testToken, body3)
+	if rr.Code != 200 {
+		t.Fatalf("send without mentions %d", rr.Code)
+	}
+	if f.partsCalls != 0 {
+		t.Fatalf("Participants should not be called when mentions empty")
+	}
+}
+
+func TestAPIGroupParticipants(t *testing.T) {
+	parts := []Participant{
+		{JID: "33600000001@s.whatsapp.net", Name: "Alice"},
+		{JID: "33600000002@s.whatsapp.net", Name: "Bob"},
+	}
+	f := &fakeWA{st: Status{State: "connected"}, parts: parts}
+	h := (&API{wa: f, queue: NewQueue(10), token: testToken}).Handler()
+	var rr *httptest.ResponseRecorder
+
+	// Valid group request
+	rr = do(t, h, "GET", "/groups/participants?chat=120363000000000001@g.us", testToken, nil)
+	if rr.Code != 200 {
+		t.Fatalf("valid request %d", rr.Code)
+	}
+	var resp struct {
+		Participants []Participant `json:"participants"`
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+	if len(resp.Participants) != 2 {
+		t.Fatalf("participants count: %d", len(resp.Participants))
+	}
+
+	// DM chat request
+	rr = do(t, h, "GET", "/groups/participants?chat=33600000001@s.whatsapp.net", testToken, nil)
+	if rr.Code != 422 {
+		t.Fatalf("DM should be 422, got %d", rr.Code)
+	}
+
+	// No auth
+	rr = do(t, h, "GET", "/groups/participants?chat=120363000000000001@g.us", "", nil)
+	if rr.Code != 401 {
+		t.Fatalf("no auth should be 401, got %d", rr.Code)
+	}
+
+	// Logged out
+	f.st.State = "logged_out"
+	rr = do(t, h, "GET", "/groups/participants?chat=120363000000000001@g.us", testToken, nil)
+	if rr.Code != 503 {
+		t.Fatalf("logged out should be 503, got %d", rr.Code)
 	}
 }
 

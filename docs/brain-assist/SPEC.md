@@ -889,7 +889,8 @@ tranne `/health`):
 | `GET /health` (senza auth, senza dati personali) | `{state, since, logged_in, connected, detail, last_event_at, queue, dropped, last_seq, boot, version}` |
 | `GET /status` | `{state, self_jid, self_lid}` |
 | `GET /messages?after=N&wait=25&boot=B` | long-poll; conferma tutto fino a `N`, restituisce `{messages: [Inbound…], boot}`. Un `after` di un altro `boot` o oltre il contatore non conferma nulla (§38.4, B4) |
-| `POST /send` | `{chat, text}` → `{id}`; `503 wa.not_connected` se scollegato |
+| `POST /send` | `{chat, text, mentions?}` → `{id, mentions}`; `503 wa.not_connected` se scollegato. `mentions` (JID) vale solo nei gruppi: il bridge tiene i JID che sono partecipanti del gruppo e il cui `@<utente>` compare nel testo, scarta gli altri e risponde con quelli usati |
+| `GET /groups/participants?chat=` | `{participants: [{jid, phone?, lid?, name?, self?}]}`; `jid` è la forma che il gruppo usa (LID o numero). brain-assist la usa per trasformare «@Nome» in menzioni vere |
 | `POST /send-audio` | `{chat, audio_b64, mime, seconds}` → nota vocale (PTT); tutto ciò che non è `audio/ogg` passa da ffmpeg → Ogg/Opus 48 kHz |
 | `POST /send-image` | `{chat, image_b64, caption?}` → `{id}`; solo PNG o JPEG (deciso dai byte), al massimo 5 MB, didascalia tagliata a 1024 caratteri. Le card OpenUI di ERI (#354) |
 | `POST /typing` | `{chat, on, audio}` |

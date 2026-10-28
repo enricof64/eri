@@ -41,6 +41,9 @@ class Bridge:
         self.inbox = []
         self.down = False
         self.boot = ""          # "" = a bridge older than B4 (no `boot` field)
+        self.participants = []
+        self.participants_calls = 0
+        self.participants_fail = False
         fake.routes["POST wa/send"] = self._send
         fake.routes["POST wa/send-audio"] = self._audio
         fake.routes["POST wa/typing"] = lambda r: (self.typing.append(json.loads(r.content)),
@@ -49,6 +52,7 @@ class Bridge:
                                                  httpx.Response(200, json={"ok": True}))[1]
         fake.routes["GET wa/health"] = self._health
         fake.routes["GET wa/messages"] = self._messages
+        fake.routes["GET wa/groups/participants"] = self._participants
 
     def _send(self, r):
         assert r.headers["authorization"] == "Bearer bridge-token-0123456789"
@@ -77,6 +81,12 @@ class Bridge:
         if self.boot:
             body["boot"] = self.boot
         return httpx.Response(200, json=body)
+
+    def _participants(self, r):
+        self.participants_calls += 1
+        if self.participants_fail:
+            return httpx.Response(502)
+        return httpx.Response(200, json={"participants": self.participants})
 
 
 @pytest.fixture
@@ -721,3 +731,108 @@ def test_plain_message_keeps_the_default_model(wa, fake):
     fake.llm_reply("Ok.")
     run(wa.handle(msg(ERIN, ERIN, "pensa che tempo fa")))
     assert fake.llm_requests[0]["model"] == settings().model_default
+
+
+# ── menzioni nei gruppi ────────────────────────────────────────────────────────
+
+def test_resolve_mentions_phone_participant():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [{"jid": "33600000009@s.whatsapp.net", "name": "Alice Rossi"}]
+    text, mentions = resolve_mentions("@alice ciao", participants, {})
+    assert text == "@33600000009 ciao"
+    assert mentions == ["33600000009@s.whatsapp.net"]
+
+
+def test_resolve_mentions_lid_addressed_with_known_names():
+    from assist.channels.wa_mentions import resolve_mentions
+    known = {"33600000008@s.whatsapp.net": {"Bob"}}
+    participants = [{"jid": "111@lid", "phone": "33600000008@s.whatsapp.net"}]
+    text, mentions = resolve_mentions("@Bob riassunto", participants, known)
+    assert text == "@111 riassunto"
+    assert mentions == ["111@lid"]
+
+
+def test_resolve_mentions_ambiguous_unchanged():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "1@lid", "name": "Alice"},
+        {"jid": "2@lid", "name": "Alice"},
+    ]
+    text, mentions = resolve_mentions("@alice ok", participants, {})
+    assert text == "@alice ok"
+    assert mentions == []
+
+
+def test_resolve_mentions_unknown_unchanged():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [{"jid": "1@lid", "name": "Alice"}]
+    text, mentions = resolve_mentions("@Zed ciao", participants, {})
+    assert text == "@Zed ciao"
+    assert mentions == []
+
+
+def test_resolve_mentions_self_participant_ignored():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "222@lid", "name": "Eri", "self": True},
+        {"jid": "111@lid", "name": "Alice"},
+    ]
+    text, mentions = resolve_mentions("@eri test", participants, {})
+    assert text == "@eri test"
+    assert mentions == []
+
+
+def test_resolve_mentions_email_not_touched():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [{"jid": "1@lid", "name": "Bob"}]
+    text, mentions = resolve_mentions("scrivi a bob@example.com", participants, {})
+    assert text == "scrivi a bob@example.com"
+    assert mentions == []
+
+
+def test_resolve_mentions_dedup():
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [{"jid": "1@lid", "name": "Alice"}]
+    text, mentions = resolve_mentions("@alice e @Alice", participants, {})
+    assert text == "@1 e @1"
+    assert mentions == ["1@lid"]
+
+
+def test_couple_group_resolve_names_and_send_with_mentions(wa, fake):
+    fake.llm_reply("@Cleo ecco il riassunto")
+    wa.fake_bridge.participants = [
+        {"jid": ERIN_LID, "phone": ERIN},
+        {"jid": "55555@lid", "phone": CLEO},
+        {"jid": "777@lid", "self": True},
+    ]
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri riassumi", mentions_me=True, sender_alt=ERIN)))
+    assert len(wa.fake_bridge.sent) == 1
+    assert wa.fake_bridge.sent[0]["text"] == "@55555 ecco il riassunto"
+    assert wa.fake_bridge.sent[0]["mentions"] == ["55555@lid"]
+
+
+def test_dm_reply_with_mention_no_bridge_call(wa, fake):
+    fake.llm_reply("@Cleo ok")
+    run(wa.handle(msg(ERIN, ERIN, "salve")))
+    assert wa.fake_bridge.participants_calls == 0
+    assert wa.fake_bridge.sent == [{"chat": ERIN, "text": "@Cleo ok"}]
+
+
+def test_group_participants_fail_text_unchanged(wa, fake):
+    wa.fake_bridge.participants_fail = True
+    fake.llm_reply("@Cleo ecco")
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri test", mentions_me=True, sender_alt=ERIN)))
+    assert wa.fake_bridge.sent[0]["text"] == "@Cleo ecco"
+    assert "mentions" not in wa.fake_bridge.sent[0]
+
+
+def test_push_name_learning_for_mentions(wa, fake):
+    wa.fake_bridge.participants = [{"jid": "4444@lid"}]
+    fake.llm_reply("risposta")
+    fake.llm_reply("@dana ok")
+    # primo messaggio da 4444, con push_name Dana
+    run(wa.handle(msg(COUPLE, "4444@lid", "ciao", mentions_me=True, push_name="Dana")))
+    # secondo messaggio con menzione @dana
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@dana ok", mentions_me=True, sender_alt=ERIN)))
+    assert wa.fake_bridge.sent[-1]["text"] == "@4444 ok"
+    assert wa.fake_bridge.sent[-1]["mentions"] == ["4444@lid"]
