@@ -24,7 +24,7 @@ import os
 import re
 import time
 import wave
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 
@@ -204,6 +204,8 @@ class WhatsAppChannel:
         self.group_names: Dict[str, Set[str]] = {}
         # chat -> (fetched_at, [participants])
         self.participants_cache: Dict[str, "tuple[float, List[dict]]"] = {}
+        # chat -> {norm_id -> time.time()} of the last message
+        self.group_last: Dict[str, Dict[str, float]] = {}
 
     # ── ingresso ────────────────────────────────────────────────────────────
     def _ignore(self, reason: str) -> None:
@@ -417,17 +419,24 @@ class WhatsAppChannel:
         return text
 
     def _learn_names(self, msg: Dict[str, Any], dec: identity.Decision) -> None:
-        """Raccoglie i nomi visti nei messaggi di gruppo."""
+        """Raccoglie i nomi visti nei messaggi di gruppo e registra i last_seen."""
         # nome configurato (identita') e push_name scelto da chi scrive
         names = {n for n in (str(dec.name or "").strip()[:60], str(msg.get("push_name") or "").strip()[:60]) if n}
-        if not names:
-            return
+        chat = str(msg.get("chat") or "")
+        now = time.time()
         for k in ("sender", "sender_alt"):
             i = identity.norm_id(str(msg.get(k) or ""))
-            if i:
+            if not i:
+                continue
+            # which of a person's accounts wrote last here (one person, two numbers)
+            if chat:
+                self.group_last.setdefault(chat, {})[i] = now
+            if names:
                 self.group_names.setdefault(i, set()).update(names)
         if len(self.group_names) > 1000:
             self.group_names.clear()
+        if len(self.group_last) > 200:
+            self.group_last.clear()
 
     def _known_names(self) -> Dict[str, Set[str]]:
         """Index {norm_id -> {nomi}} da identita' configurate e contatti fidati."""
@@ -444,6 +453,25 @@ class WhatsAppChannel:
                     out.setdefault(n, set()).add(t.name)
         return out
 
+    def _persons(self) -> Dict[str, Tuple[str, int]]:
+        """Build persons mapping: norm_id -> (person_key, rank).
+
+        person_key identifies a configured person (identity or trusted contact);
+        rank = index of that id in the person's id list (0 = primary).
+        """
+        out: Dict[str, Tuple[str, int]] = {}
+        for idx, ident in enumerate(self.conf.whatsapp.identities):
+            for rank, raw in enumerate(ident.ids):
+                n = identity.norm_id(raw)
+                if n:
+                    out.setdefault(n, (f"identity:{idx}", rank))
+        for idx, trusted in enumerate(self.conf.whatsapp.secretary.trusted):
+            for rank, raw in enumerate(trusted.ids):
+                n = identity.norm_id(raw)
+                if n:
+                    out.setdefault(n, (f"trusted:{idx}", rank))
+        return out
+
     async def _mentions(self, chat: str, text: str) -> tuple[str, List[str]]:
         """Risolvi menzioni @Nome in un messaggio di gruppo."""
         if not chat.endswith("@g.us") or "@" not in text:
@@ -457,7 +485,8 @@ class WhatsAppChannel:
             except BridgeError as e:
                 log.warning("whatsapp: partecipanti del gruppo non disponibili: %s", e)
                 return text, []
-        return wa_mentions.resolve_mentions(text, parts, self._known_names())
+        return wa_mentions.resolve_mentions(text, parts, self._known_names(),
+                                           persons=self._persons(), last_seen=self.group_last.get(chat, {}))
 
     @staticmethod
     def choices_text(items: List[Dict[str, str]]) -> str:

@@ -836,3 +836,176 @@ def test_push_name_learning_for_mentions(wa, fake):
     run(wa.handle(msg(COUPLE, ERIN_LID, "@dana ok", mentions_me=True, sender_alt=ERIN)))
     assert wa.fake_bridge.sent[-1]["text"] == "@4444 ok"
     assert wa.fake_bridge.sent[-1]["mentions"] == ["4444@lid"]
+
+
+# ── test person grouping by config identity ─────────────────────────────────
+
+def test_resolve_mentions_same_identity_two_numbers():
+    """Same identity, two numbers: should not be ambiguous if same person_key."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "393000000001@s.whatsapp.net"},
+        {"jid": "33600000001@s.whatsapp.net"}
+    ]
+    known = {
+        "393000000001@s.whatsapp.net": {"Alice"},
+        "33600000001@s.whatsapp.net": {"Alice"}
+    }
+    persons = {
+        "393000000001@s.whatsapp.net": ("identity:0", 0),
+        "33600000001@s.whatsapp.net": ("identity:0", 1)
+    }
+    text, mentions = resolve_mentions("@alice ciao", participants, known, persons=persons)
+    assert text == "@393000000001 ciao"
+    assert mentions == ["393000000001@s.whatsapp.net"]
+
+
+def test_resolve_mentions_same_identity_last_seen_wins():
+    """Same identity, two numbers, but last_seen picks the second."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "393000000001@s.whatsapp.net"},
+        {"jid": "33600000001@s.whatsapp.net"}
+    ]
+    known = {
+        "393000000001@s.whatsapp.net": {"Alice"},
+        "33600000001@s.whatsapp.net": {"Alice"}
+    }
+    persons = {
+        "393000000001@s.whatsapp.net": ("identity:0", 0),
+        "33600000001@s.whatsapp.net": ("identity:0", 1)
+    }
+    last_seen = {"33600000001@s.whatsapp.net": 100.0}
+    text, mentions = resolve_mentions("@alice ciao", participants, known, persons=persons, last_seen=last_seen)
+    assert text == "@33600000001 ciao"
+    assert mentions == ["33600000001@s.whatsapp.net"]
+
+
+def test_resolve_mentions_last_seen_via_lid():
+    """last_seen given via a LID; participant has both LID and phone."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "555@lid", "phone": "33600000001@s.whatsapp.net"},
+        {"jid": "393000000001@s.whatsapp.net"}
+    ]
+    known = {
+        "33600000001@s.whatsapp.net": {"Alice"},
+        "393000000001@s.whatsapp.net": {"Alice"},
+        "555@lid": {"Alice"}
+    }
+    persons = {
+        "33600000001@s.whatsapp.net": ("identity:0", 0),
+        "393000000001@s.whatsapp.net": ("identity:0", 1),
+        "555@lid": ("identity:0", 0)
+    }
+    last_seen = {"555@lid": 5.0}
+    text, mentions = resolve_mentions("@alice ciao", participants, known, persons=persons, last_seen=last_seen)
+    assert text == "@555 ciao"
+    assert mentions == ["555@lid"]
+
+
+def test_resolve_mentions_same_bridge_contact_name():
+    """Same bridge contact name (full name), no config: first by order."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "393000000002@s.whatsapp.net", "name": "Alice Bianchi"},
+        {"jid": "33600000002@s.whatsapp.net", "name": "alice bianchi"}
+    ]
+    text, mentions = resolve_mentions("@alice ciao", participants, {})
+    assert text == "@393000000002 ciao"
+    assert mentions == ["393000000002@s.whatsapp.net"]
+
+
+def test_resolve_mentions_different_people_same_first_name():
+    """Different people with same first name (different last names)."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "1@lid", "name": "Alice Bianchi"},
+        {"jid": "2@lid", "name": "Alice Verdi"}
+    ]
+    text, mentions = resolve_mentions("@alice ciao", participants, {})
+    assert text == "@alice ciao"
+    assert mentions == []
+
+
+def test_resolve_mentions_config_identity_vs_unrelated():
+    """Config identity Alice + unrelated participant named Alice."""
+    from assist.channels.wa_mentions import resolve_mentions
+    participants = [
+        {"jid": "393000000003@s.whatsapp.net", "name": "Alice"},
+        {"jid": "999@lid", "name": "Alice"}
+    ]
+    known = {"393000000003@s.whatsapp.net": {"Alice"}}
+    persons = {"393000000003@s.whatsapp.net": ("identity:0", 0)}
+    # Two different person_keys: identity:0 and nothing
+    text, mentions = resolve_mentions("@alice ciao", participants, known, persons=persons)
+    assert text == "@alice ciao"
+    assert mentions == []
+
+
+# ── integration test with wa fixture ───────────────────────────────────────
+
+def test_persons_mapping_from_config(wa):
+    """Test _persons() method builds correct mapping from config."""
+    persons = wa._persons()
+    # Erin has two ids in config
+    assert "33600000001@s.whatsapp.net" in persons
+    assert persons["33600000001@s.whatsapp.net"] == ("identity:0", 0)
+    assert "98765@lid" in persons
+    assert persons["98765@lid"] == ("identity:0", 1)
+    # Cleo has one id
+    assert "33600000002@s.whatsapp.net" in persons
+    assert persons["33600000002@s.whatsapp.net"] == ("identity:1", 0)
+
+
+def test_group_last_tracks_sender_ids(wa, fake):
+    """Test that _learn_names records last_seen times."""
+    fake.llm_reply("risposta")
+    # Send a message from ERIN_LID with sender_alt ERIN
+    run(wa.handle(msg(COUPLE, ERIN_LID, "ciao", mentions_me=True, sender_alt=ERIN)))
+    # Both ids should be recorded in group_last
+    assert COUPLE in wa.group_last
+    assert "33600000001@s.whatsapp.net" in wa.group_last[COUPLE]
+    assert "98765@lid" in wa.group_last[COUPLE]
+    t1 = wa.group_last[COUPLE]["33600000001@s.whatsapp.net"]
+    assert isinstance(t1, float) and t1 > 0
+
+
+def test_couple_group_one_person_two_numbers(wa, fake):
+    """One partner with two accounts (e.g. +39 and +33) in the group: «@Cleo»
+    is not ambiguous. Config primary number by default, then the account
+    that last wrote in this group."""
+    import copy
+
+    from assist.channels import identity
+    conf = copy.deepcopy(CONF)
+    conf["whatsapp"]["identities"][1]["ids"] = ["+39 300 000 0002", CLEO]
+    wa.conf = identity.parse(conf)
+    identity.set_config(wa.conf)
+    wa.fake_bridge.participants = [
+        {"jid": ERIN_LID, "phone": ERIN},
+        {"jid": "55555@lid", "phone": CLEO},                       # second number
+        {"jid": "66666@lid", "phone": "393000000002@s.whatsapp.net"},  # primary
+        {"jid": "777@lid", "self": True},
+    ]
+    fake.llm_reply("@Cleo fatto")
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri ok", mentions_me=True, sender_alt=ERIN)))
+    assert wa.fake_bridge.sent[-1]["text"] == "@66666 fatto"
+    assert wa.fake_bridge.sent[-1]["mentions"] == ["66666@lid"]
+    # Cleo writes from her second number (not to ERI): that account wins now
+    run(wa.handle(msg(COUPLE, "55555@lid", "ciao a tutti", id="ID2", seq=2, sender_alt=CLEO)))
+    fake.llm_reply("@cleo fatto")
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri ok", id="ID3", seq=3, mentions_me=True, sender_alt=ERIN)))
+    assert wa.fake_bridge.sent[-1]["text"] == "@55555 fatto"
+    assert wa.fake_bridge.sent[-1]["mentions"] == ["55555@lid"]
+
+
+def test_couple_group_two_different_people_same_name_stay_plain(wa, fake):
+    wa.fake_bridge.participants = [
+        {"jid": "55555@lid", "phone": CLEO},
+        {"jid": "66666@lid", "name": "Cleo Verdi"},
+    ]
+    fake.llm_reply("@Cleo fatto")
+    run(wa.handle(msg(COUPLE, ERIN_LID, "@eri ok", mentions_me=True, sender_alt=ERIN)))
+    assert wa.fake_bridge.sent[-1]["text"] == "@Cleo fatto"
+    assert "mentions" not in wa.fake_bridge.sent[-1]
