@@ -23,6 +23,16 @@ class AskCardsTest {
         AskQuestion("Interests", "What to see?", listOf(AskOption("Museums"), AskOption("Food"), AskOption("Views")), allowOther = true, multi = true),
     ))
 
+    @Test fun eightQuestionsPageToTheEnd() {
+        val many = AskRequest("ask_8", (1..8).map { AskQuestion("Q$it", "Question $it?", listOf(AskOption("A"), AskOption("B")), allowOther = true, multi = false) })
+        var d = AskDraft()
+        assertEquals("1/8", AskCards.pager(many, d))
+        repeat(7) { d = AskCards.next(many, d) }
+        assertEquals("8/8", AskCards.pager(many, d))
+        d = AskCards.next(many, d)
+        assertEquals("8/8", AskCards.pager(many, d))
+    }
+
     @Test fun singleChoiceReplacesAndOtherExcludesTheOptions() {
         var d = AskCards.toggle(ask, AskDraft(), 0, "Relaxed")
         d = AskCards.toggle(ask, d, 0, "Busy")

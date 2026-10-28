@@ -49,8 +49,9 @@ IRONY_RULE = ("Tono: con questa persona puoi concederti un'ironia asciutta e leg
 # clients: `clarify`), before the skills block (which stays LAST).
 CLARIFY_RULE = ("Richieste grandi (piani, progetti, ricerche, documenti, lavori in più parti): prima "
                 "di lavorare controlla che la direzione sia chiara (obiettivo, ambito, vincoli, "
-                "formato). Se non lo è, fai 1-3 domande mirate con ask_user, con opzioni quando puoi, "
-                "e aspetta le risposte. Poi rispetta OGNI richiesta esplicita, prima di tutto quelle "
+                "formato). Se non lo è, fai con ask_user tutte le domande mirate che servono davvero "
+                "(di solito 2-6, di più solo se è indispensabile; mai domande di riempitivo), "
+                "ognuna con opzioni quando puoi, e aspetta le risposte. Poi rispetta OGNI richiesta esplicita, prima di tutto quelle "
                 "che l'utente indica come il punto principale. Per domande semplici o richieste già "
                 "chiare non chiedere: rispondi.")
 

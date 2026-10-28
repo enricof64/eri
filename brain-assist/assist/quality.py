@@ -84,7 +84,7 @@ REVISE_PROMPT = (
 
 HINT_BLOCK = (
     "[Nota: la richiesta sembra un lavoro grande con un risultato da consegnare. Se la direzione "
-    "non è chiara, prima fai 1-3 domande mirate con ask_user. Se è chiara e ha più parti, valuta "
+    "non è chiara, prima fai con ask_user le domande mirate che servono. Se è chiara e ha più parti, valuta "
     "piano_lavoro invece di rispondere in un solo turno. È solo un suggerimento: decidi tu.]"
 )
 

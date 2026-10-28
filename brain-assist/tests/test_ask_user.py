@@ -62,7 +62,9 @@ def test_normalise_cleans_and_limits():
     with pytest.raises(ask_user.AskInvalid):
         ask_user.normalise({"questions": [{"question": "q", "options": ["one"], "allow_other": False}]})
     with pytest.raises(ask_user.AskInvalid):
-        ask_user.normalise({"questions": [{"question": "q", "options": ["a", "b"]}] * 5})
+        ask_user.normalise({"questions": [{"question": "q", "options": ["a", "b"]}] * 9})
+    eight = ask_user.normalise({"questions": [{"question": "q", "options": ["a", "b"]}] * 8})
+    assert len(eight["questions"]) == 8 and all(q["allow_other"] for q in eight["questions"])
 
 
 def test_answer_text_is_one_line_per_question():

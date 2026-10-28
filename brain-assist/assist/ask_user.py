@@ -27,7 +27,7 @@ from .tools import ServerTool, ToolContext, register, report
 
 NAME = "ask_user"
 
-MAX_QUESTIONS = 4
+MAX_QUESTIONS = 8
 MAX_OPTIONS = 6
 TITLE_CHARS = 40
 QUESTION_CHARS = 300
@@ -36,10 +36,10 @@ DESCRIPTION_CHARS = 160
 OTHER_CHARS = 500
 
 DESCRIPTION = (
-    "Ask the user to choose before you continue: shows a card with up to 4 multiple-choice "
-    "questions and ENDS your turn; the answers arrive as the next user message. Use it only "
-    "when a real choice blocks you or a big job's direction is unclear (1-3 questions), never "
-    "for yes/no chit-chat.")
+    "Ask the user before going on: a card with up to 8 questions, each with options and a "
+    "free-text field; it ENDS your turn and the answers arrive as the next user message. Use it "
+    "when a real choice blocks you or a big job's direction is unclear (as many focused "
+    "questions as needed), never chit-chat.")
 
 PARAMETERS: Dict[str, Any] = {
     "type": "object",
@@ -60,7 +60,8 @@ PARAMETERS: Dict[str, Any] = {
                             "required": ["label"],
                         },
                     },
-                    "allow_other": {"type": "boolean"},
+                    "allow_other": {"type": "boolean",
+                                    "description": "default true; false only for strictly closed choices"},
                     "multi": {"type": "boolean"},
                 },
                 "required": ["question", "options"],

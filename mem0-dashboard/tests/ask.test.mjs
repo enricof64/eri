@@ -172,3 +172,10 @@ test('a new chat starts with plain ERI, never the previous chat\'s agent', () =>
   assert.equal(newChatStartAgent({ default_agent_id: null }, agents), '');
   assert.equal(newChatStartAgent({ default_agent_id: 'planner' }, null), '');
 });
+
+test('cleanAsk keeps up to 8 questions and offers «Altro» by default', () => {
+  const qs = Array.from({ length: 9 }, (_, i) => ({ question: `q${i}`, options: [{ label: 'a' }, { label: 'b' }] }));
+  const a = cleanAsk({ id: 'x', questions: qs });
+  assert.equal(a.questions.length, 8);
+  assert.ok(a.questions.every((q) => q.allowOther));
+});

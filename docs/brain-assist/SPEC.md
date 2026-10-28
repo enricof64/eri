@@ -2894,7 +2894,7 @@ branding clauses) since v0.6.6: no code was copied, everything here is a reimple
 
 ### 22.1 The `ask_user` server tool
 `ask_user(questions=[{title, question, options:[{label, description}], allow_other, multi}])`
-(1–4 questions, ≤6 options; `allow_other` defaults to true). Offered to chat clients only, right
+(1–8 questions since §111, ≤6 options; `allow_other` defaults to true). Offered to chat clients only, right
 after `artifact` (same `ARTIFACT_CLIENTS` rule), with a short fixed description: the tool block
 stays identical across turns (prompt cache). Like `artifact` it is an output channel: every
 custom agent may use it whatever its tool list (it is not in `/v1/agents/tools`; a literal
@@ -12749,10 +12749,12 @@ generic pieces now apply to every big deliverable; nothing is specific to one ki
 
 **1. Clarify first.** `prompt.CLARIFY_RULE` (constant) is in the system prompt when `ask_user` is offered (chat
 clients only, §22; `system_prompt(..., clarify=True)`, also in `prewarm`), before the skills block, which stays
-last, so the cached prefix holds: for large or ambiguous
-requests ERI checks that the direction is clear and otherwise asks 1-3 focused `ask_user` questions (with
-options) before working; simple or clear requests are answered directly. The `ask_user` description says the
-same.
+last, so the cached prefix holds: for large or ambiguous requests ERI checks that the direction is clear and
+otherwise asks, with `ask_user`, as many focused questions as the task needs (typically 2-6, more only when truly
+necessary, never padding; options when possible) before working; simple or clear requests are answered directly.
+The `ask_user` description says the same. `ask_user` takes up to 8 questions (was 4; the app and the web chat
+page through them) and `allow_other` (the free-text «Altro» field) defaults to true: the model sets it false only
+for strictly closed choices.
 
 **2. Autonomous long jobs.** The `piano_lavoro` description (§109) says when to choose it on its own (a complete
 plan or project, «analizza tutto in dettaglio», a research comparing alternatives with a final document, a
