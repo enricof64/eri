@@ -11,8 +11,10 @@ and exports.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import time
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -760,18 +762,72 @@ async def regenerate(cid: str, req: Optional[RegenerateIn] = None,
         st.get_message(leaf.get("parent_id") or "") if leaf else None)
     if user_msg is None or user_msg["role"] != "user":
         raise ApiError(409, "history.cannot_regenerate", "nothing to regenerate")
+    from .. import turns
     sess = orchestrator.get_session(p, None)
+    # The regenerated answer is a turn like any other (SPEC §16.8): registered,
+    # so `GET …/turn` and `attach` see it running (and can stream or stop it),
+    # and every way it ends writes its final status.
+    turn_id = "regen-" + uuid.uuid4().hex[:12]
+    run: Optional[turns.TurnRun] = None
+    if turns.running(cid) is None:
+        # no user_text: the question is already on screen, an attaching
+        # client must not draw it twice
+        run = turns.TurnRun(turn_id, p.user_id, "api", "",
+                            person=spaces.person(p), space=spaces.notify_space(p))
+        run.notify_detached = False         # the caller waits for this HTTP answer
+        run.sess = sess
+        turns.reserve(cid, run)
+
+    async def on_delta(d: str) -> None:
+        if run is not None:
+            await run.emit({"type": "text_delta", "turn_id": turn_id, "delta": d})
+
+    async def on_status(s: str) -> None:
+        if run is not None:
+            await run.emit({"type": "status", "turn_id": turn_id, "text": s})
+
+    status, err = "done", None
     try:
         async with sess.lock:
-            res = await orchestrator.start_turn(p, sess, user_msg["content"], None,
-                                                (req.model if req else None),
-                                                conversation_id=cid, regenerate_of=user_msg["id"],
-                                                client="api",
-                                                thinking=req.thinking if req else None,
-                                                reasoning_level=req.reasoning_level if req else None)
+            task = asyncio.ensure_future(orchestrator.start_turn(
+                p, sess, user_msg["content"], None, (req.model if req else None),
+                on_delta=on_delta, on_status=on_status, turn_id=turn_id,
+                conversation_id=cid, regenerate_of=user_msg["id"], client="api",
+                on_event=run.emit if run is not None else None,
+                thinking=req.thinking if req else None,
+                reasoning_level=req.reasoning_level if req else None))
+            if run is not None:
+                run.task = task
+            try:
+                res = await task
+            except asyncio.CancelledError:
+                cur = asyncio.current_task()
+                if task.cancelled() and cur is not None and not cur.cancelling():
+                    # stopped from an attached client (`cancel`), not this request
+                    raise ApiError(409, "turn.cancelled", "the turn was stopped")
+                raise
+    except asyncio.CancelledError:
+        status, err = "error", "cancelled"
+        raise
+    except ApiError as e:
+        status, err = "error", ("cancelled" if e.code == "turn.cancelled" else e.code)
+        if run is not None:
+            await run.emit({"type": "error", "turn_id": turn_id, "code": e.code, "message": e.message})
+        raise
+    except Exception:
+        status, err = "error", "internal"
+        if run is not None:
+            await run.emit({"type": "error", "turn_id": turn_id, "code": "internal",
+                            "message": "internal error"})
+        raise
     finally:
         orchestrator.SESSIONS.pop(sess.id, None)
+        if run is not None:
+            await turns.finish(run, status, err)
     _forget_sessions(cid, p)
+    if run is not None:
+        await run.emit({"type": "done", "turn_id": turn_id, "conversation_id": cid,
+                        "message_id": res.message_id, "expect_followup": False, "timings": {}})
     conv, acc = await svc.readable(cid, p)
     msg = st.get_message(res.message_id or "")
     kids = st.children(cid)

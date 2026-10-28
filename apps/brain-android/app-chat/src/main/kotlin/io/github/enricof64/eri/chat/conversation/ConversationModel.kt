@@ -319,9 +319,20 @@ object ConversationReducer {
         val target = turnId ?: state.turnId
         val updated = if (target != null) {
             state.updateTurn(target) { m -> m.copy(text = m.text.ifBlank { reason }, streaming = false, isError = m.text.isBlank()) }
-        } else state
+        } else {
+            state.copy(messages = state.messages.map { m ->
+                if (m.streaming) m.copy(text = m.text.ifBlank { reason }, streaming = false, isError = m.text.isBlank()) else m
+            })
+        }
         return updated.copy(busy = false, turnId = null, status = null, reattaching = false)
     }
+
+    /** A bubble still drawn as running while no turn of this chat is tracked (busy off, or a REST turn without id). */
+    fun stale(state: ConversationState): Boolean =
+        (!state.busy || state.turnId == null) && state.messages.any { it.streaming }
+
+    /** What the composer shows: a running turn (busy, or any bubble still drawn as running) gets «Stop». */
+    fun running(state: ConversationState): Boolean = state.busy || state.messages.any { it.streaming }
 
     /** The socket closed mid-turn: the turn goes on on the server, the app re-attaches (SPEC §16.8). */
     fun detached(state: ConversationState): ConversationState =

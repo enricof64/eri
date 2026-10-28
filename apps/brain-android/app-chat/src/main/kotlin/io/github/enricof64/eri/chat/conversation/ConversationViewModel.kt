@@ -225,6 +225,7 @@ class ConversationViewModel(
     private var loadJob: Job? = null
     private var reattachJob: Job? = null
     private var localJob: Job? = null
+    private var regenJob: Job? = null
     /**
      * The app is on screen ([onForeground] / [onBackground]). In the background
      * a detached turn is left alone: the server notifies its answer only when
@@ -278,7 +279,7 @@ class ConversationViewModel(
         val cur = _state.value
         if (cur.conversation?.id == id && !cur.offlineCopy && cur.error == null) {
             // a notification of a turn that finished in the background: show the answer
-            if (cur.reattaching || cur.lostTurnId != null || (refresh && !cur.busy && !cur.loading)) reload()
+            if (cur.reattaching || cur.lostTurnId != null || staleTurn(cur) || (refresh && !cur.busy && !cur.loading)) reload()
             return
         }
         reattachJob?.cancel()
@@ -1006,7 +1007,11 @@ class ConversationViewModel(
             localJob?.cancel()
             return
         }
-        val turn = _state.value.turnId ?: return
+        val turn = _state.value.turnId
+        if (turn == null) {
+            stopUntracked()
+            return
+        }
         val cid = _state.value.conversation?.id
         outboxRemove(turn)                                   // stopped on purpose: not re-sent
         viewModelScope.launch {
@@ -1023,6 +1028,29 @@ class ConversationViewModel(
                 }
             }.isSuccess
             if (!ok) _state.update { ConversationReducer.fail(it, turn, texts.connectionLost) }
+        }
+    }
+
+    /**
+     * «Stop» with no WebSocket turn of ours: a regenerate (REST) or a bubble
+     * left drawn as running. A turn the server still runs is attached and
+     * cancelled; either way the stored branch replaces what is on screen.
+     */
+    private fun stopUntracked() {
+        val cid = _state.value.conversation?.id ?: return
+        viewModelScope.launch {
+            runCatching {
+                val st = source.turnState(cid)
+                val running = st.turnId
+                if (st.streaming && running != null) {
+                    reattachJob?.cancel()
+                    val conn = connected()
+                    conn.send(ClientMessage.Attach(cid))
+                    conn.send(ClientMessage.Cancel(running))
+                }
+            }
+            regenJob?.cancel()
+            refreshAfterTurn(cid)
         }
     }
 
@@ -1099,6 +1127,7 @@ class ConversationViewModel(
             resumeDetachedTurn() -> Unit
             // the socket looks open but may have died silently while away: ask the server
             s.busy && s.turnId != null && connection != null -> viewModelScope.launch { checkFinishedTurn(cid, s.turnId) }
+            staleTurn(s) -> viewModelScope.launch { checkRunningTurn(cid) }
             !s.busy && !s.loading && !s.offlineCopy -> viewModelScope.launch { checkRunningTurn(cid) }
         }
     }
@@ -1350,11 +1379,12 @@ class ConversationViewModel(
         val s = _state.value
         if (s.conversation?.id != cid) return
         if (st.streaming) {
-            if (s.busy && connection != null) return            // already streaming it here
+            if (s.busy && s.turnId != null && connection != null) return            // already streaming it here
             _state.update { ConversationReducer.attached(it, st, stillReconnecting = true) }
             scheduleReattach()
-        } else if (s.reattaching || s.lostTurnId != null) {
+        } else if (s.reattaching || s.lostTurnId != null || staleTurn(s)) {
             // it finished while we were away: show the stored answer (steps included)
+            // or a bubble left drawn as running: show the stored answer
             refreshAfterTurn(cid)
         }
     }
@@ -1447,19 +1477,24 @@ class ConversationViewModel(
         }
         _state.update { ConversationReducer.regenerating(it, assistant.id) }
         val tm = turnModel()
-        viewModelScope.launch {
+        regenJob = viewModelScope.launch {
             try {
                 source.regenerate(cid, tm.model, tm.thinking, tm.reasoningLevel)
                 refreshAfterTurn(cid)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(busy = false) }
+                _state.update { ConversationReducer.fail(it, null, describe(e)) }
                 refreshAfterTurn(cid)
+                checkRunningTurn(cid)
                 _events.tryEmit(ConversationEvent.Notice(describe(e)))
             }
         }
     }
+
+    /** A bubble drawn as running that no live job of this screen is writing (SPEC §16.8). */
+    private fun staleTurn(s: ConversationState): Boolean =
+        ConversationReducer.stale(s) && regenJob?.isActive != true && localJob?.isActive != true
 
     /** Shows the alternative [toId] of a message ("‹ 2/3 ›"): its branch becomes the active one. */
     fun switchBranch(toId: String) {
@@ -1697,7 +1732,7 @@ class ConversationViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            _state.update { it.copy(busy = false) }
+            _state.update { ConversationReducer.fail(it, null, texts.connectionLost) }
         }
     }
 

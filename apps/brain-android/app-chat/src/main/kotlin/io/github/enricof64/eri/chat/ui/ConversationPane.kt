@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.UiMessage
@@ -472,7 +473,7 @@ fun ConversationPane(
             canSend -> Box(Modifier.widthIn(max = 860.dp)) {
                 Composer(
                     assistantName = model.speaker,
-                    busy = s.busy,
+                    busy = ConversationReducer.running(s),
                     attachments = model.attachments,
                     editing = model.editing,
                     reasoning = model.reasoning,
