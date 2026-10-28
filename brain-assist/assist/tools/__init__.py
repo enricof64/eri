@@ -166,7 +166,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # offline routing (Valhalla, SPEC §102): in coda
              "percorso", "isocrona",
              # long jobs (SPEC §109): in coda
-             "piano_lavoro"]
+             "piano_lavoro",
+             # whole-repository reads (GitHub, connected Forgejo, SPEC §110): in coda
+             "github_repo"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -300,3 +302,4 @@ from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub,
 from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice)
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
 from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
+from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)

@@ -443,6 +443,7 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Lettore web per la ricerca; vuoto = il lettore pubblico integrato |
 | `KIWIX_URL` | no | (vuoto) | kiwix-serve locale opzionale (es. `http://kiwix:8080`) per gli strumenti di conoscenza offline `cerca_wiki`/`leggi_wiki`; vuoto = strumenti non registrati |
 | `VALHALLA_URL` | no | (vuoto) | Server Valhalla locale opzionale (es. `http://valhalla:8002`) per gli strumenti di percorso offline `percorso`/`isocrona` (SPEC §102); vuoto = strumenti non registrati. I nomi dei luoghi si geocodificano con `NOMINATIM_URL`; le tappe `"lat,lon"` non ne hanno bisogno |
+| `GITHUB_REPO_TOOL` | no | `1` | Strumento `github_repo` di ERI Chat (lettura di interi repository, SPEC §110). `0`/`false`/`off` = non registrato (es. installazione senza internet). Usa `CODE_GITHUB_API` / `CODE_GITHUB_WEB`, il «Connetti GitHub» della persona o le connessioni forge salvate; senza, l'API pubblica non autenticata |
 | `MAP_TILES_URL` | no | (vuoto) | Modello opzionale delle tessere vettoriali a monte (basemap Protomaps, es. `http://pmtiles:8080/<tileset>/{z}/{x}/{y}.mvt` da `pmtiles serve`), servito senza autenticazione su `/v1/map/tiles/{z}/{x}/{y}.mvt` per le mappe dei percorsi; vuoto = mappe su sfondo semplice |
 | `BG_MODEL` | no | `eri-high` | Modello dei lavori in background (ricerca) |
 | `BG_BUDGET_S` | no | `600` | Budget di tempo di un lavoro in background (secondi) |

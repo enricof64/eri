@@ -202,7 +202,8 @@ def test_tools_present_with_valhalla_url(valhalla_reset):
     from assist.tools import CANONICAL, enabled
     assert "percorso" in REGISTRY and "isocrona" in REGISTRY
     names = [n for n in CANONICAL if n in REGISTRY]
-    assert [n for n in asyncio.run(enabled(names, ALICE)) if n != "piano_lavoro"][-2:] == ["percorso", "isocrona"]
+    tail = [n for n in asyncio.run(enabled(names, ALICE)) if n not in ("piano_lavoro", "github_repo")]
+    assert tail[-2:] == ["percorso", "isocrona"]
 
 
 def test_percorso_disabled(monkeypatch, valhalla_reset):

@@ -563,7 +563,8 @@ def test_tools_present_with_kiwix_url(kiwix_reset):
     from assist.tools import CANONICAL, enabled
     assert "cerca_wiki" in REGISTRY and "leggi_wiki" in REGISTRY
     names = [n for n in CANONICAL if n in REGISTRY]
-    assert [n for n in asyncio.run(enabled(names, ALICE)) if n != "piano_lavoro"][-2:] == ["cerca_wiki", "leggi_wiki"]
+    tail = [n for n in asyncio.run(enabled(names, ALICE)) if n not in ("piano_lavoro", "github_repo")]
+    assert tail[-2:] == ["cerca_wiki", "leggi_wiki"]
 
 
 def test_html_to_text_keeps_pre_indentation():

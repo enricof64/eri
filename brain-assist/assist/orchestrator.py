@@ -65,7 +65,8 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "artifact": "Preparo l'artifact…", "ask_user": "…", "timer": "Avvio il timer…",
                "convert_file": "Converto il file…",
                "cerca_wiki": "Cerco nella biblioteca offline…", "leggi_wiki": "Leggo l'articolo…",
-               "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…"}
+               "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
+               "github_repo": "Leggo il repository…"}
 
 
 @dataclass

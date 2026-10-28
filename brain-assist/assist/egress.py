@@ -37,6 +37,8 @@ EGRESS_TOOLS = frozenset({"read_url"})
 # `read_url` (e.g. a scheduled "news digest" with web_search + read_url).
 PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "leggi_wiki",
                           "percorso", "isocrona"})
+# `github_repo` is NOT public: with the person's GitHub connection it reads
+# private repositories (SPEC §110).
 
 # Automatic continuation after an approval (autoresume.py): read-only, no
 # egress. The router still picks among these per turn; the agent's MCP/OpenAPI

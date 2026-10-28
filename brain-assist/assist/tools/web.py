@@ -310,7 +310,7 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
     url = f.url
     if f.status >= 400:
         report(err=f"http_{f.status}")
-        return f"L'URL ha risposto HTTP {f.status}."
+        return f"L'URL ha risposto HTTP {f.status}." + _repo_hint(url)
     try:
         body = f.body.decode(f.charset, errors="replace")
     except LookupError:                       # charset sconosciuto nell'header
@@ -326,13 +326,26 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
     host = urlparse(url).hostname or "?"
     page = (wrap_untrusted(f"pagina web: {host}", clip(f"{title}\n{text}" if title else text, 3800))
             or "(la pagina non ha testo leggibile)")
+    page += _repo_hint(url)
     if n:
         return f"[{n}] {url}\n{page}"
     return page
 
 
+def _repo_hint(url: str) -> str:
+    """One line pointing a GitHub repository URL to github_repo (SPEC §110)."""
+    host = (urlparse(url).hostname or "").lower()
+    if host not in ("github.com", "www.github.com", "raw.githubusercontent.com", "api.github.com"):
+        return ""
+    from .github_repo import parse_repo
+    if parse_repo(url) is None:
+        return ""
+    return "\n(Per questo repository usa github_repo: action=tree per l'elenco dei file, poi read a gruppi.)"
+
+
 register(ServerTool(
     "read_url",
-    "Legge il testo di una pagina web (massimo ~4000 caratteri).",
+    "Legge il testo di una pagina web (massimo ~4000 caratteri). Per i repository GitHub "
+    "(github.com, raw.githubusercontent.com, api.github.com) usa github_repo.",
     {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
     _read_url, source="web"))
