@@ -1,11 +1,13 @@
-"""Long jobs («lavoro lungo», SPEC §109): a big request done step by step.
+"""Long jobs («lavoro lungo», SPEC §109): a big request done step by step, with quality review.
 
 One chat turn has a step budget and no task list, so «esamina tutto in
 dettaglio e crea un progetto completo» used to end after a small piece. Here
 the model (or the person, with «/lavoro …») writes a plan of 3–15 subtasks
 with `piano_lavoro`; the plan is queued as a background task (`bgtasks`,
 origin `long_job`, the plan and the per-subtask results in its `meta`) and
-starts on its own as soon as the acknowledging turn ends. Then:
+starts on its own as soon as the acknowledging turn ends. The user's explicit
+requests are extracted from the chat and stored as a ledger; the final synthesis
+is reviewed against that ledger and revised if gaps are found (SPEC §111). Then:
 
 - every subtask is ONE detached chat turn in the same conversation
   (`orchestrator.start_turn`, client `chat`, the conversation's agent, every
@@ -157,16 +159,26 @@ def step_prompt(goal: str, plan: List[Dict[str, Any]], results: List[Optional[Di
 
 
 def synthesis_prompt(goal: str, plan: List[Dict[str, Any]],
-                     results: List[Optional[Dict[str, Any]]]) -> str:
-    return "\n".join([
+                     results: List[Optional[Dict[str, Any]]],
+                     ledger: Optional[List[Dict[str, Any]]] = None) -> str:
+    parts = [
         "[Lavoro lungo · sintesi finale]",
         f"Obiettivo: {goal}",
         "Esito dei passi:", checklist(plan, results),
-        "Risultati dei passi:", _condensed(plan, results, 16000) or "nessuno",
+        "Risultati dei passi:", _condensed(plan, results, 16000) or "nessuno"]
+    if ledger:
+        parts.append("Richieste esplicite dell'utente da coprire (★ = prioritarie):")
+        for item in ledger:
+            prefix = "- ★ " if item.get("weight") == "high" else "- "
+            parts.append(prefix + item.get("req", ""))
+        parts.append("Se il risultato è un documento o un piano, mettilo in un artifact markdown: "
+                     "verrà ricontrollato contro queste richieste.")
+    parts.extend([
         "Scrivi ora il risultato finale per l'utente, completo. Se è lungo (un documento, un progetto, "
         "codice, più di ~40 righe) mettilo in un artifact con lo strumento artifact e qui scrivi un "
         "riassunto breve. Chiudi con «Fatto:» e «Non fatto:» (i passi non riusciti o saltati e perché). "
         "Non chiamare piano_lavoro."])
+    return "\n".join(parts)
 
 
 # ── one detached turn ───────────────────────────────────────────────────────
@@ -188,7 +200,8 @@ async def _wait_free(cid: str, deadline: float, tid: str = "") -> None:
 
 
 async def _turn(tid: str, p: Any, cid: str, host: str, person: str, space: Optional[Dict[str, Any]],
-                note_text: str, prompt: str, extra: Dict[str, Any], steps: int, timeout: float) -> str:
+                note_text: str, prompt: str, extra: Dict[str, Any], steps: int, timeout: float,
+                channel_extra: Optional[Dict[str, Any]] = None) -> str:
     """One chat turn answering a user-side entry; its text. TimeoutError,
     or CancelledError when the turn was cancelled (by «Ferma» or a new message)."""
     from . import orchestrator, turns, workers
@@ -215,13 +228,16 @@ async def _turn(tid: str, p: Any, cid: str, host: str, person: str, space: Optio
 
         async def stat(t: str) -> None:
             await run.emit({"type": "status", "turn_id": turn_id, "text": t})
+        channel = {"client": "chat", "long_job": tid, "max_steps": steps}
+        if channel_extra:
+            channel.update(channel_extra)
         res = await orchestrator.start_turn(
             p, sess, prompt, turn_id=turn_id, t0=time.perf_counter(), on_delta=delta,
             on_status=stat, on_event=run.emit, conversation_id=cid, regenerate_of=note,
             client="chat",
             # the person asked for this work: every tool of a normal chat turn
             # (allowed_tools None), with its approvals; only the step budget differs
-            channel={"client": "chat", "long_job": tid, "max_steps": steps})
+            channel=channel)
         await run.emit({"type": "text_done", "turn_id": turn_id, "text": res.text})
         await run.emit({"type": "done", "turn_id": turn_id, "conversation_id": res.conversation_id,
                         "message_id": res.message_id, "expect_followup": False,
@@ -315,6 +331,12 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
     def done_count() -> int:
         return sum(1 for r in results if (r or {}).get("status") == "done")
 
+    from . import quality
+    if quality.flags()["loop"] and "ledger" not in meta:
+        # SPEC §111: the person's explicit requests, once per job (base model)
+        meta["ledger"] = await quality.extract_ledger(meta.get("asks") or [goal])
+        save(meta, done_count())
+
     i = 0
     while i < n:
         r = results[i] or {}
@@ -369,10 +391,12 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
     text = ""
     try:
         await _wait_free(cid, time.time() + SYNTH_RESERVE_S)
+        channel_extra = {"ledger": meta.get("ledger")} if meta.get("ledger") else None
         text = await _turn(tid, p, cid, host, person, space,
                            f"Lavoro lungo · sintesi finale\n\n{summary}",
-                           synthesis_prompt(goal, plan, results), {"step": "synthesis", "steps": n},
-                           lim["steps"], SYNTH_RESERVE_S)
+                           synthesis_prompt(goal, plan, results, meta.get("ledger")),
+                           {"step": "synthesis", "steps": n},
+                           lim["steps"], SYNTH_RESERVE_S, channel_extra=channel_extra)
     except asyncio.CancelledError:
         if not cancelled(tid):
             raise

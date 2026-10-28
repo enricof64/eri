@@ -38,7 +38,8 @@ OTHER_CHARS = 500
 DESCRIPTION = (
     "Ask the user to choose before you continue: shows a card with up to 4 multiple-choice "
     "questions and ENDS your turn; the answers arrive as the next user message. Use it only "
-    "when a real choice blocks you, never for yes/no chit-chat.")
+    "when a real choice blocks you or a big job's direction is unclear (1-3 questions), never "
+    "for yes/no chit-chat.")
 
 PARAMETERS: Dict[str, Any] = {
     "type": "object",

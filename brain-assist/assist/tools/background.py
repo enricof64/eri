@@ -81,8 +81,12 @@ async def _plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
     except ValueError as e:
         return f"Piano non valido: {e}. Correggilo e richiama piano_lavoro."
     try:
+        from .. import quality
+        # SPEC §111: the person's messages, for the job's requirements ledger
+        meta = {"plan": plan, "asks": quality.user_texts(
+            getattr(ctx.session, "history", None) or [], ctx.user_text)}
         t = bgtasks.enqueue(ctx.principal, goal, origin=longjob.ORIGIN,
-                            conversation_id=conv["id"], meta={"plan": plan})
+                            conversation_id=conv["id"], meta=meta)
     except ApiError as e:
         if e.code == "bg.too_many":
             return "Ci sono già troppi lavori in corso: riprova quando ne finisce uno."
@@ -98,11 +102,14 @@ async def _plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "piano_lavoro",
-    "Avvia un LAVORO LUNGO a passi quando la richiesta è grande o in più parti («esamina tutto in "
-    "dettaglio», «crea un progetto completo», analisi di molte cose con un documento finale) o "
-    "l'utente scrive /lavoro: scrivi un piano di sotto-compiti (titolo + risultato atteso). ERI li "
-    "esegue uno alla volta in questa chat con tutti gli strumenti, poi scrive la sintesi finale e "
-    "avvisa. NON per domande veloci, azioni singole o una sola ricerca (deep_research, delegate_task).",
+    "Avvia un LAVORO LUNGO a passi: scrivi un piano di sotto-compiti (titolo + risultato atteso); "
+    "ERI li esegue uno alla volta in questa chat con tutti gli strumenti, poi scrive la sintesi "
+    "finale (ricontrollata contro le richieste dell'utente) e avvisa. Sceglilo DA SOLO quando il "
+    "risultato richiesto è grande o in più parti e un turno non basta: un piano o un progetto "
+    "completo, «analizza tutto in dettaglio», una ricerca che confronta alternative con un "
+    "documento finale, un report su molte fonti; oppure quando l'utente scrive /lavoro. Se la "
+    "direzione non è chiara chiedi prima con ask_user. NON per domande veloci, un'azione singola, "
+    "una sola ricerca (deep_research) o un compito da delegare senza chat (delegate_task).",
     {"type": "object", "properties": {
         "goal": {"type": "string", "description": "l'obiettivo complessivo, autonomo e dettagliato"},
         "subtasks": {"type": "array", "minItems": 3, "maxItems": 15,

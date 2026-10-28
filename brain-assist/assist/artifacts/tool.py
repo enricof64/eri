@@ -11,6 +11,7 @@ The set is fixed per client, so the prompt prefix stays cacheable.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -22,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..tools import ServerTool, ToolContext, clip, register, report
 from . import spec
 from .store import store
+from .. import quality
 
 log = logging.getLogger("brain-assist.artifacts")
 
@@ -291,7 +293,8 @@ async def _create(ctx: ToolContext, cid: str, owner: str, args: Dict[str, Any]) 
     language = spec.clean_language(args.get("language")) if type_ == "code" else None
     content = _real(spec.validate(type_, args.get("content"), language))
     title = spec.clean_title(args.get("title")) or type_.capitalize()
-    return await _store_new(ctx, cid, owner, type_, title, content, language)
+    content, review = await _quality(ctx, type_, content)
+    return await _store_new(ctx, cid, owner, type_, title, content, language, review=review)
 
 
 def _made_this_turn(ctx: ToolContext) -> Dict[str, str]:
@@ -303,9 +306,54 @@ def _made_this_turn(ctx: ToolContext) -> Dict[str, str]:
     return d
 
 
+def _quality_kind(ctx: ToolContext, type_: str, content: str) -> Optional[str]:
+    """SPEC §111: which deliverables get the ledger + review (None = none)."""
+    if type_ != "markdown" or not quality.flags()["loop"]:
+        return None
+    ch = ctx.channel or {}
+    if ch.get("long_job"):              # a long job: only its synthesis, with the job's ledger
+        return "risultato di un lavoro lungo" if ch.get("ledger") else None
+    return "documento o piano" if len(content) >= quality.flags()["min_chars"] else None
+
+
+async def _quality(ctx: ToolContext, type_: str, content: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+    kind = _quality_kind(ctx, type_, content)
+    if kind is None:
+        return content, None
+    cache = getattr(ctx, "_quality_done", None)
+    if cache is None:
+        cache = {}
+        setattr(ctx, "_quality_done", cache)
+    key = hashlib.sha256(content.encode()).hexdigest()
+    if key in cache:                    # the same draft again in this turn: no second review
+        return cache[key]
+    if ctx.emit is not None:
+        try:
+            await ctx.emit({"type": "status", "turn_id": ctx.turn_id,
+                            "text": "Ricontrollo che copra tutte le tue richieste…"})
+        except Exception:  # noqa: BLE001 - a status line is optional
+            pass
+    out: Tuple[str, Optional[Dict[str, Any]]] = (content, None)
+    try:
+        async def go():
+            ledger = (ctx.channel or {}).get("ledger") or await quality.extract_ledger(
+                quality.user_texts(getattr(ctx.session, "history", None) or [], ctx.user_text))
+            return await quality.improve(content, ledger, kind)
+        text, record = await asyncio.wait_for(go(), timeout=quality.budget_s())
+        try:
+            text = _real(spec.validate(type_, text, None))
+        except spec.ArtifactInvalid:
+            text = content
+        out = (text, record)
+    except Exception:  # noqa: BLE001 - the draft is still delivered
+        log.warning("artifact quality pass failed", exc_info=True)
+    cache[key] = out
+    return out
+
+
 async def _store_new(ctx: ToolContext, cid: str, owner: str, type_: str, title: str,
                      content: str, language: Optional[str], data: Optional[bytes] = None,
-                     note: str = "") -> str:
+                     note: str = "", review: Optional[Dict[str, Any]] = None) -> str:
     """Create the artifact, or — for the SAME content created earlier in this
     turn — answer with that one instead of a duplicate (SPEC §81: a model in
     a loop made the same artifact over and over)."""
@@ -325,11 +373,20 @@ async def _store_new(ctx: ToolContext, cid: str, owner: str, type_: str, title: 
     from .. import spaces
     art = st.create(cid, owner, type_, title, content, language=language, turn_id=ctx.turn_id,
                     space_id=spaces.space_id(ctx.principal), data=data)
+    if review is not None:
+        st.save_review(art["id"], 1, review)
     seen[key] = art["id"]
     r = ref(art)
     await _emit(ctx, r)
     report(source="artifacts", results=1)
-    return (f"Artifact {art['id']} v1 created ({type_}, «{title}»){note}. The user sees it in the "
+    note_suffix = note
+    if review is not None and (review.get("coverage") or review.get("review")):
+        note_suffix = (note + " — reviewed against the user's requests (a «Richieste coperte» "
+                       "table is at the end")
+        if review.get("revised"):
+            note_suffix += ", revised once"
+        note_suffix += ")"
+    return (f"Artifact {art['id']} v1 created ({type_}, «{title}»){note_suffix}. The user sees it in the "
             "side panel: do not repeat its content, say in one or two sentences what it is.")
 
 
@@ -453,4 +510,5 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="artifacts", timeout_s=10))
+                           handler=handle, source="artifacts",
+                           timeout_s=10 + quality.budget_s()))  # SPEC §111: the review may take minutes

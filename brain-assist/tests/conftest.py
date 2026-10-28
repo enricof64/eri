@@ -33,6 +33,8 @@ os.environ.update({
     "TURN_NOTIFY_GRACE_S": "0",
     # approval outcomes coalesce for 3 s in production (§26.7): a short wait here
     "AUTORESUME_DEBOUNCE_S": "0.05",
+    # SPEC §111: no ledger/review LLM calls unless a test turns it on (tests/test_quality*.py)
+    "QUALITY_LOOP": "0",
 })
 # Il proprietario dell'installazione non ha piu' un default cablato
 # (assist/owner.py): i test fissano quello che i casi si aspettano. Lo stesso
