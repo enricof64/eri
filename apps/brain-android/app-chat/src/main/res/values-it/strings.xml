@@ -880,4 +880,23 @@
     <string name="merge_skipped">Non collegate: %1$s</string>
     <string name="merge_confirm">Unisci</string>
     <string name="merge_folder_archived_note">La cartella personale viene archiviata, nessuna chat viene cancellata</string>
+    <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
+    <string name="gallery_search">Cerca un agente</string>
+    <string name="gallery_search_clear">Cancella la ricerca</string>
+    <string name="gallery_resume">Toccando un agente riprendi la sua ultima chat</string>
+    <string name="gallery_recent">Recenti</string>
+    <string name="gallery_all">Tutti</string>
+    <string name="gallery_results">Risultati</string>
+    <string name="gallery_no_results">Nessun agente trovato.</string>
+    <string name="gallery_hidden">Nascosti (%1$d)</string>
+    <string name="gallery_expanded">Aperto</string>
+    <string name="gallery_collapsed">Chiuso</string>
+    <string name="gallery_eri_sub">L\'assistente, per le domande di tutti i giorni</string>
+    <string name="gallery_new_sub">Istruzioni, strumenti e documenti su misura</string>
+    <string name="gallery_more">Azioni per %1$s</string>
+    <string name="gallery_edit">Modifica</string>
+    <string name="gallery_duplicate">Duplica</string>
+    <string name="gallery_hide">Nascondi</string>
+    <string name="gallery_show">Mostra</string>
+    <string name="gallery_delete">Elimina</string>
 </resources>

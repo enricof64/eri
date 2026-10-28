@@ -339,7 +339,9 @@ function sourcesHtml() {
     + (ST.servers.length ? '<ul class="st-srcs">' + ST.servers.map(sourceCard).join('') + '</ul>'
       : `<p class="chat-auto-empty">${escHtml(t('tab.chat.mcp.empty'))}</p>`) + '</section>';
   if (manage) {
-    for (const g of SX.groupTemplates(ST.srcTpl.templates, ST.srcTpl.groups)) {
+    // already-added templates are the «Collegate» cards above: list only what can still be added
+    for (const g of SX.groupTemplates(ST.srcTpl.templates.filter(x => !x.added), ST.srcTpl.groups)) {
+      if (!g.items.length) continue;
       html += `<section class="chat-gal-sec"><h3>${escHtml(t(`tab.chat.studio.src.group.${g.group}`))}</h3><ul class="st-tiles">`
         + g.items.map(x => {
           const it = x.added ? null : SX.integratedFor(x.id, ST.integrations);

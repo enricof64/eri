@@ -891,4 +891,23 @@
     <string name="merge_skipped">Not linked: %1$s</string>
     <string name="merge_confirm">Merge</string>
     <string name="merge_folder_archived_note">The personal folder is archived; no chats are deleted</string>
+    <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
+    <string name="gallery_search">Search agents</string>
+    <string name="gallery_search_clear">Clear search</string>
+    <string name="gallery_resume">Tapping an agent resumes its last chat</string>
+    <string name="gallery_recent">Recent</string>
+    <string name="gallery_all">All</string>
+    <string name="gallery_results">Results</string>
+    <string name="gallery_no_results">No agent matches.</string>
+    <string name="gallery_hidden">Hidden (%1$d)</string>
+    <string name="gallery_expanded">Expanded</string>
+    <string name="gallery_collapsed">Collapsed</string>
+    <string name="gallery_eri_sub">The assistant, for everyday questions</string>
+    <string name="gallery_new_sub">Your own instructions, tools and documents</string>
+    <string name="gallery_more">Actions for %1$s</string>
+    <string name="gallery_edit">Edit</string>
+    <string name="gallery_duplicate">Duplicate</string>
+    <string name="gallery_hide">Hide</string>
+    <string name="gallery_show">Show</string>
+    <string name="gallery_delete">Delete</string>
 </resources>

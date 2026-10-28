@@ -1,0 +1,285 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.agents.AgentForm
+import io.github.enricof64.eri.chat.agents.AgentGallery
+import io.github.enricof64.eri.chat.agents.AgentsState
+import io.github.enricof64.eri.chat.agents.GalleryAction
+import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.components.dashedOutline
+import androidx.compose.ui.unit.sp
+
+// The agent gallery (SPEC §17.6): every agent as a card. Tap = a new chat
+// with it; long press (or ⋮) = edit, duplicate, hide/show, delete.
+
+class AgentGalleryActions(
+    val onClose: () -> Unit,
+    /** A card tapped; null = the plain assistant. */
+    val onPick: (ChatAgent?) -> Unit,
+    val onNew: () -> Unit,
+    val onAction: (ChatAgent, GalleryAction) -> Unit,
+    val onRetry: () -> Unit,
+    /** «Riprendi l'ultima chat»: tapping a card reopens the agent's last chat. */
+    val onResume: (Boolean) -> Unit,
+)
+
+@Composable
+fun AgentGalleryPage(
+    state: AgentsState,
+    assistantName: String,
+    /** The agent of the chat on screen (null = the assistant): its card is marked. */
+    currentId: String?,
+    resume: Boolean,
+    actions: AgentGalleryActions,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(Unit) { actions.onRetry() }
+    var query by rememberSaveable { mutableStateOf("") }
+    var hiddenOpen by rememberSaveable { mutableStateOf(false) }
+    val sec = remember(state.agents, query, assistantName) { AgentGallery.sections(state.agents, query, assistantName) }
+    val searching = query.isNotBlank()
+
+    val c = BrainTheme.colors
+    Column(modifier.fillMaxSize().background(c.bg)) {
+        PageTopBar(stringResource(R.string.agents_title), actions.onClose, subtitle = stringResource(R.string.agents_sub)) {
+            ChatIconButton(Icons.Rounded.Add, stringResource(R.string.agents_new), actions.onNew)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(R.string.gallery_search), Modifier.weight(1f))
+            if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Clear, stringResource(R.string.gallery_search_clear), { query = "" }, size = 40.dp)
+        }
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Switch) { actions.onResume(!resume) }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, modifier = Modifier.weight(1f))
+            io.github.enricof64.eri.ui.components.BrainSwitch(checked = resume, onCheckedChange = { actions.onResume(it) })
+        }
+        when {
+            state.loading && state.agents.isEmpty() -> Loading()
+            state.error != null && state.agents.isEmpty() -> ErrorBox(state.error, actions.onRetry)
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            if (sec.recent.isNotEmpty()) {
+                header("h-recent") { GalleryHeader(stringResource(R.string.gallery_recent)) }
+                items(sec.recent, key = { "r-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
+            }
+            header("h-all") { GalleryHeader(stringResource(if (searching) R.string.gallery_results else R.string.gallery_all)) }
+            if (sec.eri) item(key = "eri") { EriCard(assistantName, currentId == null) { actions.onPick(null) } }
+            items(sec.all, key = { "a-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
+            if (!searching) item(key = "new") { NewAgentCard(actions.onNew) }
+            if (searching && !sec.eri && sec.all.isEmpty() && sec.hidden.isEmpty()) header("none") {
+                Text(stringResource(R.string.gallery_no_results), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
+            }
+            if (sec.hidden.isNotEmpty()) {
+                val open = hiddenOpen || searching
+                header("h-hidden") {
+                    val label = stringResource(R.string.gallery_hidden, sec.hidden.size)
+                    val stateText = stringResource(if (open) R.string.gallery_expanded else R.string.gallery_collapsed)
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { hiddenOpen = !open }
+                            .semantics { stateDescription = stateText }.padding(vertical = Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GalleryHeader(label, Modifier.weight(1f))
+                        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (open) items(sec.hidden, key = { "h-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
+            }
+        }
+    }
+}
+
+private fun LazyGridScope.header(key: String, content: @Composable () -> Unit) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+@Composable
+private fun GalleryHeader(text: String, modifier: Modifier = Modifier) {
+    io.github.enricof64.eri.ui.components.Overline(text, modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp).semantics { heading() })
+}
+
+/** The shell of every card: same size, rounded, marked when it is the current one. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CardShell(
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
+    dashed: Boolean = false,
+    dim: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 132.dp).clip(shape)
+            .then(
+                if (dashed) Modifier.dashedOutline(c.line2, 20.dp)
+                else Modifier.background(c.s1).border(1.dp, if (selected) c.t1 else c.line, shape),
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longClickLabel, role = Role.Button)
+            .semantics { this.selected = selected }
+            .padding(14.dp),
+    ) {
+        Box(Modifier.alpha(if (dim) 0.72f else 1f)) { content() }
+    }
+}
+
+@Composable
+private fun CardText(name: String, description: String, dim: Boolean = false) {
+    val c = BrainTheme.colors
+    Spacer(Modifier.size(14.dp))
+    Text(name, style = BrainType.cardTitle.copy(fontSize = 15.sp, letterSpacing = (-0.2).sp), maxLines = 1,
+        overflow = TextOverflow.Ellipsis, color = if (dim) c.t2 else c.t1)
+    if (description.isNotBlank()) {
+        Spacer(Modifier.size(4.dp))
+        Text(description, style = BrainType.meta.copy(lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, color = c.t3)
+    }
+}
+
+@Composable
+private fun EriCard(assistantName: String, selected: Boolean, onClick: () -> Unit) {
+    CardShell(selected, onClick) {
+        Column {
+            EriOrb(size = 40.dp, style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.6f, halo = false))
+            CardText(assistantName, stringResource(R.string.gallery_eri_sub))
+        }
+    }
+}
+
+@Composable
+private fun NewAgentCard(onClick: () -> Unit) {
+    CardShell(selected = false, onClick = onClick, dashed = true) {
+        Column {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).border(1.dp, BrainTheme.colors.line2, RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(22.dp), tint = BrainTheme.colors.t1)
+            }
+            CardText(stringResource(R.string.agents_new), stringResource(R.string.gallery_new_sub))
+        }
+    }
+}
+
+@Composable
+private fun AgentCard(a: ChatAgent, selected: Boolean, actions: AgentGalleryActions) {
+    var menu by remember { mutableStateOf(false) }
+    val menuLabel = stringResource(R.string.gallery_more, a.name)
+    CardShell(selected, onClick = { actions.onPick(a) }, onLongClick = { menu = true }, longClickLabel = menuLabel, dim = a.hidden) {
+        Column {
+            Row(verticalAlignment = Alignment.Top) {
+                AgentTile(a)
+                Spacer(Modifier.weight(1f))
+                Box {
+                    ChatIconButton(Icons.Rounded.MoreVert, menuLabel, { menu = true }, size = 32.dp, iconSize = 20.dp, tint = BrainTheme.colors.t3)
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        AgentGallery.actions(a).forEach { act ->
+                            val (label, icon) = when (act) {
+                                GalleryAction.EDIT -> R.string.gallery_edit to Icons.Rounded.Edit
+                                GalleryAction.DUPLICATE -> R.string.gallery_duplicate to Icons.Rounded.ContentCopy
+                                GalleryAction.HIDE -> R.string.gallery_hide to Icons.Rounded.VisibilityOff
+                                GalleryAction.SHOW -> R.string.gallery_show to Icons.Rounded.Visibility
+                                GalleryAction.DELETE -> R.string.gallery_delete to Icons.Rounded.Delete
+                            }
+                            val danger = act == GalleryAction.DELETE
+                            DropdownMenuItem(
+                                text = { Text(stringResource(label), color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                onClick = { menu = false; actions.onAction(a, act) },
+                            )
+                        }
+                    }
+                }
+            }
+            CardText(a.name, a.description.ifBlank { agentScope(a) }, dim = a.hidden)
+        }
+    }
+}
+
+/** The agent's glyph (redesign v1): Material icon on s2 + its colour dot (the family's agents), neutral for the user's own. */
+@Composable
+fun AgentTile(a: ChatAgent, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    AgentGlyph(a, size = size)
+}
