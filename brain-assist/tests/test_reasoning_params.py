@@ -507,3 +507,17 @@ def test_params_env_default_level_from_env(params_env):
 
 def test_params_form_without_on_or_levels_is_no_toggle():
     assert model_registry.parse_thinking({"model": "m", "off": {"enable_thinking": False}}, "t") == {}
+
+
+def test_reasoning_by_params_gets_the_deep_room():
+    """2026-10-28: thinking switched on by chat_template_kwargs on the plain
+    model must get the same max_tokens as the deep model (1024 cut answers)."""
+    from assist import orchestrator as o
+    s = o.settings()
+    plain = o._max_tokens("qwen3.8-27b", [{"type": "function", "function": {"name": "web_search"}}])
+    on = o._max_tokens("qwen3.8-27b", [{"type": "function", "function": {"name": "web_search"}}],
+                       template_kwargs={"reasoning_effort": "low"})
+    off = o._max_tokens("qwen3.8-27b", None, template_kwargs={"enable_thinking": False})
+    assert on >= 4000 and on > plain
+    assert off == s.llm_max_tokens
+    assert o._max_tokens("qwen3.8-27b", None, template_kwargs={"enable_thinking": True}) >= 4000

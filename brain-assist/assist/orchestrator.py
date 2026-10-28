@@ -777,7 +777,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         sess.ctx_fixed, sess.ctx_model = fixed, model
         cid = binding.conversation_id if binding is not None else None
         condensed = await budget.fit(sess, model, fixed, window,
-                                      reserve=min(_reserve(model, tools), window // 4),
+                                      reserve=min(_reserve(model, tools, tkw), window // 4),
                                       cid=cid, on_status=on_status)
         if condensed.get("condensed"):
             sess.summary_cid = cid
@@ -826,12 +826,25 @@ def _sync_summary(sess: Session, binding: Optional["history.Binding"]) -> None:
     sess.summary_cid = cid
 
 
-def _max_tokens(model: str, tools: Optional[List[dict]], floor: int = 0) -> int:
+def _thinks(template_kwargs: Optional[Dict[str, Any]]) -> bool:
+    """Reasoning switched on by per-request parameters (SPEC §37.3.2): the
+    same model as the plain answer, so `model_deep` no longer tells."""
+    if not template_kwargs:
+        return False
+    if template_kwargs.get("enable_thinking") is False:
+        return False
+    return "reasoning_effort" in template_kwargs or template_kwargs.get("enable_thinking") is True
+
+
+def _max_tokens(model: str, tools: Optional[List[dict]], floor: int = 0,
+                template_kwargs: Optional[Dict[str, Any]] = None) -> int:
     """`max_tokens` of one LLM step. With tools offered the floor is
     LLM_MAX_TOKENS_TOOLS: tool-call arguments are output too, and a cut
-    mid-JSON makes the call unusable (B1)."""
+    mid-JSON makes the call unusable (B1). A reasoning step gets the deep
+    model's room whichever way reasoning is on: the thinking counts against
+    `max_tokens`, and 1024 cut answers mid-sentence (2026-10-28, WhatsApp)."""
     s = settings()
-    n = 4000 if model == s.model_deep else s.llm_max_tokens
+    n = 4000 if (model == s.model_deep or _thinks(template_kwargs)) else s.llm_max_tokens
     if tools:
         n = max(n, s.llm_max_tokens_tools)
         if any((t.get("function") or {}).get("name") == artifact_tool.NAME for t in tools):
@@ -840,9 +853,10 @@ def _max_tokens(model: str, tools: Optional[List[dict]], floor: int = 0) -> int:
     return max(int(n), int(floor or 0))
 
 
-def _reserve(model: str, tools: Optional[List[dict]]) -> int:
+def _reserve(model: str, tools: Optional[List[dict]],
+             template_kwargs: Optional[Dict[str, Any]] = None) -> int:
     """Room for the answer (the turn's `max_tokens`, as in `_llm_step`)."""
-    return max(1024, _max_tokens(model, tools))
+    return max(1024, _max_tokens(model, tools, template_kwargs=template_kwargs))
 
 
 async def _condensed_event(on_event, turn_id: str, cid: Optional[str],
@@ -1013,7 +1027,7 @@ STOPPED_TEXT = ("Mi sono fermato prima di usare {tools}: ho raggiunto il limite 
 
 
 async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaCb) -> Dict[str, Any]:
-    max_tokens = _max_tokens(st.model, tools, st.max_tokens_floor)
+    max_tokens = _max_tokens(st.model, tools, st.max_tokens_floor, st.template_kwargs)
     rid = f"r{st.step}"
     note = st.step_note
     sent = _for_llm(st.messages) + ([{"role": "user", "content": note}] if note else [])
