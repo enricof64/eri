@@ -122,6 +122,7 @@ def flags() -> Dict[str, Any]:
         "revise_tokens": int(max(1000, _num("QUALITY_REVISE_TOKENS", 8000))),
         "timeout": max(30.0, _num("QUALITY_TIMEOUT_S", 300)),
         "budget": max(60.0, _num("QUALITY_BUDGET_S", 600)),
+        "on_update": _flag("QUALITY_ON_UPDATE"),
     }
 
 
@@ -482,6 +483,21 @@ async def revise(
         else:
             log.warning("revise error", exc_info=False)
         return "", None
+
+
+_TABLE_RE = re.compile(r"^##\s+Richieste coperte\s*$", re.M)
+
+
+def strip_table(doc: str) -> str:
+    """The document without its «Richieste coperte» section (SPEC §113: a
+    rewrite carries the previous version's table, stale; the review redoes it)."""
+    m = _TABLE_RE.search(doc or "")
+    if not m:
+        return doc
+    rest = doc[m.end():]
+    nxt = re.search(r"^#{1,2}\s", rest, re.M)
+    tail = rest[nxt.start():] if nxt else ""
+    return (doc[:m.start()].rstrip() + ("\n\n" + tail if tail else "")).rstrip() + "\n"
 
 
 def coverage_table(
