@@ -505,44 +505,45 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 # ── registro ────────────────────────────────────────────────────────────────
 
-_ACC = {"type": "string", "description": "nome della casella dell'utente (vedi mail_accounts)"}
+_ACC = {"type": "string", "description": "name of user's mailbox (see mail_accounts)"}
 _MINE = dict(source="himalaya", allow=mailboxes.offered_to)
 
 TOOLS = [
     ServerTool("mail_search",
-               "Cerca nella posta (sola lettura, non segna come letto). query: parole su "
-               "mittente/oggetto/testo (vuota = ultime mail); since: YYYY-MM-DD (default 30 giorni "
-               "fa); account: opzionale (tutte se vuoto); folder (default INBOX); limit (10).",
+               "Search mail (read-only, doesn't mark as read). query: words in from/subject/text "
+               "(empty = recent); since: YYYY-MM-DD (default 30 days ago); account: optional (all if empty); "
+               "folder (default INBOX); limit (10).",
                {"type": "object", "properties": {
                    "query": {"type": "string"}, "account": _ACC, "folder": {"type": "string"},
                    "since": {"type": "string"}, "limit": {"type": "integer"}}},
-               _mail_search, timeout_s=30, untrusted="elenco mail (mittenti e oggetti)", **_MINE),
+               _mail_search, timeout_s=30, untrusted="mail list (from and subjects)", **_MINE,
+               ability="read and search mail"),
     ServerTool("mail_read",
-               "Legge una mail (testo troncato, allegati solo elencati, non segna come letto). "
-               "id: quello mostrato da mail_search/mail_triage dopo il #.",
+               "Read a message (text truncated, attachments only listed, doesn't mark as read). "
+               "id: shown by mail_search/mail_triage after #.",
                {"type": "object", "properties": {
                    "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"}},
                 "required": ["account", "id"]},
                _mail_read, timeout_s=30, **_MINE),
     ServerTool("mail_triage",
-               "Smista la posta recente in importanti/personali/lavoro/notifiche/newsletter/spam "
-               "(sola lettura). since: YYYY-MM-DD (default 2 giorni fa); account: opzionale.",
+               "Triage recent mail into important/personal/work/notifications/newsletter/spam (read-only). "
+               "since: YYYY-MM-DD (default 2 days ago); account: optional.",
                {"type": "object", "properties": {
                    "account": _ACC, "since": {"type": "string"}, "limit": {"type": "integer"}}},
-               _mail_triage, timeout_s=60, untrusted="smistamento mail (mittenti e oggetti)", **_MINE),
+               _mail_triage, timeout_s=60, untrusted="mail triage (from and subjects)", **_MINE),
     ServerTool("mail_send",
-               "Invia una mail SOLO se l'utente lo chiede esplicitamente in questo messaggio. "
-               "Dalla casella dell'assistente parte subito; dalle caselle dell'utente prepara una "
-               "bozza da fargli confermare, poi richiamalo con confirm_id nel turno dopo il suo sì. "
-               "account vuoto = la sua casella predefinita. "
-               "reply_to_id: id del messaggio a cui rispondere (destinatario e oggetto automatici).",
+               "Send mail ONLY if user explicitly requests it in this message. From assistant's mailbox sends "
+               "immediately; from user's mailbox prepares a draft for confirmation, then call with confirm_id "
+               "after user's yes. account empty = their default mailbox. "
+               "reply_to_id: id of message to reply to (recipient and subject automatic).",
                {"type": "object", "properties": {
                    "account": _ACC,
-                   "to": {"type": "string", "description": "indirizzi, separati da virgola"},
+                   "to": {"type": "string", "description": "addresses, separated by comma"},
                    "subject": {"type": "string"}, "body": {"type": "string"},
                    "reply_to_id": {"type": "string"}, "confirm_id": {"type": "string"}}},
-               _mail_send, timeout_s=50, **_MINE),
-    ServerTool("mail_accounts", "Elenca le caselle di posta dell'utente e cosa vi si può fare.",
+               _mail_send, timeout_s=50, **_MINE,
+               ability="send mail"),
+    ServerTool("mail_accounts", "List user's mailboxes and what can be done with each.",
                {"type": "object", "properties": {}}, _mail_accounts, timeout_s=15, **_MINE),
 ]
 MAIL_TOOL_NAMES = [t.name for t in TOOLS]

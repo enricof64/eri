@@ -13,6 +13,7 @@
 Fictional people only (alice, bob)."""
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -76,8 +77,12 @@ def test_personal_prompts_byte_identical_to_main(client, fake, monkeypatch, tmp_
     spaces.reset_cache()
     if on:
         monkeypatch.setenv("SPACES_ENABLED", "1")
-    golden = json.loads((Path(__file__).with_name("golden_personal_prompts.json")).read_text())
-    assert g.snapshot(client, fake) == golden
+    path = Path(__file__).with_name("golden_personal_prompts.json")
+    snap = g.snapshot(client, fake)
+    if os.getenv("REGEN_GOLDEN") == "1" and not on:
+        # an intended change of the personal prompt (e.g. SPEC §114): rewrite the golden
+        path.write_text(json.dumps(snap, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    assert snap == json.loads(path.read_text())
 
 
 # ── a work turn ───────────────────────────────────────────────────────────────
@@ -105,11 +110,11 @@ def test_work_turn_never_reaches_personal_data(client, fake, world, flag):
             assert "alice" not in (r.content or b"").decode(errors="ignore"), r.url
             assert r.url.params.get("user_id") in (None, SC, AG), r.url
     system = fake.llm_requests[0]["messages"][0]["content"]
-    assert "spazio di lavoro «Lavoro»" in system and "user_id w-7k2m9q4z" in system
+    assert "work space «Lavoro»" in system and "user_id w-7k2m9q4z" in system
     assert "Rispondi in modo formale." not in system          # instructions: user message only
     user = fake.llm_requests[0]["messages"][-1]["content"]
     user = user if isinstance(user, str) else json.dumps(user, ensure_ascii=False)
-    assert "Rispondi in modo formale." in user and "[Spazio di lavoro: Lavoro]" in user
+    assert "Rispondi in modo formale." in user and "[Work space: Lavoro]" in user
 
 
 def test_personal_turn_never_reaches_work_data(client, fake, world, flag):
@@ -125,7 +130,7 @@ def test_space_profile_at_execution(client, fake, world, flag):
                                                 ("location", {}), ("contact_info", {"name": "x"}),
                                                 ("task_list", {}), ("calendar_list", {})])
     tool_msgs = [m for m in fake.llm_requests[-1]["messages"] if m.get("role") == "tool"]
-    assert tool_msgs and all("non disponibile" in m["content"] for m in tool_msgs)
+    assert tool_msgs and all("not available" in m["content"] for m in tool_msgs)
     hosts = {r.url.host for r in fake.calls[before:]}
     assert not hosts & {"ha", "homeassistant", "dawarich", "monica", "caldav"}
 

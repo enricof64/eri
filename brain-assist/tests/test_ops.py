@@ -142,7 +142,7 @@ def test_write_and_unknown_verbs_never_reach_ssh(ssh, verb):
 
 def test_write_verb_message_says_read_only(ssh):
     out = run({"verbo": "restart", "argomento": "llama-swap"})
-    assert "solo lettura" in out
+    assert "read-only" in out
 
 
 @pytest.mark.parametrize("args,expected", [
@@ -204,9 +204,9 @@ def test_negative_lines_clamped_not_passed_as_option(ssh):
 
 
 def test_arg_where_none_expected_and_missing_arg(ssh):
-    assert "non vuole argomenti" in run({"verbo": "gpu", "argomento": "x"})
-    assert "vuole l'argomento" in run({"verbo": "status"})
-    assert "non accetta righe" in run({"verbo": "gpu", "righe": 5})
+    assert "takes no argument" in run({"verbo": "gpu", "argomento": "x"})
+    assert "needs the argument" in run({"verbo": "status"})
+    assert "does not take righe" in run({"verbo": "gpu", "righe": 5})
     assert ssh.calls == []
 
 
@@ -264,7 +264,7 @@ def test_logs_truncated_keeping_most_recent_lines(ssh):
     ssh.reply = (0, lines.encode(), b"")
     out = run({"verbo": "logs", "argomento": "syslog", "righe": 300})
     assert len(out) <= ops.MAX_OUT + 100
-    assert "riga 01999" in out and "riga 00000" not in out and "troncato: ultime" in out
+    assert "riga 01999" in out and "riga 00000" not in out and "truncated: last" in out
 
 
 def test_other_verbs_truncated_keeping_head(ssh):
@@ -272,7 +272,7 @@ def test_other_verbs_truncated_keeping_head(ssh):
     ssh.reply = (0, lines.encode(), b"")
     out = run({"verbo": "containers"})
     assert len(out) <= ops.MAX_OUT + 100
-    assert "container-0000" in out and "container-0999" not in out and "troncato: prime" in out
+    assert "container-0000" in out and "container-0999" not in out and "truncated: first" in out
 
 
 def test_one_huge_line_truncated(ssh):
@@ -283,12 +283,12 @@ def test_one_huge_line_truncated(ssh):
 
 @pytest.mark.parametrize("rc,err,needle", [
     (64, b"hermes-ops: rifiutato (verbo non concesso al chiamante brain-assist: restart).",
-     "rifiutato dal broker"),
+     "refused by the broker"),
     (75, b"hermes-ops: ERRORE - audit non scrivibile.", "fail-closed"),
-    (77, b"", "conferma"),
-    (70, b"", "FALLITO"),
+    (77, b"", "confirmation"),
+    (70, b"", "FAILED"),
     (255, b"ssh: connect to host 192.168.0.10 port 22: Connection refused", "SSH"),
-    (3, b"boh", "inatteso"),
+    (3, b"boh", "unexpected error"),
 ])
 def test_broker_exit_codes_mapped(ssh, rc, err, needle):
     ssh.reply = (rc, b"", err)
@@ -298,9 +298,9 @@ def test_broker_exit_codes_mapped(ssh, rc, err, needle):
 
 def test_timeout_and_missing_ssh(ssh):
     ssh.raise_exc = asyncio.TimeoutError()
-    assert "tempo scaduto" in run({"verbo": "gpu"})
+    assert "timed out" in run({"verbo": "gpu"})
     ssh.raise_exc = FileNotFoundError("ssh")
-    assert "SSH non disponibile" in run({"verbo": "gpu"})
+    assert "SSH client not available" in run({"verbo": "gpu"})
 
 
 def test_output_not_logged(ssh, caplog):
@@ -345,7 +345,7 @@ def test_partner_turn_neither_offered_nor_runnable(client, fake, ssh):
     assert "stato_server" not in names
     assert ssh.calls == []
     tool_msgs = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
-    assert all("non disponibile" in t for t in tool_msgs)
+    assert all("tool not available in this conversation" in t for t in tool_msgs)
 
 
 def test_couple_group_and_secretary_turns_cannot_run_it(fake, ssh):
@@ -370,3 +370,17 @@ def test_openai_key_of_someone_else_does_not_get_it(client, fake, ssh):
         "model": "eri", "messages": [{"role": "user", "content": "stato del server"}]})
     sent = json.dumps(fake.llm_requests[0].get("tools") or [])
     assert "stato_server" not in sent
+
+
+# SPEC §114: a service stopped by design is named as such, not as a fault
+def test_stopped_by_design_service_is_annotated(ssh):
+    ssh.reply = (0, b"hermes Exited (0) 3 weeks ago\nlitellm Up 3 days", b"")
+    out = run({"verbo": "containers"})
+    assert "hermes is stopped by design" in out
+    ssh.reply = (0, b"exited", b"")
+    assert "stopped by design" in run({"verbo": "status", "argomento": "hermes"})
+    ssh.reply = (0, b"litellm Up 3 days", b"")
+    assert "stopped by design" not in run({"verbo": "containers"})
+    # the broker's own name is not the stopped service
+    ssh.reply = (0, b"hermes-ops ok", b"")
+    assert "stopped by design" not in run({"verbo": "logs", "argomento": "hermes-ops"})

@@ -70,7 +70,7 @@ def test_client_system_goes_into_user_turn_and_system_is_byte_stable(client, fak
     assert a["messages"][0] == b["messages"][0]           # sistema identico
     assert a["tools"] == b["tools"]                        # strumenti identici
     assert "Rispondi in rima" not in a["messages"][0]["content"]
-    assert "Istruzioni del client" in a["messages"][-1]["content"]
+    assert "Client instructions" in a["messages"][-1]["content"]
     assert "Rispondi in rima." in a["messages"][-1]["content"]
     # cronologia del client, solo testo
     roles = [m["role"] for m in b["messages"]]

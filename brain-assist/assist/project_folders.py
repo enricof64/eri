@@ -41,8 +41,8 @@ from . import attachments, brain, docstores
 from . import project_local as local
 from .docstores import NextcloudConf, StoreError
 from .errors import ApiError
-from .untrusted import wrap_untrusted
 from .tools import ServerTool, ToolContext, register, report
+from .untrusted import wrap_untrusted
 
 log = logging.getLogger("brain-assist.project_folders")
 
@@ -1039,31 +1039,31 @@ async def _tool_search(tf: TurnFolders, scope: Optional[Tuple[Dict[str, str], st
                     continue
                 path = _rel(tf.conf, str(h.get("doc_id") or ""))
                 snippet = re.sub(r"\s+", " ", str(h.get("text") or ""))[:200]
-                rows.append(f"- {path} (indice): {snippet}")
+                rows.append(f"- {path} (index): {snippet}")
                 n += 1
             report(source=PROVIDER, results=n)
     if not rows:
-        return f"Nessun risultato per «{q}»."
-    return (f"Risultati per «{q}»:\n" + wrap_untrusted("file del progetto (ricerca)", "\n".join(rows))
-            + ("\n[risultati troncati: restringi path o query]" if cut else ""))
+        return f"No results for «{q}»."
+    return (f"Results for «{q}»:\n" + wrap_untrusted("file del progetto (ricerca)", "\n".join(rows))
+            + ("\n[results truncated: narrow path or query]" if cut else ""))
 
 
 async def _project_files(ctx: ToolContext, args: Dict[str, Any]) -> str:
     tf: Optional[TurnFolders] = getattr(ctx, "project", None)
     if tf is None:
-        return "Questa conversazione non è collegata a nessuna cartella."
+        return "This conversation is not linked to any folder."
     if not tool_allowed(ctx):
-        return "Le cartelle del progetto non sono accessibili da questo profilo."
+        return "Project folders are not accessible from this profile."
     action = str(args.get("action") or "list").strip().lower()
     raw_path = str(args.get("path") or "")
     hit = _resolve_tool_path(tf, raw_path)
     if hit is None:
-        return ("Percorso fuori dalle cartelle del progetto: "
+        return ("Path outside project folders: "
                 + ", ".join(f["path"] for f in tf.folders))
     folder, path = hit
     if folder.get("provider", PROVIDER) == PROVIDER and tf.conf is None:
         report(source=PROVIDER, err="nextcloud.not_configured")
-        return "Nextcloud non è collegato per l'account di questo progetto."
+        return "Nextcloud is not linked for this project's account."
     try:
         if action == "list":
             return await _tool_list(tf, folder, path)
@@ -1077,7 +1077,7 @@ async def _project_files(ctx: ToolContext, args: Dict[str, Any]) -> str:
             scopes = tf.scopes or [tf.owner]
             return await _tool_search(tf, hit if raw_path.strip() else None,
                                       str(args.get("query") or ""), scopes)
-        return "Azione sconosciuta: usa list, read o search."
+        return "Unknown action: use list, read or search."
     except StoreError as e:
         report(source=PROVIDER, err="nextcloud.error")
         return f"Nextcloud: {e}"
@@ -1085,17 +1085,16 @@ async def _project_files(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 TOOL = register(ServerTool(
     TOOL_NAME,
-    "Cartelle collegate al progetto di questa conversazione (Nextcloud o cartelle del server; "
-    "sola lettura). action=list elenca una cartella; action=read legge un file (testo, PDF, "
-    "DOCX; per Nextcloud usa il testo già indicizzato, OCR incluso); action=search cerca "
-    "`query` nei file. path: dentro una cartella del progetto (vuoto = la prima), assoluto o "
-    "relativo; offset per continuare un file lungo.",
+    "Folders linked to this conversation's project (Nextcloud or server folders; read-only). "
+    "action=list lists a folder; action=read reads a file (text, PDF, DOCX; for Nextcloud uses already-indexed text, OCR included); "
+    "action=search searches for `query` in files. path: inside a project folder (empty = first one), absolute or relative; "
+    "offset to continue a long file.",
     {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["list", "read", "search"]},
         "path": {"type": "string"},
         "query": {"type": "string"},
         "offset": {"type": "integer"}}, "required": ["action"]},
-    _project_files, timeout_s=60, source=PROVIDER))
+    _project_files, timeout_s=60, source=PROVIDER, ability="the project's linked folders"))
 
 
 # ── save an answer as a file ────────────────────────────────────────────────

@@ -80,7 +80,11 @@ DEVICE_TOOLS = ("set_timer", "set_alarm", "open_app", "navigate", "media_control
 # still ask the phone), and an agent that lacked them told the person to set
 # the timer themselves (2026-10-14). Still offered by client only.
 # convert_file (SPEC §81): the artifact panel's own converter, offered with it.
-ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer", "follow_up"})
+# SPEC §114: piano_lavoro (its steps are turns of the same agent, with the
+# agent's own allowlist) and mostra_ui (a card in the chat) are output
+# channels too: agents lacking them could not use them at all.
+ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer", "follow_up",
+                    "piano_lavoro", "mostra_ui"})
 
 
 def known_tools(p: Any) -> set:
@@ -93,7 +97,8 @@ def known_tools(p: Any) -> set:
 ALWAYS_USE = {"artifact": "content next to the chat", "convert_file": "PDFs to download",
               "ask_user": "question cards",
               "load_skill": "the person's skills", "timer": "countdown timers",
-              "follow_up": "checking back later by yourself"}
+              "follow_up": "checking back later by yourself",
+              "piano_lavoro": "long multi-step jobs in this chat", "mostra_ui": "visual cards"}
 
 
 def store() -> AgentStore:

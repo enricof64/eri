@@ -29,7 +29,7 @@ from .. import brain, dates
 from .. import here as here_mod
 from .. import location as loc
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from . import HERE_HINT, ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.tools")
 
@@ -37,7 +37,7 @@ SELF_WORDS = {"", "io", "me", "mi", "mio", "mia", "self", "myself", "moi", "je"}
 
 
 async def _humans() -> Dict[str, str]:
-    """user_id -> nome visualizzato, solo persone (niente gruppi e agenti)."""
+    """user_id -> display name, people only (no groups or agents)."""
     reg = await brain.registry()
     return {u: (d.get("display_name") or u.capitalize())
             for u, d in (reg.get("users") or {}).items()
@@ -45,8 +45,8 @@ async def _humans() -> Dict[str, str]:
 
 
 def caller(ctx: ToolContext, humans: Dict[str, str]) -> Tuple[str, str]:
-    """(utente che chiede o '', ruolo). '' = non si sa chi e' (gruppo con
-    mittente sconosciuto, token di un gruppo condiviso)."""
+    """(user asking or '', role). '' = who is unknown (group with
+    unknown sender, shared group token)."""
     ch = ctx.channel or {}
     role = ch.get("role") or "app"
     if role == "couple_group":
@@ -76,14 +76,14 @@ def _parse_day(raw: str, now: datetime) -> Optional[Tuple[datetime, str]]:
         return None
     d = now.date()
     if s in ("oggi", "today"):
-        return datetime(d.year, d.month, d.day, tzinfo=now.tzinfo), "oggi"
+        return datetime(d.year, d.month, d.day, tzinfo=now.tzinfo), "today"
     if s in ("ieri", "yesterday"):
         y = d - timedelta(days=1)
-        return datetime(y.year, y.month, y.day, tzinfo=now.tzinfo), "ieri"
+        return datetime(y.year, y.month, y.day, tzinfo=now.tzinfo), "yesterday"
     try:
         x = datetime.fromisoformat(s[:10]).date()
     except ValueError:
-        raise ApiError(422, "location.day", "day: usa oggi, ieri o YYYY-MM-DD")
+        raise ApiError(422, "location.day", "day: use today, yesterday or YYYY-MM-DD")
     return datetime(x.year, x.month, x.day, tzinfo=now.tzinfo), dates.giorno(x, now, year=True)
 
 
@@ -97,20 +97,20 @@ def _parse_at(raw: str, day: Optional[datetime], now: datetime) -> Optional[date
             t = datetime.fromisoformat(s)
             return t if t.tzinfo else t.replace(tzinfo=now.tzinfo)
         except ValueError:
-            raise ApiError(422, "location.at", "at: usa HH:MM")
+            raise ApiError(422, "location.at", "at: use HH:MM")
     h, mi = int(m.group(1)), int(m.group(2) or 0)
     if not (0 <= h < 24 and 0 <= mi < 60):
-        raise ApiError(422, "location.at", "at: ora non valida")
+        raise ApiError(422, "location.at", "at: invalid time")
     base = day or now
     t = base.replace(hour=h, minute=mi, second=0, microsecond=0)
     if day is None and t > now:
-        t -= timedelta(days=1)   # «alle 23» chiesto all'una di notte = ieri sera
+        t -= timedelta(days=1)   # "at 11pm" asked at 1am = yesterday evening
     return t
 
 
 async def _place(p: Dict[str, Any]) -> str:
-    """Nome del posto: quello di Dawarich, altrimenti Photon (Dawarich
-    geocodifica in differita e l'ultimo punto spesso non ha ancora il nome)."""
+    """Place name: Dawarich's, else Photon's (Dawarich geocodes asynchronously
+    and the last point often doesn't have a name yet)."""
     place = loc.place_of(p)
     c = loc._coords(p)
     if not place and c:
@@ -128,53 +128,53 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
     target = resolve_person(args.get("person") or "", me, humans)
     if target is None:
         if not (args.get("person") or "").strip() or (args.get("person") or "").strip().lower() in SELF_WORDS:
-            return "Non so chi sta scrivendo: chiedimi la posizione indicando il nome."
+            return "I don't know who is writing: ask me for position by indicating the name."
         names = ", ".join(humans.values())
-        return f"Posso dire la posizione solo di: {names}."
+        return f"I can tell the position of: {names}."
     name = humans.get(target, target.capitalize())
     other = target != me
-    who_asks = humans.get(me, "") if me else (ch.get("push_name") or "qualcuno nel gruppo")
+    who_asks = humans.get(me, "") if me else (ch.get("push_name") or "someone in group")
     channel = ch.get("channel") or "app"
 
     history = bool((args.get("day") or "").strip() or (args.get("at") or "").strip())
     why = await loc.access_denied(me, target, history) if other else None
     if why:
         loc.log_lookup(me, target, why, role=role, channel=channel, requester_name=who_asks)
-        report(source="consenso", results=0)
+        report(source="consent", results=0)
         if why == "denied_history":
-            return (f"{name} condivide solo la posizione attuale, non lo storico (dov'era e quando). "
-                    "Puo' attivarlo solo dall'app, sul proprio profilo.")
+            return (f"{name} shares only current position, not history (where and when). "
+                    "Can enable it only from app, in their profile.")
         if why == "denied_audience":
-            return f"Non posso dire la posizione di {name} a chi sta scrivendo."
-        return (f"{name} non condivide la posizione con la famiglia. Puo' attivarla solo "
-                "dall'app, sul proprio profilo (Profili → Condividi la mia posizione con la famiglia).")
+            return f"I cannot tell {name}'s position to who is writing."
+        return (f"{name} does not share position with family. Can enable it only "
+                "from app, in their profile (Profili → Condividi la mia posizione con la famiglia).")
 
-    # SPEC §40: «dove sono?» = the phone's live position first (own position
+    # SPEC §40: «where am I?» = the phone's live position first (own position
     # only; another person's always goes through consent and Dawarich).
     phone_note = ""
     if not other and not history and me:
         h = await here_mod.here(ctx, phone_only=True)   # may raise WaitingForPhone
         if h is not None:
-            report(source="telefono", results=1)
+            report(source="phone", results=1)
             place = await loc.reverse_geocode(h.lat, h.lon)
-            acc = f" Precisione ~{int(round(h.accuracy_m))} m." if h.accuracy_m else ""
-            where = place or f"luogo senza nome (coordinate {h.lat:.3f}, {h.lon:.3f})"
-            return f"{name}: posizione dal telefono, {loc.ago(h.age_s)} — {where}.{acc}"
+            acc = f" Accuracy ~{int(round(h.accuracy_m))} m." if h.accuracy_m else ""
+            where = place or f"unnamed place (coordinates {h.lat:.3f}, {h.lon:.3f})"
+            return f"{name}: position from phone, {loc.ago(h.age_s)} — {where}.{acc}"
         if ctx.here.get("error"):
-            phone_note = f" (Telefono: {ctx.here['error']}.)"
+            phone_note = f" (Phone: {ctx.here['error']}.)"
     try:
         conf = await loc.dawarich_conf(target)
     except ApiError as e:
-        report(err=f"registro:{e.code}")
-        return "Non riesco a leggere i collegamenti del Brain adesso. Riprova tra poco."
+        report(err=f"registry:{e.code}")
+        return "Unable to read Brain connections now. Try again shortly."
     if conf is None:
         if other:
             loc.log_lookup(me, target, "no_connector", role=role, channel=channel, requester_name=who_asks)
         report(source="dawarich", results=0)
         if not other:
-            return ("Non hai ancora collegato Dawarich: dashboard → Impostazioni → I miei collegamenti → "
-                    "Dawarich (URL e API key del tuo account)." + phone_note)
-        return f"{name} non ha ancora collegato Dawarich."
+            return ("You haven't connected Dawarich yet: dashboard → Impostazioni → I miei collegamenti → "
+                    "Dawarich (URL and API key of your account)." + phone_note)
+        return f"{name} hasn't connected Dawarich yet."
 
     tz = loc.tz()
     now_ts = time.time()
@@ -207,7 +207,7 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(err=e.code)
         if other:
             loc.log_lookup(me, target, f"error:{e.code}", role=role, channel=channel, requester_name=who_asks)
-        return f"Non riesco a leggere la posizione di {name}: {e.message}."
+        return f"Unable to read {name}'s position: {e.message}."
 
     if phone_note and text:
         text += phone_note
@@ -226,12 +226,11 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "location",
-    "Posizione di una persona di casa, con quanto e' vecchio il dato: per chi scrive prima il "
-    "telefono in tempo reale, poi l'ultimo punto GPS (Dawarich). person: vuoto o 'io' = chi "
-    "scrive, altrimenti il nome (es. anna). "
-    "Opzionali: at='HH:MM' (dov'era a quell'ora), day='oggi'|'ieri'|YYYY-MM-DD (tappe del giorno).",
+    "Position of a family member, with age of data: for the writer first phone in real-time, then last GPS point (Dawarich). person: empty or 'io' = who is writing, otherwise the name (e.g. anna). "
+    "Optional: at='HH:MM' (dov'era a quell'ora), day='oggi'|'ieri'|YYYY-MM-DD (tappe del giorno).",
     {"type": "object", "properties": {
         "person": {"type": "string"},
         "at": {"type": "string"},
         "day": {"type": "string"}}},
-    _location, source="dawarich"))
+    _location, source="dawarich",
+    ability="where family members are", hint=HERE_HINT))

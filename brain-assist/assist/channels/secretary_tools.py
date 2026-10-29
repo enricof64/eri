@@ -64,10 +64,10 @@ async def _leave_message(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from .. import notify as notify_mod
     text = _clip(args.get("message"), 1500)
     if not text:
-        return "Manca il testo del messaggio: chiedi cosa desidera."
+        return "Message text missing: ask what they want."
     ch = ctx.channel or {}
     conf = identity.config()
-    # Contatto fidato: vale il nome che gli ha dato il proprietario.
+    # Trusted contact: use the name the owner gave them.
     name = ch.get("sender_name") if ch.get("trusted") else (args.get("from_name") or ch.get("push_name"))
     rec = {"ts": int(time.time()), "channel": ch.get("channel", "?"), "chat": ch.get("chat", ""),
            "sender": ch.get("sender", ""), "declared_name": _clip(name, 80),
@@ -83,20 +83,20 @@ async def _leave_message(ctx: ToolContext, args: Dict[str, Any]) -> str:
     rec["delivered"] = res.delivered_count
     await _append(rec)
     if not rec["delivered"]:
-        log.error("segretario: messaggio salvato ma NON notificato a %s", conf.owner_user_id)
-    # All'interlocutore non serve sapere come e' andata la consegna interna.
-    return "Messaggio registrato: verrà riferito."
+        log.error("secretary: message saved but NOT notified to %s", conf.owner_user_id)
+    # The caller doesn't need to know how internal delivery went.
+    return "Message recorded: it will be passed on."
 
 
 register(ServerTool(
     "leave_message",
-    "Registra un messaggio per il proprietario e lo avvisa. Usalo quando sai chi scrive e cosa "
-    "desidera. Se propone un appuntamento, mettilo in proposed_time (non confermarlo mai).",
+    "Record a message for the owner and notify them. Use it when you know who is writing and what they want. "
+    "If they propose a time, put it in proposed_time (never confirm it).",
     {"type": "object", "properties": {
-        "message": {"type": "string", "description": "riassunto fedele: chi è, cosa chiede"},
-        "from_name": {"type": "string", "description": "nome dichiarato da chi scrive"},
-        "proposed_time": {"type": "string", "description": "data/ora proposte, se ci sono"},
-        "callback": {"type": "string", "description": "come ricontattarlo, se lo indica"}},
+        "message": {"type": "string", "description": "accurate summary: who is it, what do they ask"},
+        "from_name": {"type": "string", "description": "name declared by the sender"},
+        "proposed_time": {"type": "string", "description": "proposed date/time, if any"},
+        "callback": {"type": "string", "description": "how to contact them back, if they provide it"}},
      "required": ["message"]},
     _leave_message))
 
@@ -105,7 +105,7 @@ async def _check_availability(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from . import identity
     conf = identity.config()
     if not conf.whatsapp.secretary.share_availability:
-        return "Disponibilità non condivisa: dillo e offri di lasciare un messaggio."
+        return "Availability not shared: tell them and offer to leave a message."
     tz = ZoneInfo(settings().timezone)
     try:
         day = datetime.fromisoformat((args.get("date") or "")[:10]).date()
@@ -117,23 +117,23 @@ async def _check_availability(ctx: ToolContext, args: Dict[str, Any]) -> str:
     for ev in d.get("events") or []:
         s, e = str(ev.get("start") or ""), str(ev.get("end") or "")
         if ev.get("all_day") or len(s) == 10:
-            busy.append("impegnato tutto il giorno")
+            busy.append("busy all day")
             continue
         try:
             a = datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(tz)
             b = datetime.fromisoformat(e.replace("Z", "+00:00")).astimezone(tz) if e else a + timedelta(hours=1)
-            busy.append(f"occupato {a:%H:%M}-{b:%H:%M}")
+            busy.append(f"busy {a:%H:%M}-{b:%H:%M}")
         except ValueError:
             continue
-    # Solo fasce: titoli, luoghi e partecipanti non escono mai da qui.
+    # Only times: titles, locations and attendees never leave here.
     if not busy:
-        return f"{day.isoformat()}: nessun impegno in calendario."
+        return f"{day.isoformat()}: no calendar commitments."
     return f"{day.isoformat()}: " + "; ".join(sorted(set(busy)))
 
 
 register(ServerTool(
     "check_availability",
-    "Fasce occupate del proprietario in un giorno (YYYY-MM-DD). Restituisce solo orari, mai i contenuti.",
+    "Owner's busy times on a day (YYYY-MM-DD). Returns only times, never contents.",
     {"type": "object", "properties": {"date": {"type": "string"}}, "required": ["date"]},
     _check_availability))
 
@@ -154,14 +154,14 @@ def _show(jid: str) -> str:
 async def _whatsapp_trust(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from . import identity
     conf = identity.config()
-    if not _trust_visible(ctx.principal):          # difesa in profondita'
+    if not _trust_visible(ctx.principal):          # defense in depth
         return "Non disponibile."
     w = conf.whatsapp
     action = str(args.get("action") or "").strip().lower()
     async with _lock:
         rows = identity.load_trusted_store()
         if action == "list":
-            out = [f"{t.name} ({', '.join(_show(x) for x in t.ids)}, da configurazione)"
+            out = [f"{t.name} ({', '.join(_show(x) for x in t.ids)}, from config)"
                    for t in w.secretary.trusted]
             out += [f"{r.get('name') or '?'} ({_show(r['id'])})" for r in rows]
             return ("Contatti fidati: " + "; ".join(out) + ".") if out else "Nessun contatto fidato."
@@ -192,12 +192,11 @@ async def _whatsapp_trust(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "whatsapp_trust",
-    "Contatti fidati del segretario WhatsApp: chi ne fa parte ha limiti di messaggi più alti e viene "
-    "chiamato per nome, ma resta un esterno (nessun accesso ai tuoi dati). action: add (number, name), "
-    "remove (number), list.",
+    "WhatsApp secretary trusted contacts: members have higher message limits and are called by name, but stay external "
+    "(no access to your data). action: add (number, name), remove (number), list.",
     {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["add", "remove", "list"]},
-        "number": {"type": "string", "description": "numero WhatsApp, es. +39 333 1234567"},
-        "name": {"type": "string", "description": "nome del contatto (per add)"}},
+        "number": {"type": "string", "description": "WhatsApp number, e.g. +39 333 1234567"},
+        "name": {"type": "string", "description": "contact name (for add)"}},
      "required": ["action"]},
-    _whatsapp_trust, allow=_trust_visible))
+    _whatsapp_trust, allow=_trust_visible, ability="trusted contacts of the WhatsApp secretary"))

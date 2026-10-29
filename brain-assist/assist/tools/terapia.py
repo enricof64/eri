@@ -233,26 +233,26 @@ async def _create(ctx: ToolContext, plan: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "terapia_pianifica",
-    "Trasforma una ricetta in un piano: promemoria con conferma a ogni dose (SOLO all'utente, sul suo canale), "
-    "eventi in calendario e un task. Due passi: la prima chiamata mostra il piano e prepara una bozza; dopo il «sì» "
-    "dell'utente richiamala con confirm_id. Mai inventare dosi: se la ricetta non è chiara metti il dubbio in "
-    "'dubbi'. orari HH:MM oppure volte_al_giorno; giorni o fino_al.",
+    "Turn a prescription into a plan: a reminder asking for confirmation at each dose (ONLY to the "
+    "user, on their channel), calendar events and a task. Two steps: the first call shows the plan and "
+    "prepares a draft; after the user's «sì» call again with confirm_id. Never invent doses: if the "
+    "prescription is unclear put the doubt in 'dubbi'. orari HH:MM or volte_al_giorno; giorni or fino_al.",
     {"type": "object", "properties": {
-        "farmaco": {"type": "string", "description": "nome come sulla ricetta"},
-        "dose": {"type": "string", "description": "es. '1 compressa da 1 g'"},
-        "orari": {"type": "array", "items": {"type": "string"}, "description": "es. ['08:00','20:00']"},
+        "farmaco": {"type": "string", "description": "name as on the prescription"},
+        "dose": {"type": "string", "description": "e.g. '1 compressa da 1 g'"},
+        "orari": {"type": "array", "items": {"type": "string"}, "description": "e.g. ['08:00','20:00']"},
         "volte_al_giorno": {"type": "integer"},
         "giorni": {"type": "integer"}, "fino_al": {"type": "string"},
-        "inizio": {"type": "string", "description": "YYYY-MM-DD, default oggi"},
-        "istruzioni": {"type": "string", "description": "es. 'a stomaco pieno'"},
-        "dubbi": {"type": "string", "description": "cosa non è chiaro nella ricetta"},
+        "inizio": {"type": "string", "description": "YYYY-MM-DD, default today"},
+        "istruzioni": {"type": "string", "description": "e.g. 'a stomaco pieno'"},
+        "dubbi": {"type": "string", "description": "what is unclear in the prescription"},
         "canale": {"type": "string", "enum": ["auto", "whatsapp", "push"]},
-        "nascondi_nome": {"type": "boolean", "description": "promemoria senza il nome del farmaco"},
+        "nascondi_nome": {"type": "boolean", "description": "reminders without the medicine name"},
         "solleciti_min": {"type": "array", "items": {"type": "integer"},
-                          "description": "minuti dopo la dose in cui richiedere (default [15, 30])"},
+                          "description": "minutes after the dose to ask again (default [15, 30])"},
         "calendario": {"type": "boolean"}, "task": {"type": "boolean"},
         "confirm_id": {"type": "string"}}},
-    _pianifica, source="checkins"))
+    _pianifica, source="checkins", ability="therapy reminders and adherence"))
 
 
 # ── aderenza_terapia ────────────────────────────────────────────────────────
@@ -311,8 +311,8 @@ async def _aderenza(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "aderenza_terapia",
-    "Le terapie impostate e la loro aderenza (dosi prese, saltate, non confermate). Con segna='presa' segna "
-    "presa l'ultima dose in attesa (quando l'utente dice «l'ho presa»). terapia: id o nome, opzionale.",
+    "The therapies set and their adherence (doses taken, skipped, unconfirmed). With segna='presa' marks "
+    "the last pending dose as taken (when the user says «l'ho presa»). terapia: id or name, optional.",
     {"type": "object", "properties": {"terapia": {"type": "string"},
                                       "segna": {"type": "string", "enum": ["presa"]}}},
     _aderenza, source="checkins"))
@@ -354,8 +354,8 @@ async def _annulla(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "terapia_annulla",
-    "Annulla, mette in pausa o riprende una terapia impostata (i promemoria futuri; annullando, anche gli "
-    "eventi futuri in calendario). terapia: id o nome.",
+    "Cancel, pause or resume a therapy (its future reminders; cancelling also removes its future "
+    "calendar events). terapia: id or name.",
     {"type": "object", "properties": {"terapia": {"type": "string"},
                                       "azione": {"type": "string", "enum": ["annulla", "pausa", "riprendi"]}}},
     _annulla, source="checkins"))

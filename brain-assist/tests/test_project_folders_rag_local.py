@@ -361,7 +361,7 @@ def test_tool_on_a_server_folder(client, env, tree):
     assert "README.md:2" in out[2] and "src/app.py:5" in out[2] and "secrets" not in out[2]
     assert "non trovato" in out[3] and "supersecret" not in out[3]
     assert "non trovato" in out[4] and "outside the root" not in out[4]
-    assert "fuori dalle cartelle" in out[5]
+    assert "Path outside" in out[5]
     assert d["citations"] == [{"title": "app.py", "path": "/code/demo-repo/src/app.py",
                                "provider": "local"}]
     user_msg = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "user"][-1]["content"]

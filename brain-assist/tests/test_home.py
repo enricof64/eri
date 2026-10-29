@@ -95,11 +95,11 @@ def _no_hidden(out):
 def test_overview_summarizes_rooms_and_hides_noise(fake):
     _mock(fake)
     out = run("home_state", {})
-    assert "Kitchen: 27.3°C, umidità 45%, CO2 1169 ppm, rumore 38 dB" in out
+    assert "Kitchen: 27.3°C, humidity 45%, CO2 1169 ppm, rumore 38 dB" in out
     assert "Outside: 21.7°C" in out
     assert "Living Room: 25°C (termostato)" in out
     assert "Bedroom: alcuni sensori non disponibili" in out
-    assert "Corridoio Finestra: aperta" in out                # da notare
+    assert "Corridoio Finestra: open" in out                # da notare
     assert "Weather Station Bedroom Module 3%" in out     # batteria bassa
     assert "Cucina Presa Lampada" in out and "Device mode" not in out
     for w in ("Router", "ERI", "System Monitor", "AdGuard", "iPhone", "battDefect"):
@@ -118,7 +118,7 @@ def test_query_temperatura_matches_italian_and_groups_by_room(fake):
     assert "Living Room [climate.living_room]" in out          # i termostati sono temperature
     # unavailable segnalato con la data, e il giorno della settimana lo scrive
     # il codice: il 4/10/2026 era domenica (il modello aveva detto «giovedì»)
-    assert "non disponibile da domenica 4 ottobre alle 17:59" in out
+    assert "unavailable since domenica 4 ottobre alle 17:59" in out
     assert "Router" not in out and "ERI" not in out           # rumore escluso
     assert "Humidity" not in out
 
@@ -147,10 +147,10 @@ def test_noise_visible_only_when_named(fake):
 def test_binary_sensors_and_problems(fake):
     _mock(fake)
     out = run("home_state", {"query": "finestre"})
-    assert "Corridoio Finestra: aperta" in out
+    assert "Corridoio Finestra: open" in out
     assert "battDefect" not in out                             # problema spento = rumore
     out = run("home_state", {"query": "perdite acqua"})
-    assert "Sensore acqua cucina Moisture: asciutto" in out
+    assert "Sensore acqua cucina Moisture: dry" in out
 
 
 def test_alarm_visible_read_only_translated(fake):
@@ -158,8 +158,8 @@ def test_alarm_visible_read_only_translated(fake):
     for q in ("allarme", "l'allarme è attivo?", "antifurto"):
         out = run("home_state", {"query": q})
         assert "Allarme (sola lettura):" in out, q
-        assert "Allarme casa [alarm_control_panel.casa]: disinserito (almeno da " in out
-        assert "riavvio di Home Assistant" in out
+        assert "Allarme casa [alarm_control_panel.casa]: disinserito (at least since " in out
+        assert "Home Assistant restart" in out
         _no_hidden(out)
     out = run("home_state", {"domain": "alarm_control_panel"})
     assert "disinserito" in out and "Telecamere" not in out
@@ -188,7 +188,7 @@ def test_still_hidden_security_entities(fake):
     _mock(fake)
     for q in ("porta", "doorbell", "siren hub", "serratura"):
         out = run("home_state", {"query": q})
-        assert out.startswith("Nessuna entità"), (q, out)
+        assert out.startswith("No entities"), (q, out)
     for d in ("sensor", "binary_sensor"):
         _no_hidden(run("home_state", {"domain": d}))
     out = run("home_state", {"domain": "switch"})
@@ -200,7 +200,7 @@ def test_works_without_area_registry(fake):
     out = run("home_state", {"query": "temperatura"})
     assert "Weather Station Main Temperature: 27.3 °C" in out and "[" not in out.split("\n")[1]
     out = run("home_state", {})
-    assert "Sensori ambiente" in out and "27.3" in out
+    assert "Environment sensors" in out and "27.3" in out
 
 
 def test_area_registry_is_cached(fake):
@@ -216,7 +216,7 @@ def test_only_on_keeps_the_old_contract(fake):
     assert "Cucina [light.cucina]: on (100%)" in out
     assert "Weather Station" not in out and "Finestra" not in out
     out = run("home_state", {"only_on": True, "domain": "light"})
-    assert out.startswith("1 entità")
+    assert out.startswith("1 entities")
 
 
 def test_control_perimeter_unchanged(fake):
@@ -227,17 +227,17 @@ def test_control_perimeter_unchanged(fake):
                         ("alarm_control_panel.casa", "alarm_disarm"),
                         ("cover.tapparella", "open_cover"),
                         ("lock.porta", "unlock")):
-        assert "non permessa" in run("home_control", {"entity_id": eid, "action": action})
-    assert "fuori dal perimetro" in run("home_control", {"entity_id": "switch.cam_kitchen_privacy",
+        assert "not allowed" in run("home_control", {"entity_id": eid, "action": action})
+    assert "outside allowed scope" in run("home_control", {"entity_id": "switch.cam_kitchen_privacy",
                                                          "action": "turn_off"})
     # l'allarme si vede ma non si comanda: nessun servizio, in nessuna forma
     for action in ("alarm_disarm", "alarm_arm_away", "alarm_arm_home", "alarm_trigger",
                    "turn_off", "turn_on", "toggle"):
         out = run("home_control", {"entity_id": "alarm_control_panel.casa", "action": action})
-        assert "non permessa" in out, action
+        assert "not allowed" in out, action
     for eid in ("camera.cam_kitchen_hd_stream_direct",):
         for action in ("turn_on", "turn_off", "toggle"):
-            assert "non permessa" in run("home_control", {"entity_id": eid, "action": action})
+            assert "not allowed" in run("home_control", {"entity_id": eid, "action": action})
     assert not [c for c in fake.calls if c.method == "POST" and "/api/services/" in c.url.path]
 
 
@@ -278,4 +278,4 @@ def test_alarm_says_at_least_since(fake):
     from assist.tools import home
     out = home._fmt(S("alarm_control_panel.casa", "armed_away", "Allarme casa",
                         changed="2026-10-04T15:59:00+00:00"))
-    assert "almeno da domenica 4 ottobre alle 17:59" in out
+    assert "at least since domenica 4 ottobre alle 17:59" in out

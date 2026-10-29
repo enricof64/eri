@@ -22,13 +22,12 @@ FALLBACK = 5              # listed when the answer cites nothing
 TITLE_CHARS = 160
 
 PROMPT_RULE = (
-    "Fonti: i risultati di web_search, read_url e ask_brain numerano le fonti come [n]. "
-    "Quando usi un'informazione presa da una di esse, cita [n] subito dopo la frase "
-    "(più fonti: [1][2]). Usa solo i numeri mostrati nei risultati degli strumenti, non "
-    "scrivere URL che gli strumenti non hanno restituito e non aggiungere un elenco delle "
-    "fonti in fondo: l'app lo mostra da sé.")
+    "Sources: web_search, read_url and ask_brain number their sources [n]. When you use "
+    "information from one, cite [n] right after the sentence (several: [1][2]). Use only the "
+    "numbers shown in the tool results, write no URL the tools did not return and add no "
+    "source list at the end: the app shows it.")
 
-TOOL_HINT = "(Cita queste fonti nella risposta con il loro numero, es. [1].)"
+TOOL_HINT = "(Cite these sources in the answer by their number, e.g. [1].)"
 
 
 def clients() -> List[str]:

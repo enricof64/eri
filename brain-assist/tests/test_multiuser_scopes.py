@@ -249,7 +249,7 @@ def test_shared_conversation_runs_with_the_shared_scope_only(client, reg):
     assert r.status_code == 200, r.text
     req = reg.llm_requests[n]
     system = req["messages"][0]["content"]
-    assert "conversazione CONDIVISA" in system and "Scrive Erin" in system
+    assert "SHARED conversation" in system and "Erin is writing" in system
     assert "Stai parlando con Erin" not in system
     # the Brain is read and written as the shared account, never as erin
     assert asked and {json.loads(x.content)["user_id"] for x in asked} == {"family"}
@@ -437,9 +437,9 @@ def test_partner_never_sees_phone_sensors(ha, reg):
 def test_partner_home_control_allowlist(ha, reg, eid, action, partner_ok):
     args = {"entity_id": eid, "action": action, "value": "20"}
     out = _tool_ch(GROUP, "home_control", args, COUPLE_ERIN)
-    assert out.startswith("Fatto") == partner_ok, out
+    assert out.startswith("Done") == partner_ok, out
     out = _tool(ENR, "home_control", args)
-    assert out.startswith("Fatto"), out
+    assert out.startswith("Done"), out
 
 
 def test_partner_allowlist_env(ha, reg, monkeypatch):
@@ -447,9 +447,9 @@ def test_partner_allowlist_env(ha, reg, monkeypatch):
     monkeypatch.setenv("HOME_PARTNER_AREAS", "studio")
     g = lambda eid: _tool_ch(GROUP, "home_control", {"entity_id": eid, "action": "turn_off"},  # noqa: E731
                              COUPLE_ERIN)
-    assert g("switch.stampante").startswith("Fatto")
-    assert g("light.studio").startswith("Fatto")
-    assert not g("light.cucina").startswith("Fatto")
+    assert g("switch.stampante").startswith("Done")
+    assert g("light.studio").startswith("Done")
+    assert not g("light.cucina").startswith("Done")
 
 
 def test_camera_look_visibility(reg, ha):
@@ -474,9 +474,9 @@ def test_partner_judged_by_speaker_in_shared_conversation(ha, reg):
     run(brain.registry())
     chi = shared_principal(CHI, "family", brain._REG)
     out = _tool(chi, "home_control", {"entity_id": "light.studio", "action": "turn_off"})
-    assert not out.startswith("Fatto") and "Moduli collegati" in out
+    assert not out.startswith("Done") and "Moduli collegati" in out
     enr = shared_principal(ENR, "family", brain._REG)
-    assert _tool(enr, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Fatto")
+    assert _tool(enr, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Done")
 
 
 # ── finding 26: /v1/app/system errors, stored principals ────────────────────

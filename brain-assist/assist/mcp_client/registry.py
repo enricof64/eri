@@ -607,7 +607,9 @@ def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
         return await invoke(ctx, sid, name, args)
     return ServerTool(e["exposed_name"], f"[{clean_text(s['name'], 40)}] {desc}{note}",
                       e["input_schema"], handler, timeout_s=float(s.get("timeout_s") or 15) * 2 + 8,
-                      source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}")
+                      source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}",
+                      # SPEC §114: one «What you can do here» entry per offered server
+                      ability=f"tools of «{clean_text(s['name'], 40)}»")
 
 
 def format_result(res: Dict[str, Any], cap: Optional[int] = None) -> Tuple[str, bool]:

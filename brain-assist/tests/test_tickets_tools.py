@@ -140,7 +140,7 @@ def _offered(fake, i=0):
 def test_not_offered_nor_executed_in_the_personal_space(client, fake, world):
     _turn(client, fake, H_ALICE, tool_calls=[("ticket_list", {})])
     assert not set(tt.NAMES) & set(_offered(fake))
-    assert "non disponibile" in _tool_msgs(fake)[0]
+    assert "tool not available in this conversation" in _tool_msgs(fake)[0]
     assert not world["calls"]                                    # mem0-api never asked
 
 

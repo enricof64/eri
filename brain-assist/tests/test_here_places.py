@@ -313,7 +313,7 @@ def test_location_tool_dove_sono_uses_the_phone_first(client, fake, geo):
     client.post("/v1/assist/action_result", headers=h, json={
         "session_id": d["session_id"], "id": d["device_actions"][0]["id"], "ok": True, "result": _fix()})
     tool = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]["content"]
-    assert "posizione dal telefono" in tool and "Piazza Venezia" in tool and "~12 m" in tool
+    assert "position from phone" in tool and "Piazza Venezia" in tool and "~12 m" in tool
 
 
 def test_asking_about_another_person_never_asks_the_phone(client, fake, geo):
@@ -324,7 +324,7 @@ def test_asking_about_another_person_never_asks_the_phone(client, fake, geo):
     d = client.post("/v1/assist", headers=h, json={"text": "dov'è alice?", "device_tools": [LOC_SPEC]}).json()
     assert d["device_actions"] == []
     tool = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]["content"]
-    assert "non condivide" in tool
+    assert "does not share" in tool
 
 
 def test_router_hides_the_device_tool_and_skips_the_weather_prefetch():
@@ -440,10 +440,10 @@ def test_nearby_places_table_wrapped_with_open_now(geo, monkeypatch):
     assert rest.split("\n", 1)[1].startswith('<dati_esterni fonte="openstreetmap"')
     assert "Trattoria Vicina" in out and "aperto, chiude alle 15:00" in out
     assert "Pizzeria Lontana" in out and "aperto, chiude alle 14:30" in out
-    assert "orari non indicati" in out
+    assert "hours not listed" in out
     # a name with a pipe stays in its cell; a forged tag cannot open a block
     assert "Sushi / Bar ‹dati_esterni>" in out
-    assert "a piedi, stima" in out and "geo:41.891400,12.496800" in out
+    assert "walking, estimated" in out and "geo:41.891400,12.496800" in out
     assert str(LAT) not in out and "41.8912" not in out
     q = geo["overpass"][0]
     assert "around:1000,41.89123,12.49654" in q
@@ -465,9 +465,9 @@ def test_nearby_places_near_a_named_place_and_errors(fake, geo):
     geo["elements"] = []
     ctx = _ctx(phone=False)
     out = run(_tool("nearby_places").handler(ctx, {"category": "bancomat", "near": "Colosseo Roma"}))
-    assert "Colosseo" in out and "Nessun risultato" in out
+    assert "Colosseo" in out and "No OpenStreetMap results" in out
     assert "around:1000,41.88250,12.48890" in geo["overpass"][0]
-    assert "Categoria non riconosciuta" in run(_tool("nearby_places").handler(ctx, {"category": "xyz"}))
+    assert "Category not recognized" in run(_tool("nearby_places").handler(ctx, {"category": "xyz"}))
     fake.routes["POST overpass.test/api/interpreter"] = lambda req: httpx.Response(429)
     out = run(_tool("nearby_places").handler(_ctx(phone=False), {"category": "atm", "near": "Colosseo Roma"}))
     assert "sovraccarico" in out

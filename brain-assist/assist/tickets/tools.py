@@ -241,14 +241,14 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "ticket_list",
-    "Elenca i ticket dello spazio di lavoro. project: chiave, slug o nome; status: aperti "
-    "(default), all, un id di stato o una categoria (backlog, unstarted, started, review, done, "
-    "cancelled); assignee: me, none o un user_id; label; query: testo; limit (≤ 20).",
+    "List the work space's tickets. project: key, slug or name; status: open (default), all, a "
+    "status id or a category (backlog, unstarted, started, review, done, cancelled); assignee: "
+    "me, none or a user_id; label; query: text; limit (≤ 20).",
     {"type": "object", "properties": {
         "project": {"type": "string"}, "status": {"type": "string"},
         "assignee": {"type": "string"}, "label": {"type": "string"},
         "query": {"type": "string"}, "limit": {"type": "integer"}}},
-    _list, source="mem0:tickets"))
+    _list, source="mem0:tickets", ability="work-space tickets"))
 
 
 # ── ticket_get ───────────────────────────────────────────────────────────────
@@ -296,8 +296,7 @@ async def _get(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "ticket_get",
-    "Legge un ticket dello spazio di lavoro: dettagli, descrizione, ultimi commenti, collegamenti. "
-    "key: es. ACME-12.",
+    "Read a work-space ticket: details, description, latest comments, links. key: e.g. ACME-12.",
     {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]},
     _get, source="mem0:tickets"))
 
@@ -353,10 +352,10 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "ticket_create",
-    "Crea un ticket in un progetto dello spazio di lavoro, in due passi: la prima chiamata prepara "
-    "una bozza da far confermare; dopo il «sì» dell'utente richiamalo con confirm_id. project: "
-    "chiave, slug o nome (facoltativo se lo spazio ha un solo progetto); type: bug, feature, task, "
-    "chore, question; priority: none, low, medium, high, urgent; assignee: me o un user_id; labels.",
+    "Create a ticket in a work-space project, in two steps: the first call prepares a draft to "
+    "confirm; after the user's «sì» call again with confirm_id. project: key, slug or name "
+    "(optional if the space has one project); type: bug, feature, task, chore, question; "
+    "priority: none, low, medium, high, urgent; assignee: me or a user_id; labels.",
     {"type": "object", "properties": {
         "project": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
         "type": {"type": "string"}, "priority": {"type": "string"},
@@ -424,10 +423,9 @@ async def _update(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "ticket_update",
-    "Modifica un ticket dello spazio di lavoro (stato, titolo, descrizione, priorità, "
-    "assegnatario, etichette), in due passi: bozza, poi confirm_id dopo il «sì». key: es. ACME-12; "
-    "status: id o nome dello stato (es. in_progress, done); assignee: me, none o un user_id; "
-    "labels: l'elenco completo.",
+    "Edit a work-space ticket (status, title, description, priority, assignee, labels), in two "
+    "steps: a draft, then confirm_id after the «sì». key: e.g. ACME-12; status: id or name of the "
+    "status (e.g. in_progress, done); assignee: me, none or a user_id; labels: the full list.",
     {"type": "object", "properties": {
         "key": {"type": "string"}, "status": {"type": "string"}, "title": {"type": "string"},
         "body": {"type": "string"}, "priority": {"type": "string"},
@@ -471,8 +469,8 @@ async def _comment(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "ticket_comment",
-    "Aggiunge un commento a un ticket dello spazio di lavoro, in due passi: bozza, poi "
-    "confirm_id dopo il «sì». key: es. ACME-12; body: il testo.",
+    "Add a comment to a work-space ticket, in two steps: a draft, then confirm_id after the «sì». "
+    "key: e.g. ACME-12; body: the text.",
     {"type": "object", "properties": {
         "key": {"type": "string"}, "body": {"type": "string"},
         "confirm_id": {"type": "string"}}},

@@ -274,3 +274,28 @@ async def list_integrations(user_id: Optional[str] = None, p: Principal = Depend
         errors.append("addons")
     return {"version": VERSION, "user_id": uid, "generated_at": datetime.now(timezone.utc).isoformat(),
             "web_base": _web_base(), "items": items, "errors": errors}
+
+
+# ── what the system prompt says about the person's sources (SPEC §114) ──────
+# Configured = connected, provided by the server, or configured with a failed
+# last import (the data is in the Brain all the same). `needs_action` for
+# missing fields and `off`/`unavailable` say nothing: a state that flips with
+# a transient error must not rewrite the cached prompt.
+PROMPT_STATES = ("connected", "provided_by_server")
+
+
+def _feeds_brain(it: Dict[str, Any]) -> bool:
+    return "mem0-ingest" in (it.get("used_by") or []) and (
+        it["state"] in PROMPT_STATES or it["reason"] == INGEST_FAILED[1])
+
+
+async def brain_sources(uid: str) -> List[str]:
+    """Labels of the connectors that bring this person's data into the Brain,
+    sorted by connector key (a fixed order: the line changes only when the
+    configuration does). Never raises: no data = no line."""
+    try:
+        data = await brain.integrations_status(uid)
+        items = sorted(_connectors(data, uid), key=lambda it: it["id"])
+    except Exception:  # noqa: BLE001 - the prompt must never fail on this
+        return []
+    return list(dict.fromkeys(it["name"] for it in items if _feeds_brain(it)))

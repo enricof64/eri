@@ -108,17 +108,17 @@ def test_caller_with_own_connector_uses_her_token(ha):
     out = run(CHI, "home_state", {"query": "pixel9"})
     assert "Pixel9" in out
     out = run(CHI, "home_control", {"entity_id": "light.cucina", "action": "turn_off"})
-    assert out.startswith("Fatto"), out
+    assert out.startswith("Done"), out
     assert ha["seen"][-1] == ("svc", "/api/services/light/turn_off", "Bearer chi-tok")
     # what her HA account does not expose does not exist for her
     out = run(CHI, "home_control", {"entity_id": "light.studio", "action": "turn_off"})
-    assert "non trovata" in out
+    assert "not found" in out
 
 
 def test_own_connector_on_another_allowed_instance(ha, monkeypatch):
     ha["conns"]["users"] = {"cleo": {"token": "chi-tok", "url": "http://ha2/"}}
     out = run(CHI, "home_state", {"query": "luci"})
-    assert "non è fra quelli autorizzati" in out and _ha_calls(ha["seen"]) == []
+    assert "not among those authorized" in out and _ha_calls(ha["seen"]) == []
     monkeypatch.setenv("HA_ALLOWED_URLS", "http://ha2")
     run(CHI, "home_state", {"query": "luci"})
     assert _ha_calls(ha["seen"])[-1][:2] == ("states", "ha2")
@@ -146,14 +146,14 @@ def test_states_cache_is_per_account(ha):
 ])
 def test_caller_without_connector_gets_link_message_and_no_fallback(ha, tool, args):
     out = run(CHI, tool, args)
-    assert "collega il tuo account Home Assistant" in out and "Moduli collegati" in out
+    assert "link your Home Assistant account" in out and "Moduli collegati" in out
     assert _ha_calls(ha["seen"]) == []           # the global token was NOT used
 
 
 def test_registry_down_is_not_a_fallback_for_others(ha):
     ha["state"]["down"] = True
     out = run(CHI, "home_state", {})
-    assert "non risponde" in out and _ha_calls(ha["seen"]) == []
+    assert "not responding" in out and _ha_calls(ha["seen"]) == []
 
 
 # ── owner fallback ──────────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ def test_owner_falls_back_to_env_credentials(ha):
 
 def test_owner_fallback_survives_registry_outage(ha):
     ha["state"]["down"] = True
-    assert run(ENR, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Fatto")
+    assert run(ENR, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Done")
     assert ha["seen"][-1][2] == "Bearer hatok"
 
 
@@ -182,10 +182,10 @@ def test_shared_conversation_uses_the_writer_credentials(ha):
     ha["conns"]["users"] = {"cleo": {"token": "chi-tok"}}
     asyncio.run(brain.registry())
     chi = shared_principal(CHI, "family", brain._REG)
-    assert run(chi, "home_control", {"entity_id": "light.cucina", "action": "turn_off"}).startswith("Fatto")
+    assert run(chi, "home_control", {"entity_id": "light.cucina", "action": "turn_off"}).startswith("Done")
     assert ha["seen"][-1][2] == "Bearer chi-tok"
     enr = shared_principal(ENR, "family", brain._REG)
-    assert run(enr, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Fatto")
+    assert run(enr, "home_control", {"entity_id": "light.studio", "action": "turn_off"}).startswith("Done")
     assert ha["seen"][-1][2] == "Bearer hatok"
 
 
@@ -199,7 +199,7 @@ def test_couple_group_uses_the_sender_credentials(ha):
     assert "Pixel9" not in run(GROUP, "home_state", {"query": "pixel9"}, ch)
     assert ha["seen"][-1][2] == "Bearer hatok"
     out = run(GROUP, "home_control", {"entity_id": "light.studio", "action": "turn_off"}, ch)
-    assert "non è fra i dispositivi" in out
+    assert "is not among devices" in out
 
 
 def test_shared_account_without_a_writer_needs_its_own_connector(ha):

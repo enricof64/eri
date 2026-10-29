@@ -82,17 +82,16 @@ async def _free(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "calendar_free",
-    "Trova gli spazi liberi nel calendario dell'utente. start/end YYYY-MM-DD (end escluso, "
-    "default: solo start, al massimo 14 giorni); min_minutes (30); day_start/day_end HH:MM "
-    "(08:00-19:00); busy: impegni in più da considerare, es. quelli del calendario di lavoro "
-    "del telefono [{start, end}] ISO; skip_weekend.",
+    "Find free slots in user's calendar. start/end YYYY-MM-DD (end excluded, default: start only, max 14 days); "
+    "min_minutes (30); day_start/day_end HH:MM (08:00-19:00); busy: additional events to consider, e.g. "
+    "phone's work calendar [{start, end}] ISO; skip_weekend.",
     {"type": "object", "properties": {
         "start": {"type": "string"}, "end": {"type": "string"},
         "min_minutes": {"type": "integer"}, "day_start": {"type": "string"},
         "day_end": {"type": "string"}, "skip_weekend": {"type": "boolean"},
         "busy": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "string"}, "end": {"type": "string"}}}}}},
-    _free, source="caldav"))
+    _free, source="caldav", ability="free slots"))
 
 
 # ── drafts (calendar writes) ────────────────────────────────────────────────
@@ -201,15 +200,14 @@ async def _add(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "calendar_add",
-    "Crea un evento nel calendario dell'utente (ERI Brain), in due passi: la prima chiamata "
-    "prepara una bozza da far confermare; dopo il «sì» dell'utente richiamalo con confirm_id. "
-    "start/end ISO (YYYY-MM-DD = tutto il giorno; end default +1 h); calendar: nome, opzionale.",
+    "Create an event in user's calendar (ERI Brain), two steps: first call prepares a draft for confirmation; "
+    "after user's yes call with confirm_id. start/end ISO (YYYY-MM-DD = all day; end default +1h); calendar: name, optional.",
     {"type": "object", "properties": {
         "summary": {"type": "string"}, "start": {"type": "string"}, "end": {"type": "string"},
         "all_day": {"type": "boolean"}, "location": {"type": "string"},
         "description": {"type": "string"}, "calendar": {"type": "string"},
         "confirm_id": {"type": "string"}}},
-    _add, source="caldav"))
+    _add, source="caldav", ability="adding or moving events (with confirmation)"))
 
 
 # ── calendar_move ───────────────────────────────────────────────────────────
@@ -278,15 +276,14 @@ async def _move(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "calendar_move",
-    "Sposta o modifica un evento del calendario dell'utente, in due passi come calendar_add "
-    "(bozza, poi confirm_id dopo il «sì»). title: parte del titolo; date: la sua data ATTUALE "
-    "YYYY-MM-DD; start/end: nuovi orari ISO (senza end la durata resta); summary/location: "
-    "nuovi valori. Un evento ricorrente cambia in tutta la serie.",
+    "Move or edit user's calendar event, two steps like calendar_add (draft, then confirm_id after yes). "
+    "title: part of title; date: its CURRENT date YYYY-MM-DD; start/end: new times ISO (no end keeps duration); "
+    "summary/location: new values. Recurring event changes across entire series.",
     {"type": "object", "properties": {
         "title": {"type": "string"}, "date": {"type": "string"}, "start": {"type": "string"},
         "end": {"type": "string"}, "all_day": {"type": "boolean"}, "summary": {"type": "string"},
         "location": {"type": "string"}, "confirm_id": {"type": "string"}}},
-    _move, source="caldav"))
+    _move, source="caldav", ability="adding or moving events (with confirmation)"))
 
 
 # ── task_update ─────────────────────────────────────────────────────────────
@@ -301,10 +298,9 @@ async def _task_update(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "task_update",
-    "Aggiorna un task aperto: done=true per completarlo (se si ripete passa alla prossima "
-    "scadenza), due_date YYYY-MM-DD (+ time HH:MM) per riprogrammarlo, title, priority, notes, "
-    "assign_to (persona di una lista condivisa: «assegna ad Anna»; «nessuno» toglie). "
-    "id: il riferimento fra [] di task_list.",
+    "Update an open task: done=true to mark complete (if recurring moves to next due date), "
+    "due_date YYYY-MM-DD (+ time HH:MM) to reschedule, title, priority, notes, assign_to (person from shared list: "
+    "«assegna ad Anna»; «nessuno» unassigns). id: the reference in [] from task_list.",
     task_tools.TASK_UPDATE_PARAMS, _task_update, source="tasks"))
 
 
@@ -337,13 +333,12 @@ async def _brief(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "agenda_brief",
-    "Il quadro della giornata dell'utente: impegni del calendario di ERI Brain, task scaduti "
-    "e in scadenza, promemoria, meteo, cena in menu e lista della spesa (ERI Chef), posta "
-    "importante. date YYYY-MM-DD (default oggi; per altri giorni solo impegni e cena). Il "
-    "calendario di lavoro del telefono non c'è: leggilo con calendar_events.",
+    "User's day overview: ERI Brain calendar events, overdue and due tasks, reminders, weather, dinner menu "
+    "and shopping list (ERI Chef), important mail. date YYYY-MM-DD (default today; other days events and dinner only). "
+    "Phone's work calendar not included: read with calendar_events.",
     {"type": "object", "properties": {"date": {"type": "string"}}},
     # invites, mail subjects, recipes: data (SPEC §39)
-    _brief, timeout_s=60, source="agenda", untrusted="quadro della giornata (calendario, posta, task)",
-    max_chars=8000))
+    _brief, timeout_s=60, source="agenda", untrusted="day overview (calendar, mail, tasks)",
+    max_chars=8000, ability="day overview"))
 
 AGENDA_TOOL_NAMES = ["calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief"]

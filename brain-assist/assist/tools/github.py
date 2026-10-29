@@ -220,7 +220,8 @@ register(ServerTool(
                  "visibility, open issues, last update. Use before github_issues when the repository is unclear."),
     parameters={"type": "object", "properties": {
         "query": {"type": "string", "description": "Optional filter on name or description"}}},
-    handler=_repos, source="github", untrusted="GitHub", timeout_s=25.0))
+    handler=_repos, source="github", untrusted="GitHub", timeout_s=25.0,
+    ability="GitHub issues and pull requests"))
 
 register(ServerTool(
     name="github_issues",
@@ -232,7 +233,8 @@ register(ServerTool(
         "type": {"type": "string", "enum": ["issue", "pr", "all"], "description": "Default all"},
         "query": {"type": "string", "description": "Optional search words (GitHub search syntax)"},
         "limit": {"type": "integer", "description": "1-30, default 20"}}},
-    handler=_issues, source="github", untrusted="GitHub", timeout_s=25.0))
+    handler=_issues, source="github", untrusted="GitHub", timeout_s=25.0,
+    ability="GitHub issues and pull requests"))
 
 register(ServerTool(
     name="github_issue",
@@ -240,4 +242,5 @@ register(ServerTool(
                  "last comments."),
     parameters={"type": "object", "required": ["repo", "number"], "properties": {
         "repo": _REPO, "number": {"type": "integer"}}},
-    handler=_issue, source="github", untrusted="GitHub", timeout_s=25.0))
+    handler=_issue, source="github", untrusted="GitHub", timeout_s=25.0,
+    ability="GitHub issues and pull requests"))

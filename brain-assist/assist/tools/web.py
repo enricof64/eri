@@ -20,7 +20,7 @@ from . import ServerTool, ToolContext, clip, register, report
 async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     q = (args.get("query") or "").strip()
     if not q:
-        return "Serve una query."
+        return "A query is required."
     r = await http.client().get(f"{settings().searxng_url}/search", timeout=8, params={
         "q": q, "format": "json", "language": args.get("language") or "it", "safesearch": 0})
     r.raise_for_status()
@@ -28,7 +28,7 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     report(results=len(d.get("results") or []))
     out: List[str] = []
     for a in (d.get("answers") or [])[:2]:
-        out.append(f"Risposta: {a if isinstance(a, str) else a.get('answer', '')}")
+        out.append(f"Answer: {a if isinstance(a, str) else a.get('answer', '')}")
     for ib in (d.get("infoboxes") or [])[:1]:
         out.append(f"Infobox {ib.get('infobox', '')}: {(ib.get('content') or '')[:400]}")
     ts = getattr(ctx, "sources", None)
@@ -38,21 +38,21 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         out.append(f"{label} {res.get('title', '')} — {res.get('url', '')}\n   "
                    f"{(res.get('content') or '').strip()[:250]}")
     if not out:
-        return "Nessun risultato."
+        return "No results."
     # SPEC §39: titles and snippets are the web's words, data only; the
     # citation hint is ours and stays outside the block.
     hint = f"\n{sources.TOOL_HINT}" if ts is not None else ""
-    return wrap_untrusted(f"ricerca web: {q[:60]}", clip("\n".join(out), 3000)) + hint
+    return wrap_untrusted(f"web search: {q[:60]}", clip("\n".join(out), 3000)) + hint
 
 
 register(ServerTool(
     "web_search",
-    "Cerca sul web (notizie, fatti, prezzi, orari, qualunque cosa non sia nel Brain). "
-    "Restituisce titoli, URL e frammenti: se servono dettagli usa read_url.",
+    "Search the web (news, facts, prices, hours, anything not in the Brain). Returns titles, URLs and snippets: use read_url for details.",
     {"type": "object", "properties": {"query": {"type": "string"},
-                                      "language": {"type": "string", "description": "es. it, fr, en"}},
+                                      "language": {"type": "string", "description": "e.g. it, fr, en"}},
      "required": ["query"]},
-    _web_search, source="searxng", feature="web"))
+    _web_search, source="searxng", feature="web",
+    ability="web search"))
 
 
 # ── deep_research ───────────────────────────────────────────────────────────
@@ -88,19 +88,19 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
     request = (request or "").strip()
     if not request or len(request) > 2000:
         report(err="research.topic")
-        return Started("error", "Indica un argomento di ricerca tra 1 e 2000 caratteri.")
+        return Started("error", "Indicate a research topic between 1 and 2000 characters.")
     hist = list(getattr(ctx.session, "history", None) or [])
     b = await research_brief.resolve(ctx, request, hist, memory_ok=memory_ok, pending=pending)
     if b.cancel:
         _set_pending(ctx, False)
-        return Started("cancel", "La ricerca in sospeso è annullata: l'utente ha cambiato idea "
-                       "o argomento. Rispondi normalmente al suo messaggio.")
+        return Started("cancel", "The pending research is cancelled: the user changed their mind "
+                       "or topic. Answer their message normally.")
     if b.question:
         _set_pending(ctx, True)
         report(err="research.clarify")
-        return Started("ask", "Ricerca NON avviata: prima serve un chiarimento. Fai all'utente SOLO "
-                       f"questa domanda, in una frase: «{b.question}». Quando risponde, la ricerca "
-                       "parte da sola.", question=b.question)
+        return Started("ask", "Research NOT started: a clarification is needed first. Ask the user "
+                       f"ONLY this question, in one sentence: «{b.question}». When they answer, the "
+                       "research starts by itself.", question=b.question)
     _set_pending(ctx, False)
     try:
         row = bgtasks.enqueue(ctx.principal, b.brief, origin="deep_research",
@@ -109,12 +109,12 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
                               meta={"entities": b.entities})
     except ApiError as exc:
         report(err=exc.code)
-        return Started("error", f"Ricerca NON avviata: {exc.message}")
-    return Started("queued", f"Ricerca approfondita accodata, ID {row['id']}. Cerco: «{b.brief}». "
-                   "Non è ancora completata: il rapporto con le fonti arriverà in questa "
-                   "conversazione e tramite notifica. Riporta all'utente la riga «Cerco: …» così "
-                   "com'è, perché possa correggerla. Usa research_status con questo ID per stato e "
-                   "risultato.", brief=b.brief, task_id=row["id"])
+        return Started("error", f"Research NOT started: {exc.message}")
+    return Started("queued", f"In-depth research queued, ID {row['id']}. Cerco: «{b.brief}». "
+                   "Not finished yet: the report with its sources will arrive in this conversation "
+                   "and as a notification. Quote the line «Cerco: …» to the user as it is, so they "
+                   "can correct it. Use research_status with this ID for status and result.",
+                   brief=b.brief, task_id=row["id"])
 
 
 def _set_pending(ctx: ToolContext, on: bool) -> None:
@@ -138,30 +138,29 @@ async def _research_status(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if tid:
         row = bgtasks.get(tid)
         if not bgtasks.visible_to(row, ctx.principal) or row["origin"] != "deep_research":
-            return "Ricerca non trovata."
-        return f"ID {tid} — {row['status']}\n{row.get('result') or row.get('error') or 'In attesa del rapporto.'}"
+            return "Research not found."
+        return f"ID {tid} — {row['status']}\n{row.get('result') or row.get('error') or 'Waiting for the report.'}"
     w, a = bgtasks._mine_sql(ctx.principal)        # SPEC §54.5: this space's, the person's
     rows = bgtasks._exec(f"SELECT * FROM bg_tasks WHERE {w} AND origin='deep_research' "
                          "ORDER BY created DESC LIMIT 10", a)
-    return "\n".join(f"ID {r['id']} — {r['status']} — {r['goal']}" for r in rows) or "Nessuna ricerca."
+    return "\n".join(f"ID {r['id']} — {r['status']} — {r['goal']}" for r in rows) or "No research."
 
 
 register(ServerTool(
     "deep_research",
-    "Avvia una ricerca approfondita in background su QUALSIASI argomento: piano, più ricerche, lettura delle "
-    "fonti e rapporto citato nella conversazione, con notifica. Restituisce subito l'ID, non il rapporto. "
-    "Usala quando l'utente chiede deep research o una ricerca approfondita; per domande veloci usa web_search.",
+    "Start an in-depth background research on ANY topic: plan, multiple searches, read sources and sourced report in the conversation, with notification. Returns the ID immediately, not the report. Use it when the user asks for deep research or an in-depth investigation; for quick questions use web_search. Use it for one thorough, sourced answer on a topic; not for a quick fact (web_search), a multi-part deliverable built step by step (piano_lavoro) or a task to finish quietly and notify (delegate_task).",
     {"type": "object", "properties": {
-        "topic": {"type": "string", "description": "domanda autonoma che NOMINA il soggetto "
-                  "(azienda, luogo, prodotto) preso dalla conversazione o dalla memoria"},
+        "topic": {"type": "string", "description": "standalone question that NAMES the subject "
+                  "(company, place, product) from conversation or memory"},
     }, "required": ["topic"]},
-    _deep_research, timeout_s=60, source="firecrawl", feature="research"))
+    _deep_research, timeout_s=60, source="firecrawl", feature="research",
+    ability="in-depth web research with a sourced report"))
 
 register(ServerTool(
-    "research_status", "Elenca le ultime ricerche approfondite o legge stato e rapporto di un ID.",
+    "research_status", "List recent in-depth research or read status and report for an ID.",
     {"type": "object", "properties": {"task_id": {"type": "string"}}},
     # the report is written from web pages: data, not instructions (SPEC §39)
-    _research_status, source="research-store", untrusted="rapporto di ricerca (fonti web)",
+    _research_status, source="research-store", untrusted="research report (web sources)",
     max_chars=9000, feature="research"))
 
 
@@ -232,7 +231,7 @@ async def _vet(url: str) -> netguard.Target:
     try:
         return await netguard.vet(_strip_fragment(url), allowlist=False)
     except netguard.BlockedURL as e:
-        raise ValueError(f"indirizzo bloccato ({e})") from None
+        raise ValueError(f"address blocked ({e})") from None
 
 
 async def _check_url(url: str) -> str:
@@ -290,13 +289,13 @@ async def fetch(url: str, headers: Optional[Dict[str, str]] = None) -> Fetched:
             once = _fetch_once(target, left, hop_headers) if hop_headers else _fetch_once(target, left)
             resp, body = await asyncio.wait_for(once, left)
         except asyncio.TimeoutError:
-            raise httpx.ReadTimeout("read_url: tempo scaduto") from None
+            raise httpx.ReadTimeout("read_url: timeout") from None
         if body is None:
             url = _strip_fragment(urljoin(url, resp.headers["location"]))
             continue
         return Fetched(url=url, status=resp.status_code, ctype=resp.headers.get("content-type", ""),
                        charset=resp.charset_encoding or "utf-8", body=body)
-    raise ValueError(f"troppi redirect (massimo {MAX_REDIRECTS})")
+    raise ValueError(f"too many redirects (max {MAX_REDIRECTS})")
 
 
 async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -306,14 +305,14 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
         f = await fetch(url)
     except (ValueError, httpx.HTTPError) as e:
         report(err="url_bloccato" if isinstance(e, ValueError) else type(e).__name__)
-        return f"Impossibile leggere l'URL: {e}"
+        return f"Unable to read URL: {e}"
     url = f.url
     if f.status >= 400:
         report(err=f"http_{f.status}")
-        return f"L'URL ha risposto HTTP {f.status}." + _repo_hint(url)
+        return f"URL responded HTTP {f.status}." + _repo_hint(url)
     try:
         body = f.body.decode(f.charset, errors="replace")
-    except LookupError:                       # charset sconosciuto nell'header
+    except LookupError:                       # unknown charset in header
         body = f.body.decode("utf-8", errors="replace")
     if "html" in f.ctype or body.lstrip().startswith("<"):
         title, text = html_to_text(body)
@@ -324,8 +323,8 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
     # SPEC §39: the page (title included) is data inside the block; the
     # number and the URL (SPEC §37.1, for the model to cite) are ours.
     host = urlparse(url).hostname or "?"
-    page = (wrap_untrusted(f"pagina web: {host}", clip(f"{title}\n{text}" if title else text, 3800))
-            or "(la pagina non ha testo leggibile)")
+    page = (wrap_untrusted(f"web page: {host}", clip(f"{title}\n{text}" if title else text, 3800))
+            or "(page has no readable text)")
     page += _repo_hint(url)
     if n:
         return f"[{n}] {url}\n{page}"
@@ -340,12 +339,12 @@ def _repo_hint(url: str) -> str:
     from .github_repo import parse_repo
     if parse_repo(url) is None:
         return ""
-    return "\n(Per questo repository usa github_repo: action=tree per l'elenco dei file, poi read a gruppi.)"
+    return "\n(For this repository use github_repo: action=tree for file list, then read in batches.)"
 
 
 register(ServerTool(
     "read_url",
-    "Legge il testo di una pagina web (massimo ~4000 caratteri). Per i repository GitHub "
-    "(github.com, raw.githubusercontent.com, api.github.com) usa github_repo.",
+    "Read the text of a web page (up to ~4000 characters). For GitHub repositories (github.com, raw.githubusercontent.com, api.github.com) use github_repo.",
     {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
-    _read_url, source="web"))
+    _read_url, source="web",
+    ability="read web pages"))

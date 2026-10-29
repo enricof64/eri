@@ -88,13 +88,13 @@ def test_tool_queues_id_and_status_is_owner_scoped(fake):
     row = bgtasks._exec("SELECT * FROM bg_tasks")[0]
     assert row["id"] in text and row["status"] == "queued" and row["origin"] == "deep_research"
     other = ToolContext(principal=Principal("cleo", ("cleo",), "test", "cleo"))
-    assert asyncio.run(web._research_status(other, {"task_id": row["id"]})) == "Ricerca non trovata."
+    assert asyncio.run(web._research_status(other, {"task_id": row["id"]})) == "Research not found."
 
 
 def test_disabled_queue_does_not_claim_started(fake, monkeypatch):
     monkeypatch.setenv("BG_TASKS_ENABLED", "0")
     text = asyncio.run(web._deep_research(ToolContext(principal=P), {"topic": "qualcosa"}))
-    assert "NON avviata" in text
+    assert "NOT started" in text
     assert not bgtasks._exec("SELECT * FROM bg_tasks")
 
 
@@ -363,7 +363,7 @@ def test_unknown_subject_asks_one_question_and_queues_nothing(fake):
     sess = _Sess()
     ctx = ToolContext(principal=P, session=sess)
     text = asyncio.run(web._deep_research(ctx, {"topic": "che si dice online?"}))
-    assert "NON avviata" in text and "Di quale azienda vuoi sapere" in text
+    assert "NOT started" in text and "Di quale azienda vuoi sapere" in text
     assert bgtasks._exec("SELECT * FROM bg_tasks") == []
     assert sess.deep_pending > 0
 

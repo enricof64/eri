@@ -20,9 +20,9 @@ PRIO_WORDS = {"alta": 3, "high": 3, "urgente": 3, "media": 2, "medium": 2, "norm
 # Logged as a failure (`report(err="tasks.not_linked")`, brain_tools.not_linked).
 # The text says plainly that nothing was saved: without it the model offered a
 # calendar draft instead and asked to confirm a reminder that never existed.
-NOT_LINKED = ("Nessun archivio di task collegato per te: non ho letto né salvato nulla. "
-              "Dillo all'utente così, senza bozze né richieste di conferma: può collegare "
-              "Nextcloud/CalDAV (o il connettore «Attività») in Impostazioni → Moduli collegati.")
+NOT_LINKED = ("No task store is linked for you: nothing was read or saved. Tell the user just "
+              "that, with no drafts or confirmation requests: they can link Nextcloud/CalDAV (or "
+              "the «Attività» connector) in Impostazioni → Moduli collegati.")
 
 
 def _prio(v: Any) -> Optional[int]:
@@ -304,37 +304,37 @@ async def update_text(ctx: service.Ctx, args: Dict[str, Any]) -> str:
 
 
 TASK_LIST_PARAMS: Dict[str, Any] = {"type": "object", "properties": {
-    "list": {"type": "string", "description": "nome della lista (opzionale), anche condivisa"},
+    "list": {"type": "string", "description": "list name (optional), shared ones too"},
     "shared_with": {"type": "string",
-                    "description": "persona di casa: la lista condivisa con lei («cosa c'è nella lista "
-                                   "condivisa con Anna?»)"},
-    "assigned": {"type": "string", "description": "«me» = assegnati a me, o il nome di una persona"},
-    "query": {"type": "string", "description": "parole da cercare (opzionale)"},
+                    "description": "a household member: the list shared with them («cosa c'è nella "
+                                   "lista condivisa con Anna?»)"},
+    "assigned": {"type": "string", "description": "«me» = assigned to me, or a person's name"},
+    "query": {"type": "string", "description": "words to search (optional)"},
     "when": {"type": "string", "enum": ["today", "overdue", "week", "all"]},
     "include_done": {"type": "boolean"}}}
 
 TASK_ADD_PARAMS: Dict[str, Any] = {"type": "object", "properties": {
     "title": {"type": "string"},
-    "due_date": {"type": "string", "description": "YYYY-MM-DD (opzionale)"},
-    "time": {"type": "string", "description": "HH:MM (opzionale, con due_date)"},
-    "list": {"type": "string", "description": "nome della lista (opzionale), anche condivisa («Casa»)"},
-    "shared_with": {"type": "string", "description": "persona: la lista condivisa con lei (opzionale)"},
+    "due_date": {"type": "string", "description": "YYYY-MM-DD (optional)"},
+    "time": {"type": "string", "description": "HH:MM (optional, with due_date)"},
+    "list": {"type": "string", "description": "list name (optional), shared ones too («Casa»)"},
+    "shared_with": {"type": "string", "description": "a person: the list shared with them (optional)"},
     "assign_to": {"type": "string",
-                  "description": "assegna a una persona di una lista condivisa («Anna», «me»)"},
+                  "description": "assign to a person of a shared list («Anna», «me»)"},
     "priority": {"type": "string", "enum": ["alta", "media", "bassa"]},
     "labels": {"type": "array", "items": {"type": "string"}},
-    "repeat": {"type": "string", "description": "RRULE, es. FREQ=MONTHLY o FREQ=WEEKLY;BYDAY=MO"},
-    "reminder_min": {"type": "integer", "description": "promemoria N minuti prima della scadenza"},
-    "parent": {"type": "string", "description": "ref del task padre: crea un sottotask"},
+    "repeat": {"type": "string", "description": "RRULE, e.g. FREQ=MONTHLY or FREQ=WEEKLY;BYDAY=MO"},
+    "reminder_min": {"type": "integer", "description": "reminder N minutes before the due time"},
+    "parent": {"type": "string", "description": "ref of the parent task: creates a subtask"},
     "description": {"type": "string"}},
     "required": ["title"]}
 
 TASK_UPDATE_PARAMS: Dict[str, Any] = {"type": "object", "properties": {
-    "id": {"type": "string", "description": "ref del task, quello fra [] in task_list"},
+    "id": {"type": "string", "description": "the task's ref, the one in [] in task_list"},
     "done": {"type": "boolean"}, "due_date": {"type": "string"}, "time": {"type": "string"},
     "clear_due": {"type": "boolean"}, "title": {"type": "string"},
     "priority": {"type": "string", "enum": ["alta", "media", "bassa", "nessuna"]},
     "notes": {"type": "string"},
     "assign_to": {"type": "string",
-                  "description": "persona della lista condivisa («Anna», «me»; «nessuno» toglie)"}},
+                  "description": "a person of the shared list («Anna», «me»; «nessuno» unassigns)"}},
     "required": ["id"]}

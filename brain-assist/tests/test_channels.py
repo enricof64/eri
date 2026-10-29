@@ -215,7 +215,7 @@ def test_owner_dm_full_tools_and_reply_sent(wa, fake):
     from assist.tools import CANONICAL, REGISTRY
     # + the in-chat timer (SPEC §33), last: it ends with a WhatsApp message
     assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY] + ["timer"]
-    assert "Canale: WhatsApp" in req["messages"][-1]["content"]
+    assert "[Channel: WhatsApp" in req["messages"][-1]["content"]
     assert wa.fake_bridge.read and wa.fake_bridge.typing[0]["on"] is True
 
 
@@ -230,7 +230,7 @@ def test_partner_never_sees_owner_memories(wa, fake):
     assert set(users) <= {"cleo", "family"}
     tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
     assert any("scope.denied" in t for t in tool_out)          # remember su erin negato
-    assert "Stai parlando con Cleo" in fake.llm_requests[0]["messages"][0]["content"]
+    assert "You are ERI, the personal assistant living on Cleo's home server" in fake.llm_requests[0]["messages"][0]["content"]
 
 
 def test_partner_token_including_owner_is_refused(wa, fake):
@@ -248,8 +248,8 @@ def test_couple_group_scope_family_only_and_restricted_tools(wa, fake):
     req = fake.llm_requests[0]
     names = _tool_names(req)
     assert "journal_note" not in names and "contact_info" not in names and "home_control" in names
-    assert "gruppo WhatsApp della coppia" in req["messages"][0]["content"]
-    assert "[Scrive: Cleo]" in req["messages"][-1]["content"]
+    assert "couple's WhatsApp group" in req["messages"][0]["content"]
+    assert "[From: Cleo]" in req["messages"][-1]["content"]
 
 
 def test_couple_group_each_message_carries_its_writer(wa, fake):
@@ -267,7 +267,7 @@ def test_couple_group_each_message_carries_its_writer(wa, fake):
     def text(c):
         return c if isinstance(c, str) else " ".join(b.get("text", "") for b in c)
     last = text(req["messages"][-1]["content"])
-    assert "[Scrive: Erin]" in last and "Erin: (in risposta a" in last
+    assert "[From: Erin]" in last and "Erin: (in risposta a" in last
     earlier = [text(m["content"]) for m in req["messages"][1:-1] if m["role"] == "user"]
     assert any(c.startswith("Cleo: @eri cosa abbiamo") for c in earlier)
 
@@ -288,7 +288,7 @@ def test_secretary_has_only_its_tools_and_no_brain_data(wa, fake):
     req = fake.llm_requests[0]
     assert _tool_names(req) == ["leave_message"]
     sysmsg = req["messages"][0]["content"]
-    assert "segretario" in sysmsg and "Cosa sai già" not in sysmsg
+    assert "secretary" in sysmsg and "What you already know" not in sysmsg
     assert users == []                                      # nessuna ricerca nel Brain, nemmeno la persona
     assert "Dal Brain" not in req["messages"][-1]["content"]
     assert "nome dichiarato: Mario" in req["messages"][-1]["content"]
@@ -301,7 +301,7 @@ def test_secretary_cannot_execute_tools_outside_its_set(wa, fake):
     run(wa.handle(msg(STRANGER, STRANGER, "accendi la luce")))
     assert not [c for c in fake.calls if c.url.host in ("ha",) or c.url.path == "/v1/ask"]
     tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
-    assert all("non disponibile" in t for t in tool_out)
+    assert all("tool not available in this conversation" in t for t in tool_out)
 
 
 def test_secretary_leave_message_stores_and_notifies_owner(wa, fake, tmp_path):
@@ -469,7 +469,7 @@ def test_whatsapp_trust_add_list_remove_persists(wa, fake, tmp_path, monkeypatch
     store = tmp_path / "trusted.json"
     monkeypatch.setenv("WA_TRUSTED_STORE", str(store))
     erin = Principal(user_id="erin", scopes=("erin",), token_name="t", declared_scope="erin")
-    assert "Nessun contatto" in _trust(erin, {"action": "list"})
+    assert "Nessun contatto fidato" in _trust(erin, {"action": "list"})
     out = _trust(erin, {"action": "add", "number": "+39 333 000 0001", "name": "Mamma"})
     assert out.startswith("Fatto") and "Mamma" in out
     rows = json.loads(store.read_text())
@@ -515,7 +515,7 @@ def test_secretary_prompt_never_claims_reporting_without_leave_message(wa, fake)
     from assist.prompt import system_prompt
     for v in ("secretary", "secretary+availability"):
         text = run(system_prompt(identity.secretary_principal(wa.conf), v))
-        assert "riferisco a" not in text and "SOLO dopo che leave_message è riuscito" in text
+        assert "refer" not in text.lower() and "ONLY after leave_message succeeded in this conversation" in text
         assert "Ciao, sono ERI, l'assistente AI di Erin." in text
 
 

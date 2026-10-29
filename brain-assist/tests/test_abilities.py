@@ -40,7 +40,7 @@ def _canonical():
 
 
 def _line(text):
-    return next(ln for ln in text.splitlines() if ln.startswith("Cosa puoi fare qui"))
+    return next(ln for ln in text.splitlines() if ln.startswith("What you can do here"))
 
 
 def test_minimal_install_offers_no_gated_tools(minimal):
@@ -53,11 +53,10 @@ def test_minimal_install_offers_no_gated_tools(minimal):
 
 def test_minimal_install_prompt_names_only_what_is_connected(minimal):
     text = asyncio.run(prompt.system_prompt(ALICE))
-    line = _line(text).split(" Non collegati")[0]     # the «cosa puoi fare» part only
-    assert "ricerche sul web" not in line
-    assert "casa (luci" not in line
-    assert ("Non collegati in questa installazione: casa, telecamere, ricerche sul web"
-            in text)
+    line = _line(text).split(" Not connected")[0]     # the «what you can do» part only
+    assert "web search" not in line
+    assert "smart home" not in line
+    assert ("Not connected on this install: home, cameras, web search" in text)
     assert asyncio.run(prompt.system_prompt(ALICE)) == text
 
 
@@ -66,9 +65,9 @@ def test_full_install_keeps_everything(fake, monkeypatch):
     names = asyncio.run(tools.enabled(_canonical(), ALICE))
     assert "web_search" in names and "home_state" in names
     text = asyncio.run(prompt.system_prompt(ALICE))
-    assert "casa (luci, clima, dispositivi)" in text
-    assert "ricerche sul web" in text
-    assert "Non collegati" not in text
+    assert "smart home (lights, climate, devices)" in text
+    assert "web search" in text
+    assert "Not connected" not in text
 
 
 def test_home_through_a_per_user_connector_only(fake, monkeypatch):
@@ -83,4 +82,4 @@ def test_home_through_a_per_user_connector_only(fake, monkeypatch):
 
 def test_secretary_has_no_abilities_line(fake):
     text = asyncio.run(prompt.system_prompt(ALICE, "secretary"))
-    assert "Cosa puoi fare qui" not in text
+    assert "What you can do here" not in text

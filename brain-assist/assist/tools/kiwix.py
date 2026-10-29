@@ -428,29 +428,29 @@ async def _leggi_wiki(ctx: ToolContext, args: Dict[str, Any]) -> str:
 # ── Registration ─────────────────────────────────────────────────────────────
 CERCA = ServerTool(
     "cerca_wiki",
-    "Cerca offline in Wikipedia, Stack Exchange, documentazione tecnica (DevDocs), "
-    "Arch Wiki, iFixit, medicina, viaggi, dizionario. Usalo PRIMA di rispondere a memoria su "
-    "fatti, date, definizioni, biografie, API e sintassi, messaggi di errore noti, comandi Linux, "
-    "contesto medico o di viaggio: per la conoscenza stabile è meglio di web_search; web_search "
-    "resta per notizie, eventi recenti, prezzi e orari. Restituisce titolo, libro, percorso e "
-    "frammento: per il testo usa leggi_wiki. "
-    "I libri sono per lo più in inglese: scrivi la query in inglese con termini chiave.",
+    "Search offline in Wikipedia, Stack Exchange, technical documentation (DevDocs), "
+    "Arch Wiki, iFixit, medicine, travel, dictionary. Use BEFORE answering from memory about "
+    "facts, dates, definitions, biographies, APIs and syntax, known errors, Linux commands, "
+    "medical or travel context: for stable knowledge better than web_search; web_search remains for news, "
+    "recent events, prices and hours. Returns title, source, path and excerpt: for full text use leggi_wiki. "
+    "Sources mostly in English: write query in English with key terms.",
     {"type": "object", "properties": {
-        "query": {"type": "string", "description": "termine da cercare"},
-        "fonte": {"type": "string", "description": "opzionale: wikipedia, stackoverflow, "
-                  "stackexchange, devdocs, linux, medicina, viaggi, dizionario, riparazioni, "
-                  "o una tecnologia come python/docker"},
-        "limite": {"type": "integer", "description": "risultati massimi, 1-10 (default 5)"}
+        "query": {"type": "string", "description": "search term"},
+        "fonte": {"type": "string", "description": "optional: wikipedia, stackoverflow, "
+                  "stackexchange, devdocs, linux, medicine, travel, dictionary, repair, "
+                  "or a technology like python/docker"},
+        "limite": {"type": "integer", "description": "max results, 1-10 (default 5)"}
     }, "required": ["query"]},
-    _cerca_wiki, source="kiwix", feature="kiwix", untrusted="kiwix")
+    _cerca_wiki, source="kiwix", feature="kiwix", untrusted="kiwix",
+    ability="offline encyclopedia (Wikipedia and more, Kiwix)")
 
 LEGGI = ServerTool(
     "leggi_wiki",
-    "Legge il testo di un articolo della biblioteca offline (Wikipedia, Stack Exchange, DevDocs...) "
-    "dal percorso restituito da cerca_wiki: titoli e blocchi di codice conservati.",
+    "Read the full text of an article from the offline library (Wikipedia, Stack Exchange, DevDocs...) "
+    "by the path returned by cerca_wiki: headings and code blocks preserved.",
     {"type": "object", "properties": {
-        "percorso": {"type": "string", "description": "percorso da cerca_wiki"},
-        "max_chars": {"type": "integer", "description": "massimo dei caratteri, 500-20000 (default 8000)"}
+        "percorso": {"type": "string", "description": "path from cerca_wiki"},
+        "max_chars": {"type": "integer", "description": "max characters, 500-20000 (default 8000)"}
     }, "required": ["percorso"]},
     _leggi_wiki, source="kiwix", feature="kiwix", untrusted="kiwix", max_chars=20500)
 
