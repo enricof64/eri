@@ -859,6 +859,7 @@
     <string name="code_host_access_requested">Request sent: approval needed</string>
     <string name="steps_auto_readonly">auto (read-only): %1$s</string>
     <string name="steps_permission_mode">Mode: %1$s</string>
+    <string name="steps_model_change">Model: %1$s</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
     <string name="code_full_auto_approval_pending">Approval needed to switch to Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto not available: %1$s</string>

@@ -5,6 +5,7 @@ import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeCheckResult
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
 import io.github.enricof64.eri.shared.history.CodeForkCleanup
@@ -279,6 +280,14 @@ class CodeApi(
         post("/v1/code/sessions/${seg(id)}/mode",
             BrainJson.encodeToString(CodeModeRequest.serializer(), CodeModeRequest(codeMode, planTasks, openspecInit, confirmed, approvalId)),
             CodeModeResult.serializer())
+
+    /**
+     * SPEC §125: change the model (and/or its reasoning) of a session between prompts.
+     * 409 while it works or is closed, 422 `code.model`, 402 `code.budget_exceeded`.
+     */
+    suspend fun setModel(id: String, body: CodeModelChangeRequest): CodeSession =
+        post("/v1/code/sessions/${seg(id)}/model", BrainJson.encodeToString(CodeModelChangeRequest.serializer(), body),
+            CodeSession.serializer())
 
     /** Switch a running session to a STRICTER session mode (legacy; use setCodeMode for new code_mode). */
     suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean? = null): CodeModeResult =

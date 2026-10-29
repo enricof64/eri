@@ -649,7 +649,8 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.code_settings), style = MaterialTheme.typography.titleSmall)
-            Text(listOfNotNull(codeModeLabel(f.codeMode), f.executor, f.planner, f.check.ifBlank { null }).joinToString(" · "),
+            Text(listOfNotNull(codeModeLabel(f.codeMode), codeModelText(f.models, f.executor, f.reasoning),
+                codeModelText(f.models, f.planner, f.plannerReasoning), f.check.ifBlank { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -658,20 +659,27 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     }
     if (f.showSettings) {
         SessionModePicker(f, vm)
+        // SPEC §125: the chat's compact list («name · Server/API», variants folded) + its one reasoning selector
         Section(stringResource(R.string.code_model))
         f.executors.forEach { m ->
-            ChoiceRow(f.executor == m.id, m.id, modelDetail(m), mono = true, enabled = m.available, paid = m.paid) {
-                vm.editForm { it.copy(executor = m.id) }
+            ChoiceRow(f.executor == m.id, codeModelRowTitle(m), modelDetail(m, withLabel = false), enabled = m.available, paid = m.paid) {
+                vm.editForm { it.withExecutor(m.id) }
             }
+        }
+        if (f.reasoningOptions.isNotEmpty()) {
+            FormReasoning(f.reasoningOptions, f.reasoning) { o -> vm.editForm { it.copy(reasoning = o) } }
         }
         Section(stringResource(R.string.code_planner))
         ChoiceRow(f.planner == null, stringResource(R.string.code_planner_none), stringResource(R.string.code_planner_none_help)) {
-            vm.editForm { it.copy(planner = null) }
+            vm.editForm { it.withPlanner(null) }
         }
         f.planners.forEach { m ->
-            ChoiceRow(f.planner == m.id, m.id, modelDetail(m), mono = true, enabled = m.available, paid = m.paid) {
-                vm.editForm { it.copy(planner = m.id) }
+            ChoiceRow(f.planner == m.id, codeModelRowTitle(m), modelDetail(m, withLabel = false), enabled = m.available, paid = m.paid) {
+                vm.editForm { it.withPlanner(m.id) }
             }
+        }
+        if (f.plannerReasoningOptions.isNotEmpty()) {
+            FormReasoning(f.plannerReasoningOptions, f.plannerReasoning) { o -> vm.editForm { it.copy(plannerReasoning = o) } }
         }
         OutlinedTextField(
             value = f.check, onValueChange = { v -> vm.editForm { it.copy(check = v) } }, singleLine = true,
@@ -695,6 +703,22 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     }
     Text(stringResource(R.string.code_open_session_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
+}
+
+/** SPEC §125: one compact model line, «Qwen 3.8 27B · Server» (never the raw id when there is a label). */
+@Composable
+private fun codeModelRowTitle(m: io.github.enricof64.eri.shared.history.CodeModelInfo): String =
+    "${m.label.ifBlank { m.id }} · ${locationTag(io.github.enricof64.eri.chat.code.CodeModelChoice.location(m))}"
+
+/** SPEC §125: the chat's reasoning selector under a model list of the new-session form. */
+@Composable
+private fun FormReasoning(options: List<String>, selected: String?, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 44.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text(stringResource(R.string.reasoning_level), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ReasoningChip(options, selected, locked = false, enabled = true, onSelect = onSelect)
+    }
 }
 
 @Composable
@@ -815,7 +839,7 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
         aboveComposer = { CodeAboveComposer(o, vm) },
         canSend = io.github.enricof64.eri.chat.code.CodeChat.canSend(o),
         closedBar = { NoticeBar(closedText, action = if (o.loadFailed) retry else null, onAction = onRetry) },
-        composerChips = { CodeModeChip(o, vm) },
+        composerChips = { CodeModeChip(o, vm); CodeModelChips(o, vm) },
         composerHint = hint,
         sendWhileBusy = true,
         contextRing = { CodeContextRing(o, vm) },
@@ -891,7 +915,7 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val bits = listOfNotNull(s.repo ?: s.path, s.branch, s.model)
+            val bits = listOfNotNull(s.repo ?: s.path, s.branch, codeModelText(s.modelInfo, s.model))
             Text(bits.joinToString(" · "), style = CodeMonoSmall, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
             if (o.active && !o.connected && !o.loading) {
@@ -913,13 +937,19 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
         SessionInfo(o)
     }
     ModeConsentDialog(o, vm)
+    // SPEC §125: a switch to a paid model goes through the chat's paid confirmation
+    o.paidSwitch?.let { m ->
+        PaidConfirmDialog(io.github.enricof64.eri.chat.conversation.PaidConfirm(m),
+            onConfirm = vm::confirmPaidSwitch, onDismiss = vm::cancelPaidSwitch)
+    }
 }
 
 @Composable
 private fun bannerInfo(o: OpenSession): BannerInfo {
     val s = o.session
     return BannerInfo(
-        project = s.repo ?: s.path, branch = s.branch, model = s.model, planner = s.plannerModel,
+        project = s.repo ?: s.path, branch = s.branch, model = codeModelText(s.modelInfo, s.model),
+        planner = codeModelText(s.plannerModelInfo, s.plannerModel),
         workflow = codeModeLabel(o.codeMode), permission = "",
         fullAccess = s.fullAccess, hostTools = s.hostTools,
     )

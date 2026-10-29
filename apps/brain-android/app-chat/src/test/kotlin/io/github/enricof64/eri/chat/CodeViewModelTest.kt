@@ -81,7 +81,20 @@ class FakeCode : CodeSource {
     override suspend fun projects() = CodeProjectList(results = listOf(
         CodeProject("demo-app", git = true, kind = "repo", branch = "main", dirty = false),
         CodeProject("notes", git = false)))
-    override suspend fun models() = CodeModelList(listOf(
+    /** SPEC §125: non-null = this list instead of the default one. */
+    var modelList: CodeModelList? = null
+    val modelChanges = mutableListOf<io.github.enricof64.eri.shared.history.CodeModelChangeRequest>()
+    /** Non-null: the model change answers this error (409 busy, 422, 402). */
+    var modelRefusal: BrainApiException? = null
+    override suspend fun setModel(id: String, body: io.github.enricof64.eri.shared.history.CodeModelChangeRequest): CodeSession {
+        modelRefusal?.let { throw it }
+        modelChanges += body
+        val m = body.model ?: session.modelInfo?.model ?: session.model.orEmpty()
+        session = session.copy(model = m, modelInfo = io.github.enricof64.eri.shared.history.CodeModelRef(
+            id = m, model = m, label = "Label of $m", reasoning = body.reasoning))
+        return session
+    }
+    override suspend fun models() = modelList ?: CodeModelList(listOf(
         CodeModelInfo("local-coder", codeRoles = listOf("executor", "planner")),
         CodeModelInfo("cloud-model", paid = true, codeRoles = listOf("executor"), costNote = "Billed per token.")),
         mapOf("code_executor" to "local-coder"))

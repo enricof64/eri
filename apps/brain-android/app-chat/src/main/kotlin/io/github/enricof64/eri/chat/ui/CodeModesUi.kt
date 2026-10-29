@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.CodeAutoView
 import io.github.enricof64.eri.chat.code.CodeMode
@@ -622,3 +625,44 @@ fun RiskySummary(items: List<CodeRiskyItem>) {
     }
 }
 
+
+/**
+ * SPEC §125: the composer's model chip «Qwen 3.8 27B · Server ▾» and the chat's
+ * reasoning chip, next to the mode chip. Usable only between prompts (idle, open);
+ * a paid model asks the paid confirmation first (the dialog lives in the header).
+ */
+@Composable
+fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
+    val choice = io.github.enricof64.eri.chat.code.CodeModelChoice
+    val rows = choice.forRole(o.models, "executor")
+    if (rows.isEmpty()) return
+    val cur = o.currentModel
+    val enabled = o.canChangeModel
+    val ref = o.session.modelInfo
+    val row = rows.firstOrNull { it.id == cur.model }
+    val name = ref?.label?.ifBlank { null } ?: row?.label?.ifBlank { null } ?: cur.model ?: return
+    val loc = ref?.let { choice.location(it) } ?: row?.let { choice.location(it) } ?: io.github.enricof64.eri.shared.history.ModelLocation.SERVER
+    val chip = "$name · ${locationTag(loc)}"
+    val selectorLabel = stringResource(R.string.model_selector)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ChatChip(chip, selected = false, onClick = { open = true }, enabled = enabled,
+            icon = Icons.Rounded.Memory, height = 34.dp, fontSize = 12.5.sp,
+            modifier = Modifier.widthIn(max = 220.dp), description = "$selectorLabel: $chip",
+            trailing = if (ref?.paid == true || row?.paid == true) { { PaidBadge() } } else null)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            rows.forEach { m ->
+                DropdownMenuItem(
+                    enabled = m.available,
+                    text = { ModelRow(m.label.ifBlank { m.id }, locationTag(choice.location(m)), paid = m.paid) },
+                    leadingIcon = { androidx.compose.material3.RadioButton(selected = m.id == cur.model, onClick = null, enabled = m.available) },
+                    onClick = { open = false; vm.changeModel(m.id) },
+                )
+            }
+        }
+    }
+    val options = choice.options(o.models, cur.model)
+    if (options.isNotEmpty()) {
+        ReasoningChip(options, cur.reasoning ?: choice.start(row), locked = false, enabled = enabled, onSelect = vm::changeReasoning)
+    }
+}

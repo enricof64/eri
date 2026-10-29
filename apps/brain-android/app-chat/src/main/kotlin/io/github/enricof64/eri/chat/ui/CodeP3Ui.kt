@@ -104,17 +104,34 @@ fun PaidBadge(modifier: Modifier = Modifier) {
 
 /** The detail line of a model in a picker: label, «a pagamento», price per Mtok, why unavailable. */
 @Composable
-fun modelDetail(m: CodeModelInfo): String {
+fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true): String {
     val comma = decimalComma()
     val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(R.string.code_price_mtok, i, o) }
     return listOfNotNull(
-        m.label.ifBlank { null }?.takeIf { it != m.id },
+        m.label.ifBlank { null }?.takeIf { withLabel && it != m.id },
         if (m.paid) stringResource(R.string.code_model_paid) else null,
         io.github.enricof64.eri.chat.conversation.ChatModels.vendorName(m.vendor),
         if (io.github.enricof64.eri.chat.conversation.ChatModels.isSpaceKey(m)) stringResource(R.string.model_space_key) else null,
         price,
         m.reason?.let { stringResource(R.string.code_model_unavailable, it) },
     ).joinToString(" · ")
+}
+
+/**
+ * SPEC §125: a Code session's model as people read it — «Qwen 3.8 27B · Ragiona · Alto»
+ * (the chat selector's words); the raw [fallback] id only from an older server.
+ */
+@Composable
+fun codeModelText(ref: io.github.enricof64.eri.shared.history.CodeModelRef?, fallback: String?): String? {
+    val r = ref?.reasoning?.takeIf { it.isNotBlank() }?.let { reasoningOptionLabel(it) }
+    return io.github.enricof64.eri.chat.code.CodeModelChoice.display(ref, fallback) { r ?: it }
+}
+
+/** SPEC §125: a model picked in the new-session form, by name, with its reasoning option. */
+@Composable
+fun codeModelText(rows: List<CodeModelInfo>, id: String?, reasoning: String?): String? {
+    val name = io.github.enricof64.eri.chat.code.CodeModelChoice.label(rows, id) ?: return null
+    return listOfNotNull(name, reasoning?.let { reasoningOptionLabel(it) }).joinToString(" · ")
 }
 
 /** The compact picker tag of [ModelLocation]: «Server» / «Locale» / «API». */

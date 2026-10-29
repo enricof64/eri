@@ -374,7 +374,7 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
 
 /** One compact picker row: the model's name, its location tag, and «a pagamento» if paid. */
 @Composable
-private fun ModelRow(name: String, tag: String, paid: Boolean = false) {
+internal fun ModelRow(name: String, tag: String, paid: Boolean = false) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -453,11 +453,11 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
  * options in the server's order (off first, then the levels).
  */
 @Composable
-private fun ReasoningChip(options: List<String>, selected: String?, locked: Boolean, enabled: Boolean, onSelect: (String) -> Unit) {
+internal fun ReasoningChip(options: List<String>, selected: String?, locked: Boolean, enabled: Boolean, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = selected?.takeIf { it in options } ?: options.first()
     val on = current != ModelThinking.OFF
-    val label = optionChipLabel(current)
+    val label = reasoningOptionLabel(current)
     val title = stringResource(R.string.reasoning_level)
     val hint = stringResource(if (locked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
     Box {
@@ -482,9 +482,9 @@ private fun ReasoningChip(options: List<String>, selected: String?, locked: Bool
     }
 }
 
-/** The chip's words: «No ragionamento», «Ragiona», «Ragiona · Alto». */
+/** The chip's words: «No ragionamento», «Ragiona», «Ragiona · Alto» (also ERI Code's model lines, SPEC §125). */
 @Composable
-private fun optionChipLabel(option: String): String = when (option) {
+internal fun reasoningOptionLabel(option: String): String = when (option) {
     ModelThinking.OFF -> stringResource(R.string.reasoning_selector_off)
     ModelThinking.ON -> stringResource(R.string.reasoning_toggle)
     else -> stringResource(R.string.reasoning_selector_on, levelName(option))

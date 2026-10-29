@@ -848,6 +848,7 @@
     <string name="code_host_access_requested">Richiesta inviata: serve un\'approvazione</string>
     <string name="steps_auto_readonly">auto (sola lettura): %1$s</string>
     <string name="steps_permission_mode">Modalità: %1$s</string>
+    <string name="steps_model_change">Modello: %1$s</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->
     <string name="code_full_auto_approval_pending">Serve un\'approvazione per passare a Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto non disponibile: %1$s</string>
