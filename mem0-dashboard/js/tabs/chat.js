@@ -1822,12 +1822,9 @@ function costHtml(m, isLast) {
 function modelPickHtml(ro) {
   const opts = S.models || [];
   if (opts.length < 2) return '';
-  const label = o => {
-    if (o.auto) return t('tab.chat.models.auto');
-    const c = o.paid ? costPerMtok(o.cost, lang) : null;
-    return [o.label, o.paid ? t('tab.chat.models.paid') : '', c ? t('tab.chat.models.cost_short', c) : '',
-      o.available ? '' : t('tab.chat.models.unavailable_why', { why: o.reason || '' })].filter(Boolean).join(' · ');
-  };
+  // one compact line per model: name + its location tag (SERVER/LOCAL/API); price and
+  // the reason a model is unavailable live in the paid confirm dialog / disabled state
+  const label = o => o.auto ? t('tab.chat.models.auto') : `${o.label} · ${t(`tab.chat.models.location.${o.location}`)}`;
   const cur = pickOption(opts, S.modelChoice);
   return `<select class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" data-model-pick
       aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(t('tab.chat.models.label'))}"${ro ? ' disabled' : ''}>`

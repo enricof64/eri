@@ -38,6 +38,7 @@ import io.github.enricof64.eri.chat.code.CodeFormat
 import io.github.enricof64.eri.shared.history.CodeCost
 import io.github.enricof64.eri.shared.history.CodeMemory
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import java.text.DecimalFormatSymbols
@@ -115,6 +116,14 @@ fun modelDetail(m: CodeModelInfo): String {
         m.reason?.let { stringResource(R.string.code_model_unavailable, it) },
     ).joinToString(" · ")
 }
+
+/** The compact picker tag of [ModelLocation]: «Server» / «Locale» / «API». */
+@Composable
+fun locationTag(loc: ModelLocation): String = stringResource(when (loc) {
+    ModelLocation.SERVER -> R.string.model_tag_server
+    ModelLocation.LOCAL -> R.string.model_tag_local
+    ModelLocation.API -> R.string.model_tag_api
+})
 
 /** «Costo ≈ 0,42 $ (stima)». */
 @Composable

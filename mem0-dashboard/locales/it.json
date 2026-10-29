@@ -3200,10 +3200,12 @@
       "models": {
         "label": "Modello",
         "auto": "Automatico",
-        "paid": "a pagamento",
-        "cost_short": "{input}/{output} per Mtok",
+        "location": {
+          "server": "Server",
+          "local": "Locale",
+          "api": "API"
+        },
         "cost_mtok": "Prezzo: {input} per milione di token in ingresso, {output} per milione in uscita.",
-        "unavailable_why": "non disponibile: {why}",
         "reason_off": "È scelto un modello: «Ragiona» vale solo con Automatico",
         "confirm_title": "Usare {model}?",
         "confirm_note": "Questo modello è un'API a pagamento: l'uso è addebitato dal fornitore.",

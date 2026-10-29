@@ -89,3 +89,16 @@ test('chatModelOptions: cloud models carry vendor and whose key (SPEC §73)', ()
   assert.equal(o[1].spaceKey, true);
   assert.equal(o[2].cloud, false);
 });
+
+test('modelLocation: the one rule behind the picker tag (SERVER/LOCAL/API)', () => {
+  assert.equal(M.modelLocation(false, false), M.LOCATION.SERVER);
+  assert.equal(M.modelLocation(true, false), M.LOCATION.API);
+  assert.equal(M.modelLocation(false, true), M.LOCATION.API);
+  assert.equal(M.modelLocation(true, true), M.LOCATION.API);
+});
+
+test('chatModelOptions: each row carries its location tag', () => {
+  const o = M.chatModelOptions([{ id: 'local-a', paid: false }, { id: 'p1/claude-x', paid: true, cloud: true }]);
+  assert.equal(o[1].location, M.LOCATION.SERVER);
+  assert.equal(o[2].location, M.LOCATION.API);
+});

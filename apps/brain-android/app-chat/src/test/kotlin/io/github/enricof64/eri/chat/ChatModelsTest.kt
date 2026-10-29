@@ -388,4 +388,14 @@ class ChatModelSelectionTest {
         assertFalse(ChatModels.isLocalServer(cloud))
         assertFalse(ChatModels.isLocalServer(paid))
     }
+
+    @Test fun locationTagsServerAndApiModels() {
+        val local = CodeModelInfo(id = "local", paid = false, cloud = false)
+        val cloud = CodeModelInfo(id = "claude-x", paid = false, cloud = true)
+        val paid = CodeModelInfo(id = "model-x", paid = true, cloud = false)
+
+        assertEquals(io.github.enricof64.eri.shared.history.ModelLocation.SERVER, ChatModels.location(local))
+        assertEquals(io.github.enricof64.eri.shared.history.ModelLocation.API, ChatModels.location(cloud))
+        assertEquals(io.github.enricof64.eri.shared.history.ModelLocation.API, ChatModels.location(paid))
+    }
 }

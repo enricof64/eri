@@ -3125,10 +3125,12 @@
       "models": {
         "label": "Model",
         "auto": "Automatic",
-        "paid": "paid",
-        "cost_short": "{input}/{output} per Mtok",
+        "location": {
+          "server": "Server",
+          "local": "Local",
+          "api": "API"
+        },
         "cost_mtok": "Price: {input} per million input tokens, {output} per million output tokens.",
-        "unavailable_why": "not available: {why}",
         "reason_off": "A model is selected: «Reason» applies only to Automatic",
         "confirm_title": "Use {model}?",
         "confirm_note": "This model is a paid API: its use is charged by the provider.",
