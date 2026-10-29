@@ -119,7 +119,7 @@ def test_empty_person_means_caller(loc, fake):
 
 def test_self_without_connector_says_how_to_connect(loc, fake):
     out = call(_p("cleo"), {"person": "me"})
-    assert "Non hai ancora collegato Dawarich" in out and "Impostazioni" in out
+    assert "You haven't connected Dawarich yet" in out and "Impostazioni" in out
 
 
 # ── un'altra persona: consenso ──────────────────────────────────────────────
@@ -127,7 +127,7 @@ def test_self_without_connector_says_how_to_connect(loc, fake):
 def test_other_without_consent_is_refused_before_touching_dawarich(loc, fake, tmp_path):
     loc["connectors"]["cleo"] = {"url": "http://daw", "token": "tok-cleo", "host": "d.example"}
     out = call(_p("erin"), {"person": "Cleo"})
-    assert out.startswith("Cleo non condivide la posizione")
+    assert out.startswith("Cleo does not share position")
     assert loc["daw_calls"] == [] and loc["notified"] == []
     rec = _lookups(tmp_path / "lookups.jsonl")
     assert [(r["requester"], r["target"], r["outcome"]) for r in rec] == [("erin", "cleo", "denied_consent")]
@@ -137,7 +137,7 @@ def test_other_with_consent_but_no_connector(loc, fake, client, tmp_path):
     fake.add_token("sbmcp_cleo", "cleo+family", ["cleo", "family"])
     r = client.put("/v1/app/location/sharing", json={"share_with": ["family"]}, headers=bearer("sbmcp_cleo"))
     assert r.status_code == 200 and r.json()["share_with"] == ["family"]
-    assert call(_p("erin"), {"person": "cleo"}) == "Cleo non ha ancora collegato Dawarich."
+    assert call(_p("erin"), {"person": "cleo"}) == "Cleo hasn't connected Dawarich yet."
     assert _lookups(tmp_path / "lookups.jsonl")[-1]["outcome"] == "no_connector"
 
 
@@ -177,7 +177,7 @@ def test_nobody_shares_by_default(loc, fake, tmp_path):
     from assist import location
     assert run(location.sharing("erin"))["share_with"] == []
     assert run(location.sharing("cleo"))["share_with"] == []
-    assert "non condivide" in call(_p("cleo"), {"person": "erin"})
+    assert "does not share" in call(_p("cleo"), {"person": "erin"})
     assert loc["daw_calls"] == [] and loc["notified"] == []
     # Erin opts in: from then on Cleo sees the CURRENT position
     run(location.set_sharing("erin", "erin", ["family"]))
@@ -185,7 +185,7 @@ def test_nobody_shares_by_default(loc, fake, tmp_path):
     assert out.startswith("Erin: ultima posizione") and loc["notified"][0][0] == "erin"
     # ... and he turns it off again
     run(location.set_sharing("erin", "erin", []))
-    assert "non condivide" in call(_p("cleo"), {"person": "erin"})
+    assert "does not share" in call(_p("cleo"), {"person": "erin"})
 
 
 def test_default_users_env_shares_current_only(loc, fake, monkeypatch):
@@ -194,7 +194,7 @@ def test_default_users_env_shares_current_only(loc, fake, monkeypatch):
     s = run(location.sharing("erin"))
     assert s["share_with"] == ["family"] and s["share_history"] is False and s["explicit"] is False
     assert call(_p("cleo"), {"person": "erin"}).startswith("Erin: ultima posizione")
-    assert "solo la posizione attuale" in call(_p("cleo"), {"person": "erin", "day": "ieri"})
+    assert "shares only current position" in call(_p("cleo"), {"person": "erin", "day": "ieri"})
 
 
 def test_history_needs_its_own_consent(loc, fake, tmp_path):
@@ -203,12 +203,12 @@ def test_history_needs_its_own_consent(loc, fake, tmp_path):
     n = len(loc["daw_calls"])
     for args in ({"person": "erin", "day": "ieri"}, {"person": "erin", "at": "10:00"}):
         out = call(_p("cleo"), args)
-        assert "solo la posizione attuale" in out, out
+        assert "shares only current position" in out, out
     assert len(loc["daw_calls"]) == n                     # Dawarich never touched
     assert _lookups(tmp_path / "lookups.jsonl")[-1]["outcome"] == "denied_history"
     run(location.set_sharing("erin", "erin", share_history=True))
     assert run(location.sharing("erin"))["share_history"] is True
-    assert "Erin, ieri" in call(_p("cleo"), {"person": "erin", "day": "ieri"})
+    assert "Erin, yesterday" in call(_p("cleo"), {"person": "erin", "day": "ieri"})
     # history without an audience is nothing
     run(location.set_sharing("erin", "erin", []))
     assert run(location.sharing("erin"))["share_history"] is False
@@ -225,7 +225,7 @@ def test_requester_must_be_a_member_of_the_audience(loc, fake, tmp_path):
         {"user_id": "family", "display_name": "Famiglia", "kind": "shared"}]
     brain.reset_cache()
     out = call(_p("carol"), {"person": "erin"})
-    assert out == "Non posso dire la posizione di Erin a chi sta scrivendo."
+    assert out == "I cannot tell Erin's position to who is writing."
     assert _lookups(tmp_path / "lookups.jsonl")[-1]["outcome"] == "denied_audience"
     assert loc["daw_calls"] == []
 
@@ -235,12 +235,12 @@ def test_admin_token_still_needs_consent(loc, fake):
     loc["connectors"]["cleo"] = {"url": "http://daw", "token": "tok-cleo", "host": "d.example"}
     p = Principal(user_id="erin", scopes=("erin", "cleo", "family"), token_name="all",
                   declared_scope="all", unrestricted=True)
-    assert "non condivide" in call(p, {"person": "cleo"})
+    assert "does not share" in call(p, {"person": "cleo"})
 
 
 def test_unknown_person(loc, fake):
     out = call(_p("erin"), {"person": "Mario"})
-    assert out.startswith("Posso dire la posizione solo di:") and "Cleo" in out
+    assert out.startswith("I can tell the position of:") and "Cleo" in out
     assert "Famiglia" not in out and "Assistant" not in out
 
 
@@ -282,7 +282,7 @@ def test_couple_group_other_needs_consent(loc, wa, fake, tmp_path):  # noqa: F81
     fake.llm_reply("Non condivide.")
     run(wa.handle(msg(COUPLE, ERIN, "@eri dov'è Cleo?", mentions_me=True)))
     tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
-    assert "non condivide" in tool_out[0]
+    assert "does not share" in tool_out[0]
     rec = _lookups(tmp_path / "lookups.jsonl")[-1]
     assert (rec["requester"], rec["role"], rec["channel"]) == ("erin", "couple_group", "whatsapp")
 
@@ -292,14 +292,14 @@ def test_couple_group_unknown_sender_cannot_say_io(loc, fake):
     fam = Principal(user_id="family", scopes=("family",), token_name="g", declared_scope="family")
     out = call(fam, {"person": "io"}, channel={"channel": "whatsapp", "role": "couple_group",
                                                "sender_user": "", "push_name": "?"})
-    assert out.startswith("Non so chi sta scrivendo")
+    assert out.startswith("I don't know who is writing")
     # an unknown sender is outside any audience: even with Erin sharing,
     # nobody is shown to them (audit 2026-10-11, finding 12)
     from assist import location
     run(location.set_sharing("erin", "erin", ["family"]))
     out = call(fam, {"person": "erin"}, channel={"channel": "whatsapp", "role": "couple_group",
                                                    "sender_user": "", "push_name": "Zio"})
-    assert out == "Non posso dire la posizione di Erin a chi sta scrivendo."
+    assert out == "I cannot tell Erin's position to who is writing."
     assert loc["daw_calls"] == [] and loc["notified"] == []
 
 
@@ -390,4 +390,4 @@ def test_dawarich_error_does_not_leak_token(loc, fake):
         raise httpx.ConnectError("conn refused for api_key=tok-erin")
     fake.routes["GET daw/api/v1/points"] = boom
     out = call(_p("erin"))
-    assert "tok-erin" not in out and "Non riesco a leggere la posizione di Erin" in out
+    assert "tok-erin" not in out and "Unable to read Erin's position" in out

@@ -270,7 +270,7 @@ def test_read_url_numbers_the_page(client, alice, monkeypatch):
     d = client.post("/v1/assist", json={"text": "leggi", "client": "chat"}, headers=H).json()
     # SPEC §39: number and URL are ours, the page (title included) is data
     res = _tool_results(alice)[0]
-    assert res.startswith('[1] https://page.example/doc\n<dati_esterni fonte="pagina web: page.example"')
+    assert res.startswith('[1] https://page.example/doc\n<dati_esterni fonte="web page: page.example"')
     assert "\nPagina\nTesto\n</dati_esterni>" in res
     assert d["sources"] == [{"kind": "web", "url": "https://page.example/doc",
                              "domain": "page.example", "title": "Pagina", "read": True, "n": 1}]
@@ -312,7 +312,7 @@ def test_ask_brain_documents_become_brain_sources(client, alice):
                     headers=H).json()
     seen = _tool_results(alice)[0]
     # SPEC §39: the Brain's documents are data, the citation hint stays outside
-    assert seen.startswith('<dati_esterni fonte="ERI Brain (documenti e memorie)"')
+    assert seen.startswith('<dati_esterni fonte="ERI Brain (documents, memories)"')
     assert seen.endswith("</dati_esterni>\n" + sources.TOOL_HINT)
     assert "[1] [document alice] «Contratto affitto»" in seen
     assert "[memory" in seen and "[2]" not in seen.replace(sources.TOOL_HINT, "")
@@ -325,7 +325,7 @@ def test_non_chat_clients_get_no_numbers(client, alice):
     _reply(alice, "Alpha [1].")
     d = client.post("/v1/assist", json={"text": "dimmi di alpha"}, headers=H).json()
     assert "sources" not in d and d["text"] == "Alpha [1]."
-    assert _tool_results(alice)[0].startswith('<dati_esterni fonte="ricerca web: alpha"')
+    assert _tool_results(alice)[0].startswith('<dati_esterni fonte="web search: alpha"')
     assert "\n1. Alpha" in _tool_results(alice)[0] and sources.TOOL_HINT not in _tool_results(alice)[0]
     assert sources.PROMPT_RULE not in _turn_system(alice)
 

@@ -182,6 +182,6 @@ def test_nested_plan_is_refused(client, fake):
     for req in reqs:
         tool_msgs.extend([m for m in req.get("messages", []) if m["role"] == "tool"])
     assert tool_msgs
-    assert "già dentro un lavoro lungo" in tool_msgs[0]["content"]
+    assert "You are already inside a long job" in tool_msgs[0]["content"]
     tasks = client.get("/v1/app/tasks-bg", headers=H).json()["tasks"]
     assert len(tasks) == 1

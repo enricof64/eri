@@ -141,7 +141,7 @@ def test_truncated_step_raises_max_tokens_and_tells_the_model(client, alice):
     assert first["max_tokens"] == 1024 and first.get("tools")
     assert second["max_tokens"] == 2048
     err = json.loads(_tool_msgs(second)[-1]["content"])
-    assert err["truncated"] is True and "troncata" in err["message"]
+    assert err["truncated"] is True and "cut by the token limit" in err["message"]
     assert d["timings"]["truncated"] == 1
     assert d["timings"]["llm"][0]["finish_reason"] == "length"
     assert d["timings"]["tools"][0]["err"] == "args.truncated"

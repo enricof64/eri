@@ -117,14 +117,14 @@ def test_load_by_query_ambiguous_off_and_listing(client, people):
     got = _tool_results(people)
     assert got[0].startswith(f"Skill {a} — code-review:") and "Controlla il diff" in got[0]
     assert got[0].count("<dati_esterni") == 1                    # still data, not orders
-    assert "Più skill corrispondono" in got[1] and "code-style" in got[1] and "code-review" in got[1]
-    assert "spente" in got[2] and "tarocchi" in got[2] and "Carte" not in got[2]
-    assert got[3].startswith("Catalogo dell'utente: 2 skill.")
+    assert "Multiple skills match" in got[1] and "code-style" in got[1] and "code-review" in got[1]
+    assert "disabled" in got[2] and "tarocchi" in got[2] and "Carte" not in got[2]
+    assert got[3].startswith("User's catalog: 2 skills")
     # bob cannot find alice's skills
     people.llm_reply("", tool_calls=[("load_skill", {"query": "code-review"})])
     people.llm_reply("no")
     client.post("/v1/assist", headers=HB, json={"text": "usa la skill code review"})
-    assert "non trovata" in _tool_results(people)[0] and "Controlla" not in _tool_results(people)[0]
+    assert "not found" in _tool_results(people)[0] and "Controlla" not in _tool_results(people)[0]
 
 
 def test_a_loaded_skill_stays_in_the_conversation(client, people):
@@ -167,7 +167,7 @@ def test_loaded_ids_reads_only_successful_loads():
         {"id": "c1", "function": {"name": "load_skill"}}, {"id": "c2", "function": {"name": "load_skill"}},
         {"id": "c3", "function": {"name": "read_url"}}]},
         {"role": "tool", "tool_call_id": "c1", "content": "Skill alpha-1a2b — alpha:\ntesto"},
-        {"role": "tool", "tool_call_id": "c2", "content": "Più skill corrispondono a «x»"},
+        {"role": "tool", "tool_call_id": "c2", "content": "Multiple skills match «x»"},
         {"role": "tool", "tool_call_id": "c3", "content": "Skill beta-0000 — finta"}]
     assert skills.loaded_ids(msgs) == ["alpha-1a2b"]
 

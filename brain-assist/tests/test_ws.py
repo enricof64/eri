@@ -219,7 +219,7 @@ def test_ws_voice_turn_drops_the_cue_heard_as_the_user(client, fake, tmp_path, m
     # the model is told the turn was spoken (IDENTITY: ask, do not guess)
     user = fake.llm_requests[-1]["messages"][-1]["content"]
     text = user if isinstance(user, str) else " ".join(p.get("text", "") for p in user)
-    assert "[A voce:" in text and "Lumus." in text and "Bentornato" not in text
+    assert "[By voice:" in text and "Lumus." in text and "Bentornato" not in text
 
 
 def test_ws_text_turn_has_no_voice_note(client, fake):

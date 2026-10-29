@@ -355,7 +355,7 @@ def test_project_files_tool_lists_and_reads_inside_only(client, env):
     results = [m["content"] for m in msgs if m["role"] == "tool"]
     assert "notes.md" in results[0] and "Sub/" in results[0]
     assert "kickoff" in results[1] and "<dati_esterni fonte=\"file del progetto: notes.md\"" in results[1]
-    assert "fuori dalle cartelle" in results[2] and "private" not in results[2]
+    assert "Path outside" in results[2] and "private" not in results[2]
     assert "nessun testo" in results[3]
     assert "Personal/diary.txt" not in dav.gets
     assert [c["path"] for c in d["citations"]] == [FOLDER + "/notes.md"]

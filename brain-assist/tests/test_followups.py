@@ -153,7 +153,7 @@ def test_built_in_write_in_the_run_is_refused(client, fake, env, phone):  # noqa
     fake.llm_reply("Fatto.")
     _tick(6)
     tool_msg = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][-1]["content"]
-    assert "non disponibile" in tool_msg or "unknown" in tool_msg.lower() or "sconosciuto" in tool_msg
+    assert "tool not available in this conversation" in tool_msg or "unknown" in tool_msg.lower()
 
 
 # ── repeat ──────────────────────────────────────────────────────────────────

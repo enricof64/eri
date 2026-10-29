@@ -58,7 +58,7 @@ def test_not_linked_is_a_sentence(dav):  # noqa: F811
             out = run(tool, "carol", args)
         finally:
             close_report(token)
-        assert "Nessun archivio di task" in out and "senza bozze" in out
+        assert "No task store is linked" in out and "no drafts" in out
         # #377: a failure in the tool log (ok=false), not a silent ok=true
         assert rep.get("err") == "tasks.not_linked", tool
 

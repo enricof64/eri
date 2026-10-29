@@ -120,7 +120,7 @@ def test_interrupted_turn_closes_unanswered_tool_calls(client, fake, users):
                 if m.get("role") == "tool"}
     assert {"call_1", "call_2"} <= answered
     synthetic = [m for m in sess.history if m.get("tool_call_id") == "call_2"]
-    assert synthetic and "Non eseguita" in synthetic[0]["content"]
+    assert synthetic and "Not run:" in synthetic[0]["content"]
     assert sess.history[-1]["role"] == "assistant" and "Turno interrotto" in sess.history[-1]["content"]
 
 

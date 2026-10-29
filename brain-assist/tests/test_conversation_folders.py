@@ -178,7 +178,7 @@ def test_turn_merges_project_and_chat_folders_for_the_tool(client, env):
     ], reply="Done.")
     res = [m["content"] for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"]
     assert "kickoff" in res[0] and "private" in res[1]
-    assert "fuori dalle cartelle" in res[2]
+    assert "Path outside" in res[2]
     s = rag.searches[-1]
     assert {dav.href("Work/Client Città", True), dav.href("Personal", True)} <= set(s["doc_id_prefixes"])
 

@@ -224,7 +224,7 @@ def test_tool_outside_the_allowlist_is_refused_not_executed(client, fam):
     assert not [x for x in fam.calls if x.url.host == "mem0" and x.url.path.startswith("/v1/memories")
                 and x.method == "POST" and not x.url.path.endswith("/search/")]
     tool_out = [m["content"] for m in fam.llm_requests[-1]["messages"] if m["role"] == "tool"]
-    assert tool_out and all("non disponibile" in t for t in tool_out)
+    assert tool_out and all("tool not available in this conversation" in t for t in tool_out)
 
 
 def test_agent_without_tools_and_no_brain_prefetch(client, fam):
@@ -263,7 +263,7 @@ def test_agent_cannot_exceed_the_channel_role(fam, client):
     asyncio.run(orchestrator.start_turn(p, sess, "ricorda x", allowed_tools=["web_search"],
                                         agent_id=a["id"]))
     tool_out = [m["content"] for m in fam.llm_requests[-1]["messages"] if m["role"] == "tool"]
-    assert tool_out and "non disponibile" in tool_out[0]
+    assert tool_out and "tool not available in this conversation" in tool_out[0]
 
 
 def test_turn_override_and_none(client, fam):

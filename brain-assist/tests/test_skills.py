@@ -140,7 +140,7 @@ def test_personal_skill_lifecycle_and_isolation(client, people):
     people.llm_reply("no")
     client.post("/v1/assist", headers=HB, json={"text": "cene?"})
     tool_msg = next(m for m in people.llm_requests[-1]["messages"] if m.get("role") == "tool")
-    assert "non trovata" in tool_msg["content"] and "Proponi" not in tool_msg["content"]
+    assert "not found in the user's collection" in tool_msg["content"] and "Proponi" not in tool_msg["content"]
     assert client.delete(f"/v1/skills/{sid}", headers=HA).status_code == 204
     assert sid not in _mine(client, HA)
 

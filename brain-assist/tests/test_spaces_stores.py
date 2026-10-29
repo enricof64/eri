@@ -18,6 +18,7 @@
 Fictional people only (alice, bob, carol, dave)."""
 import asyncio
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -169,8 +170,12 @@ def test_personal_stores_identical_to_main(client, fake, monkeypatch, tmp_path, 
     if on:
         monkeypatch.setenv("SPACES_ENABLED", "1")
     sg.build_world(client, fake, monkeypatch, tmp_path)
-    golden = json.loads(Path(__file__).with_name("golden_personal_stores.json").read_text())
-    assert sg.snapshot(client) == golden
+    path = Path(__file__).with_name("golden_personal_stores.json")
+    snap = sg.snapshot(client)
+    if os.getenv("REGEN_GOLDEN") == "1" and not on:
+        # an intended change of what Personal reads: rewrite the golden
+        path.write_text(json.dumps(snap, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    assert snap == json.loads(path.read_text())
 
 
 # ── migrations: additive, idempotent, readable by an old image ───────────────
@@ -301,7 +306,7 @@ def test_project_scoped_member_reaches_only_their_projects(client, fake, world):
               conversation_id=c1["id"])
     assert r.status_code == 200, r.text
     tool_msgs = [m for m in fake.llm_requests[-1]["messages"] if m.get("role") == "tool"]
-    assert tool_msgs and "non disponibile" in tool_msgs[0]["content"]
+    assert tool_msgs and "not available" in tool_msgs[0]["content"]
     assert SC not in world["mem"] and W_CANARY not in json.dumps(fake.llm_requests[-2:])
 
 
@@ -339,7 +344,7 @@ def test_delegate_and_deep_research_open_in_a_work_space(client, fake, world):
     r = _turn(client, fake, H("alice"), "fammi sapere", tool_calls=[("delegate_task", {"goal": "studia X"})])
     assert r.status_code == 200
     tool = [m for m in fake.llm_requests[-1]["messages"] if m.get("role") == "tool"][0]["content"]
-    assert "accodato" in tool
+    assert "queued" in tool
     rows = bgtasks._exec("SELECT * FROM bg_tasks WHERE space_id=?", (WS,))
     assert len(rows) == 1 and rows[0]["requested_by"] == "alice"
 

@@ -16,7 +16,7 @@ def test_read_url_blocks_private_addresses(fake):
     for url in ("http://127.0.0.1:8050/v1/memories/", "http://192.168.0.10:8123/api/states",
                 "http://localhost/", "file:///etc/passwd"):
         out = run("read_url", {"url": url})
-        assert out.startswith("Impossibile"), url
+        assert out.startswith("Unable"), url
     assert not fake.calls
 
 
@@ -27,10 +27,10 @@ def test_home_control_refuses_locks_and_alarms(fake):
         {"entity_id": "light.cucina", "state": "off", "attributes": {"friendly_name": "Cucina"}}])
     fake.routes["POST ha/api/services/light/turn_on"] = lambda req: httpx.Response(
         200, json=[{"entity_id": "light.cucina", "state": "on", "attributes": {"friendly_name": "Cucina"}}])
-    assert "non permessa" in run("home_control", {"entity_id": "lock.porta", "action": "unlock"})
-    assert "fuori dal perimetro" in run("home_control", {"entity_id": "switch.allarme_casa",
+    assert "not allowed" in run("home_control", {"entity_id": "lock.porta", "action": "unlock"})
+    assert "outside allowed scope" in run("home_control", {"entity_id": "switch.allarme_casa",
                                                          "action": "turn_off"})
-    assert "Fatto" in run("home_control", {"entity_id": "light.cucina", "action": "turn_on"})
+    assert "Done" in run("home_control", {"entity_id": "light.cucina", "action": "turn_on"})
     posted = [c.url.path for c in fake.calls if c.method == "POST"]
     assert posted == ["/api/services/light/turn_on"]
 
@@ -55,4 +55,4 @@ def test_ask_brain_falls_back_to_fast_lane_on_budget(fake, monkeypatch):
     fake.routes["POST mem0/v1/memories/search/"] = lambda req: httpx.Response(
         200, json={"results": [{"memory": "Cleo è la compagna", "score": 0.6}]})
     out = run("ask_brain", {"query": "chi è cleo"})
-    assert "Cleo è la compagna" in out and "ricerca rapida" in out
+    assert "Cleo è la compagna" in out and "fast search" in out

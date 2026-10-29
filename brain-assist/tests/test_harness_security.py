@@ -49,17 +49,17 @@ def dns(monkeypatch):
 ])
 def test_read_url_blocks_non_public_destinations(fake, dns, url):
     out = read(url)
-    assert out.startswith("Impossibile leggere l'URL"), (url, out)
+    assert out.startswith("Unable to read URL"), (url, out)
     assert not fake.calls
 
 
 @pytest.mark.parametrize("ip", ["100.88.1.2", "fd7a:115c:a1e0::5", "192.168.1.10"])
 def test_read_url_blocks_names_resolving_to_private_ranges(fake, dns, ip):
     dns.table["tailnet.example"] = [ip]
-    assert read("https://tailnet.example/admin").startswith("Impossibile")
+    assert read("https://tailnet.example/admin").startswith("Unable")
     # one public and one private answer: refused too (the client could pick either)
     dns.table["mixed.example"] = [PUBLIC, ip]
-    assert read("https://mixed.example/").startswith("Impossibile")
+    assert read("https://mixed.example/").startswith("Unable")
     assert not fake.calls
 
 
@@ -67,8 +67,8 @@ def test_read_url_ignores_the_mcp_lan_allowlist(fake, dns, monkeypatch):
     monkeypatch.setenv("MCP_ALLOWED_NETWORKS", "10.0.0.0/8,100.64.0.0/10")
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "nas.example")
     dns.table["nas.example"] = ["10.0.0.7"]
-    assert read("http://nas.example/").startswith("Impossibile")
-    assert read("http://100.64.0.9/").startswith("Impossibile")
+    assert read("http://nas.example/").startswith("Unable")
+    assert read("http://100.64.0.9/").startswith("Unable")
     assert not fake.calls
 
 
@@ -96,7 +96,7 @@ def test_read_url_revets_every_redirect(fake, dns):
     fake.routes["GET page.example/a"] = lambda req: httpx.Response(302, headers={"location": "https://next.example/b"})
     fake.routes["GET next.example/b"] = lambda req: httpx.Response(301, headers={"location": "http://internal.example/x"})
     out = read("https://page.example/a")
-    assert out.startswith("Impossibile") and "bloccato" in out
+    assert out.startswith("Unable") and "blocked" in out
     assert [c.headers["host"] for c in fake.calls] == ["page.example", "next.example"]
     assert all(c.url.host in (PUBLIC, "93.184.216.35") for c in fake.calls)
 
@@ -106,7 +106,7 @@ def test_read_url_redirect_limit(fake, dns):
         fake.routes[f"GET page.example/{i}"] = (
             lambda req, i=i: httpx.Response(302, headers={"location": f"/{i + 1}"}))
     out = read("https://page.example/0")
-    assert "troppi redirect" in out
+    assert "too many redirects" in out
     assert len(fake.calls) == web.MAX_REDIRECTS + 1
 
 
@@ -125,7 +125,7 @@ def test_read_url_has_one_deadline(fake, dns, monkeypatch):
         await asyncio.sleep(5)
     monkeypatch.setattr(web, "_fetch_once", slow)
     out = read("https://page.example/slow")
-    assert out.startswith("Impossibile") and "tempo scaduto" in out
+    assert out.startswith("Unable") and "timeout" in out
 
 
 def test_research_reader_uses_the_same_guard(fake, dns):
