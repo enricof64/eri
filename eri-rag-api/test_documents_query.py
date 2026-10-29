@@ -286,3 +286,18 @@ def test_pg_uses_the_partial_index(real_db):
     plan = "\n".join(r[0] for r in cur.fetchall())
     assert "jarvis_rag_doc_head_idx" in plan, plan
     real_db.rollback()
+
+
+@pg
+def test_pg_list_pages_with_offset(client, real_db):
+    a = _post(client, {"user_id": "alice", "order": "title", "limit": 4})
+    b = _post(client, {"user_id": "alice", "order": "title", "limit": 4, "offset": 4})
+    ids = [x["doc_id"] for x in a["documents"] + b["documents"]]
+    assert len(ids) == len(set(ids)) == 6
+    assert a["truncated"] is True and b["truncated"] is False
+
+
+def test_offset_is_bounded(client):
+    r = client.post("/v1/documents/query", json={"user_id": "alice", "offset": 10_001},
+                    headers=ti.CALLERS["service-all"])
+    assert r.status_code == 422

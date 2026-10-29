@@ -1768,12 +1768,61 @@ async function renderIngestHour(host) {
   });
 }
 
+// Limiti del job di estrazione dai documenti (brain-assist, SPEC §120):
+// quanti documenti al massimo e quanti token per documento. Stessa regola
+// delle altre impostazioni ERI, il web prima: un campo vuoto = "usa
+// l'ambiente/il default" (mostrato come placeholder), non zero.
+async function renderExtractLimits(host) {
+  if (!host) return;
+  let cfg = { max_docs: null, max_tokens_doc: null, defaults: { max_docs: 200, max_tokens_doc: 24000 } };
+  try { cfg = await api('/v1/settings/extract'); } catch { /* default sotto */ }
+  const defaults = cfg.defaults || { max_docs: 200, max_tokens_doc: 24000 };
+  host.innerHTML = `
+    <label class="settings-field">
+      <span>${escHtml(t('tab.sistema.cron.extract_max_docs'))}</span>
+      <input id="extract-max-docs" type="number" inputmode="numeric" min="1" max="500" size="8"
+             placeholder="${escHtml(String(defaults.max_docs))}"
+             value="${cfg.max_docs == null ? '' : escHtml(String(cfg.max_docs))}">
+    </label>
+    <label class="settings-field">
+      <span>${escHtml(t('tab.sistema.cron.extract_max_tokens_doc'))}</span>
+      <input id="extract-max-tokens-doc" type="number" inputmode="numeric" min="1000" max="100000" size="8"
+             placeholder="${escHtml(String(defaults.max_tokens_doc))}"
+             value="${cfg.max_tokens_doc == null ? '' : escHtml(String(cfg.max_tokens_doc))}">
+    </label>
+    <button id="extract-limits-save" class="sb-btn" type="button">
+      ${escHtml(t('common.save'))}</button>
+    <div class="settings-note">${escHtml(t('tab.sistema.cron.extract_note'))}</div>`;
+  host.querySelector('#extract-limits-save')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const docsRaw = host.querySelector('#extract-max-docs')?.value?.trim() || '';
+    const tokRaw = host.querySelector('#extract-max-tokens-doc')?.value?.trim() || '';
+    btn.disabled = true;
+    try {
+      await api('/v1/settings/extract', {
+        method: 'PATCH',
+        body: { max_docs: docsRaw === '' ? null : Number(docsRaw),
+                max_tokens_doc: tokRaw === '' ? null : Number(tokRaw) },
+      });
+      toast(t('tab.sistema.cron.extract_saved'));
+    } catch (e) {
+      // Come per l'orario dell'ingest: il messaggio del server dice il range
+      // ammesso, la validazione vera resta lì.
+      toast(errMessage(e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
 function renderAutomazioni(body) {
   body.innerHTML = `
     ${sect(t('tab.sistema.cron.title'), `
       <div class="auto-grid">${CRON_JOBS.map(autoCard).join('')}</div>
       <div id="ingest-hour-box" class="settings-inline"></div>
-      <div class="settings-note">${escHtml(t('tab.sistema.cron.readonly'))}</div>`)}
+      <div class="settings-note">${escHtml(t('tab.sistema.cron.readonly'))}</div>
+      <h4>${escHtml(t('tab.sistema.cron.extract_title'))}</h4>
+      <div id="extract-limits-box" class="settings-inline"></div>`)}
 
     ${sect(t('tab.sistema.routing.title'), `
       ${row('Nextcloud', t('tab.sistema.routing.nextcloud'))}
@@ -1789,6 +1838,7 @@ function renderAutomazioni(body) {
       ${row(escHtml(t('tab.sistema.paths.env')), escHtml(t('tab.sistema.paths.env_v')))}
       <div class="settings-note">${escHtml(t('tab.sistema.paths.note'))}</div>`)}`;
   renderIngestHour(body.querySelector('#ingest-hour-box'));
+  renderExtractLimits(body.querySelector('#extract-limits-box'));
   renderInstallPaths(body);
 }
 

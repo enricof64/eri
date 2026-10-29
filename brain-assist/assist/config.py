@@ -43,6 +43,10 @@ class Settings:
     assistant_name: str = "ERI"
     model_default: str = "eri-tastiera"
     model_deep: str = "eri-high"
+    # SPEC §120: estrai_da_documenti runs on the base (no-think) model by
+    # default — one field-extraction call per document part, no reasoning
+    # needed. Empty = `model_default`.
+    extract_model: str = ""
     # Modelli che il client puo' chiedere esplicitamente nel campo `model`:
     # `ASSIST_MODELS_ALLOWED` (virgole) se impostata, altrimenti i due alias
     # ERI piu' il modello base e quello profondo configurati.
@@ -141,6 +145,7 @@ class Settings:
             litellm_key=e.get("LITELLM_KEY", "").strip(),
             model_default=inst["model_default"],
             model_deep=inst["model_deep"],
+            extract_model=e.get("EXTRACT_MODEL", "").strip(),
             stt_model=inst["stt_model"],
             stt_prompt=instance.stt_prompt(inst),
             stt_base=e.get("STT_BASE", "").strip().rstrip("/"),

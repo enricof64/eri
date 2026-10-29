@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import Optional
 from brain_core.auth.deps import require_admin as admin_only
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -77,6 +78,91 @@ def internal_ingest_settings(act = Depends(require_service)):
     middleware, piu' il blocco in nginx su tutto /api/v1/internal/.
     """
     return _ingest_settings()
+
+
+# ── Limiti dell'estrazione dai documenti (brain-assist, SPEC §120) ─────────
+# L'owner li cambia nella dashboard «Sistema»; brain-assist li legge da
+# /v1/internal/settings/extract con una cache di 60s (assist/extract_limits.py)
+# e, se la chiave non e' impostata o mem0-api non risponde, usa l'ambiente
+# (EXTRACT_MAX_DOCS, EXTRACT_MAX_TOKENS_DOC) poi i default incorporati.
+
+EXTRACT_DEFAULTS = {"max_docs": 200, "max_tokens_doc": 24_000}
+EXTRACT_CLAMP = {"max_docs": (1, 500), "max_tokens_doc": (1_000, 100_000)}
+
+
+def _extract_settings_raw() -> dict:
+    """Solo le chiavi effettivamente impostate (assenti = usa env/default)."""
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT value FROM brain_settings WHERE key='extract'")
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    cfg = (row[0] if row else None) or {}
+    out = {}
+    for k in EXTRACT_DEFAULTS:
+        v = cfg.get(k)
+        if v is not None:
+            out[k] = int(v)
+    return out
+
+
+def _save_extract_settings(doc: dict) -> None:
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO brain_settings(key,value) VALUES('extract',%s) "
+                        "ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+                        (json.dumps(doc),))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class ExtractSettings(BaseModel):
+    max_docs: Optional[int] = None
+    max_tokens_doc: Optional[int] = None
+
+
+@router.get("/v1/settings/extract")
+def get_extract_settings(act = Depends(admin_only)):
+    cfg = _extract_settings_raw()
+    return {"max_docs": cfg.get("max_docs"), "max_tokens_doc": cfg.get("max_tokens_doc"),
+            "defaults": EXTRACT_DEFAULTS}
+
+
+@router.patch("/v1/settings/extract")
+def patch_extract_settings(req: ExtractSettings, act = Depends(admin_only)):
+    """Limiti del job di estrazione dai documenti.
+
+    Ogni campo e' indipendente: assente nel body = resta com'e', `null` =
+    cancella (torna a env/default), un intero fuori range = 422 subito — un
+    valore storto scritto via API sbloccherebbe (o bloccherebbe) il job in
+    silenzio finche' qualcuno non se ne accorgesse.
+    """
+    doc = _extract_settings_raw()
+    for k in ("max_docs", "max_tokens_doc"):
+        if k not in req.model_fields_set:
+            continue
+        v = getattr(req, k)
+        if v is None:
+            doc.pop(k, None)
+            continue
+        lo, hi = EXTRACT_CLAMP[k]
+        if not (lo <= v <= hi):
+            raise HTTPException(422, f"{k}: intero tra {lo} e {hi}")
+        doc[k] = v
+    _save_extract_settings(doc)
+    return {"status": "saved", "max_docs": doc.get("max_docs"), "max_tokens_doc": doc.get("max_tokens_doc"),
+            "defaults": EXTRACT_DEFAULTS}
+
+
+@router.get("/v1/internal/settings/extract")
+def internal_extract_settings(act = Depends(require_service)):
+    """Come /v1/internal/settings/ingest, ma per i limiti dell'estrazione:
+    solo le chiavi impostate, consumato da brain-assist (assist/extract_limits.py)."""
+    return _extract_settings_raw()
 
 
 @router.get("/v1/internal/connections/{service}")
