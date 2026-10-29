@@ -238,3 +238,49 @@ def test_identical_artifact_create_still_stops_at_two():
     c = {"action": "create", "title": "t", "content": "x"}
     g.observe("artifact", c, "created a1")
     assert g.observe("artifact", c, "created a2") == 2
+
+
+def test_rereading_a_changed_artifact_is_progress():
+    """SPEC §113: read, read, full update, three edits, read, edit, read — every
+    edit made a new version, so the later reads return new content: no loop."""
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    r = {"action": "read", "id": "art_x"}
+    seq = [(r, "v8 content"), (r, "v8 content"),
+           ({"action": "update", "id": "art_x", "content": "whole"}, "updated to v9"),
+           ({"action": "update", "id": "art_x", "old_text": "a", "new_text": "b"}, "updated to v10"),
+           ({"action": "update", "id": "art_x", "old_text": "c", "new_text": "d"}, "updated to v11"),
+           ({"action": "update", "id": "art_x", "old_text": "e", "new_text": "f"}, "updated to v12"),
+           (r, "v12 content"),
+           ({"action": "update", "id": "art_x", "old_text": "g", "new_text": "h"}, "updated to v13"),
+           (r, "v13 content")]
+    for args, res in seq:
+        assert g.observe("artifact", args, res) is None
+    assert not g.blocked("artifact")
+
+
+def test_same_read_same_result_three_times_is_a_loop():
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    r = {"action": "read", "id": "art_x"}
+    assert [g.observe("artifact", r, "v8 content") for _ in range(3)] == [None, None, 3]
+    assert g.blocked("artifact")
+
+
+def test_resubmitted_update_after_a_rejection_is_not_a_duplicate():
+    """SPEC §113: the regression guard rejects the first lossy rewrite; the same
+    call again is saved (a different result), it must not be stopped at two."""
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    u = {"action": "update", "id": "art_x", "content": "shorter"}
+    assert g.observe("artifact", u, "Artifact NOT saved: drops 3 item(s)") is None
+    assert g.observe("artifact", u, "Artifact art_x updated to v2") is None
+    assert not g.blocked("artifact")
+
+
+def test_identical_update_with_identical_result_still_stops_at_two():
+    from assist.steps import LoopGuard
+    g = LoopGuard()
+    u = {"action": "update", "id": "art_x", "old_text": "a", "new_text": "b"}
+    g.observe("artifact", u, "old_text was not found")
+    assert g.observe("artifact", u, "old_text was not found") == 2

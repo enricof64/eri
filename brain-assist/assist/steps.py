@@ -51,6 +51,9 @@ SAME_TOOL_LIMIT = 5
 # Tools whose identical repeat is never useful: a second identical `artifact`
 # create is a duplicate, a second identical conversion the same failure.
 PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2}
+# Actions whose repeats are counted per (arguments, result): reading again after
+# a change, or an edit that produced a new version, is not a loop (SPEC §113).
+RESULT_KEYED = ("read", "list", "get", "update")
 REASON_CHARS = 240
 
 LOOP_NOTE = ("[Nota di sistema: stai ripetendo {tool} senza ottenere nulla di nuovo. "
@@ -139,7 +142,13 @@ class LoopGuard:
                 failed: bool = False) -> Optional[int]:
         """Record an executed call; the repeat count when it makes a loop (once per tool)."""
         n = self.calls[name] = self.calls.get(name, 0) + 1
+        action = str((args or {}).get("action") or "").lower()
         k = name + "\x00" + args_key(args)
+        if action in RESULT_KEYED:
+            # SPEC §113: a re-read whose RESULT differs (the content changed in
+            # between) or an edit that made a new version is progress: only the
+            # same arguments with the same result count as a repeat.
+            k += "\x00" + _digest(result)
         same = self.by_args[k] = self.by_args.get(k, 0) + 1
         # A failure's text is the same for different arguments («HTTP 404»), so it
         # is not "a result already seen": reading ten different files, two of them
@@ -157,7 +166,6 @@ class LoopGuard:
         # The stricter limit is for calls that CREATE something (a second identical
         # create is a duplicate). Reading the same artifact twice to check it is
         # normal and must not block the update that follows (2026-10-28).
-        action = str((args or {}).get("action") or "").lower()
         strict = action not in ("read", "list", "get")
         limit = min(self.same_args, PER_TOOL_SAME_ARGS.get(name.rsplit("__", 1)[-1],
                                                            self.same_args) if strict else self.same_args)
