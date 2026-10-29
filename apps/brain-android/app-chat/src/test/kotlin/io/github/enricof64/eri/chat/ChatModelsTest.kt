@@ -448,9 +448,8 @@ class ChatModelSelectionTest {
         val ui = ChatModels.thinkingUi(ModelChoiceState(), reasoning = true, chosenLevel = null, reasoningModel = "model-deep")
         assertEquals(listOf("off", "on"), ui.options)
         assertEquals("on", ui.option)
-        val locked = ChatModels.thinkingUi(ModelChoiceState(models = listOf(LOCAL), selected = LOCAL.id), true, null, "model-deep")
-        assertTrue(locked.locked)
-        assertEquals("off", locked.option, "a picked model overrides the legacy toggle: it says off")
+        val picked = ChatModels.thinkingUi(ModelChoiceState(models = listOf(LOCAL), selected = LOCAL.id), true, null, "model-deep")
+        assertTrue(picked.options.isEmpty(), "a picked model without reasoning caps: no selector")
         assertTrue(ChatModels.thinkingUi(ModelChoiceState(), true, null, null).options.isEmpty())
     }
 
