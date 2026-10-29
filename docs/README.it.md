@@ -11,6 +11,7 @@ risponde.
 | Installa su Linux, macOS o Unraid (note sulla piattaforma) | [Installa per piattaforma](install/README.it.md) ([en](install/README.md)) |
 | Sapere di che hardware ha bisogno | [Requisiti hardware](#requisiti-hardware) qui sotto |
 | Imparare a usarlo | [Usare ERI](guide/using-eri.it.md) |
+| Condividere progetti con altre persone | [Spazi e progetti](guide/spaces-and-projects.it.md) |
 | Collegare Nextcloud, calendario, posta, Home Assistant o altri servizi | [Moduli](guide/modules/README.md) |
 | Sapere quali parti sono stabili e quali sperimentali | [Stabile e sperimentale](#stabile-e-sperimentale) qui sotto |
 | Capire come si incastrano le parti | [README: Architecture](../README.md#architecture), [Architettura per sviluppatori](dev/architecture.md) (in inglese) |
