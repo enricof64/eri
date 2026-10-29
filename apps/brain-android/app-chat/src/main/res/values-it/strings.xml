@@ -191,6 +191,7 @@
     <string name="artifact_others">Artefatti di questa chat</string>
     <string name="artifact_preview">Anteprima</string>
     <string name="artifact_code">Codice</string>
+    <string name="artifact_copy">Copia</string>
     <string name="artifact_share">Condividi</string>
     <string name="artifact_save">Scarica</string>
     <string name="artifact_close">Chiudi</string>

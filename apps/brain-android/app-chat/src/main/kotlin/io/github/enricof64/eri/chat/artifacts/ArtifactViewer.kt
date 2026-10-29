@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.ui.copyToClipboard
 import io.github.enricof64.eri.shared.history.ArtifactContent
 import io.github.enricof64.eri.shared.history.ArtifactSummary
 import io.github.enricof64.eri.shared.history.ArtifactType
@@ -85,6 +87,7 @@ fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, m
     val saveFailed = stringResource(R.string.artifact_save_failed)
     val shareTitle = stringResource(R.string.artifact_share)
     val downloadFailed = stringResource(R.string.artifact_download_failed)
+    val copiedText = stringResource(R.string.copied)
     var pendingSave by remember { mutableStateOf<ArtifactContent?>(null) }
     val save = rememberLauncherForActivityResult(CreateArtifactDocument()) { uri ->
         val c = pendingSave
@@ -111,6 +114,9 @@ fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, m
                     }
                 },
                 onSave = { state.content?.let { c -> pendingSave = c; save.launch(c) } },
+                onCopy = {
+                    state.content?.let { c -> copyToClipboard(context, state.title, c.content); Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show() }
+                },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -124,7 +130,7 @@ fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, m
 }
 
 @Composable
-private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions, onShare: () -> Unit, onSave: () -> Unit) {
+private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions, onShare: () -> Unit, onSave: () -> Unit, onCopy: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -132,6 +138,7 @@ private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions
             Icon(artifactIcon(state.kind), null, Modifier.size(20.dp), tint = scheme.secondary)
             Spacer(Modifier.width(Space.sm))
             TitleSwitcher(state, actions, Modifier.weight(1f))
+            IconButton(onClick = onCopy, enabled = state.canExport) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.artifact_copy)) }
             IconButton(onClick = onShare, enabled = state.canExport) { Icon(Icons.Rounded.Share, stringResource(R.string.artifact_share)) }
             IconButton(onClick = onSave, enabled = state.canExport) { Icon(Icons.Rounded.Download, stringResource(R.string.artifact_save)) }
         }

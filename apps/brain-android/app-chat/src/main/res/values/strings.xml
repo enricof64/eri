@@ -199,6 +199,7 @@
     <string name="artifact_others">Artifacts in this chat</string>
     <string name="artifact_preview">Preview</string>
     <string name="artifact_code">Code</string>
+    <string name="artifact_copy">Copy</string>
     <string name="artifact_share">Share</string>
     <string name="artifact_save">Download</string>
     <string name="artifact_close">Close</string>
