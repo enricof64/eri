@@ -93,6 +93,10 @@ class ToolContext:
     # space)? Set by the orchestrator; an OpenUI card may only carry actions
     # for such tools. None outside a turn = no.
     may_call: Optional[Callable[[str], bool]] = None
+    # SPEC §117: the turn's step timeline (a consult shows its agent's calls on
+    # its own step) and how many agents the turn consulted.
+    steps: Any = None
+    consults: int = 0
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
@@ -321,6 +325,7 @@ from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
 from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
 from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)
+from ..agents import consult as _consult  # noqa: E402,F401  (consult_agent, SPEC §117)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.

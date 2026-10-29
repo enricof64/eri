@@ -43,7 +43,7 @@ export function cssColor(c) {
 export function agentForm(a) {
   const tools = a ? a.tools : null;
   return {
-    name: a?.name || '', description: a?.description || '', emoji: a?.emoji || '',
+    name: a?.name || '', description: a?.description || '', summary: a?.summary || '', emoji: a?.emoji || '',
     color: cssColor(a?.color), instructions: a?.instructions || '', model: a?.model || '',
     toolsMode: toolsMode(tools), tools: Array.isArray(tools) ? tools.slice() : [],
     starters: (a?.starters || []).join('\n'), knowledge: knowledgeText(a?.knowledge),
@@ -57,6 +57,8 @@ export function agentBody(f) {
   return {
     name: String(f.name || '').trim(),
     description: String(f.description || '').trim(),
+    // SPEC §117: the agent's line in ERI's roster ('' = the description's first sentence)
+    summary: String(f.summary || '').trim(),
     emoji: String(f.emoji || '').trim() || null,
     color: cssColor(f.color) || null,
     instructions: String(f.instructions || '').trim(),

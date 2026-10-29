@@ -85,6 +85,12 @@ DEVICE_TOOLS = ("set_timer", "set_alarm", "open_app", "navigate", "media_control
 # channels too: agents lacking them could not use them at all.
 ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer", "follow_up",
                     "piano_lavoro", "mostra_ui"})
+# SPEC §117: ERI's tool to consult an agent, and what a consulted agent may
+# not use (it answers ERI, not the person). Kept in sync with consult.BLOCKED.
+CONSULT_TOOL = "consult_agent"
+CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "ask_user", "timer",
+                             "follow_up", "piano_lavoro", "mostra_ui"})
+SUMMARY_CHARS = 160
 
 
 def known_tools(p: Any) -> set:
@@ -250,6 +256,8 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["hidden"] = bool(mine.get("hidden"))
         out["last_used_at"] = mine.get("last_used_at")
         out["last_conversation_id"] = mine.get("last_conversation_id")
+    if meta.get("summary"):
+        out["summary"] = meta["summary"]        # SPEC §117: its line in ERI's roster
     if meta.get("unmapped_tools"):
         out["unmapped_tools"] = meta["unmapped_tools"]
     # §17.8: the language it is in and the ones it can switch to
@@ -265,6 +273,18 @@ def public(a: Dict[str, Any], acc: Any = None,
 
 
 # ── validation ──────────────────────────────────────────────────────────────
+
+def with_summary(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
+    """`meta` with the agent's optional `summary` (SPEC §117: what it is for,
+    one line in ERI's roster of agents) set, or removed when empty."""
+    out = dict(meta or {})
+    s = _clip(" ".join(str(raw or "").split()), SUMMARY_CHARS) if isinstance(raw, str) else ""
+    if s:
+        out["summary"] = s
+    else:
+        out.pop("summary", None)
+    return out
+
 
 def _tools(raw: Any, p: Any) -> Optional[List[str]]:
     """None = every tool of the role; [] = no tools. Literal names must be
@@ -463,8 +483,15 @@ class AgentTurn:
     draft: bool = False
     # Who owns it (SPEC §53: a work space uses only the agents it owns).
     owner: str = ""
+    # SPEC §117: a sub-turn run for ERI's `consult_agent`, not a chat with the
+    # person: the tools that talk to the person are refused.
+    consult: bool = False
 
     def allows(self, name: str, device: bool = False) -> bool:
+        if name == CONSULT_TOOL or (self.consult and (device or name in CONSULT_BLOCKED)):
+            # depth 1: an agent never consults agents; a consulted agent talks
+            # to ERI, not to the person or the phone (SPEC §117)
+            return False
         if self.tools is None or name in ALWAYS:
             return True
         keys = [name] + ([DEVICE_PREFIX + name] if device else [])
@@ -518,6 +545,14 @@ CONTINUES = ("[This message continues the conversation above: read it in the lig
              "the user uses) and do not start over from the first step of your instructions.]")
 
 
+# SPEC §117: the line of a consulted agent's sub-turn (ERI asks, not the person).
+CONSULTED = ("[ERI, the main assistant, is consulting you on behalf of the user, who does not see "
+             "this exchange: answer ERI's question completely in this one reply, with the facts, "
+             "figures and dates you found and where they come from. Do not ask questions and do not "
+             "use artifacts, question cards, timers, follow-ups or work plans (they are refused); "
+             "if something essential is missing, say exactly what.]")
+
+
 def turn_block(agent: AgentTurn, offered: Sequence[str], device: Sequence[str] = (),
                continues: bool = False) -> str:
     """Lines of the USER message (never the system prompt: cache).
@@ -530,9 +565,11 @@ def turn_block(agent: AgentTurn, offered: Sequence[str], device: Sequence[str] =
     else:
         parts.append(f"[Agent \"{_clip(agent.name, NAME_CHARS)}\": in this conversation you act as "
                      "this agent.]")
+    if agent.consult:
+        parts.append(CONSULTED)
     if agent.tools is not None:
         ok = [n for n in offered if n not in ALWAYS and agent.allows(n, device=n in device)]
-        always = [n for n in offered if n in ALWAYS]
+        always = [n for n in offered if n in ALWAYS and agent.allows(n)]
         extra = (" (" + ", ".join(always) + (" stays" if len(always) == 1 else " stay")
                  + " available: " + ", ".join(ALWAYS_USE.get(n, n) for n in always) + ".)"
                  ) if always else ""

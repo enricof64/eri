@@ -34,13 +34,13 @@ test('agent -> form -> body round trip', () => {
   const a = { name: 'Garden', emoji: '🌱', color: '#228833', instructions: 'Be brief.',
               model: 'fast-model', tools: ['web_*', 'device:*'], starters: ['When?'],
               knowledge: [{ type: 'nextcloud', path: '/Garden' }, { type: 'document', id: 'd1' }],
-              visibility: 'everyone', description: 'Plants' };
+              visibility: 'everyone', description: 'Plants', summary: 'Garden care' };
   const f = agentForm(a);
   assert.equal(f.toolsMode, TOOLS_CUSTOM);
   assert.equal(f.knowledge, '/Garden\nd1');
   const b = agentBody(f);
   for (const k of ['name', 'emoji', 'color', 'instructions', 'model', 'tools', 'starters', 'knowledge',
-                   'visibility', 'description']) assert.deepEqual(b[k], a[k], k);
+                   'visibility', 'description', 'summary']) assert.deepEqual(b[k], a[k], k);
   assert.equal(agentForm(null).toolsMode, TOOLS_ALL);
 });
 

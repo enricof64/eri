@@ -14,6 +14,10 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
   (`readonly: true` = a provably read-only command, «auto (sola lettura)», §27.8).
 - `permission_mode` — the owner switched the ERI Code permission mode (`mode`, §25.17).
 
+A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
+agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
+`status`, `ms`, at most 12), shown collapsed under it.
+
 Live, every step goes to the client as `{"type": "step", "turn_id", "step"}`;
 a step with an `id` already seen replaces it (a tool goes running → ok). The
 final list is stored, compact and capped, on the assistant message (`steps`).
@@ -264,6 +268,11 @@ class StepLog:
             st["results"] = results
         if not ok and error:
             st["error"] = _one_line(error, 120)
+        # SPEC §117: a consult's agent and its nested calls stay on the step
+        prev = next((x for x in self.steps if cid and x.get("id") == cid), None)
+        for k in ("agent", "sub"):
+            if prev is not None and prev.get(k):
+                st[k] = prev[k]
         await self.put(st)
 
     async def loop(self, name: str, count: int) -> None:
@@ -299,6 +308,33 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
             continue
         d = {k: s[k] for k in keep if s.get(k) is not None}
         for k, n in caps.items():
+            if isinstance(d.get(k), str):
+                d[k] = d[k][:n]
+        if s.get("kind") == "tool":
+            # SPEC §117: the consulted agent and its own tool calls (no results)
+            if isinstance(s.get("agent"), str) and s["agent"].strip():
+                d["agent"] = s["agent"][:80]
+            sub = _sub(s.get("sub"))
+            if sub:
+                d["sub"] = sub
+        out.append(d)
+    return out
+
+
+SUB_MAX = 12
+
+
+def _sub(raw: Any) -> List[Dict[str, Any]]:
+    """Nested tool calls of a consult step: names, arguments summary, status."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for x in raw[-SUB_MAX:]:
+        if not isinstance(x, dict) or not isinstance(x.get("name"), str):
+            continue
+        d = {k: x[k] for k in ("id", "name", "args", "status", "ms", "results", "error")
+             if x.get(k) is not None}
+        for k, n in (("id", 80), ("name", 100), ("args", ARGS_CHARS), ("error", 120)):
             if isinstance(d.get(k), str):
                 d[k] = d[k][:n]
         out.append(d)

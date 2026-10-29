@@ -226,7 +226,14 @@ async def abilities_text(p: Principal, names: Optional[Sequence[str]] = None,
     if with_sources and "ask_brain" in names:
         from . import integrations
         srcs = await integrations.brain_sources(p.user_id)
-    return abilities_block(names, mcp, srcs)
+    out = abilities_block(names, mcp, srcs)
+    if "consult_agent" in names:
+        # SPEC §117: the agents ERI may consult, generated (constant per agent set)
+        from .agents import consult
+        roster = consult.roster_block(p)
+        if roster:
+            out = f"{out}\n{roster}" if out else roster
+    return out
 
 
 def _rules(clarify: bool, device: Sequence[str]) -> str:

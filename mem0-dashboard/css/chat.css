@@ -248,6 +248,8 @@ button.chat-title:hover { color: var(--accent); }
 .chat-step-call { overflow-wrap: anywhere; color: var(--text-dim); }
 .chat-step-call code { font-family: var(--font-mono); font-size: 10px; }
 .chat-step-call--error, .chat-step--error > summary .chat-step-label { color: var(--red); }
+/* SPEC §117: the consulted agent's own calls, under its step */
+.chat-step-calls--sub { margin: 2px 0 0 12px; }
 .chat-step--running { font-style: italic; }
 .chat-step--loop { color: var(--amber); font-weight: 500; padding: 2px 0; }
 .chat-step-text { color: var(--text-2); font-size: var(--f-s); padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }

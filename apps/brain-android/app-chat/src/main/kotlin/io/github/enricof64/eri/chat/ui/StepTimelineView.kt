@@ -159,8 +159,11 @@ private fun StepRow(r: TimelineRow) {
         is TimelineRow.Tool -> {
             val asks = r.name == StepTimeline.ASK_USER
             val name = toolLabel(r.name)
+            // SPEC §117: «Chiedo a Finance…» / «Ha chiesto a Finance»
+            val asked = r.calls.mapNotNull { it.agent?.takeIf { a -> a.isNotBlank() } }.distinct().joinToString(", ")
             val title = when {
                 asks -> stringResource(R.string.steps_asked_you)
+                asked.isNotEmpty() -> stringResource(if (r.running) R.string.steps_consulting else R.string.steps_consulted, asked)
                 r.count > 1 -> stringResource(R.string.steps_used_n, name, r.count)
                 else -> stringResource(R.string.steps_used, name)
             }
@@ -259,6 +262,15 @@ private fun CallLine(c: ChatStep) {
     Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp),
         color = if (c.status == "error") BrainTheme.colors.rose else BrainTheme.colors.t3,
         modifier = Modifier.padding(vertical = 1.dp))
+    if (c.sub.isNotEmpty()) {
+        // SPEC §117: the consulted agent's own calls, nested under the consult
+        Column(Modifier.padding(start = 12.dp)) {
+            c.sub.forEach { s ->
+                val label = listOfNotNull(toolLabel(s.name.orEmpty()), s.args?.takeIf { it.isNotBlank() }).joinToString(" ")
+                CallLine(s.copy(args = label))
+            }
+        }
+    }
 }
 
 @Composable
@@ -307,5 +319,6 @@ private fun toolLabel(name: String): String = when (name) {
     "camera_look" -> stringResource(R.string.step_tool_camera_look)
     "project_files" -> stringResource(R.string.step_tool_project_files)
     "piano_lavoro" -> stringResource(R.string.step_tool_piano_lavoro)
+    "consult_agent" -> stringResource(R.string.step_tool_consult_agent)
     else -> StepTimeline.pretty(name)
 }

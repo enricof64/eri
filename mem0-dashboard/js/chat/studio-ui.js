@@ -638,6 +638,9 @@ function builderHtml() {
         </div>
         <label class="chat-field"><span>${escHtml(t('tab.chat.project.description'))}</span>
           <input name="description" maxlength="500" value="${escHtml(f.description)}"></label>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.studio.b.summary'))}</span>
+          <input name="summary" maxlength="160" value="${escHtml(f.summary || '')}">
+          <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.summary_hint'))}</small></label>
         ${a && editable && (a.languages || []).length > 1 ? `<label class="chat-field"><span>${escHtml(t('tab.chat.studio.b.lang'))}</span>
           <select data-st-c="agent-lang">${a.languages.map(l => `<option value="${escHtml(l)}"${l === a.lang ? ' selected' : ''}>${escHtml(langName(l))}</option>`).join('')}</select>
           <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.lang_hint'))}</small></label>` : ''}
@@ -763,6 +766,7 @@ function currentBody() {
   const b = ST.builder;
   return agentBody({
     name: fd.get('name') ?? b.base.name, description: fd.get('description') ?? b.base.description,
+    summary: fd.get('summary') ?? b.base.summary,
     emoji: fd.get('emoji') ?? b.base.emoji, color: fd.get('color') ?? b.base.color,
     instructions: form.querySelector('[name=instructions]')?.value ?? b.base.instructions,
     model: fd.get('model') ?? b.base.model, toolsMode: b.mode, tools: b.selected,

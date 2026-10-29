@@ -122,6 +122,7 @@ export function presetFromAgent(a) {
     starters: (a?.starters || []).slice(), instructions: a?.instructions || '',
   };
   if (a?.knowledge && a.knowledge.length) out.knowledge = a.knowledge.slice();
+  if (a?.summary) out.summary = a.summary;    // SPEC §117: its line in ERI's roster
   return out;
 }
 

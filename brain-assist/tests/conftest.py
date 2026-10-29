@@ -296,6 +296,10 @@ def fake():
         _task_shared._rows(f"DELETE FROM {_t}")
     from assist.tasks import external as _task_external
     _task_external.reset()
+    # SPEC §117: the agents decide the roster and the offer of consult_agent:
+    # never carried over from another test
+    from assist.agents import service as _agents
+    _agents.store()._rows("DELETE FROM agents")
     yield f
     http.reset(None)
 

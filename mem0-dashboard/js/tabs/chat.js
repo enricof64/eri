@@ -1847,7 +1847,11 @@ function stepCallHtml(c) {
   const d = fmtMs(c.ms);
   if (d) bits.push(escHtml(d));
   if (c.error) bits.push(escHtml(c.error));
-  return `<li class="chat-step-call${c.status === 'error' ? ' chat-step-call--error' : ''}">${bits.join(' · ')}</li>`;
+  // SPEC §117: a consulted agent's own tool calls, nested under the consult
+  const sub = Array.isArray(c.sub) && c.sub.length
+    ? `<ul class="chat-step-calls chat-step-calls--sub">${c.sub.map(x => stepCallHtml({ ...x,
+      args: [toolLabel(x.name), x.args].filter(Boolean).join(' ') })).join('')}</ul>` : '';
+  return `<li class="chat-step-call${c.status === 'error' ? ' chat-step-call--error' : ''}">${bits.join(' · ')}${sub}</li>`;
 }
 
 /**
@@ -1906,8 +1910,12 @@ function stepsHtml(steps, scope) {
     }
     if (r.type === 'reasoning') return thinkHtml(r, scope);
     const name = toolLabel(r.name);
-    const label = r.count > 1 ? t('tab.chat.steps.used_n', { tool: name, n: r.count })
-      : t('tab.chat.steps.used', { tool: name });
+    // SPEC §117: «Chiedo a Finance…» / «Ha chiesto a Finance»
+    const agentsAsked = r.name === 'consult_agent'
+      ? [...new Set(r.calls.map(c => String(c.agent || '')).filter(Boolean))].join(', ') : '';
+    const label = agentsAsked ? t(r.running ? 'tab.chat.steps.consulting' : 'tab.chat.steps.consulted', { agent: agentsAsked })
+      : r.count > 1 ? t('tab.chat.steps.used_n', { tool: name, n: r.count })
+        : t('tab.chat.steps.used', { tool: name });
     const cls = 'chat-step--tool' + (r.error ? ' chat-step--error' : '') + (r.running ? ' chat-step--running' : '');
     return row(r.key, cls, label, `<ul class="chat-step-calls">${r.calls.map(stepCallHtml).join('')}</ul>`);
   }).join('');
