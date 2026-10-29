@@ -30,6 +30,7 @@ import * as M from './spazi-model.js';
 import * as GH from './github-connect-model.js';
 import * as PM from '../project-move.js';
 import { openMoveDialog } from '../project-move-ui.js';
+import * as NP from '../chat/new-project.js';
 
 let host = null;
 let me = null;
@@ -235,10 +236,13 @@ function projectsHtml(space, projects) {
         aria-label="${escHtml(t('tab.sistema.spazi.project_name'))}">
       <button class="btn btn-sm" data-sp-act="project-create">${escHtml(t('tab.sistema.spazi.project_create'))}</button>
     </div>` : '';
+  const newProject = M.canManage(space) ? `<div class="set-form-row">
+      <button class="btn btn-sm btn-primary" data-sp-act="new-project" data-space="${escHtml(space.id)}">${escHtml(t('tab.chat.code.newproj.title'))}</button>
+    </div>` : '';
   const addFromRepo = M.canManage(space) ? `<div class="set-form-row">
       <button class="btn btn-sm" data-sp-act="repo-list">${escHtml(t('tab.sistema.spazi.add_project_from_repo'))}</button>
     </div>` : '';
-  return (rows || note(t('tab.sistema.spazi.no_projects'))) + create + addFromRepo
+  return (rows || note(t('tab.sistema.spazi.no_projects'))) + create + newProject + addFromRepo
     + note(t('tab.sistema.spazi.projects_hint')) + `<div data-sp="repos"></div><div data-sp="folders"></div>`;
 }
 
@@ -437,6 +441,17 @@ async function onClick(e) {
       if (!name) return;
       await api(`/v1/spaces/${enc(sid)}/projects`, { body: { name }, space: false });
       toast(t('tab.sistema.spazi.saved'));
+    } else if (act === 'new-project') {
+      const spaceId = b.dataset.space || sid;
+      NP.openNewProjectDialog({
+        spaceId,
+        onDone: () => rerender(),
+        toast,
+        t,
+        escHtml,
+        assist,
+      });
+      return;
     } else if (act === 'repo-list') {
       await renderRepoList(host.querySelector('[data-sp="repos"]'), sid);
     } else if (act === 'repo-create') {

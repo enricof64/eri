@@ -1,0 +1,550 @@
+/**
+ * «Nuovo progetto» dialog and helpers (SPEC §112).
+ *
+ * Pure helpers: buildNewProjectBody, validateNewProject, defaultNameFromUrl.
+ * Main entry: openNewProjectDialog({ spaceId, onDone, toast, t, escHtml, showTab, assist }).
+ *
+ * The dialog creates projects via POST /v1/code/projects with approval support.
+ */
+
+/**
+ * Maps a form object to the API body, dropping fields that don't apply to the kind.
+ * Trims strings, omits empty optional ones.
+ *
+ * @param {object} form - {kind, name, spaceId, description, connectionId, repoOwner, private, license, gitignore, sourceUrl, gitInit, brainProject, openSession, task}
+ * @returns {object} API body
+ */
+export function buildNewProjectBody(form) {
+  const trimmedStr = (s) => {
+    const t = s ? String(s).trim() : '';
+    return t || undefined;
+  };
+
+  const body = {
+    kind: form.kind,
+    space_id: form.spaceId || undefined,
+    description: trimmedStr(form.description),
+    model: form.model || undefined,
+  };
+
+  if (form.kind === 'scratch') {
+    body.name = trimmedStr(form.name);
+    body.connection_id = form.connectionId || undefined;
+    body.repo_owner = trimmedStr(form.repoOwner);
+    body.private = form.private === false ? false : true;
+    body.license = trimmedStr(form.license);
+    body.gitignore = trimmedStr(form.gitignore);
+  } else if (form.kind === 'fork') {
+    body.name = trimmedStr(form.name);
+    body.connection_id = form.connectionId || undefined;
+    body.source_url = trimmedStr(form.sourceUrl);
+  } else if (form.kind === 'local') {
+    body.name = trimmedStr(form.name);
+    body.git_init = form.gitInit === false ? false : true;
+    body.brain_project = form.brainProject === false ? false : true;
+  }
+
+  if (form.openSession || form.task) {
+    body.open_session = !!form.openSession;
+    body.task = trimmedStr(form.task);
+  }
+
+  // Remove undefined values
+  return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
+}
+
+/**
+ * Validates a form. Returns an i18n error key or null.
+ *
+ * @param {object} form
+ * @returns {string|null}
+ */
+export function validateNewProject(form) {
+  const kind = form.kind;
+  const name = form.name ? String(form.name).trim() : '';
+
+  // Name validation for scratch/local
+  if (kind === 'scratch' || kind === 'local') {
+    if (!name) return 'tab.chat.code.err.project_name_required';
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name)) return 'tab.chat.code.err.project_name_invalid';
+  }
+
+  // Source URL required for fork
+  if (kind === 'fork') {
+    const url = form.sourceUrl ? String(form.sourceUrl).trim() : '';
+    if (!url) return 'tab.chat.code.err.source_url_required';
+  }
+
+  // Connection required for scratch/fork
+  if ((kind === 'scratch' || kind === 'fork') && !form.connectionId) {
+    return 'tab.chat.code.err.connection_required';
+  }
+
+  // openSession with local requires gitInit
+  if (form.openSession && kind === 'local' && !form.gitInit) {
+    return 'tab.chat.code.err.session_needs_git';
+  }
+
+  return null;
+}
+
+/**
+ * Extracts the repo name from a URL like https://github.com/owner/repo(.git).
+ *
+ * @param {string} url
+ * @returns {string}
+ */
+export function defaultNameFromUrl(url) {
+  if (!url) return '';
+  const str = String(url).trim();
+  // Remove trailing slashes first
+  const trimmed = str.replace(/\/+$/, '');
+  const match = trimmed.match(/\/([A-Za-z0-9._-]+?)(\.git)?$/);
+  return match ? match[1] : '';
+}
+
+/**
+ * Opens the «Nuovo progetto» dialog.
+ *
+ * @param {object} opts - {spaceId, onDone, toast, t, escHtml, showTab, assist, icons}
+ */
+export function openNewProjectDialog(opts) {
+  const { spaceId, onDone, toast, escHtml, assist } = opts;
+  const t = opts.t;
+  if (!assist || !t) return;
+
+  const dialogId = 'new-project-dialog-' + Math.random().toString(36).slice(2, 10);
+  const container = document.createElement('div');
+  container.id = dialogId;
+  container.className = 'modal-overlay';
+
+  let state = {
+    kind: 'scratch',
+    name: '',
+    spaceId: spaceId || '',
+    description: '',
+    connectionId: '',
+    repoOwner: '',
+    private: true,
+    license: '',
+    gitignore: '',
+    sourceUrl: '',
+    gitInit: true,
+    brainProject: true,
+    openSession: false,
+    task: '',
+    connections: [],
+    spaces: [],
+    loading: true,
+    error: '',
+    submitting: false,
+    approval: null,
+    polling: false,
+    pollingKey: null,
+  };
+
+  async function loadConnections() {
+    try {
+      const params = state.spaceId.startsWith('ws_')
+        ? `?space_id=${encodeURIComponent(state.spaceId)}`
+        : '';
+      const resp = await assist(`/v1/code/connections${params}`, { space: false });
+      state.connections = resp.connections || [];
+      const firstConn = state.connections[0];
+      if (firstConn) state.connectionId = firstConn.id;
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.connection_load_failed');
+    }
+  }
+
+  async function loadData() {
+    state.loading = true;
+    state.error = '';
+    render();
+    try {
+      const [spaces, conns] = await Promise.all([
+        assist('/v1/spaces', { space: false }).catch(() => ({ spaces: [] })),
+        loadConnections(),
+      ]);
+      state.spaces = (spaces.spaces || []).filter(s => s.kind === 'work');
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.loading');
+    }
+    state.loading = false;
+    render();
+  }
+
+  function render() {
+    const kindOptions = [
+      { value: 'scratch', label: t('tab.chat.code.newproj.kind.scratch') },
+      { value: 'fork', label: t('tab.chat.code.newproj.kind.fork') },
+      { value: 'local', label: t('tab.chat.code.newproj.kind.local') },
+    ];
+
+    let bodyHtml = '';
+
+    // Kind selector (segmented)
+    bodyHtml += `<div class="form-group">
+      <div class="segmented-choice">`;
+    for (const opt of kindOptions) {
+      bodyHtml += `<label class="segmented-label${state.kind === opt.value ? ' active' : ''}">
+        <input type="radio" name="kind" value="${escHtml(opt.value)}" ${state.kind === opt.value ? 'checked' : ''}>
+        ${escHtml(opt.label)}
+      </label>`;
+    }
+    bodyHtml += `</div>
+    </div>`;
+
+    // Name field (for scratch/local; optional for fork)
+    if (state.kind === 'scratch' || state.kind === 'local' || state.kind === 'fork') {
+      const required = state.kind === 'scratch' || state.kind === 'local' ? ' required' : '';
+      const placeholder = state.kind === 'scratch' || state.kind === 'local'
+        ? t('tab.chat.code.newproj.name_placeholder')
+        : t('tab.chat.code.newproj.name_placeholder_fork');
+      bodyHtml += `<div class="form-group">
+        <label for="name-input">${escHtml(t('tab.chat.code.newproj.name'))}</label>
+        <input id="name-input" type="text" class="search-input" name="name"
+          value="${escHtml(state.name)}" placeholder="${escHtml(placeholder)}"${state.kind === 'fork' ? '' : required}>
+      </div>`;
+    }
+
+    // Space selector (for work spaces when available)
+    if (state.spaces.length > 0) {
+      bodyHtml += `<div class="form-group">
+        <label for="space-select">${escHtml(t('tab.chat.code.newproj.space_label'))}</label>
+        <select id="space-select" name="spaceId" class="search-input">
+          <option value="" ${state.spaceId ? '' : 'selected'}>
+            ${escHtml(t('tab.chat.code.newproj.space.personal'))}
+          </option>`;
+      for (const space of state.spaces) {
+        bodyHtml += `<option value="${escHtml(space.id)}" ${state.spaceId === space.id ? 'selected' : ''}>
+          ${escHtml(space.name || space.id)}
+        </option>`;
+      }
+      bodyHtml += `</select></div>`;
+    }
+
+    // Connection selector
+    if (state.kind === 'scratch' || state.kind === 'fork') {
+      bodyHtml += `<div class="form-group">
+        <label for="conn-select">${escHtml(t('tab.chat.code.newproj.connection'))}</label>
+        <select id="conn-select" name="connectionId" class="search-input" required>
+          <option value="">${escHtml(t('tab.chat.code.newproj.connection_select'))}</option>`;
+      for (const conn of state.connections) {
+        bodyHtml += `<option value="${escHtml(conn.id)}" ${state.connectionId === conn.id ? 'selected' : ''}>
+          ${escHtml(conn.label || conn.login || conn.provider)}
+        </option>`;
+      }
+      bodyHtml += `</select></div>`;
+    }
+
+    // Description field
+    bodyHtml += `<div class="form-group">
+      <label for="desc-input">${escHtml(t('tab.chat.code.newproj.description'))}</label>
+      <textarea id="desc-input" name="description" class="search-input"
+        placeholder="${escHtml(t('tab.chat.code.newproj.description_placeholder'))}"
+        maxlength="350">${escHtml(state.description)}</textarea>
+    </div>`;
+
+    // Scratch-specific options
+    if (state.kind === 'scratch') {
+      bodyHtml += `<div class="form-group">
+        <label for="owner-input">${escHtml(t('tab.chat.code.newproj.owner'))}</label>
+        <input id="owner-input" type="text" class="search-input" name="repoOwner"
+          value="${escHtml(state.repoOwner)}" placeholder="${escHtml(t('tab.chat.code.newproj.owner_placeholder'))}">
+      </div>`;
+      bodyHtml += `<div class="form-group">
+        <label class="set-check"><input type="checkbox" name="private" ${state.private ? 'checked' : ''}>
+          ${escHtml(t('tab.chat.code.newproj.private'))}
+        </label>
+      </div>`;
+      bodyHtml += `<div class="form-group">
+        <label for="license-input">${escHtml(t('tab.chat.code.newproj.license'))}</label>
+        <input id="license-input" type="text" class="search-input" name="license"
+          value="${escHtml(state.license)}" placeholder="${escHtml(t('tab.chat.code.newproj.license_placeholder'))}">
+      </div>`;
+      bodyHtml += `<div class="form-group">
+        <label for="gitignore-input">${escHtml(t('tab.chat.code.newproj.gitignore'))}</label>
+        <input id="gitignore-input" type="text" class="search-input" name="gitignore"
+          value="${escHtml(state.gitignore)}" placeholder="${escHtml(t('tab.chat.code.newproj.gitignore_placeholder'))}">
+      </div>`;
+    }
+
+    // Fork: source URL
+    if (state.kind === 'fork') {
+      bodyHtml += `<div class="form-group">
+        <label for="source-input">${escHtml(t('tab.chat.code.newproj.source_url'))}</label>
+        <input id="source-input" type="url" class="search-input" name="sourceUrl"
+          value="${escHtml(state.sourceUrl)}" placeholder="${escHtml(t('tab.chat.code.newproj.source_url_placeholder'))}" required>
+      </div>`;
+    }
+
+    // Local: git init and brain project
+    if (state.kind === 'local') {
+      bodyHtml += `<div class="form-group">
+        <label class="set-check"><input type="checkbox" name="gitInit" ${state.gitInit ? 'checked' : ''}>
+          ${escHtml(t('tab.chat.code.newproj.git_init'))}
+        </label>
+      </div>`;
+      bodyHtml += `<div class="form-group">
+        <label class="set-check"><input type="checkbox" name="brainProject" ${state.brainProject ? 'checked' : ''}>
+          ${escHtml(t('tab.chat.code.newproj.brain_project'))}
+        </label>
+      </div>`;
+    }
+
+    // Open session (personal only)
+    if (!state.spaceId.startsWith('ws_')) {
+      bodyHtml += `<div class="form-group">
+        <label class="set-check"><input type="checkbox" name="openSession" ${state.openSession ? 'checked' : ''}>
+          ${escHtml(t('tab.chat.code.newproj.open_session'))}
+        </label>
+      </div>`;
+      if (state.openSession) {
+        bodyHtml += `<div class="form-group">
+          <label for="task-input">${escHtml(t('tab.chat.code.newproj.task'))}</label>
+          <textarea id="task-input" name="task" class="search-input"
+            placeholder="${escHtml(t('tab.chat.code.newproj.task_placeholder'))}"
+            maxlength="20000">${escHtml(state.task)}</textarea>
+        </div>`;
+      }
+    }
+
+    // Approval card if pending
+    if (state.approval) {
+      bodyHtml += renderApprovalCard(state.approval);
+    }
+
+    // Error message
+    if (state.error) {
+      bodyHtml += `<div class="form-error">${escHtml(state.error)}</div>`;
+    }
+
+    // Modal wrapper
+    const modal = `<div class="modal-dialog" role="dialog" aria-labelledby="new-project-title">
+      <div class="modal-header">
+        <h2 id="new-project-title">${escHtml(t('tab.chat.code.newproj.title'))}</h2>
+        <button type="button" class="close-btn" aria-label="${escHtml(t('common.close'))}" data-action="cancel">×</button>
+      </div>
+      <form class="modal-body">${bodyHtml}</form>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-action="cancel">${escHtml(t('common.cancel'))}</button>
+        <button type="button" class="btn btn-primary" data-action="submit" ${state.submitting || state.loading ? 'disabled' : ''}>
+          ${state.submitting ? escHtml(t('tab.chat.loading')) : escHtml(t('tab.chat.code.newproj.create'))}
+        </button>
+      </div>
+    </div>`;
+
+    container.innerHTML = modal;
+    document.body.appendChild(container);
+    bindEvents();
+  }
+
+  function renderApprovalCard(approval) {
+    // the buttons only for a client allowed to approve (the card carries the nonce); else the phone
+    const actionsHtml = approval.can_approve && approval.nonce
+      ? `<div class="approval-actions">
+        <button type="button" class="btn btn-success" data-action="approve">${escHtml(t('tab.chat.code.approve'))}</button>
+        <button type="button" class="btn" data-action="deny">${escHtml(t('tab.chat.code.deny'))}</button>
+      </div>`
+      : `<div class="approval-body">${escHtml(t('tab.chat.code.newproj.approve_on_phone'))}</div>`;
+    return `<div class="approval-card" role="alert">
+      <div class="approval-title">${escHtml(approval.title || t('tab.chat.code.approval_required'))}</div>
+      <div class="approval-body">${escHtml(approval.body || '')}</div>
+      ${actionsHtml}
+    </div>`;
+  }
+
+  function bindEvents() {
+    const dialog = container.querySelector('.modal-dialog');
+    const form = dialog.querySelector('form');
+
+    // Form input changes
+    form.addEventListener('change', (e) => {
+      const { name, value, type, checked } = e.target;
+      if (name === 'kind') {
+        state.kind = value;
+        if (value === 'fork') state.name = defaultNameFromUrl(state.sourceUrl);
+      } else if (name === 'spaceId') {
+        state.spaceId = value;
+        state.connectionId = '';
+        loadConnections().then(render);
+      } else if (type === 'checkbox') {
+        state[name] = checked;
+      } else if (name) {
+        state[name] = value;
+      }
+      render();
+    });
+
+    form.addEventListener('input', (e) => {
+      const { name, value, type } = e.target;
+      if (name === 'sourceUrl') {
+        state.sourceUrl = value;
+        if (!state.name) state.name = defaultNameFromUrl(value);
+      } else if (type !== 'checkbox' && name) {
+        state[name] = value;
+      }
+    });
+
+    // Button actions
+    dialog.addEventListener('click', async (e) => {
+      const action = e.target.dataset.action;
+      if (action === 'cancel') {
+        close();
+      } else if (action === 'submit') {
+        await handleSubmit();
+      } else if (action === 'approve') {
+        await handleApprove();
+      } else if (action === 'deny') {
+        await handleDeny();
+      }
+    });
+  }
+
+  async function handleSubmit() {
+    const err = validateNewProject(state);
+    if (err) {
+      state.error = t(err);
+      render();
+      return;
+    }
+
+    state.submitting = true;
+    state.error = '';
+    render();
+
+    try {
+      const body = buildNewProjectBody(state);
+      const resp = await assist('/v1/code/projects', { body, space: false });
+
+      if (resp.status === 'approval_pending' && resp.approval) {
+        state.approval = resp.approval;
+        state.pollingKey = resp.key;
+        state.submitting = false;
+        render();
+        // Start polling
+        pollForCompletion();
+      } else if (resp.status === 'done') {
+        await finish(resp);
+      } else if (resp.status === 'running') {
+        state.pollingKey = resp.key;
+        pollForCompletion();
+      } else {
+        state.error = t('tab.chat.code.err.unexpected_status');
+        state.submitting = false;
+        render();
+      }
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.create_failed');
+      state.submitting = false;
+      render();
+    }
+  }
+
+  /** Done: the same body once more opens the first session (personal space; the server never duplicates). */
+  async function finish(resp) {
+    let out = resp;
+    if (state.openSession && !out.session_id && !String(state.spaceId || '').startsWith('ws_')) {
+      try {
+        out = await assist('/v1/code/projects', { body: buildNewProjectBody(state), space: false });
+      } catch (e) {
+        state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.create_failed');
+        state.submitting = false;
+        render();
+        return;
+      }
+    }
+    close();
+    if (onDone) onDone(out);
+    toast(t('tab.chat.code.newproj.created', { name: out.name || '' }));
+  }
+
+  async function handleApprove() {
+    if (!state.approval || !state.approval.id) return;
+    state.submitting = true;
+    render();
+    try {
+      const nonce = state.approval.nonce || '';
+      await assist(`/v1/app/approvals/${encodeURIComponent(state.approval.id)}`,
+        { method: 'POST', body: { decision: 'approve', nonce }, space: false });
+      // Start polling
+      state.pollingKey = state.pollingKey || '';
+      pollForCompletion();
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.approval_failed');
+      state.submitting = false;
+      render();
+    }
+  }
+
+  async function handleDeny() {
+    if (!state.approval || !state.approval.id) return;
+    state.submitting = true;
+    render();
+    try {
+      const nonce = state.approval.nonce || '';
+      await assist(`/v1/app/approvals/${encodeURIComponent(state.approval.id)}`,
+        { method: 'POST', body: { decision: 'deny', nonce }, space: false });
+      close();
+      toast(t('tab.chat.code.newproj.denied'));
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.approval_failed');
+      state.submitting = false;
+      render();
+    }
+  }
+
+  async function pollForCompletion() {
+    if (!state.pollingKey) return;
+    state.polling = true;
+    const startTime = Date.now();
+    const maxWait = 5 * 60 * 1000; // 5 minutes
+
+    const poll = async () => {
+      if (!state.polling) return;
+      if (Date.now() - startTime > maxWait) {
+        state.error = t('tab.chat.code.err.approval_timeout');
+        state.polling = false;
+        render();
+        return;
+      }
+
+      try {
+        const resp = await assist(`/v1/code/projects/new/${encodeURIComponent(state.pollingKey)}`,
+          { space: false });
+
+        if (resp.status === 'done') {
+          state.polling = false;
+          await finish(resp);
+        } else if (resp.status === 'error' || resp.status === 'denied') {
+          state.polling = false;
+          state.approval = null;
+          state.submitting = false;
+          state.error = resp.status === 'denied' ? t('tab.chat.code.newproj.denied')
+            : (resp.error ? String(resp.error) : t('tab.chat.code.err.project_failed'));
+          render();
+        } else {
+          // Still running, poll again in 2 seconds
+          setTimeout(poll, 2000);
+        }
+      } catch (e) {
+        state.polling = false;
+        state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.poll_failed');
+        render();
+      }
+    };
+
+    poll();
+  }
+
+  function close() {
+    state.polling = false;
+    if (container.isConnected) {
+      container.remove();
+    }
+  }
+
+  // Initial load
+  loadData();
+}

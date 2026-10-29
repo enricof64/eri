@@ -16,6 +16,7 @@
 import * as C from './code.js';
 import * as F from './forks.js';
 import * as Ring from './context-ring.js';
+import * as NP from './new-project.js';
 import { costPerMtok } from './models.js';
 import { spaceHeaders, workSpace } from '../space-state.js';
 import { orb } from '../orb-ui.js';
@@ -199,6 +200,9 @@ function renderHome() {
     `<button type="button" class="btn chat-page-btn" data-code-act="refresh">${escHtml(t('tab.chat.code.refresh'))}</button>`
     // maintenance is the personal Code's (SPEC §55.1: code.personal_only)
     + (inWork() ? '' : `<button type="button" class="btn chat-page-btn" data-code-act="maint" aria-expanded="${M.maint ? 'true' : 'false'}">${escHtml(t('tab.chat.code.maint.button'))}</button>`)
+    // «Nuovo progetto» (SPEC §112) is the owner's, from the personal context
+    + (inWork() ? '' : `<button type="button" class="btn chat-page-btn" data-code-act="new-project">` + cfg.icons.plus
+    + `<span>${escHtml(t('tab.chat.code.newproj.title'))}</span></button>`)
     + `<button type="button" class="btn btn--primary chat-page-btn" data-code-act="new">` + cfg.icons.plus
     + `<span>${escHtml(t('tab.chat.code.new'))}</span></button>`);
   let body;
@@ -392,6 +396,24 @@ async function startNew() {
     if (M.form) { M.form.loading = false; M.form.error = codeErr(e); }
   }
   if (alive() && M.page === 'new') render();
+}
+
+/** Open the «Nuovo progetto» dialog for creating a new project. */
+function openNewProjectDialog() {
+  NP.openNewProjectDialog({
+    spaceId: null,  // personal context
+    onDone: (result) => {
+      if (result && result.session_id) {
+        openInChat(result.session_id);
+      } else if (result) {
+        refresh();
+      }
+    },
+    toast: cfg.toast,
+    t,
+    escHtml,
+    assist: cfg.assist,
+  });
 }
 
 const formProject = f => (f.mode === 'new' ? null : f.projects.find(x => x.path === f.project) || null);
@@ -1683,6 +1705,7 @@ function onClick(e) {
     case 'forks': toggleForks(b.dataset.project); break;
     case 'fork-clean': cleanForks(b.dataset.project, b.dataset.fork); break;
     case 'fork-clean-all': cleanForks(b.dataset.project, null); break;
+    case 'new-project': openNewProjectDialog(); break;
     case 'new': startNew(); break;
     case 'mode-confirm-cancel': if (M.form) { M.form.confirmMode = false; render(); } break;
     case 'mode-confirm-ok': create(true); break;
