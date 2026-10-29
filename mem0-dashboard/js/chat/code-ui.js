@@ -17,7 +17,7 @@ import * as C from './code.js';
 import * as F from './forks.js';
 import * as Ring from './context-ring.js';
 import * as NP from './new-project.js';
-import { costPerMtok } from './models.js';
+import { costPerMtok, modelLocation } from './models.js';
 import { spaceHeaders, workSpace } from '../space-state.js';
 import { orb } from '../orb-ui.js';
 import { queriSvg } from './queri.js';
@@ -46,6 +46,7 @@ const M = {
   open: null,            // {session, live, connected, tab, diff, approvals, caps, busy, checking, prPending, termOpen}
   maint: null,           // maintenance panel: {loading, data, view, error, selected: Set, running, result}
   forks: {},             // SPEC §86, the picker: folder -> {open, loading, data, error, busy, result}
+  codeModels: null,      // SPEC §125: GET /v1/code/models, for the in-session model chips
 };
 
 export function configure(c) { cfg = c; }
@@ -55,7 +56,7 @@ export function reset() {
   stopIo();
   embed = null;
   M.page = 'home'; M.access = 'unknown'; M.accessCode = ''; M.sessions = [];
-  M.form = null; M.open = null; M.maint = null; M.error = ''; M.workNames = null; M.forks = {};
+  M.form = null; M.open = null; M.maint = null; M.error = ''; M.workNames = null; M.forks = {}; M.codeModels = null;
 }
 
 /** In a work space (SPEC §55): project sessions, worktree only, a visibility. */
@@ -362,7 +363,7 @@ function maintHtml() {
 // ── new session ─────────────────────────────────────────────────────────────
 function newForm() {
   return { loading: true, error: '', projects: [], models: [], mode: 'worktree', project: null, slug: '', visibility: 'project',
-    executor: null, planner: '', task: '', check: '', creating: false,
+    executor: null, execReasoning: null, planner: '', planReasoning: null, task: '', check: '', creating: false,
     codeMode: 'classic', planTasks: false, openspecInit: false, confirmMode: false };
 }
 
@@ -387,8 +388,13 @@ async function startNew() {
     const first = f.projects[0];
     f.project = first ? first.path : null;
     if (first && !first.git && !inWork()) f.mode = 'direct';
-    f.executor = (m.defaults || {}).code_executor
-      || (f.models.find(x => (x.code_roles || []).includes('executor') && x.available) || {}).id || null;
+    M.codeModels = m;
+    // SPEC §125: a default pointing at a thinking variant selects its base + the variant's reasoning
+    const execs = C.codeModelChoices(f.models, 'executor');
+    const def = C.resolveStoredChoice(f.models, (m.defaults || {}).code_executor);
+    const ch = (def && execs.find(x => x.id === def.model)) || execs.find(x => x.available) || null;
+    f.executor = ch ? ch.id : null;
+    f.execReasoning = ch ? C.reasoningOf(ch, def && def.model === ch.id ? def.reasoning : null) : null;
     f.loading = false;
   } catch (e) {
     const a = accessOf(e);
@@ -479,6 +485,32 @@ function radio(name, value, checked, title, detail, extra = '') {
     <span><strong>${escHtml(title)}</strong>${detail ? `<small>${escHtml(detail)}</small>` : ''}</span></label>`;
 }
 
+/** The picker's line of a model: «Qwen 3.8 27B · Server». */
+const choiceText = m => `${m.label} · ${t(`tab.chat.models.location.${m.location}`)}`;
+
+/** The reasoning selector's <option>s of a choice ('' = the choice has no reasoning). */
+function reasoningOptionsHtml(choice, option) {
+  if (!choice || !choice.caps) return '';
+  const cur = C.reasoningOf(choice, option);
+  return choice.caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(C.reasoningText(o, t))}</option>`).join('');
+}
+
+/** New session (SPEC §125): one model select («none» first for the planner) + the reasoning select. */
+function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, help = '') {
+  const cur = choices.find(m => m.id === value) || null;
+  const optsHtml = (none !== null ? `<option value=""${value ? '' : ' selected'}>${escHtml(none)}</option>` : '')
+    + choices.map(m => `<option value="${escHtml(m.id)}"${m.id === value ? ' selected' : ''}${m.available ? '' : ' disabled'}>${escHtml(
+      choiceText(m))}</option>`).join('');
+  const reasonHtml = reasoningOptionsHtml(cur, reasoning);
+  const more = [detail(cur), help].filter(Boolean).join(' · ');
+  return `<fieldset class="code-fs"><legend>${escHtml(legend)}</legend><div class="code-modelpick">`
+    + `<select name="${escHtml(name)}" class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" aria-label="${escHtml(legend)}">${optsHtml}</select>`
+    + (reasonHtml ? `<select name="${escHtml(name)}_reasoning" class="chat-model-pick chat-reason-pick" aria-label="${escHtml(
+      t('tab.chat.reason_select.label'))}">${reasonHtml}</select>` : '')
+    + (cur && cur.paid ? paidChip() : '') + '</div>'
+    + (more ? `<small class="code-muted">${escHtml(more)}</small>` : '') + '</fieldset>';
+}
+
 function renderNew() {
   const f = M.form;
   const head = cfg.pageHead(t('tab.chat.code.new'),
@@ -504,12 +536,13 @@ function renderNew() {
       + (f.mode === 'worktree' && sel && !sel.git ? `<p class="code-err">${escHtml(t('tab.chat.code.mode.needs_git'))}</p>` : '')
       + (f.base && f.mode === 'worktree' ? `<p class="code-muted">${escHtml(t('tab.chat.code.forks.base', { branch: f.base }))}</p>` : '')
       + '</fieldset>';
-  const execs = f.models.filter(m => (m.code_roles || []).includes('executor'));
-  const plans = f.models.filter(m => (m.code_roles || []).includes('planner'));
-  const label = m => {
+  // SPEC §125: the chat's compact picker — «label · tag» per base model, then its reasoning selector
+  const execs = C.codeModelChoices(f.models, 'executor');
+  const plans = C.codeModelChoices(f.models, 'planner');
+  const detail = m => {
+    if (!m) return '';
     const c = m.paid ? costPerMtok(m.cost, lang()) : null;
-    return [m.label && m.label !== m.id ? m.label : '', m.paid ? t('tab.chat.code.paid') : '',
-      c ? t('tab.chat.code.cost_mtok', c) : '',
+    return [c ? t('tab.chat.code.cost_mtok', c) : '',
       m.available === false ? t('tab.chat.code.unavailable', { why: m.reason || '' }) : ''].filter(Boolean).join(' · ');
   };
   const valid = formValid(f);
@@ -525,13 +558,10 @@ function renderNew() {
       + radio('visibility', 'project', f.visibility !== 'private', t('tab.chat.space.vis_project'), t('tab.chat.code.vis_project_help'))
       + radio('visibility', 'private', f.visibility === 'private', t('tab.chat.space.vis_private'), t('tab.chat.code.vis_private_help'))
       + '</fieldset>' : '')
-    + `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.code.model'))}</legend>`
-    + execs.map(m => radio('executor', m.id, f.executor === m.id, m.id, label(m), m.available === false ? 'disabled' : '')).join('')
-    + '</fieldset>'
-    + `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.code.planner'))}</legend>`
-    + radio('planner', '', !f.planner, t('tab.chat.code.planner_none'), t('tab.chat.code.planner_none_help'))
-    + plans.map(m => radio('planner', m.id, f.planner === m.id, m.id, label(m), m.available === false ? 'disabled' : '')).join('')
-    + '</fieldset>' + notes
+    + modelFieldHtml('executor', t('tab.chat.code.model'), execs, f.executor, f.execReasoning, null, detail)
+    + modelFieldHtml('planner', t('tab.chat.code.planner'), plans, f.planner, f.planReasoning, t('tab.chat.code.planner_none'), detail,
+      f.planner ? '' : t('tab.chat.code.planner_none_help'))
+    + notes
     + `<label class="code-field"><span>${escHtml(t('tab.chat.code.first_message'))}</span>
         <textarea name="task" rows="3" placeholder="${escHtml(t('tab.chat.code.task_hint'))}">${escHtml(f.task)}</textarea>
         <small>${escHtml(t('tab.chat.code.first_message_help'))}</small></label>
@@ -600,7 +630,11 @@ async function create(confirmed = false) {
   if (C.AUTO_MODES.has(f.codeMode) && !confirmed) { f.confirmMode = true; render(); return; }
   f.confirmMode = false;
   f.creating = true; f.error = ''; render();
+  const ex = C.codeModelChoices(f.models, 'executor').find(m => m.id === f.executor);
+  const pl = f.planner ? C.codeModelChoices(f.models, 'planner').find(m => m.id === f.planner) : null;
   const body = { mode: f.mode, task: f.task.trim(), model: f.executor || undefined, planner_model: f.planner || undefined,
+    // SPEC §125: an option of that model's reasoning selector (omitted for a model without one)
+    reasoning: C.reasoningOf(ex, f.execReasoning) || undefined, planner_reasoning: C.reasoningOf(pl, f.planReasoning) || undefined,
     check: f.check.trim() || undefined, ...C.modeFields(f, formProject(f), confirmed) };
   if (f.mode === 'new') body.slug = f.slug; else body.path = f.project;
   if (f.base && f.mode === 'worktree') body.base = f.base;
@@ -650,6 +684,7 @@ export async function openSession(id, known) {
     M.open.loading = false;
     renderSession();
     refreshApprovals(id);
+    loadCodeModels(id);
     cfg.assist('/v1/code/capabilities').catch(e => (e && e.status === 404 ? { providers: [] } : null)).then(c => {
       if (isOpen(id)) { M.open.caps = c || { providers: [] }; renderChanges(); }
     });
@@ -805,7 +840,7 @@ function embedTabsHtml(o) {
 /** Fills Code's parts the chat just rendered (the permission chip, the panel). */
 export function paint() {
   if (!embed || !alive() || !M.open) return;
-  renderPermChip(); renderChanges(); renderPlan();
+  renderModelChips(); renderChanges(); renderPlan();
 }
 
 /** The chat's composer: a message (a steer while the agent works), stop, resume. */
@@ -897,6 +932,8 @@ function onEvent(id, ev) {
   }
   if (ev.type === 'extended') { M.open.live.budgetWarned = false; refreshSession(id); }
   if (ev.type === 'pr_status' || ev.type === 'merged') { refreshSession(id); }
+  // SPEC §125: the model changed (here or from another client): the header shows the new model_info
+  if (ev.type === 'model') { refreshSession(id); }
   // text deltas arrive many per second: one paint per frame
   if (paintQueued) return;
   paintQueued = true;
@@ -1020,6 +1057,87 @@ function renderCodeModeChip() {
     + '</div>';
 }
 
+// ── model + reasoning chips in the composer (SPEC §125) ──────────────────────
+
+/** The model choices of the in-session chips (once per space; the new-session form refreshes them). */
+async function loadCodeModels(id) {
+  if (M.codeModels) { renderModelChips(); return; }
+  try { M.codeModels = await cfg.assist('/v1/code/models'); } catch { return; /* no chips: the header still says the model */ }
+  if (isOpen(id)) renderModelChips();
+}
+
+/**
+ * Next to the composer's chips: «Qwen 3.8 27B · Server» and «Ragiona · Alto»,
+ * enabled only between prompts. Embedded, the chat's composer is redrawn on
+ * every render: the chips are put back after its permission chip each time.
+ */
+function renderModelChips() {
+  if (!alive() || !M.open || !host) return;
+  const o = M.open;
+  const anchor = embed ? host.querySelector('.chat-composer .code-permchip') : host.querySelector('.code-composer .code-modechip');
+  host.querySelectorAll('.code-modelchips').forEach(x => x.remove());
+  const choices = C.codeModelChoices(M.codeModels, 'executor');
+  const cur = C.sessionChoice(o.session, M.codeModels);
+  if (!anchor || !choices.length || !cur || o.loading) return;
+  let list = choices;
+  if (!list.some(m => m.id === cur.model)) {
+    // a model no longer offered (or not of this role): shown, not pickable
+    const info = o.session.model_info || {};
+    list = [{ id: cur.model, label: info.label || cur.model, location: modelLocation(info.cloud === true, info.paid === true), available: false, caps: null }].concat(list);
+  }
+  const ch = list.find(m => m.id === cur.model);
+  const off = !C.canChangeModel(o.session, o.live) || !!o.busy;
+  const title = off ? t('tab.chat.code.model_idle_only') : t('tab.chat.models.label');
+  const reasonHtml = reasoningOptionsHtml(ch, cur.reasoning);
+  const thinking = C.reasoningOf(ch, cur.reasoning) !== 'off';
+  const span = document.createElement('span');
+  span.className = 'code-modelchips';
+  span.innerHTML = `<select class="chat-model-pick${ch && ch.paid ? ' chat-model-pick--paid' : ''}" data-code-model-pick
+      aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>`
+    + list.map(m => `<option value="${escHtml(m.id)}"${m.id === cur.model ? ' selected' : ''}${m.available ? '' : ' disabled'}>${escHtml(choiceText(m))}</option>`).join('')
+    + '</select>'
+    + (reasonHtml ? `<select class="chat-model-pick chat-reason-pick${thinking ? ' chat-reason-pick--on' : ''}" data-code-reason-pick
+      aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>${reasonHtml}</select>` : '');
+  anchor.insertAdjacentElement('afterend', span);
+}
+
+/** A pick in the chips: `POST …/model` between prompts (a paid model is confirmed first). */
+function changeModel(el) {
+  const o = M.open;
+  const cur = C.sessionChoice(o.session, M.codeModels);
+  const choices = C.codeModelChoices(M.codeModels, 'executor');
+  if (!cur || !C.canChangeModel(o.session, o.live) || o.busy) { renderModelChips(); return; }
+  const isModel = el.dataset.codeModelPick !== undefined;
+  const model = isModel ? el.value : cur.model;
+  const ch = choices.find(m => m.id === model);
+  const reasoning = isModel ? C.startOption(ch) : C.reasoningOf(ch, el.value);
+  const body = C.modelChangeBody(cur, model, reasoning);
+  if (!body) return;
+  if (body.model && ch && ch.paid) {
+    const c = costPerMtok(ch.cost, lang());
+    const msg = [t('tab.chat.code.model_paid_confirm', { model: ch.label }), ch.costNote || t('tab.chat.code.paid_note'),
+      c ? t('tab.chat.code.cost_mtok', c) : ''].filter(Boolean).join('\n\n');
+    if (!window.confirm(msg)) { renderModelChips(); return; }
+  }
+  act('model', async id => {
+    let r;
+    try {
+      r = await cfg.assist(C.modelChangePath(id), { body });
+    } catch (e) {
+      // 409 while the session works: say it in this action's words; the chips go back to the session's model
+      if (e && e.code === 'session.busy') { cfg.toast(t('tab.chat.code.err.model_busy')); return; }
+      throw e;
+    } finally { if (isOpen(id)) renderModelChips(); }
+    if (!isOpen(id) || !r || typeof r !== 'object') return;
+    const { changed, ...s } = r;
+    if (s.id === id) {
+      M.open.session = { ...M.open.session, ...s };
+      M.sessions = M.sessions.map(x => (x.id === id ? M.open.session : x));
+    }
+    renderHeadline(); renderModelChips(); repaint();
+  });
+}
+
 /** The person switches the code mode; it applies from the agent's next action. */
 function switchCodeMode(target) {
   const o = M.open;
@@ -1060,7 +1178,7 @@ function renderHeadline() {
   const o = M.open;
   const s = o.session;
   const st = C.effectiveStatus(s, o.live);
-  const meta = [s.path, s.branch, s.model].filter(Boolean).join(' · ');
+  const meta = [s.path, s.branch, C.sessionModelText(s, 'executor', t)].filter(Boolean).join(' · ');
   const q = C.queueView(s, o.live);
   const b = C.isActive(s, o.live) ? C.budgetView(s, o.live) : null;
   const cost = C.costText(s, lang());
@@ -1213,7 +1331,7 @@ function tailHtml(o) {
 
 /** The welcome banner at the top of every session, like a CLI splash. */
 function bannerHtml(o) {
-  const f = C.bannerFacts(o.session);
+  const f = C.bannerFacts(o.session, t);
   const line = (k, v, dot) => `<div class="code-banner-row"><span class="code-banner-k">${escHtml(t(`tab.chat.code.banner.${k}`))}</span>`
     + (dot ? `<span class="code-banner-dot code-banner-dot--${escHtml(dot)}" aria-hidden="true"></span>` : '')
     + `<span class="code-banner-v">${escHtml(v)}</span></div>`;
@@ -1376,6 +1494,7 @@ function renderComposerState() {
       : plan && (plan.state === 'blocked' || plan.state === 'failed') ? 'tab.chat.code.plan.message_blocked'
         : 'tab.chat.code.message_hint');
   form.querySelectorAll('button').forEach(b => { b.disabled = !!o.busy; });
+  renderModelChips();
 }
 
 // ── changes ─────────────────────────────────────────────────────────────────
@@ -1827,6 +1946,21 @@ function onChange(e) {
   }
   if (f && el.name === 'openspec_init') { f.openspecInit = el.checked; render(); return; }
   if (f && el.name === 'plan_tasks') { f.planTasks = el.checked; render(); return; }
+  if (f && el.tagName === 'SELECT' && ['executor', 'planner', 'executor_reasoning', 'planner_reasoning'].includes(el.name)) {
+    // SPEC §125: a new model starts from its own reasoning default
+    const role = el.name.startsWith('planner') ? 'planner' : 'executor';
+    const ch = C.codeModelChoices(f.models, role).find(m => m.id === (el.name === role ? el.value : role === 'planner' ? f.planner : f.executor));
+    if (el.name === 'executor') { f.executor = el.value; f.execReasoning = C.startOption(ch); }
+    else if (el.name === 'planner') { f.planner = el.value; f.planReasoning = C.startOption(ch); }
+    else if (role === 'executor') f.execReasoning = C.reasoningOf(ch, el.value);
+    else f.planReasoning = C.reasoningOf(ch, el.value);
+    render();
+    return;
+  }
+  if (el.dataset && (el.dataset.codeModelPick !== undefined || el.dataset.codeReasonPick !== undefined) && M.open) {
+    changeModel(el);
+    return;
+  }
   if (!f || el.type !== 'radio') return;
   if (el.name === 'codemode') { f.codeMode = C.CODE_MODES.includes(el.value) ? el.value : 'classic'; f.confirmMode = false; }
   else if (el.name === 'workspace') f.mode = el.value;
@@ -1862,7 +1996,7 @@ function onKey(e) {
       return;
     }
     if (M.open && M.open.permMenu) {
-      M.open.permMenu = false; renderPermChip();
+      M.open.permMenu = false; renderModelChips();
       host.querySelector('[data-code-act="perm-menu"]')?.focus();
       return;
     }

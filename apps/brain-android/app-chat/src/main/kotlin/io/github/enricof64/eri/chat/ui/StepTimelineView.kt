@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -156,6 +157,9 @@ private fun StepRow(r: TimelineRow) {
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
             // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
             stringResource(R.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
+        // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», the same family as the mode note
+        is TimelineRow.ModelChange -> StepLine(Icons.Rounded.Memory, stringResource(R.string.steps_model_change,
+            listOfNotNull(r.text.ifBlank { null }, r.reasoning?.let { reasoningOptionLabel(it) }).joinToString(" · ")), tint = c.t2)
         is TimelineRow.Tool -> {
             val asks = r.name == StepTimeline.ASK_USER
             val name = toolLabel(r.name)

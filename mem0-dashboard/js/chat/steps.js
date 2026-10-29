@@ -8,11 +8,12 @@
  * and from ERI Code's session modes (§25.16) task (one plan task) and
  * auto_approved (an approval Auto mode granted by itself, or a read-only
  * command that needed none), compaction (the engine condensed its context: a
- * divider in the transcript), permission_mode (the person switched it, §25.17).
+ * divider in the transcript), permission_mode (the person switched it, §25.17),
+ * model (the person changed the session's model between prompts, §125).
  */
 
 const KINDS = new Set(['reasoning', 'tool', 'text', 'loop_detected', 'task', 'auto_approved', 'compaction',
-  'permission_mode']);
+  'permission_mode', 'model']);
 
 /** `list` with `step` added, or replacing the step with the same id. */
 export function applyStep(list, step) {
@@ -47,6 +48,7 @@ export function applyReasoningDelta(list, id, delta) {
  *   {type:'task', key, task, text, status, ms, error}     (task: the plan task id, "1.2")
  *   {type:'auto', key, tool, args, reason, readonly}   (readonly: «auto (sola lettura)», §27.8)
  *   {type:'perm', key, mode}                           (the permission mode was switched, §25.17)
+ *   {type:'model', key, model, text, mode}             (the model was changed, §125; mode = reasoning option)
  *   {type:'compaction', key, reason, status, before, after, error, errorCode}
  */
 export function groupSteps(steps) {
@@ -79,6 +81,9 @@ export function groupSteps(steps) {
                   reason: String(s.text || ''), ...(s.readonly === true ? { readonly: true } : {}) });
     } else if (s.kind === 'permission_mode') {
       rows.push({ type: 'perm', key, mode: String(s.mode || '') });
+    } else if (s.kind === 'model') {
+      rows.push({ type: 'model', key, model: String(s.name || ''), text: String(s.text || s.name || ''),
+                  mode: s.mode ? String(s.mode) : '' });
     } else if (s.kind === 'compaction') {
       rows.push({ type: 'compaction', key, reason: String(s.reason || ''),
                   status: s.status === 'running' || s.status === 'error' ? s.status : 'ok',

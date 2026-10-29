@@ -5,13 +5,16 @@ personal space; in a work space by space role, on the projects' primary repos
     GET    /v1/code/projects                     picker (folders of the projects root)
     GET    /v1/code/models                       models usable by Code for this user
     GET    /v1/models/registry?use=chat|code     the shared model registry (§25.4)
-    POST   /v1/code/sessions                     {mode, path|slug, task? (empty = ready, waits for the first message), model?, planner_model?, base?, check?,
+    POST   /v1/code/sessions                     {mode, path|slug, task? (empty = ready, waits for the first message), model?, planner_model?,
+                                                  reasoning?, planner_reasoning? (SPEC §125), base?, check?,
                                                   code_mode?: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
                                                   auto_confirmed? (required for semi_auto/full_auto); (or legacy session_mode/permission_mode; ticket #42)}
     GET    /v1/code/sessions                     list
     GET    /v1/code/sessions/{id}                state (+ runner state)
     GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`, `?view=1` for screen view), `?wait=0` JSON snapshot
     POST   /v1/code/sessions/{id}/message        {text, delivery: prompt|steer|follow_up}
+    POST   /v1/code/sessions/{id}/model          {model?, reasoning?, planner_model?, planner_reasoning?, no_planner?}
+                                                  the model of the next prompts (SPEC §125; 409 while working)
     POST   /v1/code/sessions/{id}/resume         continue after an interruption
     POST   /v1/code/sessions/{id}/abort
     POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
@@ -67,6 +70,10 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     except model_registry.RegistryError as e:
         raise ApiError(500, "models.registry_invalid", str(e))
     reg = model_registry.load()
+    if use == "code":
+        # SPEC §125: names, reasoning caps and the person's start option per row
+        from .model_choice import code_rows
+        rows = code_rows(rows, person, reg)
     result = {"use": use, "results": rows, "defaults": reg.defaults}
     if use == "chat":
         result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
@@ -182,6 +189,10 @@ class CreateIn(BaseModel):
     task: str = Field("", max_length=20000)
     model: Optional[str] = Field(None, max_length=120)
     planner_model: Optional[str] = Field(None, max_length=120)
+    # SPEC §125: one of the model's `reasoning_options` (off | a level | on);
+    # absent = the person's chat default for a base model, the alias's own for an alias
+    reasoning: Optional[str] = Field(None, max_length=16)
+    planner_reasoning: Optional[str] = Field(None, max_length=16)
     check: Optional[str] = Field(None, max_length=500)
     title: Optional[str] = Field(None, max_length=200)
     # Code modes (SPEC ticket #42): the new unified mode system
@@ -281,6 +292,7 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
     try:
         person, scope = model_registry.caller(p)
         executor, planner = model_registry.resolve_code(person, req.model, req.planner_model, scope=scope)
+        reasoning, planner_reasoning = _start_reasoning(person, req, executor, planner)
     except model_registry.RegistryError as e:
         raise ApiError(422, "code.model", str(e))
     task = req.task.strip()
@@ -313,7 +325,8 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
                                req.check, title, code_mode=effective_code_mode, plan_tasks=plan_tasks,
                                openspec_init=req.openspec_init, clone=clone,
                                fetch=req.fetch, fetch_forge=fetch_forge, project=project,
-                               visibility=req.visibility)
+                               visibility=req.visibility, reasoning=reasoning,
+                               planner_reasoning=planner_reasoning)
 
         # If full_auto was requested, ask for full_auto approval
         if code_mode == "full_auto":
@@ -332,6 +345,31 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
         return out
     except ApiError as e:
         raise _mapped(e)
+
+
+def _start_reasoning(person: str, req: CreateIn, executor: Any, planner: Any):
+    """SPEC §125: the reasoning of a new session's models. Sent = validated by
+    `model_choice.entry`; absent on a base model = the person's chat default
+    (`reasoning_default` / `reasoning_level`, §37.3); an alias (`eri-high`) keeps
+    its own thinking (None: the alias as is)."""
+    from .. import chat_prefs
+    from . import model_choice
+    prefs = chat_prefs.get(person)
+
+    def one(m: Any, sent: Optional[str]) -> Optional[str]:
+        if m is None:
+            return None
+        if sent:
+            opts = model_choice.options(m.id).get("reasoning_options") or []
+            if sent not in opts:
+                raise model_registry.RegistryError(
+                    f"model {m.id!r}: reasoning must be one of {', '.join(opts) or '(none)'}")
+            return sent
+        if model_choice._variant_of(m.id, model_registry.load()):
+            return None
+        return model_choice.default_option(m.id, prefs)
+
+    return one(executor, req.reasoning), one(planner, req.planner_reasoning)
 
 
 def _project_title(req: CreateIn) -> str:
@@ -479,7 +517,7 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
         for m in (r.get("model"), r.get("planner_model")):
             if m and model_registry.is_paid(m):
                 try:
-                    paid_models.ensure_budget(m)
+                    paid_models.ensure_budget(m.split("@", 1)[0])
                 except ApiError as e:
                     raise _mapped(e)
     extra = await svc.first_message(r, text)        # SPEC §28.5: {} unless it is the first message
@@ -501,6 +539,28 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
     svc.update(r["id"], status="running" if out.get("started") else r["status"])
     svc.watch(r["id"])
     return out
+
+
+class ModelIn(BaseModel):
+    """SPEC §125: the model of the next prompts. All optional: `model` absent =
+    the current one (only the reasoning changes)."""
+    model: Optional[str] = Field(None, max_length=120)
+    reasoning: Optional[str] = Field(None, max_length=16)
+    planner_model: Optional[str] = Field(None, max_length=120)
+    planner_reasoning: Optional[str] = Field(None, max_length=16)
+    no_planner: bool = False
+
+
+@router.post("/v1/code/sessions/{sid}/model")
+async def set_model(sid: str, req: ModelIn, p: Principal = Depends(require_principal)):
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    svc.drive(r, p)
+    try:
+        return await svc.set_model(p, r, req.model, req.reasoning, req.planner_model,
+                                   req.planner_reasoning, req.no_planner)
+    except ApiError as e:
+        raise _mapped(e)
 
 
 @router.post("/v1/code/sessions/{sid}/message")

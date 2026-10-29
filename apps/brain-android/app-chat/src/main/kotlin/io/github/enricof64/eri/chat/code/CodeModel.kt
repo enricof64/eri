@@ -95,6 +95,8 @@ data class CodeLive(
     val permissionMode: String? = null,
     /** What the agent does right now (`activity` event, SPEC §90); null = nothing (or an older server). */
     val activity: CodeActivity? = null,
+    /** SPEC §125: the model id after a `model` event; null = use the session's. */
+    val model: String? = null,
 ) {
     /** A compaction is under way (its divider step is `running`). */
     val compacting: Boolean get() = turns.lastOrNull()?.steps?.any { it.kind == ChatStep.COMPACTION && it.status == "running" } == true
@@ -216,6 +218,7 @@ object CodeReducer {
             codeMode = ev.str("code_mode")?.takeIf { it in CodeMode.ALL } ?: s.codeMode,
             sessionMode = ev.str("session_mode") ?: ev.str("to") ?: s.sessionMode
         )
+        "model" -> ev.str("model")?.takeIf { it.isNotBlank() }?.let { s.copy(model = it) } ?: s
         "permission_mode" -> ev.str("to")?.takeIf { it in LEGACY_PERMISSION_MODES }?.let { s.copy(permissionMode = it) } ?: s
         "checkpoint" -> s.copy(checkpoints = s.checkpoints.filterNot { it.task != null && it.task == ev.str("task") } +
             CodeCheckpoint(ev.str("task"), ev.str("commit"), ev.str("error")))

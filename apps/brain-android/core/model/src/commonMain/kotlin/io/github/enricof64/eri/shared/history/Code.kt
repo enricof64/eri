@@ -27,6 +27,10 @@ data class CodeSession(
     val title: String? = null,
     val model: String? = null,
     @SerialName("planner_model") val plannerModel: String? = null,
+    /** SPEC §125: the executor named for display (null = older server: show [model]). */
+    @SerialName("model_info") val modelInfo: CodeModelRef? = null,
+    /** SPEC §125: the planner named for display (null = no planner, or an older server). */
+    @SerialName("planner_model_info") val plannerModelInfo: CodeModelRef? = null,
     val status: String = "",
     val created: Double = 0.0,
     val updated: Double = 0.0,
@@ -137,6 +141,22 @@ data class CodeSession(
 
 @Serializable
 data class CodeError(val code: String = "", val message: String = "")
+
+/**
+ * SPEC §125: a session's model as the person sees it — [label] (never the raw
+ * id) and the reasoning option in force. [id] is what is stored (it may be a
+ * thinking-variant alias), [model] the base registry row it stands for.
+ */
+@Serializable
+data class CodeModelRef(
+    val id: String = "",
+    val model: String = "",
+    val label: String = "",
+    /** `off` | a level (`low`…`xhigh`) | `on`; null = the model has no reasoning choice. */
+    val reasoning: String? = null,
+    val paid: Boolean = false,
+    val cloud: Boolean = false,
+)
 
 @Serializable
 data class CodeHostAccess(
@@ -558,6 +578,12 @@ data class CodeModelInfo(
     @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
     @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
     @SerialName("default_reasoning") val defaultReasoning: String? = null,
+    /** SPEC §125 (Code): the option a new choice of this model starts from; null = no reasoning. */
+    @SerialName("start_reasoning") val startReasoning: String? = null,
+    /** SPEC §125 (Code): this row is only a thinking variant of the row [variantOf] (folded in the pickers). */
+    @SerialName("variant_of") val variantOf: String? = null,
+    /** SPEC §125 (Code): the reasoning option the variant [variantOf] stands for. */
+    @SerialName("variant_reasoning") val variantReasoning: String? = null,
 ) {
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
@@ -604,6 +630,9 @@ data class CodeCreateRequest(
     val slug: String? = null,
     val model: String? = null,
     @SerialName("planner_model") val plannerModel: String? = null,
+    /** SPEC §125: an option of [model]'s `reasoning_options`; null (not sent) = a model without options. */
+    val reasoning: String? = null,
+    @SerialName("planner_reasoning") val plannerReasoning: String? = null,
     val check: String? = null,
     // new unified execution mode (SPEC §25)
     /** `classic` | `plan` | `semi_auto` | `full_auto`; null = the server's default (classic). */
@@ -629,6 +658,16 @@ data class CodeCreateRequest(
     @SerialName("project_id") val projectId: String? = null,
     /** Work spaces: `project` (default) | `private`. Refused in the personal space (`code.work_only`). */
     val visibility: String? = null,
+)
+
+/**
+ * SPEC §125: `POST /v1/code/sessions/{id}/model`, between prompts. [model] null
+ * (not sent) = keep the current model and change only [reasoning].
+ */
+@Serializable
+data class CodeModelChangeRequest(
+    val model: String? = null,
+    val reasoning: String? = null,
 )
 
 @Serializable

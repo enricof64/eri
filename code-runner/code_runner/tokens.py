@@ -25,11 +25,16 @@ def _unb64(s: str) -> bytes:
 
 
 def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[float] = None,
-         registries: bool = False, mcp: bool = False) -> str:
+         registries: bool = False, mcp: bool = False,
+         routes: Optional[Dict[str, Dict[str, Any]]] = None) -> str:
     """`registries`: the session may also use the package-registry routes of
     the egress proxy (Auto mode with CODE_AUTO_REGISTRY_EGRESS, SPEC §25.16).
     `mcp`: the session may reach the owner's MCP servers through the proxy,
-    which adds their bearer itself (full access, SPEC §83.3)."""
+    which adds their bearer itself (full access, SPEC §83.3).
+    `routes`: {session model id: {"model": upstream, "kw": chat_template_kwargs}}
+    for the ids that name a model + reasoning choice (SPEC §125): the proxy
+    sends the upstream model with those parameters, the sandbox cannot change
+    them (they are signed with the rest)."""
     if len(key) < 32:
         raise ValueError("egress key must be at least 32 characters")
     claims: Dict[str, Any] = {"sid": sid, "models": list(models), "exp": int((now or time.time()) + ttl_s)}
@@ -37,6 +42,8 @@ def mint(key: str, sid: str, models: List[str], ttl_s: float, now: Optional[floa
         claims["reg"] = 1
     if mcp:
         claims["mcp"] = 1
+    if routes:
+        claims["routes"] = {k: v for k, v in routes.items() if k in claims["models"]}
     body = _b64(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode())
     sig = hmac.new(key.encode(), f"{PREFIX}.{body}".encode(), hashlib.sha256).digest()
     return f"{PREFIX}.{body}.{_b64(sig)}"

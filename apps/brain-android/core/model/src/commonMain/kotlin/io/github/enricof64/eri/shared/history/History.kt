@@ -464,7 +464,7 @@ data class ChatStep(
     @SerialName("error_code") val errorCode: String? = null,
     /** `auto_approved`: a provably read-only command, «auto (sola lettura)» (SPEC §27.8). */
     val readonly: Boolean? = null,
-    /** `permission_mode`: the mode the person switched to (SPEC §25.17). */
+    /** `permission_mode`: the mode the person switched to (SPEC §25.17); `model`: the reasoning option (SPEC §125). */
     val mode: String? = null,
     /** `consult_agent` tool step (SPEC §117): the agent ERI asked. */
     val agent: String? = null,
@@ -484,6 +484,8 @@ data class ChatStep(
         const val COMPACTION = "compaction"
         /** ERI Code: the person switched the permission mode (`mode`). */
         const val PERMISSION_MODE = "permission_mode"
+        /** ERI Code (SPEC §125): the person changed the model (`name` = new id, `text` = its label, `mode` = reasoning option). */
+        const val MODEL = "model"
     }
 }
 

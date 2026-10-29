@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
@@ -106,6 +107,8 @@ interface CodeSource {
     suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?): CodeModeResult
     /** Work sessions (SPEC §55.3): `project` | `private`; its author or a space owner/admin. */
     suspend fun setVisibility(id: String, visibility: String): CodeSession = throw UnsupportedOperationException()
+    /** SPEC §125: `POST /v1/code/sessions/{id}/model`, between prompts. */
+    suspend fun setModel(id: String, body: CodeModelChangeRequest): CodeSession = throw UnsupportedOperationException()
     /** Request or revoke server access (SPEC §27.9). */
     suspend fun hostAccess(id: String, enable: Boolean, reason: String = ""): JsonObject = throw UnsupportedOperationException()
     /** SPEC §86: the local forks of a main project folder. */
@@ -159,6 +162,7 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?) =
         api().setCodeMode(id, codeMode, planTasks, openspecInit, confirmed)
     override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
+    override suspend fun setModel(id: String, body: CodeModelChangeRequest) = api().setModel(id, body)
     override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
     override suspend fun cleanForks(project: String, paths: List<String>) = api().cleanForks(project, paths)
@@ -228,6 +232,9 @@ data class NewSessionForm(
     val executor: String? = null,
     /** null = no separate planning phase. */
     val planner: String? = null,
+    /** SPEC §125: the executor's reasoning option (null = a model without options). */
+    val reasoning: String? = null,
+    val plannerReasoning: String? = null,
     val task: String = "",
     val check: String = "",
     val creating: Boolean = false,
@@ -273,8 +280,18 @@ data class NewSessionForm(
         OWNER_RE.matches(cloneOwner.trim()) && OWNER_RE.matches(cloneRepo.trim().removeSuffix(".git"))
     val selectedProject: CodeProject? get() = projects.firstOrNull { it.path == project }
     /** Local models first, paid API models after them (badged in the picker). */
-    val executors: List<CodeModelInfo> get() = PaidModels.forRole(models, "executor")
-    val planners: List<CodeModelInfo> get() = PaidModels.forRole(models, "planner")
+    /** SPEC §125: base rows only (a thinking variant is folded into its base and its reasoning selector). */
+    val executors: List<CodeModelInfo> get() = CodeModelChoice.forRole(models, "executor")
+    val planners: List<CodeModelInfo> get() = CodeModelChoice.forRole(models, "planner")
+    /** The reasoning selector of the executor / the planner (empty = none shown). */
+    val reasoningOptions: List<String> get() = CodeModelChoice.options(models, executor)
+    val plannerReasoningOptions: List<String> get() = if (planner == null) emptyList() else CodeModelChoice.options(models, planner)
+
+    /** A model picked in the list: its reasoning starts from the model's own start option. */
+    fun withExecutor(id: String): NewSessionForm = CodeModelChoice.resolve(models, id).let { copy(executor = it.model, reasoning = it.reasoning) }
+    fun withPlanner(id: String?): NewSessionForm =
+        if (id == null) copy(planner = null, plannerReasoning = null)
+        else CodeModelChoice.resolve(models, id).let { copy(planner = it.model, plannerReasoning = it.reasoning) }
     /** A worktree needs a git repository. */
     val modeAllowed: Boolean get() = mode != CodeSessionSource.WORKTREE || selectedProject?.git != false
     /** Plan mode needs a git workspace: not available «directly in the folder». */
@@ -309,6 +326,8 @@ data class NewSessionForm(
         repoName = if (mode == CodeSessionSource.CLONE) cloneRepo.trim().removeSuffix(".git") else null,
         fetch = if (source == CodeSourceKind.REMOTE && mode == CodeSessionSource.WORKTREE) true else null,
         model = executor, plannerModel = planner,
+        reasoning = CodeModelChoice.reasoningFor(models, executor, reasoning),
+        plannerReasoning = planner?.let { CodeModelChoice.reasoningFor(models, it, plannerReasoning) },
         check = check.trim().ifBlank { null },
         // New unified execution mode (SPEC §25)
         codeMode = codeMode,
@@ -373,7 +392,16 @@ data class OpenSession(
     val planDocs: PlanDocsState? = null,
     /** «Cambia modalità» to this mode needs the OpenSpec consent (422 `code.openspec_consent`). */
     val modeConsent: String? = null,
+    /** SPEC §125: the Code models (`GET /v1/code/models`), for the composer's model chip; empty = no chip. */
+    val models: List<CodeModelInfo> = emptyList(),
+    /** SPEC §125: a switch to this paid model waits for the paid confirmation. */
+    val paidSwitch: CodeModelInfo? = null,
 ) {
+    /** SPEC §125: the executor now (base row + reasoning). */
+    val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
+    /** The model chip is offered and usable now (between prompts). */
+    val canChangeModel: Boolean get() = CodeModelChoice.canChange(this)
+
     /** The unified code mode now (SPEC §25); the live mode event wins. */
     val codeMode: String get() = CodeMode.of(live.codeMode, session.codeMode, session.sessionMode, session.permissionMode)
     /** The modes this session may switch to. */
@@ -644,6 +672,9 @@ class CodeViewModel(
                     }
                 }
 
+                // SPEC §125: a default that is a thinking variant selects its base with the variant's reasoning
+                val start = CodeModelChoice.resolve(models.results, models.defaults["code_executor"]
+                    ?: CodeModelChoice.forRole(models.results, "executor").firstOrNull { it.available }?.id)
                 _state.update { s ->
                     val f = s.form ?: return@update s
                     val first = filteredProjects.firstOrNull()
@@ -653,8 +684,8 @@ class CodeViewModel(
                         spaceProjects = catalog.spaceProjects,
                         project = f.project ?: first?.path,
                         mode = if (first != null && !first.git) CodeSessionSource.DIRECT else f.mode,
-                        executor = f.executor ?: models.defaults["code_executor"]
-                            ?: models.results.firstOrNull { "executor" in it.codeRoles && it.available }?.id,
+                        executor = f.executor ?: start.model,
+                        reasoning = if (f.executor != null) f.reasoning else start.reasoning,
                         unified = unified,
                     ))
                 }
@@ -910,6 +941,7 @@ class CodeViewModel(
                 if (started) listen(id)
                 refreshApprovals(id)
                 loadCapabilities(id)
+                loadModels(id)
                 if (openOf(id)?.hasPlan == true) loadPlan()
             } catch (e: TimeoutCancellationException) {
                 updateOpen(id) { it.copy(loading = false, loadFailed = true) }
@@ -930,6 +962,12 @@ class CodeViewModel(
                 }
             }
         }
+    }
+
+    /** SPEC §125: the list behind the composer's model chip (none on failure: no chip, nothing else changes). */
+    private fun loadModels(id: String) = viewModelScope.launch {
+        val rows = runCatching { source.models().results }.getOrNull() ?: return@launch
+        updateOpen(id) { it.copy(models = rows) }
     }
 
     private fun loadCapabilities(id: String) = viewModelScope.launch {
@@ -972,6 +1010,8 @@ class CodeViewModel(
             // the documents change with the plan: re-read them (the tab shows the live plan meanwhile)
             "plan" -> if (openOf(id)?.planDocs != null || openOf(id)?.tab == CodeTab.PLAN) loadPlan()
             "mode" -> refreshSession(id)
+            // SPEC §125: the header names the new model from the session's `model_info`
+            "model" -> refreshSession(id)
             "host_access" -> refreshSession(id)
             "budget_warning" -> {
                 // SPEC §97: «mancano 5 min» before a limit stops the run
@@ -1161,6 +1201,47 @@ class CodeViewModel(
                 updateOpen(id) { it.copy(busy = null) }
             }
         }
+    }
+
+    /**
+     * SPEC §125: pick another model in the composer (between prompts). It starts
+     * from its own reasoning start option; a paid model asks the paid confirmation first.
+     */
+    fun changeModel(modelId: String, confirmed: Boolean = false) {
+        val o = _state.value.open ?: return
+        if (!o.canChangeModel || modelId == o.currentModel.model) return
+        val m = o.models.firstOrNull { it.id == modelId } ?: return
+        if (!m.available) return
+        if (m.paid && !confirmed) {
+            updateOpen(o.session.id) { it.copy(paidSwitch = m) }
+            return
+        }
+        postModel(o.session.id, CodeModelChangeRequest(model = modelId, reasoning = CodeModelChoice.start(m)))
+    }
+
+    fun confirmPaidSwitch() {
+        val m = _state.value.open?.paidSwitch ?: return
+        updateOpenCurrent { it.copy(paidSwitch = null) }
+        changeModel(m.id, confirmed = true)
+    }
+
+    fun cancelPaidSwitch() = updateOpenCurrent { it.copy(paidSwitch = null) }
+
+    /** SPEC §125: another reasoning option for the same model (no `model` sent). */
+    fun changeReasoning(option: String) {
+        val o = _state.value.open ?: return
+        if (!o.canChangeModel || option == o.currentModel.reasoning) return
+        if (option !in CodeModelChoice.options(o.models, o.currentModel.model)) return
+        postModel(o.session.id, CodeModelChangeRequest(reasoning = option))
+    }
+
+    private fun postModel(id: String, body: CodeModelChangeRequest) = act(id, "model") {
+        // 409 (working/closed), 422 `code.model`, 402 `code.budget_exceeded`: the error shows, nothing changes
+        val s = source.setModel(id, body)
+        updateOpen(id) { it.copy(session = it.session.copy(model = s.model ?: it.session.model,
+            plannerModel = s.plannerModel ?: it.session.plannerModel,
+            modelInfo = s.modelInfo ?: it.session.modelInfo, plannerModelInfo = s.plannerModelInfo ?: it.session.plannerModelInfo)) }
+        refreshSession(id)
     }
 
     fun confirmModeConsent() {

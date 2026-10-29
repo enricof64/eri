@@ -22,6 +22,8 @@
     POST /sessions/{id}/mode          {code_mode: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
                                        confirmed?, approval_id?, dry_run?, by?} (§25.22); the older
                                        {session_mode} is mapped
+    POST /sessions/{id}/model         {model, models, planner_model?, keep_planner?, note?} the model of the
+                                       next run, between prompts (SPEC §125; 409 while working)
     POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?}: the older endpoint,
                                        mapped onto the modes (§25.22)
     POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?} (§27.9)
@@ -331,6 +333,10 @@ class ModelSpec(BaseModel):
     context_window: int = 122880
     max_tokens: int = 16384
     vision: bool = False
+    # SPEC §125: a model + reasoning choice — the egress proxy sends `upstream`
+    # with these template parameters for `id`
+    upstream: Optional[str] = Field(None, max_length=120)
+    chat_template_kwargs: Optional[Dict[str, Any]] = None
 
 
 class SkillSpec(BaseModel):
@@ -396,7 +402,7 @@ async def create(req: CreateIn):
     if root_problem():
         raise HTTPException(503, {"code": "runner.root", "message": root_problem()})
     sess = await manager().create(
-        req.owner, req.mode, req.task, req.model, [m.model_dump() for m in req.models],
+        req.owner, req.mode, req.task, req.model, [m.model_dump(exclude_none=True) for m in req.models],
         path=req.path, slug=req.slug, base=req.base, planner_model=req.planner_model,
         check=req.check, sid=req.id, title=req.title, start=req.start, meta=req.meta,
         context=req.context, context_info=req.context_info, session_mode=req.session_mode,
@@ -614,6 +620,21 @@ async def set_mode(sid: str, req: ModeIn):
                                                openspec_init=req.openspec_init, confirmed=req.confirmed)
     return await manager().set_mode(sid, req.code_mode, req.openspec_init, req.plan_tasks, req.confirmed,
                                     req.approval_id, req.dry_run, req.by)
+
+
+class ModelIn(BaseModel):
+    model: str = Field(min_length=1, max_length=120)
+    models: List[ModelSpec] = Field(min_length=1, max_length=8)
+    planner_model: Optional[str] = Field(None, max_length=120)
+    keep_planner: bool = True
+    note: Dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/sessions/{sid}/model", dependencies=[Depends(_auth)])
+async def set_model(sid: str, req: ModelIn):
+    return await manager().set_model(sid, req.model, [m.model_dump(exclude_none=True) for m in req.models],
+                                     planner_model=req.planner_model, keep_planner=req.keep_planner,
+                                     note=req.note)
 
 
 class PermissionIn(BaseModel):

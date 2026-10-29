@@ -356,13 +356,22 @@ async def proxy(path: str, request: Request):
     if body.get("model") not in models:
         STATS["denied"] += 1
         return _err(403, "egress.model", "model not allowed for this session")
+    asked = str(body["model"])         # the session's id: what activity and usage name
+    route = (claims.get("routes") or {}).get(asked)
+    if isinstance(route, dict) and route.get("model"):
+        # SPEC §125: a model + reasoning choice — the upstream model, with the
+        # session's template parameters (the sandbox's own ones do not count)
+        body["model"] = str(route["model"])
+        body.pop("chat_template_kwargs", None)
+        if isinstance(route.get("kw"), dict) and route["kw"]:
+            body["chat_template_kwargs"] = dict(route["kw"])
     body["user"] = f"eri-code:{claims['sid']}"
     meta = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
     body["metadata"] = {**meta, "source": "eri-code", "code_session": claims["sid"]}
     headers = {"Authorization": f"Bearer {conf['key']}", "Content-Type": "application/json"}
     client = httpx.AsyncClient(transport=TRANSPORT, timeout=httpx.Timeout(conf["timeout"], connect=10))
     tr = act.tracker(claims["sid"])
-    model = str(body["model"])
+    model = asked
     await tr.begin(model, act.prompt_chars(body))
     if act.UPSTREAM.get(model):
         tr.st["upstream"] = act.UPSTREAM[model]

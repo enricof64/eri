@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.nav.BrainRoute
 import io.github.enricof64.eri.shared.nav.ChatLink
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -64,6 +65,38 @@ class CodeApiTest {
         assertEquals("true", sent["auto_confirmed"]!!.jsonPrimitive.content)
         // not asked: not sent
         assertNull(sent["openspec_init"])
+    }
+
+    @Test fun createSendsTheReasoningOnlyWhenChosen() = runTest {
+        val a = api(body = """{"id":"a3","status":"idle"}""")
+        a.create(CodeCreateRequest(mode = "worktree", path = "demo-app", model = "local-coder", reasoning = "high",
+            plannerModel = "local-planner", plannerReasoning = "off"))
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertEquals("high", sent["reasoning"]!!.jsonPrimitive.content)
+        assertEquals("off", sent["planner_reasoning"]!!.jsonPrimitive.content)
+        a.create(CodeCreateRequest(mode = "worktree", path = "demo-app", model = "plain-model"))
+        val plain = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertNull(plain["reasoning"])
+        assertNull(plain["planner_reasoning"])
+    }
+
+    @Test fun setModelPostsTheChoiceAndReadsTheSession() = runTest {
+        val a = api(body = """{"id":"s1","status":"idle","model":"local-coder","changed":true,
+            "model_info":{"id":"local-coder","model":"local-coder","label":"Local Coder 27B","reasoning":"medium","paid":false,"cloud":false},
+            "planner_model_info":null}""")
+        val s = a.setModel("s1", CodeModelChangeRequest(model = "local-coder", reasoning = "medium"))
+        assertEquals("/v1/code/sessions/s1/model", seen.last().url.encodedPath)
+        assertEquals("POST", seen.last().method.value)
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertEquals("local-coder", sent["model"]!!.jsonPrimitive.content)
+        assertEquals("medium", sent["reasoning"]!!.jsonPrimitive.content)
+        assertEquals("Local Coder 27B", s.modelInfo!!.label)
+        assertNull(s.plannerModelInfo)
+        // only the reasoning changes: no `model` key at all
+        a.setModel("s1", CodeModelChangeRequest(reasoning = "off"))
+        val only = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertNull(only["model"])
+        assertEquals("off", only["reasoning"]!!.jsonPrimitive.content)
     }
 
     @Test fun planReviewAndMode() = runTest {

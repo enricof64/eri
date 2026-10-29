@@ -30,6 +30,9 @@ sealed class TimelineRow {
     /** ERI Code: the person switched the permission mode («Modalità: Auto»). */
     data class PermissionMode(override val key: String, val mode: String) : TimelineRow()
 
+    /** ERI Code (SPEC §125): the person changed the model («Modello: Qwen 3.8 27B · Ragiona · Alto»); [reasoning] null = none. */
+    data class ModelChange(override val key: String, val text: String, val reasoning: String? = null) : TimelineRow()
+
     /** The agent condensed its context: a divider (running / ok with before→after / error). */
     data class Compaction(override val key: String, val status: String, val reason: String,
                           val before: Long? = null, val after: Long? = null,
@@ -62,7 +65,7 @@ object StepTimeline {
     }
 
     private val KINDS = setOf(ChatStep.REASONING, ChatStep.TOOL, ChatStep.TEXT, ChatStep.LOOP, ChatStep.TASK, ChatStep.AUTO_APPROVED,
-        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE)
+        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL)
 
     /** [list] with [step] added, or replacing the step with the same id. */
     fun apply(list: List<ChatStep>, step: ChatStep): List<ChatStep> {
@@ -117,6 +120,8 @@ object StepTimeline {
                 ChatStep.AUTO_APPROVED -> out += TimelineRow.AutoApproved(key, s.name ?: s.tool.orEmpty(), s.args.orEmpty(), s.text.orEmpty(),
                     s.readonly == true)
                 ChatStep.PERMISSION_MODE -> out += TimelineRow.PermissionMode(key, s.mode.orEmpty())
+                ChatStep.MODEL -> out += TimelineRow.ModelChange(key, s.text?.takeIf { it.isNotBlank() } ?: s.name.orEmpty(),
+                    s.mode?.takeIf { it.isNotBlank() })
                 ChatStep.COMPACTION -> out += TimelineRow.Compaction(key, s.status ?: "running", s.reason ?: "threshold",
                     s.before, s.after, s.error, s.errorCode)
             }
