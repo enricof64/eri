@@ -137,7 +137,8 @@ register(ServerTool(
      "required": ["query"]},
     _ask_brain, timeout_s=None, source="mem0+rag",
     ability="Brain memories, journal and documents",
-    hint="If the «From the Brain» or «Already read» blocks are enough, answer without tools; otherwise use ask_brain for anything about the user's life."))
+    hint="If the «From the Brain» or «Already read» blocks are enough, answer without tools; otherwise use ask_brain for anything about the user's life. "
+         "ask_brain finds by relevance: it cannot count, total or list everything. Never derive a count or a total from its hits; if that is all you have, say the result is partial."))
 
 
 # ── remember / journal_note ──────────────────────────────────────────────────
@@ -280,7 +281,8 @@ register(ServerTool(
         "start": {"type": "string"}, "end": {"type": "string"}}},
     # titles, places and invites are written by others: data (SPEC §39)
     _calendar, source="caldav", untrusted="calendar (events and invites)",
-    ability="calendar"))
+    ability="calendar",
+    hint="Events in a period («how many appointments in November», «what do I have next week»): calendar_list on that range, not ask_brain."))
 
 
 # ── contatti ─────────────────────────────────────────────────────────────────
@@ -348,7 +350,8 @@ register(ServerTool(
     "Profile of a person in the address book (Monica): phone, email, birthday, notes, relationships.",
     {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
     _contact, source="monica",
-    ability="contacts"))
+    ability="contacts",
+    hint="A person's phone, email, birthday or relations: contact_info first, ask_brain only for what the address book lacks."))
 
 
 # ── elenca_documenti / conta_documenti ───────────────────────────────────────
