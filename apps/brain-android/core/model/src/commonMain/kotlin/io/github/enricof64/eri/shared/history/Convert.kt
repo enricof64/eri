@@ -3,7 +3,7 @@ package io.github.enricof64.eri.shared.history
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** «Trasforma in progetto ERI Work» (SPEC §98.4): `POST /v1/history/projects/{id}/convert`. */
+/** «Rendi progetto» (SPEC §98.4): `POST /v1/history/projects/{id}/convert`. */
 @Serializable
 data class ConvertRequest(
     @SerialName("target_space_id") val targetSpaceId: String,

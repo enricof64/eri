@@ -358,7 +358,7 @@ class HistoryViewModel(
         }
     }
 
-    // ── «Trasforma in progetto ERI Work» (SPEC §98.4) ───────────────────────
+    // ── «Rendi progetto» (SPEC §98.4) ───────────────────────────────────────
 
     private fun patchConvert(f: (ConvertUi) -> ConvertUi) =
         _state.update { s -> s.convert?.let { s.copy(convert = f(it)) } ?: s }

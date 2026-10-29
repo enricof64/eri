@@ -23,15 +23,17 @@ object WorkProjectModel {
     }
 
     /**
-     * Split for «Progetti»: first = «Progetti di lavoro» (managed, or space_id and brain_project_id both set),
-     * second = «Cartelle mie» (the rest, system folders last). Order kept otherwise.
+     * One list of projects (SPEC §130): first = «Progetti» — every folder with a
+     * Brain project behind it (`brain_project_id` set, managed or not, of any
+     * space, including a personal one) — second = «Cartelle» (the rest, system
+     * folders last). Order kept otherwise.
      */
     fun split(projects: List<HistoryProject>): Pair<List<HistoryProject>, List<HistoryProject>> {
         val work = mutableListOf<HistoryProject>()
         val mine = mutableListOf<HistoryProject>()
 
         for (project in projects) {
-            val isWork = project.managed || (project.spaceId != null && project.brainProjectId != null)
+            val isWork = project.managed || !project.brainProjectId.isNullOrBlank()
             if (isWork) {
                 work.add(project)
             } else {

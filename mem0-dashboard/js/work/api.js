@@ -183,3 +183,6 @@ export async function attachmentImageUrl(sid, aid) {
 export const agendaPrefs = () => assist('/v1/agenda/prefs', { space: false });
 export const putAgendaPrefs = body => assist('/v1/agenda/prefs', { method: 'PUT', body, space: false });
 export const spaceConnections = sid => assist(`/v1/code/connections?space_id=${enc(sid)}`, { space: false });
+// SPEC §126/§130: the person's default projects space («Nuovo progetto», and
+// where the «Ticket» tab of a personal project offers to move it).
+export const defaultProjectsSpace = () => assist('/v1/code/projects/space', { space: false });

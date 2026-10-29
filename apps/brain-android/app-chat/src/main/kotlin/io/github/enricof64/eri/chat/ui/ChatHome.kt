@@ -796,7 +796,8 @@ fun ChatHome(
                     onNewChat = { p -> newChatIn(p.id) },
                     // SPEC §78: inside a work space a project is the space's (no «Appartiene a»)
                     onEdit = { p -> if (p == null && spaces?.active != null) workProjectIn = spaces.active.id else dialog = Dialog.Project(p) },
-                    spaceName = if (spaceLabels) { p -> spaceOf(p)?.let { spaces?.nameOf(it) } } else null,
+                    // SPEC §95.10/§130: one merged list, so a personal Brain project also gets its label («Personale»)
+                    spaceName = if (spaceLabels) { p -> spaces?.nameOf(spaceOf(p)) } else null,
                     personalName = spaces?.personalName,
                     onNewWorkProject = if (acrossSpaces) { sid -> workProjectIn = sid } else null,
                     workSpaces = spaces?.workSpaces.orEmpty().map { it.id to it.name },

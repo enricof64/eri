@@ -417,3 +417,59 @@ test('source assertions: chat.js has startInProject', () => {
   const chat = readFileSync(new URL('../js/tabs/chat.js', import.meta.url), 'utf8');
   assert.match(chat, /startInProject/);
 });
+
+// ── one list of projects (SPEC §130) ────────────────────────────────────────
+
+test('isPersonalSid: a personal space id, nothing else', () => {
+  assert.equal(M.isPersonalSid('personal:enrico'), true);
+  assert.equal(M.isPersonalSid('personal:a1-b_2'), true);
+  assert.equal(M.isPersonalSid('ws_0123456789ABCDEFGHJKMNPQRS'), false);
+  assert.equal(M.isPersonalSid('personal:'), false);
+  assert.equal(M.isPersonalSid('personal:Capital'), false);
+  assert.equal(M.isPersonalSid(''), false);
+  assert.equal(M.isPersonalSid(null), false);
+});
+
+test('multi-space projects: merge includes the personal space\'s own projects', () => {
+  const alice = { id: 'ws_alice', name: 'Alice', kind: 'work', role: 'owner' };
+  const personal = { id: 'personal:enrico', name: 'Personale', kind: 'personal' };
+  const lists = [
+    { space: alice, projects: [{ id: 'p1', name: 'Acme', updated_at: '2026-10-20T00:00:00Z' }] },
+    { space: personal, projects: [{ id: 'p2', name: 'Home lab', updated_at: '2026-10-22T00:00:00Z' }] },
+  ];
+  const merged = M.mergeProjects(lists);
+  assert.deepEqual(merged.map(p => [p.id, p._sid, p._space]), [
+    ['p2', 'personal:enrico', 'Personale'],
+    ['p1', 'ws_alice', 'Alice'],
+  ]);
+  // Personal + one work space contributing projects: the label is shown (SPEC §95.10).
+  assert.equal(M.showSpaceLabel(lists), true);
+});
+
+test('ticketsNotice: prefers the default projects space when it is a work one', () => {
+  const alice = { id: 'ws_alice', name: 'Alice', kind: 'work', role: 'owner' };
+  const beta = { id: 'ws_beta', name: 'Beta', kind: 'work', role: 'admin' };
+  const personal = { id: 'personal:enrico', name: 'Personale', kind: 'personal' };
+  const spaces = [personal, alice, beta];
+  const n = M.ticketsNotice({ id: 'ws_beta', kind: 'work', name: 'Beta' }, spaces);
+  assert.equal(n.key, 'tab.progetti.tickets_move');
+  assert.equal(n.target.id, 'ws_beta');
+});
+
+test('ticketsNotice: falls back to the first work space when the default is personal or unknown', () => {
+  const alice = { id: 'ws_alice', name: 'Alice', kind: 'work', role: 'owner' };
+  const personal = { id: 'personal:enrico', name: 'Personale', kind: 'personal' };
+  const spaces = [personal, alice];
+  assert.equal(M.ticketsNotice({ id: 'personal:enrico', kind: 'personal' }, spaces).target.id, 'ws_alice');
+  assert.equal(M.ticketsNotice(null, spaces).target.id, 'ws_alice');
+  // a default space the person no longer has falls back too
+  assert.equal(M.ticketsNotice({ id: 'ws_gone', kind: 'work' }, spaces).target.id, 'ws_alice');
+});
+
+test('ticketsNotice: no work space at all — a notice with nothing to move to', () => {
+  const personal = { id: 'personal:enrico', name: 'Personale', kind: 'personal' };
+  const n = M.ticketsNotice(null, [personal]);
+  assert.equal(n.key, 'tab.progetti.tickets_move_none');
+  assert.equal(n.target, null);
+  assert.deepEqual(M.ticketsNotice(null, null), n);
+});
