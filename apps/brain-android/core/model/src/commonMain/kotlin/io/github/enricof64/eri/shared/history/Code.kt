@@ -493,7 +493,36 @@ data class ModelThinking(
     @SerialName("default_reasoning_level") val defaultReasoningLevel: String? = null,
     /** false = the model always thinks: no «Ragiona» toggle, only the level is chosen. */
     @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
-)
+    /**
+     * SPEC §123: the one selector's options, in order (`off`, then the levels, or `on`
+     * without levels); empty = older server, derived from the fields above.
+     */
+    @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
+    /** SPEC §123: the option a chat starts from with no choice or preference (null = older server). */
+    @SerialName("default_reasoning") val defaultReasoning: String? = null,
+) {
+    /** The selector's options: the server's, else derived like the server does. */
+    val options: List<String>
+        get() = when {
+            !supportsThinking -> emptyList()
+            reasoningOptions.isNotEmpty() -> reasoningOptions
+            else -> (if (thinkingToggle) listOf(OFF) else emptyList()) + reasoningLevels.ifEmpty { listOf(ON) }
+        }
+
+    /** The server's starting option, else `off` (a turn without `thinking` does not reason). */
+    val startOption: String?
+        get() {
+            val o = options
+            if (o.isEmpty()) return null
+            return defaultReasoning?.takeIf { it in o }
+                ?: if (OFF in o) OFF else defaultReasoningLevel?.takeIf { it in o } ?: o.first()
+        }
+
+    companion object {
+        const val OFF = "off"
+        const val ON = "on"
+    }
+}
 
 /** A model of the shared registry usable by Code (`GET /v1/code/models`, SPEC §25.4). */
 @Serializable
@@ -527,10 +556,13 @@ data class CodeModelInfo(
     @SerialName("default") val isDefault: Boolean = false,
     /** false = the model always thinks: no «Ragiona» toggle, only the level is chosen. */
     @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
+    @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
+    @SerialName("default_reasoning") val defaultReasoning: String? = null,
 ) {
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
-        get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle)
+        get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle,
+            reasoningOptions, defaultReasoning)
 }
 
 /** Price of a paid model, per million tokens. */

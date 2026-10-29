@@ -482,6 +482,13 @@ class ConversationViewModel(
             ?.let { reasoningStore.set(it, _reasoning.value) }
     }
 
+    /** SPEC §123: one pick in the reasoning selector (`off`, `on` or a level). */
+    fun setReasoningOption(option: String) {
+        val (on, level) = ChatModels.pick(option)
+        setReasoning(on)
+        level?.let { setReasoningLevel(it) }
+    }
+
     /** Set the reasoning level for this conversation. */
     fun setReasoningLevel(level: String) {
         touchedNewChat = true
@@ -730,11 +737,12 @@ class ConversationViewModel(
         val turnId = UUID.randomUUID().toString()
         // a question-card answer is never a research; the toggle waits for the next typed message
         val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
-        _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep) }
+        val tm = turnModel()
+        _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep,
+            reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel)) }
         if (withFiles) _attachments.value = emptyList()
         _editing.value = null
         if (deep) _deepSearch.value = false
-        val tm = turnModel()
         val parentId = edit?.let { ConversationReducer.editParent(it) }
         val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
         viewModelScope.launch {

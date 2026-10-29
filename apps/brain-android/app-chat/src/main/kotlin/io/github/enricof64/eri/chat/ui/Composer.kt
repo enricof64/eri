@@ -86,6 +86,7 @@ import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
+import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.data.PendingAttachment
@@ -122,13 +123,14 @@ fun Composer(
     busy: Boolean,
     attachments: List<PendingAttachment>,
     editing: UiMessage?,
-    reasoning: Boolean,
-    reasoningAvailable: Boolean,
-    onReasoning: (Boolean) -> Unit,
+    /** SPEC §123: the one reasoning selector's options (`off`, levels, `on`); empty = no selector. */
+    reasoningOptions: List<String> = emptyList(),
+    /** … the option in force for the next message … */
+    reasoningOption: String? = null,
+    /** … shown but disabled (older server, a model picked: the legacy toggle does not apply) … */
     reasoningLocked: Boolean = false,
-    reasoningLevels: List<String> = emptyList(),
-    reasoningLevel: String? = null,
-    onReasoningLevel: (String) -> Unit = {},
+    /** … and a pick. */
+    onReasoningOption: (String) -> Unit = {},
     onAttach: (List<PendingAttachment>) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
@@ -150,8 +152,6 @@ fun Composer(
     localModel: String? = null,
     /** The default chat model (null = older server: show «Automatico»). */
     defaultModel: CodeModelInfo? = null,
-    /** The model always thinks: no «Ragiona» toggle, only the level chip. */
-    reasoningAlwaysOn: Boolean = false,
     /** «Questa chat ≈ 0,05 $»: what the conversation cost on paid models; null = nothing to show. */
     chatTotal: String? = null,
     /** Starts the in-chat voice mode (the empty composer's button); null = not offered now. */
@@ -306,22 +306,9 @@ fun Composer(
                 leadingChips?.invoke()
                 // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
                 if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
-                if (reasoningAvailable && !reasoningAlwaysOn && offlineLabel == null) {
-                    val state = stringResource(if (reasoning) R.string.reasoning_on else R.string.reasoning_off)
-                    val hint = stringResource(if (reasoningLocked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
-                    val label = stringResource(R.string.reasoning_toggle)
-                    ChatChip(
-                        label = label,
-                        selected = reasoning && !reasoningLocked,
-                        onClick = { onReasoning(!reasoning) },
-                        enabled = offlineLabel == null && !reasoningLocked,
-                        icon = if (reasoning) Icons.Rounded.Lightbulb else Icons.Outlined.LightbulbOutlined,
-                        height = 34.dp, fontSize = 12.5.sp,
-                        description = "$label. $state. $hint",
-                    )
-                }
-                if ((reasoning || reasoningAlwaysOn) && !reasoningLocked && reasoningLevels.isNotEmpty() && offlineLabel == null) {
-                    ReasoningLevelChip(reasoningLevels, reasoningLevel, enabled = !busy, onSelect = onReasoningLevel)
+                if (reasoningOptions.isNotEmpty() && offlineLabel == null) {
+                    ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
+                        onSelect = onReasoningOption)
                 }
                 if (models.isNotEmpty() || localModel != null || defaultModel != null) {
                     // offline the phone answers anyway (locked); picked on purpose it can be switched back
@@ -460,40 +447,64 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
     }
 }
 
-/** «Alto ▾»: the reasoning level of this chat (SPEC §37.3.1), the server's level names. */
+/**
+ * SPEC §123: the one reasoning selector — «No ragionamento» or «Ragiona · Alto ▾».
+ * The chip always says what the next message will do; the menu lists the model's
+ * options in the server's order (off first, then the levels).
+ */
 @Composable
-private fun ReasoningLevelChip(levels: List<String>, selected: String?, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun ReasoningChip(options: List<String>, selected: String?, locked: Boolean, enabled: Boolean, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val current = selected?.takeIf { it in levels } ?: levels.firstOrNull()
-    val name = current?.let { levelName(it) } ?: ""
+    val current = selected?.takeIf { it in options } ?: options.first()
+    val on = current != ModelThinking.OFF
+    val label = optionChipLabel(current)
     val title = stringResource(R.string.reasoning_level)
+    val hint = stringResource(if (locked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
     Box {
         ChatChip(
-            label = name,
-            selected = false,
+            label = label,
+            selected = on && !locked,
             onClick = { open = true },
             enabled = enabled,
+            icon = if (on && !locked) Icons.Rounded.Lightbulb else Icons.Outlined.LightbulbOutlined,
             height = 34.dp, fontSize = 12.5.sp,
-            description = "$title: $name",
+            description = "$title: $label. $hint",
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            levels.forEach { level ->
+            options.forEach { o ->
                 DropdownMenuItem(
-                    text = { Text(levelName(level)) },
-                    leadingIcon = { RadioButton(selected = current == level, onClick = null) },
-                    onClick = { open = false; onSelect(level) },
+                    text = { Text(optionName(o)) },
+                    leadingIcon = { RadioButton(selected = current == o, onClick = null) },
+                    onClick = { open = false; onSelect(o) },
                 )
             }
         }
     }
 }
 
-/** A level's name: the usual three translated, any other the server's own. */
+/** The chip's words: «No ragionamento», «Ragiona», «Ragiona · Alto». */
+@Composable
+private fun optionChipLabel(option: String): String = when (option) {
+    ModelThinking.OFF -> stringResource(R.string.reasoning_selector_off)
+    ModelThinking.ON -> stringResource(R.string.reasoning_toggle)
+    else -> stringResource(R.string.reasoning_selector_on, levelName(option))
+}
+
+/** A menu entry: «No ragionamento», «Ragiona», or the level's name. */
+@Composable
+private fun optionName(option: String): String = when (option) {
+    ModelThinking.OFF -> stringResource(R.string.reasoning_selector_off)
+    ModelThinking.ON -> stringResource(R.string.reasoning_toggle)
+    else -> levelName(option)
+}
+
+/** A level's name: the usual four translated, any other the server's own. */
 @Composable
 private fun levelName(level: String): String = when (level) {
     "low" -> stringResource(R.string.reasoning_level_low)
     "medium" -> stringResource(R.string.reasoning_level_medium)
     "high" -> stringResource(R.string.reasoning_level_high)
+    "xhigh" -> stringResource(R.string.reasoning_level_xhigh)
     else -> level.replaceFirstChar { it.uppercase() }
 }
 

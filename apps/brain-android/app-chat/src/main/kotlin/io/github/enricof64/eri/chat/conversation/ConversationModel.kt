@@ -57,6 +57,8 @@ data class UiMessage(
     val steps: List<ChatStep> = emptyList(),
     /** Answered on the phone without the server (SPEC §16.9). */
     val offline: Boolean = false,
+    /** SPEC §123: this turn was sent with reasoning on (the waiting line says so). */
+    val reasoning: Boolean = false,
     /** Answered by a paid API model in this session (`timings.paid`, P3): its estimated cost. */
     val paid: PaidTurn? = null,
     /**
@@ -240,6 +242,7 @@ object ConversationReducer {
         attachments: List<HistoryAttachment> = emptyList(),
         editOf: String? = null,
         deepResearch: Boolean = false,
+        reasoning: Boolean = false,
     ): ConversationState {
         val base = if (editOf != null) {
             val i = state.messages.indexOfFirst { it.id == editOf }
@@ -250,7 +253,7 @@ object ConversationReducer {
             messages = base +
                 UiMessage("${UiMessage.LOCAL_PREFIX}u-$turnId", Role.USER, text, parentId = parent, attachments = attachments, turnId = turnId,
                     deepResearch = deepResearch) +
-                UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId),
+                UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId, reasoning = reasoning),
             busy = true,
             turnId = turnId,
             status = null,

@@ -78,7 +78,17 @@ data class ThinkingUi(
     val level: String? = null,
     /** The model always thinks: no «Ragiona» toggle, only the level chip. */
     val alwaysOn: Boolean = false,
-)
+    /**
+     * SPEC §123: the one selector's options, in order (`off`, the levels, or `on`
+     * without levels); empty = no selector.
+     */
+    val options: List<String> = emptyList(),
+    /** SPEC §123: the option in force for the next message (what the chip says). */
+    val option: String? = null,
+) {
+    /** The next message reasons. */
+    val on: Boolean get() = option != null && option != ModelThinking.OFF
+}
 
 /** The pure rules of the chat's model choice: unit-tested without Android. */
 object ChatModels {
@@ -168,12 +178,39 @@ object ChatModels {
     /** The chips above the composer. */
     fun thinkingUi(state: ModelChoiceState, reasoning: Boolean, chosenLevel: String?, reasoningModel: String?): ThinkingUi {
         if (state.phoneSelected) return ThinkingUi()
-        val c = caps(state) ?: return ThinkingUi(shown = reasoningModel != null, locked = state.selected != null)
+        val c = caps(state) ?: run {
+            // older server: the legacy toggle, shown as the two-option selector
+            if (reasoningModel == null) return ThinkingUi()
+            val locked = state.selected != null
+            return ThinkingUi(shown = true, locked = locked, options = listOf(ModelThinking.OFF, ModelThinking.ON),
+                option = if (reasoning && !locked) ModelThinking.ON else ModelThinking.OFF)
+        }
         if (!c.supportsThinking) return ThinkingUi()
+        val lv = level(c, chosenLevel)
         // When the model always thinks, hide the toggle but show the level chip if available
         if (!c.thinkingToggle) {
-            return ThinkingUi(shown = false, alwaysOn = true, levels = c.reasoningLevels, level = level(c, chosenLevel))
+            return ThinkingUi(shown = false, alwaysOn = true, levels = c.reasoningLevels, level = lv,
+                options = c.options, option = option(c, true, chosenLevel))
         }
-        return ThinkingUi(shown = true, levels = c.reasoningLevels, level = level(c, chosenLevel))
+        return ThinkingUi(shown = true, levels = c.reasoningLevels, level = lv,
+            options = c.options, option = option(c, reasoning, chosenLevel))
+    }
+
+    /**
+     * SPEC §123: the selector's option in force — `off` while reasoning is off (and
+     * the model can switch it off), else the level actually sent, else `on`.
+     */
+    fun option(caps: ModelThinking, reasoning: Boolean, chosenLevel: String?): String? {
+        val o = caps.options
+        if (o.isEmpty()) return null
+        if (caps.thinkingToggle && !reasoning) return ModelThinking.OFF.takeIf { it in o } ?: o.first()
+        return level(caps, chosenLevel)?.takeIf { it in o } ?: ModelThinking.ON.takeIf { it in o } ?: o.firstOrNull { it != ModelThinking.OFF } ?: o.first()
+    }
+
+    /** SPEC §123: a pick in the selector → (reasoning on, level to remember or null). */
+    fun pick(option: String): Pair<Boolean, String?> = when (option) {
+        ModelThinking.OFF -> false to null
+        ModelThinking.ON -> true to null
+        else -> true to option
     }
 }

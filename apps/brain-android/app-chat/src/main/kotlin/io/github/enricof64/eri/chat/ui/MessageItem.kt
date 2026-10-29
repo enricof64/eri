@@ -76,6 +76,7 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.chat.conversation.StepTimeline
+import io.github.enricof64.eri.chat.conversation.Waiting
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -228,7 +229,11 @@ private fun AssistantMessage(
                 Spacer(Modifier.width(Space.sm))
                 Text(m.text, style = BrainType.bodySmall, color = c.rose)
             }
-            m.text.isEmpty() && m.streaming -> Typing(status)
+            m.text.isEmpty() && m.streaming -> Typing(status ?: stringResource(when (StepTimeline.waiting(m.steps, m.reasoning)) {
+                Waiting.THINKING -> R.string.steps_thinking
+                Waiting.WORKING -> R.string.steps_working
+                Waiting.WRITING -> R.string.steps_writing
+            }))
             m.text.isEmpty() -> Unit
             else -> {
                 // SPEC §37.1: `[n]` of a known source → a number chip, tap = that source
@@ -342,13 +347,13 @@ fun AttachmentChip(a: HistoryAttachment) {
     }
 }
 
-/** Before the first word: «Sto ragionando…» or the server's status line (t3), with three soft dots. */
+/** Before the first word: the server's status line, else what is going on (SPEC §123), with three soft dots. */
 @Composable
-private fun Typing(status: String?) {
+private fun Typing(status: String) {
     val t = rememberInfiniteTransition(label = "typing")
     val c = BrainTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(status ?: stringResource(R.string.steps_thinking), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
+        Text(status, style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(Space.sm))
         repeat(3) { i ->

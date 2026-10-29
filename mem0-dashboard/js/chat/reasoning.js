@@ -1,0 +1,70 @@
+/**
+ * The composer's one reasoning selector (SPEC §123): «No ragionamento» /
+ * «Ragiona · Alto» …, driven by the model metadata of
+ * `GET /v1/models/registry?use=chat` (`reasoning_options`, `default_reasoning`;
+ * older servers: derived from `supports_thinking` / `reasoning_levels` /
+ * `thinking_toggle`). Pure: unit-tested in tests/reasoning.test.mjs.
+ *
+ * The chat keeps its choice as `false` (off), `true` (on, the model's default
+ * level) or a level name — the same values the per-conversation store and
+ * the «reasoning_default» / «reasoning_level» preferences already hold.
+ */
+
+export const OFF = 'off';
+export const ON = 'on';
+
+const LEVEL_RX = /^[a-z][a-z0-9_-]{0,15}$/;
+
+/** Caps of a registry row (or of `auto`) → `{options, levels, defaultLevel, toggle}`, or null (no reasoning). */
+export function reasoningCaps(row) {
+  if (!row || row.supports_thinking !== true) return null;
+  const levels = (Array.isArray(row.reasoning_levels) ? row.reasoning_levels : []).filter(x => LEVEL_RX.test(String(x)));
+  const toggle = row.thinking_toggle !== false;
+  let options = Array.isArray(row.reasoning_options) ? row.reasoning_options.filter(x => LEVEL_RX.test(String(x))) : [];
+  if (!options.length) options = (toggle ? [OFF] : []).concat(levels.length ? levels : [ON]);
+  const defaultLevel = levels.includes(row.default_reasoning_level) ? row.default_reasoning_level : (levels[0] || '');
+  const start = options.includes(row.default_reasoning) ? row.default_reasoning : (options.includes(OFF) ? OFF : defaultLevel || options[0]);
+  return { options, levels, defaultLevel, toggle, start };
+}
+
+/** An older server (no caps) with the legacy reasoning model: the toggle as two options. */
+export function legacyCaps() {
+  return { options: [OFF, ON], levels: [], defaultLevel: '', toggle: true, start: OFF, legacy: true };
+}
+
+/** The option in force for the next message: what the selector says. */
+export function currentOption(caps, reason) {
+  if (!caps || !caps.options.length) return '';
+  const { options } = caps;
+  if ((reason === false || reason === OFF || reason == null) && caps.toggle && options.includes(OFF)) return OFF;
+  if (typeof reason === 'string' && reason !== OFF && options.includes(reason)) return reason;
+  if (caps.defaultLevel && options.includes(caps.defaultLevel)) return caps.defaultLevel;
+  if (options.includes(ON)) return ON;
+  return options.find(o => o !== OFF) || options[0];
+}
+
+/** A pick in the selector → the chat's stored value. */
+export function pickReason(option) {
+  if (option === OFF) return false;
+  if (option === ON) return true;
+  return option;
+}
+
+/** The turn's fields: `thinking` + `reasoning_level` (none for the legacy toggle or no reasoning). */
+export function turnThinking(caps, option) {
+  if (!caps || caps.legacy || !option) return {};
+  if (option === OFF) return { thinking: false };
+  return option === ON ? { thinking: true } : { thinking: true, reasoning_level: option };
+}
+
+/** Locale key + params of an option's text in the selector. */
+export function optionText(option) {
+  if (option === OFF) return { key: 'tab.chat.reason_select.off' };
+  if (option === ON) return { key: 'tab.chat.reason_select.on' };
+  return { key: 'tab.chat.reason_select.level', level: option };
+}
+
+/** Locale key of a level's name (`low`/`medium`/`high`/`xhigh`); others are shown as sent. */
+export function levelKey(level) {
+  return ['low', 'medium', 'high', 'xhigh'].includes(level) ? `tab.chat.reason_select.levels.${level}` : '';
+}

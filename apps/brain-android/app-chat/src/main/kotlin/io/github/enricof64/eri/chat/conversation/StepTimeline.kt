@@ -42,9 +42,24 @@ data class StepsSummary(val count: Int, val ms: Double, val running: Boolean, va
     val duration: String get() = if (ms >= 1000) "${kotlin.math.round(ms / 1000.0).toInt()} s" else StepTimeline.duration(ms)
 }
 
+/** What the line before the first word says (SPEC §123). */
+enum class Waiting { THINKING, WORKING, WRITING }
+
 /** Pure helpers of the step timeline: unit-tested without Android. */
 object StepTimeline {
     private const val RUNNING = "running"
+
+    /**
+     * SPEC §123: «Sta ragionando…» only while a thought streams, or before any
+     * step of a turn sent with reasoning on; after a step «Sto lavorando…»;
+     * otherwise «Sta scrivendo…».
+     */
+    fun waiting(steps: List<ChatStep>, reasoning: Boolean): Waiting = when {
+        steps.any { it.kind == ChatStep.REASONING && it.status == RUNNING } -> Waiting.THINKING
+        steps.isNotEmpty() -> Waiting.WORKING
+        reasoning -> Waiting.THINKING
+        else -> Waiting.WRITING
+    }
 
     private val KINDS = setOf(ChatStep.REASONING, ChatStep.TOOL, ChatStep.TEXT, ChatStep.LOOP, ChatStep.TASK, ChatStep.AUTO_APPROVED,
         ChatStep.COMPACTION, ChatStep.PERMISSION_MODE)

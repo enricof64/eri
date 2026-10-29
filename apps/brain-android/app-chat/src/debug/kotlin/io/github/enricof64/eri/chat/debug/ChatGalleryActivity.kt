@@ -192,7 +192,7 @@ object GalleryData {
     }
 
     fun actions(): ConversationPaneActions = ConversationPaneActions(
-        onMenu = {}, onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onReasoning = {}, onAttach = {}, onRemoveAttachment = {},
+        onMenu = {}, onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onAttach = {}, onRemoveAttachment = {},
         onCancelEdit = {}, onRename = {}, onPin = {}, onArchive = {}, onMove = {}, onExport = {}, onDelete = {}, onPromoteAll = {}, onNotice = {},
         message = MessageActions(onCopy = {}, onShare = {}, onEdit = {}, onRegenerate = {}, onReadAloud = {}, onSwitchBranch = null, onPromote = null),
         onAnswerAsk = { _, _ -> }, onCondense = {}, onShowThinking = {},

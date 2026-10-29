@@ -69,6 +69,7 @@ import * as cctx from '../chat/chat-context.js';
 import { groupSteps, thoughtSeconds, fmtMs, prettyTool } from '../chat/steps.js';
 import { linkCitations, sourceList, lastLine } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
+import * as RS from '../chat/reasoning.js';
 import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
   paidCost, usageTotal, costPerMtok, fmtMoney,
@@ -169,6 +170,23 @@ let searchTimer = null;
 
 const assistantName = () => (S.me && S.me.assistant_name) || t('tab.chat.assistant_fallback');
 const reasoningModel = () => String(CFG().assistReasoningModel || '').trim();
+/**
+ * SPEC §123: the reasoning caps of whoever answers the next turn — the picked
+ * model, else «Automatico» (the server's default model). An older server (no
+ * caps in the list) keeps the legacy toggle when a reasoning model is configured.
+ */
+function reasonCaps() {
+  const o = pickOption(S.models || [], S.modelChoice);
+  if (o && o.capsKnown) return o.thinking;
+  return reasoningModel() && !S.modelChoice ? RS.legacyCaps() : null;
+}
+/** The selector's option for the next message, and the turn's fields for it. */
+const reasonOption = () => RS.currentOption(reasonCaps(), S.reason);
+function turnReasoning() {
+  const caps = reasonCaps();
+  if (caps && !caps.legacy) return { model: turnModel(S.modelChoice, false, ''), ...RS.turnThinking(caps, reasonOption()) };
+  return { model: turnModel(S.modelChoice, S.reason, reasoningModel()) };
+}
 const projectById = id => S.projects.find(p => p.id === id) || null;
 const CAT_ICON = c => UI[c === 'chat' ? 'chat' : c] || UI.chat;
 const currentAgent = () => findAgent(S.agents, S.current?.conv ? S.current.conv.agent_id : S.pendingAgent);
@@ -769,7 +787,8 @@ function newChat(projectId = null, { noProject = false, visibility = '' } = {}) 
   // Load chat prefs (non-blocking): changes made in settings → chat apply here
   loadChatPrefs();
   // Apply chat preferences to the new chat
-  S.reason = S.chatPrefs.reasoningDefault && !!reasoningModel();
+  // SPEC §123: the person's default (on, at their level), else off — what the selector then shows
+  S.reason = S.chatPrefs.reasoningDefault ? (S.chatPrefs.reasoningLevel || true) : false;
   if (S.chatPrefs.defaultModel && S.models) {
     const opt = pickOption(S.models, S.chatPrefs.defaultModel);
     if (opt && opt.key === S.chatPrefs.defaultModel) S.modelChoice = S.chatPrefs.defaultModel;
@@ -946,8 +965,10 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
     if (kind === 'edit') turn.parent_id = edit.parent;
     // SPEC §22: the answer to a question card; the server rewrites the text from it
     if (askAnswer) turn.ask_answer = askAnswer;
-    const model = turnModel(S.modelChoice, S.reason, reasoningModel());
+    const { model, thinking, reasoning_level: level } = turnReasoning();
     if (model) turn.model = model;
+    if (typeof thinking === 'boolean') turn.thinking = thinking;
+    if (level) turn.reasoning_level = level;
     msgs.push(turn);
     await ensureSocket().sendAll(msgs);
   } catch (e) {
@@ -1004,9 +1025,9 @@ async function regenerate() {
   S.turn.status = t('tab.chat.regenerating');
   renderMain(true);
   try {
-    const model = turnModel(S.modelChoice, S.reason, reasoningModel());
+    const { model, ...think } = turnReasoning();
     const r = await assist(`/v1/history/conversations/${encodeURIComponent(c.conv.id)}/regenerate`,
-                           { body: model ? { model } : {} });
+                           { body: { ...(model ? { model } : {}), ...think } });
     S.turn.apply({ type: 'done', timings: (r && r.timings) || null, message_id: (r && r.message_id) || undefined });
   } catch (e) {
     S.turn.apply({ type: 'error', code: e.code || 'internal', message: e.message });
@@ -1819,6 +1840,26 @@ function costHtml(m, isLast) {
 }
 
 /** The model selector of the composer: «Automatico» + the registry's chat models. */
+/**
+ * SPEC §123: the one reasoning selector — «No ragionamento» / «Ragiona · Alto» …,
+ * the options of whoever answers (server metadata); hidden for a model without reasoning.
+ */
+function reasonPickHtml(ro) {
+  const caps = reasonCaps();
+  if (!caps || !caps.options.length) return '';
+  const cur = reasonOption();
+  const text = o => {
+    const x = RS.optionText(o);
+    const k = x.level ? RS.levelKey(x.level) : '';
+    return t(x.key, x.level ? { level: k ? t(k) : x.level.charAt(0).toUpperCase() + x.level.slice(1) } : undefined);
+  };
+  const title = t('tab.chat.reason_hint');
+  return `<select class="chat-model-pick chat-reason-pick${cur !== RS.OFF ? ' chat-reason-pick--on' : ''}" data-reason-pick
+      aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${ro ? ' disabled' : ''}>`
+    + caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(text(o))}</option>`).join('')
+    + '</select>';
+}
+
 function modelPickHtml(ro) {
   const opts = S.models || [];
   if (opts.length < 2) return '';
@@ -2536,7 +2577,6 @@ function renderComposer() {
   const ro = !!S.current?.conv?.read_only;
   const prev = form.querySelector('.chat-input');
   const draft = prev ? prev.value : '';
-  const model = reasoningModel();
   // «Lavoro · Acme Care»: in a work space the composer names the world (§7.1)
   const ws = workSpace();
   const showSpace = ws ? spaceLabels() : false;
@@ -2560,9 +2600,7 @@ function renderComposer() {
         title="${escHtml(t('tab.chat.pf.link_chat'))}"${ro ? ' disabled' : ''}>${icon('folder_open', { size: 19 })}</button>
       <input type="file" class="chat-file" multiple hidden>
       ${modelPickHtml(ro)}
-      ${model ? `<button type="button" class="chat-toggle chat-reason${S.reason && !S.modelChoice ? ' active' : ''}" data-act="reason"
-        aria-pressed="${S.reason && !S.modelChoice ? 'true' : 'false'}" title="${escHtml(t(S.modelChoice ? 'tab.chat.models.reason_off' : 'tab.chat.reason_hint'))}"${ro || S.modelChoice ? ' disabled' : ''}>`
-        + UI.bulb + `<span>${escHtml(t('tab.chat.reason'))}</span><span class="chat-reason-state">${escHtml(t(S.reason ? 'tab.chat.reason_on' : 'tab.chat.reason_off'))}</span></button>` : ''}
+      ${reasonPickHtml(ro)}
       <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
@@ -2819,7 +2857,6 @@ function bind() {
       case 'stop': if (codeView()) codeUi.embedAbort(); else stop(); break;
       case 'code-page': showView('code'); break;
       case 'code-reopen': codeUi.reopen(); break;
-      case 'reason': S.reason = !S.reason; saveReason(S.current?.conv?.id); renderComposer(); break;
       case 'edit-cancel': S.editing = null; renderMain(false); break;
       default: break;
     }
@@ -2838,6 +2875,10 @@ function bind() {
       addFiles(e.target.files); e.target.value = '';
     } else if (e.target.matches('[data-gal-resume]')) {
       S.galResume = e.target.checked; store.set('sb-chat-agent-resume', S.galResume ? '1' : '0');
+    } else if (e.target.matches('[data-reason-pick]')) {
+      S.reason = RS.pickReason(e.target.value);
+      saveReason(S.current?.conv?.id);
+      renderComposer();
     } else if (e.target.matches('[data-model-pick]')) {
       const o = pickOption(S.models || [], e.target.value);
       S.modelChoice = o ? o.key : '';

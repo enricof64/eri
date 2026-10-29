@@ -2188,6 +2188,18 @@
       "reason_hint": "Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat, ERI o un agente, ed è ricordato per la conversazione",
       "reason_on": "acceso",
       "reason_off": "spento",
+      "reason_select": {
+        "label": "Ragionamento",
+        "off": "No ragionamento",
+        "on": "Ragiona",
+        "level": "Ragiona · {level}",
+        "levels": {
+          "low": "Basso",
+          "medium": "Medio",
+          "high": "Alto",
+          "xhigh": "Molto alto"
+        }
+      },
       "send": "Invia",
       "stop": "Ferma",
       "confirm_yes": "Sì, procedi",
