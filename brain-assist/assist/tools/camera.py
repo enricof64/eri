@@ -1,24 +1,23 @@
-"""camera_look: guarda le telecamere di casa (Home Assistant) e risponde a una
-domanda sull'immagine ("dove sono i cani?"). Autorizzato dal proprietario il 07/10.
+"""camera_look: watches home cameras (Home Assistant) and answers a
+question about the image ("where are the dogs?"). Authorized by owner on 07/10.
 
-Come funziona:
-- snapshot via HA `GET /api/camera_proxy/<entity_id>` (token HA delle
-  impostazioni), ridotto a ~896 px JPEG da `vision.from_bytes`;
-- le immagini NON tornano come testo dello strumento: vanno in
-  `ctx.images`, e l'orchestratore le aggiunge al turno come contenuto
-  multimodale subito dopo i risultati degli strumenti (stesso turno, stesso
-  modello con mmproj). In cronologia restano solo come testo;
-- telecamera in modalita' privacy -> non si scarica nulla e lo si dice;
-  immagine nera/uniforme -> lo si dice, invece di lasciar indovinare il
-  modello;
-- mai su disco, mai nei log: nei log solo telecamera, byte, ms;
-- il segretario non lo riceve mai (non e' nei suoi strumenti) e, se per
-  errore lo chiamasse, lo handler rifiuta comunque;
-- credenziali di CHI AGISCE (SPEC §31.3): il token Home Assistant del suo
-  modulo collegato, quindi vede solo le telecamere che il suo utente HA puo'
-  vedere; senza connettore -> "collega il tuo account", nulla viene scaricato.
-  Il token globale (`HA_TOKEN`) vale solo per l'utente primario e, con quello,
-  resta la regola di #119: solo proprietari e il gruppo della coppia.
+How it works:
+- snapshot via HA `GET /api/camera_proxy/<entity_id>` (HA token from
+  settings), reduced to ~896 px JPEG by `vision.from_bytes`;
+- images do NOT return as tool text: go in
+  `ctx.images`, and orchestrator adds them to turn as multimodal content
+  right after tool results (same turn, same model with mmproj). In history
+  they remain only as text;
+- camera in privacy mode -> download nothing and say so;
+  black/uniform image -> say so, instead of letting the model guess;
+- never on disk, never in logs: in logs only camera, bytes, ms;
+- secretary never gets it (not in their tools) and if they call it by
+  mistake, handler refuses anyway;
+- credentials of WHO ACTS (SPEC §31.3): the Home Assistant token of their
+  connected module, so they see only cameras their HA user can see;
+  without connector -> "link your account", nothing is downloaded.
+  The global token (`HA_TOKEN`) is only for the primary user and with that,
+  rule #119 still applies: owners and the couple's group only.
 """
 from __future__ import annotations
 
@@ -38,8 +37,8 @@ from .home import (HaCreds, NotLinked, _areas, _h, _hay, _name, _score, _states,
 log = logging.getLogger("brain-assist.camera")
 
 MAX_CAMERAS = 4
-# Sotto queste soglie (luminanza media e deviazione su 0-255) l'immagine e'
-# nera o uniforme: privacy, obiettivo coperto o stream non partito.
+# Below these thresholds (average luminance and deviation on 0-255) the image is
+# black or uniform: privacy, lens covered or stream not started.
 DARK_MEAN = 12.0
 FLAT_STDDEV = 4.0
 
@@ -56,7 +55,7 @@ def _label(cam: dict, areas: Dict[str, str]) -> str:
 
 
 def _blank(raw: bytes) -> bool:
-    """L'immagine e' nera o di un colore solo? Senza Pillow non si sa: False."""
+    """Is the image black or a single color? Without Pillow we don't know: False."""
     if _PIL is None:
         return False
     try:
@@ -64,7 +63,7 @@ def _blank(raw: bytes) -> bool:
         im.thumbnail((64, 64))
         st = _Stat.Stat(im)
         mean, dev = st.mean[0], st.stddev[0]
-    except Exception:  # noqa: BLE001 — se non si decodifica ci pensa from_bytes
+    except Exception:  # noqa: BLE001 — if it doesn't decode, from_bytes will handle it
         return False
     return dev < FLAT_STDDEV or (mean < DARK_MEAN and dev < FLAT_STDDEV * 2)
 
@@ -127,12 +126,12 @@ def _offered(p) -> bool:
 async def _camera_look(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if _denied_role(ctx):
         report(err="role.denied")
-        return "camera_look: non disponibile in questa conversazione."
+        return "camera_look: not available in this conversation."
     try:
         c = await ha_creds(ctx)
         if not c.own and not _visible(ctx.principal):
             report(err="role.denied")
-            return "camera_look: non disponibile in questa conversazione."
+            return "camera_look: not available in this conversation."
         return await _look(ctx, c, args)
     except NotLinked as e:
         report(err="home.not_linked")
@@ -140,17 +139,17 @@ async def _camera_look(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 async def _look(ctx: ToolContext, c: HaCreds, args: Dict[str, Any]) -> str:
-    question = (args.get("question") or "").strip()[:300] or "Che cosa si vede?"
+    question = (args.get("question") or "").strip()[:300] or "What is visible?"
     report(source="home-assistant:camera")
     states = await _states(c)
     areas = await _areas(c)
     cams = camera_status(states)
     if not cams:
         report(results=0)
-        return "Nessuna telecamera in Home Assistant."
+        return "No cameras in Home Assistant."
     chosen = _pick(cams, args.get("camera") or "", areas)
     if not chosen:
-        return ("Nessuna telecamera corrisponde a '" + str(args.get("camera")) + "'. Disponibili: "
+        return ("No camera matches '" + str(args.get("camera")) + "'. Available: "
                 + ", ".join(_label(c, areas) for c, _ in cams) + ".")
     chosen = chosen[:MAX_CAMERAS]
 
@@ -159,9 +158,9 @@ async def _look(ctx: ToolContext, c: HaCreds, args: Dict[str, Any]) -> str:
     for cam, priv in chosen:
         lab = _label(cam, areas)
         if priv is not None and priv.get("state") == "on":
-            lines.append(f"- {lab}: la telecamera è in modalità privacy, nessuna immagine.")
+            lines.append(f"- {lab}: camera is in privacy mode, no image.")
         elif cam.get("state") in ("unavailable", "unknown"):
-            lines.append(f"- {lab}: telecamera non disponibile, nessuna immagine.")
+            lines.append(f"- {lab}: camera unavailable, no image.")
         else:
             to_fetch.append((cam, lab))
     got = await asyncio.gather(*(_snapshot(c, cam["entity_id"]) for cam, _ in to_fetch))
@@ -169,37 +168,36 @@ async def _look(ctx: ToolContext, c: HaCreds, args: Dict[str, Any]) -> str:
     for (cam, lab), (raw, why) in zip(to_fetch, got):
         t0 = time.perf_counter()
         if raw is None:
-            lines.append(f"- {lab}: {why}, nessuna immagine.")
+            lines.append(f"- {lab}: {why}, no image.")
             continue
         if _blank(raw):
-            lines.append(f"- {lab}: immagine nera o vuota (privacy, obiettivo coperto o buio): "
-                         "non si vede nulla.")
+            lines.append(f"- {lab}: black or empty image (privacy, lens covered or dark): "
+                         "nothing visible.")
             continue
         try:
             img = vision.from_bytes(raw, None, "camera", t0)
         except ApiError as e:
-            lines.append(f"- {lab}: immagine non valida ({e.code}), nessuna immagine.")
+            lines.append(f"- {lab}: invalid image ({e.code}), no image.")
             continue
         img.source = "ha_camera"
         log.info("camera_look: %s %d byte %.0f ms", cam["entity_id"], img.nbytes, img.ms)
         images.append((lab, img))
-        lines.append(f"- {lab}: immagine {len(images)} allegata.")
+        lines.append(f"- {lab}: image {len(images)} attached.")
     report(results=len(images))
     ctx.images.extend(images)
-    head = f"Telecamere guardate per «{question}»:\n" + "\n".join(lines)
+    head = f"Cameras watched for «{question}»:\n" + "\n".join(lines)
     if images:
-        return head + ("\nLe immagini sono nel messaggio seguente. Rispondi guardando SOLO quelle; "
-                       "per le telecamere senza immagine dillo esplicitamente, non indovinare.")
-    return head + "\nNessuna immagine disponibile: dillo all'utente, non indovinare cosa c'è."
+        return head + ("\nThe images are in the next message. Answer looking ONLY at those; "
+                       "for cameras without image say so explicitly, don't guess.")
+    return head + "\nNo images available: tell the user, don't guess what's there."
 
 
 register(ServerTool(
     "camera_look",
-    "Guarda le telecamere di casa adesso e risponde a una domanda su ciò che si vede "
-    "(es. 'dove sono i cani?'). camera: stanza o nome (vuoto = tutte, max 4). "
-    "Se una telecamera è in modalità privacy lo dice, non indovina.",
+    "Watch home cameras now and answer a question about what's visible (e.g. 'where are the dogs?'). camera: room or name (empty = all, max 4). If a camera is in privacy mode it says so, doesn't guess.",
     {"type": "object", "properties": {
-        "camera": {"type": "string", "description": "stanza o nome della telecamera; vuoto = tutte"},
-        "question": {"type": "string", "description": "cosa cercare nell'immagine"}},
+        "camera": {"type": "string", "description": "room or name of camera; empty = all"},
+        "question": {"type": "string", "description": "what to look for in the image"}},
      "required": ["question"]},
-    _camera_look, timeout_s=20.0, source="home-assistant", allow=_offered, feature="home"))
+    _camera_look, timeout_s=20.0, source="home-assistant", allow=_offered, feature="home",
+    ability="home cameras"))

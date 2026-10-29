@@ -82,6 +82,29 @@ async def registry() -> Dict[str, Any]:
 def reset_cache() -> None:
     _REG.update({"exp": 0.0, "users": {}, "primary": ""})
     _PERSONA.clear()
+    _INTEG.clear()
+
+
+# ── Connector states for the system prompt (SPEC §114) ──────────────────────
+# The same data /v1/integrations reads, cached like the persona: it is in the
+# system prompt (prompt cache), so it must not change between turns unless the
+# configuration does. On a failure the last good answer is kept.
+_INTEG: Dict[str, tuple] = {}
+INTEG_TTL_S = 600.0
+
+
+async def integrations_status(user_id: str) -> Dict[str, Any]:
+    hit = _INTEG.get(user_id)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        d = await _req("GET", _m("/v1/internal/integrations"), params={"user_id": user_id}, timeout=3)
+        data = d if isinstance(d, dict) else {}
+        _INTEG[user_id] = (time.time() + INTEG_TTL_S, data)
+    except ApiError:
+        data = hit[1] if hit else {}
+        _INTEG[user_id] = (time.time() + 60, data)      # keep the old one, retry soon
+    return data
 
 
 # ── Persona (memoria L3 'l3-persona' di ogni utente) ────────────────────────

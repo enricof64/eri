@@ -15,6 +15,13 @@ from ..auth import Principal
 
 MAX_RESULT_CHARS = 4000
 
+# SPEC §114: the usage hint shared by the tools that find the caller's position
+# by themselves (weather, nearby_places, location): deduplicated in the prompt.
+HERE_HINT = ("«qui», «vicino a me», «dove sono», weather without a city: weather, nearby_places and "
+             "location find the current position themselves (phone, then last GPS, then home). Do "
+             "not ask where the user is; if the result says the position is old, imprecise or home, "
+             "say so.")
+
 
 @dataclass
 class ToolContext:
@@ -120,6 +127,14 @@ class ServerTool:
     # The install/user feature the tool needs ("" = always available): "web",
     # "research", "home", "weather". Feature off = the tool is not offered (`enabled`).
     feature: str = ""
+    # SPEC §114: what this tool lets ERI do, as a short English phrase for the
+    # «What you can do here» line of the system prompt ("" = covered by another
+    # tool of the same area). Only tools actually offered contribute, so the
+    # line follows the configuration and cannot drift from the tool list.
+    ability: str = ""
+    # SPEC §114: one optional usage sentence for the system prompt, in it only
+    # while the tool is offered (several tools may share one: deduplicated).
+    hint: str = ""
 
     def schema(self) -> Dict[str, Any]:
         return {"type": "function", "function": {
@@ -137,7 +152,10 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "calendar_list", "contact_info", "home_state", "home_control",
              "weather", "web_search", "read_url", "deep_research", "research_status",
              # P9 (in coda: aggiungerli cambia il prefisso UNA volta sola)
-             "delegate_task", "mail_search",
+             "delegate_task",
+             # SPEC §114: delegate_task's result says to use it, so it is offered
+             # with it (it used to be outside CANONICAL and never offered)
+             "background_task_status", "mail_search",
              # P9 posta (himalaya): in coda, solo per il proprietario
              "mail_read", "mail_triage", "mail_send", "mail_accounts",
              # telecamere (07/10): in coda, mai al segretario
@@ -303,3 +321,8 @@ from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
 from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
 from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)
+
+# SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
+# (kept unchanged by this change); it belongs there on its next edit.
+if "artifact" in REGISTRY and not REGISTRY["artifact"].ability:
+    REGISTRY["artifact"].ability = "documents in the side panel"

@@ -204,4 +204,5 @@ register(ServerTool(
     handler=_handle,
     timeout_s=30,
     source="code_graph",
+    ability="code architecture diagrams",
 ))

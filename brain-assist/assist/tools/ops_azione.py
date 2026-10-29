@@ -85,22 +85,23 @@ async def _azione_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 DESCRIPTION = (
-    "Azione che MODIFICA il server di casa: riavvia un container, carica/scarica un modello in "
-    "llama-swap, avvia un progetto compose. Non esegue subito: manda "
-    + owner.with_prep("a", owner.static_name()) + " una richiesta "
-    "di approvazione sul telefono (Approva/Nega) e si esegue solo se approva. "
-    "verbo: restart <container: " + ", ".join(approvals.RESTARTABLE) + ">, "
-    "model-load/model-unload <modello>, compose-up <progetto>. "
-    "Usalo solo se " + owner.static_name() + " chiede esplicitamente l'azione; "
-    "per sapere lo stato usa stato_server.")
+    "Action that MODIFIES the home server: restart a container, load/unload a model in "
+    "llama-swap, start a compose project. Does not execute immediately: sends "
+    + owner.static_name() + " an approval "
+    "request on the phone (Approve/Deny) and executes only if approved. "
+    "verb: restart <container: " + ", ".join(approvals.RESTARTABLE) + ">, "
+    "model-load/model-unload <model>, compose-up <project>. "
+    "Use only if " + owner.static_name() + " explicitly requests the action; "
+    "for status use stato_server.")
 
 TOOL = ServerTool(
     TOOL_NAME, DESCRIPTION,
     {"type": "object", "properties": {
         "verbo": {"type": "string", "enum": list(approvals.VERBS)},
-        "argomento": {"type": "string", "description": "container, modello o progetto compose"}},
+        "argomento": {"type": "string", "description": "container, model or compose project"}},
      "required": ["verbo", "argomento"]},
-    _azione_server, timeout_s=15.0, source="approvazione", allow=_visible)
+    _azione_server, timeout_s=15.0, source="approvazione", allow=_visible,
+    ability="server actions approved from the phone")
 
 
 def register_all() -> None:

@@ -1,6 +1,6 @@
 """`load_skill` (SPEC §42, §42.8): ERI reads one of the person's skills.
 
-- `id` — a skill listed under «Skill su richiesta» in the system prompt;
+- `id` — a skill listed under «Skills on request» in the system prompt;
 - `query` — a name or keywords: how ERI finds a skill of the person's
   **catalog** (installed, never listed in the prompt) when the person
   explicitly asks for it («usa la skill X»). One clear match is read at once;
@@ -50,30 +50,30 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not q:
         cat = [e for e in mine if e.mode == "catalog"]
         if not cat:
-            return "Nessuna skill nel catalogo dell'utente."
+            return "No skills in the user's catalog."
         more = len(cat) - CATALOG_LIST_MAX
-        return (f"Catalogo dell'utente: {len(cat)} skill.\n" + "\n".join(_line(e) for e in cat[:CATALOG_LIST_MAX])
-                + (f"\n… e altre {more}: cerca con query." if more > 0 else ""))
+        return (f"User's catalog: {len(cat)} skills.\n" + "\n".join(_line(e) for e in cat[:CATALOG_LIST_MAX])
+                + (f"\n… and {more} more: search with query." if more > 0 else ""))
     hits = search(mine, q, LIST_MAX)
     if hits and (hits[0][0] >= EXACT or len(hits) == 1
                  or (hits[0][0] >= 3 and hits[0][0] >= 2 * hits[1][0])):
         return load_text(hits[0][1].skill)
     if hits:
-        return ("Più skill corrispondono a «" + q[:80] + "»: scegli quella giusta e richiama "
-                "load_skill con il suo id (o chiedi all'utente quale):\n" + "\n".join(_line(e) for _, e in hits))
+        return ("Multiple skills match «" + q[:80] + "»: pick the right one and call "
+                "load_skill with its id (or ask the user which one):\n" + "\n".join(_line(e) for _, e in hits))
     off = search([e for e in every if not e.enabled], q, 3)
     if off:
         names = ", ".join(f"«{e.skill.name}»" for _, e in off)
-        return (f"Skill «{q[:80]}» non trovata tra quelle attive. Installate ma spente: {names} — "
-                "l'utente può attivarle nello Studio → Skill.")
-    return (f"Skill «{q[:80]}» non trovata tra quelle dell'utente. Può importarne nello Studio → "
-            "Skill («Importa da URL» o «Importa una raccolta»).")
+        return (f"Skill «{q[:80]}» not found among the active ones. Installed but disabled: {names} — "
+                "the user can enable them in Studio → Skills.")
+    return (f"Skill «{q[:80]}» not found in the user's collection. They can import them in Studio → "
+            "Skills («Importa da URL» or «Importa una raccolta»).")
 
 
 TOOL = register(ServerTool(
     name=NAME,
     description=("Read the full text of one of the user's skills before following it: by `id` "
-                 "(listed under «Skill su richiesta» in the system prompt) or, for the user's skill "
+                 "(listed under «Skills on request» in the system prompt) or, for the user's skill "
                  "catalog (not listed), by `query` = the name or keywords the user said, only when "
                  "they explicitly ask to use a skill or which skills they have (empty query = list "
                  "the catalog). Text only: it grants no tool or permission."),

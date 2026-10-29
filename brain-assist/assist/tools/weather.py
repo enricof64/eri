@@ -11,7 +11,7 @@ from typing import Any, Dict
 from .. import here as here_mod
 from .. import http, osm
 from ..config import settings
-from . import ServerTool, ToolContext, register, report
+from . import HERE_HINT, ServerTool, ToolContext, register, report
 
 WMO = {0: "sereno", 1: "quasi sereno", 2: "parzialmente nuvoloso", 3: "coperto",
        45: "nebbia", 48: "nebbia con brina", 51: "pioviggine debole", 53: "pioviggine",
@@ -27,8 +27,8 @@ _GEO: Dict[str, dict] = {}
 
 
 async def _geocode(place: str) -> dict:
-    """Le citta' non si spostano: cache senza scadenza (il primo giro verso
-    Open-Meteo e' costato 4 s una volta, misurato)."""
+    """Cities don't move: cache with no expiration (first call to
+    Open-Meteo cost 4 s once, measured)."""
     key = place.lower()
     if key in _GEO:
         return _GEO[key]
@@ -75,15 +75,15 @@ async def _forecast(lat: float, lon: float, tz: str, days: int) -> dict:
 
 def _lines(head: str, d: dict) -> str:
     cur = d.get("current") or {}
-    out = [f"{head} Ora: {cur.get('temperature_2m')}°C, {WMO.get(cur.get('weather_code'), '?')}, "
-           f"vento {cur.get('wind_speed_10m')} km/h."]
+    out = [f"{head} Now: {cur.get('temperature_2m')}°C, {WMO.get(cur.get('weather_code'), '?')}, "
+           f"wind {cur.get('wind_speed_10m')} km/h."]
     dy = d.get("daily") or {}
     report(results=len(dy.get("time") or []))
     for i, day in enumerate(dy.get("time") or []):
         out.append(f"{day}: {WMO.get(dy['weather_code'][i], '?')}, "
-                   f"min {dy['temperature_2m_min'][i]}°C max {dy['temperature_2m_max'][i]}°C, "
-                   f"pioggia {dy['precipitation_probability_max'][i]}% "
-                   f"({dy['precipitation_sum'][i]} mm), vento max {dy['wind_speed_10m_max'][i]} km/h")
+                   f"low {dy['temperature_2m_min'][i]}°C high {dy['temperature_2m_max'][i]}°C, "
+                   f"rain {dy['precipitation_probability_max'][i]}% "
+                   f"({dy['precipitation_sum'][i]} mm), max wind {dy['wind_speed_10m_max'][i]} km/h")
     return "\n".join(out)
 
 
@@ -91,7 +91,7 @@ async def _by_name(place: str, days: int) -> str:
     loc = await _geocode(place)
     if not loc:
         report(results=0)
-        return f"Località '{place}' non trovata."
+        return f"Location '{place}' not found."
     d = await _forecast(loc["latitude"], loc["longitude"], loc.get("timezone") or settings().timezone, days)
     return _lines(f"{loc.get('name')} ({loc.get('country_code', '')}).", d)
 
@@ -106,17 +106,17 @@ async def _weather(ctx: ToolContext, args: Dict[str, Any]) -> str:
             place = _default_place()
             if not place:
                 report(results=0)
-                return "Casa non configurata: chiedi all'utente per quale città."
+                return "Home not configured: ask the user which city."
             return await _by_name(place, days)
         d = await _forecast(round(h.lat, 2), round(h.lon, 2), "auto", days)
-        return _lines(f"Casa{(' (' + h.label + ')') if h.label else ''}.", d)
+        return _lines(f"Home{(' (' + h.label + ')') if h.label else ''}.", d)
     if key in HERE_WORDS:
         h = await here_mod.here(ctx)        # may raise WaitingForPhone: the orchestrator asks the phone
         if h is None:
             place = _default_place()
             if not place:
                 report(results=0)
-                return "Nessuna località indicata e posizione sconosciuta: chiedi all'utente per quale città."
+                return "No location given and position unknown: ask the user which city."
             return await _by_name(place, days)
         if h.source == "home" and (os.getenv("WEATHER_DEFAULT_LOCATION") or "").strip():
             return await _by_name(os.environ["WEATHER_DEFAULT_LOCATION"].strip(), days)
@@ -133,11 +133,10 @@ async def _weather(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "weather",
-    "Meteo attuale e previsioni giornaliere (fino a 7 giorni). Senza località: dove si trova "
-    "l'utente ADESSO (posizione del telefono, altrimenti ultimo GPS, altrimenti casa; il "
-    "risultato dice quale). location='casa' = casa.",
+    "Current weather and daily forecast (up to 7 days). Without location: where the user is NOW (phone position, else last GPS, else home; result says which). location='casa' = home.",
     {"type": "object", "properties": {
-        "location": {"type": "string", "description": "città (in italiano o nella lingua locale), "
+        "location": {"type": "string", "description": "città (in Italian or local language), "
                                                       "'casa', oppure vuoto = dove si trova l'utente"},
         "days": {"type": "integer", "description": "giorni di previsione, 1-7 (oggi incluso)"}}},
-    _weather, source="open-meteo", feature="weather"))
+    _weather, source="open-meteo", feature="weather",
+    ability="weather", hint=HERE_HINT))

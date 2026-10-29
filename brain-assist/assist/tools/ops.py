@@ -66,6 +66,13 @@ LOG_KEYS = ("syslog", "restic", "restic-drill", "hermes-ops")
 SCRIPT_KEYS = ("backup-hetzner", "backup-check", "backup-drill", "hermes-config-check",
                "graph-update", "second-brain-cron")
 HEALTH_KEYS = ("litellm", "llama-swap", "mem0-api", "rag", "healthchecks", "hermes")
+# SPEC §114: still in the broker's lists (and so still checkable), but stopped
+# on purpose (Hermes, decommissioned 2026-10-08: brain-assist replaced it). A
+# result that names one says so, so "exited"/"down" is not reported as a fault.
+STOPPED_BY_DESIGN = ("hermes",)
+STOPPED_NOTE = ("Note: {names} is stopped by design (decommissioned, replaced by ERI): its "
+                "stopped/down state is expected, not a fault; mention it only if asked.")
+_STOPPED_RX = re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, STOPPED_BY_DESIGN)) + r")(?![\w-])")
 PROJECT_RX = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 TOKEN_RX = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -106,7 +113,7 @@ VERBS: Dict[str, Verb] = {
 WRITE_VERBS = ("restart", "llama-test", "llama-test-stop", "model-load", "model-unload",
                "compose-up", "compose-down", "prune-images", "confirm", "pi-session")
 
-DENIED = f"{TOOL_NAME}: non disponibile in questa conversazione."
+DENIED = f"{TOOL_NAME}: not available in this conversation."
 
 
 # ── chi puo' usarlo ─────────────────────────────────────────────────────────
@@ -152,26 +159,26 @@ def build_command(args: Dict[str, Any]) -> Tuple[str, Verb]:
     verb = str(args.get("verbo") or "").strip()
     if verb in WRITE_VERBS:
         from .. import owner
-        raise OpsArgError(f"'{verb}' modifica il server: stato_server è solo lettura. "
-                          f"Dillo {owner.with_prep('a', owner.name())}, non riprovare.")
+        raise OpsArgError(f"'{verb}' changes the server: stato_server is read-only. "
+                          f"Tell {owner.name()}, do not retry.")
     spec = VERBS.get(verb)
     if spec is None:
-        raise OpsArgError("verbo non ammesso. Verbi: " + ", ".join(VERBS))
+        raise OpsArgError("verb not allowed. Verbs: " + ", ".join(VERBS))
     raw = args.get("argomento")
     arg = "" if raw is None else str(raw).strip()
     parts = [verb]
     if spec.arg:
         if not arg:
             hint = f" ({', '.join(spec.choices)})" if spec.choices else ""
-            raise OpsArgError(f"'{verb}' vuole l'argomento {spec.arg}{hint}.")
+            raise OpsArgError(f"'{verb}' needs the argument {spec.arg}{hint}.")
         if spec.choices:
             if arg not in spec.choices:
-                raise OpsArgError(f"{spec.arg} non ammesso. Ammessi: {', '.join(spec.choices)}.")
+                raise OpsArgError(f"{spec.arg} not allowed. Allowed: {', '.join(spec.choices)}.")
         elif not PROJECT_RX.match(arg) or arg in (".", "..") or arg.startswith("-"):
-            raise OpsArgError(f"nome di {spec.arg} non valido (usa compose-list per i nomi).")
+            raise OpsArgError(f"invalid {spec.arg} name (use compose-list for the names).")
         parts.append(arg)
     elif arg:
-        raise OpsArgError(f"'{verb}' non vuole argomenti.")
+        raise OpsArgError(f"'{verb}' takes no argument.")
     if spec.lines_default:
         n = args.get("righe")
         if n is None or n == "":
@@ -179,14 +186,14 @@ def build_command(args: Dict[str, Any]) -> Tuple[str, Verb]:
         try:
             n = int(n)
         except (TypeError, ValueError):
-            raise OpsArgError("righe deve essere un numero.")
+            raise OpsArgError("righe must be a number.")
         n = max(1, min(n, spec.lines_max))
         parts.append(str(n))
     elif args.get("righe") not in (None, ""):
-        raise OpsArgError(f"'{verb}' non accetta righe.")
+        raise OpsArgError(f"'{verb}' does not take righe.")
     for p in parts:   # cintura e bretelle: nessun pezzo esce dalla forma ammessa
         if not TOKEN_RX.match(p) or p.startswith("-"):
-            raise OpsArgError("argomento non valido.")
+            raise OpsArgError("invalid argument.")
     return " ".join(parts), spec
 
 
@@ -263,7 +270,7 @@ def shorten(text: str, tail: bool, n: int = MAX_OUT) -> str:
             keep.append(ln)
             size += len(ln) + 1
         keep.reverse()
-        return (f"[troncato: ultime {len(keep)} righe di {len(lines)}]\n" + "\n".join(keep))
+        return (f"[truncated: last {len(keep)} lines of {len(lines)}]\n" + "\n".join(keep))
     keep, size = [], 0
     for ln in lines:
         if size + len(ln) + 1 > n - 120:
@@ -271,8 +278,8 @@ def shorten(text: str, tail: bool, n: int = MAX_OUT) -> str:
         keep.append(ln)
         size += len(ln) + 1
     if not keep:   # una riga sola enorme
-        return text[: n - 120] + "\n[troncato]"
-    return "\n".join(keep) + f"\n[troncato: prime {len(keep)} righe di {len(lines)}]"
+        return text[: n - 120] + "\n[truncated]"
+    return "\n".join(keep) + f"\n[truncated: first {len(keep)} lines of {len(lines)}]"
 
 
 def _first_line(err: bytes) -> str:
@@ -281,30 +288,36 @@ def _first_line(err: bytes) -> str:
 
 
 def explain(rc: int, out: bytes, err: bytes, command: str, spec: Verb) -> Tuple[str, Optional[str]]:
-    """(testo per il modello, codice d'errore per il log o None)."""
+    """(text for the model, error code for the log or None)."""
     from .. import owner
-    to_owner = owner.with_prep("a", owner.name())
     head = f"stato_server «{command}»"
     body = shorten(clean(out), spec.tail)
     if rc == 0:
-        return f"{head}:\n{body or '(nessun output)'}", None
+        return f"{head}:\n{body or '(no output)'}" + stopped_note(command, body), None
     if rc == 64:
-        return (f"{head}: rifiutato dal broker ({_first_line(err)}). Non riprovare con varianti: "
-                f"dillo {to_owner}.", "ops.refused")
+        return (f"{head}: refused by the broker ({_first_line(err)}). Do not retry with variants: "
+                f"tell {owner.name()}.", "ops.refused")
     if rc == 75:
-        return (f"{head}: il broker non riesce a scrivere il registro di audit e per sicurezza "
-                f"rifiuta tutto (fail-closed). Avvisa {owner.name()}: è un guasto da guardare.",
+        return (f"{head}: the broker cannot write its audit log and refuses everything for safety "
+                f"(fail-closed). Tell {owner.name()}: it is a fault to look at.",
                 "ops.audit_failclosed")
     if rc == 77:
-        return (f"{head}: il broker chiede una conferma, non prevista per la sola lettura. "
-                "Nessuna azione eseguita.", "ops.unexpected_confirm")
+        return (f"{head}: the broker asks for a confirmation, not expected for read-only. "
+                "Nothing was done.", "ops.unexpected_confirm")
     if rc == 70:
-        return (f"{head}: eseguito ma FALLITO sull'host (codice 70).\n{body}".rstrip(),
-                "ops.failed")
+        return (f"{head}: ran but FAILED on the host (code 70).\n{body}".rstrip()
+                + stopped_note(command, body), "ops.failed")
     if rc == 255:
-        return (f"{head}: connessione SSH all'host non riuscita ({_first_line(err) or 'nessun dettaglio'}). "
-                "Non so lo stato del server: dillo, non stimare.", "ops.ssh")
-    return (f"{head}: errore inatteso (codice {rc}). {_first_line(err)}".rstrip(), f"ops.rc{rc}")
+        return (f"{head}: SSH connection to the host failed ({_first_line(err) or 'no details'}). "
+                "The server's state is unknown: say so, do not guess.", "ops.ssh")
+    return (f"{head}: unexpected error (code {rc}). {_first_line(err)}".rstrip(), f"ops.rc{rc}")
+
+
+def stopped_note(command: str, body: str) -> str:
+    """SPEC §114: the line saying that a service named in the result is
+    stopped by design ("" when none is)."""
+    names = sorted(set(_STOPPED_RX.findall(command + "\n" + body)))
+    return ("\n" + STOPPED_NOTE.format(names=", ".join(names))) if names else ""
 
 
 # ── handler ─────────────────────────────────────────────────────────────────
@@ -325,10 +338,10 @@ async def _stato_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
         rc, out, err = await RUNNER(ssh_argv(command), timeout)
     except asyncio.TimeoutError:
         report(err="ops.timeout")
-        return f"{TOOL_NAME} «{command}»: tempo scaduto ({timeout:.0f} s). Lo stato non è noto."
+        return f"{TOOL_NAME} «{command}»: timed out ({timeout:.0f} s). The state is unknown."
     except OSError as e:
         report(err="ops.ssh_missing")
-        return f"{TOOL_NAME}: client SSH non disponibile ({type(e).__name__})."
+        return f"{TOOL_NAME}: SSH client not available ({type(e).__name__})."
     ms = round((time.perf_counter() - t0) * 1000)
     # Nel log solo il comando (gia' validato) ed esito: mai l'output.
     log.info("OPS %s rc=%s ms=%s", command, rc, ms)
@@ -339,24 +352,25 @@ async def _stato_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 DESCRIPTION = (
-    "Stato del server di casa (ERI/Unraid) in SOLA LETTURA, tramite il broker dell'host. "
-    "Non può riavviare, caricare modelli o modificare nulla. "
-    "verbo: containers (tutti i container e stato), status/container-logs <container>, "
-    "health <servizio>, checks (Healthchecks, problemi in cima), gpu, resources (carico, RAM, "
-    "processi), models (llama-swap), disk-status, restic-status (ultimo backup), "
-    "logs <syslog|restic|restic-drill|hermes-ops>, versions, ports, cron-list, compose-list, "
-    "compose-show <progetto>, read-script <script>, help. righe: solo per i log. "
-    "Rispondi con i numeri restituiti, non stimare; se la causa non è chiara dillo.")
+    "READ-ONLY state of the home server, through the host's broker. It cannot restart, load "
+    "models or change anything. verbo: containers (every container and its state), "
+    "status/container-logs <container>, health <service>, checks (Healthchecks, problems first), "
+    "gpu, resources (load, RAM, processes), models (llama-swap), disk-status, restic-status (last "
+    "backup), logs <syslog|restic|restic-drill|hermes-ops>, versions, ports, cron-list, "
+    "compose-list, compose-show <project>, read-script <script>, help. righe: logs only. "
+    "hermes is stopped by design (decommissioned): its being down is not a fault. Answer with the "
+    "numbers returned, do not estimate; if the cause is unclear say so.")
 
 TOOL = ServerTool(
     TOOL_NAME, DESCRIPTION,
     {"type": "object", "properties": {
         "verbo": {"type": "string", "enum": list(VERBS)},
         "argomento": {"type": "string",
-                      "description": "container, servizio, chiave di log/script o progetto compose"},
-        "righe": {"type": "integer", "description": "solo logs/container-logs"}},
+                      "description": "container, service, log/script key or compose project"},
+        "righe": {"type": "integer", "description": "logs/container-logs only"}},
      "required": ["verbo"]},
-    _stato_server, timeout_s=TIMEOUT_S + 5, source="hermes-ops", allow=_visible)
+    _stato_server, timeout_s=TIMEOUT_S + 5, source="hermes-ops", allow=_visible,
+    ability="home server status (read-only)")
 
 
 def register_all() -> None:

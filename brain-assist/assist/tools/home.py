@@ -248,9 +248,9 @@ def _norm_url(u: str) -> str:
 
 
 def _url_allowed(url: str) -> bool:
-    """L'URL di un connettore personale deve essere quello del server
-    (`HA_URL`) o uno di `HA_ALLOWED_URLS`: brain-assist non deve diventare un
-    proxy verso indirizzi scelti da un utente (stessa regola di ERI Chef)."""
+    """A personal connector's URL must be the server's (`HA_URL`) or one of
+    `HA_ALLOWED_URLS`: brain-assist must not become a proxy to addresses
+    chosen by a user (same rule as ERI Chef)."""
     ok = {_norm_url(settings().ha_url)} | {_norm_url(x) for x in
                                             (os.getenv("HA_ALLOWED_URLS") or "").split(",")}
     ok.discard("")
@@ -258,17 +258,17 @@ def _url_allowed(url: str) -> bool:
 
 
 def link_text(user: str) -> str:
-    return ("Home Assistant non è collegato per questo profilo"
-            + (f" ({user})" if user else "") + ": collega il tuo account Home Assistant nei "
+    return ("Home Assistant not linked for this profile"
+            + (f" ({user})" if user else "") + ": link your Home Assistant account in "
             "Moduli collegati (dashboard → Impostazioni → I miei collegamenti → Home Assistant: "
-            "token di accesso a lunga durata, da Home Assistant → Profilo → Sicurezza). Non ho usato l'account di nessun "
-            "altro. Dillo all'utente in una frase.")
+            "long-lived access token, from Home Assistant → Profilo → Sicurezza). I did not use anyone else's account. "
+            "Tell the user in one sentence.")
 
 
 async def available(p) -> bool:
-    """Home Assistant e' collegato per questa installazione (HA_URL + token) o
-    per questo profilo (connettore con un token). Qualunque errore = no: lo
-    strumento allora non si offre (l'utente vede il «collega il tuo account»)."""
+    """Home Assistant is linked for this installation (HA_URL + token) or
+    for this profile (connector with a token). Any error = no: the
+    tool then is not offered (user sees "link your account")."""
     s = settings()
     if s.ha_url and s.ha_token:
         return True
@@ -283,13 +283,13 @@ async def available(p) -> bool:
 
 
 async def ha_creds(ctx: ToolContext) -> HaCreds:
-    """Le credenziali Home Assistant di chi agisce. NotLinked = non chiamare.
+    """The Home Assistant credentials of who is acting. NotLinked = don't call.
 
-    1. il connettore `home_assistant` della persona (registro di mem0-api);
-    2. solo per l'utente primario, `HA_URL`/`HA_TOKEN` dell'ambiente (anche
-       se il registro non risponde: il comportamento del proprietario non
-       deve dipendere da mem0-api);
-    3. altrimenti NotLinked, con il messaggio "collega il tuo account"."""
+    1. the person's `home_assistant` connector (mem0-api registry);
+    2. only for the primary user, `HA_URL`/`HA_TOKEN` from environment (even
+       if registry doesn't respond: owner's behavior must not depend on
+       mem0-api);
+    3. otherwise NotLinked, with message "link your account"."""
     from ..mcp_client import userconn
     reg = await brain.registry()
     user = caller.acting_user(ctx.principal, ctx.channel, reg)
@@ -305,24 +305,24 @@ async def ha_creds(ctx: ToolContext) -> HaCreds:
     if token:
         url = _clean(cfg.get("url")).rstrip("/") or s.ha_url
         if not url:
-            raise NotLinked("Home Assistant: nel tuo modulo collegato manca l'URL. Completa "
+            raise NotLinked("Home Assistant: your connected module is missing the URL. Complete "
                             "i Moduli collegati (Impostazioni → I miei collegamenti → Home Assistant).")
         if not _url_allowed(url):
-            raise NotLinked("Home Assistant: l'URL del tuo modulo collegato non è fra quelli "
-                            "autorizzati dall'amministratore (HA_ALLOWED_URLS). Nulla è stato eseguito.")
+            raise NotLinked("Home Assistant: your connected module's URL is not among those "
+                            "authorized by the admin (HA_ALLOWED_URLS). Nothing executed.")
         return HaCreds(url, token, user, True)
     if user and user == await caller.primary_user() and s.ha_url and s.ha_token:
         return HaCreds(s.ha_url, s.ha_token, user, False)
     if down:
-        raise NotLinked("Home Assistant: il registro dei moduli collegati non risponde, riprova "
-                        "fra poco. Nulla è stato eseguito.")
+        raise NotLinked("Home Assistant: connected modules registry not responding, try again "
+                        "shortly. Nothing executed.")
     raise NotLinked(link_text(user))
 
 
 def restricted(p: Any, c: HaCreds) -> bool:
-    """Il perimetro "ALTRI" (finding 25) vale solo se un profilo non
-    proprietario usa le credenziali globali. Con il token della persona
-    decide Home Assistant."""
+    """The "OTHERS" perimeter (finding 25) applies only if a non-owner
+    profile uses global credentials. With the person's token,
+    Home Assistant decides."""
     return not c.own and not full_home(p)
 
 
@@ -331,14 +331,14 @@ _AREAS: Dict[str, Tuple[float, Any]] = {}
 
 
 def reset_cache() -> None:
-    """Svuota le cache di stati e stanze (usata dai test)."""
+    """Empty caches of states and areas (used by tests)."""
     _STATES.clear()
     _AREAS.clear()
 
 
 def _ckey(c: HaCreds) -> str:
-    """Cache per account: gli stati visti con il token di una persona non
-    devono mai servire la richiesta di un'altra."""
+    """Cache per account: states seen with one person's token must never
+    serve another person's request."""
     return c.url + "|" + hashlib.sha256(c.token.encode()).hexdigest()[:24]
 
 
@@ -482,8 +482,8 @@ def _hay(e: dict, area: str) -> str:
 
 
 def _hit(word: str, hay: str) -> bool:
-    """La parola compare all'INIZIO di una parola del testo ("door" non deve
-    trovare "outdoor", "finestr" deve trovare "finestra")."""
+    """The word appears at the START of a word in the text ("door" must not
+    find "outdoor", "finestr" must find "finestra")."""
     return re.search(r"(?<![a-z0-9])" + re.escape(word), hay) is not None
 
 
@@ -492,7 +492,7 @@ def _score(toks: List[str], hay: str) -> int:
 
 
 def _named(toks: List[str], e: dict) -> bool:
-    """La domanda nomina esplicitamente l'entita' (non solo la sua classe)?"""
+    """Does the question explicitly name the entity (not just its class)?"""
     h = _norm(e.get("entity_id", "") + " " + _name(e))
     return any(t not in _GENERIC and len(t) >= 3 and _hit(t, h) for t in toks)
 
@@ -505,21 +505,21 @@ def _num(v: Any) -> Optional[float]:
 
 
 def _when(iso: Optional[str]) -> str:
-    """«oggi alle 17:59» / «domenica 4 ottobre alle 17:59»: il giorno della
-    settimana lo calcola il codice, MAI il modello (che lo sbagliava)."""
+    """«oggi alle 17:59» / «domenica 4 ottobre alle 17:59»: the day of the week
+    is computed by code, NEVER by the model (which got it wrong)."""
     return dates.quando_iso(iso)
 
 
 def _since(iso: Optional[str]) -> str:
     w = _when(iso)
-    return f"da {w}" if w else "da un momento non noto"
+    return f"since {w}" if w else "since an unknown time"
 
 
-_BIN = {"door": ("aperta", "chiusa"), "window": ("aperta", "chiusa"),
-        "opening": ("aperta", "chiusa"), "garage_door": ("aperta", "chiusa"),
-        "moisture": ("ACQUA RILEVATA", "asciutto"), "smoke": ("FUMO RILEVATO", "ok"),
-        "carbon_monoxide": ("CO RILEVATO", "ok"), "gas": ("GAS RILEVATO", "ok"),
-        "problem": ("problema", "ok")}
+_BIN = {"door": ("open", "closed"), "window": ("open", "closed"),
+        "opening": ("open", "closed"), "garage_door": ("open", "closed"),
+        "moisture": ("WATER DETECTED", "dry"), "smoke": ("SMOKE DETECTED", "ok"),
+        "carbon_monoxide": ("CO DETECTED", "ok"), "gas": ("GAS DETECTED", "ok"),
+        "problem": ("problem", "ok")}
 
 
 def _fmt(e: dict) -> str:
@@ -529,24 +529,24 @@ def _fmt(e: dict) -> str:
     st = e.get("state")
     if st in ("unavailable", "unknown"):
         since = _when(e.get("last_changed"))
-        what = "non disponibile" if st == "unavailable" else "stato sconosciuto"
-        return f"{name} [{eid}]: {what}" + (f" da {since}" if since else "")
+        what = "unavailable" if st == "unavailable" else "state unknown"
+        return f"{name} [{eid}]: {what}" + (f" since {since}" if since else "")
     dom = eid.split(".")[0]
     extra = ""
     if dom == "alarm_control_panel":
-        # last_changed di HA si azzera a ogni riavvio di HA: e' un «almeno da»,
-        # non l'ora in cui l'allarme e' stato inserito.
+        # HA's last_changed resets on every HA reboot: it's "at least since",
+        # not when the alarm was armed.
         w = _when(e.get("last_changed"))
         return (f"{name} [{eid}]: {ALARM_IT.get(st, st)}"
-                + (f" (almeno da {w}; l'ora può essere quella di un riavvio di Home Assistant)"
+                + (f" (at least since {w}; time may be from Home Assistant restart)"
                    if w else ""))
     if dom == "camera":
         return f"{name} [{eid}]: {CAMERA_IT.get(st, st)}"
     if is_privacy(e):
-        what = "ATTIVA (la telecamera non inquadra)" if st == "on" else "disattivata"
-        return f"{name}: modalità privacy {what} ({_since(e.get('last_changed'))}, sola lettura)"
+        what = "ON (camera not in frame)" if st == "on" else "off"
+        return f"{name}: privacy mode {what} ({_since(e.get('last_changed'))}, read-only)"
     if dom == "climate":
-        extra = f" (attuale {a.get('current_temperature')}°C, obiettivo {a.get('temperature')}°C)"
+        extra = f" (current {a.get('current_temperature')}°C, target {a.get('temperature')}°C)"
     elif dom == "media_player" and a.get("media_title"):
         extra = f" ({a.get('media_title')})"
     elif dom == "light" and st == "on" and a.get("brightness"):
@@ -554,24 +554,24 @@ def _fmt(e: dict) -> str:
     elif dom == "sensor":
         unit = a.get("unit_of_measurement") or ""
         w = _when(e.get("last_changed"))
-        return f"{name}: {st}{(' ' + unit) if unit and unit != '%' else unit}" + (f" (aggiornato {w})" if w else "")
+        return f"{name}: {st}{(' ' + unit) if unit and unit != '%' else unit}" + (f" (updated {w})" if w else "")
     elif dom == "binary_sensor":
         on, off = _BIN.get(a.get("device_class"), ("on", "off"))
         return f"{name}: {on if st == 'on' else off} ({_since(e.get('last_changed'))})"
     elif dom == "cover" and a.get("current_position") is not None:
         extra = f" ({a['current_position']}%)"
     elif dom == "vacuum" and a.get("battery_level") is not None:
-        extra = f" (batteria {a['battery_level']}%)"
+        extra = f" (battery {a['battery_level']}%)"
     elif dom == "weather":
-        extra = f" ({a.get('temperature')}°, umidità {a.get('humidity')}%)"
+        extra = f" ({a.get('temperature')}°, humidity {a.get('humidity')}%)"
     return f"{name} [{eid}]: {st}{extra}"
 
 
 def _room_summary(ents: List[dict], areas: Dict[str, str]) -> List[str]:
-    """Una riga per stanza: temperatura, umidita', CO2, rumore. Preferisce i
-    sensori; se una stanza ha solo il termostato usa la sua temperatura."""
+    """One line per room: temperature, humidity, CO2, noise. Prefers sensors;
+    if a room has only thermostat, uses its temperature."""
     rooms: Dict[str, Dict[str, str]] = {}
-    keys = {"temperature": ("", "°C"), "humidity": ("umidità ", "%"),
+    keys = {"temperature": ("", "°C"), "humidity": ("humidity ", "%"),
             "carbon_dioxide": ("CO2 ", " ppm"), "sound_pressure": ("rumore ", " dB")}
     for e in ents:
         eid = e["entity_id"]
@@ -707,7 +707,7 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
     domain = (args.get("domain") or "").strip()
     q = (args.get("query") or "").strip()
     only_on = bool(args.get("only_on"))
-    report(source=f"home-assistant:{domain if domain in READ_DOMAINS else 'tutti'}")
+    report(source=f"home-assistant:{domain if domain in READ_DOMAINS else 'all'}")
     c = await ha_creds(ctx)
     states = await _states(c)
     if restricted(ctx.principal, c):
@@ -715,7 +715,7 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
     toks = _tokens(q)
 
     if only_on or (domain in DOMAINS and not toks):
-        # Comportamento storico: solo cio' che si puo' comandare.
+        # Historical behavior: only what can be commanded.
         ents = [e for e in states if _allowed(e)]
         if domain in DOMAINS:
             ents = [e for e in ents if e["entity_id"].startswith(domain + ".")]
@@ -727,11 +727,11 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
                 "off", "unavailable", "unknown", "idle", "standby", "paused")]
         report(results=len(ents))
         if not ents:
-            what = {"light": "luci", "switch": "prese/interruttori", "climate": "termostati",
-                    "media_player": "media player"}.get(domain, "entità")
-            return (f"Risultato definitivo: nessuna delle {len(before)} {what} è accesa." if only_on
-                    else f"Nessuna {what} corrisponde.")
-        return clip(f"{len(ents)} entità:\n" + "\n".join(_fmt(e) for e in ents[:40]), 3000)
+            what = {"light": "lights", "switch": "switches/plugs", "climate": "thermostats",
+                    "media_player": "media players"}.get(domain, "entities")
+            return (f"Final result: none of the {len(before)} {what} are on." if only_on
+                    else f"No {what} match.")
+        return clip(f"{len(ents)} entities:\n" + "\n".join(_fmt(e) for e in ents[:40]), 3000)
 
     want_alarm = domain == "alarm_control_panel" or any(_ALARM_WORD.match(t) for t in toks)
     want_cams = domain == "camera" or any(_CAM_WORD.match(t) for t in toks)
@@ -751,9 +751,9 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if domain:
             report(results=len(quiet))
             if not quiet:
-                return "Nessuna entità corrisponde."
-            return clip(f"{len(quiet)} entità:\n" + _group(quiet, areas), 3000)
-        # Panoramica della casa: clima per stanza + cose da notare + quanto e' acceso.
+                return "No entities match."
+            return clip(f"{len(quiet)} entities:\n" + _group(quiet, areas), 3000)
+        # Home overview: climate per room + things to note + what's on.
         rooms = _room_summary(quiet, areas)
         alerts = _alerts(quiet)
         on = [e for e in quiet if _allowed(e) and e.get("state") in ("on", "playing")
@@ -761,20 +761,20 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(results=len(quiet))
         parts = []
         if rooms:
-            parts.append("Clima per stanza:\n" + "\n".join(rooms))
+            parts.append("Climate per room:\n" + "\n".join(rooms))
         else:
             temps = [e for e in quiet if _attrs(e).get("device_class") in
                      ("temperature", "humidity", "carbon_dioxide")]
             if temps:
-                parts.append("Sensori ambiente:\n" + "\n".join(_fmt(e) for e in temps[:20]))
+                parts.append("Environment sensors:\n" + "\n".join(_fmt(e) for e in temps[:20]))
         if alerts:
-            parts.append("Da notare:\n" + "\n".join(alerts))
+            parts.append("To note:\n" + "\n".join(alerts))
         sec = _security_line(states)
         if sec:
             parts.append(sec)
-        parts.append(f"Acceso ora: {len(on)} " + ("(" + ", ".join(_name(e) for e in on[:12])
+        parts.append(f"On now: {len(on)} " + ("(" + ", ".join(_name(e) for e in on[:12])
                                                      + (" …" if len(on) > 12 else "") + ")" if on else ""))
-        parts.append("Per i dettagli: query con stanza o grandezza (es. 'cucina', 'co2').")
+        parts.append("For details: query with room or sensor type (e.g. 'kitchen', 'co2').")
         return clip("\n\n".join(parts), 3000)
 
     scored = []
@@ -786,29 +786,29 @@ async def _home_state(ctx: ToolContext, args: Dict[str, Any]) -> str:
             scored.append((s, e))
     best = max((s for s, _ in scored), default=0)
     ents = [e for s, e in scored if s == best]
-    # le batterie in fondo: raramente sono la risposta, spesso sono tante
+    # batteries last: rarely the answer, often many
     ents.sort(key=lambda e: _attrs(e).get("device_class") == "battery")
-    # i "problemi" spenti sono rumore: si mostrano solo se attivi o se richiesti per nome
+    # "problems" that are off are noise: shown only if on or explicitly named
     ents = [e for e in ents if not (_attrs(e).get("device_class") == "problem" and e.get("state") == "off"
                                     and not _named(toks, e) and "problem" not in toks)]
     report(results=len(ents))
     if not ents:
-        return f"Nessuna entità corrisponde a '{q}'."
-    return clip(f"{len(ents)} entità per '{q}':\n" + _group(ents, areas), 3000)
+        return f"No entities match '{q}'."
+    return clip(f"{len(ents)} entities for '{q}':\n" + _group(ents, areas), 3000)
 
 
 register(ServerTool(
     "home_state",
-    "Stato della casa (Home Assistant), sola lettura: luci, prese, clima, media player, "
-    "sensori (temperatura, umidità, CO2, rumore, batterie, consumi), porte/finestre, perdite "
-    "d'acqua, tapparelle, aspirapolvere, stato dell'allarme e delle telecamere (privacy). "
-    "Senza argomenti: riepilogo per stanza. query: stanza, grandezza o nome (es. "
-    "'temperatura cucina', 'allarme', 'telecamere'); only_on: solo ciò che è acceso.",
+    "Home state (Home Assistant), read-only: lights, switches, climate, media player, "
+    "sensors (temperature, humidity, CO2, noise, batteries, power), doors/windows, water leaks, blinds, "
+    "vacuum, alarm status and cameras (privacy). Without args: summary per room. query: room, sensor type or name (e.g. "
+    "'kitchen temperature', 'alarm', 'cameras'); only_on: only what's on.",
     {"type": "object", "properties": {
         "domain": {"type": "string", "enum": list(READ_DOMAINS)},
-        "query": {"type": "string", "description": "stanza, grandezza o nome, es. 'cucina', 'co2'"},
+        "query": {"type": "string", "description": "room, sensor type or name, e.g. 'kitchen', 'co2'"},
         "only_on": {"type": "boolean"}}},
-    _home_state, source="home-assistant", feature="home"))
+    _home_state, source="home-assistant", feature="home",
+    ability="smart home (lights, climate, devices)"))
 
 
 @_linked
@@ -819,17 +819,17 @@ async def _home_control(ctx: ToolContext, args: Dict[str, Any]) -> str:
     report(source=f"home-assistant:{domain or '?'}")
     c = await ha_creds(ctx)
     if domain not in SERVICES or action not in SERVICES[domain]:
-        return f"Azione non permessa: {action} su {eid or '?'} (consentiti: luci, prese, clima, media)."
+        return f"Action not allowed: {action} on {eid or '?'} (allowed: lights, switches, climate, media)."
     ent = next((e for e in await _states(c) if e.get("entity_id") == eid), None)
     if ent is None:
-        return f"Entità {eid} non trovata: usa prima home_state."
+        return f"Entity {eid} not found: use home_state first."
     limited = restricted(ctx.principal, c)
     if not _allowed(ent) or (limited and personal(ent)):
-        return f"{eid} è fuori dal perimetro consentito (sicurezza/telecamere: sola lettura)."
+        return f"{eid} is outside allowed scope (security/cameras: read-only)."
     if limited and not partner_may_control(ent, (await _areas(c)).get(eid, "")):
         report(err="partner.denied")
-        return (f"{eid} non è fra i dispositivi che questo profilo può comandare "
-                "(luci, clima e media delle stanze condivise).")
+        return (f"{eid} is not among devices this profile can control "
+                "(lights, climate and media in shared rooms).")
     data: Dict[str, Any] = {"entity_id": eid}
     v = args.get("value")
     if action == "set_temperature" and v is not None:
@@ -847,26 +847,26 @@ async def _home_control(ctx: ToolContext, args: Dict[str, Any]) -> str:
                                  headers=_h(c), json=data, timeout=8)
     if r.status_code in (401, 403) and c.own:
         report(err=f"http_{r.status_code}")
-        return (f"Home Assistant ha rifiutato l'azione con l'account di questo profilo (HTTP "
-                f"{r.status_code}): il tuo utente Home Assistant non ha questo permesso, o il token "
-                "nei Moduli collegati non è più valido.")
+        return (f"Home Assistant rejected the action with this profile's account (HTTP "
+                f"{r.status_code}): your Home Assistant user doesn't have this permission, or the token "
+                "in Connected modules is no longer valid.")
     if r.status_code >= 400:
         report(err=f"http_{r.status_code}")
-        return f"Home Assistant ha risposto HTTP {r.status_code}."
+        return f"Home Assistant responded HTTP {r.status_code}."
     _STATES.pop(_ckey(c), None)
     changed = [e for e in (r.json() or []) if isinstance(e, dict) and e.get("entity_id") == eid]
-    return "Fatto: " + (_fmt(changed[0]) if changed else f"{action} su {eid}")
+    return "Done: " + (_fmt(changed[0]) if changed else f"{action} on {eid}")
 
 
 register(ServerTool(
     "home_control",
-    "Comanda un dispositivo di casa. entity_id da home_state. action: turn_on/turn_off/toggle "
-    "(value = luminosità % per le luci), set_temperature (value=°C), set_hvac_mode, "
-    "media_play/media_pause/volume_set (value 0-100). Allarme, serrature, telecamere e "
-    "modalità privacy NON sono comandabili.",
+    "Control a home device. entity_id from home_state. action: turn_on/turn_off/toggle "
+    "(value = brightness % for lights), set_temperature (value=°C), set_hvac_mode, "
+    "media_play/media_pause/volume_set (value 0-100). Alarm, locks, cameras and "
+    "privacy mode NOT controllable.",
     {"type": "object", "properties": {
         "entity_id": {"type": "string"},
         "action": {"type": "string"},
-        "value": {"type": "string", "description": "numero o modalità, se l'azione lo richiede"}},
+        "value": {"type": "string", "description": "number or mode, if the action requires it"}},
      "required": ["entity_id", "action"]},
     _home_control, source="home-assistant", feature="home"))

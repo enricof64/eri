@@ -187,4 +187,4 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="convert", timeout_s=engine.timeout_s() + 15))
+                           handler=handle, source="convert", timeout_s=engine.timeout_s() + 15, ability="convert files to PDF"))

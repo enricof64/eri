@@ -386,30 +386,31 @@ async def _nextcloud_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 # ── registro ────────────────────────────────────────────────────────────────
 
-_FILE = {"type": "string", "description": "nome del file allegato, se ce n'è più d'uno (default: tutti)"}
+_FILE = {"type": "string", "description": "name of attached file, if there's more than one (default: all)"}
 
 TOOLS = [
     ServerTool("paperless_upload",
-               "Archivia in Paperless il file che l'utente ha allegato/condiviso, SOLO se lo chiede. "
-               "title, tags (lista o separati da virgola), correspondent: opzionali. Se l'utente "
-               "non ha nominato Paperless prepara una richiesta da confermare: richiamalo con "
-               "confirm_id dopo il suo sì.",
+               "Archive to Paperless the file the user attached/shared, ONLY if asked. "
+               "title, tags (list or comma-separated), correspondent: optional. If user didn't mention "
+               "Paperless, prepares a request for confirmation: call with confirm_id after their yes.",
                {"type": "object", "properties": {
                    "title": {"type": "string"},
-                   "tags": {"type": "string", "description": "es. «casa, bollette»"},
+                   "tags": {"type": "string", "description": "e.g. «casa, bollette»"},
                    "correspondent": {"type": "string"}, "file": _FILE,
                    "confirm_id": {"type": "string"}}},
-               _paperless_upload, timeout_s=150, source="paperless"),
+               _paperless_upload, timeout_s=150, source="paperless",
+               ability="filing attachments in Paperless"),
     ServerTool("nextcloud_upload",
-               "Salva nel Nextcloud dell'utente il file che ha allegato/condiviso, SOLO se lo chiede. "
-               "folder: cartella (es. «Lavoro», «Documenti/Casa»; maiuscole indifferenti). Non "
-               "sovrascrive mai. Se la cartella non esiste o non l'ha nominata, prepara una "
-               "richiesta da confermare: richiamalo con confirm_id dopo il suo sì.",
+               "Save to user's Nextcloud the file they attached/shared, ONLY if asked. "
+               "folder: folder name (e.g. «Lavoro», «Documenti/Casa»; case insensitive). Never overwrites. "
+               "If folder doesn't exist or they didn't name it, prepares a request for confirmation: "
+               "call with confirm_id after their yes.",
                {"type": "object", "properties": {
                    "folder": {"type": "string"},
-                   "filename": {"type": "string", "description": "nuovo nome, opzionale"},
+                   "filename": {"type": "string", "description": "new name, optional"},
                    "file": _FILE, "confirm_id": {"type": "string"}}},
-               _nextcloud_upload, timeout_s=150, source="nextcloud"),
+               _nextcloud_upload, timeout_s=150, source="nextcloud",
+               ability="saving attachments to Nextcloud"),
 ]
 FILE_TOOL_NAMES = [t.name for t in TOOLS]
 

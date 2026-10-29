@@ -614,7 +614,8 @@ TOOL = ServerTool(
         "number": {"type": "integer", "description": "issues/pulls: open this one"},
         "state": {"type": "string", "enum": ["open", "closed", "all"],
                   "description": "issues/pulls list, default open"}}},
-    handler=_github_repo, timeout_s=45.0, source="github_repo", untrusted="GitHub", max_chars=26000)
+    handler=_github_repo, timeout_s=45.0, source="github_repo", untrusted="GitHub", max_chars=26000,
+    ability="reading GitHub/Forgejo repositories")
 
 
 def install() -> bool:

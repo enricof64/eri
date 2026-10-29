@@ -605,32 +605,32 @@ async def _isocrona(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 PERCORSO = ServerTool(
     "percorso",
-    "Calcola un percorso stradale offline (Italia e Francia) fra due o più tappe: km e tempo totali e per tratta. "
-    "Usalo per viaggi, gite, distanze stradali, tempi di guida/bici/a piedi, «quanto ci metto da A a B», "
-    "e con ordina=true per trovare l'ordine migliore delle tappe intermedie (prima e ultima restano fisse). "
-    "Per un road trip o un giro con 4 o più tappe usa ordina=true, a meno che l'utente chieda esplicitamente quell'ordine; "
-    "nella risposta di' se l'ordine è cambiato e quanti km si risparmiano. "
-    "Con mappa=true mostra all'utente una mappa con le tappe numerate e la linea del percorso: usala quando chiede la mappa o pianifica un road trip.",
+    "Calculate an offline road route (Italy and France) between two or more stops: total and per-segment km and time. "
+    "Use for trips, drives, road distances, drive/bike/walk times, «quanto ci metto da A a B», "
+    "and with ordina=true to find best order for intermediate stops (first and last fixed). "
+    "For a road trip or tour with 4+ stops use ordina=true unless user explicitly asks for that order; "
+    "in response say if order changed and how many km saved. "
+    "With mappa=true show user a map with numbered stops and route line: use when they ask for map or planning a road trip.",
     {
         "type": "object",
         "properties": {
             "tappe": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "nomi di luoghi o \"lat,lon\", in ordine",
+                "description": "place names or \"lat,lon\", in order",
             },
             "mezzo": {
                 "type": "string",
                 "enum": ["auto", "bici", "a piedi", "moto"],
-                "description": "mezzo di trasporto",
+                "description": "vehicle type",
             },
             "ordina": {
                 "type": "boolean",
-                "description": "trova l'ordine migliore delle tappe intermedie",
+                "description": "find best order for intermediate stops",
             },
             "mappa": {
                 "type": "boolean",
-                "description": "mostra la mappa con le tappe e il percorso",
+                "description": "show map with stops and route",
             },
         },
         "required": ["tappe"],
@@ -640,32 +640,33 @@ PERCORSO = ServerTool(
     feature="valhalla",
     # geocoding is 1 request/s (Nominatim policy) for names not yet cached
     timeout_s=60,
+    ability="routes and travel times (offline)",
 )
 
 ISOCRONA = ServerTool(
     "isocrona",
-    "Calcola offline fin dove si arriva da un luogo in N minuti (auto, bici, a piedi, moto; massimo 120): "
+    "Calculate offline how far you can go from a place in N minutes (car, bike, walk, motorcycle; max 120): "
     "«dove posso arrivare in 2 ore», «cosa raggiungo in mezz'ora a piedi». "
-    "Restituisce la distanza massima per direzione e l'area; con mappa=true mostra la zona su una mappa.",
+    "Returns max distance per direction and area; with mappa=true show zone on a map.",
     {
         "type": "object",
         "properties": {
             "luogo": {
                 "type": "string",
-                "description": "nome del luogo o \"lat,lon\"",
+                "description": "place name or \"lat,lon\"",
             },
             "minuti": {
                 "type": "integer",
-                "description": "minuti massimi, 5-120 (default 30)",
+                "description": "max minutes, 5-120 (default 30)",
             },
             "mezzo": {
                 "type": "string",
                 "enum": ["auto", "bici", "a piedi", "moto"],
-                "description": "mezzo di trasporto",
+                "description": "vehicle type",
             },
             "mappa": {
                 "type": "boolean",
-                "description": "mostra la zona su una mappa",
+                "description": "show zone on a map",
             },
         },
         "required": ["luogo", "minuti"],
@@ -674,6 +675,7 @@ ISOCRONA = ServerTool(
     source="valhalla",
     feature="valhalla",
     timeout_s=30,
+    ability="areas reachable within a given time",
 )
 
 

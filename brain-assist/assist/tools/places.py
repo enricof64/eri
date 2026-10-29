@@ -21,7 +21,7 @@ from .. import opening_hours as oh
 from .. import osm
 from ..config import settings
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, register, report
+from . import HERE_HINT, ServerTool, ToolContext, register, report
 
 DEFAULT_RADIUS = 1000
 MAX_RADIUS = 10000
@@ -53,21 +53,21 @@ def _now() -> datetime:
 def table(places: List[osm.Place], minutes: List[int], mode: str, estimated: bool,
           now: datetime, country: str, with_links: bool = True) -> str:
     hol = oh.public_holiday(country)
-    unit = "auto" if mode == "drive" else "a piedi"
-    head = ["#", "Nome", "Distanza", "Aperto?", "Tipo", "Indirizzo"] + (["Mappe"] if with_links else [])
+    unit = "car" if mode == "drive" else "walking"
+    head = ["#", "Name", "Distance", "Open?", "Type", "Address"] + (["Maps"] if with_links else [])
     rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for i, (p, mins) in enumerate(zip(places, minutes), 1):
         st = oh.describe(oh.evaluate(p.tags.get("opening_hours", ""), now, hol), now) \
             if p.tags.get("opening_hours") else ""
         if not st:
-            st = "orari non indicati" if not p.tags.get("opening_hours") else \
-                f"orari: {_cell(p.tags['opening_hours'], 40)}"
-        dist = f"{_dist(p.distance_m)} (~{mins} min {unit}{', stima' if estimated else ''})"
-        row = [str(i), _cell(p.name or "(senza nome)", 40), dist, st, _cell(p.kind, 30),
+            st = "hours not listed" if not p.tags.get("opening_hours") else \
+                f"hours: {_cell(p.tags['opening_hours'], 40)}"
+        dist = f"{_dist(p.distance_m)} (~{mins} min {unit}{', estimated' if estimated else ''})"
+        row = [str(i), _cell(p.name or "(unnamed)", 40), dist, st, _cell(p.kind, 30),
                _cell(p.address or "—", 50)]
         if with_links:
             ln = osm.links(p)
-            row.append(f"[mappa]({ln['geo']}) · [OSM]({ln['osm']}) · [OsmAnd]({ln['osmand']}) · "
+            row.append(f"[map]({ln['geo']}) · [OSM]({ln['osm']}) · [OsmAnd]({ln['osmand']}) · "
                        f"[Organic Maps]({ln['organic']})")
         rows.append("| " + " | ".join(row) + " |")
     return "\n".join(rows)
@@ -77,7 +77,7 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
     cat, cuisine = osm.resolve_category(args.get("category") or "", args.get("cuisine") or "")
     if not cat:
         report(results=0)
-        return ("Categoria non riconosciuta. Usa una di: " + ", ".join(sorted(osm.CATEGORIES)) + ".")
+        return ("Category not recognized. Use one of: " + ", ".join(sorted(osm.CATEGORIES)) + ".")
     radius = _int(args.get("radius_m"), DEFAULT_RADIUS, 100, MAX_RADIUS)
     limit = _int(args.get("limit"), DEFAULT_LIMIT, 1, MAX_LIMIT)
     mode = "drive" if str(args.get("mode") or "").lower() in ("drive", "car", "auto") else "walk"
@@ -90,28 +90,28 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
         g = await osm.search(near)
         if g is None:
             report(results=0)
-            return f"Non trovo il luogo «{near}» su OpenStreetMap: chiedi un indirizzo più preciso."
-        lat, lon, origin = g["lat"], g["lon"], f"Ricerca intorno a: {g['label']} (luogo indicato)."
+            return f"Location «{near}» not found on OpenStreetMap: ask for a more precise address."
+        lat, lon, origin = g["lat"], g["lon"], f"Search around: {g['label']} (indicated place)."
         country = g.get("country_code") or ""
     else:
         h = await here_mod.here(ctx)          # may raise WaitingForPhone: the orchestrator asks the phone
         if h is None:
             report(results=0)
-            return ("Non so dove si trova l'utente (nessuna posizione dal telefono, nessun GPS "
-                    "recente, casa non configurata): chiedigli dove si trova o un luogo di riferimento.")
+            return ("I don't know where the user is (no position from phone, no recent GPS, "
+                    "home not configured): ask them where they are or a reference place.")
         lat, lon = h.lat, h.lon
-        origin = "Ricerca intorno alla posizione dell'utente. " + here_mod.describe(h)
+        origin = "Search around user's position. " + here_mod.describe(h)
         rev = await osm.reverse(lat, lon, turn_cache)
         if rev:
             country = rev.get("country_code") or ""
             if rev.get("label"):
-                origin += f" Zona: {rev['label']}."
+                origin += f" Area: {rev['label']}."
     report(source="overpass")
     try:
         data = await osm.overpass(osm.overpass_query(cat, lat, lon, radius, cuisine, args.get("name") or ""))
     except osm.OsmError as e:
         report(err=e.code)
-        return f"OpenStreetMap (Overpass) non disponibile: {e.message}."
+        return f"OpenStreetMap (Overpass) unavailable: {e.message}."
     places = osm.parse_overpass(data, lat, lon)
     now = _now()
     if open_now:
@@ -126,8 +126,8 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
     report(results=len(top))
     what = cat + (f" ({cuisine})" if cuisine else "")
     if not top:
-        return (f"{origin}\nNessun risultato OpenStreetMap per {what} entro {_dist(radius)}"
-                + (" aperto adesso" if open_now else "") + ". Prova un raggio più ampio.")
+        return (f"{origin}\nNo OpenStreetMap results for {what} within {_dist(radius)}"
+                + (" open now" if open_now else "") + ". Try a larger radius.")
     mins = await osm.osrm_minutes(lat, lon, top, mode)
     estimated = mins is None
     if mins is None:
@@ -135,36 +135,33 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
     body = table(top, mins, mode, estimated, now, country)
     notes = []
     if estimated:
-        notes.append("Tempi stimati dalla distanza in linea d'aria, non da un percorso.")
+        notes.append("Times estimated from straight-line distance, not a route.")
     if country and not oh.holidays_known(country):
-        notes.append("Festivi di questo paese non noti: «PH» negli orari non è valutato.")
+        notes.append("Holidays in this country unknown: «PH» in hours not evaluated.")
     tail = ("\nPer andarci («portami lì»): lo strumento navigate del telefono con destination = nome "
             "e indirizzo e lat/lon del posto (sono nel link geo:), oppure il link della mappa.")
-    return (f"{origin}\n{len(top)} risultati per {what} entro {_dist(radius)}, dal più vicino "
-            f"(dati OpenStreetMap, possono essere incompleti):\n"
+    return (f"{origin}\n{len(top)} results for {what} within {_dist(radius)}, closest first "
+            f"(OpenStreetMap data, may be incomplete):\n"
             + wrap_untrusted("openstreetmap", body)
             + ("\n" + " ".join(notes) if notes else "") + tail)
 
 
 register(ServerTool(
     "nearby_places",
-    "Luoghi vicini da OpenStreetMap (ristoranti, bar, farmacie, supermercati, benzinai, "
-    "bancomat, ospedali, parcheggi, colonnine, panetterie...) intorno alla posizione ATTUALE "
-    "dell'utente (presa dal telefono in automatico) o a un luogo indicato (near). Restituisce i "
-    "più vicini con distanza, aperto adesso/orario, indirizzo e link alla mappa. Usalo per "
-    "«qui vicino», «vicino a me», «dove posso mangiare», «farmacia aperta».",
+    "Nearby places from OpenStreetMap (restaurants, bars, pharmacies, supermarkets, gas stations, ATMs, hospitals, parking, EV charging, bakeries...) around the user's CURRENT position (from phone automatically) or a named place (near). Returns closest with distance, open now/hours, address and map links. Use it for «qui vicino», «vicino a me», «dove posso mangiare», «farmacia aperta».",
     {"type": "object", "properties": {
         "category": {"type": "string", "description":
                      "restaurant, fast_food, cafe, bar, pub, ice_cream, bakery, pharmacy, supermarket, "
                      "fuel, ev_charging, atm, bank, hospital, doctor, dentist, veterinary, parking, "
                      "post_office, toilets, drinking_water, hotel, museum, park, tobacco, train_station, "
-                     "bus_stop (anche in italiano: farmacia, pizzeria, benzinaio...)"},
-        "cuisine": {"type": "string", "description": "solo ristoranti: pizza, sushi, italian, chinese..."},
-        "name": {"type": "string", "description": "parte del nome (es. una catena)"},
-        "near": {"type": "string", "description": "un luogo diverso da dove si trova l'utente; vuoto = qui"},
-        "radius_m": {"type": "integer", "description": "raggio in metri, default 1000, max 10000"},
-        "open_now": {"type": "boolean", "description": "solo quelli aperti adesso (o con orari ignoti)"},
-        "mode": {"type": "string", "enum": ["walk", "drive"], "description": "tempi a piedi o in auto"},
-        "limit": {"type": "integer", "description": "quanti, default 5, max 8"}},
+                     "bus_stop (also in Italian: farmacia, pizzeria, benzinaio...)"},
+        "cuisine": {"type": "string", "description": "restaurants only: pizza, sushi, italian, chinese..."},
+        "name": {"type": "string", "description": "part of name (e.g. a chain)"},
+        "near": {"type": "string", "description": "a place different from where user is; empty = here"},
+        "radius_m": {"type": "integer", "description": "radius in meters, default 1000, max 10000"},
+        "open_now": {"type": "boolean", "description": "only those open now (or with unknown hours)"},
+        "mode": {"type": "string", "enum": ["walk", "drive"], "description": "times walking or driving"},
+        "limit": {"type": "integer", "description": "how many, default 5, max 8"}},
      "required": ["category"]},
-    _nearby, timeout_s=30, source="overpass"))
+    _nearby, timeout_s=30, source="overpass",
+    ability="nearby places", hint=HERE_HINT))

@@ -680,9 +680,15 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # meteo, web...), perche' costa CPU vera (rerank) anche se non serve.
         # In parallelo, gli strumenti di sola lettura che il router ha previsto.
         tp = time.perf_counter()
-        # SPEC §111: the clarify rule where ask_user is offered (constant per client)
+        # SPEC §111: the clarify rule where ask_user is offered (constant per client).
+        # SPEC §114: style by client, abilities from what this turn offers, the
+        # sources and tone rules inside (persona last), all constant per profile.
         sys_task = asyncio.create_task(prompt.system_prompt(
-            p, prompt_variant, clarify=ask_user.NAME in r.server_tools))
+            p, prompt_variant, clarify=ask_user.NAME in r.server_tools,
+            client=history.channel_of(sess, channel),
+            offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
+            device=r.device_tools, mcp=mcp, cite=ctx.sources is not None,
+            irony=_ironic(speaker, sess, channel, input_kind, prompt_variant)))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
         proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
@@ -703,14 +709,14 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             try:
                 mems = await brain_task
                 if mems:
-                    blocks.append("[Dal Brain, memorie più pertinenti (possono essere incomplete):\n"
+                    blocks.append("[From the Brain, most relevant memories (may be incomplete):\n"
                                   + fmt_memories(mems, 6) + "]")
             except (asyncio.TimeoutError, ApiError):
                 pass
         for _cid, name, out, ok, ms, entry in await asyncio.gather(*pre_tasks):
             timings["tools"].append({**entry, "prefetch": True})
             if ok:
-                blocks.append(f"[Dati già letti ({name}):\n{out}]")
+                blocks.append(f"[Already read ({name}):\n{out}]")
         if know_task is not None:
             kb = await know_task
             if kb:
@@ -731,12 +737,6 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
         brain_block = "\n".join(blocks)
         system = await sys_task
-        if ctx.sources is not None:
-            # constant for the chat clients: the cached prefix stays the same
-            system = f"{system}\n\n{sources.PROMPT_RULE}"
-        if _ironic(speaker, sess, channel, input_kind, prompt_variant):
-            # SPEC §37.3: constant per person, so the cached prefix stays the same
-            system = f"{system}\n\n{prompt.IRONY_RULE}"
         timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
 
         # Tutto cio' che cambia a ogni turno (ora, testo dello schermo, immagine)
@@ -1029,11 +1029,10 @@ def _timer_outcome(st: TurnState, call: Dict[str, Any], res: Dict[str, Any]) -> 
 
 
 # A transient last line for one step (never stored in the history).
-LAST_STEP_NOTE = ("[Limite di passaggi di questo turno raggiunto: non chiamare altri strumenti. "
-                  "Rispondi ora con quello che hai; se resta qualcosa da fare, dillo e chiedi "
-                  "se proseguire.]")
-LENGTH_RETRY_NOTE = ("[Il passo precedente ha esaurito lo spazio ragionando senza rispondere: "
-                     "ragiona in breve e rispondi.]")
+LAST_STEP_NOTE = ("[Step limit of this turn reached: call no more tools. Answer now with what "
+                  "you have; if something is left to do, say so and ask whether to go on.]")
+LENGTH_RETRY_NOTE = ("[The previous step ran out of room reasoning without answering: reason "
+                     "briefly and answer.]")
 # The last step's answer still held a tool call (not executable any more).
 STOPPED_TEXT = ("Mi sono fermato prima di usare {tools}: ho raggiunto il limite di passaggi di "
                 "questo turno. Scrivimi «continua» e proseguo.")
@@ -1108,14 +1107,14 @@ def _parse_args(call: dict) -> tuple:
 def _args_error_text(name: str, why: str, truncated: bool) -> str:
     """Tool result for a call whose arguments are unusable: structured, so the
     model can tell it apart from a tool failure and call again."""
-    hint = ("La risposta è stata troncata dal limite di token: rifai la chiamata con "
-            "argomenti completi e più brevi." if truncated else
-            "Rifai la chiamata con un oggetto JSON valido come argomenti.")
+    hint = ("The reply was cut by the token limit: call again with complete, shorter "
+            "arguments." if truncated else
+            "Call again with a valid JSON object as arguments.")
     return json.dumps({"ok": False, "error": "invalid_arguments", "tool": name,
                        "detail": ("arguments are not valid JSON" if why == "not_json"
                                   else "arguments must be a JSON object"),
                        "truncated": bool(truncated), "executed": False,
-                       "message": f"{name}: argomenti non validi, strumento NON eseguito. {hint}"},
+                       "message": f"{name}: invalid arguments, tool NOT run. {hint}"},
                       ensure_ascii=False)
 
 
@@ -1304,12 +1303,12 @@ def _close_dangling(turn: List[dict]) -> List[dict]:
             for tc in m["tool_calls"]:
                 if str(tc.get("id")) not in answered:
                     out.append({"role": "tool", "tool_call_id": tc.get("id"),
-                                "content": "Non eseguita: il turno è stato interrotto."})
+                                "content": "Not run: the turn was interrupted."})
     return out
 
 
-TRUNCATED_NOTE = ("Rispondi ora, senza strumenti e in breve, con quello che hai già: "
-                  "riassumi i risultati degli strumenti qui sopra e di' cosa manca.")
+TRUNCATED_NOTE = ("Answer now, briefly and without tools, with what you already have: "
+                  "summarise the tool results above and say what is missing.")
 
 
 def _truncated_text(st: TurnState) -> str:
@@ -1631,7 +1630,7 @@ async def _refuse(ctx: ToolContext, call: dict) -> tuple:
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0,
                          False, "tool.not_offered")
     return (call.get("id") or "", name,
-            f"{name}: strumento non disponibile in questa conversazione.", False, 0, entry)
+            f"{name}: tool not available in this conversation.", False, 0, entry)
 
 
 def _fingerprint(st: TurnState) -> str:
@@ -1653,8 +1652,8 @@ async def _deep_research_block(ctx: ToolContext, step_log: "steps.StepLog", timi
         timings["tools"].append({"tool": "deep_research", "name": "deep_research", "source": None,
                                  "results": None, "ms": 0, "ok": False, "err": "agent.not_allowed",
                                  "mode": DEEP_RESEARCH_MODE})
-        return ("[Modalità Deep Search attivata dall'utente, ma la ricerca approfondita NON è "
-                "disponibile per l'agente di questa chat: dillo in una frase e rispondi come al solito.]")
+        return ("[Deep Search mode turned on by the user, but in-depth research is NOT available "
+                "to this chat's agent: say so in one sentence and answer as usual.]")
     from .tools import web as web_tools
     ctx.research = {"memory_ok": web_tools.memory_allowed(ctx, agent), "pending": resumed}
     call = {"id": "deep0", "function": {"name": "deep_research",
@@ -1670,18 +1669,18 @@ async def _deep_research_block(ctx: ToolContext, step_log: "steps.StepLog", timi
     if kind == "cancel":
         return ""
     if kind == "ask":
-        return ("[Modalità Deep Search: la ricerca NON è ancora partita perché non è chiaro su "
-                f"cosa farla. {out}\nNon avviare altre ricerche e non rispondere tu alla domanda.]")
+        return ("[Deep Search mode: the research has NOT started yet because its subject is "
+                f"unclear. {out}\nStart no other research and do not answer the question yourself.]")
     if ok and kind == "queued":
-        return ("[Modalità Deep Search attivata dall'utente: la ricerca approfondita è GIÀ stata "
-                f"avviata dal server. Esito: {out}\n"
-                "Rispondi in una o due frasi: scrivi la riga «Cerco: …» esattamente come sopra, "
-                "conferma che l'avanzamento si vede qui sotto e che il rapporto con le fonti arriverà "
-                "in questa chat e con una notifica, "
-                "e che può correggere l'argomento se non è quello giusto. "
-                "Non avviare altre ricerche e non anticipare risultati.]")
-    return (f"[Modalità Deep Search attivata dall'utente, ma la ricerca NON è partita: {out}\n"
-            "Spiega il problema in una frase.]")
+        return ("[Deep Search mode turned on by the user: the in-depth research was ALREADY "
+                f"started by the server. Outcome: {out}\n"
+                "Answer in one or two sentences: write the line «Cerco: …» exactly as above, "
+                "confirm that the progress shows below and that the report with its sources will "
+                "arrive in this chat and with a notification, "
+                "and that the user can correct the subject if it is not the right one. "
+                "Start no other research and do not anticipate results.]")
+    return (f"[Deep Search mode turned on by the user, but the research did NOT start: {out}\n"
+            "Explain the problem in one sentence.]")
 
 
 DEFAULT_FILE_QUESTION = ("Ti ho condiviso questo file: dimmi in breve che cos'è e chiedimi "
@@ -1793,11 +1792,14 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     names = followups.offer(names, sess.client or "assist")
     names = openui.offer(names, sess.client or "assist")
     dev = timers.hide_device_timer(names, r.device_tools)
+    mcp = mcp_tools_for(p, None)
     tools = (schemas(names) + [_device_schema(sess.device_tools[n]) for n in dev]
-             + [t.schema() for t in mcp_tools_for(p, None)])
-    system = await prompt.system_prompt(p, clarify=ask_user.NAME in names)
-    if sources.enabled_for(sess.client or "assist"):
-        system = f"{system}\n\n{sources.PROMPT_RULE}"      # same prefix as the turn (§37.1)
+             + [t.schema() for t in mcp])
+    client = history.channel_of(sess, None)
+    # the same prefix as a typed turn of this session (SPEC §37, §114)
+    system = await prompt.system_prompt(
+        p, clarify=ask_user.NAME in names, client=client, offered=names, device=dev, mcp=mcp,
+        cite=sources.enabled_for(client), irony=_ironic(p, sess, None, "text", "assistant"))
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": "ciao"}]
     t0 = time.perf_counter()
     try:

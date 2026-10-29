@@ -48,11 +48,11 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from . import workers
 from .auth import Principal, require_principal
 from .egress import AUTORESUME_TOOLS
 from .errors import ApiError
 from .tools import ServerTool, ToolContext, register, report
-from . import workers
 
 log = logging.getLogger("brain-assist.followups")
 
@@ -74,7 +74,8 @@ DESCRIPTION = (
     "«ricontrolla tra 10 minuti», «monitora e dimmi tra 5 minuti», «dimmi quando finisce». "
     "action=create needs `check` (what to look at and report); `every_minutes` repeats it, "
     "`until` is the stop condition, `max_runs` caps the checks. list shows the active ones, "
-    "cancel stops one (id). Not an alarm: for a countdown use timer.")
+    "cancel stops one (id). Use it to look again at something later in this chat (a price, a status, "
+    "a reply); not for a long task now (delegate_task, piano_lavoro) or a countdown (timer).")
 
 PARAMETERS: Dict[str, Any] = {
     "type": "object",
@@ -399,6 +400,7 @@ def _at(raw: str, now: float) -> Optional[float]:
     """`HH:MM` (today, or tomorrow if already past) or an ISO local time, in
     the instance timezone."""
     from zoneinfo import ZoneInfo
+
     from .config import settings
     tz = ZoneInfo(settings().timezone)
     raw = raw.strip()
@@ -569,12 +571,13 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="follow_up", timeout_s=5))
+                           handler=handle, source="follow_up", timeout_s=5, ability="checking back later"))
 
 
 # ── one run ─────────────────────────────────────────────────────────────────
 
 def _prompt(f: Dict[str, Any], n: int) -> str:
+    # Stays Italian: it is stored as the user-side note of the chat (user-visible).
     rep = f" ({n}/{f['max_runs']})" if f.get("every_s") else ""
     parts = [f"{NOTE_PREFIX}{rep} Mi avevi chiesto di ricontrollare: {f['check_text']}",
              "Controlla ora con gli strumenti di sola lettura e riferisci in breve cosa hai trovato."]
