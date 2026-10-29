@@ -36,7 +36,7 @@ import os
 import re
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -301,6 +301,25 @@ def _conn(uid: str, space: Dict[str, Any], cid: str) -> Dict[str, Any]:
     return conn
 
 
+def parse_source(url: str) -> Optional[Tuple[str, str, str]]:
+    """(host, owner, repo) of a pasted repository URL: the first two path
+    segments of a web URL (so `…/acme/tool/tree/main` is acme/tool), or a git
+    remote (https, ssh://, scp-like)."""
+    if "://" in url and not url.startswith("ssh://"):
+        try:
+            sp = urlsplit(url)
+        except ValueError:
+            return None
+        parts = [x for x in sp.path.split("/") if x]
+        if len(parts) < 2 or not sp.hostname:
+            return None
+        owner, repo = parts[0], re.sub(r"\.git$", "", parts[1])
+        if not (forges.NAME_RX.match(owner) and forges.NAME_RX.match(repo)):
+            return None
+        return sp.hostname.lower(), owner, repo
+    return forges.parse_remote(url)
+
+
 async def plan(uid: str, req: NewProjectIn) -> Dict[str, Any]:
     space_id = (req.space_id or "").strip() or f"personal:{uid}"
     space = await _space(uid, space_id)
@@ -312,7 +331,7 @@ async def plan(uid: str, req: NewProjectIn) -> Dict[str, Any]:
                            "brain_project": bool(req.brain_project) or req.kind != "local"}
     name = (req.name or "").strip()
     if req.kind == "fork":
-        parsed = forges.parse_remote((req.source_url or "").strip())
+        parsed = parse_source((req.source_url or "").strip())
         if not parsed:
             raise ApiError(422, "code.source_url", "paste the URL of the repository to fork")
         host, src_owner, src_repo = parsed
