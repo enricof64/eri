@@ -268,7 +268,8 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `ARTIFACTS_STORE` | no | (empty) | Artifacts database; empty = next to CHAT_HISTORY_STORE |
 | `ARTIFACT_CLIENTS` | no | `chat,app` | Clients that receive the artifact tool |
 | `ARTIFACT_MAX_BYTES` | no | `300000` | Max size of one artifact version |
-| `ARTIFACT_MAX_VERSIONS` | no | `30` | Max versions kept per artifact |
+| `ARTIFACT_MAX_VERSIONS` | no | `30` | Max versions kept per artifact; past it the oldest except v1 are pruned |
+| `ARTIFACT_VERSION_PER_TURN` | no | `1` | Updates in one turn are folded into one version (`0` = one version per update) |
 | `ARTIFACT_MAX_PER_CONVERSATION` | no | `50` | Max artifacts per conversation |
 | `ARTIFACT_MAX_TOKENS` | no | `8000` | Max tokens one step can generate for an artifact |
 | `ARTIFACT_MAX_FILE_BYTES` | no | `20971520` | Max size of a binary artifact, e.g. a converted PDF |
