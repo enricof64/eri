@@ -45,6 +45,16 @@ IRONY_RULE = ("Tono: con questa persona puoi concederti un'ironia asciutta e leg
               "una battuta breve per risposta, senza togliere nulla alla sostanza. Mai ironia su "
               "salute, soldi, errori o guasti, lutti e argomenti seri o delicati: lì resta serio e diretto.")
 
+# SPEC §111: constant, in the system prompt only when ask_user is offered (chat
+# clients: `clarify`), before the skills block (which stays LAST).
+CLARIFY_RULE = ("Richieste grandi (piani, progetti, ricerche, documenti, lavori in più parti): prima "
+                "di lavorare controlla che la direzione sia chiara (obiettivo, ambito, vincoli, "
+                "formato). Se non lo è, fai con ask_user tutte le domande mirate che servono davvero "
+                "(di solito 2-6, di più solo se è indispensabile; mai domande di riempitivo), "
+                "ognuna con opzioni quando puoi, e aspetta le risposte. Poi rispetta OGNI richiesta esplicita, prima di tutto quelle "
+                "che l'utente indica come il punto principale. Per domande semplici o richieste già "
+                "chiare non chiedere: rispondi.")
+
 PERSONA_CHARS = 700
 SCREEN_TEXT_CHARS = 4000
 CLIENT_INSTR_CHARS = 1000  # P9: `system` di un client OpenAI, nel turno   # SPEC 1.3 (P3): l'app manda <= ~4.000 caratteri
@@ -138,9 +148,11 @@ async def abilities_text(p: Principal) -> str:
     return out
 
 
-async def system_prompt(p: Principal, variant: str = "assistant") -> str:
+async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool = False) -> str:
     """Prompt di sistema per profilo. `assistant` e' quello dell'app (e del
-    proprietario/partner sui canali); le altre varianti sono dei canali P9."""
+    proprietario/partner sui canali); le altre varianti sono dei canali P9.
+    `clarify` (SPEC §111): add CLARIFY_RULE (the client offers ask_user)."""
+    rule = "\n" + CLARIFY_RULE if clarify else ""
     if variant.startswith("secretary"):
         # Nessuna persona e nessun dato dal Brain: il segretario parla con
         # estranei. Il nome del proprietario e' l'unica informazione.
@@ -157,7 +169,7 @@ async def system_prompt(p: Principal, variant: str = "assistant") -> str:
             out += f"\nCosa sai già della coppia (sintesi dal Brain):\n{persona}"
         return out
     if p.space is not None:
-        return await _work_prompt(p)
+        return await _work_prompt(p, rule)
     persona = await persona_text(p)
     if p.speaker:
         # Conversazione di un account condiviso (audit 2026-10-11, finding 14):
@@ -175,7 +187,7 @@ async def system_prompt(p: Principal, variant: str = "assistant") -> str:
             out += "\n" + abilities
         if persona:
             out += f"\nCosa sai gia' (sintesi dal Brain):\n{persona}"
-        return out
+        return out + rule
     scope = ", ".join(s for s in p.scopes if s != p.user_id) or "nessuno"
     out = IDENTITY.format(name=p.display_name or p.user_id)
     out += (f"\n\nStai parlando con {p.display_name or p.user_id} (user_id {p.user_id}; "
@@ -185,6 +197,7 @@ async def system_prompt(p: Principal, variant: str = "assistant") -> str:
         out += "\n" + abilities
     if persona:
         out += f"\nCosa sai già (sintesi dal Brain):\n{persona}"
+    out += rule
     # SPEC §42: the person's skills, LAST and constant for their skill set (it
     # changes only when they change it). Never in a shared account's
     # conversation (above: other members read it) nor in the channel variants.
@@ -204,7 +217,7 @@ WORK = ("\n\nSei nello spazio di lavoro «{space}» (user_id {scope}); scrive {w
         "arrivano nel messaggio dell'utente.")
 
 
-async def _work_prompt(p: Principal) -> str:
+async def _work_prompt(p: Principal, rule: str = "") -> str:
     """A work-space turn: the same identity, no persona, the work line, the
     person's skills whose scope is `work` or `everywhere`."""
     reg = await brain.registry()
@@ -215,6 +228,7 @@ async def _work_prompt(p: Principal) -> str:
     abilities = await abilities_text(p)
     if abilities:
         out += "\n" + abilities
+    out += rule
     block = skills.prompt_block(p.speaker, space=skills.SCOPE_WORK) if p.speaker else ""
     if block:
         out += "\n\n" + block

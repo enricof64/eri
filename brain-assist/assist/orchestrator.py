@@ -40,7 +40,7 @@ from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
-from . import ask_user, followups, openui, prompt_blocks, skills, sources, timers, toolcall_text, untrusted
+from . import ask_user, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted
 from . import here as here_mod
 from . import owner as _owner
 from . import context as budget
@@ -680,7 +680,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # meteo, web...), perche' costa CPU vera (rerank) anche se non serve.
         # In parallelo, gli strumenti di sola lettura che il router ha previsto.
         tp = time.perf_counter()
-        sys_task = asyncio.create_task(prompt.system_prompt(p, prompt_variant))
+        # SPEC §111: the clarify rule where ask_user is offered (constant per client)
+        sys_task = asyncio.create_task(prompt.system_prompt(
+            p, prompt_variant, clarify=ask_user.NAME in r.server_tools))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
         proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
@@ -719,6 +721,12 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                 blocks.append(pb)
         if long_cmd:
             blocks.append(longjob.COMMAND_BLOCK)
+        elif (longjob.TOOL in r.server_tools and not deep
+              and not (channel or {}).get("long_job")):
+            # SPEC §111: a nudge for a big deliverable, in the user message (never forces)
+            hint = quality.hint_block(text)
+            if hint:
+                blocks.append(hint)
         if deep:
             blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
         brain_block = "\n".join(blocks)
@@ -1787,7 +1795,7 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     dev = timers.hide_device_timer(names, r.device_tools)
     tools = (schemas(names) + [_device_schema(sess.device_tools[n]) for n in dev]
              + [t.schema() for t in mcp_tools_for(p, None)])
-    system = await prompt.system_prompt(p)
+    system = await prompt.system_prompt(p, clarify=ask_user.NAME in names)
     if sources.enabled_for(sess.client or "assist"):
         system = f"{system}\n\n{sources.PROMPT_RULE}"      # same prefix as the turn (§37.1)
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": "ciao"}]

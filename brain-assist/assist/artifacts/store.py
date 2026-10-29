@@ -11,6 +11,7 @@ history database keeps its FTS index and backups lean.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -40,6 +41,12 @@ SCHEMA = [
         size INTEGER NOT NULL,
         message_id TEXT,
         turn_id TEXT,
+        created_at REAL NOT NULL,
+        PRIMARY KEY (artifact_id, version))""",
+    """CREATE TABLE IF NOT EXISTS artifact_reviews (
+        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        record TEXT NOT NULL,
         created_at REAL NOT NULL,
         PRIMARY KEY (artifact_id, version))""",
 ]
@@ -193,6 +200,30 @@ class ArtifactStore:
                 c.execute("UPDATE artifact_versions SET message_id=? WHERE artifact_id=? "
                           "AND version=? AND message_id IS NULL",
                           (message_id, r["id"], int(r["version"])))
+
+    def save_review(self, aid: str, version: int, record: Dict[str, Any]) -> None:
+        """Save a quality review record for an artifact version (SPEC §111)."""
+        now = time.time()
+        with self._lock, self._conn() as c:
+            c.execute("INSERT OR REPLACE INTO artifact_reviews (artifact_id, version, record, "
+                      "created_at) VALUES (?,?,?,?)",
+                      (aid, int(version), json.dumps(record, ensure_ascii=False), now))
+
+    def get_review(self, aid: str, version: Optional[int] = None) -> Optional[Dict[str, Any]]:
+        """Get the quality review record for an artifact version (latest if version is None)."""
+        with self._conn() as c:
+            if version is None:
+                r = c.execute("SELECT record FROM artifact_reviews WHERE artifact_id=? "
+                              "ORDER BY version DESC LIMIT 1", (aid,)).fetchone()
+            else:
+                r = c.execute("SELECT record FROM artifact_reviews WHERE artifact_id=? AND version=?",
+                              (aid, int(version))).fetchone()
+        if r is None:
+            return None
+        try:
+            return json.loads(r[0])
+        except ValueError:
+            return None
 
     def delete_conversation(self, cid: str) -> int:
         with self._lock, self._conn() as c:

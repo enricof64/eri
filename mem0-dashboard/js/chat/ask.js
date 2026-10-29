@@ -15,7 +15,7 @@
  * the loaded branch, in a writable conversation, with no turn running.
  */
 
-const MAX_QUESTIONS = 4;
+const MAX_QUESTIONS = 8;
 const MAX_OPTIONS = 6;
 
 /** A well-formed ask from the network, or null. Labels are kept as given. */
