@@ -44,7 +44,7 @@ PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "le
 # egress. The router still picks among these per turn; the agent's MCP/OpenAPI
 # tools are added by `start_turn(agent_servers=True)`.
 AUTORESUME_TOOLS = ("ask_brain", "task_list", "calendar_list", "contact_info", "weather",
-                    "web_search")
+                    "web_search", "elenca_documenti", "conta_documenti")
 
 
 def unattended_tools(names: Sequence[str], others: Iterable[str] = (), *, where: str = "") -> List[str]:

@@ -391,6 +391,13 @@ async def lifespan(app: FastAPI):
     # btree above cannot serve `LIKE 'prefix%'` outside the C collation.
     cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_prefix_idx
         ON jarvis_rag ((payload->>'doc_id') text_pattern_ops)""")
+    # One row per DOCUMENT (its chunk 0) for POST /v1/documents/query: list
+    # and count read only these rows, never every chunk. Partial, so it holds
+    # ~one entry per document and the planner uses it whenever the query
+    # carries the same predicate (DOC_HEAD).
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_head_idx
+        ON jarvis_rag ((payload->>'user_id'), (payload->>'source'), created_at)
+        WHERE (payload->>'chunk_index') = '0'""")
     # 'simple' config: language-agnostic (content is mixed IT/FR/EN);
     # 'italian' adds stemming so 'contratti' matches 'contratto'
     cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts
@@ -571,6 +578,8 @@ def about():
         "endpoints": {
             "POST /v1/search": "{query, user_id, source?, limit} → top chunks with scores",
             "GET /v1/sources": "list indexed documents (user_id, source?)",
+            "POST /v1/documents/query": "list or count DOCUMENTS (not chunks) with "
+                                        "whitelisted filters and group_by; no semantic search",
             "GET /v1/document?doc_id=": "full document chunks in order",
             "POST /v1/ingest": "add/refresh a document",
             "DELETE /v1/source/{doc_id}": "remove a document (optional user_id query param)",
@@ -1043,6 +1052,192 @@ def list_sources(user_id: str = "", source: Optional[str] = None,
                              "chunks": r[3], "content_hash": r[4], "pipeline_version": r[5],
                              "indexed_at": _iso(r[6]) if len(r) > 6 else None} for r in rows]}
     finally: conn.close()
+
+
+# ── Document query: list and count documents, not chunks ────────────────────
+# Semantic search finds what is RELEVANT, not EVERYTHING, and it cannot count:
+# "how many invoices from acme" answered from 10 search hits is a guess. This
+# route answers it from the index itself, one row per DOCUMENT.
+#
+# A document is its chunk 0. Every document has exactly one (`chunk_index` is
+# `part_index * CHUNK_INDEX_STRIDE + n`, so only the first chunk of part 0 is
+# 0; on a real index of ~15k documents and ~490k chunks every document had
+# exactly one chunk-0 row). Reading only chunk 0 turns a GROUP BY over every
+# chunk (≈5 s there: an external sort of the full payloads) into a filter
+# over one row per document (≈0.3 s without an index, milliseconds with the
+# partial index created in the lifespan).
+#
+# No free SQL, no NL→SQL: the filters, the groupings and the orderings are a
+# whitelist, every value is a bound parameter, the scopes go through
+# norm_user like /v1/search, and the statement has a 5 s timeout.
+DOC_HEAD = "payload->>'chunk_index' = '0'"
+DOC_QUERY_TIMEOUT_MS = int(os.getenv("DOC_QUERY_TIMEOUT_MS", "5000"))
+DOC_QUERY_MAX_GROUPS = 200
+# The date the counts and the "recent" order use. It is the INDEXING date
+# (created_at of the current version of the document), not the date written
+# on the document: callers must say so when they report a count by date.
+DOC_DATE_BASIS = "indexed_at"
+
+_GROUP_EXPR = {
+    "source": "payload->>'source'",
+    "category": "lower(payload->>'category')",
+    "file_type": "payload->>'file_type'",
+    "month": "to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM')",
+    # one row per tag (LATERAL below): a document with two tags is in two groups
+    "tag": "t.tag",
+}
+_ORDER_SQL = {
+    "recent": "created_at DESC, payload->>'doc_id'",
+    "title": "lower(payload->>'title'), payload->>'doc_id'",
+}
+
+
+class DocumentQuery(BaseModel):
+    mode: str = Field(default="list", pattern="^(list|count)$")
+    user_id: str = Field(default="", max_length=80)
+    # several readable scopes in ONE query, as in /v1/search (each one is
+    # authorised by norm_user before any work)
+    user_ids: Optional[List[str]] = Field(default=None, max_length=16)
+    source: Optional[str] = Field(default=None, max_length=80)
+    category: Optional[str] = Field(default=None, max_length=100)
+    tags_any: Optional[List[str]] = Field(default=None, max_length=10)
+    file_type: Optional[str] = Field(default=None, max_length=80)
+    title_contains: Optional[str] = Field(default=None, max_length=200)
+    doc_id_prefixes: Optional[List[str]] = Field(default=None, max_length=10)
+    # ISO dates (YYYY-MM-DD), inclusive from, EXCLUSIVE to — like calendar_list
+    indexed_from: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    indexed_to: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    group_by: Optional[str] = Field(default=None, pattern="^(source|category|file_type|tag|month)$")
+    order: str = Field(default="recent", pattern="^(recent|title)$")
+    limit: int = Field(default=20, ge=1, le=50)
+
+    @field_validator("doc_id_prefixes")
+    @classmethod
+    def _prefixes(cls, v):
+        if v is None:
+            return None
+        out = [p for p in v if isinstance(p, str) and p.strip()]
+        if any(len(p) > 1000 for p in out):
+            raise ValueError("doc_id prefix too long")
+        return out or None
+
+    @field_validator("tags_any")
+    @classmethod
+    def _tags(cls, v):
+        if v is None:
+            return None
+        out = [t.strip().lower() for t in v if isinstance(t, str) and t.strip()]
+        if any(len(t) > 100 for t in out):
+            raise ValueError("tag too long")
+        return out or None
+
+
+def _like_contains(s: str) -> str:
+    return "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def build_document_query(req: DocumentQuery, scopes: List[str],
+                         project_slugs: Optional[List[str]] = None):
+    """(where, params) over the document heads (chunk 0) of `scopes`.
+
+    `scopes` must already be authorised (norm_user). `project_slugs`, when not
+    None, is the active space's project filter: documents outside those
+    projects are invisible, as in /v1/search. Pure: tested on its own."""
+    where = [DOC_HEAD, "payload->>'user_id' = ANY(%s)"]
+    params: list = [list(scopes)]
+    if project_slugs is not None:
+        where.append("payload->>'project' = ANY(%s)")
+        params.append(sorted(project_slugs))
+    if req.source:
+        where.append("payload->>'source' = %s")
+        params.append(req.source)
+    if req.category:
+        where.append("lower(payload->>'category') = lower(%s)")
+        params.append(req.category)
+    if req.file_type:
+        where.append("payload->>'file_type' = %s")
+        params.append(req.file_type)
+    if req.tags_any:
+        where.append("(jsonb_typeof(payload->'tags') = 'array' AND payload->'tags' ?| %s)")
+        params.append(list(req.tags_any))
+    if req.title_contains and req.title_contains.strip():
+        where.append("payload->>'title' ILIKE %s")
+        params.append(_like_contains(req.title_contains.strip()))
+    if req.doc_id_prefixes:
+        where.append("(" + " OR ".join(["payload->>'doc_id' LIKE %s"] * len(req.doc_id_prefixes)) + ")")
+        params.extend(like_prefix(p) for p in req.doc_id_prefixes)
+    if req.indexed_from:
+        where.append("created_at >= %s::date")
+        params.append(req.indexed_from)
+    if req.indexed_to:
+        where.append("created_at < %s::date")
+        params.append(req.indexed_to)
+    return " AND ".join(where), params
+
+
+def _doc_row(p: dict, created) -> dict:
+    tags = p.get("tags") if isinstance(p.get("tags"), list) else []
+    return {"doc_id": p.get("doc_id"), "title": p.get("title") or "",
+            "source": p.get("source"), "file_type": p.get("file_type"),
+            "category": p.get("category"), "tags": tags[:10],
+            "user_id": p.get("user_id"), "indexed_at": _iso(created)}
+
+
+@app.post("/v1/documents/query")
+def documents_query(req: DocumentQuery):
+    """List or count documents with whitelisted filters, no semantic search.
+
+    mode=list  → {total, documents[≤limit], truncated} ordered by `order`
+    mode=count → {total} and, with group_by, {groups[{key, count}], truncated}
+    `date_basis` says which date the filters and the order use."""
+    if req.indexed_from and req.indexed_to and req.indexed_to <= req.indexed_from:
+        raise HTTPException(422, "indexed_to must be after indexed_from (it is exclusive)")
+    scopes = [norm_user(u, project_filtered=True) for u in (req.user_ids or [req.user_id])]
+    act = _actor()
+    slugs = None
+    if act.space is not None and act.space.project_filter is not None:
+        slugs = sorted(act.space.project_slugs or ())
+    where, params = build_document_query(req, scopes, slugs)
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute(f"SET LOCAL statement_timeout = {int(DOC_QUERY_TIMEOUT_MS)}")
+            cur.execute(f"SELECT COUNT(*) FROM jarvis_rag WHERE {where}", params)
+            row = cur.fetchone()
+            total = int(row[0]) if row else 0
+            out: dict = {"mode": req.mode, "total": total, "date_basis": DOC_DATE_BASIS}
+            if req.mode == "list":
+                cur.execute(f"""SELECT payload - 'text', created_at FROM jarvis_rag
+                    WHERE {where} ORDER BY {_ORDER_SQL[req.order]} LIMIT %s""",
+                            params + [req.limit])
+                out["documents"] = [_doc_row(r[0] or {}, r[1]) for r in cur.fetchall()]
+                out["truncated"] = total > len(out["documents"])
+            elif req.group_by:
+                key = _GROUP_EXPR[req.group_by]
+                lateral = ""
+                if req.group_by == "tag":
+                    lateral = (" CROSS JOIN LATERAL jsonb_array_elements_text("
+                               "CASE WHEN jsonb_typeof(payload->'tags') = 'array' "
+                               "THEN payload->'tags' ELSE '[]'::jsonb END) AS t(tag)")
+                order = "1" if req.group_by == "month" else "2 DESC, 1"
+                cur.execute(f"""SELECT COALESCE({key}, ''), COUNT(*) FROM jarvis_rag{lateral}
+                    WHERE {where} GROUP BY 1 ORDER BY {order} LIMIT %s""",
+                            params + [DOC_QUERY_MAX_GROUPS + 1])
+                groups = [{"key": r[0] or "(none)", "count": int(r[1])} for r in cur.fetchall()]
+                out["groups"] = groups[:DOC_QUERY_MAX_GROUPS]
+                out["truncated"] = len(groups) > DOC_QUERY_MAX_GROUPS
+            cur.close()
+        except Exception as e:
+            conn.rollback()
+            if getattr(e, "pgcode", "") == "57014":      # query_canceled: the timeout
+                raise HTTPException(504, "document query too slow: add a filter",
+                                    headers={"X-Error-Code": "documents.query_timeout"})
+            log.error(traceback.format_exc())
+            raise HTTPException(500, "internal server error")
+        return out
+    finally:
+        conn.close()
 
 
 def _iso(v) -> Optional[str]:

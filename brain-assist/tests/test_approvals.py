@@ -119,10 +119,12 @@ def test_last_in_canonical_and_in_ops_group():
     from assist.tools.agenda import AGENDA_TOOL_NAMES
     # last of the P9 tools; only ERI Agenda (SPEC §35), nearby_places
     # (SPEC §40), load_skill (SPEC §42), whatsapp_trust (2026-10-22),
-    # offline knowledge (Kiwix), and offline routing (Valhalla) were appended after it
+    # offline knowledge (Kiwix), offline routing (Valhalla) and document
+    # listing/count (RAG) were appended after it
     assert CANONICAL[CANONICAL.index("azione_server") + 1:] == AGENDA_TOOL_NAMES + [
         "nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
-        "percorso", "isocrona", "piano_lavoro", "github_repo"]
+        "percorso", "isocrona", "piano_lavoro", "github_repo",
+        "elenca_documenti", "conta_documenti"]
     assert "ops" in route("riavvia il container mem0-api").groups
 
 
