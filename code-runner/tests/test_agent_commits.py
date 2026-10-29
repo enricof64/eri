@@ -123,7 +123,8 @@ def test_agent_commit_is_performed_by_the_runner(fa, perm):
     assert _git(wt, "log", "-1", "--format=%s%n%b").strip() == \
         "feat(core): add the widget\nThe widget replaces the old helper."
     assert _git(wt, "show", "--name-only", "--format=", "HEAD").split() == ["widget.py"]   # never .uploads/
-    assert _git(wt, "log", "-1", "--format=%an").strip() == "ERI Code"
+    # SPEC §124.4: the person's identity (here CODE_GITHUB_USER_*), not «ERI Code»
+    assert _git(wt, "log", "-1", "--format=%an <%ae>|%cn").strip() == "Alice <e@x>|Alice"
     assert _git(fa["root"] / "repo", "log", "-1", "--format=%s", "main").strip() == "init"   # main untouched
 
 

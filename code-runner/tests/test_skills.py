@@ -37,12 +37,13 @@ def test_command_adds_skill_dir_and_one_fixed_line():
     argv = PiEngine.command("m", "a" * 32, reply_language="Italian", skills_dir=d)
     assert _pairs(argv, "--skill") == [d]
     notes = _pairs(argv, "--append-system-prompt")
-    # Order: language note, VISION_NOTE, NEW_PROJECT_NOTE, skills note
+    # Order: language note, VISION_NOTE, NEW_PROJECT_NOTE, GIT_NOTE (SPEC §124.3), skills note
     assert notes[0] == engine.language_note("Italian")
     assert notes[1] == engine.VISION_NOTE
     assert notes[2] == engine.NEW_PROJECT_NOTE
-    assert notes[3] == engine.skills_note(d)
-    assert f"{d}/INDEX.md" in notes[3] and "explicitly asks" in notes[3]
+    assert notes[3] == engine.GIT_NOTE
+    assert notes[4] == engine.skills_note(d)
+    assert f"{d}/INDEX.md" in notes[4] and "explicitly asks" in notes[4]
 
 
 def test_write_skills_by_mode(tmp_path):

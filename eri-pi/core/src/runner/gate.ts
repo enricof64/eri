@@ -311,15 +311,29 @@ export default function (pi: any) {
     "Status of this session's pull request (GitHub or Forgejo): number, draft, mergeability (clean, blocked, dirty…) and CI checks (passed / failed / pending, with the names and summaries of the failed ones). Read-only, no approval. Use it after pushing the session branch to follow the CI; when a check failed, read its summary, fix the cause on the same branch and push again.",
     { number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
 
+  forgeTool("git_publish", "publish",
+    "Commit your changes in /work and publish them: the runner (which holds the forge credential; the sandbox has none and cannot write git objects) commits on the session branch with `message`, pushes EXACTLY that commit to the session branch on GitHub or Forgejo, then checks the forge's branch tip is that commit. Use it for every publish instead of any manual git plumbing. `paths`: commit only these paths (default: every change). `remove`: paths to stop tracking in this commit (`git rm --cached`; the local copy stays — delete it or add it to .gitignore so it is not added back). Files under .uploads/ (the user's chat attachments) are always refused. `force`: only to replace a session branch whose history you rewrote; the previous remote branch is saved first, and it is a history rewrite the owner may have to approve. Never pushes main or the base branch. Approval: like `git push` in the current mode. Without message/paths/remove it only pushes what is already committed.",
+    { message: { type: "string", description: "commit message: a clear conventional subject, optionally a blank line and a body" },
+      paths: { type: "array", items: { type: "string" }, description: "only these paths, relative to /work (default: all changes)" },
+      remove: { type: "array", items: { type: "string" }, description: "paths to stop tracking in this commit (removed from the repository, kept on disk)" },
+      push: { type: "boolean", description: "push after committing (default: true)" },
+      force: { type: "boolean", description: "force-push the session branch (only after rewriting its history; default false)" } });
+
   forgeTool("open_pr", "open",
-    "Open (or update) this session's pull request with YOUR title and description. The runner first pushes the session branch (committing anything still uncommitted as a WIP commit — commit with `git commit -m` first), then creates the PR on GitHub or Forgejo, or updates the title/body of the PR already open for this branch. Approval: like `git push` (the owner's phone in Ask; free for the session branch in Auto). Title: a clear conventional subject (e.g. `fix(code): ...`). Body: what changed / why / how tested / risks, in English unless the repository uses another language. Never put personal data, hostnames or credentials in it.",
+    "Open (or update) this session's pull request with YOUR title and description. The runner first pushes the session branch (committing anything still uncommitted as a WIP commit — commit with git_publish or `git commit -m` first), then creates the PR on GitHub or Forgejo, or updates the title/body of the PR already open for this branch. Approval: like `git push` (the owner's phone in Ask; free for the session branch in Auto). Title: a clear conventional subject (e.g. `fix(code): ...`). Body: what changed / why / how tested / risks, in English unless the repository uses another language. Never put personal data, hostnames or credentials in it.",
     { title: { type: "string", description: "PR title (a clear, conventional subject)" },
       body: { type: "string", description: "PR description in Markdown: what changed / why / how tested / risks" },
       draft: { type: "boolean", description: "open as a draft (default: true)" } },
     ["title", "body"]);
 
   forgeTool("merge_pr", "merge",
-    "Merge this session's pull request (squash by default, or the repository's method). Only when the CI is green and the PR is mergeable. ALWAYS asks the owner on the phone, in every permission mode: you cannot approve it yourself. After the merge the runner deletes the remote branch and updates the local default branch when it is safe; deployment is never part of it.",
+    "Merge this session's pull request (squash by default, or the repository's method). Only when it is ready: CI green and mergeable — a repository with no CI configured at all is not waiting for CI, but required checks of a protected branch are never bypassed. Approval follows the permission mode (Classic always asks the owner's phone, Semi-auto asks for a merge into the default branch, Full-auto merges by itself). After the merge the runner deletes the remote branch and updates the local default branch when it is safe; deployment is never part of it. Then call pr_verify.",
     { method: { type: "string", enum: ["squash", "merge", "rebase"], description: "merge method (default: squash)" },
       number: { type: "number", description: "PR number (default: the open PR of the session branch)" } });
+
+  forgeTool("pr_verify", "verify",
+    "Check what really reached the forge: fetches `branch` (default: the base branch, i.e. after a merge) from GitHub or Forgejo NOW and checks that every path in `removed` is absent and every path in `changed` has the content of your session commit. With no paths it checks every change the session committed. Read-only, no approval. Answers VERIFIED or NOT VERIFIED per path, and says when a removed file is still in the branch history (a new commit never erases history: tell the user; a rewrite is the owner's decision). Never report git work as done before it says VERIFIED.",
+    { removed: { type: "array", items: { type: "string" }, description: "paths that must no longer exist" },
+      changed: { type: "array", items: { type: "string" }, description: "paths that must have the session's content" },
+      branch: { type: "string", description: "branch of the forge to check (default: the base branch)" } });
 }

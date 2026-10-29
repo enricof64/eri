@@ -192,6 +192,17 @@ def user_row(user_id: str) -> Optional[Dict[str, Any]]:
     return r[0] if r else None
 
 
+def author(user_id: str) -> Optional[Dict[str, str]]:
+    """The git commit author (`name`, `email`) for a person connected through
+    «Connetti GitHub», from the row's `gh_id`/`login` (a GitHub noreply
+    address, like GitHub itself uses); None when they are not connected."""
+    r = user_row(user_id)
+    gh_id, login = (r or {}).get("gh_id"), str((r or {}).get("login") or "")
+    if not r or not gh_id or not login:
+        return None
+    return {"name": login, "email": f"{gh_id}+{login}@users.noreply.github.com"}
+
+
 def cached_token(user_id: str) -> str:
     """The person's user token if it is still good, for the sync callers of
     ``forges.token_of`` (``forges.ready`` refreshed it just before)."""

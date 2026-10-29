@@ -899,6 +899,8 @@ class Manager:
             ws.extra["cloned"] = prep["clone"]
         if prep.get("fetch"):
             ws.extra["fetch"] = prep["fetch"]
+        # SPEC §124.2: the chat attachments (`.uploads/`) never enter the session's git
+        await asyncio.to_thread(workspace.exclude_uploads, ws, self.s)
         meta = dict(meta or {})
         meta["graph_repo"] = graph_mod.repo_slug(graph_repo) if graph_repo else graph_mod.repo_slug(
             os.path.basename(ws.repo or ws.path))
@@ -1215,7 +1217,7 @@ class Manager:
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        workspace.exclude_uploads(sess.ws)
+        workspace.exclude_uploads(sess.ws, self.s)
         return {"ok": True, "name": n, "size": len(data)}
 
     def file_path(self, sid: str, name: str) -> str:
@@ -1446,6 +1448,7 @@ class Manager:
         if not os.path.isdir(sess.ws.path):
             sess.error_code = "workspace.missing"
             raise RuntimeError("the session folder no longer exists")
+        await asyncio.to_thread(workspace.exclude_uploads, sess.ws, self.s)    # SPEC §124.2, every run
 
     async def _run(self, sess: Session, text: str, kind: Optional[str] = None) -> None:
         outcome = "error"
@@ -1749,7 +1752,8 @@ class Manager:
     async def _checkpoint(self, sess: Session, message: str, task: Optional[str] = None) -> None:
         """Task mode: commit the work so far on the session branch."""
         try:
-            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, message, self.s)
+            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, message, self.s,
+                                    self._author(sess))
         except Exception as e:  # noqa: BLE001 - a failed checkpoint never stops the plan
             log.warning("session %s: checkpoint failed: %s", sess.id, e)
             await self.emit(sess, {"type": "checkpoint", "task": task, "commit": None,
@@ -2387,6 +2391,13 @@ class Manager:
             st = await forges.pr_status(f, sess.ws.branch, number or self._pr_number(sess.pr_url))
         except forges.ForgeError as e:
             return {"available": False, "reason": "error", "message": forges.redact(str(e), f.token)[:300]}
+        if st.get("available") and "ci_none" in (st.get("blockers") or []) and os.path.isdir(sess.ws.path) \
+                and not await asyncio.to_thread(workspace.has_ci_config, sess.ws):
+            # SPEC §124.3: a repository with no CI at all is not «waiting for CI».
+            # Required checks of a protected branch still block (mergeable_state).
+            st["blockers"] = [b for b in st["blockers"] if b != "ci_none"]
+            st["ci"] = {**(st.get("ci") or {}), "configured": False}
+            st["merge_ready"] = not st["blockers"]
         comp = forges.compact_status(st)
         if comp is not None:
             old = dict(sess.meta.get("pr") or {})
@@ -2518,14 +2529,21 @@ class Manager:
             return {"ok": False, "error": "number must be a pull request number"}
         if op == "status":
             st = await self._pr_status(sess, number)
-            return {"ok": True, "output": pr_text(st)}
-        if op not in ("merge", "open"):
+            out = pr_text(st)
+            if st.get("available") and (st.get("pr") or {}).get("number"):
+                out += await self._pr_files_text(sess, int(st["pr"]["number"]))
+            return {"ok": True, "output": out}
+        if op == "verify":
+            return await self._pr_verify(sess, req)
+        if op not in ("merge", "open", "publish"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":
-            return {"ok": False, "error": modes.PLAN_PERM_REASON + f" {'open' if op == 'open' else 'merge'}_pr "
-                                          "is refused. Do not retry it."}
+            name = {"open": "open_pr", "merge": "merge_pr", "publish": "git_publish"}[op]
+            return {"ok": False, "error": modes.PLAN_PERM_REASON + f" {name} is refused. Do not retry it."}
         if op == "open":
             return await self._open_pr(sess, req)
+        if op == "publish":
+            return await self._git_publish(sess, req)
         method = str(req.get("method") or "")
         if method and method not in ("squash", "merge", "rebase"):
             return {"ok": False, "error": "method must be squash, merge or rebase"}
@@ -2565,6 +2583,216 @@ class Manager:
             f"{out.get('branch_deleted')}. Local folder: {local.get('state')}"
             + (f" ({local['reason']})" if local.get("reason") else "")
             + ". Deployment is not part of the merge.")}
+
+    async def _pr_files_text(self, sess: Session, number: int) -> str:
+        """The files a PR changes, for pr_status (SPEC §124.3). Best effort."""
+        try:
+            f = await self._session_forge(sess)
+            files = await forges.pr_files(f, number)
+        except Exception:  # noqa: BLE001 - the status itself was already answered
+            return ""
+        if not files:
+            return ""
+        lines = [f"files changed ({len(files)}{'+' if len(files) >= 100 else ''}):"]
+        lines += [f"- {x['status'] or '?'} {x['path']}" for x in files[:40]]
+        if len(files) > 40:
+            lines.append(f"- … {len(files) - 40} more")
+        return "\n" + "\n".join(lines)
+
+    @staticmethod
+    def _rel_paths(raw: Any, what: str) -> tuple:
+        """The agent's paths, relative to /work: (paths, error)."""
+        if raw in (None, ""):
+            return [], ""
+        if not isinstance(raw, list) or len(raw) > 200:
+            return [], f"{what} must be a list of at most 200 paths"
+        out = []
+        for x in raw:
+            p = str(x or "").strip()
+            if p.startswith("/work/"):
+                p = p[len("/work/"):]
+            p = os.path.normpath(p) if p else ""
+            if not p or p == "." or os.path.isabs(p) or p.split("/")[0] == ".." or p.startswith("-") \
+                    or p.split("/")[0] == ".git":
+                return [], f"invalid path in {what}: {x!r} (paths are relative to /work, inside it)"
+            out.append(p)
+        return list(dict.fromkeys(out)), ""
+
+    async def _git_publish(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """The git_publish tool (SPEC §124.1): commit the work in /work on the
+        session branch (the runner commits: the sandbox cannot write the git
+        objects), then push EXACTLY that HEAD to the session branch with the
+        runner's credential, then check the forge has it. Never another branch:
+        not main, not the base. `force` (a rewritten session branch) saves the
+        remote branch first and is a history rewrite of the mode's ask list.
+        Never pushes `.uploads/`."""
+        ws = sess.ws
+        if ws.mode != "worktree" or not ws.branch:
+            return {"ok": False, "error": "git_publish works in sessions on a git repository (a worktree session)"}
+        base = str(ws.extra.get("base_branch") or "main")
+        if ws.branch in (base, "main", "master") or not ws.branch.startswith(workspace.BRANCH_PREFIX):
+            return {"ok": False, "error": f"refused: {ws.branch} is not a session branch"}
+        message = str(req.get("message") or "").strip()[:4000]
+        paths, err = self._rel_paths(req.get("paths"), "paths")
+        remove, err2 = self._rel_paths(req.get("remove"), "remove")
+        if err or err2:
+            return {"ok": False, "error": err or err2}
+        ups = [p for p in paths + remove if workspace.is_upload_path(p)]
+        if ups:
+            return {"ok": False, "error": (
+                f"refused: {', '.join(ups[:5])} is under {workspace.UPLOAD_DIR}/, the files the user attached "
+                "in the chat. They are never committed nor pushed (they are excluded from git in every "
+                "session). Leave them out; if the user wants such a file in the repository, copy it to a "
+                "proper path first and publish that path.")}
+        push = req.get("push") is not False
+        force = req.get("force") is True
+        if force and not push:
+            return {"ok": False, "error": "force only applies to a push"}
+        sha, n, files = None, 0, []
+        if message or paths or remove:
+            if not message:
+                return {"ok": False, "error": "a commit message is required: a clear conventional subject "
+                                              "(e.g. `fix(api): ...`), optionally a body after a blank line"}
+            try:
+                author = await self._resolve_author(sess)
+                sha, n = await asyncio.to_thread(workspace.commit_staged, ws, message,
+                                                 "paths" if paths else ("none" if remove else "all"),
+                                                 paths, self.s, remove, author)
+            except Exception as e:  # noqa: BLE001 - reported to the agent
+                return {"ok": False, "error": f"The runner could not commit: {str(e)[:400]}. Nothing was "
+                                              "committed; fix the cause (or the message) and publish again."}
+            sess.meta.pop("pending_add", None)
+            self.save(sess)
+            if sha:
+                files = await asyncio.to_thread(workspace.committed_files, ws, sha)
+                await self._auto_approved(sess, "git_publish", f"commit {sha[:7]} {_clip(message, 100)}",
+                                          "git commit (performed by the runner)")
+        lines = []
+        if sha:
+            lines.append(f"Committed {sha[:7]} on {ws.branch} ({n} file{'' if n == 1 else 's'}): "
+                         + ", ".join(f"{x['status']} {x['path']}" for x in files[:20])
+                         + (" …" if len(files) > 20 else ""))
+            back = await asyncio.to_thread(workspace.would_come_back, ws, remove) if remove else []
+            if back:
+                lines.append(f"Note: {', '.join(back[:5])} is still on disk and not ignored: a later commit of "
+                             "all changes would add it back. Delete it or add it to .gitignore, then publish.")
+        elif message or paths or remove:
+            lines.append("Nothing new to commit (no changes in the given paths).")
+        if not push:
+            return {"ok": True, "output": "\n".join(lines + ["Not pushed (push: false)."])}
+        try:
+            bad = await asyncio.to_thread(workspace.uploads_in_history, ws)
+        except Exception:  # noqa: BLE001
+            bad = []
+        if bad:
+            return {"ok": False, "error": "\n".join(lines + [
+                f"Push refused: the session's commits contain {', '.join(bad[:5])} under "
+                f"{workspace.UPLOAD_DIR}/ (the user's chat attachments, never pushed). Do not try to work "
+                "around it: tell the owner; rebuilding the session branch without them needs their approval."])}
+        try:
+            f = await self._session_forge(sess)
+        except (LookupError, ValueError, forges.ForgeError) as e:
+            return {"ok": False, "error": "\n".join(lines + [f"Not pushed: no forge for this repository: "
+                                                             f"{str(e)[:300]}. Do not retry; tell the owner."])}
+        local = (await asyncio.to_thread(workspace.git, ws, "rev-parse", "HEAD", as_owner_of=workspace._owner_dir(ws),
+                                         readonly=True)).stdout.strip()
+        mode = modes.code_mode_of(sess)
+        cat = asklist.push_category((ws.branch, force), base)
+        card = (f"{'force ' if force else ''}push {f.owner}/{f.repo}: {local[:7]} → {ws.branch}"
+                + (f"\n{_clip(message, 200)}" if message else ""))
+        if asklist.verdict(mode, cat) == "block":
+            return {"ok": False, "error": "\n".join(lines + [f"Push refused in {modes.CODE_MODE_LABELS[mode]} "
+                                                             "(a rewrite of the session branch). Propose it to "
+                                                             "the owner instead; do not retry it."])}
+        if asklist.verdict(mode, cat) == "auto":
+            used = sess.auto.setdefault("used", {})
+            used["auto_approved"] = int(used.get("auto_approved") or 0) + 1
+            await self._auto_approved(sess, "git_publish", card, "push of the session branch")
+            self._risky(sess, cat, "git_publish", card.splitlines()[0], "auto")
+        else:
+            why = "force-push the session branch" if force else "push the session branch"
+            approved, _rid, _ = await self._ask_owner(sess, "git_publish", why, card)
+            if not approved:
+                return {"ok": False, "error": "\n".join(lines + [f"Not pushed: not approved by the owner ({why}). "
+                                                                 "Do not retry; tell the owner the commit is "
+                                                                 "ready on the session branch."])}
+            self._risky(sess, cat, "git_publish", card.splitlines()[0], "approved")
+        try:
+            out = await asyncio.to_thread(workspace.push_to, ws, f, ws.branch, force)
+            tip = await asyncio.to_thread(workspace.remote_tip, ws, f, ws.branch)
+        except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
+            msg = forges.redact(str(e), self.s.github_token, f.token)[:400]
+            return {"ok": False, "error": "\n".join(lines + [f"The runner could not push: {msg}. Do not work "
+                                                             "around it (no host_exec, no hand-made git objects, "
+                                                             "no branch deletion); stop and explain."])}
+        if out.get("backup"):
+            (sess.meta.setdefault("risky_run", []) or [{}])[-1].setdefault("safety", {}).update(
+                {k: out[k] for k in ("backup", "backup_sha", "backup_tag") if k in out})
+        self.save(sess)
+        if tip != local:
+            return {"ok": False, "error": "\n".join(lines + [
+                f"Pushed, but the forge's {ws.branch} is at {str(tip or 'nothing')[:7]}, not {local[:7]}: "
+                "something else changed it. Check with pr_status; do not force it."])}
+        lines.append(f"Pushed {local[:7]} to {f.owner}/{f.repo} branch {ws.branch}{' (force)' if force else ''}: "
+                     "verified, the forge's branch tip is exactly this commit."
+                     + (f" The previous remote branch is saved as {out.get('backup_tag') or out['backup']}."
+                        if out.get("backup") else ""))
+        lines.append("Next: open_pr(title, body) (or it updates the PR already open), follow pr_status, "
+                     "merge_pr when ready, then pr_verify to check the base branch really changed.")
+        return {"ok": True, "output": "\n".join(lines)}
+
+    async def _pr_verify(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """The pr_verify tool (SPEC §124.5): fetch a branch of the forge (by
+        default the base, after a merge) and check the intended result is
+        really there — paths removed are absent, paths changed have the
+        session's content. Read-only, no approval. Reports, for every removed
+        path still in the branch's history, that a new commit does not erase
+        history."""
+        ws = sess.ws
+        if ws.mode != "worktree" or not ws.branch:
+            return {"ok": False, "error": "pr_verify works in sessions on a git repository (a worktree session)"}
+        removed, err = self._rel_paths(req.get("removed"), "removed")
+        changed, err2 = self._rel_paths(req.get("changed"), "changed")
+        if err or err2:
+            return {"ok": False, "error": err or err2}
+        branch = str(req.get("branch") or ws.extra.get("base_branch") or "main").strip()
+        if not removed and not changed:
+            for x in await asyncio.to_thread(workspace.session_changes, ws):
+                (removed if x["status"] == "D" else changed).append(x["path"])
+            if not removed and not changed:
+                return {"ok": False, "error": "nothing to verify: the session committed no change; pass "
+                                              "`removed` and/or `changed` paths"}
+        try:
+            f = await self._session_forge(sess)
+            tip = await asyncio.to_thread(workspace.fetch_verify_ref, ws, f, branch)
+        except Exception as e:  # noqa: BLE001 - reported to the agent, redacted
+            tok = getattr(locals().get("f"), "token", "")
+            return {"ok": False, "error": f"could not read {branch} from the forge: "
+                                          f"{forges.redact(str(e), self.s.github_token, tok)[:300]}"}
+        ok, lines, hist = True, [f"{f.owner}/{f.repo} {branch} at {tip[:12]} (fetched now from the forge):"], []
+        for p in removed[:100]:
+            there = await asyncio.to_thread(workspace.blob_at, ws, tip, p)
+            ok = ok and there is None
+            lines.append(f"- {'OK' if there is None else 'FAIL'} removed {p}"
+                         + ("" if there is None else " — still present"))
+            if there is None and await asyncio.to_thread(workspace.history_count, ws, tip, p):
+                hist.append(p)
+        for p in changed[:100]:
+            want = await asyncio.to_thread(workspace.blob_at, ws, "HEAD", p)
+            got = await asyncio.to_thread(workspace.blob_at, ws, tip, p)
+            good = got is not None and got == want
+            ok = ok and good
+            lines.append(f"- {'OK' if good else 'FAIL'} changed {p}" + ("" if good else (
+                " — missing" if got is None else " — content differs from the session's commit")))
+        if hist:
+            lines.append(f"History: {', '.join(hist[:5])} {'is' if len(hist) == 1 else 'are'} still in the "
+                         f"history of {branch} (old commits keep {'it' if len(hist) == 1 else 'them'}). Tell the "
+                         "user; erasing history means rewriting it and force-pushing the branch, which is the "
+                         "owner's decision: never do it without their explicit approval.")
+        lines.append("VERIFIED: the branch has the intended result." if ok else
+                     "NOT VERIFIED: the branch does not have the intended result. Do not report the task as done; "
+                     "fix it on the session branch (git_publish, open_pr) or explain.")
+        return {"ok": True, "output": "\n".join(lines)}
 
     async def _open_pr(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
         """The open_pr tool: push the session branch, then open its PR — or
@@ -2824,7 +3052,9 @@ class Manager:
             pend = sess.meta.get("pending_add") or {}
             stage, paths = (pend.get("stage") or "all"), list(pend.get("paths") or [])
         try:
-            sha, n = await asyncio.to_thread(workspace.commit_staged, sess.ws, req.message, stage, paths, self.s)
+            author = await self._resolve_author(sess)
+            sha, n = await asyncio.to_thread(workspace.commit_staged, sess.ws, req.message, stage, paths, self.s,
+                                             (), author)
         except Exception as e:  # noqa: BLE001 - reported to the agent
             return {"allow": False, "reason": f"The runner could not commit: {str(e)[:400]}. Nothing was "
                                               "committed; fix the cause (or the message) and commit again."}
@@ -2836,6 +3066,41 @@ class Manager:
         return {"allow": False, "reason": (
             f"Done by the runner: committed {sha[:7]} \"{_clip(req.subject, 100)}\" ({n} file"
             f"{'' if n == 1 else 's'}) on branch {sess.ws.branch}. Do not run this commit again.")}
+
+    def _note_author(self, sess: Session, a: Any) -> None:
+        """Keep the commit author brain-assist sent for this session (SPEC §124.4)."""
+        got = forges.clean_author(a)
+        if got and list(got) != (sess.meta.get("author") or []):
+            sess.meta["author"] = list(got)
+            self.save(sess)
+
+    def _author(self, sess: Session) -> Optional[tuple]:
+        """The author of the session's commits (SPEC §124.4): the identity of
+        the person's forge connection (sent by brain-assist with a token), else
+        CODE_COMMIT_AUTHOR, else CODE_GITHUB_USER_NAME/EMAIL, else None (the
+        runner's CODE_GIT_NAME/EMAIL). Never an AI attribution."""
+        meta = getattr(sess, "meta", None) or {}
+        if forges.AUTHORS.get(sess.id):
+            self._note_author(sess, dict(zip(("name", "email"), forges.AUTHORS[sess.id])))
+            meta = sess.meta
+        a = meta.get("author")
+        if isinstance(a, (list, tuple)) and len(a) == 2 and a[0] and a[1]:
+            return (str(a[0]), str(a[1]))
+        return (forges.clean_author(self.s.commit_author)
+                or forges.clean_author({"name": self.s.github_user_name, "email": self.s.github_user_email}))
+
+    async def _resolve_author(self, sess: Session) -> Optional[tuple]:
+        """`_author`, asking brain-assist once per session for the person's
+        identity when none is known yet (the same call as a push's token:
+        nothing is pushed, the token is dropped at once)."""
+        if not (sess.meta.get("author") or forges.AUTHORS.get(sess.id) or sess.meta.get("author_asked")) \
+                and sess.ws.mode == "worktree" and self.s.assist_url and self.s.token:
+            sess.meta["author_asked"] = True
+            try:
+                await self._session_forge(sess)
+            except Exception as e:  # noqa: BLE001 - best effort: the fallback identity is used
+                log.info("session %s: no forge identity for the commit author (%s)", sess.id, type(e).__name__)
+        return self._author(sess)
 
     async def _push_session(self, sess: Session, f: "forges.Forge", branch: str = "",
                             force: bool = False) -> tuple:
@@ -2849,7 +3114,8 @@ class Manager:
             title = " ".join(str(getattr(sess, "title", "") or "").split())[:66]
             msg = "WIP: " + (title or "ERI Code session")
             await asyncio.to_thread(workspace.privacy_check_text, sess.ws, msg, "")
-            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, msg, self.s)
+            sha = await asyncio.to_thread(workspace.commit_all, sess.ws, msg, self.s,
+                                                  self._author(sess))
         out = await asyncio.to_thread(workspace.push_to, sess.ws, f, branch or sess.ws.branch or "", force)
         return sha, out
 
@@ -3143,6 +3409,29 @@ class Manager:
         root and the runner state, as runner and as Docker-host paths."""
         return list(dict.fromkeys((self.s.root, self.s.host_root, self.s.state_dir, self.s.host_state_dir)))
 
+    def _session_paths(self, sess: Session) -> tuple:
+        """The session's worktree and repository, as runner and Docker-host paths."""
+        ws = sess.ws
+        out = []
+        for p in (getattr(ws, "path", "") or "", getattr(ws, "repo", "") or ""):
+            if p:
+                out.append(p)
+                try:
+                    out.append(self.s.host_path(p))
+                except Exception:  # noqa: BLE001
+                    pass
+        return tuple(dict.fromkeys(out))
+
+    @staticmethod
+    def _repo_slug(sess: Session) -> str:
+        """`owner/repo` of the session's origin, "" when unknown."""
+        for r in (getattr(sess.ws, "extra", None) or {}).get("remotes") or []:
+            if str(r.get("name") or "") == "origin":
+                m = re.search(r"[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$", str(r.get("url") or ""))
+                if m:
+                    return f"{m.group(1)}/{m.group(2)}"
+        return ""
+
     async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         """The sandbox's host_* tools (SPEC §27, §27.8). Only in the projects of
         CODE_HOST_PROJECTS. The verdict is the host side's result JSON.
@@ -3204,6 +3493,12 @@ class Manager:
                                           "put it in the plan instead. Do not retry it."}
         if op not in ("write", "exec"):
             return await self._host_call("execute", req, meta)
+        if op == "exec":
+            why_not = autorules.host_git_workaround(str(req.get("command") or ""), str(req.get("cwd") or ""),
+                                                    self._session_paths(sess), self._repo_slug(sess))
+            if why_not:
+                return {"ok": False, "error": f"refused: {why_not}. Do not retry it through the server; if a "
+                                              "tool refuses, stop and tell the owner why."}
         if op == "exec" and hostops.forbidden_reason(str(req.get("command") or "")):
             return {"ok": False, "error": f"refused: {hostops.forbidden_reason(str(req.get('command') or ''))}. "
                                           "Do not retry it; tell the owner."}
@@ -3324,6 +3619,8 @@ class Manager:
             raise RuntimeError("session already closed")
         ws = sess.ws
         out: Dict[str, Any] = {"action": action, "branch": ws.branch}
+        if forge:
+            self._note_author(sess, forge.get("author"))
         if ws.extra.get("parked") and action != "discard":
             await asyncio.to_thread(workspace.restore_worktree, ws, self.s)
         try:
@@ -3340,7 +3637,8 @@ class Manager:
                 await asyncio.to_thread(workspace.discard, ws)
             sess.status = "discarded"
         elif action == "keep":
-            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
+                                                  self._author(sess))
             if ws.mode == "worktree" and not keep_worktree:
                 await asyncio.to_thread(workspace.remove_worktree, ws, False)
             sess.status = "finished"
@@ -3350,7 +3648,8 @@ class Manager:
             f = forges.from_dict(forge) if forge else await self._github_forge(sess)
             if not (f.owner and f.repo):
                 raise ValueError("the target repository (owner/repo) is missing")
-            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
+                                                  self._author(sess))
             title, body = pr_title or msg, pr_body or sess.last_text
             await asyncio.to_thread(workspace.privacy_check_text, ws, title, body)
             await asyncio.to_thread(workspace.push_branch, ws, f)
@@ -3370,7 +3669,8 @@ class Manager:
             f = forges.from_dict(forge)
             if f is None or not f.repo:
                 raise ValueError("publish needs a forge connection and a repository name")
-            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s)
+            out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
+                                                  self._author(sess))
             try:
                 made = await forges.create_repo(f, sess.title)
             except forges.ForgeError as e:

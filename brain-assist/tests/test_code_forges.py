@@ -347,3 +347,70 @@ def test_pr_through_the_github_app(client, env, monkeypatch, tmp_path):
     assert _approve(client, d["approval_id"]).status_code == 200
     assert _wait(lambda: _finish_calls(env))
     assert "forge" not in _finish_calls(env)[0][2]
+
+
+# ── commit author (SPEC: brain-assist tells code-runner who to commit as) ──
+
+def test_check_token_stores_public_identity(client, env):
+    """check_token stores the forge's public profile (id, name, email)
+    alongside `login`, for :func:`forges.author_of` to use later."""
+    env["fake"].routes["GET forge.internal/api/v1/user"] = lambda req: httpx.Response(
+        200, json={"login": "alice", "id": 1, "full_name": "Alice Example", "email": "alice@forge.example"})
+    c = add(client).json()
+    assert c["check"]["name"] == "Alice Example"
+    # stored for the runner, never shown on the screens (a space may see the row)
+    assert "email" not in c["check"] and "user_id" not in c["check"]
+    stored = json.loads(forges.get("alice", c["id"])["check_json"])
+    assert stored["user_id"] == 1 and stored["email"] == "alice@forge.example"
+
+
+def test_check_token_no_identity_fields_when_forge_gives_none(client, env):
+    """GitHub's /user here gives no email/name/id: nothing is added, never
+    fabricated."""
+    g = add(client, "github", GH_TOKEN).json()
+    assert "name" not in g["check"] and "email" not in g["check"] and "user_id" not in g["check"]
+
+
+def test_author_of_github_noreply_synthesised(client, env):
+    """No email from GitHub but a numeric id and login: a GitHub noreply
+    address, same as GitHub itself would use for that account."""
+    g = add(client, "github", GH_TOKEN).json()
+    env["fake"].routes["GET api.github.test/user"] = lambda req: httpx.Response(
+        200, json={"login": "alice-gh", "id": 555})
+    client.post(f"/v1/code/connections/{g['id']}/test", headers=ALICE)
+    row = forges.get("alice", g["id"])
+    assert forges.author_of(row) == {"name": "alice-gh", "email": "555+alice-gh@users.noreply.github.com"}
+
+
+def test_author_of_forgejo_real_email(client, env):
+    """A Forgejo token that reports an email: used as-is, no synthesis."""
+    env["fake"].routes["GET forge.internal/api/v1/user"] = lambda req: httpx.Response(
+        200, json={"login": "alice", "id": 1, "full_name": "Alice Example", "email": "alice@forge.example"})
+    fj = add(client).json()
+    row = forges.get("alice", fj["id"])
+    assert forges.author_of(row) == {"name": "Alice Example", "email": "alice@forge.example"}
+
+
+def test_author_of_none_when_no_email_determinable(client, env):
+    """Forgejo gives no email and it is not GitHub (no noreply fallback):
+    never fabricate one."""
+    fj = add(client).json()
+    row = forges.get("alice", fj["id"])
+    assert forges.author_of(row) is None
+
+
+def test_forge_for_carries_author_when_known(client, env):
+    """SPEC: `forge_for` adds `author` only when it can be determined."""
+    env["fake"].routes["GET forge.internal/api/v1/user"] = lambda req: httpx.Response(
+        200, json={"login": "alice", "id": 1, "full_name": "Alice Example", "email": "alice@forge.example"})
+    fj = add(client).json()
+    row = forges.get("alice", fj["id"])
+    out = forges.forge_for(row, "alice", "app")
+    assert out["author"] == {"name": "Alice Example", "email": "alice@forge.example"}
+
+
+def test_forge_for_omits_author_when_unknown(client, env):
+    gh = add(client, "github", GH_TOKEN).json()
+    row = forges.get("alice", gh["id"])
+    out = forges.forge_for(row, "alice", "app")
+    assert "author" not in out

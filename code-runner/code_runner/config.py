@@ -71,6 +71,10 @@ class Settings:
     # Git identity of the runner's commits
     git_name: str = "ERI Code"
     git_email: str = "eri-code@localhost"
+    # SPEC §124.4: the author of the session's commits when brain-assist sends
+    # none for the person's connection ("Name <email>"); empty = CODE_GITHUB_USER_*
+    # when both are set, else git_name/git_email above
+    commit_author: str = ""
     # Auth: brain-assist -> runner
     token: str = ""
     # Shared HMAC key runner <-> egress proxy (sandbox session tokens)
@@ -203,6 +207,7 @@ class Settings:
             engine=e.get("CODE_ENGINE", "pi"),
             git_name=e.get("CODE_GIT_NAME", "ERI Code"),
             git_email=e.get("CODE_GIT_EMAIL", "eri-code@localhost"),
+            commit_author=e.get("CODE_COMMIT_AUTHOR", "").strip(),
             token=read_secret(e.get("CODE_RUNNER_TOKEN_FILE", "")) or e.get("CODE_RUNNER_TOKEN", ""),
             egress_key=read_secret(e.get("CODE_EGRESS_KEY_FILE", "")) or e.get("CODE_EGRESS_KEY", ""),
             assist_url=e.get("CODE_ASSIST_URL", "").strip().rstrip("/"),

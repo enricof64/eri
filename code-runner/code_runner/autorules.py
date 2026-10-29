@@ -159,7 +159,9 @@ class CommitRequest:
 
 
 COMMIT_FORM = ("use `git commit -m \"<subject>\" [-m \"<body>\"]`, optionally preceded by "
-               "`git add <paths> &&` or `git add -A &&`")
+               "`git add <paths> &&` or `git add -A &&` — or the git_publish tool, which also removes files "
+               "(`remove`: paths to stop tracking) and pushes (a `git rm` run as a command of its own is kept "
+               "by the next commit)")
 _GIT_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
                           "--config-env", "--super-prefix"}
 _ADD_OPTS = {"-A": "all", "--all": "all", "-u": "update", "--update": "update"}
@@ -342,3 +344,45 @@ def sandbox_read_ok(path: str) -> bool:
     if not p.startswith("/") or "\x00" in p:
         return False
     return not any(p == d or p.startswith(d + "/") for d in _SANDBOX_READ_DENY)
+
+
+# ── git / PR work through the server (SPEC §124.3) ─────────────────────────
+# The 2026-10-29 session published by hand through host_exec: `docker cp` of
+# git objects out of the sandbox, commit objects built with printf, `git
+# update-ref`, the remote session branch deleted and recreated with `gh api`,
+# `gh pr merge` past the runner's CI check. The session's git and PR work has
+# its own tools (git_publish, open_pr, pr_status, merge_pr, pr_verify): on the
+# server these forms are refused, whatever the mode.
+_PLUMBING_RX = re.compile(r"\bgit\b[^|;&\n]*?\s(commit-tree|hash-object|mktree|write-tree|update-ref|"
+                          r"update-index|read-tree|unpack-objects|fast-import|replace|filter-branch|"
+                          r"filter-repo|symbolic-ref)\b")
+_DOCKER_CP_GIT_RX = re.compile(r"\bdocker\s+(?:container\s+)?cp\b[^|;&\n]*\.git\b")
+_GH_REFS_RX = re.compile(r"\bgh\s+api\b[^|;&\n]*git/refs")
+_GH_PR_RX = re.compile(r"\bgh\s+pr\s+(merge|create|close|edit|ready)\b")
+_GIT_WRITE_RX = re.compile(r"\bgit\b[^|;&\n]*?\s(push|commit|reset|rebase|merge|cherry-pick|branch\s+-[dDmM]|"
+                           r"tag|am|apply|checkout|switch|restore|rm|mv|add|stash)\b")
+
+
+def host_git_workaround(cmd: str, cwd: str = "", session_paths: Tuple[str, ...] = (),
+                        repo_slug: str = "") -> str:
+    """Why a host_exec command is refused as git/PR plumbing that the
+    session's own tools do safely, or "" when it is not."""
+    c = str(cmd or "")
+    tools = ("use git_publish (commit + push of the session branch), open_pr, pr_status, merge_pr and "
+             "pr_verify: they need no credential in the sandbox")
+    if _PLUMBING_RX.search(c):
+        return f"hand-made git objects or refs on the server ({_PLUMBING_RX.search(c).group(1)}): {tools}"
+    if _DOCKER_CP_GIT_RX.search(c):
+        return f"copying git data in or out of a container: {tools}"
+    if _GH_REFS_RX.search(c):
+        return f"rewriting or deleting remote branches through the forge API: {tools}"
+    here = [p.rstrip("/") for p in session_paths if p and len(p.rstrip("/")) > 1]
+    about_session = any(p and (p in c or (cwd or "").rstrip("/").startswith(p)) for p in here) \
+        or bool(repo_slug and repo_slug.lower() in c.lower())
+    m = _GH_PR_RX.search(c)
+    if m and about_session:
+        return f"`gh pr {m.group(1)}` on the session's repository: {tools} (merge_pr checks CI and approvals)"
+    if about_session and _GIT_WRITE_RX.search(c):
+        return (f"git on the session's repository through the server ({_GIT_WRITE_RX.search(c).group(1)}): "
+                f"work in /work with your normal tools and {tools}")
+    return ""

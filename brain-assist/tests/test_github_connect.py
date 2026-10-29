@@ -272,8 +272,20 @@ def test_runner_personal_session_pushes_as_the_person(client, gh, sessions):
     r = _ask(client, "s" * 32)
     assert r.status_code == 200 and r.json()["token"] == UTOK and r.json()["login"] == "alice-gh"
     assert not gh["minted"]                                   # no App token for a person's push
+    # SPEC: brain-assist tells code-runner who to commit as — her own GitHub
+    # identity, a noreply address since she connected through the App
+    assert r.json()["author"] == {"name": "alice-gh", "email": "9001+alice-gh@users.noreply.github.com"}
     # bob did not connect and is not an administrator
     assert _ask(client, "b" * 32).json()["error"]["code"] == "github_app.not_for_owner"
+
+
+def test_runner_token_omits_author_when_not_connected(client, gh, sessions):
+    """Alice did not use «Connetti GitHub»: her personal session still pushes
+    through the install's App (she is an administrator), but with no `author`
+    to offer — never fabricated."""
+    r = _ask(client, "s" * 32)
+    assert r.status_code == 200 and r.json()["token"].startswith("ghs_")
+    assert "author" not in r.json()
 
 
 def test_runner_work_session_only_through_the_spaces_installation(client, gh, sessions):

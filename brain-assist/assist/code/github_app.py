@@ -336,7 +336,11 @@ async def _connection_token(r: Dict[str, Any], owner: str, repo: str) -> Optiona
             tok = forges.token_of(c)
             log.info("github_app: saved connection %s for %s/%s, session %s",
                      c["id"], owner, repo, r.get("id"))
-            return {"token": tok, "expires_at": None, "login": c.get("label") or "github"}
+            out = {"token": tok, "expires_at": None, "login": c.get("label") or "github"}
+            author = forges.author_of(c)
+            if author is not None:
+                out["author"] = author
+            return out
         except ApiError:
             continue
     return None
@@ -500,7 +504,11 @@ async def runner_token(request: Request, body: Dict[str, Any] = Body(default={})
     user = await github_users.user_token(r["owner"])
     if user is not None:
         log.info("github_app: %s's own GitHub token for %s/%s, session %s", r["owner"], owner, repo, sid)
-        return {"token": user[0], "expires_at": user[1], "login": user[2]}
+        out = {"token": user[0], "expires_at": user[1], "login": user[2]}
+        author = github_users.author(r["owner"])
+        if author is not None:
+            out["author"] = author
+        return out
     if not (app_enabled and app_configured):
         tok = await _connection_token(r, owner, repo)
         if tok:
@@ -512,7 +520,13 @@ async def runner_token(request: Request, body: Dict[str, Any] = Body(default={})
     try:
         token, exp = await repo_token(owner, repo)
         log.info("github_app: repository token for %s/%s, session %s", owner, repo, sid)
-        return {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+        out = {"token": token, "expires_at": exp, "login": f"{(app_row() or {}).get('slug') or 'app'}[bot]"}
+        # SPEC §88: a PERSONAL session's App token still pushes as the person
+        # when they connected GitHub (their commits, not the App's bot)
+        author = github_users.author(r["owner"])
+        if author is not None:
+            out["author"] = author
+        return out
     except ApiError as e:
         if e.status_code in (403, 404):
             tok = await _connection_token(r, owner, repo)

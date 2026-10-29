@@ -199,7 +199,9 @@ def public(r: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: r.get(k) for k in ("id", "provider", "label", "login", "token_hint", "created", "updated")}
     out["base_url"] = r.get("base_url") if r["provider"] == "forgejo" else github_api()
     out["web_url"] = web_url(r)
-    out["check"] = check
+    # the commit identity (SPEC §124.4) is for the runner, not for the screens
+    # of a space the connection is linked to
+    out["check"] = {k: v for k, v in check.items() if k not in ("email", "user_id")}
     if r.get("space_id"):              # SPEC §54.7 (personal rows: shape unchanged)
         out.update(space_id=r["space_id"], linked=bool(r.get("linked_from")),
                    linked_by=r.get("linked_by"))
@@ -223,6 +225,34 @@ def source_of(r: Dict[str, Any]) -> Dict[str, Any]:
                            "the linked connection was removed by its owner")
         return source_of(src)
     return r
+
+
+def author_of(r: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """The git commit author (`name`, `email`) for a connection row, when one
+    can be determined: never fabricated, never raises. For an `app_user` row
+    (SPEC §89) the person's own GitHub identity (`github_users.author`);
+    otherwise the forge's /user answer stored by :func:`check_token` in
+    `check_json`, with a GitHub noreply email synthesised when the forge did
+    not give one but a numeric id and login are known."""
+    try:
+        src = source_of(r)
+        if src.get("kind") == "app_user":
+            from . import github_users
+            return github_users.author(str(src.get("owner") or ""))
+        check = json.loads(src.get("check_json") or "{}")
+        name = str(check.get("name") or check.get("login") or "").strip()
+        if not name:
+            return None
+        email = str(check.get("email") or "").strip()
+        if not email and src.get("provider") == "github":
+            uid, login = check.get("user_id"), str(check.get("login") or "")
+            if isinstance(uid, int) and login:
+                email = f"{uid}+{login}@users.noreply.github.com"
+        if not email:
+            return None
+        return {"name": name, "email": email}
+    except Exception:  # noqa: BLE001 - never block a push over author lookup
+        return None
 
 
 async def ready(r: Dict[str, Any]) -> None:
@@ -299,6 +329,16 @@ async def check_token(provider: str, base_url: str, token: str) -> Dict[str, Any
         out["error"] = "not a forge API answer (check the base URL)"
         return out
     out.update(ok=True, login=login)
+    try:
+        out["user_id"] = int((d or {}).get("id"))
+    except (TypeError, ValueError):
+        pass
+    name = str((d or {}).get("name") or (d or {}).get("full_name") or "").strip()
+    if name:
+        out["name"] = name
+    email = str((d or {}).get("email") or "").strip()
+    if email:
+        out["email"] = email
     if provider == "github":
         scopes = r.headers.get("x-oauth-scopes")
         out["kind"] = ("fine_grained" if token.startswith("github_pat_")
@@ -405,9 +445,13 @@ def forge_for(r: Dict[str, Any], owner: str, repo: str, private: bool = True) ->
         api, git_url, pub = f"{base}/api/v1", base, web_url(r)
     # an App token (user or installation) authenticates git as x-access-token
     user = "x-access-token" if source_of(r).get("kind") in APP_KINDS else r.get("login") or ""
-    return {"provider": r["provider"], "api_url": api, "git_url": git_url, "public_url": pub,
-            "token": token_of(r), "username": user, "owner": owner, "repo": repo,
-            "private": bool(private)}
+    out = {"provider": r["provider"], "api_url": api, "git_url": git_url, "public_url": pub,
+           "token": token_of(r), "username": user, "owner": owner, "repo": repo,
+           "private": bool(private)}
+    author = author_of(r)
+    if author is not None:
+        out["author"] = author
+    return out
 
 
 def capabilities(owner: str, conns: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
