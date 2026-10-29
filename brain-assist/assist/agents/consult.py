@@ -370,4 +370,6 @@ TOOL = register(ServerTool(
                     "conversation already established that the agent needs."},
     }, "required": ["agent", "question"]},
     run, timeout_s=cfg()["timeout_s"] + 15, source="agents",
-    ability="ask the person's specialist agents (consult_agent)"))
+    ability="ask the person's specialist agents (consult_agent)",
+    # routing plan 2026-10-29: money is never answered from search hits
+    hint="Money (spending, totals, balances, budgets, «how much did I spend on X in Y»): consult the finance agent of the list with consult_agent; never total or count from ask_brain hits."))
