@@ -23,8 +23,11 @@ A forge write (create a repo, create a fork) needs the owner's phone approval
 to show inline; on approval steps 1-4 run, and the client sends the same
 request again to get the result (and the session). A fork that already exists
 is reused without asking. Work spaces use the SPACE's connections only, never
-a member's personal token. Owner only, from the personal context (like
-`/v1/code/projects/from-repo`); the Brain project's space is `space_id`.
+a member's personal token: a personal connection the person linked to the
+space (§54.7) is accepted by its personal id. Owner only, from the personal
+context (like `/v1/code/projects/from-repo`); the Brain project's space is
+`space_id`, by default the person's projects space (SPEC §126,
+`GET /v1/code/projects/space`). The first session opens in that space too.
 """
 from __future__ import annotations
 
@@ -42,7 +45,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .. import approvals, brain, http
+from .. import approvals, brain, http, project_local, project_spaces
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import forge_view, forges, repo_inventory
@@ -79,7 +82,7 @@ class NewProjectIn(BaseModel):
     kind: Literal["scratch", "fork", "local"]
     # repository and folder name (fork: default the original's name)
     name: Optional[str] = Field(None, max_length=100)
-    # the Brain project's space (default: the personal space)
+    # the Brain project's space (default: the person's projects space, SPEC §126)
     space_id: Optional[str] = Field(None, max_length=80)
     description: str = Field("", max_length=350)
     # scratch / fork: the forge connection (personal, or the work space's)
@@ -295,7 +298,14 @@ def _conn(uid: str, space: Dict[str, Any], cid: str) -> Dict[str, Any]:
     (or linked) connection — never a member's personal token (§54.7)."""
     if not cid:
         raise ApiError(422, "code.connection_required", "choose a GitHub or Forgejo connection")
-    conn = (forges.get(uid, cid) if space.get("kind") == "personal" else forges.space_get(space["id"], cid))
+    if space.get("kind") == "personal":
+        conn = forges.get(uid, cid)
+    else:
+        conn = forges.space_get(space["id"], cid) or forges.space_link_of(space["id"], uid, cid)
+        if conn is None and forges.get(uid, cid) is not None:
+            raise ApiError(422, "code.connection_not_linked",
+                           f"this connection is not linked to the space «{space.get('name') or space['id']}»: "
+                           "link it to the space first, or choose one of the space's connections")
     if conn is None:
         raise ApiError(404, "code.connection_not_found", "no such forge connection here")
     return conn
@@ -321,9 +331,10 @@ def parse_source(url: str) -> Optional[Tuple[str, str, str]]:
 
 
 async def plan(uid: str, req: NewProjectIn) -> Dict[str, Any]:
-    space_id = (req.space_id or "").strip() or f"personal:{uid}"
+    space_id = (req.space_id or "").strip() or (await project_spaces.default_space(uid))["id"]
     space = await _space(uid, space_id)
     out: Dict[str, Any] = {"kind": req.kind, "space_id": space_id, "space_kind": space.get("kind") or "work",
+                           "space_name": space.get("name") or "",
                            "scope_id": space.get("scope_id") or "",
                            "whole_space": space.get("project_scope", "all") == "all",
                            "description": req.description.strip(), "private": bool(req.private),
@@ -508,9 +519,15 @@ def _result(key: str, row: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     row = row or get_row(key) or {}
     st = _state(row)
     pl = json.loads(row.get("request") or "{}")
-    out = {"key": key, "status": row.get("status"), "kind": pl.get("kind"), "space_id": pl.get("space_id"),
+    sid, pid, folder = pl.get("space_id"), st.get("project_id"), st.get("folder")
+    out = {"key": key, "status": row.get("status"), "kind": pl.get("kind"), "space_id": sid,
+           "space": {"id": sid, "kind": pl.get("space_kind"), "name": pl.get("space_name") or ""} if sid else None,
            "name": pl.get("name"), "repo": st.get("repo"), "upstream": (pl.get("source") or {}).get("url"),
-           "folder": st.get("folder"), "project_id": st.get("project_id"),
+           "folder": folder, "folder_path": project_local.code_path_folder(folder) if folder else None,
+           "project_id": pid,
+           # ERI Work's page of the project (a dashboard path; personal projects have none yet)
+           "project_url": f"/?space={quote(sid, safe='')}&project={quote(pid, safe='')}"
+           if pid and sid and pl.get("space_kind") == "work" else None,
            "chat_folder_id": st.get("chat_folder_id"), "session_id": st.get("session_id"),
            "approval_id": row.get("approval_id")}
     if row.get("error"):
@@ -593,12 +610,20 @@ async def _session(p: Principal, key: str, req: NewProjectIn, st: Dict[str, Any]
     if not req.open_session or st.get("session_id"):
         return
     pl = json.loads((get_row(key) or {}).get("request") or "{}")
-    if pl.get("space_kind") != "personal":
-        return                 # a work session is opened in the space (the client, with X-Brain-Space)
+    from .. import spaces
     from .routes import CreateIn, create
-    out = await create(CreateIn(mode="worktree", path=st["folder"], task=req.task, model=req.model,
-                                title=(req.task.strip().splitlines() or [pl.get("name") or ""])[0][:80] or None),
-                       p)
+    title = (req.task.strip().splitlines() or [pl.get("name") or ""])[0][:80] or None
+    if pl.get("space_kind") == "personal":
+        ci, sp = CreateIn(mode="worktree", path=st["folder"], task=req.task, model=req.model, title=title), p
+    elif st.get("project_id"):
+        # a work project: the session opens in its space, as the person (mem0-api
+        # checks the membership), on the project just created (SPEC §126)
+        sp = await spaces.apply(p, pl["space_id"])
+        ci = CreateIn(mode="worktree", path=st["folder"], task=req.task, model=req.model, title=title,
+                      project_id=st["project_id"])
+    else:
+        return
+    out = await create(ci, sp)
     st["session_id"] = out.get("id")
     _save(key, p.user_id, pl, "done", st)
 
@@ -628,6 +653,14 @@ async def new_project(req: NewProjectIn, p: Principal = Depends(require_principa
     st = _state(get_row(key))
     await _session(p, key, req, st)
     return JSONResponse(_result(key), status_code=201 if row is None else 200)
+
+
+@router.get("/projects/space")
+async def projects_space(p: Principal = Depends(require_principal)):
+    """Where «Nuovo progetto» creates a project when no `space_id` is sent
+    (SPEC §126): `{space: {id, kind, name, source}}`."""
+    svc.personal_only(p)
+    return {"space": await project_spaces.default_space(p.user_id)}
 
 
 @router.get("/projects/new/{key}")

@@ -15,10 +15,18 @@ def users(fake, monkeypatch, tmp_path):
     yield fake
 
 
-def test_defaults_have_all_five(client, users):
+def test_defaults_have_all_six(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
-        "reasoning_level": None, "default_model": None}
+        "reasoning_level": None, "default_model": None, "projects_space": None}
+
+
+def test_projects_space_set_and_clear(client, users):
+    ws = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0"
+    assert client.put(URL, json={"projects_space": ws}, headers=A).json()["projects_space"] == ws
+    assert client.put(URL, json={"projects_space": "personal"}, headers=A).json()["projects_space"] == "personal"
+    assert client.put(URL, json={"projects_space": ""}, headers=A).json()["projects_space"] is None
+    assert client.put(URL, json={"projects_space": "personal:bob"}, headers=A).status_code == 422
 
 
 def test_put_one_field_keeps_the_others(client, users):
