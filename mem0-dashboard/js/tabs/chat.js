@@ -55,7 +55,7 @@ import { createArtifactPanel } from '../chat/artifacts-panel.js';
 import { cardPending, patchLive, renderKeeping, sig as htmlSig } from '../chat/inline-cards.js';
 import * as pf from '../chat/project-folders-ui.js';
 import * as codeUi from '../chat/code-ui.js';
-import { sessionOfConversation } from '../chat/code.js';
+import { sessionOfConversation, reasoningText } from '../chat/code.js';
 import * as studioUi from '../chat/studio-ui.js';
 import { firstNextcloud, mergedFolders, addFolder, removeFolder, scopeOf, MAX_FOLDERS } from '../chat/project-folders.js';
 import {
@@ -1939,6 +1939,11 @@ function stepsHtml(steps, scope) {
       const codeMode = modeMap[r.mode] || r.mode;
       const mode = ['ask', 'auto', 'plan', 'bypass'].includes(r.mode) ? t(`tab.chat.code.mode.${codeMode}`) : r.mode;
       return `<div class="chat-step chat-step--perm" role="note">${escHtml(t('tab.chat.steps.mode', { mode }))}</div>`;
+    }
+    if (r.type === 'model') {
+      // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», same family as the mode note
+      const model = [r.text, r.mode ? reasoningText(r.mode, t) : ''].filter(Boolean).join(' · ');
+      return `<div class="chat-step chat-step--perm chat-step--model" role="note">${escHtml(t('tab.chat.code.model_note', { model }))}</div>`;
     }
     if (r.type === 'auto' && r.readonly) {
       return `<div class="chat-step chat-step--auto"><span class="chat-step-mark" aria-hidden="true">✓</span> ${escHtml(

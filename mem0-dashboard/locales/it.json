@@ -2855,7 +2855,8 @@
           "approval_timeout": "Timeout dell'approvazione",
           "unexpected_status": "Stato di risposta inaspettato",
           "project_failed": "Creazione del progetto fallita",
-          "poll_failed": "Impossibile verificare lo stato del progetto"
+          "poll_failed": "Impossibile verificare lo stato del progetto",
+          "model_busy": "La sessione sta lavorando: cambia modello quando ha finito."
         },
         "maint": {
           "button": "Manutenzione",
@@ -3163,7 +3164,10 @@
         },
         "approval_required": "Approvazione richiesta",
         "approve": "Approva",
-        "deny": "Nega"
+        "deny": "Nega",
+        "model_note": "Modello: {model}",
+        "model_idle_only": "Il modello si cambia tra un messaggio e l'altro, a sessione ferma.",
+        "model_paid_confirm": "Passare questa sessione a {model}, un modello API a pagamento?"
       },
       "ask": {
         "label": "Domande dell'assistente",

@@ -2790,7 +2790,8 @@
           "approval_timeout": "Approval timeout",
           "unexpected_status": "Unexpected response status",
           "project_failed": "Project creation failed",
-          "poll_failed": "Failed to check project status"
+          "poll_failed": "Failed to check project status",
+          "model_busy": "The session is working: change the model when it has finished."
         },
         "maint": {
           "button": "Maintenance",
@@ -3089,7 +3090,10 @@
         },
         "approval_required": "Approval required",
         "approve": "Approve",
-        "deny": "Deny"
+        "deny": "Deny",
+        "model_note": "Model: {model}",
+        "model_idle_only": "You can change the model between prompts, when the session is idle.",
+        "model_paid_confirm": "Switch this session to {model}, a paid API model?"
       },
       "ask": {
         "label": "Questions from the assistant",

@@ -9,7 +9,8 @@
  * ignores anything it already applied.
  */
 import { applyStep } from './steps.js';
-import { fmtMoney } from './models.js';
+import { fmtMoney, modelLocation } from './models.js';
+import { reasoningCaps, optionText, levelKey } from './reasoning.js';
 
 export const CONTINUED = 'continued';
 export const MAX_TERMINALS = 30;
@@ -28,6 +29,8 @@ export function newLive() {
     seq: 0, status: '', position: null, queueLength: null, turns: [], terminals: [], files: {},
     pending: [], resolved: {}, usage: null, check: null, finished: null, engineStatus: null,
     context: null, workspace: null,
+    // SPEC §125: the last model change of the session (`model` event)
+    modelChange: null,
     // the engine's context window in use (`context_usage`, the ring in the headline)
     contextUsage: null,
     // code mode (§25.16): the mode after a switch, auto caps, plan
@@ -185,6 +188,10 @@ function apply(s, ev) {
     }
     case 'engine_status':
       return { ...s, engineStatus: str(ev.text) };
+    case 'model':
+      // SPEC §125: the model changed between prompts; the timeline step comes as a `step`
+      return ev.model ? { ...s, modelChange: { from: str(ev.from), model: String(ev.model),
+        planner_model: str(ev.planner_model) } } : s;
     default:
       return s;
   }
@@ -906,12 +913,12 @@ export function activityView(a, nowMs) {
 }
 
 /** The welcome banner's facts (SPEC §90.3): what QuERI says at the top of a session. */
-export function bannerFacts(session) {
+export function bannerFacts(session, t) {
   const s = session || {};
   return {
     project: [s.repo || s.path, s.branch].filter(Boolean).join(' · ') || '—',
-    model: s.model || '—',
-    planner: s.planner_model || null,
+    model: sessionModelText(s, 'executor', t) || '—',
+    planner: sessionModelText(s, 'planner', t) || null,
     fullAccess: !!s.full_access,
     hostTools: !!s.host_tools,
   };
@@ -1054,3 +1061,113 @@ export function riskySummary(risky) {
   const rows = risky.map(riskyActionDisplay).filter(r => r.length > 0);
   return rows.length > 0 ? { count: risky.length, rows } : null;
 }
+
+// ── the model of a session (SPEC §125) ──────────────────────────────────────
+// Same picker as ERI Chat: one compact line «label · location tag» per model
+// (variant rows folded into their base) and the one reasoning selector.
+
+/**
+ * The text of a reasoning option, with the chat selector's strings: «No
+ * ragionamento», «Ragiona · Alto», «Ragiona». `t` = the i18n function.
+ */
+export function reasoningText(option, t) {
+  if (!option || typeof t !== 'function') return '';
+  const x = optionText(String(option));
+  if (!x.level) return t(x.key);
+  const k = levelKey(x.level);
+  return t(x.key, { level: k ? t(k) : x.level.charAt(0).toUpperCase() + x.level.slice(1) });
+}
+
+/** A `model_info` → «Qwen 3.8 27B · Ragiona · Alto» (only the label without `t` or reasoning). */
+export function codeModelText(info, t) {
+  if (!info || typeof info !== 'object') return '';
+  const label = String(info.label || info.model || info.id || '');
+  const r = info.reasoning ? reasoningText(info.reasoning, t) : '';
+  return [label, r].filter(Boolean).join(' · ');
+}
+
+/** What a session shows for its executor / planner: `model_info`, else (older server) the raw id. */
+export function sessionModelText(session, role, t) {
+  const s = session || {};
+  const info = role === 'planner' ? s.planner_model_info : s.model_info;
+  if (info) return codeModelText(info, t);
+  return String((role === 'planner' ? s.planner_model : s.model) || '');
+}
+
+/**
+ * `GET /v1/code/models` → the choices of a role (`executor` / `planner`):
+ * base rows only (a `variant_of` row is a thinking variant of another one),
+ * each `{id, label, location, paid, available, reason, cost, costNote, caps, start}`.
+ * `caps` = the reasoning caps (null = no reasoning selector).
+ */
+export function codeModelChoices(models, role) {
+  const rows = Array.isArray(models) ? models : (models && models.results) || [];
+  const out = [];
+  for (const r of rows) {
+    if (!r || !r.id || r.variant_of || !(r.code_roles || []).includes(role) || out.some(x => x.id === String(r.id))) continue;
+    // an explicit empty `reasoning_options` = no reasoning (older servers: derived from the other caps)
+    const caps = Array.isArray(r.reasoning_options) && !r.reasoning_options.length ? null : reasoningCaps(r);
+    out.push({ id: String(r.id), label: String(r.label || r.id), paid: r.paid === true,
+      location: modelLocation(r.cloud === true, r.paid === true), available: r.available !== false,
+      reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
+      caps: caps && caps.options.length ? caps : null, start: r.start_reasoning || null });
+  }
+  return out;
+}
+
+/** The reasoning option a NEW pick of `choice` starts from; null = no reasoning. */
+export function startOption(choice) {
+  const caps = choice && choice.caps;
+  if (!caps) return null;
+  return caps.options.includes(choice.start) ? choice.start : caps.start || caps.options[0] || null;
+}
+
+/** `option` when the choice offers it, else its start; null = no reasoning (omit the field). */
+export function reasoningOf(choice, option) {
+  const caps = choice && choice.caps;
+  if (!caps) return null;
+  return caps.options.includes(option) ? option : startOption(choice);
+}
+
+/**
+ * A stored or default id (e.g. `defaults.code_executor`) → `{model, reasoning}`:
+ * a variant row selects its base with the variant's reasoning; null = unknown id.
+ */
+export function resolveStoredChoice(models, id) {
+  const rows = Array.isArray(models) ? models : (models && models.results) || [];
+  const r = id ? rows.find(x => x && x.id === id) : null;
+  if (!r) return null;
+  if (r.variant_of && rows.some(x => x && x.id === r.variant_of)) {
+    return { model: String(r.variant_of), reasoning: r.variant_reasoning || null };
+  }
+  return { model: String(r.id), reasoning: null };
+}
+
+/** The session's model now: `{model, reasoning}` from `model_info` (older server: the stored id). */
+export function sessionChoice(session, models) {
+  const s = session || {};
+  const info = s.model_info;
+  if (info && info.model) return { model: String(info.model), reasoning: info.reasoning || null };
+  return resolveStoredChoice(models, s.model) || (s.model ? { model: String(s.model), reasoning: null } : null);
+}
+
+/** The model can be changed only between prompts: idle, not closed, not waiting for the phone. */
+export function canChangeModel(session, live) {
+  const st = effectiveStatus(session, live);
+  return !!(session && session.id) && !isActive(session, live) && !CLOSED.has(st) && st !== 'pending_approval';
+}
+
+/**
+ * `POST /v1/code/sessions/{id}/model`'s body: `{model?, reasoning?}` — `model`
+ * only when it changes (omitted = keep it, only the reasoning changes); null =
+ * nothing changes.
+ */
+export function modelChangeBody(current, model, reasoning) {
+  const cur = current || {};
+  const body = {};
+  if (model && model !== cur.model) body.model = String(model);
+  if (reasoning && (body.model || reasoning !== cur.reasoning)) body.reasoning = String(reasoning);
+  return Object.keys(body).length ? body : null;
+}
+
+export const modelChangePath = id => `/v1/code/sessions/${encodeURIComponent(id)}/model`;
