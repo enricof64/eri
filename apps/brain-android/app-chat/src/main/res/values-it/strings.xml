@@ -112,6 +112,9 @@
     <string name="step_tool_camera_look">telecamere</string>
     <string name="step_tool_project_files">file del progetto</string>
     <string name="step_tool_piano_lavoro">piano di lavoro</string>
+    <string name="step_tool_consult_agent">agente</string>
+    <string name="steps_consulting">Chiedo a %1$s…</string>
+    <string name="steps_consulted">Ha chiesto a %1$s</string>
 
     <string name="action_copy">Copia</string>
     <string name="action_edit">Modifica</string>

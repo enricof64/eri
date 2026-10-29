@@ -36,7 +36,7 @@ from ..errors import ApiError
 from . import service as svc
 
 PRESET_KEYS = ("name", "emoji", "color", "description", "visibility", "model", "tools",
-               "starters", "instructions", "knowledge", "lang", "i18n")
+               "starters", "instructions", "knowledge", "lang", "i18n", "summary")
 TEXT_KEYS = ("name", "description", "instructions", "starters")
 MAX_LANGS = 12
 _LANG_RX = re.compile(r"^([a-zA-Z]{2})(?:[-_][A-Za-z0-9]{2,8})*$")
@@ -58,6 +58,8 @@ def to_preset(a: Dict[str, Any]) -> Dict[str, Any]:
     if a.get("knowledge"):
         out["knowledge"] = list(a["knowledge"])
     meta = a.get("meta") or {}
+    if isinstance(meta.get("summary"), str) and meta["summary"].strip():
+        out["summary"] = meta["summary"]          # SPEC §117: the roster line
     lang = norm_lang(meta.get("lang"))
     if lang:
         out["lang"] = lang
@@ -203,7 +205,7 @@ def import_preset(raw: Any, p: Any, owner: str, source_key: Optional[str] = None
         raise ApiError(422, "agents.preset_invalid", "a preset is a JSON object")
     raw, chosen, variants = localize(raw, lang)
     fields, dropped = portable(raw, p)
-    meta: Dict[str, Any] = {"source": "preset"}
+    meta: Dict[str, Any] = svc.with_summary({"source": "preset"}, raw.get("summary"))
     if chosen:
         meta["lang"] = chosen
         meta["i18n"] = variants

@@ -1,0 +1,367 @@
+"""ERI consults a specialist agent (SPEC §117): the roster in the system
+prompt, `consult_agent`, its caps, depth, errors, LLM admission and approvals.
+
+Fictional users only: `alice` and `bob` are members of the shared account
+`family`; `carol` is not. Generic agent names (Finance, Chef).
+"""
+import asyncio
+import json
+
+import pytest
+
+from conftest import bearer
+
+from assist import llm, orchestrator
+from assist.agents import consult
+from assist.agents import service as agents
+from assist.auth import Principal
+from assist.tools import REGISTRY, ServerTool
+
+A, B, C = bearer("sbmcp_alice"), bearer("sbmcp_bob"), bearer("sbmcp_carol")
+
+
+@pytest.fixture
+def fam(fake):
+    fake.users = [
+        {"user_id": "alice", "display_name": "Alice", "kind": "human", "is_admin": True,
+         "memberships": ["family"]},
+        {"user_id": "bob", "display_name": "Bob", "kind": "human", "memberships": ["family"]},
+        {"user_id": "carol", "display_name": "Carol", "kind": "human", "memberships": []},
+        {"user_id": "family", "display_name": "Family", "kind": "shared", "memberships": []},
+    ]
+    fake.add_token("sbmcp_alice", "alice", ["alice", "family"], name="app-alice")
+    fake.add_token("sbmcp_bob", "bob", ["bob", "family"], name="app-bob")
+    fake.add_token("sbmcp_carol", "carol", ["carol", "family"], name="app-carol")
+    agents.store()._rows("DELETE FROM agents")
+    return fake
+
+
+def mk(client, h=A, **kw):
+    body = {"name": "Finance", "description": "Personal finances: accounts and budgets. Long text.",
+            "instructions": "You are the finance agent.", "tools": ["web_search"], **kw}
+    r = client.post("/v1/agents", json=body, headers=h)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def tool_names(req):
+    return [t["function"]["name"] for t in req.get("tools") or []]
+
+
+def system(req):
+    return req["messages"][0]["content"]
+
+
+def turn(client, fam, text="hello", h=A, **kw):
+    r = client.post("/v1/assist", json={"text": text, **kw}, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def tool_results(req):
+    return [m["content"] for m in req["messages"] if m["role"] == "tool"]
+
+
+# ── roster ──────────────────────────────────────────────────────────────────
+
+def test_no_agents_no_roster_and_no_tool(client, fam):
+    fam.llm_reply("hi")
+    turn(client, fam)
+    req = fam.llm_requests[-1]
+    assert consult.NAME not in tool_names(req)
+    assert "Specialist agents" not in system(req)
+
+
+def test_roster_follows_the_agents_and_is_byte_identical(client, fam):
+    fin = mk(client)
+    mk(client, name="Chef", description="", summary="Recipes, cooking times and the pantry.")
+    fam.llm_reply("a")
+    turn(client, fam)
+    first = fam.llm_requests[-1]
+    sp = system(first)
+    assert consult.NAME in tool_names(first)
+    assert "- Chef: Recipes, cooking times and the pantry.\n- Finance: Personal finances: accounts and budgets." in sp
+    assert "Long text" not in sp            # first sentence only
+    assert "quote its answer faithfully" in sp
+    # deterministic: same agents, same bytes (prompt cache)
+    fam.llm_reply("b")
+    turn(client, fam, "again")
+    assert system(fam.llm_requests[-1]) == sp
+    assert json.dumps(fam.llm_requests[-1]["tools"]) == json.dumps(first["tools"])
+    # removing an agent removes exactly its line
+    assert client.delete(f"/v1/agents/{fin['id']}", headers=A).status_code == 200
+    fam.llm_reply("c")
+    turn(client, fam, "third")
+    sp2 = system(fam.llm_requests[-1])
+    assert "- Finance" not in sp2 and "- Chef:" in sp2
+    assert sp2 == sp.replace("\n- Finance: Personal finances: accounts and budgets.", "")
+
+
+def test_roster_respects_ownership(client, fam):
+    mk(client)                                              # alice's, private
+    mk(client, name="Groceries", owner="family", description="The family's shopping list.")
+    mk(client, name="Translator", visibility="everyone", description="Translates text.")
+    for h, want, not_want in ((A, ["Finance", "Groceries", "Translator"], []),
+                              (B, ["Groceries", "Translator"], ["Finance"]),
+                              (C, ["Translator"], ["Finance", "Groceries"])):
+        fam.llm_reply("x")
+        turn(client, fam, h=h)
+        sp = system(fam.llm_requests[-1])
+        for n in want:
+            assert f"- {n}" in sp
+        for n in not_want:
+            assert f"- {n}" not in sp
+
+
+def test_summary_is_stored_exported_and_patchable(client, fam):
+    a = mk(client, summary="  Accounts,   budgets  ")
+    assert a["summary"] == "Accounts, budgets"
+    assert client.get(f"/v1/agents/{a['id']}/export", headers=A).json()["summary"] == "Accounts, budgets"
+    r = client.patch(f"/v1/agents/{a['id']}", json={"summary": ""}, headers=A).json()
+    assert "summary" not in r
+    assert consult.summary_of(agents.store().get(a["id"])) == "Personal finances: accounts and budgets."
+
+
+# ── consult_agent ───────────────────────────────────────────────────────────
+
+def test_happy_path_runs_the_agent_and_returns_its_answer(client, fam):
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "finance", "question": "What is my balance?",
+                                          "context": "The user asked about the main account."})])
+    fam.llm_reply("", [("ask_user", {"questions": [{"question": "Which account?"}]})])  # agent: refused
+    fam.llm_reply("The balance is 1234 EUR.")                                          # agent answer
+    fam.llm_reply("Finance says: 1234 EUR.")                                           # ERI
+    r = turn(client, fam, "quanto ho sul conto?")
+    assert r["text"] == "Finance says: 1234 EUR."
+    main1, sub1, sub2, main2 = fam.llm_requests[-4:]
+    # the sub-turn: the agent's instructions, the consult line, the question and
+    # the short context, none of ERI's conversation
+    user = sub1["messages"][-1]["content"]
+    assert "You are the finance agent." in user and agents.CONSULTED in user
+    assert "What is my balance?" in user and "The user asked about the main account." in user
+    assert "quanto ho sul conto" not in json.dumps(sub1["messages"])
+    # same cached prefix as ERI's own turn
+    assert sub1["tools"] == main1["tools"] and sub1["messages"][0] == main1["messages"][0]
+    # the person-facing tool was refused inside the consult
+    assert "tool not available" in tool_results(sub2)[0]
+    out = tool_results(main2)[0]
+    assert "Answer of the agent «Finance»" in out and "1234 EUR" in out
+    # never recorded: the conversation holds only ERI's exchange
+    msgs = client.get(f"/v1/history/conversations/{r['conversation_id']}/messages",
+                      headers=A).json()["messages"]
+    assert [m["role"] for m in msgs] == ["user", "assistant"]
+    step = next(s for s in r["steps"] if s.get("name") == consult.NAME)
+    assert step["status"] == "ok" and step["agent"] == "Finance"
+    assert [x["name"] for x in step["sub"]] == ["ask_user"] and step["sub"][0]["status"] == "error"
+    stored = next(s for s in msgs[1]["steps"] if s.get("name") == consult.NAME)
+    assert stored["agent"] == "Finance" and stored["sub"][0]["name"] == "ask_user"
+
+
+def test_unknown_agent_is_a_clear_error(client, fam):
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Astrology", "question": "?"})])
+    fam.llm_reply("sorry")
+    turn(client, fam)
+    out = tool_results(fam.llm_requests[-1])[0]
+    assert "unknown agent" in out and "Finance" in out
+
+
+def test_depth_one_an_agent_cannot_consult(client, fam):
+    a = mk(client, tools=None)                   # every tool of the role, consult_agent too
+    mk(client, name="Chef", description="Cooking.")
+    r = client.post("/v1/history/conversations", json={"agent_id": a["id"]}, headers=A).json()
+    fam.llm_reply("", [("consult_agent", {"agent": "Chef", "question": "?"})])
+    fam.llm_reply("no")
+    turn(client, fam, conversation_id=r["id"])
+    assert "tool not available" in tool_results(fam.llm_requests[-1])[0]
+    # and inside a consult: the sub-turn's own consult is refused too
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "ask the chef"})])
+    fam.llm_reply("", [("consult_agent", {"agent": "Chef", "question": "?"})])   # agent tries
+    fam.llm_reply("I cannot ask others.")
+    fam.llm_reply("done")
+    turn(client, fam)
+    sub2 = fam.llm_requests[-2]
+    assert "tool not available" in tool_results(sub2)[0]
+
+
+def test_handler_refuses_inside_a_consult():
+    from assist.tools import ToolContext
+    p = Principal("alice", ("alice",), "t", "alice")
+    tok = consult.DEPTH.set(1)
+    try:
+        out = asyncio.run(consult.run(ToolContext(principal=p), {"agent": "x", "question": "y"}))
+    finally:
+        consult.DEPTH.reset(tok)
+    assert "cannot consult" in out
+
+
+def test_at_most_n_consults_per_turn(client, fam, monkeypatch):
+    monkeypatch.setenv("CONSULT_MAX_PER_TURN", "1")
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"}),
+                       ("consult_agent", {"agent": "Finance", "question": "b"})])
+    fam.llm_reply("one answer")
+    fam.llm_reply("ok")
+    turn(client, fam)
+    outs = tool_results(fam.llm_requests[-1])
+    assert sum("Answer of the agent" in o for o in outs) == 1
+    assert sum("at most 1 consultations" in o for o in outs) == 1
+
+
+def test_max_steps_of_the_consult(client, fam, monkeypatch):
+    """CONSULT_MAX_STEPS=1: one step with tools, then the last one without."""
+    monkeypatch.setenv("CONSULT_MAX_STEPS", "1")
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("", [("web_search", {"query": "x"})])
+    fam.llm_reply("short answer")
+    fam.llm_reply("ok")
+    turn(client, fam)
+    sub1, sub2 = fam.llm_requests[-3], fam.llm_requests[-2]
+    assert sub1.get("tools") and not sub2.get("tools")
+    assert orchestrator.LAST_STEP_NOTE in json.dumps(sub2["messages"], ensure_ascii=False)
+
+
+def test_timeout_is_a_tool_error(client, fam, monkeypatch):
+    monkeypatch.setenv("CONSULT_TIMEOUT_S", "1")
+    mk(client)
+
+    async def slow(*a, **k):
+        await asyncio.sleep(3)
+    real = orchestrator.start_turn
+
+    async def start(*a, **k):
+        if k.get("consult"):
+            return await slow()
+        return await real(*a, **k)
+    monkeypatch.setattr(orchestrator, "start_turn", start)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("it did not answer")
+    r = client.post("/v1/assist", json={"text": "x"}, headers=A)
+    assert r.status_code == 200
+    assert "did not answer within 1 s" in tool_results(fam.llm_requests[-1])[0]
+
+
+def test_one_llm_slot_does_not_deadlock(client, fam, monkeypatch):
+    """A slot is held per model call, never across a turn: ERI's step returned
+    its slot before the tool runs, so the agent's calls are admitted even with
+    a single slot (a deadlock would end in `llm.busy` after the queue wait)."""
+    monkeypatch.setenv("LLM_MAX_CONCURRENT", "1")
+    monkeypatch.setenv("LLM_QUEUE_TIMEOUT_S", "2")
+    seen = []
+    real = llm._admit
+
+    async def admit(priority):
+        seen.append((priority, dict(llm._STATE)))
+        return await real(priority)
+    monkeypatch.setattr(llm, "_admit", admit)
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("1234 EUR")
+    fam.llm_reply("done")
+    r = turn(client, fam)
+    assert r["text"] == "done"
+    assert "1234 EUR" in tool_results(fam.llm_requests[-1])[0]
+    # every call, the agent's included, found the slot free and ran interactive
+    assert len(seen) >= 3 and all(p == "interactive" and s["interactive"] == 0 for p, s in seen)
+
+
+def test_background_caller_keeps_its_lane(fam, client):
+    mk(client)
+    p = Principal("alice", ("alice", "family"), "app-alice", "alice")
+    sess = orchestrator.get_session(p, None)
+    lanes = []
+    real = llm._admit
+
+    async def admit(priority):
+        lanes.append(priority)
+        return await real(priority)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("ans")
+    fam.llm_reply("done")
+
+    async def go():
+        with llm.background():
+            return await orchestrator.start_turn(p, sess, "x")
+    llm._admit, saved = admit, llm._admit
+    try:
+        asyncio.run(go())
+    finally:
+        llm._admit = saved
+    assert lanes and set(lanes) == {"background"}
+
+
+def test_approvals_policy_follows_the_consult(fam, client):
+    """A write of the consulted agent asks for approval like in its own chat:
+    the request names the agent, belongs to ERI's conversation and keeps the
+    caller's auto-resume policy (there every non-read call asks)."""
+    seen = []
+
+    async def handler(ctx, args):
+        from assist import approvals
+        seen.append({**approvals.origin(ctx), "user": ctx.principal.user_id,
+                     "auto_resume": bool((ctx.channel or {}).get("auto_resume"))})
+        return "queued for approval"
+    REGISTRY["acme_write"] = ServerTool("acme_write", "Write to acme.", {"type": "object", "properties": {}},
+                                        handler)
+    try:
+        mk(client, tools=["acme_write"])
+        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay"})])
+        fam.llm_reply("", [("acme_write", {})])
+        fam.llm_reply("Waiting for your approval.")
+        fam.llm_reply("ok")
+        r = turn(client, fam)
+        assert seen[0]["agent"] == "Finance" and seen[0]["user"] == "alice"
+        assert seen[0]["conversation_id"] == r["conversation_id"] and not seen[0]["auto_resume"]
+        p = Principal("alice", ("alice", "family"), "app-alice", "alice")
+        sess = orchestrator.get_session(p, None)
+        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay"})])
+        fam.llm_reply("", [("acme_write", {})])
+        fam.llm_reply("Waiting.")
+        fam.llm_reply("ok")
+        asyncio.run(orchestrator.start_turn(p, sess, "x", channel={"auto_resume": True}))
+        assert seen[1]["auto_resume"] is True
+    finally:
+        REGISTRY.pop("acme_write", None)
+
+
+def test_closed_profiles_are_never_offered_consult(fam, client):
+    mk(client)
+    p = Principal("alice", ("alice", "family"), "app-alice", "alice")
+    sess = orchestrator.get_session(p, None)
+    fam.llm_reply("ok")
+    asyncio.run(orchestrator.start_turn(p, sess, "x", allowed_tools=["web_search", "consult_agent"]))
+    assert consult.NAME not in tool_names(fam.llm_requests[-1])
+
+
+def test_turn_block_and_allows_for_a_consult():
+    ag = agents.AgentTurn("ag", "Finance", "Count.", None, None, [], consult=True)
+    assert not ag.allows("ask_user") and not ag.allows("artifact") and not ag.allows("consult_agent")
+    assert not ag.allows("set_timer", device=True) and ag.allows("web_search")
+    plain = agents.AgentTurn("ag", "Finance", "Count.", None, ["web_search"], [])
+    assert not plain.allows("consult_agent") and plain.allows("ask_user")
+    assert agents.CONSULTED in agents.turn_block(ag, ["web_search"])
+    assert agents.CONSULTED not in agents.turn_block(plain, ["web_search"])
+    listed = agents.turn_block(agents.AgentTurn("ag", "F", "", None, ["web_search"], [], consult=True),
+                               ["web_search", "ask_user", "load_skill", "consult_agent"])
+    assert "ask_user" not in listed and "consult_agent" not in listed and "load_skill" in listed
+
+
+def test_sources_of_the_agent_become_eri_numbers():
+    from assist.sources import TurnSources
+    ts = TurnSources()
+    ts.add_web("https://example.com/a", "A")                       # ERI's own [1]
+    found = [{"n": 1, "kind": "web", "url": "https://example.org/rates", "title": "Rates"},
+             {"n": 2, "kind": "brain", "doc_id": "doc-7", "title": "Statement"}]
+    out = consult._merge_sources("Rate 3% [1], balance [2], bogus [9].", found, ts)
+    assert out == "Rate 3% [2], balance [3], bogus ."
+    assert ts.get(2)["url"] == "https://example.org/rates" and ts.get(3)["doc_id"] == "doc-7"
+    plain = consult._merge_sources("Rate [1].", found[:1], None)
+    assert plain.startswith("Rate [1].") and "Sources:\n[1] Rates — https://example.org/rates" in plain
+
+
+def test_consult_agent_is_not_selectable_for_an_agent(client, fam):
+    names = [t["name"] for t in client.get("/v1/agents/tools", headers=A).json()["tools"]]
+    assert consult.NAME not in names
+    r = client.post("/v1/agents", json={"name": "x", "tools": ["consult_agent"]}, headers=A)
+    assert r.status_code == 422

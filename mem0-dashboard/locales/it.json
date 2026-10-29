@@ -3190,8 +3190,11 @@
           "artifact": "artifact",
           "project_files": "file del progetto",
           "ask_user": "domande",
-          "piano_lavoro": "piano di lavoro"
+          "piano_lavoro": "piano di lavoro",
+          "consult_agent": "agente"
         },
+        "consulting": "Chiedo a {agent}…",
+        "consulted": "Ha chiesto a {agent}",
         "auto_approved": "Approvato in automatico: {what}",
         "auto_readonly": "auto (sola lettura): {what}",
         "permission": "Modalità: {mode}",
@@ -3372,6 +3375,8 @@
           "trusted": "senza conferma",
           "approval_hint": "Vale per tutto il server: per ogni agente e per ERI.",
           "lang": "Lingua dell’agente",
+          "summary": "A cosa serve (per ERI)",
+          "summary_hint": "Una riga breve: ERI la legge per sapere quando chiedere a questo agente. Vuota: la prima frase della descrizione.",
           "lang_hint": "Installato in più lingue: cambia nome, descrizione, istruzioni e domande di esempio (nuova versione, le modifiche non salvate si perdono).",
           "lang_confirm": "Passare l’agente a {lang}? Nome, descrizione, istruzioni e domande di esempio vengono sostituiti (puoi tornare indietro dalle versioni).",
           "lang_done": "Agente in {lang}"

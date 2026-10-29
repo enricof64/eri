@@ -47,6 +47,7 @@ from . import context as budget
 from .turns import BACKGROUND_CLIENTS
 from .tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
 from .mcp_client import is_mcp_selector, tools_for as mcp_tools_for
+from .agents import consult as consult_mod
 
 log = logging.getLogger("brain-assist.orchestrator")
 _BACKGROUND: set = set()
@@ -66,7 +67,8 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "convert_file": "Converto il file…",
                "cerca_wiki": "Cerco nella biblioteca offline…", "leggi_wiki": "Leggo l'articolo…",
                "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
-               "github_repo": "Leggo il repository…"}
+               "github_repo": "Leggo il repository…",
+               "consult_agent": "Chiedo a un agente…"}
 
 
 @dataclass
@@ -404,7 +406,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      agent_servers: bool = False,
                      deep: bool = False,
                      thinking: Optional[bool] = None,
-                     reasoning_level: Optional[str] = None) -> TurnResult:
+                     reasoning_level: Optional[str] = None,
+                     consult: bool = False) -> TurnResult:
     """Un turno. I parametri P9 (canali):
 
     - `allowed_tools`: insieme CHIUSO di strumenti server per il profilo del
@@ -460,6 +463,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     `reasoning_level` (Optional[str]): reasoning level name (e.g. "low",
     "medium", "high") when `thinking` is True. Ignored if `thinking` is None
     or False.
+
+    `consult` (SPEC §117): a sub-turn of ERI's `consult_agent`, in a fresh
+    session: `agent_id` must resolve to an agent the caller may use (else
+    404), nothing is recorded in the history (no binding) and the tools that
+    talk to the person are refused (`AgentTurn.consult`).
     """
     s = settings()
     t0 = t0 or time.perf_counter()
@@ -489,8 +497,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     # continue a conversation of the shared account (SPEC §16.6).
     acc = await history.access(p)
     before = sess.history
-    binding = history.prepare_turn(p, sess, channel, conversation_id, parent_id, regenerate_of,
-                                   acc=acc)
+    binding = None if consult else history.prepare_turn(p, sess, channel, conversation_id,
+                                                        parent_id, regenerate_of, acc=acc)
     # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
     # first prefetch to the last LLM step: the request is recorded no
     # matter which await it hits (st is None until the state exists).
@@ -513,6 +521,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             # agents (and the installed presets) may carry personal instructions
             # or reach personal tool servers. Plain ERI instead.
             agent = None
+        if consult:
+            if agent is None:
+                raise ApiError(404, "agents.not_found", "agent not found")
+            agent.consult = True
         # Project folders (SPEC §21): only for a recorded, writable conversation.
         proj = (await project_folders.for_turn(binding.project_id, p.user_id,
                                                None if binding.new else binding.conversation_id,
@@ -551,8 +563,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             r.deep = True
         if allowed_tools is not None:
             allowed = list(dict.fromkeys(allowed_tools))
+            # SPEC §117: never consult_agent in a closed profile (the agent's
+            # sub-turn would not be bound by it)
             r.server_tools = ([n for n in r.server_tools if n in allowed]
-                              + [n for n in allowed if n not in CANONICAL and n in REGISTRY])
+                              + [n for n in allowed if n not in CANONICAL and n in REGISTRY
+                                 and n != consult_mod.NAME])
             r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools]
             r.brain_intent = r.brain_intent and "ask_brain" in r.server_tools
         if agent is not None and agent.tools:
@@ -573,6 +588,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         r.server_tools = await enabled(visible(r.server_tools, p), p)
         # Artifacts (SPEC §18): only chat clients have a panel to show them in.
         if allowed_tools is None:
+            # SPEC §117: consult_agent right after the built-in tools, only for
+            # who has agents (an open tool profile only: a channel's closed
+            # profile never reaches an agent's tools through it)
+            r.server_tools = consult_mod.offer(r.server_tools, p)
             r.server_tools = artifact_tool.offer(r.server_tools, history.channel_of(sess, channel))
             # Question cards (SPEC §22): after `artifact`, same clients.
             r.server_tools = ask_user.offer(r.server_tools, history.channel_of(sess, channel))
@@ -674,6 +693,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         ctx.agent_name = agent.name if agent is not None else ""
         ctx.agent_id = agent.id if agent is not None and not agent.draft else ""
         step_log = steps.StepLog(turn_id=turn_id or ctx.turn_id, emit=on_event)
+        ctx.steps = step_log
 
         # Prefetch dal Brain solo per domande personali; il /v1/ask completo parte
         # in anticipo solo se non c'e' un altro intento piu' specifico (casa,
@@ -1786,7 +1806,8 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     Con il prefisso freddo il primo passo costa ~3 s, caldo ~1 s."""
     s = settings()
     r = route("", list(sess.device_tools))
-    names = artifact_tool.offer(await enabled(visible(r.server_tools, p), p), sess.client or "assist")
+    names = consult_mod.offer(await enabled(visible(r.server_tools, p), p), p)
+    names = artifact_tool.offer(names, sess.client or "assist")
     names = ask_user.offer(names, sess.client or "assist")
     names = timers.offer(names, sess.client or "assist")
     names = followups.offer(names, sess.client or "assist")

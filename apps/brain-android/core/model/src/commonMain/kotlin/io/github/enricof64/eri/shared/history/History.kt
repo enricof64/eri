@@ -466,6 +466,10 @@ data class ChatStep(
     val readonly: Boolean? = null,
     /** `permission_mode`: the mode the person switched to (SPEC §25.17). */
     val mode: String? = null,
+    /** `consult_agent` tool step (SPEC §117): the agent ERI asked. */
+    val agent: String? = null,
+    /** `consult_agent` tool step (SPEC §117): that agent's own tool calls. */
+    val sub: List<ChatStep> = emptyList(),
 ) {
     companion object {
         const val REASONING = "reasoning"

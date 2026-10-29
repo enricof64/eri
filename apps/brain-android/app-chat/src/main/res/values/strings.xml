@@ -117,6 +117,9 @@
     <string name="step_tool_camera_look">cameras</string>
     <string name="step_tool_project_files">project files</string>
     <string name="step_tool_piano_lavoro">work plan</string>
+    <string name="step_tool_consult_agent">agent</string>
+    <string name="steps_consulting">Asking %1$s…</string>
+    <string name="steps_consulted">Asked %1$s</string>
 
     <!-- message actions -->
     <string name="action_copy">Copy</string>

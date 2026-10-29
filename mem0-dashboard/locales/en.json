@@ -3115,8 +3115,11 @@
           "artifact": "artifact",
           "project_files": "project files",
           "ask_user": "questions",
-          "piano_lavoro": "work plan"
+          "piano_lavoro": "work plan",
+          "consult_agent": "agent"
         },
+        "consulting": "Asking {agent}…",
+        "consulted": "Asked {agent}",
         "auto_approved": "Auto-approved: {what}",
         "auto_readonly": "auto (read-only): {what}",
         "permission": "Mode: {mode}",
@@ -3296,6 +3299,8 @@
           "extra": "Also allowed (patterns or sources not connected):",
           "trusted": "runs without approval",
           "approval_hint": "Server-wide: applies to every agent and to ERI.",
+          "summary": "What it is for (for ERI)",
+          "summary_hint": "One short line: ERI reads it to know when to ask this agent. Empty: the first sentence of the description.",
           "lang": "Agent language",
           "lang_hint": "Installed with several languages: switches name, description, instructions and starters (a new version; unsaved changes are lost).",
           "lang_confirm": "Switch the agent to {lang}? Name, description, instructions and starters are replaced (you can go back from the versions).",

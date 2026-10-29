@@ -23,6 +23,8 @@ router = APIRouter(prefix="/v1/agents")
 class AgentIn(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
     description: Optional[str] = Field(None, max_length=2000)
+    # SPEC §117: one short line for ERI's roster of agents (else the description's first sentence)
+    summary: Optional[str] = Field(None, max_length=400)
     emoji: Optional[str] = Field(None, max_length=32)
     color: Optional[str] = Field(None, max_length=16)
     instructions: Optional[str] = Field(None, max_length=20000)
@@ -205,7 +207,10 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     owner, acc = await _owner(req.owner, p)
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
+    summary = data.pop("summary", None)
     fields = svc.validate(data, p)
+    if summary:
+        fields["meta"] = svc.with_summary(fields.get("meta"), summary)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return svc.public(a, acc)
@@ -226,7 +231,10 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     before = svc.editable(aid, acc)
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
+    has_summary, summary = "summary" in data, data.pop("summary", None)
     fields: Dict[str, Any] = svc.validate(data, p, partial=True)
+    if has_summary:
+        fields["meta"] = svc.with_summary(before.get("meta"), summary)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)
@@ -259,7 +267,7 @@ async def restore_version(aid: str, n: int, p: Principal = Depends(require_princ
     if v is None:
         raise ApiError(404, "agents.version_not_found", "version not found")
     fields, dropped = studio.portable(v["snapshot"], p, keep_visibility=True)
-    meta = dict(before.get("meta") or {})
+    meta = svc.with_summary(before.get("meta"), v["snapshot"].get("summary"))
     lg = studio.norm_lang(v["snapshot"].get("lang"))
     if lg and lg in (meta.get("i18n") or {}):
         meta["lang"] = lg
