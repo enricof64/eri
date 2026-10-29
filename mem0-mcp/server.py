@@ -631,6 +631,7 @@ async def get_document(doc_id: str, user_id: str = DEFAULT_USER) -> str:
 
 _DATE_NOTE = ("Dates are indexing dates (when the document entered the Brain), "
               "not the document's own date.")
+_DOC_DATE_NOTE = "Dates are the documents' own dates (from their source)."
 
 
 async def _documents_query(body: dict) -> dict:
@@ -645,7 +646,8 @@ async def _documents_query(body: dict) -> dict:
 
 
 def _doc_filters(source: str, category: str, tag: str, title_contains: str,
-                 indexed_from: str, indexed_to: str) -> dict:
+                 indexed_from: str, indexed_to: str, date_from: str = "",
+                 date_to: str = "", correspondent: str = "", document_type: str = "") -> dict:
     body: dict = {}
     if source:
         body["source"] = source
@@ -655,30 +657,61 @@ def _doc_filters(source: str, category: str, tag: str, title_contains: str,
         body["tags_any"] = [tag]
     if title_contains:
         body["title_contains"] = title_contains
+    if correspondent:
+        body["correspondent"] = correspondent
+    if document_type:
+        body["document_type"] = document_type
     if indexed_from:
         body["indexed_from"] = indexed_from
     if indexed_to:
         body["indexed_to"] = indexed_to
+    if date_from:
+        body["date_from"] = date_from
+    if date_to:
+        body["date_to"] = date_to
     return body
+
+
+def _doc_notes_mcp(d: dict) -> list:
+    """Same note text as brain-assist's _doc_notes (SPEC §119): one line per
+    date basis, plus how many matching documents had no date to judge."""
+    basis = d.get("date_basis")
+    if basis == "doc_date":
+        notes = [_DOC_DATE_NOTE]
+        undated = int(d.get("undated_excluded") or 0)
+        if undated:
+            notes.append(f"{undated} matching documents have no date and are not counted.")
+        return notes
+    if basis == "indexed_at":
+        return [_DATE_NOTE]
+    return []
 
 
 @mcp.tool()
 async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: int = 50,
                          order: str = "recent", title_contains: str = "",
-                         indexed_from: str = "", indexed_to: str = "") -> str:
-    """List indexed documents, newest first (order='recent') or by title
-    (order='title'), at most `limit` (1-50). Filters: source ('paperless',
-    'nextcloud', …), title_contains, indexed_from/indexed_to (YYYY-MM-DD, `to`
-    exclusive). Shows the total that match: use it, not search_documents, for
-    «the latest N documents» or «all documents from X». limit=0 returns the
-    legacy full listing grouped by source (can be very long)."""
+                         indexed_from: str = "", indexed_to: str = "", date_from: str = "",
+                         date_to: str = "", correspondent: str = "",
+                         document_type: str = "") -> str:
+    """List indexed documents, newest first (order='recent'), by title
+    (order='title') or by the document's own date (order='date'), at most
+    `limit` (1-50). Filters: source ('paperless', 'nextcloud', …),
+    title_contains, correspondent, document_type. Two date ranges, both
+    YYYY-MM-DD with `to` exclusive: indexed_from/indexed_to is when the
+    document ENTERED the Brain; date_from/date_to is the document's OWN date
+    (invoice date, file's modification date, event/photo day) — use that one
+    for «invoices of 2025». Shows the total that match: use it, not
+    search_documents, for «the latest N documents» or «all documents from
+    X». limit=0 returns the legacy full listing grouped by source (can be
+    very long)."""
     if limit and limit > 0:
         try:
             d = await _documents_query({
                 "user_id": effective_user(user_id), "mode": "list",
                 "limit": max(1, min(int(limit), 50)),
-                "order": order if order in ("recent", "title") else "recent",
-                **_doc_filters(source, "", "", title_contains, indexed_from, indexed_to)})
+                "order": order if order in ("recent", "title", "date") else "recent",
+                **_doc_filters(source, "", "", title_contains, indexed_from, indexed_to,
+                               date_from, date_to, correspondent, document_type)})
         except ValueError as e:
             return str(e)
         docs = d.get("documents") or []
@@ -686,11 +719,20 @@ async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: i
             return "No documents match."
         lines = [f"{d.get('total', len(docs))} documents match (showing {len(docs)}).", ""]
         for x in docs:
-            day = (x.get("indexed_at") or "")[:10]
+            doc_date = x.get("doc_date")
+            when = f"dated {doc_date}" if doc_date else f"indexed {(x.get('indexed_at') or '')[:10]}"
+            meta = x.get("meta") if isinstance(x.get("meta"), dict) else {}
+            extra = []
+            if meta.get("correspondent"):
+                extra.append(f"correspondent: {meta['correspondent']}")
+            if meta.get("document_type"):
+                extra.append(f"type: {meta['document_type']}")
+            extra_s = (", " + ", ".join(extra)) if extra else ""
             lines.append(f"- [{x.get('source', '?')}] {x.get('title') or '?'} "
-                         f"(indexed {day}, doc_id: {x.get('doc_id', '')})")
-        if d.get("date_basis") == "indexed_at":
-            lines += ["", _DATE_NOTE]
+                         f"({when}{extra_s}, doc_id: {x.get('doc_id', '')})")
+        notes = _doc_notes_mcp(d)
+        if notes:
+            lines += [""] + notes
         return "\n".join(lines)
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         params = {"user_id": effective_user(user_id)}
@@ -714,15 +756,22 @@ async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: i
 @mcp.tool()
 async def count_documents(user_id: str = DEFAULT_USER, source: str = "", category: str = "",
                           tag: str = "", title_contains: str = "", indexed_from: str = "",
-                          indexed_to: str = "", group_by: str = "") -> str:
+                          indexed_to: str = "", date_from: str = "", date_to: str = "",
+                          correspondent: str = "", document_type: str = "",
+                          group_by: str = "") -> str:
     """Count indexed DOCUMENTS exactly (from the index, not from search hits).
     Use it for «how many documents / invoices / files …»: search_documents
     finds the most relevant chunks and cannot count. Filters: source, category,
-    tag, title_contains, indexed_from/indexed_to (YYYY-MM-DD, `to` exclusive).
-    group_by: '' (just the total), 'source', 'category', 'file_type', 'tag'
-    or 'month'."""
+    tag, title_contains, correspondent, document_type. Two date ranges, both
+    YYYY-MM-DD with `to` exclusive: indexed_from/indexed_to is when the
+    document ENTERED the Brain; date_from/date_to is the document's OWN date
+    (invoice date, file's modification date, event/photo day) — use that one
+    for «invoices of 2025». group_by: '' (just the total), 'source',
+    'category', 'file_type', 'tag', 'month', 'doc_month', 'doc_year',
+    'correspondent' or 'document_type'."""
     body = {"user_id": effective_user(user_id), "mode": "count",
-            **_doc_filters(source, category, tag, title_contains, indexed_from, indexed_to)}
+            **_doc_filters(source, category, tag, title_contains, indexed_from, indexed_to,
+                           date_from, date_to, correspondent, document_type)}
     if group_by:
         body["group_by"] = group_by
     try:
@@ -738,8 +787,9 @@ async def count_documents(user_id: str = DEFAULT_USER, source: str = "", categor
             lines.append(f"(only the first {len(groups)} groups)")
         if group_by == "tag":
             lines.append("A document with several tags is counted under each of them.")
-    if d.get("date_basis") == "indexed_at":
-        lines += ["", _DATE_NOTE]
+    notes = _doc_notes_mcp(d)
+    if notes:
+        lines += [""] + notes
     return "\n".join(lines)
 
 # ── Project registry ──────────────────────────────────────────────────────────
