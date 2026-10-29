@@ -26,9 +26,10 @@ export function canMove(spaces, sourceId) {
 }
 
 /** The request body: a preview, or the confirmed run with the preview's plan id. */
-export function moveBody({ target, dryRun = true, share = false, planId = '' }) {
+export function moveBody({ target, dryRun = true, share = false, planId = '', closeIdle = false }) {
   const body = { target_space_id: String(target || ''), dry_run: !!dryRun, share_chats: !!share };
   if (!dryRun && planId) body.plan_id = String(planId);
+  if (!dryRun && closeIdle) body.close_idle = true;
   return body;
 }
 
@@ -58,6 +59,23 @@ export function blockerRows(preview) {
 /** The private/shared choice matters only for personal chats going to a work space. */
 export function asksShare(source, target) {
   return !!source && !!target && source.kind === 'personal' && target.kind === 'work';
+}
+
+/** The code-session statuses the preview may show (`tab.sistema.spazi.move.status.<key>`). */
+export const STATUS_KEYS = ['idle', 'error', 'queued', 'running', 'waiting_approval', 'pending_approval'];
+
+/** SPEC §129: the ERI Code sessions blocking the move, [] when none. */
+export function codeOpenSessions(preview) {
+  const s = preview && preview.code_open_sessions;
+  return Array.isArray(s) ? s : [];
+}
+
+/** Statuses `close_idle` may close on the person's behalf: `idle` (nobody is
+ * working in it) and `error` (stuck, not running). A `queued`/`running`/
+ * `waiting_approval`/`pending_approval` session still has to be dealt with
+ * by hand. */
+export function allCloseable(sessions) {
+  return sessions.length > 0 && sessions.every(s => s && s.closeable);
 }
 
 /** Error codes the dialog explains in the person's language (others: the server's message). */

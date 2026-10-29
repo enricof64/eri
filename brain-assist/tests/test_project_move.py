@@ -362,6 +362,97 @@ def test_blocked_moves_are_refused_and_nothing_moves(client, world):
     assert commit(client, preview(client).json()["plan_id"]).status_code == 200
 
 
+@pytest.fixture
+def runner(world, fake, monkeypatch):
+    """A fake code-runner for `s2`'s `/finish`, so `close_idle` (SPEC §129)
+    can be exercised without a real runner."""
+    monkeypatch.setenv("CODE_RUNNER_URL", "http://runner")
+    monkeypatch.setenv("CODE_RUNNER_TOKEN", "rt")
+    monkeypatch.setattr(code_svc, "CLOSE_INLINE", True)
+    calls = []
+
+    def finish(req):
+        calls.append((req.url.path, json.loads(req.content)))
+        return httpx.Response(200, json={"action": "keep", "branch": "eri/code/x", "commit": "abc"})
+    fake.routes["POST runner/sessions/s2/finish"] = finish
+    fake.routes["GET runner/sessions/s2"] = lambda r: httpx.Response(200, json={"id": "s2"})
+    return calls
+
+
+def test_idle_session_listed_and_close_idle_unblocks(client, world, runner):
+    ids = seed()
+    code_svc.update("s2", path="acme-care", title="stray idle")   # idle, of the project
+    d = preview(client).json()
+    assert d["blockers"] == {"code_open": 1}
+    assert d["code_open_sessions"] == [{"id": "s2", "title": "stray idle", "status": "idle",
+                                        "closeable": True}]
+    r = commit(client, d["plan_id"])
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "move.blocked", r.text
+    assert r.json()["move"]["code_open_sessions"][0]["id"] == "s2"
+    assert not runner                                             # not called without close_idle
+
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 200, r.text
+    assert r.json()["move"]["status"] == "done"
+    assert runner == [("/sessions/s2/finish", {"action": "keep", "message": "", "keep_worktree": True})]
+    s2 = code_svc.row("s2")
+    assert s2["status"] == "finished" and s2["owner"] == SC         # closed AND moved
+    assert preview(client, sid=WS, target=PERSONAL).json()["blockers"] == {}
+
+
+def test_error_session_closes_like_idle(client, world, runner):
+    ids = seed()
+    code_svc.update("s2", path="acme-care", status="error", title="broke")
+    d = preview(client).json()
+    assert d["code_open_sessions"] == [{"id": "s2", "title": "broke", "status": "error",
+                                        "closeable": True}]
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 200, r.text
+    assert code_svc.row("s2")["status"] == "finished"
+    assert runner[0][1]["keep_worktree"] is True
+
+
+def test_running_session_still_blocks_even_with_close_idle(client, world, runner):
+    ids = seed()
+    code_svc.update("s2", path="acme-care", status="running", title="busy")
+    d = preview(client).json()
+    assert d["code_open_sessions"] == [{"id": "s2", "title": "busy", "status": "running",
+                                        "closeable": False}]
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "move.blocked", r.text
+    assert not runner                                              # never called for a running session
+    assert code_svc.row("s2")["status"] == "running"
+
+
+def test_close_idle_runner_failure_leaves_it_blocking(client, world, runner, fake):
+    ids = seed()
+    code_svc.update("s2", path="acme-care", title="flaky")
+    fake.routes["POST runner/sessions/s2/finish"] = lambda r: httpx.Response(
+        502, json={"error": {"code": "code.runner_error", "message": "down"}})
+    d = preview(client).json()
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "move.blocked", r.text
+    assert code_svc.row("s2")["status"] == "idle"                   # not marked finished
+
+
+def test_close_idle_closes_nothing_when_closing_is_not_enough(client, world, runner):
+    ids = seed()
+    code_svc.update("s2", path="acme-care", title="stray idle")
+    d = preview(client).json()
+    # a stale preview: nothing is closed (the session still blocks)
+    history.store().create_conversation("alice", "chat", title="late", project_id=ids["folder"])
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "move.blocked", r.text
+    assert not runner
+    # another blocker besides the idle session: still nothing closed
+    history.store().set_turn_status(ids["c2"], "alice", "t1", "streaming")
+    d = preview(client).json()
+    assert set(d["blockers"]) == {"code_open", "running_turns"}
+    r = commit(client, d["plan_id"], close_idle=True)
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "move.blocked", r.text
+    assert not runner and code_svc.row("s2")["status"] == "idle"
+
+
 def test_a_colleagues_chat_never_goes_into_a_personal_space(client, world):
     ids = seed()
     assert commit(client, preview(client, share_chats=True).json()["plan_id"],

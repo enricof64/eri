@@ -1031,6 +1031,7 @@
           "note_shared": "Your chats arrive shared with everyone in the project.",
           "note_back": "You can move it back the same way: everything returns as it was.",
           "blocked": "First sort out:",
+          "close_idle_btn": "Close the stuck sessions and move",
           "done": "“{project}” moved to {target}",
           "no_targets": "There is no other space you administer.",
           "personal_projects": "Your personal projects",
@@ -1072,7 +1073,15 @@
             "space_not_found": "Space or project not found.",
             "spaces_disabled": "Spaces are not enabled on this server."
           },
-          "from_to": "From \"{from}\" to \"{to}\""
+          "from_to": "From \"{from}\" to \"{to}\"",
+          "status": {
+            "idle": "idle",
+            "error": "errored",
+            "queued": "queued",
+            "running": "running",
+            "waiting_approval": "waiting for approval",
+            "pending_approval": "project approval pending"
+          }
         },
         "github": "GitHub",
         "github_app": "GitHub App",

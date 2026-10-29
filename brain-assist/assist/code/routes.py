@@ -751,6 +751,8 @@ async def finish(sid: str, req: FinishIn, p: Principal = Depends(require_princip
         return await svc.request_pr(p, r, req.model_dump(exclude={"action"}))
     if req.action == "publish":
         return await svc.request_publish(p, r, req.model_dump(exclude={"action"}))
+    if req.action == "keep" and req.keep_worktree:
+        return await svc.close_keep(sid, r, req.message)
     out = await svc.runner("POST", f"/sessions/{sid}/finish", req.model_dump(exclude=_FORGE_FIELDS),
                            timeout=180)
     svc.update(sid, status="discarded" if req.action == "discard" else "finished")

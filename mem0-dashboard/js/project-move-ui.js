@@ -32,6 +32,7 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
         <span class="chat-grow"></span>
         <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
         <button type="button" class="btn" data-pm-preview>${escHtml(t('tab.sistema.spazi.move.preview'))}</button>
+        <button type="button" class="btn" data-pm-close-idle hidden>${escHtml(t('tab.sistema.spazi.move.close_idle_btn'))}</button>
         <button type="submit" class="btn btn--primary" data-pm-go disabled>${escHtml(t('tab.sistema.spazi.move.confirm'))}</button>
       </div>
     </form>`);
@@ -39,6 +40,7 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
   const form = bk.querySelector('form');
   const out = bk.querySelector('[data-pm-out]');
   const go = bk.querySelector('[data-pm-go]');
+  const closeIdleBtn = bk.querySelector('[data-pm-close-idle]');
   const shareBox = bk.querySelector('[data-pm-share]');
   let preview = null;
   const target = () => targets.find(s => s.id === form.target.value);
@@ -48,7 +50,7 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
     return to ? t('tab.sistema.spazi.move.from_to', { from: name(source), to: name(to) }) : '';
   };
   const reset = () => {
-    preview = null; go.disabled = true;
+    preview = null; go.disabled = true; closeIdleBtn.hidden = true;
     shareBox.hidden = !PM.asksShare(source, target());
     const ft = fromTo();
     out.innerHTML = (ft ? `<p>${escHtml(ft)}</p>` : '') + `<p>${escHtml(t('tab.sistema.spazi.move.intro'))}</p>`;
@@ -72,6 +74,7 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
     } catch (e) { preview = null; out.textContent = explain(e); return; }
     const rows = PM.countRows(preview);
     const blocks = PM.blockerRows(preview);
+    const sessions = PM.codeOpenSessions(preview);
     out.innerHTML = (preview.pending ? `<p>${escHtml(t('tab.sistema.spazi.move.pending'))}</p>` : '')
       + `<p>${escHtml(t('tab.sistema.spazi.move.what', { target: name(target()) }))}</p>`
       + (rows.length ? '<ul>' + rows.map(([k, n]) => `<li>${escHtml(
@@ -82,19 +85,20 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
       + `<p class="chat-muted--s">${escHtml(t('tab.sistema.spazi.move.note_back'))}</p>`
       + (blocks.length ? `<p><b>${escHtml(t('tab.sistema.spazi.move.blocked'))}</b></p><ul>`
         + blocks.map(([k, n]) => `<li>${escHtml(t(`tab.sistema.spazi.move.block.${k}`, { n: String(n) }))}</li>`).join('')
-        + '</ul>' : '');
+        + '</ul>' : '')
+      + (sessions.length ? '<ul class="chat-muted--s">' + sessions.map(s => `<li>${escHtml(s.title || s.id)}
+        · ${escHtml(t(`tab.sistema.spazi.move.status.${s.status}`) || s.status)}</li>`).join('') + '</ul>' : '');
     go.disabled = blocks.length > 0;
+    closeIdleBtn.hidden = !(PM.allCloseable(sessions) && blocks.every(([k]) => k === 'code_open'));
   }
   bk.querySelector('[data-pm-preview]').onclick = runPreview;
 
-  form.onsubmit = async ev => {
-    ev.preventDefault();
-    if (!preview) return runPreview();
-    go.disabled = true;
+  async function doMove(closeIdle) {
+    go.disabled = true; closeIdleBtn.disabled = true;
     const to = target();
     try {
       await assist(url, { body: PM.moveBody({ target: to.id, dryRun: false, share: form.share.checked,
-        planId: preview.pending ? '' : preview.plan_id }), space: false });
+        planId: preview.pending ? '' : preview.plan_id, closeIdle }), space: false });
     } catch (e) {
       // the project changed, or something now blocks it: show the new preview
       if (e && (e.code === 'move.plan_changed' || e.code === 'move.blocked')) {
@@ -104,10 +108,19 @@ export function openMoveDialog({ spaces, source, project, onDone }) {
       }
       out.textContent = explain(e);
       return;
+    } finally {
+      closeIdleBtn.disabled = false;
     }
     bk.remove();
     toast(t('tab.sistema.spazi.move.done', { project: project.name || '', target: name(to) }));
     if (onDone) onDone(to);
+  }
+
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    if (!preview) return runPreview();
+    await doMove(false);
   };
+  closeIdleBtn.onclick = () => doMove(true);
   form.target.focus();
 }
