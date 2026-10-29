@@ -435,3 +435,19 @@ def test_api_host_access_endpoint(env, monkeypatch):
         assert not m.host_allowed(sess)
 
         api.MANAGER = None
+
+
+# ── SPEC §124.3: the session's git/PR work never goes through the server ────
+def test_git_plumbing_through_the_server_refused(env, monkeypatch, host):  # noqa: F811
+    m, events = _manager({}, monkeypatch)
+    sess = _sess("server")
+
+    async def go():
+        for cmd in ("docker cp eri-code-sbx:/work/.git/objects /tmp/o",
+                    "gh api -X DELETE repos/acme/app/git/refs/heads/eri/code/x",
+                    "git -C /projects/server commit-tree abc -m x"):
+            res = await m._host(sess, {"req": {"op": "exec", "command": cmd}})
+            assert not res["ok"] and "git_publish" in res["error"], cmd
+        assert not [e for e in events if e.get("type") == "approval_pending"]
+
+    asyncio.run(go())

@@ -465,6 +465,23 @@ async def pr_status(f: Forge, branch: str, number: Optional[int] = None,
     }
 
 
+async def pr_files(f: Forge, number: int, client: Any = None) -> List[Dict[str, str]]:
+    """[{path, status}] the PR changes (GitHub and Forgejo:
+    GET /repos/{owner}/{repo}/pulls/{number}/files), at most 100. Status:
+    added / modified / removed / renamed. [] when the forge does not answer."""
+    params = {"per_page": 100} if f.provider == "github" else {"limit": 100}
+    st, data = await _request(f, "GET", f"/repos/{f.owner}/{f.repo}/pulls/{int(number)}/files",
+                              params=params, client=client)
+    if st >= 300 or not isinstance(data, list):
+        return []
+    out = []
+    for x in data[:100]:
+        if isinstance(x, dict) and x.get("filename"):
+            stt = str(x.get("status") or "")
+            out.append({"path": str(x["filename"]), "status": {"deleted": "removed"}.get(stt, stt)})
+    return out
+
+
 def compact_status(st: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Return a compact PR status for the API, or None if not available."""
     if not st.get("available"):
@@ -701,9 +718,12 @@ async def github_app_token(assist_url: str, runner_token: str, session_id: str, 
         log.info("github app token for %s/%s: none (HTTP %s %s)", owner, repo, r.status_code, code)
         return None
     try:
-        tok = str((r.json() or {}).get("token") or "")
+        d = r.json() or {}
+        tok = str(d.get("token") or "")
     except ValueError:
         return None
+    if tok:
+        remember_author(session_id, d.get("author"))
     return tok or None
 
 
@@ -737,8 +757,37 @@ async def forge_token(assist_url: str, runner_token: str, session_id: str,
     except ValueError:
         return None
     if isinstance(forge_dict, dict) and forge_dict.get("provider") == "forgejo":
+        remember_author(session_id, forge_dict.get("author"))
         return forge_dict
     return None
+
+
+# ── the commit author of a session (SPEC §124.4) ────────────────────────────
+# brain-assist sends, next to a token, the identity of the person the session
+# works for ({name, email}: their forge connection's, e.g. a GitHub noreply
+# address). Only the identity is kept (never the token), per session id.
+AUTHORS: Dict[str, Tuple[str, str]] = {}
+_EMAIL_RX = re.compile(r"^[^\s<>@]{1,100}@[^\s<>@]{1,200}$")
+
+
+def clean_author(a: Any) -> Optional[Tuple[str, str]]:
+    """(name, email) when `a` is a usable identity, else None."""
+    if isinstance(a, str):
+        m = re.match(r"^\s*(.+?)\s*<([^<>]+)>\s*$", a)
+        a = {"name": m.group(1), "email": m.group(2)} if m else None
+    if not isinstance(a, dict):
+        return None
+    name = " ".join(str(a.get("name") or "").split())[:100]
+    email = str(a.get("email") or "").strip()
+    if not name or any(c in name for c in "<>") or not _EMAIL_RX.match(email):
+        return None
+    return name, email
+
+
+def remember_author(session_id: str, a: Any) -> None:
+    got = clean_author(a)
+    if session_id and got:
+        AUTHORS[session_id] = got
 
 
 def from_dict(d: Optional[Dict[str, Any]]) -> Optional[Forge]:

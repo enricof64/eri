@@ -138,9 +138,13 @@ def slugify(text: str, n: int = 32) -> str:
 
 # ── creation ────────────────────────────────────────────────────────────────
 
-def _git_identity(s: Settings) -> Dict[str, str]:
-    return {"GIT_AUTHOR_NAME": s.git_name, "GIT_AUTHOR_EMAIL": s.git_email,
-            "GIT_COMMITTER_NAME": s.git_name, "GIT_COMMITTER_EMAIL": s.git_email}
+def _git_identity(s: Settings, author: Optional[Tuple[str, str]] = None) -> Dict[str, str]:
+    """The identity of a commit the runner makes. `author` (name, email): the
+    person the session works for (SPEC §124.4: their forge connection's
+    identity, or CODE_COMMIT_AUTHOR); else CODE_GIT_NAME / CODE_GIT_EMAIL."""
+    name, email = author if author and author[0] and author[1] else (s.git_name, s.git_email)
+    return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
 
 
 def create_worktree(sid: str, repo_rel: str, task: str, base: Optional[str] = None,
@@ -305,30 +309,55 @@ def numstat_path(ws: Workspace, rel: str) -> Dict[str, Any]:
 
 # ── end of session ──────────────────────────────────────────────────────────
 
-def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None) -> Optional[str]:
-    """Commit everything on the session branch; the new sha, None if clean."""
+def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None,
+               author: Optional[Tuple[str, str]] = None) -> Optional[str]:
+    """Commit everything on the session branch but `.uploads/` (SPEC §124.2);
+    the new sha, None if clean."""
     s = s or settings()
     if ws.mode == "direct":
         return None
     own = _owner_dir(ws)
     git(ws, "add", "-A", as_owner_of=own)
-    st = git(ws, "status", "--porcelain", as_owner_of=own, readonly=True)
+    git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
+    st = git(ws, "diff", "--cached", "--name-only", as_owner_of=own, readonly=True)
     if not st.stdout.strip():
         return None
-    git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s))
+    git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s, author))
     sha = git(ws, "rev-parse", "HEAD", as_owner_of=own, readonly=True).stdout.strip()
     if ws.admin_dir:
         chown_tree(ws.admin_dir, s)
     return sha
 
 
+def _staged(ws: Workspace, own: Optional[str], *extra: str) -> List[str]:
+    r = git(ws, "diff", "--cached", "--name-only", "-z", *extra, as_owner_of=own, readonly=True, check=False)
+    return [x for x in r.stdout.split("\0") if x]
+
+
+def is_upload_path(rel: str) -> bool:
+    """`.uploads` or anything under it (the session's chat attachments)."""
+    p = str(rel or "").strip()
+    if p.startswith("/work/"):
+        p = p[len("/work/"):]
+    p = os.path.normpath(p).lstrip("/")
+    return p == UPLOAD_DIR or p.startswith(UPLOAD_DIR + "/")
+
+
 def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequence[str] = (),
-                  s: Optional[Settings] = None) -> Tuple[Optional[str], int]:
+                  s: Optional[Settings] = None, remove: Sequence[str] = (),
+                  author: Optional[Tuple[str, str]] = None) -> Tuple[Optional[str], int]:
     """The agent's `git commit` of a worktree session, performed by the runner
     (the sandbox cannot write the main repository's git dir, SPEC §83.3):
     stage `all` (-A), `update` (-u) or `paths`, never `.uploads/`, then
     privacy-guard on the staged diff and the message, then commit on the
-    session branch with the runner's identity. Hooks never run (gitsafe).
+    session branch with the session's author (SPEC §124.4). Hooks never run
+    (gitsafe).
+
+    The sandbox CAN write the worktree's index (its admin dir is mounted rw),
+    so a `git rm --cached <file>` / `git rm <file>` there really stages the
+    removal: those staged removals are kept (SPEC §124.1 — the 2026-10-29
+    session lost them and committed only its .gitignore). `remove`: paths to
+    stop tracking in this commit (`git rm --cached -r`: the files stay on disk).
     Returns (new sha, files committed); (None, 0) when nothing was staged."""
     s = s or settings()
     if ws.mode != "worktree" or not ws.branch:
@@ -340,21 +369,25 @@ def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequen
     if head != f"refs/heads/{ws.branch}":
         raise GitError(f"commit refused: HEAD is not the session branch {ws.branch} "
                        "(commits go on the session branch only)")
+    # what the sandbox itself staged as removed (git rm / git rm --cached / git mv)
+    removed = [p for p in _staged(ws, own, "--diff-filter=D") if not is_upload_path(p)]
+    removed += [p for p in remove if p and not is_upload_path(p)]
     git(ws, "reset", "-q", as_owner_of=own, check=False)            # only what THIS commit stages
     if stage == "update":
         git(ws, "add", "-u", as_owner_of=own)
     elif stage == "paths" and paths:
         git(ws, "add", "--", *paths, as_owner_of=own)
-    else:
+    elif stage != "none":
         git(ws, "add", "-A", as_owner_of=own)
+    if removed:
+        git(ws, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", *dict.fromkeys(removed), as_owner_of=own)
     git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
-    names = [x for x in git(ws, "diff", "--cached", "--name-only", "-z", as_owner_of=own,
-                            readonly=True).stdout.split("\0") if x]
+    names = _staged(ws, own)
     if not names:
         return None, 0
     try:
         privacy_check_commit(ws, message)
-        git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s))
+        git(ws, "commit", "-q", "--no-verify", "-m", message, as_owner_of=own, env=_git_identity(s, author))
     except Exception:
         git(ws, "reset", "-q", as_owner_of=own, check=False)
         raise
@@ -362,6 +395,31 @@ def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequen
     if ws.admin_dir:
         chown_tree(ws.admin_dir, s)
     return sha, len(names)
+
+
+def committed_files(ws: Workspace, sha: str) -> List[Dict[str, str]]:
+    """[{status, path}] of one commit (A/M/D/R…), at most 200. Read-only."""
+    r = git(ws, "show", "--no-renames", "--name-status", "--format=", sha, as_owner_of=_owner_dir(ws),
+            readonly=True, check=False)
+    out = []
+    for line in r.stdout.splitlines():
+        k, _, p = line.partition("\t")
+        if p:
+            out.append({"status": k[:1], "path": p})
+    return out[:200]
+
+
+def would_come_back(ws: Workspace, paths: Sequence[str]) -> List[str]:
+    """Paths still on disk that a later `git add -A` would add back (not
+    ignored): reported after a removal that kept the local copy."""
+    own = _owner_dir(ws)
+    back = []
+    for p in paths:
+        if os.path.lexists(os.path.join(ws.path, p)):
+            r = git(ws, "check-ignore", "-q", "--", p, as_owner_of=own, readonly=True, check=False)
+            if r.returncode != 0:
+                back.append(p)
+    return back
 
 
 def remove_worktree(ws: Workspace, delete_branch: bool) -> None:
@@ -444,6 +502,7 @@ def push(ws: Workspace, forge: Any, *refspecs: str) -> None:
     never a remote URL, never `.git/config`). Errors are redacted."""
     from .forges import git_auth_env
     _push_guard(ws)
+    uploads_guard(ws)
     privacy_check(ws)
     try:
         git(ws, "push", "--no-verify", *[r for r in refspecs if r.startswith("--")], forge.repo_git_url(),
@@ -835,29 +894,152 @@ def uploads_dir(ws: Workspace) -> str:
     return os.path.join(ws.path, UPLOAD_DIR)
 
 
-def exclude_uploads(ws: Workspace) -> None:
-    """Keep `.uploads/` out of the session's git, per workspace (SPEC §25.18):
-    the exclusion goes in the gitdir's `info/exclude` — invisible to the agent,
-    no tracked file changes, it survives across turns. Idempotent. The file is
-    the one of the COMMON git dir: a linked worktree's own `info/exclude` is
-    not honoured by git."""
+def exclude_uploads(ws: Workspace, s: Optional[Settings] = None) -> bool:
+    """Keep `.uploads/` out of the session's git, per workspace (SPEC §25.18,
+    §124.2): the exclusion goes in the gitdir's `info/exclude` — invisible to
+    the agent, the repository's own .gitignore untouched, it survives across
+    turns. Idempotent; called at session start and on every upload. The file
+    is the one of the COMMON git dir: a linked worktree's own `info/exclude`
+    is not honoured by git. git runs hardened (`safe.directory`): the runner
+    is root and the worktree is not (before 2026-10-29 git refused the
+    «dubious ownership» and the exclusion was silently never written).
+    True when the exclusion is in place."""
     line = UPLOAD_DIR + "/"
     try:
-        out = subprocess.run(["git", "-C", ws.path, "rev-parse", "--git-common-dir"],
-                             check=True, capture_output=True, text=True, timeout=10).stdout.strip()
-        if not out:
-            return
+        if not os.path.isdir(ws.path):
+            return False
+        r = git(ws, "rev-parse", "--path-format=absolute", "--git-common-dir", as_owner_of=_owner_dir(ws),
+                readonly=True, check=False, timeout=10)
+        out = r.stdout.strip()
+        if r.returncode != 0 or not out:
+            return False
         gitdir = out if os.path.isabs(out) else os.path.join(ws.path, out)
-        excl = os.path.join(gitdir, "info", "exclude")
-        os.makedirs(os.path.dirname(excl), exist_ok=True)
+        info = os.path.join(gitdir, "info")
+        excl = os.path.join(info, "exclude")
+        if os.path.islink(info) or os.path.islink(excl):
+            return False                        # never written through a symlink
         try:
             with open(excl, encoding="utf-8") as f:
                 if line in (x.strip() for x in f):
-                    return
+                    return True
         except FileNotFoundError:
             pass                                # no info/exclude yet: created below
+        new_dir = not os.path.isdir(info)
+        os.makedirs(info, exist_ok=True)
         with open(excl, "a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except (OSError, subprocess.CalledProcessError):
+        if os.geteuid() == 0:
+            uid, gid = _owner(gitdir)
+            for p in ((info, excl) if new_dir else (excl,)):
+                try:
+                    os.chown(p, uid, gid)
+                except OSError:
+                    pass
+        return True
+    except (OSError, subprocess.SubprocessError, GitError):
         # a workspace without a git repo (a plain folder) has nothing to exclude
-        pass
+        return False
+
+
+def uploads_in_history(ws: Workspace, base: str = "") -> List[str]:
+    """Files under `.uploads/` that the commits about to be pushed (the
+    session's, `base`..HEAD; base = the session base) add or touch. Read-only."""
+    base = base or ws.base or ""
+    rng = [f"{base}..HEAD"] if base else ["HEAD"]
+    r = git(ws, "log", "--format=", "--name-only", "--no-renames", *rng, "--", UPLOAD_DIR,
+            as_owner_of=_owner_dir(ws), readonly=True, check=False, timeout=60)
+    if r is None or r.returncode != 0:
+        return []
+    return sorted({x for x in r.stdout.splitlines() if x.strip()})
+
+
+def uploads_guard(ws: Workspace) -> None:
+    """A push never sends the session's chat attachments (SPEC §124.2)."""
+    if ws.mode == "direct":
+        return
+    bad = uploads_in_history(ws)
+    if bad:
+        raise GitError(
+            f"push refused: the commits to push contain {len(bad)} file(s) under {UPLOAD_DIR}/ "
+            f"({', '.join(bad[:5])}). {UPLOAD_DIR}/ holds the files the user attached in the chat: they never "
+            "go to the repository. Removing them in a new commit is not enough (they would stay in the "
+            "history): the session branch has to be rebuilt without them, which needs the owner's approval")
+
+
+# ── verification of what reached the forge (SPEC §124.5) ───────────────────
+
+def remote_tip(ws: Workspace, forge: Any, branch: str) -> Optional[str]:
+    """The sha of `branch` on the forge (git ls-remote, the token in the env
+    of this one process), None when the branch does not exist."""
+    from .forges import git_auth_env
+    if not branch or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", branch) or ".." in branch:
+        raise GitError("invalid branch name")
+    try:
+        r = git(ws, "ls-remote", forge.repo_git_url(), f"refs/heads/{branch}",
+                as_owner_of=os.path.join(_repo_dir(ws), ".git"), env=git_auth_env(forge), readonly=True,
+                timeout=60)
+    except GitError as e:
+        raise GitError(forge.redact(str(e))) from None
+    sha = (r.stdout.split() or [""])[0]
+    return sha or None
+
+
+def fetch_verify_ref(ws: Workspace, forge: Any, branch: str) -> str:
+    """Fetch `branch` of the forge into `refs/eri/verify/<branch>` and return
+    its sha (what the forge has NOW, not the local view)."""
+    from .forges import git_auth_env
+    if not branch or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", branch) or ".." in branch:
+        raise GitError("invalid branch name")
+    _push_guard(ws)
+    own = os.path.join(_repo_dir(ws), ".git") if ws.mode == "worktree" else _owner_dir(ws)
+    ref = f"refs/eri/verify/{branch}"
+    try:
+        git(ws, "fetch", "--no-tags", "--no-write-fetch-head", forge.repo_git_url(),
+            f"+refs/heads/{branch}:{ref}", as_owner_of=own, env=git_auth_env(forge), timeout=180)
+    except GitError as e:
+        raise GitError(forge.redact(str(e))) from None
+    except subprocess.TimeoutExpired:
+        raise GitError("git fetch timed out") from None
+    return git(ws, "rev-parse", "--verify", ref, as_owner_of=own, readonly=True).stdout.strip()
+
+
+def blob_at(ws: Workspace, rev: str, path: str) -> Optional[str]:
+    """The blob id of `path` at `rev`, None when the path is not there."""
+    r = git(ws, "rev-parse", "--verify", "-q", f"{rev}:{path}", as_owner_of=_owner_dir(ws), readonly=True,
+            check=False)
+    return (r.stdout.strip() or None) if r.returncode == 0 else None
+
+
+def history_count(ws: Workspace, rev: str, path: str) -> int:
+    """How many commits reachable from `rev` touched `path` (the file is in
+    the history even after it was removed)."""
+    r = git(ws, "rev-list", "--count", rev, "--", path, as_owner_of=_owner_dir(ws), readonly=True,
+            check=False, timeout=60)
+    try:
+        return int(r.stdout.strip() or 0)
+    except ValueError:
+        return 0
+
+
+def session_changes(ws: Workspace) -> List[Dict[str, str]]:
+    """[{status, path}] the session committed (base..HEAD), D = removed."""
+    if not ws.base:
+        return []
+    r = git(ws, "diff", "--no-renames", "--name-status", f"{ws.base}..HEAD", as_owner_of=_owner_dir(ws),
+            readonly=True, check=False)
+    out = []
+    for line in r.stdout.splitlines():
+        k, _, p = line.partition("\t")
+        if p:
+            out.append({"status": k[:1], "path": p})
+    return out
+
+
+def has_ci_config(ws: Workspace) -> bool:
+    """The repository configures a CI at the session's HEAD (GitHub Actions,
+    Forgejo/Gitea Actions, Woodpecker, Drone, GitLab CI). Read-only."""
+    own = _owner_dir(ws)
+    r = git(ws, "ls-tree", "-r", "--name-only", "HEAD", "--", ".github/workflows", ".forgejo/workflows",
+            ".gitea/workflows", ".woodpecker", ".woodpecker.yml", ".woodpecker.yaml", ".drone.yml",
+            ".gitlab-ci.yml", as_owner_of=own, readonly=True, check=False)
+    return bool(r.stdout.strip()) if r.returncode == 0 else True     # unreadable: assume there is one

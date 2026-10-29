@@ -43,6 +43,8 @@ describe("runner gate", () => {
     assert.ok(pi.tools.includes("pr_status"));
     assert.ok(pi.tools.includes("open_pr"));
     assert.ok(pi.tools.includes("merge_pr"));
+    assert.ok(pi.tools.includes("git_publish"));
+    assert.ok(pi.tools.includes("pr_verify"));
   });
 
   it("asks the runner with the exact command and obeys its answer, fail-closed", async () => {
@@ -317,6 +319,29 @@ describe("pr_status and merge_pr", () => {
     assert.equal(result.content[0].text, "PR #42 opened");
     assert.equal(asked[0][0], "eri.forge");
     assert.deepEqual(JSON.parse(asked[0][1]), { title: "fix(x): y", body: "what changed", draft: false, op: "open" });
+  });
+
+  it("git_publish sends op:publish with message, paths and remove; pr_verify sends op:verify", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"Pushed abc1234"}', asked);
+    const pub = await tools.get("git_publish").execute("", { message: "chore: drop shots", remove: ["shots/a.png"], op: "merge" },
+      undefined, undefined, ctx);
+    assert.equal(pub.content[0].text, "Pushed abc1234");
+    assert.deepEqual(JSON.parse(asked[0][1]), { message: "chore: drop shots", remove: ["shots/a.png"], op: "publish" });
+    await tools.get("pr_verify").execute("", { removed: ["shots/a.png"] }, undefined, undefined, ctx);
+    assert.deepEqual(JSON.parse(asked[1][1]), { removed: ["shots/a.png"], op: "verify" });
+  });
+
+  it("a refused git_publish reaches the agent as a pr error with the runner's reason", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const ctx = ctxAnswering('{"ok":false,"error":"refused: .uploads/x.png is under .uploads/"}', []);
+    const out = await tools.get("git_publish").execute("", { message: "x", paths: [".uploads/x.png"] }, undefined, undefined, ctx);
+    assert.equal(out.content[0].text, "pr error: refused: .uploads/x.png is under .uploads/");
   });
 
   it("open_pr cannot override op", async () => {

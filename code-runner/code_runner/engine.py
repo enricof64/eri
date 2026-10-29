@@ -45,7 +45,10 @@ PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
 # opens/updates the PR with the agent's title and body (approval like a push);
 # merge always asks the owner's phone (all answered by the runner, which holds
 # the forge credential)
-FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr")
+# SPEC §124: git_publish commits /work and pushes exactly that HEAD to the
+# session branch (the runner holds the credential); pr_verify checks a branch
+# of the forge (the base after a merge) really has the intended change
+FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify")
 PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
@@ -132,10 +135,22 @@ NEW_PROJECT_NOTE = ("New projects: when the user asks to start from someone else
                     "task, and tell the user to open ERI Code > Nuovo progetto (app or web) with those values; "
                     "the server asks the owner's approval before creating the fork or the repository.")
 
-FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clear conventional subject such as `fix(api): ...`, plus `-m \"<body>\"` when the why is not obvious), optionally preceded by `git add <paths> &&`: the runner performs the commit on the session branch. "
-                    "Publish with `git push` and open the pull request with open_pr(title, body): the runner asks the owner's approval when needed. "
+FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clear conventional subject such as `fix(api): ...`, plus `-m \"<body>\"` when the why is not obvious), optionally preceded by `git add <paths> &&`, or with git_publish: the runner performs the commit on the session branch. "
+                    "Publish with git_publish (or `git push`) and open the pull request with open_pr(title, body): the runner asks the owner's approval when needed. "
                     "PR body: what changed / why / how tested / risks, in English unless the repository uses another language. "
                     "Never look for credentials and never hand-craft patches to work around a missing token.")
+
+# SPEC §124.3: the session's git and PR work goes through the runner's tools,
+# in every regime (the 2026-10-29 session improvised it through host_exec)
+GIT_NOTE = ("Git and pull requests: the sandbox holds no forge credential and cannot write git objects; the runner does it for you. "
+            "Use git_publish(message, paths?, remove?) to commit the changes in /work and push exactly that commit to the session branch (it reports the forge's branch tip), "
+            "open_pr(title, body) for the pull request, pr_status for CI, mergeability and the files changed, merge_pr to merge, "
+            "and after a merge pr_verify to check the base branch really has the intended result: never report git work as done before pr_verify says VERIFIED. "
+            "Never hand-craft git objects (commit-tree, hash-object, update-ref), never copy .git data between containers, never delete or recreate remote branches, "
+            "and never use host_exec, gh or the forge API for this session's git or PR work. If a tool refuses, stop and tell the owner why instead of working around it. "
+            "Files under .uploads/ are the user's chat attachments: never commit or push them. "
+            "Removing a file from a repository in a new commit does not remove it from the history: say so to the user, and never rewrite history or force-push "
+            "without the owner's explicit decision.")
 
 SKILLS_SUBDIR = "eri-skills"
 SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)
@@ -257,6 +272,7 @@ class PiEngine(Engine):
             argv += ["--append-system-prompt", note]
         argv += ["--append-system-prompt", VISION_NOTE]
         argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
+        argv += ["--append-system-prompt", GIT_NOTE]
         if full_access:
             argv += ["--append-system-prompt", FULL_ACCESS_NOTE]
         if skills_dir:
