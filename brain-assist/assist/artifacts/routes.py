@@ -39,7 +39,10 @@ def public(art: Dict[str, Any], versions: Optional[List[Dict[str, Any]]] = None)
     if versions is not None:
         out["versions"] = [{"version": v["version"], "type": v["type"], "title": v["title"],
                             "language": v.get("language"), "size": v["size"],
-                            "message_id": v.get("message_id"), "created_at": v["created_at"]}
+                            "message_id": v.get("message_id"), "created_at": v["created_at"],
+                            # SPEC §116: updates folded into this version, last one
+                            "edits": int(v.get("edits") or 1),
+                            "updated_at": v.get("updated_at") or v["created_at"]}
                            for v in versions]
     return out
 
@@ -71,9 +74,12 @@ def _version(art: Dict[str, Any], version: Optional[int]) -> Dict[str, Any]:
     return v
 
 
-def _cache(version: Optional[int]) -> str:
-    # a numbered version never changes; "latest" does
-    return "private, max-age=86400, immutable" if version is not None else "no-store"
+def _cache(art: Dict[str, Any], version: Optional[int]) -> str:
+    # an older numbered version never changes; "latest" does, and so does the
+    # latest NUMBER while its turn amends it in place (SPEC §116)
+    if version is not None and int(version) < int(art["latest_version"]):
+        return "private, max-age=86400, immutable"
+    return "no-store"
 
 
 @router.get("/v1/history/conversations/{cid}/artifacts")
@@ -151,7 +157,7 @@ async def download(aid: str, version: Optional[int] = Query(None, ge=1),
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
                              "Content-Security-Policy": "sandbox; default-src 'none'",
                              "X-Content-Type-Options": "nosniff",
-                             "Cache-Control": _cache(version)})
+                             "Cache-Control": _cache(art, version)})
 
 
 class CardActionIn(BaseModel):
@@ -185,7 +191,7 @@ async def render_artifact(request: Request, aid: str,
     doc, nonce = render.document(art, v, theme=theme, lang=lang)
     body = doc.encode()
     hdrs = dict(render.headers(v["type"], nonce))
-    hdrs["Cache-Control"] = _cache(version)
+    hdrs["Cache-Control"] = _cache(art, version)
     hdrs["Vary"] = "Accept-Encoding"
     # mermaid is ~2.8 MB of inline script: gzip makes it ~0.8 MB
     if len(body) > 4096 and "gzip" in request.headers.get("accept-encoding", ""):

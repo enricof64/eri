@@ -47,7 +47,9 @@ DESCRIPTION = (
     "structure changes radically, and then keep every section, point and number of the previous "
     "version: never drop content silently. Anything you remove goes in a final section "
     "«Rimosso (da approvare)» listing it (or pass allow_removals=true with removed_reason when the "
-    "user asked for the removal). action=list shows this conversation's artifacts. "
+    "user asked for the removal). Several updates in one turn are folded into ONE version. Never "
+    "create a new artifact to get around a limit or an error of an existing one: keep updating "
+    "the same one. action=list shows this conversation's artifacts. "
     "For a FILE THE USER ATTACHED use action=from_attachment with its attachment_id: the "
     "artifact is made from the file's original bytes (an HTML file becomes a live preview). "
     "Never retype an attached file into content. "
@@ -268,7 +270,13 @@ def _resolve(cid: str, args: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 async def _emit(ctx: ToolContext, r: Dict[str, Any]) -> None:
-    ctx.artifacts.append(r)
+    # SPEC §116: an amended version replaces its earlier ref (one card per version)
+    same = [i for i, x in enumerate(ctx.artifacts)
+            if x.get("id") == r["id"] and x.get("version") == r["version"]]
+    if same:
+        ctx.artifacts[same[0]] = r
+    else:
+        ctx.artifacts.append(r)
     if ctx.emit is not None:
         try:
             await ctx.emit({"type": "artifact", "turn_id": ctx.turn_id, "artifact": r})
@@ -522,9 +530,15 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if art["type"] not in spec.TYPES:
         raise spec.ArtifactInvalid(f"{art['id']} is a {art['type']} card: call mostra_ui again "
                                    "for a new one")
-    if int(art["latest_version"]) >= lim["max_versions"]:
-        raise spec.ArtifactInvalid(f"this artifact reached {lim['max_versions']} versions: "
-                                   "create a new one")
+    # SPEC §116: one version per turn. A further update in the turn that made
+    # the latest version amends it; the guard compares with the content at the
+    # START of the turn (the version before), so several in-turn rewrites cannot
+    # drop items one step at a time. No version cap error: past
+    # ARTIFACT_MAX_VERSIONS the oldest versions are pruned (a cap error once led
+    # the model to make a duplicate artifact from memory).
+    latest = st.version(art["id"]) or {}
+    start = ((st.previous(art["id"], int(latest["version"])) or latest)
+             if _of_this_turn(ctx, latest) else latest)
     type_ = spec.normalise_type(args.get("type")) if args.get("type") else art["type"]
     language = (spec.clean_language(args.get("language")) or art.get("language")) \
         if type_ == "code" else None
@@ -533,7 +547,7 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if full:
         content = args["content"]
     elif args.get("old_text"):
-        cur = (st.version(art["id"]) or {}).get("content", "")
+        cur = latest.get("content", "")
         old, new = str(args["old_text"]), str(args.get("new_text") or "")
         n = cur.count(old)
         if n != 1:
@@ -547,7 +561,7 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     review: Optional[Dict[str, Any]] = None
     regression: Optional[Dict[str, Any]] = None
     if full:
-        regression = _regression(art, type_, content, args)
+        regression = _regression(art, type_, content, args, start, latest)
         if regression is not None and regression.get("rejected"):
             report(source="artifacts", err="regression")
             return regression["message"]
@@ -561,14 +575,27 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if regression is not None:
         review = {**(review or {}), "regression": {k: v for k, v in regression.items()
                                                    if k != "message"}}
-    art = st.add_version(art["id"], type_, title, content, language=language, turn_id=ctx.turn_id)
-    if review is not None:
-        st.save_review(art["id"], int(art["latest_version"]), review)
+    # decided again on the latest version NOW: a call running next to this one
+    # (parallel tool calls, the review above) may have made this turn's version
+    fresh = st.version(art["id"]) or {}
+    if _of_this_turn(ctx, fresh):
+        art = st.amend_version(art["id"], int(fresh["version"]), type_, title, content,
+                               language=language)
+        v = int(art["latest_version"])
+        _merge_review(st, art["id"], v, review, full)
+        edits = int((st.version(art["id"], v) or {}).get("edits") or 2)
+        head = (f"Artifact {art['id']} v{v} updated (edit {edits} in this turn, folded into the "
+                f"same version; «{title}», {len(content)} characters).")
+    else:
+        art = st.add_version(art["id"], type_, title, content, language=language,
+                             turn_id=ctx.turn_id, max_versions=lim["max_versions"])
+        if review is not None:
+            st.save_review(art["id"], int(art["latest_version"]), review)
+        head = f"Artifact {art['id']} updated to v{art['latest_version']} («{title}»)."
     r = ref(art)
     await _emit(ctx, r)
     report(source="artifacts", results=1)
-    out = (f"Artifact {art['id']} updated to v{art['latest_version']} («{title}»). Do not repeat "
-           "its content: say briefly what changed.")
+    out = head + " Do not repeat its content: say briefly what changed."
     if review is not None and (review.get("coverage") or review.get("review")):
         out += " It was reviewed against the user's requests (the «Richieste coperte» table is updated)."
     if regression is not None and not regression.get("accepted"):
@@ -580,19 +607,46 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     return out
 
 
+def _of_this_turn(ctx: ToolContext, v: Dict[str, Any]) -> bool:
+    """SPEC §116: `v` (the latest version) was made by this turn, so an update amends it."""
+    return spec.version_per_turn() and bool(ctx.turn_id) and v.get("turn_id") == ctx.turn_id
+
+
+def _merge_review(st: Any, aid: str, version: int, review: Optional[Dict[str, Any]],
+                  full: bool) -> None:
+    """The review record of an amended version: what this update found is
+    merged into what the earlier updates of the turn recorded. A full rewrite
+    replaces the regression entry (it was measured against the start of the
+    turn again), a targeted edit leaves it."""
+    old = st.get_review(aid, version) or {}
+    rec = {k: v for k, v in old.items() if not (full and k == "regression")}
+    rec.update(review or {})
+    if rec == old:
+        return
+    if rec:
+        st.save_review(aid, version, rec)
+    else:
+        st.delete_review(aid, version)
+
+
 def _truthy(v: Any) -> bool:
     return v is True or str(v).strip().lower() in ("1", "true", "yes", "si", "sì")
 
 
-def _regression(art: Dict[str, Any], type_: str, content: str,
-                args: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _regression(art: Dict[str, Any], type_: str, content: str, args: Dict[str, Any],
+                start: Dict[str, Any], current: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """SPEC §113: the items a full-content update drops from the previous
-    version. None = nothing dropped (or no check); `rejected` = do not save."""
+    version. None = nothing dropped (or no check); `rejected` = do not save.
+    SPEC §116: `start` is the version at the start of the turn (the baseline),
+    `current` the latest one (it differs when this turn already amended it):
+    the reject-once mark is keyed by both, so each new in-turn state gets its
+    own first rejection, while the identical re-submit is saved."""
     m = guard.mode()
     if m == "off" or not guard.checked(type_) or type_ != art["type"]:
         return None
-    base = int(art["latest_version"])
-    prev = (store().version(art["id"]) or {}).get("content", "")
+    base = int(start.get("version") or art["latest_version"])
+    prev = start.get("content", "")
+    state = hashlib.sha256(str(current.get("content", "")).encode()).hexdigest()[:16]
     drops = guard.dropped(type_, prev, content)
     shrink = guard.shrunk(type_, prev, content)
     if not drops and shrink is None:
@@ -607,8 +661,8 @@ def _regression(art: Dict[str, Any], type_: str, content: str,
             raise spec.ArtifactInvalid("allow_removals needs removed_reason: what the user asked "
                                        "to remove")
         return {**rec, "accepted": True, "reason": reason}
-    if m == "on" and not guard.already_rejected(art["id"], base):
-        guard.mark_rejected(art["id"], base)
+    if m == "on" and not guard.already_rejected(art["id"], base, state):
+        guard.mark_rejected(art["id"], base, state)
         rec["rejected"] = True
         rec["message"] = (
             f"Artifact NOT saved: the new content of {art['id']} {_what_lost(rec)} of v{base}, "

@@ -1,8 +1,11 @@
 """Artifact store (SQLite): artifacts and their immutable versions.
 
 An artifact belongs to ONE conversation (and to the conversation's owner, a
-shared account for its members — SPEC §16.6). Every create/update adds a new
-row in `artifact_versions`; versions are never rewritten. Access control is
+shared account for its members — SPEC §16.6). A create/update adds a new row
+in `artifact_versions`, except that further updates in the SAME turn amend the
+version that turn made (SPEC §116: one version per turn, like commits squashed
+into one). Only the latest version can be amended: older ones never change.
+Past the version cap the oldest versions (never v1) are pruned. Access control is
 NOT done here: `service.py` checks the conversation through the history API.
 
 Separate database file from the history (`ARTIFACTS_STORE`, default next to
@@ -85,6 +88,11 @@ class ArtifactStore:
             vhave = {r[1] for r in c.execute("PRAGMA table_info(artifact_versions)").fetchall()}
             if "data" not in vhave:
                 c.execute("ALTER TABLE artifact_versions ADD COLUMN data BLOB")
+            # SPEC §116: in-turn amends (count of edits folded in, time of the last)
+            if "edits" not in vhave:
+                c.execute("ALTER TABLE artifact_versions ADD COLUMN edits INTEGER")
+            if "updated_at" not in vhave:
+                c.execute("ALTER TABLE artifact_versions ADD COLUMN updated_at REAL")
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=10)
@@ -101,8 +109,8 @@ class ArtifactStore:
     def versions(self, aid: str) -> List[Dict[str, Any]]:
         with self._conn() as c:
             rows = c.execute(
-                "SELECT artifact_id, version, type, language, title, size, message_id, created_at "
-                "FROM artifact_versions WHERE artifact_id=? ORDER BY version", (aid,)).fetchall()
+                "SELECT artifact_id, version, type, language, title, size, message_id, created_at, "
+                "edits, updated_at FROM artifact_versions WHERE artifact_id=? ORDER BY version", (aid,)).fetchall()
         return [dict(r) for r in rows]
 
     def version(self, aid: str, version: Optional[int] = None) -> Optional[Dict[str, Any]]:
@@ -114,6 +122,18 @@ class ArtifactStore:
                 r = c.execute("SELECT * FROM artifact_versions WHERE artifact_id=? AND version=?",
                               (aid, int(version))).fetchone()
         return dict(r) if r else None
+
+    def previous(self, aid: str, version: int) -> Optional[Dict[str, Any]]:
+        """The newest version before `version` (None = it is the first left)."""
+        with self._conn() as c:
+            r = c.execute("SELECT * FROM artifact_versions WHERE artifact_id=? AND version<? "
+                          "ORDER BY version DESC LIMIT 1", (aid, int(version))).fetchone()
+        return dict(r) if r else None
+
+    def count_versions(self, aid: str) -> int:
+        with self._conn() as c:
+            return int(c.execute("SELECT COUNT(*) FROM artifact_versions WHERE artifact_id=?",
+                                 (aid,)).fetchone()[0])
 
     def by_conversation(self, cid: str) -> List[Dict[str, Any]]:
         with self._conn() as c:
@@ -177,7 +197,11 @@ class ArtifactStore:
 
     def add_version(self, aid: str, type_: str, title: str, content: str,
                     language: Optional[str] = None, turn_id: str = "",
-                    data: Optional[bytes] = None) -> Dict[str, Any]:
+                    data: Optional[bytes] = None,
+                    max_versions: Optional[int] = None) -> Dict[str, Any]:
+        """A new latest version. `max_versions`: when the artifact already has
+        that many, the oldest ones except v1 are deleted first (SPEC §116) so
+        the new one fits; numbers keep growing, so a list may have gaps."""
         now = time.time()
         size = len(data) if data is not None else len(content.encode())
         with self._lock, self._conn() as c:
@@ -185,6 +209,8 @@ class ArtifactStore:
             if row is None:
                 raise KeyError(aid)
             v = int(row[0]) + 1
+            if max_versions is not None:
+                self._prune(c, aid, max(1, int(max_versions)) - 1)
             c.execute("INSERT INTO artifact_versions (artifact_id, version, type, language, title, "
                       "content, size, turn_id, created_at, data) VALUES (?,?,?,?,?,?,?,?,?,?)",
                       (aid, v, type_, language, title, content, size, turn_id, now,
@@ -192,6 +218,46 @@ class ArtifactStore:
             c.execute("UPDATE artifacts SET latest_version=?, type=?, language=?, title=?, "
                       "updated_at=? WHERE id=?", (v, type_, language, title, now, aid))
         return self.get(aid)  # type: ignore[return-value]
+
+    @staticmethod
+    def _prune(c: sqlite3.Connection, aid: str, keep: int) -> int:
+        """Delete the oldest versions but v1 until at most `keep` are left
+        (v1 always stays: the original the user asked for)."""
+        nums = [int(r[0]) for r in c.execute(
+            "SELECT version FROM artifact_versions WHERE artifact_id=? ORDER BY version", (aid,))]
+        extra = len(nums) - max(keep, 1)
+        if extra <= 0:
+            return 0
+        gone = nums[1:][:extra]
+        for n in gone:
+            c.execute("DELETE FROM artifact_versions WHERE artifact_id=? AND version=?", (aid, n))
+            c.execute("DELETE FROM artifact_reviews WHERE artifact_id=? AND version=?", (aid, n))
+        return len(gone)
+
+    def amend_version(self, aid: str, version: int, type_: str, title: str, content: str,
+                      language: Optional[str] = None) -> Dict[str, Any]:
+        """Rewrite the LATEST version in place (SPEC §116: a further update in
+        the turn that made it). Keeps its number, turn and message link."""
+        now = time.time()
+        size = len(content.encode())
+        with self._lock, self._conn() as c:
+            row = c.execute("SELECT latest_version FROM artifacts WHERE id=?", (aid,)).fetchone()
+            if row is None:
+                raise KeyError(aid)
+            if int(row[0]) != int(version):
+                raise ValueError(f"only the latest version can be amended ({aid} v{version})")
+            c.execute("UPDATE artifact_versions SET type=?, language=?, title=?, content=?, size=?, "
+                      "data=NULL, edits=COALESCE(edits, 1) + 1, updated_at=? "
+                      "WHERE artifact_id=? AND version=?",
+                      (type_, language, title, content, size, now, aid, int(version)))
+            c.execute("UPDATE artifacts SET type=?, language=?, title=?, updated_at=? WHERE id=?",
+                      (type_, language, title, now, aid))
+        return self.get(aid)  # type: ignore[return-value]
+
+    def delete_review(self, aid: str, version: int) -> None:
+        with self._lock, self._conn() as c:
+            c.execute("DELETE FROM artifact_reviews WHERE artifact_id=? AND version=?",
+                      (aid, int(version)))
 
     def link_message(self, refs: Iterable[Dict[str, Any]], message_id: str) -> None:
         """Record which assistant message produced each version (for the UI)."""

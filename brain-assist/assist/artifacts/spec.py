@@ -69,6 +69,13 @@ def limits() -> Dict[str, int]:
             "title_chars": 120}
 
 
+def version_per_turn() -> bool:
+    """SPEC §116: further updates in the turn that made the latest version
+    amend it instead of adding one (`ARTIFACT_VERSION_PER_TURN`, default on)."""
+    return os.getenv("ARTIFACT_VERSION_PER_TURN", "1").strip().lower() not in (
+        "0", "false", "no", "off")
+
+
 def clean_title(raw: Any) -> str:
     t = re.sub(r"\s+", " ", str(raw or "")).strip()
     return t[:limits()["title_chars"]]

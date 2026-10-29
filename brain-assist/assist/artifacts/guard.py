@@ -8,8 +8,8 @@ rephrased item is not a removal. Items with no counterpart are "dropped".
 
 What happens to a drop (`ARTIFACT_REGRESSION_GUARD`):
 - `on` (default): the FIRST offending update of a version is rejected with the
-  list; the next full update of the same version is saved anyway, with the
-  drops recorded (so the model cannot loop and the user is never stuck);
+  list; the next full update of the same version (and same current content,
+  SPEC §116) is saved anyway, with the drops recorded (so the model cannot loop and the user is never stuck);
 - `warn`: saved at once, drops recorded and reported to the model;
 - `off`: no check.
 Targeted `old_text`/`new_text` edits are never checked (they are explicit),
@@ -229,25 +229,28 @@ def listing(items: List[str], cap: Optional[int] = None, chars: int = 140) -> st
 
 
 # ── reject once per version ─────────────────────────────────────────────────
-# (artifact id, base version) -> time of the rejection. In-process: the
-# harness is one process; a restart in between only costs one more rejection.
+# (artifact id, base version, state) -> time of the rejection. `state` is a
+# digest of the current content (SPEC §116: amends in a turn keep the version
+# number, so the number alone would let a later in-turn rewrite through
+# unchecked). In-process: the harness is one process; a restart in between
+# only costs one more rejection.
 
-_REJECTED: Dict[Tuple[str, int], float] = {}
+_REJECTED: Dict[Tuple[str, int, str], float] = {}
 _LOCK = threading.Lock()
 TTL_S = 3600.0
 
 
-def already_rejected(aid: str, version: int) -> bool:
+def already_rejected(aid: str, version: int, state: str = "") -> bool:
     now = time.time()
     with _LOCK:
         for k in [k for k, t in _REJECTED.items() if now - t > TTL_S]:
             _REJECTED.pop(k, None)
-        return (aid, int(version)) in _REJECTED
+        return (aid, int(version), state) in _REJECTED
 
 
-def mark_rejected(aid: str, version: int) -> None:
+def mark_rejected(aid: str, version: int, state: str = "") -> None:
     with _LOCK:
-        _REJECTED[(aid, int(version))] = time.time()
+        _REJECTED[(aid, int(version), state)] = time.time()
 
 
 def reset() -> None:

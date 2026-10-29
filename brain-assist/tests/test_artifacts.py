@@ -151,8 +151,13 @@ def test_limits_per_conversation_and_versions(client, users, monkeypatch):
     assert "artifacts" not in r
     assert art_turn(client, users, {"action": "update", "id": aid, "content": "print(2)"},
                     conversation_id=cid)["artifacts"][0]["version"] == 2
-    assert "artifacts" not in art_turn(client, users, {"action": "update", "id": aid,
-                                                       "content": "print(3)"}, conversation_id=cid)
+    # SPEC §116: past the cap the oldest versions but v1 are pruned, never an error
+    r3 = art_turn(client, users, {"action": "update", "id": aid, "content": "print(3)"},
+                  conversation_id=cid)
+    assert r3["artifacts"][0]["version"] == 3
+    vs = client.get(f"/v1/artifacts/{aid}", headers=A).json()["versions"]
+    assert [v["version"] for v in vs] == [1, 3]
+    assert client.get(f"/v1/artifacts/{aid}?version=2", headers=A).status_code == 404
 
 
 def test_large_content_is_left_out_of_session_history(client, users):
@@ -258,6 +263,12 @@ def test_download_is_an_attachment(client, users):
     assert r.headers["content-disposition"].startswith("attachment; filename*=UTF-8''p%C3%A1gina-demo.html")
     assert r.headers["content-security-policy"].startswith("sandbox")
     assert r.headers["x-content-type-options"] == "nosniff"
+    # SPEC §116: the latest number may still be amended by its turn: not cached
+    assert r.headers["cache-control"] == "no-store"
+    aid, cid = res["artifacts"][0]["id"], res["conversation_id"]
+    art_turn(client, users, {"action": "update", "id": aid, "content": PAGE + "<!-- 2 -->"},
+             conversation_id=cid)
+    r = client.get(f"/v1/artifacts/{aid}/download?version=1", headers=A)
     assert "immutable" in r.headers["cache-control"]
 
 

@@ -305,5 +305,7 @@ def test_rejected_then_resubmitted_in_the_same_turn(client, users):
                                                   "old_text": "Rate limits", "new_text": "Quotas"})])
     users.llm_reply("Done.")
     r = client.post("/v1/assist", json={"text": "shorter", "conversation_id": cid}, headers=A)
-    assert r.status_code == 200 and latest(aid) == 3
+    # SPEC §116: the saved rewrite and the edit after it are ONE version of the turn
+    assert r.status_code == 200 and latest(aid) == 2
+    assert store().version(aid, 2)["edits"] == 2 and "Quotas" in store().version(aid)["content"]
     assert "Mi sono fermato" not in r.json().get("text", "")
