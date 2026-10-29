@@ -21,7 +21,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..tools import ServerTool, ToolContext, clip, register, report
-from . import spec
+from . import guard, spec
 from .store import store
 from .. import quality
 
@@ -39,8 +39,15 @@ DESCRIPTION = (
     "resources — network is blocked), svg images, mermaid diagrams, charts from data (chart), "
     "documents (markdown), code files (code + language). Not for short answers or snippets. "
     "After creating it, answer in one or two sentences and do NOT repeat the content. "
-    "To change one: action=update with its id and the full new content (or old_text + new_text "
-    "for a small edit); action=list shows this conversation's artifacts. "
+    "To REVISE an existing one: if its current content is not in the conversation above, first "
+    "call action=read (offset continues a long one); then action=update with its id and "
+    "old_text + new_text: targeted "
+    "edits of the parts that change (call it several times for several changes; everything else "
+    "stays as it is). Send the full new content only when the user asks for a rewrite or the "
+    "structure changes radically, and then keep every section, point and number of the previous "
+    "version: never drop content silently. Anything you remove goes in a final section "
+    "«Rimosso (da approvare)» listing it (or pass allow_removals=true with removed_reason when the "
+    "user asked for the removal). action=list shows this conversation's artifacts. "
     "For a FILE THE USER ATTACHED use action=from_attachment with its attachment_id: the "
     "artifact is made from the file's original bytes (an HTML file becomes a live preview). "
     "Never retype an attached file into content. "
@@ -59,8 +66,14 @@ PARAMETERS: Dict[str, Any] = {
         "title": {"type": "string"},
         "language": {"type": "string", "description": "for type code: python, kotlin, sql…"},
         "content": {"type": "string", "description": "the whole content"},
+        "offset": {"type": "integer", "description": "read: start from this character"},
         "old_text": {"type": "string", "description": "update: exact text to replace"},
         "new_text": {"type": "string", "description": "update: replacement"},
+        "allow_removals": {"type": "boolean",
+                           "description": "update with full content: the user asked to remove "
+                                          "parts of the previous version"},
+        "removed_reason": {"type": "string",
+                           "description": "with allow_removals: what the user asked to remove"},
     },
     "required": ["action"],
 }
@@ -208,9 +221,26 @@ def context_line(cid: Optional[str]) -> str:
     if not arts:
         return ""
     items = "; ".join(f"{a['id']} v{a['latest_version']} {a['type']} «{a['title']}»"
-                      for a in arts[-10:])
-    return ("(Artifacts of this conversation — to change one, call artifact with action=update "
-            f"and its id: {items})")
+                      + _outline(a) for a in arts[-10:])
+    return ("(Artifacts of this conversation — to change one, call artifact with action=update, "
+            "its id and old_text + new_text for each change; if you do not see its content "
+            f"above, action=read first; never drop parts the user did not ask to remove: {items})")
+
+
+def _outline(a: Dict[str, Any]) -> str:
+    """SPEC §113: the sections of a long markdown artifact, whose content is not
+    in the context (over HISTORY_CHARS), so the model knows what is there."""
+    if a.get("type") != "markdown":
+        return ""
+    try:
+        v = store().version(a["id"]) or {}
+    except Exception:  # noqa: BLE001
+        return ""
+    text = v.get("content") or ""
+    if len(text) <= HISTORY_CHARS:
+        return ""
+    o = guard.outline(text)
+    return f" [{len(text)} characters, sections: {o}]" if o else f" [{len(text)} characters]"
 
 
 def _real(content: str) -> str:
@@ -267,10 +297,18 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
             art = _resolve(cid, args)
             if art is None:
                 return "Artifact not found in this conversation: use action=list."
-            v = st.version(art["id"])
+            text = (st.version(art["id"]) or {}).get("content", "")
+            try:
+                off = max(0, int(args.get("offset") or 0))
+            except (TypeError, ValueError):
+                off = 0
+            part = text[off:off + READ_CHARS]
+            more = len(text) > off + READ_CHARS
             report(source="artifacts", results=1)
-            return clip(f"{art['id']} v{art['latest_version']} {art['type']} «{art['title']}»:\n"
-                        + (v or {}).get("content", ""), READ_CHARS)
+            head = (f"{art['id']} v{art['latest_version']} {art['type']} «{art['title']}» "
+                    f"({len(text)} characters" + (f", from {off}" if off else "") + "):\n")
+            return head + part + (f"\n[continues: call read again with offset={off + READ_CHARS}]"
+                                  if more else "")
         if action == "create":
             return await _create(ctx, cid, owner, args)
         if action == "update":
@@ -316,7 +354,11 @@ def _quality_kind(ctx: ToolContext, type_: str, content: str) -> Optional[str]:
     return "documento o piano" if len(content) >= quality.flags()["min_chars"] else None
 
 
-async def _quality(ctx: ToolContext, type_: str, content: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+async def _quality(ctx: ToolContext, type_: str, content: str,
+                   extra: Optional[List[Dict[str, str]]] = None
+                   ) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """`extra`: requirements added to the user's (SPEC §113: the items of the
+    previous version an update lost), so the review checks them too."""
     kind = _quality_kind(ctx, type_, content)
     if kind is None:
         return content, None
@@ -324,7 +366,7 @@ async def _quality(ctx: ToolContext, type_: str, content: str) -> Tuple[str, Opt
     if cache is None:
         cache = {}
         setattr(ctx, "_quality_done", cache)
-    key = hashlib.sha256(content.encode()).hexdigest()
+    key = hashlib.sha256((content + json.dumps(extra or [])).encode()).hexdigest()
     if key in cache:                    # the same draft again in this turn: no second review
         return cache[key]
     if ctx.emit is not None:
@@ -338,7 +380,7 @@ async def _quality(ctx: ToolContext, type_: str, content: str) -> Tuple[str, Opt
         async def go():
             ledger = (ctx.channel or {}).get("ledger") or await quality.extract_ledger(
                 quality.user_texts(getattr(ctx.session, "history", None) or [], ctx.user_text))
-            return await quality.improve(content, ledger, kind)
+            return await quality.improve(content, list(ledger) + list(extra or []), kind)
         text, record = await asyncio.wait_for(go(), timeout=quality.budget_s())
         try:
             text = _real(spec.validate(type_, text, None))
@@ -487,7 +529,8 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     language = (spec.clean_language(args.get("language")) or art.get("language")) \
         if type_ == "code" else None
     title = spec.clean_title(args.get("title")) or art["title"]
-    if args.get("content") is not None:
+    full = args.get("content") is not None
+    if full:
         content = args["content"]
     elif args.get("old_text"):
         cur = (st.version(art["id"]) or {}).get("content", "")
@@ -501,12 +544,101 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     else:
         raise spec.ArtifactInvalid("update needs content, or old_text and new_text")
     content = _real(spec.validate(type_, content, language))
+    review: Optional[Dict[str, Any]] = None
+    regression: Optional[Dict[str, Any]] = None
+    if full:
+        regression = _regression(art, type_, content, args)
+        if regression is not None and regression.get("rejected"):
+            report(source="artifacts", err="regression")
+            return regression["message"]
+        if type_ == "markdown" and quality.flags()["on_update"]:
+            # SPEC §113: a full rewrite of a long document is reviewed again, the
+            # lost items of the previous version included in the requirements
+            draft = quality.strip_table(content)
+            if _quality_kind(ctx, type_, draft) is not None:
+                content, review = await _quality(ctx, type_, draft,
+                                                 extra=_lost_requirements(regression))
+    if regression is not None:
+        review = {**(review or {}), "regression": {k: v for k, v in regression.items()
+                                                   if k != "message"}}
     art = st.add_version(art["id"], type_, title, content, language=language, turn_id=ctx.turn_id)
+    if review is not None:
+        st.save_review(art["id"], int(art["latest_version"]), review)
     r = ref(art)
     await _emit(ctx, r)
     report(source="artifacts", results=1)
-    return (f"Artifact {art['id']} updated to v{art['latest_version']} («{title}»). Do not repeat "
-            "its content: say briefly what changed.")
+    out = (f"Artifact {art['id']} updated to v{art['latest_version']} («{title}»). Do not repeat "
+           "its content: say briefly what changed.")
+    if review is not None and (review.get("coverage") or review.get("review")):
+        out += " It was reviewed against the user's requests (the «Richieste coperte» table is updated)."
+    if regression is not None and not regression.get("accepted"):
+        out += (f"\nWARNING — the new version {_what_lost(regression)} of the previous one "
+                "(recorded)" + (":\n" + guard.listing(regression["dropped"])
+                               if regression["dropped"] else ".")
+                + "\nTell the user plainly what is missing and offer to restore it with "
+                "old_text/new_text edits.")
+    return out
+
+
+def _truthy(v: Any) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "yes", "si", "sì")
+
+
+def _regression(art: Dict[str, Any], type_: str, content: str,
+                args: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """SPEC §113: the items a full-content update drops from the previous
+    version. None = nothing dropped (or no check); `rejected` = do not save."""
+    m = guard.mode()
+    if m == "off" or not guard.checked(type_) or type_ != art["type"]:
+        return None
+    base = int(art["latest_version"])
+    prev = (store().version(art["id"]) or {}).get("content", "")
+    drops = guard.dropped(type_, prev, content)
+    shrink = guard.shrunk(type_, prev, content)
+    if not drops and shrink is None:
+        return None
+    rec: Dict[str, Any] = {"base_version": base, "count": len(drops),
+                           "dropped": drops[:guard.max_listed()], "mode": m}
+    if shrink is not None:
+        rec["shrink"] = shrink
+    if _truthy(args.get("allow_removals")):
+        reason = " ".join(str(args.get("removed_reason") or "").split())[:300]
+        if not reason:
+            raise spec.ArtifactInvalid("allow_removals needs removed_reason: what the user asked "
+                                       "to remove")
+        return {**rec, "accepted": True, "reason": reason}
+    if m == "on" and not guard.already_rejected(art["id"], base):
+        guard.mark_rejected(art["id"], base)
+        rec["rejected"] = True
+        rec["message"] = (
+            f"Artifact NOT saved: the new content of {art['id']} {_what_lost(rec)} of v{base}, "
+            "which the user did not ask to remove"
+            + (f":\n{guard.listing(drops)}\n" if drops else ".\n") +
+            "Do not rewrite the whole document: apply only the requested changes with "
+            "action=update + old_text/new_text (one call per change). If you really send the full "
+            f"content, keep these items, or list them under a final section «{guard.REMOVED_TITLE}»; "
+            "if the user asked for these removals, pass allow_removals=true with removed_reason.")
+        return rec
+    return {**rec, "accepted": False}
+
+
+def _what_lost(rec: Dict[str, Any]) -> str:
+    parts = []
+    if rec.get("count"):
+        parts.append(f"drops {rec['count']} item(s)")
+    if rec.get("shrink") is not None:
+        parts.append(f"is only {int(rec['shrink'] * 100)}% as long as the text")
+    return " and ".join(parts)
+
+
+LOST_MAX = 8
+
+
+def _lost_requirements(regression: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+    if not regression or regression.get("accepted"):
+        return []
+    return [{"req": "Mantenere dalla versione precedente: " + d[:160], "weight": "high",
+             "quote": ""} for d in regression["dropped"][:LOST_MAX]]
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
