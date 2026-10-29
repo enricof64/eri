@@ -292,3 +292,18 @@ def test_context_line_outline_for_long_documents(client, users, monkeypatch):
                                   "content": DOC})
     line = tool.context_line(res["conversation_id"])
     assert "sections: Release plan · Scope · Quality · Risks" in line and "action=read" in line
+
+
+def test_rejected_then_resubmitted_in_the_same_turn(client, users):
+    """The identical re-submit (a different result) is not counted as a duplicate
+    by the loop guard, so the artifact tool stays usable for the edit after it."""
+    aid, cid = make(client, users)
+    u = {"action": "update", "id": aid, "content": LOSSY}
+    users.llm_reply("", tool_calls=[("artifact", u)])
+    users.llm_reply("", tool_calls=[("artifact", u)])
+    users.llm_reply("", tool_calls=[("artifact", {"action": "update", "id": aid,
+                                                  "old_text": "Rate limits", "new_text": "Quotas"})])
+    users.llm_reply("Done.")
+    r = client.post("/v1/assist", json={"text": "shorter", "conversation_id": cid}, headers=A)
+    assert r.status_code == 200 and latest(aid) == 3
+    assert "Mi sono fermato" not in r.json().get("text", "")

@@ -12977,7 +12977,21 @@ ignored, code definitions, capped listing; tool: first lossy update rejected and
 and a warning, rephrased update saved, `old_text`/`new_text` bypass, `allow_removals` needs a reason, `warn` and
 `off`, big shrink rejected, `read` with `offset`, outline in the context line, and the review of an update getting
 the lost items as requirements with the stale table stripped. The golden prompt/store files (§53) change only by
-the longer tool description.
+the longer tool description. `test_steps.py`: the production sequence (read, read, full update, three edits,
+read, edit, read) is not a loop; the same read with the same result three times is; an update re-submitted after
+a rejection is not a duplicate; an identical update with an identical result still stops at two.
+
+### 113.6 Loop guard: a re-read after a change is progress
+
+In production a turn did `read`, `read`, a full `update`, three `old_text` edits (versions 8 → 11), then a third
+identical `read`, and the loop guard (§23, §81) ended it («ho chiamato «artifact» 8 volte di seguito senza fare
+progressi»): the same-arguments counter ignored the result. Now, for the actions in `steps.RESULT_KEYED`
+(`read`, `list`, `get`, `update`), a repeat is counted per (arguments, result digest): a read that returns
+changed content, or an edit that made a new version, starts a new count. The same read with the same result
+three times is still a loop (limit 3); an identical update with an identical result still stops at 2
+(`PER_TOOL_SAME_ARGS`), and `create` keeps the strict per-arguments count (a second identical create is a
+duplicate). This also lets the §113.1 re-submit (same arguments, «NOT saved» then «updated») through. The other
+rules (five failures in a row, results already seen after five calls) are unchanged.
 
 ## 114. The system prompt follows the client and the configuration (2026-10-29, branch `feat/prompt-chat-style`)
 
