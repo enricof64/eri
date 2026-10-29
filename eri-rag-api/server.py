@@ -1277,6 +1277,9 @@ class DocumentQuery(BaseModel):
         pattern="^(source|category|file_type|tag|month|doc_month|doc_year|correspondent|document_type)$")
     order: str = Field(default="recent", pattern="^(recent|title|date)$")
     limit: int = Field(default=20, ge=1, le=50)
+    # paging of a list (SPEC §120: the extraction job selects up to a few
+    # hundred documents 50 at a time); stable with order=recent|title|date
+    offset: int = Field(default=0, ge=0, le=10_000)
 
     @field_validator("doc_id_prefixes")
     @classmethod
@@ -1410,10 +1413,10 @@ def documents_query(req: DocumentQuery):
                 out["undated_excluded"] = int(r2[0]) if r2 else 0
             if req.mode == "list":
                 cur.execute(f"""SELECT payload - 'text', created_at FROM jarvis_rag
-                    WHERE {where} ORDER BY {_ORDER_SQL[req.order]} LIMIT %s""",
-                            params + [req.limit])
+                    WHERE {where} ORDER BY {_ORDER_SQL[req.order]} LIMIT %s OFFSET %s""",
+                            params + [req.limit, req.offset])
                 out["documents"] = [_doc_row(r[0] or {}, r[1]) for r in cur.fetchall()]
-                out["truncated"] = total > len(out["documents"])
+                out["truncated"] = total > req.offset + len(out["documents"])
             elif req.group_by:
                 key = _GROUP_EXPR[req.group_by]
                 lateral = ""

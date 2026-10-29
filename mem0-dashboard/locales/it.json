@@ -482,7 +482,12 @@
         "readonly": "Questi job vivono nel crontab dell'host e in compose: da qui si vedono, non si spengono.",
         "ingest_hour": "Ora dell'ingest",
         "ingest_hour_note": "Ore 0-23. Più cicli separati da virgola, es. «1,13». Di notte perché mentre indicizza la generazione del modello cala da 58 a 24 tok/s.",
-        "ingest_hour_saved": "Orario salvato: attivo entro 10 minuti"
+        "ingest_hour_saved": "Orario salvato: attivo entro 10 minuti",
+        "extract_title": "Estrazione dai documenti",
+        "extract_max_docs": "Documenti massimi per job",
+        "extract_max_tokens_doc": "Token massimi per documento",
+        "extract_note": "Campo vuoto = usa l'ambiente o il default mostrato come suggerimento. Documenti: 1-500. Token per documento: 1.000-100.000.",
+        "extract_saved": "Limiti salvati"
       },
       "routing": {
         "title": "Instradamento degli utenti (ingest)",

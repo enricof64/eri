@@ -475,7 +475,12 @@
         "readonly": "These jobs live in the host crontab and in compose: from here they can be seen, not switched off.",
         "ingest_hour": "Ingest hour",
         "ingest_hour_note": "Hours 0-23. Comma-separate for multiple cycles, e.g. \"1,13\". At night because while indexing, model generation drops from 58 to 24 tok/s.",
-        "ingest_hour_saved": "Hour saved: active within 10 minutes"
+        "ingest_hour_saved": "Hour saved: active within 10 minutes",
+        "extract_title": "Document extraction",
+        "extract_max_docs": "Max documents per job",
+        "extract_max_tokens_doc": "Max tokens per document",
+        "extract_note": "Empty field = use the environment or the default shown as a placeholder. Documents: 1-500. Tokens per document: 1,000-100,000.",
+        "extract_saved": "Limits saved"
       },
       "routing": {
         "title": "User routing (ingest)",

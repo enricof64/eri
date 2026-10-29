@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from . import llm, longjob, notify, prompt, research_limits, unattended, workers
+from . import extract, llm, longjob, notify, prompt, research_limits, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -47,6 +47,9 @@ BG_TOOLS = ["ask_brain", "task_list", "calendar_list", "contact_info", "home_sta
             "elenca_documenti", "conta_documenti"]
 MAX_QUEUED_PER_USER = 3
 RESULT_CHARS = 6000
+
+# SPEC §120: `estrai_da_documenti`'s background job, same lane as deep/long.
+ORIGIN_EXTRACT = "extract"
 
 BG_INSTRUCTIONS = (
     "[Lavoro in background: l'utente non aspetta in linea. Hai tempo: usa gli strumenti "
@@ -67,6 +70,9 @@ def _cfg() -> Dict[str, Any]:
                                    research_limits.limits().budget_s + 120),
             # SPEC §109: a long job, its whole budget plus the final synthesis
             "long_budget": longjob.limits()["budget"] + 2 * longjob.SYNTH_RESERVE_S,
+            # SPEC §120: an extraction job over many documents; floor 600s like
+            # the other background budgets, default an hour
+            "extract_budget": max(600.0, float(e.get("EXTRACT_BUDGET_S", "3600"))),
             "steps": int(e.get("BG_MAX_STEPS", "12")),
             "enabled": e.get("BG_TASKS_ENABLED", "1") not in ("0", "false", "no")}
 
@@ -199,6 +205,9 @@ def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
     out["conversation_id"] = r.get("conversation_id")
     if r.get("origin") == longjob.ORIGIN:   # SPEC §109: the checklist
         out["plan"] = longjob.public_plan(_meta(r))
+    if r.get("origin") == ORIGIN_EXTRACT:   # SPEC §120: documents done so far
+        m = _meta(r)
+        out["progress"] = {"done": int(m.get("done") or 0), "total": int(m.get("max_docs") or 0)}
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
     return out
@@ -267,7 +276,9 @@ async def run_task(tid: str) -> Dict[str, Any]:
     extra: Dict[str, Any] = {}          # Deep Search: sources + note (SPEC §37.1)
     deep = row.get("origin") == "deep_research"
     long = row.get("origin") == longjob.ORIGIN
-    budget = cfg["research_budget"] if deep else cfg["long_budget"] if long else cfg["budget"]
+    extracting = row.get("origin") == ORIGIN_EXTRACT
+    budget = (cfg["research_budget"] if deep else cfg["long_budget"] if long else
+             cfg["extract_budget"] if extracting else cfg["budget"])
     live = None                          # SPEC §76.5: the research shown live in its chat
     stopped = False
     try:
@@ -282,6 +293,9 @@ async def run_task(tid: str) -> Dict[str, Any]:
         elif long:
             # SPEC §109: chat turns in the person's conversation (background lane too)
             work = longjob.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
+        elif extracting:
+            # SPEC §120: no chat turns, straight document reads + LLM calls
+            work = extract.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
         else:
             work = _loop(p, row["goal"], cfg)
         # 2026-10-25: background work takes the background LLM lane (§26.9);
@@ -305,6 +319,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
         result, steps = job.result()
         if long and longjob.cancelled(tid):
             stopped = True               # «Ferma»: the note is in the chat already
+        if extracting and extract.cancelled(tid):
+            stopped = True               # the partial table is already in `result`
         if not result:
             status, error = "failed", "il modello non ha prodotto un resoconto"
     except asyncio.TimeoutError:
@@ -323,7 +339,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         steps = steps or int(extra.get("steps") or 0)
         log.info("research %s outcome=%s steps=%d empty=%s error=%s", tid, status, steps,
                  bool(extra.get("empty")), (error or "").split(":", 1)[0] or "-")
-    result = result[:24_000 if deep or long else RESULT_CHARS]
+    result = result[:24_000 if deep or long or extracting else RESULT_CHARS]
     short_goal = row["goal"][:80]
     if status == "done" and extra.get("empty"):
         head = "Fonti insufficienti" if extra.get("insufficient") else "Nessuna fonte trovata"
@@ -371,7 +387,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         _exec("UPDATE bg_tasks SET delivery=? WHERE id=?",
               (json.dumps({"delivered": False, "reason": "cancelled"}), tid))
         return get(tid) or {}
-    if deep or long:
+    if deep or long or extracting:
         # Keep the complete evidence report in history, a short preview in the push.
         payload["body"] = payload["body"][:300]
     try:
@@ -498,6 +514,8 @@ async def cancel_task(tid: str, p: Principal = Depends(require_principal)):
               "WHERE id=? AND status='queued'", (time.time(), tid))
     elif r["status"] == "running" and r.get("origin") == longjob.ORIGIN:
         longjob.cancel(tid)
+    elif r["status"] == "running" and r.get("origin") == ORIGIN_EXTRACT:
+        extract.cancel(tid)
     elif r["status"] == "running":
         raise ApiError(409, "bg.not_cancellable", "this running task cannot be cancelled")
     return _public(get(tid) or r, full=True)

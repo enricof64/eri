@@ -29,12 +29,15 @@ def _h() -> dict:
     return {"Authorization": f"Bearer {k}"} if k else {}
 
 
-def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None) -> Dict[str, Any]:
+def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
+             response_format=None) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
     if tools:
         p["tools"] = tools
         p["tool_choice"] = "auto"
+    if response_format:
+        p["response_format"] = response_format
     if stream:
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
@@ -62,9 +65,12 @@ def _with_system_line(messages: List[dict], line: str) -> List[dict]:
 
 async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                max_tokens: Optional[int] = None, timeout: Optional[float] = None,
-               template_kwargs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+               template_kwargs: Optional[Dict[str, Any]] = None,
+               response_format: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
-    `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34)."""
+    `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34).
+    `response_format` (SPEC §120): forwarded to the request body only when given
+    (e.g. a JSON-schema structured output for `estrai_da_documenti`)."""
     priority = PRIORITY.get()
     admitted = await _admit(priority)
     try:
@@ -74,7 +80,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
             r = await http.client().post(
                 f"{s.litellm_base}/chat/completions", headers=_h(),
                 json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens,
-                             template_kwargs=template_kwargs),
+                             template_kwargs=template_kwargs, response_format=response_format),
                 timeout=timeout or (s.llm_timeout_s if model == s.model_default
                                     else max(s.llm_timeout_s, 120)))
         except httpx.TimeoutException:

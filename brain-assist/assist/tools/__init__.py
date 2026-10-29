@@ -192,7 +192,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # whole-repository reads (GitHub, connected Forgejo, SPEC §110): in coda
              "github_repo",
              # exact listing/count of Brain documents, no semantic search: in coda
-             "elenca_documenti", "conta_documenti"]
+             "elenca_documenti", "conta_documenti",
+             # structured extraction over many documents (SPEC §120): in coda
+             "estrai_da_documenti"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -327,6 +329,7 @@ from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
 from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
 from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)
+from . import extract_tool  # noqa: E402,F401  (estrai_da_documenti, SPEC §120)
 from ..agents import consult as _consult  # noqa: E402,F401  (consult_agent, SPEC §117)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
