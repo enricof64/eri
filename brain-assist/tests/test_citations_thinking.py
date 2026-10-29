@@ -320,6 +320,20 @@ def test_ask_brain_documents_become_brain_sources(client, alice):
     assert d["sources"][0]["source"] == "paperless" and d["sources"][0]["n"] == 1
 
 
+def test_ask_brain_shows_the_partial_notice_outside_the_data(client, alice):
+    """SPEC §121: /v1/ask's notice on a count question reaches the model,
+    before (outside) the wrapped Brain data."""
+    alice.routes["POST mem0/v1/ask"] = lambda req: httpx.Response(200, json={
+        "results": [{"layer": "document", "user_id": "alice", "text": "Invoice 3",
+                     "meta": {"title": "Invoice acme", "source": "paperless", "doc_id": "paperless:3"}}],
+        "notice": {"kind": "count", "partial": True, "text": "partial: use count_documents"}})
+    _reply(alice, "", [("ask_brain", {"query": "quante fatture di acme"})])
+    _reply(alice, "Non posso contarle da qui.")
+    client.post("/v1/assist", json={"text": "quante fatture di acme?", "client": "chat"}, headers=H)
+    seen = _tool_results(alice)[0]
+    assert seen.startswith("Note (partial: use count_documents)\n<dati_esterni ")
+
+
 def test_non_chat_clients_get_no_numbers(client, alice):
     _reply(alice, "", [("web_search", {"query": "alpha"})])
     _reply(alice, "Alpha [1].")
