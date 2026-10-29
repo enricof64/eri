@@ -358,3 +358,10 @@ def test_sources_of_the_agent_become_eri_numbers():
     assert ts.get(2)["url"] == "https://example.org/rates" and ts.get(3)["doc_id"] == "doc-7"
     plain = consult._merge_sources("Rate [1].", found[:1], None)
     assert plain.startswith("Rate [1].") and "Sources:\n[1] Rates — https://example.org/rates" in plain
+
+
+def test_consult_agent_is_not_selectable_for_an_agent(client, fam):
+    names = [t["name"] for t in client.get("/v1/agents/tools", headers=A).json()["tools"]]
+    assert consult.NAME not in names
+    r = client.post("/v1/agents", json={"name": "x", "tools": ["consult_agent"]}, headers=A)
+    assert r.status_code == 422

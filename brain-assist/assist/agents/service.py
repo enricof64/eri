@@ -86,7 +86,7 @@ DEVICE_TOOLS = ("set_timer", "set_alarm", "open_app", "navigate", "media_control
 ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer", "follow_up",
                     "piano_lavoro", "mostra_ui"})
 # SPEC §117: ERI's tool to consult an agent, and what a consulted agent may
-# not use (it answers ERI, not the person). Kept in sync with consult.BLOCKED.
+# not use (it answers ERI, not the person); never selectable for an agent.
 CONSULT_TOOL = "consult_agent"
 CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "ask_user", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui"})
@@ -125,7 +125,8 @@ def catalogue(p: Any) -> List[Dict[str, Any]]:
     group entry, `device:*`."""
     from ..tools import CANONICAL, REGISTRY, visible
     names = [n for n in CANONICAL if n in REGISTRY]
-    names += sorted(n for n in REGISTRY if n not in CANONICAL and n not in CHANNEL_ONLY)
+    names += sorted(n for n in REGISTRY if n not in CANONICAL and n not in CHANNEL_ONLY
+                    and n != CONSULT_TOOL)
     out = []
     for n in visible([n for n in names if n not in ALWAYS], p):
         desc = (REGISTRY[n].description or "").strip()
