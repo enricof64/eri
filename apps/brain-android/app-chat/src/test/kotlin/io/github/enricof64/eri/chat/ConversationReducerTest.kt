@@ -3,6 +3,9 @@ package io.github.enricof64.eri.chat
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.chat.voice.ComposerVoice
+import io.github.enricof64.eri.chat.voice.PrimaryAction
 import io.github.enricof64.eri.chat.data.AttachmentBytes
 import io.github.enricof64.eri.chat.data.AttachmentRules
 import io.github.enricof64.eri.shared.history.ConversationPage
@@ -171,5 +174,46 @@ class ConversationReducerTest {
         val s = ConversationReducer.loaded(lost, page)
         assertEquals(null, s.lostTurnId)
         assertTrue(s.messages.none { it.connectionLost || it.isError })
+    }
+
+    @Test fun anErrorWithoutTurnIdDuringARegenerateClearsTheThinkingBubble() {
+        val base = ConversationReducer.loaded(ConversationState(), ConversationPage(conv("c1"), listOf(msg("u1", "user", "q"), msg("a1", "assistant", "answer", "u1"))))
+        val regenState = ConversationReducer.regenerating(base, "a1")
+        assertTrue(ConversationReducer.running(regenState))
+        val failed = ConversationReducer.onServer(regenState, ServerMessage.Error(null, "history.not_found", "not found"))
+        assertFalse(failed.busy)
+        assertTrue(failed.messages.none { it.streaming })
+        val lastMsg = failed.messages.last()
+        assertTrue(lastMsg.isError)
+        assertEquals("not found", lastMsg.text)
+        assertFalse(ConversationReducer.stale(failed))
+        assertFalse(ConversationReducer.running(failed))
+    }
+
+    @Test fun aBubbleLeftStreamingIsStaleAndKeepsStopVisible() {
+        val s = ConversationState(busy = false, messages = listOf(
+            UiMessage("a1", Role.ASSISTANT, "", streaming = true)
+        ))
+        assertTrue(ConversationReducer.stale(s))
+        assertTrue(ConversationReducer.running(s))
+        assertEquals(PrimaryAction.STOP, ComposerVoice.primary("", false, ConversationReducer.running(s), true).action)
+    }
+
+    @Test fun aTrackedTurnIsNotStale() {
+        val s = ConversationReducer.userTurn(ConversationState(), "t1", "hi")
+        assertFalse(ConversationReducer.stale(s))
+        assertTrue(ConversationReducer.running(s))
+    }
+
+    @Test fun failWithATurnIdStillTouchesOnlyThatTurn() {
+        val base = ConversationState(messages = listOf(
+            UiMessage("a1", Role.ASSISTANT, "", streaming = true, turnId = "t1"),
+            UiMessage("a2", Role.ASSISTANT, "", streaming = true, turnId = "t2")
+        ))
+        val failed = ConversationReducer.fail(base, "t1", "error")
+        assertEquals("error", failed.messages[0].text)
+        assertFalse(failed.messages[0].streaming)
+        assertTrue(failed.messages[1].streaming)
+        assertEquals("", failed.messages[1].text)
     }
 }
