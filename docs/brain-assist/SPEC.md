@@ -12802,6 +12802,7 @@ base call (revision), i.e. 2-3 LLM calls, typically one to a few minutes on the 
 | `QUALITY_REVIEW_TOKENS` / `QUALITY_REVISE_TOKENS` | 8000 / 8000 | generation budgets |
 | `QUALITY_TIMEOUT_S` | 300 | per review/revision call |
 | `QUALITY_BUDGET_S` | 600 | whole pass (the artifact tool's timeout is 10 s + this) |
+
 ## 112. «Nuovo progetto»: a real project in one go — from scratch, from a fork, local only (2026-10-29, branch `feat/new-project-flow`)
 
 Before this the owner forked on GitHub by hand, added the project in ERI Work (§95 «da un repository»), then
