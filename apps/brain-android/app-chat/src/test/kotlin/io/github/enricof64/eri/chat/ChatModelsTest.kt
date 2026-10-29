@@ -398,4 +398,66 @@ class ChatModelSelectionTest {
         assertEquals(io.github.enricof64.eri.shared.history.ModelLocation.API, ChatModels.location(cloud))
         assertEquals(io.github.enricof64.eri.shared.history.ModelLocation.API, ChatModels.location(paid))
     }
+
+    // ── SPEC §123: one reasoning selector ─────────────────────────────────────
+
+    private val qwen = ModelThinking(true, listOf("low", "medium", "high"), "high",
+        reasoningOptions = listOf("off", "low", "medium", "high"), defaultReasoning = "off")
+
+    @Test fun selectorListsOffThenLevelsAndSaysTheTruth() {
+        val state = ModelChoiceState(auto = qwen)
+        val off = ChatModels.thinkingUi(state, reasoning = false, chosenLevel = "low", reasoningModel = null)
+        assertEquals(listOf("off", "low", "medium", "high"), off.options)
+        assertEquals("off", off.option, "chip off: the chip says «No ragionamento»")
+        assertFalse(off.on)
+        val tmOff = ChatModels.turnModel(state, reasoning = false, chosenLevel = "low", reasoningModel = null)
+        assertEquals(false, tmOff.thinking, "and the turn really sends thinking=false")
+
+        val on = ChatModels.thinkingUi(state, reasoning = true, chosenLevel = null, reasoningModel = null)
+        assertEquals("high", on.option, "on without a choice: the server's default level")
+        assertTrue(on.on)
+        assertEquals("low", ChatModels.thinkingUi(state, true, "low", null).option)
+    }
+
+    @Test fun pickMapsToToggleAndLevel() {
+        assertEquals(false to null, ChatModels.pick("off"))
+        assertEquals(true to null, ChatModels.pick("on"))
+        assertEquals(true to "xhigh", ChatModels.pick("xhigh"))
+    }
+
+    @Test fun olderServerOptionsAreDerived() {
+        val old = ModelThinking(true, listOf("low", "high"), "high")
+        assertEquals(listOf("off", "low", "high"), old.options)
+        assertEquals("off", old.startOption)
+        val noLevels = ModelThinking(true)
+        assertEquals(listOf("off", "on"), noLevels.options)
+        assertEquals("on", ChatModels.option(noLevels, reasoning = true, chosenLevel = null))
+        val always = ModelThinking(true, listOf("low", "medium"), "medium", thinkingToggle = false)
+        assertEquals(listOf("low", "medium"), always.options)
+        assertEquals("medium", always.startOption)
+        assertEquals("medium", ChatModels.option(always, reasoning = false, chosenLevel = null), "always thinks: never off")
+        assertEquals(emptyList<String>(), ModelThinking().options)
+    }
+
+    @Test fun noReasoningModelHidesTheSelector() {
+        val state = ModelChoiceState(auto = qwen, models = listOf(LOCAL), selected = LOCAL.id)
+        assertTrue(ChatModels.thinkingUi(state, true, null, null).options.isEmpty())
+    }
+
+    @Test fun legacyToggleBecomesTwoOptions() {
+        val ui = ChatModels.thinkingUi(ModelChoiceState(), reasoning = true, chosenLevel = null, reasoningModel = "model-deep")
+        assertEquals(listOf("off", "on"), ui.options)
+        assertEquals("on", ui.option)
+        val locked = ChatModels.thinkingUi(ModelChoiceState(models = listOf(LOCAL), selected = LOCAL.id), true, null, "model-deep")
+        assertTrue(locked.locked)
+        assertEquals("off", locked.option, "a picked model overrides the legacy toggle: it says off")
+        assertTrue(ChatModels.thinkingUi(ModelChoiceState(), true, null, null).options.isEmpty())
+    }
+
+    @Test fun jsonDecodingOfReasoningOptions() {
+        val json = """{"id":"m","supports_thinking":true,"reasoning_levels":["low","high"],"reasoning_options":["off","low","high"],"default_reasoning":"off"}"""
+        val model = BrainJson.decodeFromString(CodeModelInfo.serializer(), json)
+        assertEquals(listOf("off", "low", "high"), model.thinking.options)
+        assertEquals("off", model.thinking.startOption)
+    }
 }

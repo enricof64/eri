@@ -9,6 +9,8 @@
  * turn of each conversation.
  */
 
+import { reasoningCaps } from './reasoning.js';
+
 export const AUTO = '';
 export const MAX_CONFIRMED = 200;
 
@@ -61,7 +63,10 @@ export function costPerMtok(cost, lang) {
  */
 export function chatModelOptions(registry) {
   const rows = Array.isArray(registry) ? registry : (registry && (registry.results || registry.models)) || [];
-  const out = [{ key: AUTO, auto: true, label: '', paid: false, available: true, reason: '', cost: null, costNote: '' }];
+  // SPEC §123: each option carries its reasoning caps (null = no reasoning selector)
+  const autoCaps = registry && !Array.isArray(registry) ? reasoningCaps(registry.default_model || registry.auto) : null;
+  const out = [{ key: AUTO, auto: true, label: '', paid: false, available: true, reason: '', cost: null, costNote: '',
+    thinking: autoCaps, capsKnown: !!(registry && !Array.isArray(registry) && (registry.default_model || registry.auto)) }];
   const seen = new Set();
   for (const r of rows) {
     if (!r || !r.id || seen.has(r.id)) continue;
@@ -72,7 +77,7 @@ export function chatModelOptions(registry) {
       // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
       cloud, vendor: r.vendor || '', spaceKey: r.key === 'space',
       // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
-      location: modelLocation(cloud, r.paid === true) });
+      location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' });
   }
   return out;
 }

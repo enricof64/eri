@@ -4,6 +4,7 @@ import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.TimelineRow
+import io.github.enricof64.eri.chat.conversation.Waiting
 import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.shared.history.HistoryMessage
 import io.github.enricof64.eri.shared.model.ServerMessage
@@ -73,5 +74,15 @@ class StepTimelineTest {
         val step = assertIs<ServerMessage.Step>(ws).step
         assertEquals(1, step.results)
         assertEquals(12.0, step.ms)
+    }
+
+    /** SPEC §123: «Sta ragionando…» only when reasoning is really on. */
+    @Test fun waitingLineSaysWhatIsGoingOn() {
+        assertEquals(Waiting.WRITING, StepTimeline.waiting(emptyList(), reasoning = false), "plain turn: no reasoning label")
+        assertEquals(Waiting.THINKING, StepTimeline.waiting(emptyList(), reasoning = true))
+        assertEquals(Waiting.WORKING, StepTimeline.waiting(listOf(tool("a", "web_search")), reasoning = false))
+        assertEquals(Waiting.WORKING, StepTimeline.waiting(listOf(tool("a", "web_search")), reasoning = true))
+        val thought = ChatStep(id = "r", kind = ChatStep.REASONING, status = "running")
+        assertEquals(Waiting.THINKING, StepTimeline.waiting(listOf(tool("a", "x"), thought), reasoning = false), "tokens stream")
     }
 }

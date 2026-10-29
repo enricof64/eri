@@ -327,17 +327,30 @@ def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
         return {}
 
 
+REASONING_OFF = "off"   # SPEC §123: the selector's «No ragionamento» option
+REASONING_ON = "on"     # … and its «Ragiona» option when the model has no levels
+
+
 def caps(th: Dict[str, Any]) -> Dict[str, Any]:
-    """Thinking capabilities: supports_thinking, reasoning_levels, default_reasoning_level."""
+    """Thinking capabilities: supports_thinking, reasoning_levels, default_reasoning_level,
+    thinking_toggle, and (SPEC §123) the one selector's `reasoning_options` (in order:
+    `off` when it can be switched off, then the levels, or `on` without levels) and
+    `default_reasoning` (the option a chat starts from without a choice or a preference:
+    `off` — a turn without `thinking` does not reason — or, for a model that always
+    thinks, its default level)."""
     if not th:
         return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None,
-                "thinking_toggle": False}
+                "thinking_toggle": False, "reasoning_options": [], "default_reasoning": None}
     levels = list(th.get("levels") or {})
-    default_level = th.get("default_level") or None
+    default_level = (th.get("default_level") or None) if levels else None
+    toggle = not th.get("always_on")
+    options = ([REASONING_OFF] if toggle else []) + (levels or [REASONING_ON])
     # thinking_toggle False = always thinks (§37.3.3): only the level is chosen
     return {"supports_thinking": True, "reasoning_levels": levels,
-            "default_reasoning_level": default_level if levels else None,
-            "thinking_toggle": not th.get("always_on")}
+            "default_reasoning_level": default_level,
+            "thinking_toggle": toggle,
+            "reasoning_options": options,
+            "default_reasoning": REASONING_OFF if toggle else (default_level or options[0])}
 
 
 def thinking_of(model_id: Optional[str], reg: Optional[Registry] = None) -> Dict[str, Any]:

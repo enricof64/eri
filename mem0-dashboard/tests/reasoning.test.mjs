@@ -1,0 +1,63 @@
+// SPEC §123: the web chat's one reasoning selector (js/chat/reasoning.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as RS from '../js/chat/reasoning.js';
+import { chatModelOptions } from '../js/chat/models.js';
+
+const qwen = { supports_thinking: true, reasoning_levels: ['low', 'medium', 'high'], default_reasoning_level: 'high',
+  thinking_toggle: true, reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning: 'off' };
+
+test('options come from the server, in order, off first', () => {
+  const c = RS.reasoningCaps(qwen);
+  assert.deepEqual(c.options, ['off', 'low', 'medium', 'high']);
+  assert.equal(c.start, 'off');
+  assert.equal(RS.reasoningCaps({ supports_thinking: false }), null, 'no reasoning: no selector');
+  assert.equal(RS.reasoningCaps(null), null);
+});
+
+test('older server: options derived from the old fields', () => {
+  assert.deepEqual(RS.reasoningCaps({ supports_thinking: true, reasoning_levels: ['low', 'high'] }).options, ['off', 'low', 'high']);
+  assert.deepEqual(RS.reasoningCaps({ supports_thinking: true }).options, ['off', 'on']);
+  const always = RS.reasoningCaps({ supports_thinking: true, reasoning_levels: ['low', 'medium'], default_reasoning_level: 'medium', thinking_toggle: false });
+  assert.deepEqual(always.options, ['low', 'medium']);
+  assert.equal(RS.currentOption(always, false), 'medium', 'always thinks: never «No»');
+});
+
+test('the selector says what the next message does', () => {
+  const c = RS.reasoningCaps(qwen);
+  assert.equal(RS.currentOption(c, false), 'off');
+  assert.equal(RS.currentOption(c, true), 'high', 'on: the model default level');
+  assert.equal(RS.currentOption(c, 'low'), 'low');
+  assert.equal(RS.currentOption(c, 'bogus'), 'high');
+  assert.equal(RS.currentOption(null, true), '');
+});
+
+test('pick and turn fields', () => {
+  const c = RS.reasoningCaps(qwen);
+  assert.equal(RS.pickReason('off'), false);
+  assert.equal(RS.pickReason('on'), true);
+  assert.equal(RS.pickReason('medium'), 'medium');
+  assert.deepEqual(RS.turnThinking(c, 'off'), { thinking: false });
+  assert.deepEqual(RS.turnThinking(c, 'high'), { thinking: true, reasoning_level: 'high' });
+  assert.deepEqual(RS.turnThinking(RS.reasoningCaps({ supports_thinking: true }), 'on'), { thinking: true });
+  assert.deepEqual(RS.turnThinking(RS.legacyCaps(), 'on'), {}, 'legacy: the reasoning model is sent instead');
+});
+
+test('labels', () => {
+  assert.equal(RS.optionText('off').key, 'tab.chat.reason_select.off');
+  assert.deepEqual(RS.optionText('high'), { key: 'tab.chat.reason_select.level', level: 'high' });
+  assert.equal(RS.levelKey('xhigh'), 'tab.chat.reason_select.levels.xhigh');
+  assert.equal(RS.levelKey('turbo'), '');
+});
+
+test('model options carry the caps (Automatico from default_model)', () => {
+  const opts = chatModelOptions({ results: [{ id: 'plain', label: 'Plain', supports_thinking: false }],
+    default_model: { id: 'base', ...qwen }, auto: qwen });
+  assert.deepEqual(opts[0].thinking.options, ['off', 'low', 'medium', 'high']);
+  assert.equal(opts[0].capsKnown, true);
+  assert.equal(opts[1].thinking, null);
+  assert.equal(opts[1].capsKnown, true);
+  const old = chatModelOptions([{ id: 'x' }]);
+  assert.equal(old[0].capsKnown, false, 'older server: legacy toggle');
+  assert.equal(old[1].capsKnown, false);
+});

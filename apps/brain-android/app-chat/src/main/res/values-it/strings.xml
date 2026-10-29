@@ -88,6 +88,8 @@
     <!-- step timeline (SPEC §23) -->
     <string name="steps_label">Passaggi della risposta</string>
     <string name="steps_thinking">Sta ragionando…</string>
+    <string name="steps_working">Sto lavorando…</string>
+    <string name="steps_writing">Sta scrivendo…</string>
     <string name="steps_thought">Ha ragionato per %1$d s</string>
     <string name="steps_used">Ha usato %1$s</string>
     <string name="steps_used_n">Ha usato %1$s (%2$d)</string>
@@ -148,6 +150,9 @@
     <string name="reasoning_level_low">Basso</string>
     <string name="reasoning_level_medium">Medio</string>
     <string name="reasoning_level_high">Alto</string>
+    <string name="reasoning_level_xhigh">Molto alto</string>
+    <string name="reasoning_selector_off">No ragionamento</string>
+    <string name="reasoning_selector_on">Ragiona · %1$s</string>
     <string name="ironic_tone_title">Tono ironico</string>
     <string name="ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
     <string name="ironic_tone_error">Non salvato: %1$s</string>

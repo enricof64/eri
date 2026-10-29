@@ -2125,6 +2125,18 @@
       "reason_hint": "Thinks before answering (slower). Applies to whoever answers this chat, ERI or an agent, and is remembered for the conversation",
       "reason_on": "on",
       "reason_off": "off",
+      "reason_select": {
+        "label": "Reasoning",
+        "off": "No reasoning",
+        "on": "Reasoning",
+        "level": "Reasoning · {level}",
+        "levels": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "xhigh": "Extra high"
+        }
+      },
       "send": "Send",
       "stop": "Stop",
       "confirm_yes": "Yes, go ahead",

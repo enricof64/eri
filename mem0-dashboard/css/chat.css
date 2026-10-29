@@ -845,6 +845,7 @@ button.chat-title:hover { color: var(--accent); }
 .chat-model-pick { max-width: 260px; min-height: 30px; padding: 3px 8px; border-radius: var(--r-pill);
   border: 1px solid var(--border-2); background: var(--surface); color: var(--text-muted); font-size: var(--f-xs); }
 .chat-model-pick--paid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+.chat-reason-pick--on { color: var(--t1); border-color: var(--t1); font-weight: 600; }
 .chat-cost { font-size: var(--f-xs); color: var(--text-muted); white-space: nowrap; }
 .code-chip--paid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 .code-card-err { display: block; margin-top: 4px; }

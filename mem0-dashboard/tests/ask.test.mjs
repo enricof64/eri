@@ -130,7 +130,8 @@ test('«Reason» toggle: per conversation, off for a new chat', () => {
   assert.equal(reasonForConversation({ id: 'c2' }, prefs, deep), false);
   prefs = rememberReason(prefs, 'c1', false);
   assert.equal(reasonForConversation({ id: 'c1', model: deep }, prefs, deep), false, 'the stored choice wins');
-  assert.equal(reasonForConversation({ id: 'c1' }, { c1: true }, ''), false, 'no reasoning model, no toggle');
+  assert.equal(reasonForConversation({ id: 'c1' }, { c1: true }, ''), true, 'SPEC §123: the stored choice holds; the model caps decide if it applies');
+  assert.equal(reasonForConversation({ id: 'c1' }, { c1: 'low' }, ''), 'low', 'a level is kept');
 });
 
 test('a chat of the old «ERI · Reason» entry opens as ERI with the toggle on', () => {
@@ -144,7 +145,7 @@ test('stored «Reason» choices: parsed defensively and capped', () => {
   assert.deepEqual(parseReasonPrefs(''), {});
   assert.deepEqual(parseReasonPrefs('not json'), {});
   assert.deepEqual(parseReasonPrefs('[1]'), {});
-  assert.deepEqual(parseReasonPrefs('{"a":true,"b":"x","c":false}'), { a: true, c: false });
+  assert.deepEqual(parseReasonPrefs('{"a":true,"b":"x","c":false,"d":"Bad level!","e":"off","f":3}'), { a: true, b: 'x', c: false }, 'SPEC §123: a level name is kept');
   let p = {};
   for (let i = 0; i < 305; i++) p = rememberReason(p, 'c' + i, i % 2 === 0);
   assert.equal(Object.keys(p).length, 300);

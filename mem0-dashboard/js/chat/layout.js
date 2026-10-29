@@ -108,13 +108,19 @@ export function modelKey(agentId) {
 
 const REASON_KEEP = 300;
 
-/** Per-conversation «Reason» choices from storage: {conversationId: true|false}. */
+const REASON_LEVEL_RX = /^[a-z][a-z0-9_-]{0,15}$/;
+const reasonValue = v => typeof v === 'boolean' || (typeof v === 'string' && REASON_LEVEL_RX.test(v) && v !== 'off' && v !== 'on');
+
+/**
+ * Per-conversation «Reason» choices from storage: {conversationId: true|false|level}
+ * (SPEC §123: a level name = on at that level).
+ */
 export function parseReasonPrefs(raw) {
   try {
     const o = JSON.parse(raw || '{}');
     if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
     const out = {};
-    for (const [k, v] of Object.entries(o)) if (typeof v === 'boolean') out[k] = v;
+    for (const [k, v] of Object.entries(o)) if (reasonValue(v)) out[k] = v;
     return out;
   } catch { return {}; }
 }
@@ -124,7 +130,7 @@ export function rememberReason(prefs, convId, on) {
   if (!convId) return prefs;
   const out = { ...prefs };
   delete out[convId];
-  out[convId] = !!on;                       // re-inserted last = most recent
+  out[convId] = reasonValue(on) ? on : !!on;  // re-inserted last = most recent
   const keys = Object.keys(out);
   for (const k of keys.slice(0, Math.max(0, keys.length - REASON_KEEP))) delete out[k];
   return out;
@@ -137,8 +143,9 @@ export function rememberReason(prefs, convId, on) {
  * New chats (no conversation) start OFF.
  */
 export function reasonForConversation(conv, prefs, reasoningModel) {
-  if (!reasoningModel || !conv || !conv.id) return false;
-  if (prefs && typeof prefs[conv.id] === 'boolean') return prefs[conv.id];
+  if (!conv || !conv.id) return false;
+  if (prefs && reasonValue(prefs[conv.id])) return prefs[conv.id];
+  if (!reasoningModel) return false;
   return !conv.agent_id && conv.model === reasoningModel;
 }
 
