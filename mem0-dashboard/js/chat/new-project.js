@@ -1,7 +1,8 @@
 /**
  * «Nuovo progetto» dialog and helpers (SPEC §112).
  *
- * Pure helpers: buildNewProjectBody, validateNewProject, defaultNameFromUrl.
+ * Pure helpers: buildNewProjectBody, validateNewProject, defaultNameFromUrl, spaceChoices,
+ * unlinkedConnections, doneView (SPEC §127).
  * Main entry: openNewProjectDialog({ spaceId, onDone, toast, t, escHtml, showTab, assist }).
  *
  * The dialog creates projects via POST /v1/code/projects with approval support.
@@ -104,6 +105,49 @@ export function defaultNameFromUrl(url) {
 }
 
 /**
+ * The spaces a project can be created in: the personal one first, then the
+ * active work spaces (from GET /v1/spaces). The «Dove» row shows only with 2+.
+ *
+ * @param {Array} spaces
+ * @returns {Array<{id, kind, name}>}
+ */
+export function spaceChoices(spaces) {
+  const rows = Array.isArray(spaces) ? spaces : [];
+  const personal = rows.filter(s => s && s.kind === 'personal');
+  const work = rows.filter(s => s && s.kind === 'work' && (s.status || 'active') === 'active');
+  return [...personal, ...work].map(s => ({ id: s.id, kind: s.kind, name: s.name || '' }));
+}
+
+/**
+ * Personal connections not usable in a work space: no connection of the space
+ * (its own or linked, §54.7) with the same provider and login.
+ *
+ * @param {Array} personal - GET /v1/code/connections
+ * @param {Array} spaceConns - GET /v1/code/connections?space_id=
+ * @returns {Array}
+ */
+export function unlinkedConnections(personal, spaceConns) {
+  const have = new Set((spaceConns || []).map(c => `${c.provider}|${String(c.login || '').toLowerCase()}`));
+  return (personal || []).filter(c => !have.has(`${c.provider}|${String(c.login || '').toLowerCase()}`));
+}
+
+/**
+ * What the «done» card shows from the server's answer (SPEC §126).
+ *
+ * @param {object} resp
+ * @returns {{folder: string, projectUrl: string|null, sessionId: string|null, space: string}}
+ */
+export function doneView(resp) {
+  const r = resp || {};
+  return {
+    folder: r.folder_path || r.folder || '',
+    projectUrl: typeof r.project_url === 'string' && /^\/(?![/\\])/.test(r.project_url) ? r.project_url : null,
+    sessionId: r.session_id || null,
+    space: (r.space && r.space.name) || '',
+  };
+}
+
+/**
  * Opens the «Nuovo progetto» dialog.
  *
  * @param {object} opts - {spaceId, onDone, toast, t, escHtml, showTab, assist, icons}
@@ -134,7 +178,9 @@ export function openNewProjectDialog(opts) {
     openSession: false,
     task: '',
     connections: [],
+    unlinked: [],
     spaces: [],
+    done: null,
     loading: true,
     error: '',
     submitting: false,
@@ -152,6 +198,11 @@ export function openNewProjectDialog(opts) {
       state.connections = resp.connections || [];
       const firstConn = state.connections[0];
       if (firstConn) state.connectionId = firstConn.id;
+      state.unlinked = [];
+      if (params) {
+        const mine = await assist('/v1/code/connections', { space: false }).catch(() => ({ connections: [] }));
+        state.unlinked = unlinkedConnections(mine.connections || [], state.connections);
+      }
     } catch (e) {
       state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.connection_load_failed');
     }
@@ -162,11 +213,18 @@ export function openNewProjectDialog(opts) {
     state.error = '';
     render();
     try {
-      const [spaces, conns] = await Promise.all([
+      const [spaces, def] = await Promise.all([
         assist('/v1/spaces', { space: false }).catch(() => ({ spaces: [] })),
-        loadConnections(),
+        state.spaceId ? Promise.resolve(null)
+          : assist('/v1/code/projects/space', { space: false }).catch(() => null),
       ]);
-      state.spaces = (spaces.spaces || []).filter(s => s.kind === 'work');
+      state.spaces = spaceChoices(spaces.spaces || []);
+      // the person's projects space (SPEC §126), not the personal one by default
+      if (!state.spaceId) {
+        const personal = state.spaces.find(s => s.kind === 'personal');
+        state.spaceId = (def && def.space && def.space.id) || (personal && personal.id) || '';
+      }
+      await loadConnections();
     } catch (e) {
       state.error = e && e.message ? String(e.message) : t('tab.chat.loading');
     }
@@ -208,17 +266,15 @@ export function openNewProjectDialog(opts) {
       </div>`;
     }
 
-    // Space selector (for work spaces when available)
-    if (state.spaces.length > 0) {
+    // «Dove»: only with 2 or more spaces (SPEC §95.10)
+    if (state.spaces.length > 1) {
       bodyHtml += `<div class="form-group">
         <label for="space-select">${escHtml(t('tab.chat.code.newproj.space_label'))}</label>
-        <select id="space-select" name="spaceId" class="search-input">
-          <option value="" ${state.spaceId ? '' : 'selected'}>
-            ${escHtml(t('tab.chat.code.newproj.space.personal'))}
-          </option>`;
+        <select id="space-select" name="spaceId" class="search-input">`;
       for (const space of state.spaces) {
+        const label = space.kind === 'personal' ? t('tab.chat.code.newproj.space.personal') : (space.name || space.id);
         bodyHtml += `<option value="${escHtml(space.id)}" ${state.spaceId === space.id ? 'selected' : ''}>
-          ${escHtml(space.name || space.id)}
+          ${escHtml(label)}
         </option>`;
       }
       bodyHtml += `</select></div>`;
@@ -236,6 +292,17 @@ export function openNewProjectDialog(opts) {
         </option>`;
       }
       bodyHtml += `</select></div>`;
+      // a personal connection not linked to this work space: link it (a link, never a token copy, §54.7)
+      const sp = state.spaces.find(s => s.id === state.spaceId);
+      for (const c of state.unlinked) {
+        const cname = c.label || c.login || c.provider;
+        const sname = (sp && sp.name) || state.spaceId;
+        bodyHtml += `<div class="form-group np-unlinked">
+          <span>${escHtml(t('tab.chat.code.newproj.not_linked', { conn: cname, space: sname }))}</span>
+          <button type="button" class="btn" data-action="link" data-cid="${escHtml(c.id)}">
+            ${escHtml(t('tab.chat.code.newproj.link', { space: sname }))}</button>
+        </div>`;
+      }
     }
 
     // Description field
@@ -293,8 +360,8 @@ export function openNewProjectDialog(opts) {
       </div>`;
     }
 
-    // Open session (personal only)
-    if (!state.spaceId.startsWith('ws_')) {
+    // Open session (any space: the server opens it in the project's space, SPEC §126)
+    {
       bodyHtml += `<div class="form-group">
         <label class="set-check"><input type="checkbox" name="openSession" ${state.openSession ? 'checked' : ''}>
           ${escHtml(t('tab.chat.code.newproj.open_session'))}
@@ -326,18 +393,38 @@ export function openNewProjectDialog(opts) {
         <h2 id="new-project-title">${escHtml(t('tab.chat.code.newproj.title'))}</h2>
         <button type="button" class="close-btn" aria-label="${escHtml(t('common.close'))}" data-action="cancel">×</button>
       </div>
-      <form class="modal-body">${bodyHtml}</form>
-      <div class="modal-footer">
+      <form class="modal-body">${state.done ? renderDone(state.done) : bodyHtml}</form>
+      <div class="modal-footer">${state.done ? `
+        <button type="button" class="btn" data-action="done-close">${escHtml(t('common.close'))}</button>
+        ${state.done.sessionId ? `<button type="button" class="btn btn-primary" data-action="done-session">
+          ${escHtml(t('tab.chat.code.newproj.open_session_now'))}</button>` : ''}
+      </div>
+    </div>` : `
         <button type="button" class="btn" data-action="cancel">${escHtml(t('common.cancel'))}</button>
         <button type="button" class="btn btn-primary" data-action="submit" ${state.submitting || state.loading ? 'disabled' : ''}>
           ${state.submitting ? escHtml(t('tab.chat.loading')) : escHtml(t('tab.chat.code.newproj.create'))}
         </button>
       </div>
-    </div>`;
+    </div>`}`;
 
     container.innerHTML = modal;
     document.body.appendChild(container);
     bindEvents();
+  }
+
+  function renderDone(v) {
+    let html = `<div class="np-done" role="status">
+      <div class="np-done-title">${escHtml(t('tab.chat.code.newproj.created', { name: state.doneName || '' }))}</div>`;
+    if (v.space) html += `<div class="np-done-row">${escHtml(t('tab.chat.code.newproj.where', { space: v.space }))}</div>`;
+    if (v.folder) {
+      html += `<div class="np-done-row"><span>${escHtml(t('tab.chat.code.newproj.folder'))}</span>
+        <code>${escHtml(v.folder)}</code>
+        <button type="button" class="btn" data-action="copy-folder">${escHtml(t('tab.chat.code.newproj.copy'))}</button></div>`;
+    }
+    if (v.projectUrl) {
+      html += `<div class="np-done-row"><a class="btn" href="${escHtml(v.projectUrl)}">${escHtml(t('tab.chat.code.newproj.open_work'))}</a></div>`;
+    }
+    return html + '</div>';
   }
 
   function renderApprovalCard(approval) {
@@ -390,7 +477,11 @@ export function openNewProjectDialog(opts) {
     // Button actions
     dialog.addEventListener('click', async (e) => {
       const action = e.target.dataset.action;
-      if (action === 'cancel') {
+      if (action === 'cancel' && state.done) {
+        const out = state.doneResp;
+        close();
+        if (onDone) onDone({ ...out, session_id: null });
+      } else if (action === 'cancel') {
         close();
       } else if (action === 'submit') {
         await handleSubmit();
@@ -398,6 +489,19 @@ export function openNewProjectDialog(opts) {
         await handleApprove();
       } else if (action === 'deny') {
         await handleDeny();
+      } else if (action === 'link') {
+        await handleLink(e.target.dataset.cid);
+      } else if (action === 'copy-folder') {
+        try { await navigator.clipboard.writeText(state.done.folder); toast(t('tab.chat.code.newproj.copied')); }
+        catch { /* no clipboard: the path stays visible */ }
+      } else if (action === 'done-close') {
+        const out = state.doneResp;
+        close();
+        if (onDone) onDone({ ...out, session_id: null });
+      } else if (action === 'done-session') {
+        const out = state.doneResp;
+        close();
+        if (onDone) onDone(out);
       }
     });
   }
@@ -442,10 +546,24 @@ export function openNewProjectDialog(opts) {
     }
   }
 
-  /** Done: the same body once more opens the first session (personal space; the server never duplicates). */
+  /** «Collega a <spazio>»: link a personal connection to the work space (SPEC §54.7), then reload. */
+  async function handleLink(cid) {
+    if (!cid) return;
+    try {
+      await assist(`/v1/code/connections/${encodeURIComponent(cid)}/spaces`,
+        { method: 'POST', body: { space_id: state.spaceId }, space: false });
+      state.connectionId = '';
+      await loadConnections();
+    } catch (e) {
+      state.error = e && e.message ? String(e.message) : t('tab.chat.code.err.connection_load_failed');
+    }
+    render();
+  }
+
+  /** Done: the same body once more opens the first session (the server never duplicates). */
   async function finish(resp) {
     let out = resp;
-    if (state.openSession && !out.session_id && !String(state.spaceId || '').startsWith('ws_')) {
+    if (state.openSession && !out.session_id) {
       try {
         out = await assist('/v1/code/projects', { body: buildNewProjectBody(state), space: false });
       } catch (e) {
@@ -455,9 +573,13 @@ export function openNewProjectDialog(opts) {
         return;
       }
     }
-    close();
-    if (onDone) onDone(out);
-    toast(t('tab.chat.code.newproj.created', { name: out.name || '' }));
+    // the card: where it went, the folder, ERI Work and the session (SPEC §127)
+    state.done = doneView(out);
+    state.doneResp = out;
+    state.doneName = out.name || '';
+    state.submitting = false;
+    state.approval = null;
+    render();
   }
 
   async function handleApprove() {

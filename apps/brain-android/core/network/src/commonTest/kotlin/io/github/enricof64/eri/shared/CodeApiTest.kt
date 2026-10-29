@@ -300,4 +300,17 @@ class CodeApiTest {
         assertEquals("done", r.status)
         assertEquals("sess_abc", r.sessionId)
     }
+
+    // SPEC §126: the default space for «Nuovo progetto»
+    @Test fun projectsSpaceReadsTheDefaultSpace() = runTest {
+        val a = api(body = """{"space":{"id":"ws_01ABC","kind":"work","name":"Acme","source":"setting"}}""")
+        val s = a.projectsSpace()
+        assertEquals("/v1/code/projects/space", seen.last().url.encodedPath)
+        assertEquals("GET", seen.last().method.value)
+        assertEquals("ws_01ABC", s.id)
+        assertEquals("work", s.kind)
+        assertEquals("Acme", s.name)
+        assertEquals("setting", s.source)
+        assertTrue(s.isWork)
+    }
 }

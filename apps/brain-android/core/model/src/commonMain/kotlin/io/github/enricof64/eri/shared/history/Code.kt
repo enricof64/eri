@@ -477,6 +477,8 @@ data class CodeForgeConnection(
     val label: String = "",
     val login: String? = null,
     @SerialName("web_url") val webUrl: String? = null,
+    /** `GET …/connections?space_id=…` only: a personal connection linked to the space (not its own). */
+    val linked: Boolean = false,
 )
 
 /** `GET /v1/code/catalog` (SPEC §28.1): local projects with forge/graph badges, and the connections. */
@@ -1056,6 +1058,27 @@ data class NewProjectRequest(
     val model: String? = null,
 )
 
+/**
+ * The space «Nuovo progetto» acts in (SPEC §126): the default personal context
+ * (`GET /v1/code/projects/space`, [source] tells where the default came from) or one
+ * entry of the «Dove» picker (the person's spaces, [source] null there).
+ */
+@Serializable
+data class NewProjectSpace(
+    val id: String,
+    /** `work` | `personal`. */
+    val kind: String = "personal",
+    val name: String = "",
+    /** `GET /v1/code/projects/space` only: `setting` | `auto`. */
+    val source: String? = null,
+) {
+    val isWork: Boolean get() = kind == "work"
+}
+
+/** `GET /v1/code/projects/space` (SPEC §126): where «Nuovo progetto» creates a project by default. */
+@Serializable
+data class CodeProjectsSpaceResponse(val space: NewProjectSpace)
+
 /** The remote repo info in a NewProjectResult. */
 @Serializable
 data class NewProjectRepo(
@@ -1073,13 +1096,19 @@ data class NewProjectResult(
     val status: String = "",
     val kind: String? = null,
     @SerialName("space_id") val spaceId: String? = null,
+    /** SPEC §126: the space it landed in, named. */
+    val space: NewProjectSpace? = null,
     val name: String? = null,
     val repo: NewProjectRepo? = null,
     val upstream: String? = null,
     val folder: String? = null,
+    /** SPEC §126: the folder's full path on the server (`folder` is the name/relative path). */
+    @SerialName("folder_path") val folderPath: String? = null,
     @SerialName("project_id") val projectId: String? = null,
     @SerialName("chat_folder_id") val chatFolderId: String? = null,
     @SerialName("session_id") val sessionId: String? = null,
+    /** SPEC §126: a dashboard path (`/?space=…&project=…`); open it on the web, never fetch it. */
+    @SerialName("project_url") val projectUrl: String? = null,
     @SerialName("approval_id") val approvalId: String? = null,
     @SerialName("approval_status") val approvalStatus: String? = null,
     /** `code.xxx: message` when `status` is `error` (a plain string). */

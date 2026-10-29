@@ -1,7 +1,8 @@
 /**
  * Chat preferences model (no DOM, no imports of DOM modules) — SPEC §37.3.
  * The person's chat preferences shared with the Android app:
- * show_thinking, ironic_tone, reasoning_default, reasoning_level, default_model.
+ * show_thinking, ironic_tone, reasoning_default, reasoning_level, default_model, projects_space
+ * (where «Nuovo progetto» creates a project, SPEC §126).
  *
  * Unit-tested in tests/chat-prefs-model.test.mjs.
  */
@@ -15,7 +16,8 @@
  *   ironicTone: bool (default false),
  *   reasoningDefault: bool (default false),
  *   reasoningLevel: string ('' when null),
- *   defaultModel: string ('' when null)
+ *   defaultModel: string ('' when null),
+ *   projectsSpace: string ('' when null = automatic)
  * }
  */
 export function normalizePrefs(raw) {
@@ -26,6 +28,7 @@ export function normalizePrefs(raw) {
     reasoningDefault: raw.reasoning_default === true,
     reasoningLevel: raw.reasoning_level || '',
     defaultModel: raw.default_model || '',
+    projectsSpace: raw.projects_space || '',
   };
 }
 
@@ -92,6 +95,18 @@ function dedup(arr) {
 }
 
 /**
+ * GET /v1/spaces → the «Spazio dei nuovi progetti» menu: '' (automatic), 'personal',
+ * then the active work spaces. Empty when the person has no work space (nothing to choose).
+ */
+export function projectsSpaceChoices(spaces) {
+  const work = (Array.isArray(spaces) ? spaces : []).filter(s => s && s.kind === 'work'
+    && (s.status || 'active') === 'active');
+  if (!work.length) return [];
+  return [{ id: '', label: null }, { id: 'personal', label: null },
+    ...work.map(s => ({ id: s.id, label: s.name || s.id }))];
+}
+
+/**
  * Single field change → PUT body: one of the five fields.
  * field: 'show_thinking' | 'ironic_tone' | 'reasoning_default' | 'reasoning_level' | 'default_model'
  * value: boolean (for 'show_thinking', 'ironic_tone', 'reasoning_default') or string (for 'reasoning_level', 'default_model')
@@ -106,6 +121,7 @@ export function prefsPatch(field, value) {
     'reasoning_default': 'reasoning_default',
     'reasoning_level': 'reasoning_level',
     'default_model': 'default_model',
+    'projects_space': 'projects_space',
   };
   const key = map[field];
   if (!key) return {};

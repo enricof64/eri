@@ -170,4 +170,43 @@ class NewProjectFormTest {
         assertEquals("Create README", req.task)
         assertNull(req.connectionId) // local projects don't need connection
     }
+
+    // SPEC §126: the «Dove» space picker and the unlinked-personal-connection hint
+
+    @Test
+    fun unlinkedConnectionsFindsOnesTheSpaceCannotUse() {
+        val personal = listOf(
+            CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice"),
+            CodeForgeConnection(id = "fj1", provider = "forgejo", label = "Forgejo", login = "alice"),
+        )
+        val spaceConnections = listOf(CodeForgeConnection(id = "fj1", provider = "forgejo", label = "Forgejo", login = "alice", linked = true))
+        val unlinked = NewProjectFormLogic.unlinkedConnections(personal, spaceConnections)
+        assertEquals(listOf("gh1"), unlinked.map { it.id })
+    }
+
+    @Test
+    fun unlinkedConnectionsEmptyWhenEveryPersonalOneIsUsable() {
+        val personal = listOf(CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice"))
+        val spaceConnections = listOf(CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice", linked = true))
+        assertEquals(emptyList(), NewProjectFormLogic.unlinkedConnections(personal, spaceConnections))
+    }
+
+    @Test
+    fun showSpaceRowOnlyWithTwoOrMoreSpaces() {
+        val one = NewProjectUi(spaces = listOf(NewProjectSpace(id = "personal:alice", kind = "personal", name = "Personale")))
+        assertEquals(false, one.showSpaceRow)
+        val two = NewProjectUi(spaces = one.spaces + NewProjectSpace(id = "ws_1", kind = "work", name = "Acme"))
+        assertEquals(true, two.showSpaceRow)
+    }
+
+    @Test
+    fun showUnlinkedHintOnlyInAWorkSpace() {
+        val gh = CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice")
+        val personalSpace = NewProjectUi(form = NewProjectForm(spaceId = "personal:alice"), personalConnections = listOf(gh))
+        assertEquals(false, personalSpace.showUnlinkedHint)
+        val workSpace = NewProjectUi(form = NewProjectForm(spaceId = "ws_1"), personalConnections = listOf(gh), connections = emptyList())
+        assertEquals(true, workSpace.showUnlinkedHint)
+        val serverSaidSo = NewProjectUi(form = NewProjectForm(spaceId = "ws_1"), connectionNotLinked = true)
+        assertEquals(true, serverSaidSo.showUnlinkedHint)
+    }
 }

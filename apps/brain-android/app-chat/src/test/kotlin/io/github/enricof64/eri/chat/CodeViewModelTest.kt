@@ -19,6 +19,7 @@ import io.github.enricof64.eri.shared.history.CodeFinishRequest
 import io.github.enricof64.eri.shared.history.CodeFinishResult
 import io.github.enricof64.eri.shared.history.CodeConnection
 import io.github.enricof64.eri.shared.history.CodeForgeCaps
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.shared.history.CodeProject
@@ -185,11 +186,28 @@ class FakeCode : CodeSource {
     override suspend fun newProject(body: io.github.enricof64.eri.shared.history.NewProjectRequest):
             io.github.enricof64.eri.shared.history.NewProjectResult { guard(); npRequests += body; return npNext() }
     override suspend fun newProjectStatus(key: String) = run { guard(); npNext() }
-    override suspend fun connections(spaceId: String?) = listOf(
-        io.github.enricof64.eri.shared.history.CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice"))
+    /** null = the default: a single `gh1` connection, whatever space is asked. */
+    var connectionsResult: List<CodeForgeConnection>? = null
+    /** `connections(spaceId)` only, for a work space: its own connections (default: same as [connectionsResult]). */
+    var spaceConnectionsResult: List<CodeForgeConnection>? = null
+    val connectionsCalls = mutableListOf<String?>()
+    override suspend fun connections(spaceId: String?): List<CodeForgeConnection> {
+        connectionsCalls += spaceId
+        val default = connectionsResult ?: listOf(
+            io.github.enricof64.eri.shared.history.CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice"))
+        return if (spaceId != null) (spaceConnectionsResult ?: default) else default
+    }
     override suspend fun decideApproval(approvalId: String, decision: String, nonce: String) {
         guard(); npDecisions += Triple(approvalId, decision, nonce)
     }
+
+    // SPEC §126: the default space and the «Dove» picker
+    var projectsSpaceResult: io.github.enricof64.eri.shared.history.NewProjectSpace? = null
+    var spacesResult: List<io.github.enricof64.eri.shared.history.NewProjectSpace> = emptyList()
+    var webBaseResult: String? = null
+    override suspend fun projectsSpace() = projectsSpaceResult
+    override suspend fun spaces() = spacesResult
+    override suspend fun webBase() = webBaseResult
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -456,6 +474,7 @@ class CodeViewModelTest {
         vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.LOCAL, name = "notes") }
         vm.submitNewProject()
         val ui = vm.state.value.newProject!!
+        // the sheet stays open on "done": no sessionId here, so there is nothing to follow into
         assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.DONE, ui.phase)
         val sent = f.npRequests.single()
         assertEquals("local", sent.kind)
@@ -496,6 +515,12 @@ class CodeViewModelTest {
         assertEquals(2, f.npRequests.size)
         assertEquals(f.npRequests[0], f.npRequests[1])
         assertEquals("tool", f.npRequests[0].name)
+        // the sheet stays open on "done": the result card, not an auto-close/auto-open
+        ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.DONE, ui.phase)
+        assertEquals("s1", ui.result?.sessionId)
+        // «Apri sessione» closes the sheet and follows it
+        vm.openCreatedSession()
         assertNull(vm.state.value.newProject)
         assertEquals(CodePage.SESSION, vm.state.value.page)
         vm.home()
@@ -516,5 +541,70 @@ class CodeViewModelTest {
         ui = vm.state.value.newProject!!
         assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.DONE, ui.phase)
         assertEquals(2, f.npRequests.size)
+    }
+
+    // SPEC §126: the default space, the «Dove» picker, and the unlinked-connection hint
+
+    @Test fun openNewProjectLoadsTheDefaultWorkSpaceAndItsOwnConnections() = runTest {
+        val f = FakeCode().apply {
+            npAnswers += np("done")
+            projectsSpaceResult = io.github.enricof64.eri.shared.history.NewProjectSpace(id = "ws_1", kind = "work", name = "Acme")
+            spacesResult = listOf(
+                io.github.enricof64.eri.shared.history.NewProjectSpace(id = "personal:alice", kind = "personal", name = "Personale"),
+                io.github.enricof64.eri.shared.history.NewProjectSpace(id = "ws_1", kind = "work", name = "Acme"))
+            spaceConnectionsResult = listOf(
+                io.github.enricof64.eri.shared.history.CodeForgeConnection(id = "ws1", provider = "github", label = "Acme org", login = "acme"))
+        }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openNewProject()
+        val ui = vm.state.value.newProject!!
+        assertEquals("ws_1", ui.form.spaceId)
+        assertEquals("ws1", ui.form.connectionId)
+        // the work space's own connections, AND the personal ones (to spot which ones are not linked)
+        assertEquals(listOf("ws_1", null), f.connectionsCalls)
+        assertTrue(ui.showSpaceRow)
+        // one personal connection ("gh1") is not usable in Acme (no shared provider+login)
+        assertEquals(listOf("gh1"), ui.unlinkedConnections.map { it.id })
+        assertTrue(ui.showUnlinkedHint)
+    }
+
+    @Test fun selectNewProjectSpaceReloadsConnectionsAndResetsTheChosenOne() = runTest {
+        val f = FakeCode().apply {
+            spacesResult = listOf(
+                io.github.enricof64.eri.shared.history.NewProjectSpace(id = "personal:alice", kind = "personal", name = "Personale"),
+                io.github.enricof64.eri.shared.history.NewProjectSpace(id = "ws_1", kind = "work", name = "Acme"))
+            spaceConnectionsResult = listOf(
+                io.github.enricof64.eri.shared.history.CodeForgeConnection(id = "ws1", provider = "github", label = "Acme org", login = "acme"))
+        }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openNewProject() // defaults to personal: no projectsSpace() answer
+        assertEquals("gh1", vm.state.value.newProject!!.form.connectionId)
+        vm.selectNewProjectSpace("ws_1")
+        val ui = vm.state.value.newProject!!
+        assertEquals("ws_1", ui.form.spaceId)
+        assertEquals("ws1", ui.form.connectionId)
+        assertTrue(f.connectionsCalls.contains("ws_1"))
+    }
+
+    @Test fun oneSpaceHidesTheDoveRow() = runTest {
+        val f = FakeCode() // spacesResult empty by default: older server / spaces disabled
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openNewProject()
+        assertEquals(false, vm.state.value.newProject!!.showSpaceRow)
+    }
+
+    @Test fun connectionNotLinkedErrorShowsTheHintWithoutLosingTheForm() = runTest {
+        // simulate the 422 the server answers when the chosen connection is not linked to the space
+        val f = object : CodeSource by FakeCode() {
+            override suspend fun newProject(body: io.github.enricof64.eri.shared.history.NewProjectRequest) =
+                throw BrainApiException(422, "code.connection_not_linked", "not linked to Acme")
+        }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openNewProject()
+        vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.LOCAL, name = "notes") }
+        vm.submitNewProject()
+        val ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.FORM, ui.phase)
+        assertTrue(ui.connectionNotLinked)
     }
 }

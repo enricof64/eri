@@ -444,7 +444,8 @@ private fun ChatApp(
     }
 
     val code = viewModel(key = "code-$vmKey") {
-        io.github.enricof64.eri.chat.code.CodeViewModel(io.github.enricof64.eri.chat.code.ApiCodeSource(app.repository), describe)
+        io.github.enricof64.eri.chat.code.CodeViewModel(
+            io.github.enricof64.eri.chat.code.ApiCodeSource(app.repository) { app.sections(null) }, describe)
     }
 
     // SPEC §26.3: the Code stream says «on screen»; in the background it closes, so approvals arrive as a push

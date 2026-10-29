@@ -121,6 +121,7 @@ import io.github.enricof64.eri.shared.history.NewProjectFormLogic
 import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.history.NewProjectPhase
 import io.github.enricof64.eri.shared.history.NewProjectUi
+import io.github.enricof64.eri.shared.model.IntegrationsUi
 import io.github.enricof64.eri.chat.code.CodeNotice
 import io.github.enricof64.eri.chat.code.CodePage
 import io.github.enricof64.eri.chat.code.CodeReducer
@@ -1413,6 +1414,18 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             }
         }
         Spacer(Modifier.height(Space.sm))
+        // SPEC §126: «Dove» only with the personal space and at least one work space
+        if (np.showSpaceRow) {
+            Text(stringResource(R.string.new_project_space), style = MaterialTheme.typography.labelMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                np.spaces.forEach { sp ->
+                    FilterChip(selected = f.spaceId == sp.id, enabled = editable,
+                        onClick = { vm.selectNewProjectSpace(sp.id) },
+                        label = { Text(if (sp.isWork) sp.name.ifBlank { sp.id } else stringResource(R.string.new_project_space_personal)) })
+                }
+            }
+            Spacer(Modifier.height(Space.sm))
+        }
         if (f.kind == NewProjectKind.FORK) {
             NpField(f.sourceUrl, R.string.new_project_source_url, editable, hint = R.string.new_project_source_url_hint) { v ->
                 vm.editNewProject { it.copy(sourceUrl = v.trim()) } }
@@ -1431,6 +1444,21 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                     FilterChip(selected = f.connectionId == c.id, enabled = editable,
                         onClick = { vm.editNewProject { it.copy(connectionId = c.id) } },
                         label = { Text(listOfNotNull(c.label.ifBlank { c.provider }, c.login).joinToString(" · ")) })
+                }
+            }
+        }
+        // SPEC §126: linking a connection to a space is web-only (code.web_only): the app only shows the hint
+        if (np.showUnlinkedHint) {
+            val ctx = LocalContext.current
+            val spaceName = np.spaces.firstOrNull { it.id == f.spaceId }?.name?.ifBlank { null } ?: f.spaceId.orEmpty()
+            // Impostazioni → Spazi is where a saved connection is linked to a space (§54.7)
+            val link = f.spaceId?.let { IntegrationsUi.link(np.webBase, IntegrationsUi.settingsPath("spazi")) }
+            Column(Modifier.padding(top = Space.xs)) {
+                Text(stringResource(R.string.new_project_not_linked, np.unlinkedConnections.firstOrNull()?.label.orEmpty().ifEmpty {
+                    stringResource(R.string.new_project_unlinked_fallback)
+                }, spaceName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (link != null) {
+                    TextButton(onClick = { ctx.openHttps(link) }) { Text(stringResource(R.string.new_project_link_connection, spaceName)) }
                 }
             }
         }
@@ -1477,11 +1505,32 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                     onClick = vm::submitNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }
             NewProjectPhase.DONE -> {
+                val ctx = LocalContext.current
+                val copiedLabel = stringResource(R.string.copied)
+                val folder = np.result?.folderPath ?: np.result?.folder
                 Text(stringResource(R.string.new_project_success), style = MaterialTheme.typography.titleSmall)
-                listOfNotNull(np.result?.repo?.url, np.result?.folder?.let { "/$it" }).forEach {
-                    Text(it, style = MaterialTheme.typography.bodySmall)
+                np.result?.repo?.url?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (folder != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(folder, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            copyToClipboard(ctx, "folder", folder)
+                            Toast.makeText(ctx, copiedLabel, Toast.LENGTH_SHORT).show()
+                        }) { Text(stringResource(R.string.action_copy)) }
+                    }
                 }
                 Spacer(Modifier.height(Space.sm))
+                val projectUrl = np.result?.projectUrl?.let { IntegrationsUi.link(np.webBase, it) }
+                if (projectUrl != null) {
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_open_work),
+                        onClick = { ctx.openHttps(projectUrl) }, height = 50.dp, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(Space.xs))
+                }
+                if (np.result?.sessionId != null) {
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_open_session_button),
+                        onClick = vm::openCreatedSession, height = 50.dp, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(Space.xs))
+                }
                 io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_close),
                     onClick = vm::closeNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }

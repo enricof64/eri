@@ -72,6 +72,14 @@ object NewProjectFormLogic {
         }
     }
 
+    /**
+     * Personal connections not usable in work space [spaceConnections] (SPEC §126): no space
+     * connection shares their provider+login, so the server would answer 422 `code.connection_not_linked`.
+     * Linking one is web-only — this only decides whether to show the hint.
+     */
+    fun unlinkedConnections(personal: List<CodeForgeConnection>, spaceConnections: List<CodeForgeConnection>): List<CodeForgeConnection> =
+        personal.filter { p -> spaceConnections.none { it.provider == p.provider && it.login == p.login } }
+
     /** Convert validated form to API request. */
     fun toRequest(form: NewProjectForm): NewProjectRequest {
         val finalName = when (form.kind) {
@@ -108,7 +116,16 @@ enum class NewProjectPhase { FORM, SUBMITTING, APPROVAL, RUNNING, DONE, ERROR }
 /** The sheet's state: the form, the connections to pick from, and the server's answer. */
 data class NewProjectUi(
     val form: NewProjectForm = NewProjectForm(),
+    /** The connections usable with [form]'s space: personal ones, or a work space's (own + linked). */
     val connections: List<CodeForgeConnection> = emptyList(),
+    /** SPEC §126: the person's spaces (personal + work), for the «Dove» picker; <2 = no picker. */
+    val spaces: List<NewProjectSpace> = emptyList(),
+    /** This profile's OWN personal connections, to flag the ones not linked to a chosen work space. */
+    val personalConnections: List<CodeForgeConnection> = emptyList(),
+    /** The server refused a write with 422 `code.connection_not_linked`: show the hint even if the heuristic missed it. */
+    val connectionNotLinked: Boolean = false,
+    /** `web_base` of `GET /v1/integrations`: turns a dashboard path ([NewProjectResult.projectUrl], the «Collega» hint) into an https link. */
+    val webBase: String? = null,
     val formError: NewProjectFormError? = null,
     val phase: NewProjectPhase = NewProjectPhase.FORM,
     val result: NewProjectResult? = null,
@@ -116,6 +133,16 @@ data class NewProjectUi(
     val deciding: Boolean = false,
     val error: String? = null,
 ) {
+    /** The chosen space is a work space (`ws_…`): only there can a personal connection be unlinked. */
+    val isWorkSpace: Boolean get() = form.spaceId?.startsWith("ws_") == true
+    /** «Dove: <spazio>» only with the personal space and at least one work space. */
+    val showSpaceRow: Boolean get() = spaces.size >= 2
+    /** Personal connections the chosen work space cannot use yet (SPEC §126). */
+    val unlinkedConnections: List<CodeForgeConnection> get() =
+        if (!isWorkSpace) emptyList() else NewProjectFormLogic.unlinkedConnections(personalConnections, connections)
+    /** Show the «non è collegata» hint: the heuristic found one, or the server just refused one. */
+    val showUnlinkedHint: Boolean get() = isWorkSpace && (unlinkedConnections.isNotEmpty() || connectionNotLinked)
+
     /** The phase a server answer puts the sheet in. */
     fun with(r: NewProjectResult): NewProjectUi = copy(
         result = r,

@@ -668,6 +668,13 @@
     <string name="new_project_cancel">Cancel</string>
     <string name="new_project_approval_title">Create project</string>
     <string name="new_project_approval_waiting">Waiting for approval…</string>
+    <string name="new_project_space">Where</string>
+    <string name="new_project_space_personal">Personal</string>
+    <string name="new_project_not_linked">%1$s is not linked to %2$s</string>
+    <string name="new_project_unlinked_fallback">That connection</string>
+    <string name="new_project_link_connection">Link to %1$s</string>
+    <string name="new_project_open_work">Open in ERI Work</string>
+    <string name="new_project_open_session_button">Open session</string>
 
     <!-- Notifications of ERI Chat (SPEC §4.A.3) and approvals in the conversation (SPEC §26.3) -->
     <string name="notif_channel_answers">Answers</string>

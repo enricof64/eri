@@ -607,7 +607,10 @@
         "unavailable_model": "{label} (unavailable)",
         "error": "Could not load preferences: {message}",
         "saved": "Preferences updated",
-        "note": "Apply to ERI Chat and the web chat. The composer can change them for the open conversation."
+        "note": "Apply to ERI Chat and the web chat. The composer can change them for the open conversation.",
+        "projects_space_label": "Space for new projects",
+        "projects_space_auto": "Automatic (where your projects are)",
+        "projects_space_personal": "Personal"
       },
       "asp": {
         "title": "Appearance",
@@ -2566,7 +2569,15 @@
           "create": "Create",
           "approve_on_phone": "Approve it on your phone: the request was sent as a notification.",
           "space_label": "Project space",
-          "source_url_placeholder": "URL of the repository to fork"
+          "source_url_placeholder": "URL of the repository to fork",
+          "not_linked": "«{conn}» is not linked to «{space}»",
+          "link": "Link to {space}",
+          "where": "Space: {space}",
+          "folder": "Folder",
+          "copy": "Copy",
+          "copied": "Path copied",
+          "open_work": "Open in ERI Work",
+          "open_session_now": "Open session"
         },
         "all_sessions": "All sessions",
         "delete": "Delete",

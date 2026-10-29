@@ -271,3 +271,37 @@ test('defaultNameFromUrl with trailing slashes', () => {
   assert.equal(NP.defaultNameFromUrl('https://github.com/acme/tool/'), 'tool');
   assert.equal(NP.defaultNameFromUrl('https://github.com/acme/tool.git/'), 'tool');
 });
+
+// ── SPEC §127: space, links, done card ──
+
+test('spaceChoices: personal first, then active work spaces', () => {
+  const rows = NP.spaceChoices([
+    { id: 'ws_A', kind: 'work', name: 'Progetti' },
+    { id: 'personal:alice', kind: 'personal', name: '' },
+    { id: 'ws_B', kind: 'work', name: 'Old', status: 'archived' },
+  ]);
+  assert.deepEqual(rows.map(r => r.id), ['personal:alice', 'ws_A']);
+  assert.deepEqual(NP.spaceChoices(null), []);
+});
+
+test('unlinkedConnections: personal ones without a same provider+login in the space', () => {
+  const mine = [{ id: 'p1', provider: 'github', login: 'Alice' }, { id: 'p2', provider: 'forgejo', login: 'alice' }];
+  const space = [{ id: 'l1', provider: 'github', login: 'alice', linked: true }];
+  assert.deepEqual(NP.unlinkedConnections(mine, space).map(c => c.id), ['p2']);
+  assert.deepEqual(NP.unlinkedConnections(mine, []).map(c => c.id), ['p1', 'p2']);
+});
+
+test('doneView: folder path, ERI Work link, session', () => {
+  const v = NP.doneView({ folder: 'scan', folder_path: '/projects/scan', project_url: '/?space=ws_A&project=pr_B',
+    session_id: 'cs_1', space: { id: 'ws_A', name: 'Progetti' } });
+  assert.deepEqual(v, { folder: '/projects/scan', projectUrl: '/?space=ws_A&project=pr_B', sessionId: 'cs_1', space: 'Progetti' });
+  const w = NP.doneView({ folder: 'notes', project_url: 'https://evil.example/' });
+  assert.equal(w.folder, 'notes');
+  assert.equal(w.projectUrl, null);
+  assert.equal(w.sessionId, null);
+});
+
+test('doneView: a protocol-relative URL is not a dashboard path', () => {
+  assert.equal(NP.doneView({ project_url: '//evil.example/x' }).projectUrl, null);
+  assert.equal(NP.doneView({ project_url: '/\\evil.example' }).projectUrl, null);
+});
