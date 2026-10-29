@@ -615,6 +615,41 @@
     <string name="code_chat_closed">Questa sessione è chiusa: la leggi qui.</string>
     <string name="code_chat_resume_hint">La sessione si è fermata. Puoi riprenderla o scrivere un nuovo messaggio.</string>
 
+    <!-- Nuovo progetto (SPEC §112) -->
+    <string name="new_project_button">Nuovo progetto</string>
+    <string name="new_project_title">Crea un nuovo progetto</string>
+    <string name="new_project_kind_scratch">Da zero</string>
+    <string name="new_project_kind_fork">Da un fork</string>
+    <string name="new_project_kind_local">Solo locale</string>
+    <string name="new_project_name">Nome del progetto</string>
+    <string name="new_project_name_hint">my-app</string>
+    <string name="new_project_description">Descrizione</string>
+    <string name="new_project_description_hint">Descrizione opzionale del progetto (max 350 caratteri)</string>
+    <string name="new_project_connection">Connessione GitHub / Forgejo</string>
+    <string name="new_project_source_url">URL repository da forkare</string>
+    <string name="new_project_source_url_hint">https://github.com/acme/tool</string>
+    <string name="new_project_repo_owner">Proprietario repository</string>
+    <string name="new_project_private">Repository privata</string>
+    <string name="new_project_license">Template licenza</string>
+    <string name="new_project_gitignore">Template .gitignore</string>
+    <string name="new_project_git_init">Inizializza repository git</string>
+    <string name="new_project_brain_project">Crea progetto ERI Brain</string>
+    <string name="new_project_open_session">Apri la prima sessione</string>
+    <string name="new_project_task">Compito iniziale</string>
+    <string name="new_project_task_hint">Opzionale: cosa deve fare ERI per primo?</string>
+    <string name="new_project_error_name_required">Il nome del progetto è obbligatorio</string>
+    <string name="new_project_error_name_invalid">Il nome deve iniziare con una lettera o numero, poi alfanumerico, punti, trattini o underscore (max 100 caratteri)</string>
+    <string name="new_project_error_source_required">L\'URL della repository è obbligatorio</string>
+    <string name="new_project_error_connection_required">Seleziona una connessione GitHub / Forgejo</string>
+    <string name="new_project_error_session_needs_git">Inizializza git per aprire una sessione</string>
+    <string name="new_project_creating">Creazione progetto…</string>
+    <string name="new_project_success">Progetto creato</string>
+    <string name="new_project_error">Creazione progetto fallita</string>
+    <string name="new_project_retry">Riprova</string>
+    <string name="new_project_cancel">Annulla</string>
+    <string name="new_project_approval_title">Crea progetto</string>
+    <string name="new_project_approval_waiting">In attesa di approvazione…</string>
+
     <!-- Notifiche di ERI Chat (SPEC §4.A.3) e approvazioni nella conversazione (SPEC §26.3) -->
     <string name="notif_channel_answers">Risposte</string>
     <string name="notif_channel_answers_desc">ERI ha risposto, sessioni ERI Code terminate</string>
@@ -900,4 +935,6 @@
     <string name="gallery_hide">Nascondi</string>
     <string name="gallery_show">Mostra</string>
     <string name="gallery_delete">Elimina</string>
+    <string name="new_project_denied">Creazione del progetto negata</string>
+    <string name="new_project_close">Chiudi</string>
 </resources>

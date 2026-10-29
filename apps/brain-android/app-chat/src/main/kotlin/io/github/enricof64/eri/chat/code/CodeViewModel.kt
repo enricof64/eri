@@ -32,6 +32,13 @@ import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeSpaceProject
 import io.github.enricof64.eri.shared.history.CodeUnifiedProject
 import io.github.enricof64.eri.shared.history.CodeStatus
+import io.github.enricof64.eri.shared.history.NewProjectRequest
+import io.github.enricof64.eri.shared.history.NewProjectResult
+import io.github.enricof64.eri.shared.history.NewProjectForm
+import io.github.enricof64.eri.shared.history.NewProjectFormLogic
+import io.github.enricof64.eri.shared.history.NewProjectPhase
+import io.github.enricof64.eri.shared.history.NewProjectUi
+import io.github.enricof64.eri.shared.net.NewProjectRunner
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.model.ApprovalRequest
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -105,6 +112,14 @@ interface CodeSource {
     suspend fun forks(project: String, fresh: Boolean = false): CodeForkList = CodeForkList()
     /** SPEC §86: remove the merged, clean forks ([paths] empty = all of them). */
     suspend fun cleanForks(project: String, paths: List<String>): CodeForkCleanup = CodeForkCleanup()
+    /** SPEC §112: create a new project (scratch, fork, or local). */
+    suspend fun newProject(body: NewProjectRequest): NewProjectResult = throw UnsupportedOperationException()
+    /** SPEC §112: where a creation stands. */
+    suspend fun newProjectStatus(key: String): NewProjectResult = throw UnsupportedOperationException()
+    /** SPEC §112: the forge connections (personal, or of work space [spaceId]). */
+    suspend fun connections(spaceId: String?): List<CodeForgeConnection> = emptyList()
+    /** «Approva» / «Nega» on an approval card (`/v1/app/approvals/{id}`). */
+    suspend fun decideApproval(approvalId: String, decision: String, nonce: String) { throw UnsupportedOperationException() }
 }
 
 /** The real one: the API of the ACTIVE profile. */
@@ -147,6 +162,12 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
     override suspend fun cleanForks(project: String, paths: List<String>) = api().cleanForks(project, paths)
+    override suspend fun newProject(body: NewProjectRequest) = api().newProject(body)
+    override suspend fun newProjectStatus(key: String) = api().newProjectStatus(key)
+    override suspend fun connections(spaceId: String?) = api().connections(spaceId)
+    override suspend fun decideApproval(approvalId: String, decision: String, nonce: String) {
+        api().decideApproval(approvalId, decision, nonce)
+    }
 }
 
 enum class CodePage { HOME, NEW, SESSION }
@@ -413,6 +434,7 @@ data class CodeUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val form: NewSessionForm? = null,
+    val newProject: NewProjectUi? = null,
     val open: OpenSession? = null,
 )
 
@@ -653,6 +675,80 @@ class CodeViewModel(
     }
 
     fun editForm(f: (NewSessionForm) -> NewSessionForm) = _state.update { s -> s.copy(form = s.form?.let { f(it).normalized() }) }
+
+    // ── new project (SPEC §112) ──────────────────────────────────────────
+
+    private var newProjectJob: Job? = null
+    /** How often a pending creation is read again (tests set 0). */
+    var newProjectPollMs: Long = 2_000L
+
+    /** «Nuovo progetto»: the sheet, with the personal forge connections. */
+    fun openNewProject() {
+        _state.update { it.copy(newProject = NewProjectUi()) }
+        viewModelScope.launch {
+            val conns = try { source.connections(null) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            _state.update { s -> s.copy(newProject = s.newProject?.let { np ->
+                np.copy(connections = conns, form = if (np.form.connectionId == null && conns.isNotEmpty())
+                    np.form.copy(connectionId = conns.first().id) else np.form)
+            }) }
+        }
+    }
+
+    fun editNewProject(f: (NewProjectForm) -> NewProjectForm) = _state.update { s ->
+        s.copy(newProject = s.newProject?.let { it.copy(form = f(it.form), formError = null) })
+    }
+
+    /** Send (or send again, «Riprova»): the server is idempotent, so a retry never duplicates anything. */
+    fun submitNewProject() {
+        val np = _state.value.newProject ?: return
+        NewProjectFormLogic.validate(np.form)?.let { err ->
+            _state.update { it.copy(newProject = np.copy(formError = err)) }
+            return
+        }
+        val req = NewProjectFormLogic.toRequest(np.form)
+        _state.update { it.copy(newProject = np.copy(phase = NewProjectPhase.SUBMITTING, error = null, approval = null)) }
+        newProjectJob?.cancel()
+        newProjectJob = viewModelScope.launch {
+            try {
+                val end = NewProjectRunner(source::newProject, source::newProjectStatus, pollMs = newProjectPollMs)
+                    .run(req) { r -> _state.update { s -> s.copy(newProject = s.newProject?.with(r)) } }
+                if (end.status == "done") {
+                    end.sessionId?.let { sid -> _state.update { it.copy(newProject = null) }; open(sid) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(newProject = s.newProject?.copy(phase = NewProjectPhase.ERROR, error = describe(e))) }
+            }
+        }
+    }
+
+    /** «Approva» / «Nega» on the inline card; the polling started by [submitNewProject] follows the outcome. */
+    fun decideNewProjectApproval(approve: Boolean) {
+        val np = _state.value.newProject ?: return
+        val card = np.approval ?: return
+        val nonce = card.nonce ?: return
+        _state.update { it.copy(newProject = np.copy(deciding = true)) }
+        viewModelScope.launch {
+            try {
+                source.decideApproval(card.id, if (approve) "approve" else "deny", nonce)
+                _state.update { s -> s.copy(newProject = s.newProject?.let {
+                    it.copy(deciding = false, approval = it.approval?.copy(status = if (approve) "approved" else "denied"))
+                }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(newProject = s.newProject?.copy(deciding = false, error = describe(e))) }
+            }
+        }
+    }
+
+    fun closeNewProject() {
+        newProjectJob?.cancel()
+        newProjectJob = null
+        _state.update { it.copy(newProject = null) }
+        refresh()
+    }
 
     // ── local forks of a project (SPEC §86) ─────────────────────────────
 

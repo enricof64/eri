@@ -486,4 +486,30 @@
     <string name="work_budget_attribution_note">Solo le sessioni ERI Code, routine e task programmati del progetto vengono conteggiati.</string>
     <string name="work_budget_saved">Limiti di budget salvati</string>
     <string name="work_budget_resumed">Budget riavviato per questo mese</string>
+    <!-- «Nuovo progetto» with code (SPEC §112) -->
+    <string name="work_np_plain">Solo progetto</string>
+    <string name="work_np_scratch">Da zero</string>
+    <string name="work_np_fork">Da un fork</string>
+    <string name="work_np_local">Solo locale</string>
+    <string name="work_np_continue">Continua</string>
+    <string name="work_np_source">URL del repository da cui fare il fork</string>
+    <string name="work_np_description">Descrizione</string>
+    <string name="work_np_connection">Connessione dello spazio (GitHub / Forgejo)</string>
+    <string name="work_np_no_connection">Questo spazio non ha connessioni: collegane una nelle impostazioni dello spazio.</string>
+    <string name="work_np_private">Repository privato</string>
+    <string name="work_np_git_init">Inizializza git</string>
+    <string name="work_np_creating">Creo il progetto…</string>
+    <string name="work_np_approve">Approva</string>
+    <string name="work_np_deny">Nega</string>
+    <string name="work_np_waiting">In attesa dell\'approvazione sul telefono…</string>
+    <string name="work_np_denied">Creazione negata</string>
+    <string name="work_np_failed">Creazione non riuscita</string>
+    <string name="work_np_done">Progetto pronto</string>
+    <string name="work_np_retry">Riprova</string>
+    <string name="work_np_open">Apri il progetto</string>
+    <string name="work_np_err_name">Scrivi un nome</string>
+    <string name="work_np_err_name_invalid">Solo lettere, cifre, \'.\', \'_\' o \'-\' (inizia con una lettera o una cifra)</string>
+    <string name="work_np_err_source">Incolla l\'URL del repository da cui fare il fork</string>
+    <string name="work_np_err_connection">Scegli una connessione</string>
+    <string name="work_np_err_git">Una sessione richiede git</string>
 </resources>

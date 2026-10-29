@@ -490,4 +490,30 @@
     <string name="work_budget_attribution_note">Only ERI Code sessions, routines, and project scheduled tasks are counted.</string>
     <string name="work_budget_saved">Budget limits saved</string>
     <string name="work_budget_resumed">Budget resumed for this month</string>
+    <!-- «Nuovo progetto» with code (SPEC §112) -->
+    <string name="work_np_plain">Project only</string>
+    <string name="work_np_scratch">From scratch</string>
+    <string name="work_np_fork">From a fork</string>
+    <string name="work_np_local">Local only</string>
+    <string name="work_np_continue">Continue</string>
+    <string name="work_np_source">Repository URL to fork</string>
+    <string name="work_np_description">Description</string>
+    <string name="work_np_connection">Space connection (GitHub / Forgejo)</string>
+    <string name="work_np_no_connection">This space has no forge connection: link one in the space settings.</string>
+    <string name="work_np_private">Private repository</string>
+    <string name="work_np_git_init">Initialise git</string>
+    <string name="work_np_creating">Creating the project…</string>
+    <string name="work_np_approve">Approve</string>
+    <string name="work_np_deny">Deny</string>
+    <string name="work_np_waiting">Waiting for the approval on the phone…</string>
+    <string name="work_np_denied">Creation denied</string>
+    <string name="work_np_failed">Creation failed</string>
+    <string name="work_np_done">Project ready</string>
+    <string name="work_np_retry">Retry</string>
+    <string name="work_np_open">Open the project</string>
+    <string name="work_np_err_name">Write a name</string>
+    <string name="work_np_err_name_invalid">Letters, digits, \'.\', \'_\' or \'-\' only (it starts with a letter or a digit)</string>
+    <string name="work_np_err_source">Paste the URL of the repository to fork</string>
+    <string name="work_np_err_connection">Choose a connection</string>
+    <string name="work_np_err_git">A session needs git</string>
 </resources>

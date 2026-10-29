@@ -229,4 +229,42 @@ class CodeApiTest {
         assertEquals(1, r.removed.size)
         assertEquals(listOf("dirty"), r.skipped.single().reasons)
     }
+
+    // SPEC §112: new project creation
+    @Test fun newProjectSendTheRequestBody() = runTest {
+        val a = api(status = HttpStatusCode.Accepted, body = """{"key":"np_xyz","status":"approval_pending","kind":"scratch",
+            "space_id":"personal:alice","name":"my-app","repo":{"full":"alice/my-app","url":"https://github.test/alice/my-app",
+            "default_branch":"main","private":true},"upstream":null,"folder":"/projects/my-app","project_id":"proj_123",
+            "chat_folder_id":"fold_456","session_id":null,"approval_id":"ap_789",
+            "approval":{"id":"ap_789","title":"Create new project","body":"GitHub: Create repo alice/my-app","status":"pending",
+            "can_approve":true,"nonce":"${"a".repeat(32)}"}}""")
+        val r = a.newProject(io.github.enricof64.eri.shared.history.NewProjectRequest(
+            kind = "scratch", name = "my-app", spaceId = "personal:alice", description = "My app",
+            connectionId = "conn_123", repoOwner = null, private = true, license = null, gitignore = null,
+            sourceUrl = null, gitInit = true, brainProject = true, openSession = false, task = null
+        ))
+        assertEquals("/v1/code/projects", seen.last().url.encodedPath)
+        assertEquals("POST", seen.last().method.value)
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertEquals("scratch", sent["kind"]!!.jsonPrimitive.content)
+        assertEquals("my-app", sent["name"]!!.jsonPrimitive.content)
+        assertEquals("personal:alice", sent["space_id"]!!.jsonPrimitive.content)
+        assertEquals("conn_123", sent["connection_id"]!!.jsonPrimitive.content)
+        assertEquals("approval_pending", r.status)
+        assertEquals("np_xyz", r.key)
+        assertEquals("ap_789", r.approvalId)
+        assertEquals("pending", r.approval!!.status)
+    }
+
+    @Test fun newProjectStatusPolls() = runTest {
+        val a = api(body = """{"key":"np_xyz","status":"done","kind":"scratch","space_id":"personal:alice",
+            "name":"my-app","repo":{"full":"alice/my-app","url":"https://github.test/alice/my-app",
+            "default_branch":"main","private":true},"upstream":null,"folder":"/projects/my-app","project_id":"proj_123",
+            "chat_folder_id":"fold_456","session_id":"sess_abc","approval_id":null,"approval_status":"executed"}""")
+        val r = a.newProjectStatus("np_xyz")
+        assertEquals("/v1/code/projects/new/np_xyz", seen.last().url.encodedPath)
+        assertEquals("GET", seen.last().method.value)
+        assertEquals("done", r.status)
+        assertEquals("sess_abc", r.sessionId)
+    }
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.R
+import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.work.ProjectLink
@@ -100,19 +101,29 @@ fun WorkProjects(vm: WorkViewModel, ui: WorkUi, space: Space, onOpen: (String) -
     }
     if (creating) {
         var name by remember { mutableStateOf("") }
+        // SPEC §112: null = the plain project (as before); a kind = with its code (repo, fork, local folder)
+        var kind by remember { mutableStateOf<NewProjectKind?>(null) }
         AlertDialog(
             onDismissRequest = { creating = false },
             title = { Text(stringResource(R.string.work_new_project)) },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.work_project_name)) }) },
+            text = {
+                Column {
+                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.work_project_name)) })
+                    Spacer(Modifier.height(Gap.sm))
+                    NewProjectKindChips(kind) { kind = it }
+                }
+            },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                TextButton(enabled = name.isNotBlank() || kind == NewProjectKind.FORK, onClick = {
                     creating = false
-                    vm.createProject(name.trim()) { onOpen(it) }
-                }) { Text(stringResource(R.string.work_create)) }
+                    val k = kind
+                    if (k == null) vm.createProject(name.trim()) { onOpen(it) } else vm.openNewProject(k, name.trim())
+                }) { Text(stringResource(if (kind == null) R.string.work_create else R.string.work_np_continue)) }
             },
             dismissButton = { TextButton({ creating = false }) { Text(stringResource(R.string.work_cancel)) } },
         )
     }
+    ui.newProject?.let { WorkNewProjectDialog(it, vm, onOpen) }
 }
 
 /** The project's links from the projects list (they are JSON there). */
