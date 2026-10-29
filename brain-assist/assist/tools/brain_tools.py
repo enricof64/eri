@@ -353,8 +353,9 @@ register(ServerTool(
 # `POST /v1/documents/query`): no semantic search. ask_brain ranks by
 # relevance and is a poor fit for "how many" or "the latest N" — its hits are
 # a sample, never a total.
-_DOC_ORDER = ("recent", "title")
-_DOC_GROUP_BY = ("source", "category", "file_type", "tag", "month")
+_DOC_ORDER = ("recent", "title", "date")
+_DOC_GROUP_BY = ("source", "category", "file_type", "tag", "month",
+                "doc_month", "doc_year", "correspondent", "document_type")
 
 _DOC_FILTER_PROPS = {
     "source": {"type": "string",
@@ -363,8 +364,21 @@ _DOC_FILTER_PROPS = {
     "file_type": {"type": "string", "description": "e.g. 'pdf', 'docx', 'image'"},
     "title_contains": {"type": "string", "description": "substring to match in the title"},
     "tag": {"type": "string"},
-    "indexed_from": {"type": "string", "description": "YYYY-MM-DD, inclusive"},
-    "indexed_to": {"type": "string", "description": "YYYY-MM-DD, exclusive"},
+    "correspondent": {"type": "string",
+                      "description": "Paperless correspondent name, case-insensitive exact match"},
+    "document_type": {"type": "string",
+                      "description": "Paperless document type name, case-insensitive exact match"},
+    "indexed_from": {"type": "string",
+                     "description": "YYYY-MM-DD, inclusive. When the document ENTERED the Brain "
+                                     "(indexing date) — not its own date, use date_from for that."},
+    "indexed_to": {"type": "string",
+                   "description": "YYYY-MM-DD, exclusive. Same date as indexed_from (indexing date)."},
+    "date_from": {"type": "string",
+                  "description": "YYYY-MM-DD, inclusive. The document's OWN date (invoice date, "
+                                  "file's modification date, event/photo day) — the right choice for "
+                                  "'invoices of 2025'. Documents without a date never match."},
+    "date_to": {"type": "string",
+                "description": "YYYY-MM-DD, exclusive. Same date as date_from (the document's own date)."},
     "user_id": {"type": "string",
                 "description": "restrict to one user/scope; default: every readable personal scope"},
 }
@@ -392,7 +406,11 @@ def _doc_filters(args: Dict[str, Any]):
     tag = args.get("tag")
     if tag:
         body["tags_any"] = [str(tag).strip().lower()[:100]]
-    for k in ("indexed_from", "indexed_to"):
+    for k in ("correspondent", "document_type"):
+        v = args.get(k)
+        if v:
+            body[k] = str(v)[:200]
+    for k in ("indexed_from", "indexed_to", "date_from", "date_to"):
         v = args.get(k)
         if v:
             v = str(v)[:10]
@@ -401,6 +419,8 @@ def _doc_filters(args: Dict[str, Any]):
             body[k] = v
     if body.get("indexed_from") and body.get("indexed_to") and body["indexed_to"] <= body["indexed_from"]:
         return None, "'indexed_to' must be after 'indexed_from' (it is exclusive)."
+    if body.get("date_from") and body.get("date_to") and body["date_to"] <= body["date_from"]:
+        return None, "'date_to' must be after 'date_from' (it is exclusive)."
     return body, None
 
 
@@ -429,14 +449,25 @@ def _fmt_doc_filters(body: Dict[str, Any]) -> str:
         parts.append(f"title contains «{body['title_contains']}»")
     if body.get("tags_any"):
         parts.append(f"tag={body['tags_any'][0]}")
+    if body.get("correspondent"):
+        parts.append(f"correspondent={body['correspondent']}")
+    if body.get("document_type"):
+        parts.append(f"document_type={body['document_type']}")
     if body.get("indexed_from") or body.get("indexed_to"):
         parts.append(f"indexed {body.get('indexed_from', '…')} to {body.get('indexed_to', '…')}")
+    if body.get("date_from") or body.get("date_to"):
+        parts.append(f"dated {body.get('date_from', '…')} to {body.get('date_to', '…')}")
     return f" ({', '.join(parts)})" if parts else ""
 
 
 def _doc_notes(d: Dict[str, Any]) -> str:
     notes = []
-    if d.get("date_basis") == "indexed_at":
+    if d.get("date_basis") == "doc_date":
+        notes.append("Note: dates are the documents' own dates (from their source).")
+        undated = int(d.get("undated_excluded") or 0)
+        if undated:
+            notes.append(f"Note: {undated} matching documents have no date and are not counted.")
+    elif d.get("date_basis") == "indexed_at":
         notes.append("Note: dates are indexing dates (when the document entered the Brain), "
                       "not the document's own date.")
     notes.append("These are exact counts from the index, not search hits.")
@@ -499,8 +530,17 @@ async def _elenca_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
             cited = True
         tag = f"[{num}] " if num else ""
         title = doc.get("title") or "(untitled)"
+        doc_date = doc.get("doc_date")
+        when = f"dated {doc_date}" if doc_date else f"indexed {str(doc.get('indexed_at') or '')[:10]}"
+        meta = doc.get("meta") or {}
+        extra = []
+        if meta.get("correspondent"):
+            extra.append(f"correspondent: {meta['correspondent']}")
+        if meta.get("document_type"):
+            extra.append(f"type: {meta['document_type']}")
+        extra_s = (", " + ", ".join(extra)) if extra else ""
         lines.append(f"- {tag}«{title}» [{doc.get('source') or ''}, "
-                     f"indexed {str(doc.get('indexed_at') or '')[:10]}] doc_id: {doc.get('doc_id') or ''}")
+                     f"{when}{extra_s}] doc_id: {doc.get('doc_id') or ''}")
     if d.get("truncated"):
         lines.append(f"… and {max(total - len(docs), 0)} more (showing {len(docs)}).")
     listing = "\n".join(lines)
@@ -513,8 +553,11 @@ async def _elenca_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
 register(ServerTool(
     "elenca_documenti",
     "List indexed Brain documents (RAG) with exact filters (source, category, file_type, tag, "
-    "title substring, indexing date range), no semantic search. Use it for 'the last N documents "
-    "of X' or 'list the documents from Y', not for finding information inside them.",
+    "title substring, correspondent, document_type), no semantic search. Two date ranges: "
+    "date_from/date_to is the document's OWN date (invoice date, file's modification date, "
+    "event/photo day — use this for 'invoices of 2025'); indexed_from/indexed_to is when it "
+    "entered the Brain. Use it for 'the last N documents of X' or 'list the documents from Y', "
+    "not for finding information inside them.",
     {"type": "object", "properties": {
         **_DOC_FILTER_PROPS,
         "order": {"type": "string", "enum": list(_DOC_ORDER), "description": "default 'recent'"},
@@ -559,9 +602,12 @@ async def _conta_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "conta_documenti",
-    "Count indexed Brain documents (RAG) with exact filters, optionally grouped by source, "
-    "category, file_type, tag or month. Use it for 'how many documents/invoices/files…', never "
-    "ask_brain (it finds by relevance, not by counting).",
+    "Count indexed Brain documents (RAG) with exact filters (including correspondent, "
+    "document_type, and two date ranges: date_from/date_to for the document's OWN date vs "
+    "indexed_from/indexed_to for when it entered the Brain), optionally grouped by source, "
+    "category, file_type, tag, month, doc_month, doc_year, correspondent or document_type. "
+    "Use it for 'how many documents/invoices/files…', never ask_brain (it finds by relevance, "
+    "not by counting).",
     {"type": "object", "properties": {
         **_DOC_FILTER_PROPS,
         "group_by": {"type": "string", "enum": list(_DOC_GROUP_BY)}}},

@@ -68,6 +68,36 @@ def test_count_documents_sends_the_callers_user_and_filters(monkeypatch, brain, 
     assert "indexing dates" in out
 
 
+def test_count_documents_sends_doc_date_and_meta_filters(monkeypatch, brain, as_alice):
+    seen = _http(monkeypatch, lambda r: httpx.Response(200, json={
+        "mode": "count", "total": 2, "date_basis": "doc_date",
+        "undated_excluded": 1, "truncated": False}))
+    out = run(brain.count_documents(correspondent="Acme", document_type="invoice",
+                                    date_from="2025-01-01", date_to="2026-01-01",
+                                    group_by="doc_year"))
+    body = json.loads(seen[0].content)
+    assert body == {"user_id": "alice", "mode": "count", "correspondent": "Acme",
+                    "document_type": "invoice", "date_from": "2025-01-01",
+                    "date_to": "2026-01-01", "group_by": "doc_year"}
+    assert "2 documents match" in out
+    assert "documents' own dates" in out
+    assert "1 matching documents have no date and are not counted" in out
+
+
+def test_list_documents_sends_doc_date_order_and_shows_doc_date(monkeypatch, brain, as_alice):
+    seen = _http(monkeypatch, lambda r: httpx.Response(200, json={
+        "mode": "list", "total": 1, "date_basis": "doc_date", "truncated": False,
+        "documents": [{"doc_id": "p3", "title": "Acme invoice", "source": "paperless",
+                       "indexed_at": "2026-02-20T10:00:00+00:00", "doc_date": "2025-06-01",
+                       "meta": {"correspondent": "Acme", "document_type": "invoice"}}]}))
+    out = run(brain.list_documents(order="date", date_from="2025-01-01"))
+    body = json.loads(seen[0].content)
+    assert body["order"] == "date" and body["date_from"] == "2025-01-01"
+    assert "dated 2025-06-01" in out
+    assert "correspondent: Acme" in out and "type: invoice" in out
+    assert "documents' own dates" in out
+
+
 def test_list_documents_filtered_by_default(monkeypatch, brain, as_alice):
     seen = _http(monkeypatch, lambda r: httpx.Response(200, json={
         "mode": "list", "total": 3, "date_basis": "indexed_at", "truncated": True,

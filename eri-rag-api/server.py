@@ -398,6 +398,9 @@ async def lifespan(app: FastAPI):
     cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_head_idx
         ON jarvis_rag ((payload->>'user_id'), (payload->>'source'), created_at)
         WHERE (payload->>'chunk_index') = '0'""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_date_idx
+        ON jarvis_rag ((payload->>'user_id'), (payload->>'doc_date'))
+        WHERE (payload->>'chunk_index') = '0'""")
     # 'simple' config: language-agnostic (content is mixed IT/FR/EN);
     # 'italian' adds stemming so 'contratti' matches 'contratto'
     cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts
@@ -470,6 +473,50 @@ CORS_ORIGINS = [o.strip() for o in os.getenv(
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
                    allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
+# ── Document date and metadata (SPEC §119) ──────────────────────────────────
+# `created_at` is when a chunk was WRITTEN, not the date of the document. The
+# connectors know the real one (Paperless `created`, the WebDAV mtime, the day
+# of a calendar event or of a photo day) and send it as `doc_date`; `meta`
+# carries a few names the source knows (Paperless correspondent and document
+# type). Both live in every chunk's payload, so a document head (chunk 0)
+# answers a filter without a join. Unknown → absent, never invented.
+DOC_META_KEYS = ("correspondent", "document_type")
+DOC_META_MAX = 200
+
+
+def normalize_doc_date(v) -> Optional[str]:
+    """'YYYY-MM-DD' from a date or an ISO date-time (the date part as written:
+    no timezone conversion, a Paperless `created` of 2026-01-31T23:30+01:00 is
+    the 31st). Years outside 1900-2100 are rejected as garbage."""
+    if v is None:
+        return None
+    s = str(v).strip()
+    if not s:
+        return None
+    from datetime import date as _date
+    try:
+        d = _date.fromisoformat(s[:10])
+    except ValueError:
+        raise ValueError("doc_date must be an ISO date (YYYY-MM-DD…)")
+    if not 1900 <= d.year <= 2100:
+        raise ValueError("doc_date year out of range")
+    return d.isoformat()
+
+
+def normalize_meta(v) -> Optional[dict]:
+    """Only the whitelisted keys, non-empty strings, clipped. None if empty."""
+    if not v:
+        return None
+    if not isinstance(v, dict):
+        raise ValueError("meta must be an object")
+    out = {}
+    for k in DOC_META_KEYS:
+        x = v.get(k)
+        if isinstance(x, str) and x.strip():
+            out[k] = x.strip()[:DOC_META_MAX]
+    return out or None
+
+
 class IngestRequest(BaseModel):
     # Il tetto resta 2M ed e' voluto: da qui in avanti e' il tetto di una PARTE,
     # non di un documento. Alzarlo non avrebbe risolto niente, avrebbe solo
@@ -503,6 +550,18 @@ class IngestRequest(BaseModel):
     # come obsolete subito dopo essere state indicizzate.
     part_index: int = Field(default=0, ge=0, le=999)
     part_total: int = Field(default=1, ge=1, le=1000)
+    doc_date: Optional[str] = Field(default=None, max_length=40)
+    meta: Optional[dict] = None
+
+    @field_validator("doc_date")
+    @classmethod
+    def _doc_date(cls, v):
+        return normalize_doc_date(v)
+
+    @field_validator("meta")
+    @classmethod
+    def _meta(cls, v):
+        return normalize_meta(v)
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=8_000)
@@ -583,6 +642,7 @@ def about():
             "GET /v1/document?doc_id=": "full document chunks in order",
             "POST /v1/ingest": "add/refresh a document",
             "DELETE /v1/source/{doc_id}": "remove a document (optional user_id query param)",
+            "PATCH /v1/documents/meta": "backfill doc_date/meta of indexed documents (service only)",
         },
     }
 
@@ -630,6 +690,9 @@ def ingest(req: IngestRequest):
                 (req.doc_id, user, req.source, req.content_hash,
                  req.pipeline_version, str(req.part_index)))
             if cur.fetchone():
+                # Same text, same pipeline: no re-embedding, but a date or a
+                # metadata the connector now knows is written on the chunks.
+                apply_doc_meta(cur, user, req.source, req.doc_id, req.doc_date, req.meta)
                 # Il commit serve: lo sfratto della versione vecchia qui sopra
                 # e' lavoro vero anche quando questa parte non va riscritta.
                 conn.commit(); cur.close()
@@ -659,6 +722,10 @@ def ingest(req: IngestRequest):
                     payload["category"] = req.category
                 if req.ocr_metadata:
                     payload["ocr"] = req.ocr_metadata
+                if req.doc_date:
+                    payload["doc_date"] = req.doc_date
+                if req.meta:
+                    payload["meta"] = req.meta
                 cur.execute("INSERT INTO jarvis_rag (id, embedding, payload) VALUES (%s,%s,%s)",
                     (str(uuid.uuid4()), emb, json.dumps(payload)))
                 stored += 1
@@ -728,8 +795,10 @@ def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
             (req.doc_id, req.source, user, req.content_hash, req.pipeline_version,
              str(req.part_index)))
         if cur.fetchone():
-            cur.close(); conn.rollback()
-            return {"job_id": None, "status": "already_indexed", "attempts": 0, "job_key": key}
+            touched = apply_doc_meta(cur, user, req.source, req.doc_id, req.doc_date, req.meta)
+            conn.commit(); cur.close()
+            return {"job_id": None, "status": "already_indexed", "attempts": 0, "job_key": key,
+                    "meta_updated": touched}
         # A newer content version supersedes queued older versions of this document.
         cur.execute("""UPDATE ingest_jobs SET status='superseded', updated_at=now()
             WHERE logical_key=%s AND job_key<>%s AND status='queued'""", (logical_key, key))
@@ -1054,6 +1123,87 @@ def list_sources(user_id: str = "", source: Optional[str] = None,
     finally: conn.close()
 
 
+def doc_meta_patch(doc_date: Optional[str], meta: Optional[dict]) -> dict:
+    patch: dict = {}
+    if doc_date:
+        patch["doc_date"] = doc_date
+    if meta:
+        patch["meta"] = meta
+    return patch
+
+
+def apply_doc_meta(cur, user: str, source: str, doc_id: str,
+                   doc_date: Optional[str], meta: Optional[dict]) -> int:
+    """Merge doc_date/meta into every chunk of ONE document; no re-embedding.
+
+    Only rows that differ are written (`NOT payload @> patch`), so repeating
+    it is free and the WAL sees nothing when nothing changed. `meta` replaces
+    the previous meta object as a whole (it is small and fully known to the
+    connector). Returns the number of chunks rewritten."""
+    patch = doc_meta_patch(doc_date, meta)
+    if not patch or not doc_id:
+        return 0
+    cur.execute("""UPDATE jarvis_rag SET payload = payload || %s::jsonb
+        WHERE payload->>'user_id' = %s AND payload->>'source' = %s
+          AND payload->>'doc_id' = %s AND NOT (payload @> %s::jsonb)""",
+                (json.dumps(patch), user, source, doc_id, json.dumps(patch)))
+    return max(int(cur.rowcount or 0), 0)
+
+
+class DocMetaItem(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    doc_id: str = Field(min_length=1, max_length=1000)
+    doc_date: Optional[str] = Field(default=None, max_length=40)
+    meta: Optional[dict] = None
+
+    @field_validator("doc_date")
+    @classmethod
+    def _doc_date(cls, v):
+        return normalize_doc_date(v)
+
+    @field_validator("meta")
+    @classmethod
+    def _meta(cls, v):
+        return normalize_meta(v)
+
+
+class DocMetaRequest(BaseModel):
+    items: List[DocMetaItem] = Field(min_length=1, max_length=200)
+
+
+@app.patch("/v1/documents/meta")
+def patch_documents_meta(req: DocMetaRequest, act = Depends(require_service)):
+    """Backfill of doc_date/meta on documents already indexed (SPEC §119.3).
+
+    The normal ingest skips unchanged documents before they reach this
+    service (`is_known_unchanged` in mem0-ingest), so they would never get a
+    date: this route writes it without touching text or embeddings. Service
+    credential only (it is a pipeline route); each item's owner must still be
+    writable by the caller. One transaction per call: at most 200 documents,
+    each an UPDATE through the (user_id, source, doc_id, chunk_index) index."""
+    users = [_explicit_user(it.user_id) for it in req.items]
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        updated_docs = updated_chunks = 0
+        for it, user in zip(req.items, users):
+            n = apply_doc_meta(cur, user, it.source, it.doc_id, it.doc_date, it.meta)
+            updated_chunks += n
+            updated_docs += 1 if n else 0
+        conn.commit(); cur.close()
+        return {"items": len(req.items), "updated_documents": updated_docs,
+                "updated_chunks": updated_chunks}
+    except HTTPException:
+        raise
+    except Exception:
+        conn.rollback()
+        log.error(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
+
+
 # ── Document query: list and count documents, not chunks ────────────────────
 # Semantic search finds what is RELEVANT, not EVERYTHING, and it cannot count:
 # "how many invoices from acme" answered from 10 search hits is a guess. This
@@ -1073,23 +1223,32 @@ def list_sources(user_id: str = "", source: Optional[str] = None,
 DOC_HEAD = "payload->>'chunk_index' = '0'"
 DOC_QUERY_TIMEOUT_MS = int(os.getenv("DOC_QUERY_TIMEOUT_MS", "5000"))
 DOC_QUERY_MAX_GROUPS = 200
-# The date the counts and the "recent" order use. It is the INDEXING date
-# (created_at of the current version of the document), not the date written
-# on the document: callers must say so when they report a count by date.
-DOC_DATE_BASIS = "indexed_at"
+# Two dates. `indexed_at` (created_at of the current version) is when the
+# document entered the Brain, and every document has one. `doc_date` (SPEC
+# §119) is the document's own date as its source knows it, and may be absent.
+# The response says which one the filters/grouping/order used (`date_basis`),
+# and how many documents a document-date filter left out for having none.
+DOC_DATE = "payload->>'doc_date'"
 
 _GROUP_EXPR = {
     "source": "payload->>'source'",
     "category": "lower(payload->>'category')",
     "file_type": "payload->>'file_type'",
     "month": "to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM')",
+    # the document's own date ('YYYY-MM-DD' text, so a prefix is the period)
+    "doc_month": f"substr({DOC_DATE}, 1, 7)",
+    "doc_year": f"substr({DOC_DATE}, 1, 4)",
+    "correspondent": "payload->'meta'->>'correspondent'",
+    "document_type": "payload->'meta'->>'document_type'",
     # one row per tag (LATERAL below): a document with two tags is in two groups
     "tag": "t.tag",
 }
 _ORDER_SQL = {
     "recent": "created_at DESC, payload->>'doc_id'",
     "title": "lower(payload->>'title'), payload->>'doc_id'",
+    "date": f"{DOC_DATE} DESC NULLS LAST, created_at DESC, payload->>'doc_id'",
 }
+_DOC_DATE_GROUPS = ("doc_month", "doc_year")
 
 
 class DocumentQuery(BaseModel):
@@ -1107,8 +1266,16 @@ class DocumentQuery(BaseModel):
     # ISO dates (YYYY-MM-DD), inclusive from, EXCLUSIVE to — like calendar_list
     indexed_from: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     indexed_to: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    group_by: Optional[str] = Field(default=None, pattern="^(source|category|file_type|tag|month)$")
-    order: str = Field(default="recent", pattern="^(recent|title)$")
+    # the document's own date (SPEC §119): same convention, from inclusive,
+    # to exclusive; documents without a date never match a date filter
+    date_from: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    date_to: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    correspondent: Optional[str] = Field(default=None, max_length=200)
+    document_type: Optional[str] = Field(default=None, max_length=200)
+    group_by: Optional[str] = Field(
+        default=None,
+        pattern="^(source|category|file_type|tag|month|doc_month|doc_year|correspondent|document_type)$")
+    order: str = Field(default="recent", pattern="^(recent|title|date)$")
     limit: int = Field(default=20, ge=1, le=50)
 
     @field_validator("doc_id_prefixes")
@@ -1137,12 +1304,14 @@ def _like_contains(s: str) -> str:
 
 
 def build_document_query(req: DocumentQuery, scopes: List[str],
-                         project_slugs: Optional[List[str]] = None):
+                         project_slugs: Optional[List[str]] = None, *,
+                         skip_doc_date: bool = False):
     """(where, params) over the document heads (chunk 0) of `scopes`.
 
     `scopes` must already be authorised (norm_user). `project_slugs`, when not
     None, is the active space's project filter: documents outside those
-    projects are invisible, as in /v1/search. Pure: tested on its own."""
+    projects are invisible, as in /v1/search. `skip_doc_date` drops the
+    document-date filters (to count what they left out). Pure: tested alone."""
     where = [DOC_HEAD, "payload->>'user_id' = ANY(%s)"]
     params: list = [list(scopes)]
     if project_slugs is not None:
@@ -1172,7 +1341,25 @@ def build_document_query(req: DocumentQuery, scopes: List[str],
     if req.indexed_to:
         where.append("created_at < %s::date")
         params.append(req.indexed_to)
+    if req.correspondent and req.correspondent.strip():
+        where.append("lower(payload->'meta'->>'correspondent') = lower(%s)")
+        params.append(req.correspondent.strip())
+    if req.document_type and req.document_type.strip():
+        where.append("lower(payload->'meta'->>'document_type') = lower(%s)")
+        params.append(req.document_type.strip())
+    if not skip_doc_date:
+        if req.date_from:
+            where.append(f"{DOC_DATE} >= %s")
+            params.append(req.date_from)
+        if req.date_to:
+            where.append(f"{DOC_DATE} < %s")
+            params.append(req.date_to)
     return " AND ".join(where), params
+
+
+def uses_doc_date(req: "DocumentQuery") -> bool:
+    return bool(req.date_from or req.date_to or req.order == "date"
+                or req.group_by in _DOC_DATE_GROUPS)
 
 
 def _doc_row(p: dict, created) -> dict:
@@ -1180,7 +1367,9 @@ def _doc_row(p: dict, created) -> dict:
     return {"doc_id": p.get("doc_id"), "title": p.get("title") or "",
             "source": p.get("source"), "file_type": p.get("file_type"),
             "category": p.get("category"), "tags": tags[:10],
-            "user_id": p.get("user_id"), "indexed_at": _iso(created)}
+            "user_id": p.get("user_id"), "indexed_at": _iso(created),
+            "doc_date": p.get("doc_date"),
+            "meta": p.get("meta") if isinstance(p.get("meta"), dict) else {}}
 
 
 @app.post("/v1/documents/query")
@@ -1189,9 +1378,13 @@ def documents_query(req: DocumentQuery):
 
     mode=list  → {total, documents[≤limit], truncated} ordered by `order`
     mode=count → {total} and, with group_by, {groups[{key, count}], truncated}
-    `date_basis` says which date the filters and the order use."""
+    `date_basis` says which date the filters and the order use; with a
+    document-date filter `undated_excluded` counts the documents left out
+    because their source gave no date."""
     if req.indexed_from and req.indexed_to and req.indexed_to <= req.indexed_from:
         raise HTTPException(422, "indexed_to must be after indexed_from (it is exclusive)")
+    if req.date_from and req.date_to and req.date_to <= req.date_from:
+        raise HTTPException(422, "date_to must be after date_from (it is exclusive)")
     scopes = [norm_user(u, project_filtered=True) for u in (req.user_ids or [req.user_id])]
     act = _actor()
     slugs = None
@@ -1206,7 +1399,15 @@ def documents_query(req: DocumentQuery):
             cur.execute(f"SELECT COUNT(*) FROM jarvis_rag WHERE {where}", params)
             row = cur.fetchone()
             total = int(row[0]) if row else 0
-            out: dict = {"mode": req.mode, "total": total, "date_basis": DOC_DATE_BASIS}
+            by_doc_date = uses_doc_date(req)
+            out: dict = {"mode": req.mode, "total": total,
+                         "date_basis": "doc_date" if by_doc_date else "indexed_at"}
+            if req.date_from or req.date_to:
+                # what the date filter could not judge: same filters, no date
+                w2, p2 = build_document_query(req, scopes, slugs, skip_doc_date=True)
+                cur.execute(f"SELECT COUNT(*) FROM jarvis_rag WHERE {w2} AND {DOC_DATE} IS NULL", p2)
+                r2 = cur.fetchone()
+                out["undated_excluded"] = int(r2[0]) if r2 else 0
             if req.mode == "list":
                 cur.execute(f"""SELECT payload - 'text', created_at FROM jarvis_rag
                     WHERE {where} ORDER BY {_ORDER_SQL[req.order]} LIMIT %s""",

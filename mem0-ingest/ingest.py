@@ -208,6 +208,30 @@ def _http_date_to_iso(v: str) -> str:
     return ""
 
 
+def _iso_day(v) -> str:
+    """'YYYY-MM-DD' from an ISO date or date-time, or '' if unusable.
+
+    Mirrors eri-rag-api's `normalize_doc_date` (same 1900-2100 sanity window)
+    so mem0-ingest never SENDS a `doc_date` the server would 422 on — it is
+    cheaper and safer to drop a bad value here than to let the server reject
+    the whole ingest request for a date field nobody asked for. Never invents
+    a date: anything it cannot parse comes back empty, same as absent.
+    """
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if not s:
+        return ""
+    try:
+        from datetime import date as _date
+        d = _date.fromisoformat(s[:10])
+    except ValueError:
+        return ""
+    if not 1900 <= d.year <= 2100:
+        return ""
+    return d.isoformat()
+
+
 def _doc_date(source_date) -> str:
     """Normalise a document's own date to YYYY-MM-DD, or '' if unusable.
 
@@ -969,8 +993,18 @@ def split_for_ingest(text: str, limit: int = 0) -> list[str]:
 
 async def rag_ingest(text: str, source: str, title: str,
                      doc_id: str = "", file_type: str = "text",
-                     content_hash: str = "", user: str = "", ocr_metadata: dict | None = None) -> bool:
-    """Persist work first; the queue worker performs the expensive embedding."""
+                     content_hash: str = "", user: str = "", ocr_metadata: dict | None = None,
+                     doc_date: str = "", meta: dict | None = None) -> bool:
+    """Persist work first; the queue worker performs the expensive embedding.
+
+    `doc_date` (SPEC §119) is the document's OWN date, as the source knows
+    it — not the ingest timestamp. It is normalised to YYYY-MM-DD here with
+    `_iso_day`, so a caller can pass through whatever the source gave it
+    (an ISO date-time, an already-short date, garbage) without risking a 422
+    from eri-rag-api: anything `_iso_day` cannot make sense of is dropped,
+    never invented. `meta` (correspondent/document_type) is scrubbed the same
+    way as tags/category — an LLM or an upstream API can return anything, and
+    it all lands in the same jsonb payload."""
     # Punto unico di passaggio: ogni connettore accoda da qui, quindi bonificare
     # qui vale per tutti. Correggere il solo Nextcloud avrebbe lasciato la
     # trappola armata per Paperless, AFFiNE, HiNotes, gli allegati email e gli
@@ -999,6 +1033,16 @@ async def rag_ingest(text: str, source: str, title: str,
     if tags: payload["tags"] = scrub_json(tags)
     if category: payload["category"] = scrub_text(category)
     if ocr_metadata: payload["ocr_metadata"] = ocr_metadata
+    day = _iso_day(doc_date)
+    if day: payload["doc_date"] = day
+    if meta:
+        # Same whitelist as eri-rag-api's `normalize_meta`: only these two
+        # keys, only non-empty strings. Filtering here too means a stray
+        # field from an upstream API never even leaves this process.
+        scrubbed = scrub_json(meta)
+        clean_meta = {k: scrub_text(str(scrubbed[k])) for k in ("correspondent", "document_type")
+                     if isinstance(scrubbed.get(k), str) and scrubbed[k].strip()}
+        if clean_meta: payload["meta"] = clean_meta
 
     # Un libro universitario non entra in una richiesta sola: il modello di
     # eri-rag-api si ferma a 2M caratteri e rispondeva 422 `string_too_long`,
@@ -2202,7 +2246,8 @@ async def _ingest_monica_one(owner: str, cfg: dict):
                         continue
                     write_markdown(content, "monica", name, cid, hh, user=owner)
                     ok = await rag_ingest(content, "monica", name, cid,
-                                          file_type="text", content_hash=hh, user=owner)
+                                          file_type="text", content_hash=hh, user=owner,
+                                          doc_date=stamp)
                     if ok:
                         n += 1
                         log.info(f"Monica RAG: '{name}' → {owner}")
@@ -2308,7 +2353,8 @@ async def _ingest_monica_one(owner: str, cfg: dict):
                         continue
                     write_markdown(content, "monica", title, aid, hh, user=owner)
                     ok = await rag_ingest(content, "monica", title, aid,
-                                          file_type="text", content_hash=hh, user=owner)
+                                          file_type="text", content_hash=hh, user=owner,
+                                          doc_date=when)
                     if ok:
                         n += 1
                         log.info(f"Monica RAG: attività '{title}' → {owner}")
@@ -2360,6 +2406,23 @@ async def _paperless_usernames(c, headers: dict) -> dict:
         url = (urlparse(nxt).path + ("?" + urlparse(nxt).query if urlparse(nxt).query else "")) if nxt else ""
     return out
 
+async def _paperless_names(c, headers: dict, path: str) -> dict:
+    """{id: name} for a Paperless lookup table (correspondents, document_types),
+    all pages. Same shape as `_paperless_usernames`, reused for `meta` names
+    instead of owner routing: `tag_names` already does this one request per
+    cycle for tags, this is the same idea for the other two name tables."""
+    out, url = {}, f"{path}?page_size=100"
+    while url:
+        r = await c.get(url, headers=headers)
+        r.raise_for_status()
+        data = r.json()
+        for item in data.get("results", []):
+            if item.get("id") is not None and item.get("name"):
+                out[item["id"]] = str(item["name"]).strip()
+        nxt = data.get("next") or ""
+        url = (urlparse(nxt).path + ("?" + urlparse(nxt).query if urlparse(nxt).query else "")) if nxt else ""
+    return out
+
 async def _paperless_token_username(c, headers: dict) -> str:
     """The Paperless account the API token belongs to (= the primary user)."""
     r = await c.get("/api/ui_settings/", headers=headers)
@@ -2407,6 +2470,18 @@ async def ingest_paperless():
                 tag_names = {t["id"]: t.get("name", "") for t in rt.json().get("results", [])}
             except Exception as e:
                 log.warning(f"Paperless tags fetch failed: {e}")
+            # correspondent/document_type NAMES for `meta` (SPEC §119): a
+            # failure here must never block the ingest — the document still
+            # gets indexed, just without those two fields, same discipline as
+            # the owner-routing fetch above (but that one DOES block, because
+            # routing without it would silently mis-file every document).
+            correspondent_names: dict = {}
+            document_type_names: dict = {}
+            try:
+                correspondent_names = await _paperless_names(c, headers, "/api/correspondents/")
+                document_type_names = await _paperless_names(c, headers, "/api/document_types/")
+            except Exception as e:
+                log.warning(f"Paperless correspondent/document_type fetch failed: {e}")
             # Owner routing needs the id → username table and the token's own
             # account. Without them an owned document cannot be routed, and
             # routing it anyway would quarantine (= un-index) the whole archive
@@ -2463,8 +2538,15 @@ async def ingest_paperless():
                         continue
                     await evict_if_owner_changed(known, doc_id, owner, "paperless")
                     write_markdown(content, "paperless", title, doc_id, h, user=owner)
+                    doc_meta = {}
+                    corr = correspondent_names.get(doc.get("correspondent"))
+                    dtype = document_type_names.get(doc.get("document_type"))
+                    if corr: doc_meta["correspondent"] = corr
+                    if dtype: doc_meta["document_type"] = dtype
                     ok = await rag_ingest(content, "paperless", title, doc_id,
-                                          content_hash=h, user=owner)
+                                          content_hash=h, user=owner,
+                                          doc_date=doc.get("created") or doc.get("created_date") or "",
+                                          meta=doc_meta)
                     if ok:
                         n += 1
                         log.info(f"Paperless RAG: '{title}' → {owner} ({len(content)} chars)")
@@ -2695,7 +2777,8 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                     await evict_if_owner_changed(known, href, owner, "nextcloud")
                     write_markdown(text, "nextcloud", fname, href, h, ftype, user=owner)
                     ok = await rag_ingest(text, "nextcloud", fname, href, ftype,
-                                          content_hash=h, user=owner, ocr_metadata=OCR_METADATA.get())
+                                          content_hash=h, user=owner, ocr_metadata=OCR_METADATA.get(),
+                                          doc_date=lastmod.get(href, ""))
                     state[f"nc:{href}"] = {"source_version": etag, "content_hash": h,
                         "status": "ok" if text and len(text.strip()) >= 40 else "empty"}
                     if ok:
@@ -3040,7 +3123,7 @@ async def _ingest_dawarich_one(owner: str, cfg: dict):
                     continue
                 write_markdown(content, "dawarich", f"Places {day}", doc_id, h, user=owner)
                 if await rag_ingest(content, "dawarich", f"Places {day}", doc_id,
-                                    file_type="text", content_hash=h, user=owner):
+                                    file_type="text", content_hash=h, user=owner, doc_date=day):
                     n += 1
         for doc_id in stale_in_window(known, live_ids, "dawarich-", start.date().isoformat(), full_scan):
             await rag_delete_known_owners(doc_id, "dawarich", known); delete_markdown("dawarich", doc_id)
@@ -3121,7 +3204,7 @@ async def _ingest_immich_one(owner: str, cfg: dict):
                     continue
                 write_markdown(content, "immich", f"Photos {day}", doc_id, h, user=owner)
                 if await rag_ingest(content, "immich", f"Photos {day}", doc_id,
-                                    file_type="text", content_hash=h, user=owner):
+                                    file_type="text", content_hash=h, user=owner, doc_date=day):
                     n += 1
         for doc_id in stale_in_window(known, live_ids, "immich-", start.date().isoformat(), full_scan):
             await rag_delete_known_owners(doc_id, "immich", known); delete_markdown("immich", doc_id)
@@ -3383,7 +3466,7 @@ async def _ingest_wearables_one(owner: str, cfg: dict):
                 continue
             write_markdown(content, "wearables", f"Health {day}", doc_id, h, user=owner)
             if await rag_ingest(content, "wearables", f"Health {day}", doc_id,
-                                file_type="text", content_hash=h, user=owner):
+                                file_type="text", content_hash=h, user=owner, doc_date=day):
                 n += 1
         stale = stale_in_window(known, live_ids, "wearables-", start.date().isoformat(), full_scan) if completed else set()
         if not completed:
@@ -3640,7 +3723,7 @@ async def _ingest_calendar_one(owner: str, cfg: dict, url: str, user: str, passw
                                                      per_user_mirror=True)
                         write_markdown(content, "calendar", summary[:80], doc_id, h, user=label)
                         if await rag_ingest(content, "calendar", summary[:80], doc_id,
-                                            file_type="text", content_hash=h, user=label):
+                                            file_type="text", content_hash=h, user=label, doc_date=day):
                             n += 1
         save_state(state)
         stale = set(known) - live_ids if completed else set()

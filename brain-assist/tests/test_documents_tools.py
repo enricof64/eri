@@ -46,6 +46,21 @@ def test_list_sends_personal_scopes_and_maps_filters(fake):
     assert body["mode"] == "list"
 
 
+def test_list_maps_doc_date_and_meta_filters(fake):
+    fake.routes["POST rag/v1/documents/query"] = lambda req: httpx.Response(
+        200, json={"mode": "list", "total": 0, "date_basis": "doc_date",
+                   "documents": [], "truncated": False})
+    run("elenca_documenti", {"date_from": "2025-01-01", "date_to": "2026-01-01",
+                             "correspondent": "Acme", "document_type": "invoice",
+                             "order": "date"})
+    body = _last_body(fake)
+    assert body["date_from"] == "2025-01-01"
+    assert body["date_to"] == "2026-01-01"
+    assert body["correspondent"] == "Acme"
+    assert body["document_type"] == "invoice"
+    assert body["order"] == "date"
+
+
 def test_limit_is_clipped_to_1_50(fake):
     fake.routes["POST rag/v1/documents/query"] = lambda req: httpx.Response(
         200, json={"mode": "list", "total": 0, "date_basis": "indexed_at",
@@ -65,6 +80,15 @@ def test_count_sends_group_by(fake):
     assert body["mode"] == "count"
     assert body["group_by"] == "source"
     assert set(body["user_ids"]) == {"erin", "family"}
+
+
+@pytest.mark.parametrize("group_by", ["doc_month", "doc_year", "correspondent", "document_type"])
+def test_count_accepts_new_group_by_values(fake, group_by):
+    fake.routes["POST rag/v1/documents/query"] = lambda req: httpx.Response(
+        200, json={"mode": "count", "total": 1, "date_basis": "doc_date",
+                   "groups": [{"key": "x", "count": 1}], "truncated": False})
+    run("conta_documenti", {"group_by": group_by})
+    assert _last_body(fake)["group_by"] == group_by
 
 
 def test_explicit_user_id_overrides_personal_scopes(fake):
@@ -88,6 +112,18 @@ def test_bad_date_rejected_without_a_call(fake):
 def test_indexed_to_before_from_rejected_without_a_call(fake):
     out = run("elenca_documenti", {"indexed_from": "2026-02-01", "indexed_to": "2026-01-01"})
     assert "indexed_to" in out
+    assert not fake.calls
+
+
+def test_bad_doc_date_rejected_without_a_call(fake):
+    out = run("elenca_documenti", {"date_from": "not-a-date"})
+    assert "YYYY-MM-DD" in out
+    assert not fake.calls
+
+
+def test_date_to_before_from_rejected_without_a_call(fake):
+    out = run("elenca_documenti", {"date_from": "2026-02-01", "date_to": "2026-01-01"})
+    assert "date_to" in out
     assert not fake.calls
 
 
@@ -130,6 +166,23 @@ def test_list_formats_total_titles_and_truncation(fake):
     assert "exact counts from the index, not search hits" in out
     # SPEC §39: titles are written by others, the listing is wrapped as data
     assert "<dati_esterni " in out and "</dati_esterni>" in out
+
+
+def test_list_shows_doc_date_and_meta_when_present(fake):
+    fake.routes["POST rag/v1/documents/query"] = lambda req: httpx.Response(200, json={
+        "mode": "list", "total": 1, "date_basis": "doc_date", "truncated": False,
+        "undated_excluded": 2,
+        "documents": [
+            {"doc_id": "paperless:1", "title": "Acme invoice", "source": "paperless",
+             "file_type": "pdf", "category": "finance", "tags": ["acme"], "user_id": "erin",
+             "indexed_at": "2026-10-20T10:00:00Z", "doc_date": "2025-06-01",
+             "meta": {"correspondent": "Acme", "document_type": "invoice"}},
+        ]})
+    out = run("elenca_documenti", {"date_from": "2025-01-01"})
+    assert "dated 2025-06-01" in out
+    assert "correspondent: Acme" in out and "type: invoice" in out
+    assert "dates are the documents' own dates" in out
+    assert "2 matching documents have no date and are not counted" in out
 
 
 def test_list_no_match(fake):

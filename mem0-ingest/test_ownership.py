@@ -84,7 +84,8 @@ class _CalendarCase(unittest.TestCase):
         self.purged: list = []
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
             self.ingested.append((doc_id, user))
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
             return True
@@ -218,6 +219,10 @@ class _FakePaperless:
 
         if url.startswith("/api/tags/"):
             return R({"results": [{"id": 1, "name": "famiglia"}, {"id": 2, "name": "bolletta"}]})
+        if url.startswith("/api/correspondents/"):
+            return R({"results": [{"id": 1, "name": "acme"}], "next": None})
+        if url.startswith("/api/document_types/"):
+            return R({"results": [{"id": 1, "name": "invoice"}], "next": None})
         if url.startswith("/api/users/"):
             if not self.users_ok:
                 return R({}, 403)
@@ -251,7 +256,8 @@ class TestPaperlessProprietario(unittest.TestCase):
         self.purged: list = []
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
             self.ingested.append((doc_id, user))
             return True
 

@@ -399,6 +399,44 @@ class TestRagIngest(_IngestCase):
                 self.assertFalse(_run(ING.rag_ingest("x" * 60, "nextcloud", "t", doc_id="d")))
                 self.assertEqual(ING._enqueue_failures, [])
 
+    def test_doc_date_e_meta_in_payload_solo_se_impostati(self):
+        """SPEC §119: entrambi opzionali, e il payload non li porta affatto
+        quando il chiamante non li passa — un `doc_date: null` non è lo stesso
+        di un `doc_date` assente per il validator del server, meglio non
+        rischiare di mandare un campo vuoto."""
+        _run(ING.rag_ingest("x" * 60, "nextcloud", "t", doc_id="d1"))
+        payload = self.posts[0][1]["json"]
+        self.assertNotIn("doc_date", payload)
+        self.assertNotIn("meta", payload)
+
+        self.posts.clear()
+        _run(ING.rag_ingest("x" * 60, "paperless", "t", doc_id="d2",
+                            doc_date="2026-01-31T23:30:00+01:00",
+                            meta={"correspondent": "acme", "document_type": "invoice"}))
+        payload = self.posts[0][1]["json"]
+        self.assertEqual(payload["doc_date"], "2026-01-31")
+        self.assertEqual(payload["meta"], {"correspondent": "acme", "document_type": "invoice"})
+
+    def test_doc_date_inutilizzabile_non_entra_nel_payload(self):
+        """Mai mandare al server qualcosa che risponderebbe 422: `_iso_day`
+        scarta, `rag_ingest` non manda niente invece di inventare."""
+        _run(ING.rag_ingest("x" * 60, "paperless", "t", doc_id="d3",
+                            doc_date="non e' una data"))
+        self.assertNotIn("doc_date", self.posts[0][1]["json"])
+
+    def test_meta_scarta_chiavi_e_valori_non_whitelisted(self):
+        """Stessa disciplina del server (`normalize_meta`): solo le due chiavi
+        note, solo stringhe non vuote. Il filtro vive anche qui perché un
+        `meta` con 20 campi a caso non deve nemmeno viaggiare sulla rete."""
+        _run(ING.rag_ingest("x" * 60, "paperless", "t", doc_id="d4",
+                            meta={"correspondent": "acme", "extra_field": "x",
+                                 "document_type": "", "other": 123}))
+        self.assertEqual(self.posts[0][1]["json"]["meta"], {"correspondent": "acme"})
+
+        self.posts.clear()
+        _run(ING.rag_ingest("x" * 60, "paperless", "t", doc_id="d5", meta={}))
+        self.assertNotIn("meta", self.posts[0][1]["json"])
+
     def test_priorita_di_coda(self):
         """La coda è servita per priorità: questi numeri sono il contratto fra
         chi accoda e il worker, non un dettaglio interno."""
@@ -1048,6 +1086,24 @@ class TestDateNormalisation(unittest.TestCase):
         self.assertEqual(ING._doc_date("26/07/2026"), "")
         self.assertEqual(ING._doc_date(None), "")
 
+    def test_iso_day_isola_la_sola_data_da_un_date_time(self):
+        """Stessa convenzione del server (SPEC §119, `normalize_doc_date`):
+        la parte scritta, niente conversione di fuso."""
+        self.assertEqual(ING._iso_day("2026-01-31T23:30:00+01:00"), "2026-01-31")
+        self.assertEqual(ING._iso_day("2026-07-26"), "2026-07-26")
+
+    def test_iso_day_non_manda_mai_quello_che_il_server_rifiuterebbe(self):
+        """Mai inventare, mai far passare qualcosa fuori dalla finestra 1900-2100
+        che il server respingerebbe con un 422 — meglio niente data."""
+        self.assertEqual(ING._iso_day(""), "")
+        self.assertEqual(ING._iso_day(None), "")
+        self.assertEqual(ING._iso_day("non e' una data"), "")
+        self.assertEqual(ING._iso_day("26/07/2026"), "")
+        self.assertEqual(ING._iso_day("1899-12-31"), "")
+        self.assertEqual(ING._iso_day("2101-01-01"), "")
+        self.assertEqual(ING._iso_day("1900-01-01"), "1900-01-01")
+        self.assertEqual(ING._iso_day("2100-12-31"), "2100-12-31")
+
 
 # ── 6. Un ciclo Nextcloud completo, senza rete ─────────────────────────────
 
@@ -1055,6 +1111,10 @@ class _FakeResponse:
     def __init__(self, text="", status_code=207):
         self.text = text
         self.status_code = status_code
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
 
 
 class _FakeWebDAV:
@@ -1130,9 +1190,11 @@ class TestNextcloudCycle(_IngestCase):
             return data.decode(errors="ignore")
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
             self.ingested.append({"doc_id": doc_id, "user": user,
-                                  "hash": content_hash, "title": title})
+                                  "hash": content_hash, "title": title,
+                                  "doc_date": doc_date, "meta": meta})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
             return True
 
@@ -1292,6 +1354,115 @@ class TestNextcloudCycle(_IngestCase):
         self._cycle()
         self.assertEqual(self.downloads, [])
 
+    def test_doc_date_e_la_data_di_ultima_modifica_webdav(self):
+        """SPEC §119: `_ingest_nextcloud_one` passa `lastmod.get(href, "")`,
+        gia' normalizzato da `_http_date_to_iso` — `_FakeWebDAV` risponde
+        sempre con lo stesso `getlastmodified` RFC 1123."""
+        self._cycle()
+        by_doc = {d["doc_id"]: d for d in self.ingested}
+        self.assertEqual(by_doc[f"{self.BASE}/nota.md"]["doc_date"], "2026-07-26")
+
+
+# ── 6b. Paperless: `doc_date` = created, `meta` = nomi (non id) ────────────
+
+class _FakePaperlessAPI:
+    """L'API Paperless vera e propria: utenti, tag, correspondent/document_type
+    e la pagina di documenti. La FORMA e' quella reale (id numerici risolti in
+    nomi tramite tabelle a parte); il CONTENUTO (nomi, date) e' inventato."""
+
+    def __init__(self, docs):
+        self.docs = docs
+
+    def AsyncClient(self, *a, **k):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, params=None, headers=None):
+        if url.startswith("/api/tags/"):
+            return _FakeResponse(json.dumps({"results": []}), 200)
+        if url.startswith("/api/correspondents/"):
+            return _FakeResponse(json.dumps(
+                {"results": [{"id": 1, "name": "acme"}], "next": None}), 200)
+        if url.startswith("/api/document_types/"):
+            return _FakeResponse(json.dumps(
+                {"results": [{"id": 1, "name": "invoice"}], "next": None}), 200)
+        if url.startswith("/api/users/"):
+            return _FakeResponse(json.dumps(
+                {"results": [{"id": 10, "username": "alice"}], "next": None}), 200)
+        if url.startswith("/api/ui_settings/"):
+            return _FakeResponse(json.dumps({"user": {"username": "alice"}}), 200)
+        if url.startswith("/api/documents/"):
+            return _FakeResponse(json.dumps({"results": self.docs, "next": None}), 200)
+        raise AssertionError(f"percorso non previsto: {url}")
+
+
+class TestPaperlessDataEMeta(_IngestCase):
+    """SPEC §119.2: `doc_date` dal campo `created` di Paperless, `meta` dai
+    NOMI (non gli id) di correspondent/document_type — risolti una volta per
+    ciclo, come `tag_names` fa già per i tag."""
+
+    DOC = {"id": 42, "title": "Fattura acme", "content": "x" * 60,
+          "created": "2026-03-15T10:00:00+01:00", "tags": [],
+          "owner": 10, "correspondent": 1, "document_type": 1,
+          "modified": "2026-03-15T10:00:00Z"}
+
+    def setUp(self):
+        super().setUp()
+        self.ingested: list = []
+
+        async def _ingest(text, source, title, doc_id="", file_type="text",
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "user": user,
+                                  "doc_date": doc_date, "meta": meta})
+            return True
+
+        self.patch("rag_ingest", _ingest)
+        self.patch("rag_fetch_known", _async_stub(result={}))
+        self.patch("rag_delete_known_owners", _async_stub(result=0))
+        self.patch("enqueue_weekly_distill", _async_stub())
+        self.patch("PAPERLESS_URL", "http://paperless.example")
+        self.patch("PAPERLESS_TOKEN", "t0k3n")
+        self.errors = self.collect_errors()
+
+    def test_created_diventa_doc_date_e_i_nomi_diventano_meta(self):
+        self.patch("httpx", _FakePaperlessAPI([self.DOC]))
+        _run(ING.ingest_paperless())
+        self.assertEqual(self.errors.messages, [])
+        self.assertEqual(len(self.ingested), 1)
+        doc = self.ingested[0]
+        self.assertEqual(doc["doc_date"], "2026-03-15T10:00:00+01:00")
+        self.assertEqual(doc["meta"], {"correspondent": "acme", "document_type": "invoice"})
+
+    def test_correspondent_assente_non_entra_in_meta(self):
+        doc = dict(self.DOC, id=43, correspondent=None, document_type=None)
+        self.patch("httpx", _FakePaperlessAPI([doc]))
+        _run(ING.ingest_paperless())
+        self.assertEqual(self.errors.messages, [])
+        self.assertEqual(self.ingested[0]["meta"], {})
+
+    def test_tabelle_irraggiungibili_non_bloccano_l_ingest(self):
+        """A differenza del fallimento su utenti/token (che sospende l'intero
+        ciclo per non instradare al buio), un correspondent/document_type
+        irraggiungibile deve lasciare il documento indicizzato — solo senza
+        quei due campi."""
+        class _Rotto(_FakePaperlessAPI):
+            async def get(self, url, params=None, headers=None):
+                if url.startswith("/api/correspondents/") or url.startswith("/api/document_types/"):
+                    return _FakeResponse("", 500)
+                return await super().get(url, params, headers)
+
+        self.patch("httpx", _Rotto([self.DOC]))
+        _run(ING.ingest_paperless())
+        self.assertEqual(len(self.ingested), 1)
+        self.assertEqual(self.ingested[0]["meta"], {})
+        self.assertEqual(self.ingested[0]["doc_date"], "2026-03-15T10:00:00+01:00")
+
 
 # ── 7. Calendario: le ricorrenze vanno espanse, e una volta sola ───────────
 #
@@ -1429,8 +1600,10 @@ class TestCalendarioRicorrenze(unittest.TestCase):
         self.known: dict = {}
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
-            self.ingested.append({"doc_id": doc_id, "text": text, "user": user})
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "text": text, "user": user,
+                                  "doc_date": doc_date})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
             return True
 
@@ -1527,6 +1700,8 @@ class TestCalendarioRicorrenze(unittest.TestCase):
                          "doc_id storico non deve cambiare, o il RAG ricicla "
                          "tutto il calendario a ogni rilascio")
         self.assertEqual(self._date_of(docs["calendar-notaio"]), giorno.isoformat())
+        by_doc = {d["doc_id"]: d for d in self.ingested}
+        self.assertEqual(by_doc["calendar-notaio"]["doc_date"], giorno.isoformat())
 
     # -- 4. stabilita' degli ID fra due cicli --------------------------------
 
@@ -1641,8 +1816,10 @@ class TestCalendarioPerUtente(unittest.TestCase):
         self.known: dict = {}         # doc_id -> {user: hash}
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
-            self.ingested.append({"doc_id": doc_id, "user": user, "text": text})
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "user": user, "text": text,
+                                  "doc_date": doc_date})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
             return True
 
@@ -2226,9 +2403,11 @@ class TestMonicaAttivita(_IngestCase):
         self.known: dict = {}
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
-                          content_hash="", user="", ocr_metadata=None):
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
             self.ingested.append({"doc_id": doc_id, "user": user, "text": text,
-                                  "title": title, "hash": content_hash})
+                                  "title": title, "hash": content_hash,
+                                  "doc_date": doc_date})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0{ING.RAG_PIPELINE_VERSION}"
             return True
 
@@ -2295,6 +2474,15 @@ class TestMonicaAttivita(_IngestCase):
         assert "Bob Esempio (Bob)" in testo
         assert "2026-03-09" in testo
         assert "46 foto insieme a Exempleville" in testo
+
+    def test_doc_date_contatto_e_attivita(self):
+        """SPEC §119: il contatto porta `updated_at` come `doc_date`, l'attività
+        porta `happened_at` — la data del FATTO, non quella del contatto."""
+        self.cycle(_FakeMonica())
+        contatto = self.doc("monica:2")
+        self.assertEqual(contatto["doc_date"], "2026-03-21T10:00:00Z")
+        attivita = self.doc("monica:activity:6")
+        self.assertEqual(attivita["doc_date"], "2026-03-09")
 
     def test_e_questo_e_cio_che_rende_rispondibile_quando_ho_visto_bob(self):
         """La domanda di partenza, sul corpus prodotto.
@@ -2421,6 +2609,162 @@ class TestMonicaAttivita(_IngestCase):
         corpo = Path(path).read_text(encoding="utf-8")
         assert "Bob Esempio (Bob)" in corpo and "2026-03-09" in corpo
         assert ING.md_exists("monica", "x", "monica:activity:6", "alice")
+
+
+# ── 8b. Sorgenti per-giorno: doc_date = il giorno del documento ────────────
+
+def _dumps(obj):
+    return json.dumps(obj)
+
+
+class _FakeDawarichAPI:
+    def __init__(self, visits):
+        self.visits = visits
+
+    def AsyncClient(self, *a, **k):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, *a, **k):
+        if url.startswith("/api/v1/areas"):
+            return _FakeResponse(json.dumps([]), 200)
+        if url.startswith("/api/v1/visits"):
+            return _FakeResponse(json.dumps(self.visits), 200)
+        raise AssertionError(url)
+
+
+class TestDawarichDocDate(_IngestCase):
+    """SPEC §119: un documento per giorno, `doc_date` = quel giorno — non il
+    giorno dell'ingest."""
+
+    CFG = {"url": "http://dawarich.example", "token": "t0k3n", "days": "5"}
+
+    def setUp(self):
+        super().setUp()
+        self.ingested: list = []
+
+        async def _ingest(text, source, title, doc_id="", file_type="text",
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
+            return True
+
+        self.patch("rag_ingest", _ingest)
+        self.patch("rag_fetch_known", _async_stub(result={}))
+        self.patch("rag_delete_known_owners", _async_stub(result=0))
+        self.errors = self.collect_errors()
+
+    def test_il_giorno_della_visita_e_il_doc_date(self):
+        giorno = datetime.now().date().isoformat()
+        self.patch("httpx", _FakeDawarichAPI(
+            [{"started_at": f"{giorno}T10:00:00Z", "name": "acme HQ", "duration": 30}]))
+        _run(ING._ingest_dawarich_one("alice", self.CFG))
+        self.assertEqual(self.errors.messages, [])
+        self.assertEqual(len(self.ingested), 1)
+        self.assertEqual(self.ingested[0]["doc_id"], f"dawarich-{giorno}")
+        self.assertEqual(self.ingested[0]["doc_date"], giorno)
+
+
+class _FakeImmichAPI:
+    def __init__(self, items):
+        self.items = items
+
+    def AsyncClient(self, *a, **k):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def post(self, url, json=None, headers=None):
+        return _FakeResponse(_dumps({"assets": {"items": self.items}}), 200)
+
+
+class TestImmichDocDate(_IngestCase):
+    CFG = {"url": "http://immich.example", "token": "t0k3n", "days": "5"}
+
+    def setUp(self):
+        super().setUp()
+        self.ingested: list = []
+
+        async def _ingest(text, source, title, doc_id="", file_type="text",
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
+            return True
+
+        self.patch("rag_ingest", _ingest)
+        self.patch("rag_fetch_known", _async_stub(result={}))
+        self.patch("rag_delete_known_owners", _async_stub(result=0))
+        self.errors = self.collect_errors()
+
+    def test_il_giorno_della_foto_e_il_doc_date(self):
+        giorno = datetime.now().date().isoformat()
+        self.patch("httpx", _FakeImmichAPI(
+            [{"localDateTime": f"{giorno}T10:00:00", "exifInfo": {}, "people": []}]))
+        _run(ING._ingest_immich_one("alice", self.CFG))
+        self.assertEqual(self.errors.messages, [])
+        self.assertEqual(len(self.ingested), 1)
+        self.assertEqual(self.ingested[0]["doc_id"], f"immich-{giorno}")
+        self.assertEqual(self.ingested[0]["doc_date"], giorno)
+
+
+class _FakeWearablesAPI:
+    def __init__(self, sleep_rows):
+        self.sleep_rows = sleep_rows
+
+    def AsyncClient(self, *a, **k):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, params=None, headers=None):
+        if url.endswith("/sleep"):
+            return _FakeResponse(_dumps({"data": self.sleep_rows}), 200)
+        if url.endswith("/recovery"):
+            return _FakeResponse(_dumps({"data": []}), 200)
+        raise AssertionError(url)
+
+
+class TestWearablesDocDate(_IngestCase):
+    CFG = {"url": "http://wearables.example", "token": "t0k3n",
+          "user_id": "u1", "days": "5"}
+
+    def setUp(self):
+        super().setUp()
+        self.ingested: list = []
+
+        async def _ingest(text, source, title, doc_id="", file_type="text",
+                          content_hash="", user="", ocr_metadata=None,
+                          doc_date="", meta=None):
+            self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
+            return True
+
+        self.patch("rag_ingest", _ingest)
+        self.patch("rag_fetch_known", _async_stub(result={}))
+        self.patch("rag_delete_known_owners", _async_stub(result=0))
+        self.errors = self.collect_errors()
+
+    def test_il_giorno_del_riepilogo_sonno_e_il_doc_date(self):
+        giorno = datetime.now().date().isoformat()
+        self.patch("httpx", _FakeWearablesAPI(
+            [{"date": giorno, "duration_minutes": 420, "efficiency_percent": 90}]))
+        _run(ING._ingest_wearables_one("alice", self.CFG))
+        self.assertEqual(self.errors.messages, [])
+        self.assertEqual(len(self.ingested), 1)
+        self.assertEqual(self.ingested[0]["doc_id"], f"wearables-{giorno}")
+        self.assertEqual(self.ingested[0]["doc_date"], giorno)
 
 
 class TestEsclusionePerTagNextcloud(unittest.TestCase):
