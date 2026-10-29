@@ -13,6 +13,8 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
   (`name` = task id, `text`, `status`) and an action Auto mode approved by itself
   (`readonly: true` = a provably read-only command, «auto (sola lettura)», §27.8).
 - `permission_mode` — the owner switched the ERI Code permission mode (`mode`, §25.17).
+- `model` — the owner changed the ERI Code model between prompts (`text` = the model's
+  name, `mode` = the reasoning option, `name` = the session's id; §125).
 
 A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
 agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
@@ -304,7 +306,7 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
             break
         if not isinstance(s, dict) or s.get("kind") not in (
                 "reasoning", "tool", "text", "loop_detected", "task", "auto_approved", "compaction",
-                "permission_mode"):
+                "permission_mode", "model"):
             continue
         d = {k: s[k] for k in keep if s.get(k) is not None}
         for k, n in caps.items():

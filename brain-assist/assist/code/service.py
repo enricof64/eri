@@ -477,6 +477,10 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
     # runner request id -> phone approval id (GET /v1/app/approvals/{id} has the nonce)
     out["approvals"] = json.loads(r.get("approvals") or "{}")
     out["summary"] = r.get("summary")
+    # SPEC §125: what the clients show for the models (name, reasoning; never the alias)
+    from . import model_choice
+    out["model_info"] = model_choice.describe(r.get("model"))
+    out["planner_model_info"] = model_choice.describe(r.get("planner_model"))
     out["paid"] = bool(r.get("paid"))
     out["cost"] = session_cost(r)
     out["awaiting_first_message"] = bool(r.get("first_context"))
@@ -743,6 +747,11 @@ async def _watch(sid: str) -> None:
         backoff = min(backoff * 2, 30.0)
 
 
+def _by_base(usage_by_model: Dict[str, Any]) -> Dict[str, Any]:
+    from .model_choice import by_base
+    return by_base(usage_by_model)
+
+
 async def handle(sid: str, ev: Dict[str, Any]) -> bool:
     """Process one runner event; True = the watcher can stop (session idle/closed)."""
     r = row(sid)
@@ -811,13 +820,13 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
             if rid not in SESSION_APPROVALS:
                 approvals.cancel(aid, "Code run ended")
         try:
-            record_paid(r, ev.get("usage_by_model") or {})
+            record_paid(r, _by_base(ev.get("usage_by_model") or {}))
         except Exception:  # noqa: BLE001 - accounting never stops the watcher
             log.exception("code: paid usage not recorded for %s", sid)
         if r.get("space_id") and r.get("project_id"):
             try:                           # SPEC §106.3: the project's budget
                 from .. import work_budget
-                work_budget.record_code_run(r, ev.get("usage_by_model") or {},
+                work_budget.record_code_run(r, _by_base(ev.get("usage_by_model") or {}),
                                             float(ev.get("elapsed_s") or 0))
             except Exception:  # noqa: BLE001
                 log.exception("code: project usage not recorded for %s", sid)
@@ -1268,6 +1277,65 @@ def mode_label(m: str) -> str:
     return t(f"mode_{m}")
 
 
+def row_model_id(m: Any, entry: Dict[str, Any]) -> str:
+    """What the session row stores for a model entry: the registry id, or the
+    entry's own id when reasoning chose another one (alias, `<id>@<option>`)."""
+    plain = m.upstream or m.id
+    return m.id if entry.get("id") == plain else str(entry["id"])
+
+
+async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reasoning: Optional[str],
+                    planner_model: Optional[str] = None, planner_reasoning: Optional[str] = None,
+                    no_planner: bool = False) -> Dict[str, Any]:
+    """SPEC §125: change the model (and reasoning) of a session between prompts.
+    `model` None = the current base model; `reasoning` None = the current option
+    when the model stays, else the person's default. The planner is kept unless
+    one is named (`no_planner` drops it). Paid models: budget checked here, the
+    client asked the confirmation (as at creation)."""
+    from .. import model_registry, paid_models, chat_prefs
+    from . import model_choice
+    if r["status"] in CLOSED or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    reg = model_registry.load()
+    person, scope = model_registry.caller(p)
+    cur = model_choice.describe(r.get("model"), reg) or {}
+    base = model or cur.get("model")
+    try:
+        ex, pl = model_registry.resolve_code(person, base, planner_model, scope=scope)
+        if reasoning is None:
+            reasoning = (cur.get("reasoning") if base == cur.get("model")
+                         else model_choice.default_option(ex.id, chat_prefs.get(person), reg))
+            if reasoning not in (model_choice.options(ex.id, reg).get("reasoning_options") or []):
+                reasoning = None
+        e_ex = model_choice.entry(ex, reasoning, reg)
+        entries = [e_ex]
+        keep_planner = not no_planner and pl is None
+        stored_pl = r.get("planner_model") if keep_planner else None
+        if pl is not None:
+            if planner_reasoning is None:
+                planner_reasoning = model_choice.default_option(pl.id, chat_prefs.get(person), reg)
+            e_pl = model_choice.entry(pl, planner_reasoning, reg)
+            entries.append(e_pl)
+            stored_pl = row_model_id(pl, e_pl)
+    except model_registry.RegistryError as e:
+        raise ApiError(422, "code.model", str(e))
+    for m in (ex, pl):
+        if m is not None and m.paid:
+            paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
+    stored = row_model_id(ex, e_ex)
+    info = model_choice.describe(stored, reg) or {}
+    body = {"model": e_ex["id"], "models": entries, "keep_planner": keep_planner,
+            "note": {"text": info.get("label") or stored, **({"mode": info["reasoning"]} if info.get("reasoning") else {})}}
+    if pl is not None:
+        body["planner_model"] = entries[1]["id"]
+    elif not keep_planner:
+        body["planner_model"] = None
+    out = await runner("POST", f"/sessions/{r['id']}/model", body)
+    paid = bool(r.get("paid")) or ex.paid or bool(pl and pl.paid)
+    update(r["id"], model=stored, planner_model=stored_pl, paid=1 if paid else 0)
+    return {**public(row(r["id"]) or r), "changed": bool(out.get("changed"))}
+
+
 async def _start_on_runner(r: Dict[str, Any], req: Dict[str, Any]) -> Dict[str, Any]:
     # SPEC §42.10: the owner's skills, read now (not kept in `start_request`)
     from .. import skills as _skills
@@ -1289,10 +1357,13 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                  clone: Optional[Dict[str, Any]] = None, fetch: bool = False,
                  fetch_forge: Optional[Dict[str, Any]] = None,
                  project: Optional[Dict[str, Any]] = None,
-                 visibility: Optional[str] = None) -> Dict[str, Any]:
+                 visibility: Optional[str] = None,
+                 reasoning: Optional[str] = None,
+                 planner_reasoning: Optional[str] = None) -> Dict[str, Any]:
     import uuid
     from .. import spaces
     from . import memory
+    from . import model_choice
     sid = uuid.uuid4().hex
     chosen = [executor] + ([planner] if planner else [])
     paid = any(m.paid for m in chosen)
@@ -1301,8 +1372,9 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         for m in chosen:
             if m.paid:
                 paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
-    models = [{"id": m.upstream or m.id, "context_window": m.context_window,
-               "max_tokens": m.max_tokens, "vision": m.vision} for m in chosen]
+    # SPEC §125: model + reasoning → the runner's entry (alias, or id@option with parameters)
+    models = [model_choice.entry(m, o) for m, o in zip(chosen, (reasoning, planner_reasoning))]
+    stored = [row_model_id(m, e) for m, e in zip(chosen, models)]
     graph_repo = (clone or {}).get("name") if mode == "clone" else (path or slug or "")
     work_space = spaces.space_id(p)
     work: Dict[str, Any] = {}
@@ -1336,7 +1408,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
     cid = history_start(p, sid, title, task, {"mode": mode, "path": shown, "session_mode": meta_session_mode, "code_mode": code_mode},
                         project=project, visibility=visibility)
     if mode == "direct":
-        insert(sid, p, mode, shown, title, executor.id, planner.id if planner else None,
+        insert(sid, p, mode, shown, title, stored[0], stored[1] if planner else None,
                "pending_approval", cid, start_request=req, paid=paid, session_mode=meta_session_mode, code_mode=code_mode,
                project=project, visibility=visibility)
         if not task:
@@ -1354,7 +1426,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                            f"cannot ask for the approval ({res.get('status')})")
         _remember_approval(sid, "start", res["row"]["id"])
         return {**public(row(sid) or {}), "approval_id": res["row"]["id"]}
-    insert(sid, p, mode, shown, title, executor.id, planner.id if planner else None, "starting", cid,
+    insert(sid, p, mode, shown, title, stored[0], stored[1] if planner else None, "starting", cid,
            paid=paid, session_mode=meta_session_mode, code_mode=code_mode, project=project, visibility=visibility)
     if not task:
         update(sid, first_context=json.dumps({"mode": mode, "path": path or graph_repo,

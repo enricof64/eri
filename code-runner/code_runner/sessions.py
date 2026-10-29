@@ -261,6 +261,20 @@ def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[
 _ENGINE_FILES = ("models.json", "settings.json", "mcp-adapter.json", "gitconfig")
 
 
+def model_routes(models: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """The egress routes of a session's models (SPEC §125): an entry with an
+    `upstream` (a model + reasoning choice of brain-assist) is sent upstream
+    as that model with its `chat_template_kwargs`."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for m in models:
+        up = str(m.get("upstream") or "")
+        if up and up != m.get("id"):
+            out[m["id"]] = {"model": up, **({"kw": dict(m["chat_template_kwargs"])}
+                                            if isinstance(m.get("chat_template_kwargs"), dict)
+                                            and m["chat_template_kwargs"] else {})}
+    return out
+
+
 def _extra_files(host_dir: str) -> Dict[str, str]:
     """Static context files (AGENTS.md, …) copied from the host dir into the
     session's agent dir (CODE_PI_EXTRA_DIR, SPEC §83). Flat, readable text
@@ -1067,6 +1081,39 @@ class Manager:
         return {"code_mode": new, "from": old, "changed": True, "session_mode": sess.session_mode,
                 "code_modes": list(sess.perm_options)}
 
+    async def set_model(self, sid: str, model: str, models: List[Dict[str, Any]],
+                        planner_model: Optional[str] = None, keep_planner: bool = True,
+                        note: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Change the session's model between prompts (SPEC §125). The engine
+        starts once per run with `--model`, so the NEXT run uses it (Pi keeps the
+        conversation: the command-line model wins over the one the session file
+        restores). Refused while a run, a compaction or a check is in flight.
+        `models` = the entries of the new executor (and planner); the planner is
+        kept unless `keep_planner` is false. `note` = {text, mode} of the
+        timeline step the clients show («Modello: …»)."""
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise ModeError("session.closed", "the session is closed", 409)
+        if sess.status in ACTIVE or self._busy(sess):
+            raise ModeError("session.busy", "the session is working: change the model when it is idle", 409)
+        ids = {m["id"] for m in models}
+        planner = sess.planner_model if keep_planner and planner_model is None else planner_model
+        keep = [m for m in sess.models if keep_planner and m["id"] == planner and m["id"] not in ids]
+        if model not in ids or (planner and planner not in ids | {m["id"] for m in keep}):
+            raise ValueError("model not in the session's model list")
+        old = sess.model
+        sess.model, sess.planner_model = model, planner
+        sess.models = list(models) + keep
+        sess.current_model = None          # the next engine starts on the new one
+        self.save(sess)
+        await self.emit(sess, {"type": "model", "from": old, "model": model, "planner_model": planner})
+        n = note or {}
+        await self.emit(sess, {"type": "step", "step": {
+            "id": f"model-{uuid.uuid4().hex[:8]}", "kind": "model", "name": model,
+            "text": _clip(str(n.get("text") or model), 120),
+            **({"mode": str(n["mode"])[:16]} if n.get("mode") else {}), "status": "ok"}})
+        return {"model": model, "planner_model": planner, "from": old, "changed": old != model}
+
     async def set_legacy_mode(self, sid: str, session_mode: str = "", permission_mode: str = "",
                               openspec_init: bool = False, confirmed: bool = False) -> Dict[str, Any]:
         """The pre-#42 endpoints (`/mode {session_mode}`, `/permission
@@ -1354,7 +1401,7 @@ class Manager:
         registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress
         remote_mcp = self.s.full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in sess.models], ttl,
-                          registries=registries, mcp=remote_mcp)
+                          registries=registries, mcp=remote_mcp, routes=model_routes(sess.models))
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes

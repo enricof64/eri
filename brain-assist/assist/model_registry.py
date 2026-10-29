@@ -720,7 +720,8 @@ def chat_model_ok(user_id: str, model_id: Optional[str], scope: Optional[str] = 
 
 def is_paid(model_id: Optional[str]) -> bool:
     try:
-        m = load().models.get(model_id or "")
+        # a Code session's `<id>@<option>` (SPEC §125) is its registry model
+        m = load().models.get((model_id or "").split("@", 1)[0])
     except RegistryError:
         return False
     return bool(m and m.paid)
