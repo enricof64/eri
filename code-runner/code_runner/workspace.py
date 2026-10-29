@@ -946,8 +946,12 @@ def uploads_in_history(ws: Workspace, base: str = "") -> List[str]:
     session's, `base`..HEAD; base = the session base) add or touch. Read-only."""
     base = base or ws.base or ""
     rng = [f"{base}..HEAD"] if base else ["HEAD"]
-    r = git(ws, "log", "--format=", "--name-only", "--no-renames", *rng, "--", UPLOAD_DIR,
-            as_owner_of=_owner_dir(ws), readonly=True, check=False, timeout=60)
+    # `run`, not `git`: like privacy_check, a read of the commits before the push
+    own = _owner_dir(ws)
+    uid, gid = _owner(own) if own and os.path.exists(own) else (None, None)
+    pre = ["git", f"--git-dir={ws.shadow}", f"--work-tree={ws.path}"] if ws.shadow else ["git", "-C", ws.path]
+    r = run(pre + ["log", "--format=", "--name-only", "--no-renames", *rng, "--", UPLOAD_DIR], cwd=ws.path,
+            uid=uid, gid=gid, env={"GIT_OPTIONAL_LOCKS": "0"}, check=False, timeout=60)
     if r is None or r.returncode != 0:
         return []
     return sorted({x for x in r.stdout.splitlines() if x.strip()})

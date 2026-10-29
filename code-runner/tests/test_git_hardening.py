@@ -99,7 +99,7 @@ def test_push_allows_an_ordinary_config(env, monkeypatch):
     called = []
     monkeypatch.setattr(workspace, "git", lambda *a, **k: called.append(a))
     workspace.push(ws, _Forge(), "HEAD:refs/heads/main")
-    assert [c[1] for c in called if c[1] == "push"] == ["push"]   # after the .uploads check (SPEC §124.2)
+    assert called and called[0][1] == "push"
 
 
 def test_worktree_push_refuses_a_redirected_commondir(env, tmp_path, monkeypatch):
