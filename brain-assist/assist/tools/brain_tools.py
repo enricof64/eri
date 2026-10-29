@@ -116,7 +116,10 @@ async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
         res = full.get("results") or []
         fast.cancel()
         report(source="mem0+rag", results=len(res))
-        return _as_data(clip(_fmt_ask(res, ts=ctx.sources))) if res else "No results in the Brain."
+        # SPEC §121: a count/total/«all» question — the hits are a sample (ours, outside the data)
+        notice = ((full.get("notice") or {}).get("text") or "").strip()
+        head = f"Note ({notice})\n" if notice else ""
+        return head + (_as_data(clip(_fmt_ask(res, ts=ctx.sources))) if res else "No results in the Brain.")
     except (asyncio.TimeoutError, ApiError) as e:
         mems = await fast
         report(source="mem0(fast)", results=len(mems),

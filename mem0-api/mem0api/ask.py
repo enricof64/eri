@@ -11,6 +11,7 @@ import traceback
 # collaudabile senza tirare su FastAPI, mem0 e Postgres: è la parte di /v1/ask
 # che ha sbagliato in silenzio più a lungo (vedi retrieval/test_fusion.py).
 from brain_core.retrieval import (
+    aggregate_notice,
     calendar_sources,
     calendar_window,
     coarse_rank,
@@ -756,6 +757,12 @@ async def ask_brain(req: AskRequest):
     # Senza esporla, quella diagnosi va rifatta a mano ogni volta.
     if cal_win:
         out["calendar_window"] = cal_win
+    # SPEC §121: a count, a total or «all of them» is not a relevance search.
+    # The hits stay (they may still help), the notice says they are partial —
+    # for every client, the MCP connector of an external assistant included.
+    notice = aggregate_notice(req.query, req.limit)
+    if notice:
+        out["notice"] = notice
     return out
 
 # ── /v1/ask/answer — sintesi in streaming sopra i risultati di /v1/ask ───────

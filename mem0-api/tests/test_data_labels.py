@@ -177,3 +177,22 @@ def test_purge_distilled_is_service_only(client, caller):
     else:
         assert r.status_code == 403, (caller, r.status_code)
         assert not [e for e in FAKE_DB.executed if "DELETE FROM mem0_memories" in e[0]]
+
+
+# ── SPEC §121: the partial-result notice of /v1/ask ─────────────────────────
+
+@pytest.mark.parametrize("query,kind", [
+    ("quante fatture di acme ho?", "count"),
+    ("quanto ho speso in carburante a marzo", "money"),
+    ("elencami tutti i contratti", "all"),
+    ("trova il contratto con acme", None),
+])
+def test_ask_notice_on_counts_and_totals(client, siyuan, query, kind):
+    r = client.post("/v1/ask", headers=CALLERS["oidc-alice"],
+                    json={"query": query, "user_id": "alice", "limit": 12})
+    assert r.status_code == 200, r.text[:300]
+    notice = r.json().get("notice")
+    if kind is None:
+        assert notice is None
+    else:
+        assert notice["kind"] == kind and notice["partial"] is True and notice["text"]

@@ -7,6 +7,7 @@ server.py non era collaudabile: importarlo tira su FastAPI, mem0 e psycopg2.
 La fusione dei ranking è la parte di /v1/ask che ha sbagliato in silenzio per
 mesi, quindi è esattamente quella che deve avere dei test.
 """
+from .aggregate import aggregate_intent, aggregate_notice
 from .calendar_layer import (
     MAX_EVENTS,
     calendar_sources,
@@ -37,6 +38,9 @@ from .timeframe import (
 )
 
 __all__ = [
+    # counts, totals, «all of them»: search cannot answer them (SPEC §121)
+    "aggregate_intent",
+    "aggregate_notice",
     "coarse_rank",
     "content_key",
     "normalise_by_scope",

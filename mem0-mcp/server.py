@@ -252,6 +252,9 @@ async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) ->
         payload = r.json()
         results = payload.get("results", [])
         win = payload.get("calendar_window") or {}
+        # SPEC §121: a count/total/«all» question gets a notice: the hits are partial
+        notice = ((payload.get("notice") or {}).get("text") or "").strip()
+        head = f"NOTE ({notice})\n\n" if notice else ""
         if not results:
             # «L'agenda è vuota» e «non ho capito che chiedevi dell'agenda» sono
             # due risposte diverse. Senza questa riga il modello riceve lo stesso
@@ -266,13 +269,13 @@ async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) ->
                 # affermazione sicura di sé che questo layer produceva.
                 terms = win.get("terms") or []
                 if terms:
-                    return ("Nothing relevant found in any layer. Calendar checked for "
+                    return head + ("Nothing relevant found in any layer. Calendar checked for "
                             f"{win.get('start')} → {win.get('end')}, looking for "
                             f"{', '.join(terms)}: no event in that range mentions them "
                             "(other events may exist there).")
-                return ("Nothing relevant found in any layer. Calendar checked for "
+                return head + ("Nothing relevant found in any layer. Calendar checked for "
                         f"{win.get('start')} → {win.get('end')}: no events in that range.")
-            return "Nothing relevant found in any layer."
+            return head + "Nothing relevant found in any layer."
         lines = []
         for h in results:
             meta = h.get("meta") or {}
@@ -288,7 +291,7 @@ async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) ->
                 ref = f"id: {str(h.get('id','?'))}"
             shared = " [shared]" if h.get("user_id") not in ("", None, user_id) else ""
             lines.append(f"[{h['layer']}{shared}]{when} ({ref})\n{h['text'][:400]}")
-        return "\n\n---\n\n".join(lines)
+        return head + "\n\n---\n\n".join(lines)
 
 @mcp.tool()
 async def explore_entity(name: str, user_id: str = DEFAULT_USER) -> str:
