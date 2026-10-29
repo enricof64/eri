@@ -625,6 +625,41 @@
     <string name="code_chat_closed">This session is closed: you can read it here.</string>
     <string name="code_chat_resume_hint">The session stopped. You can resume it or write a new message.</string>
 
+    <!-- New project (SPEC §112) -->
+    <string name="new_project_button">New project</string>
+    <string name="new_project_title">Create a new project</string>
+    <string name="new_project_kind_scratch">From scratch</string>
+    <string name="new_project_kind_fork">From a fork</string>
+    <string name="new_project_kind_local">Local only</string>
+    <string name="new_project_name">Project name</string>
+    <string name="new_project_name_hint">my-app</string>
+    <string name="new_project_description">Description</string>
+    <string name="new_project_description_hint">Optional project description (max 350 chars)</string>
+    <string name="new_project_connection">GitHub / Forgejo connection</string>
+    <string name="new_project_source_url">Repository URL to fork</string>
+    <string name="new_project_source_url_hint">https://github.com/acme/tool</string>
+    <string name="new_project_repo_owner">Repository owner</string>
+    <string name="new_project_private">Private repository</string>
+    <string name="new_project_license">License template</string>
+    <string name="new_project_gitignore">.gitignore template</string>
+    <string name="new_project_git_init">Initialize git repository</string>
+    <string name="new_project_brain_project">Create ERI Brain project</string>
+    <string name="new_project_open_session">Open the first session</string>
+    <string name="new_project_task">Initial task</string>
+    <string name="new_project_task_hint">Optional: what should ERI do first?</string>
+    <string name="new_project_error_name_required">Project name is required</string>
+    <string name="new_project_error_name_invalid">Project name must start with a letter or number, then alphanumeric, dots, underscores or hyphens (max 100 chars)</string>
+    <string name="new_project_error_source_required">Repository URL is required</string>
+    <string name="new_project_error_connection_required">Select a GitHub / Forgejo connection</string>
+    <string name="new_project_error_session_needs_git">Initialize git to open a session</string>
+    <string name="new_project_creating">Creating project…</string>
+    <string name="new_project_success">Project created</string>
+    <string name="new_project_error">Project creation failed</string>
+    <string name="new_project_retry">Retry</string>
+    <string name="new_project_cancel">Cancel</string>
+    <string name="new_project_approval_title">Create project</string>
+    <string name="new_project_approval_waiting">Waiting for approval…</string>
+
     <!-- Notifications of ERI Chat (SPEC §4.A.3) and approvals in the conversation (SPEC §26.3) -->
     <string name="notif_channel_answers">Answers</string>
     <string name="notif_channel_answers_desc">ERI answered, ERI Code sessions finished</string>
@@ -911,4 +946,6 @@
     <string name="gallery_hide">Hide</string>
     <string name="gallery_show">Show</string>
     <string name="gallery_delete">Delete</string>
+    <string name="new_project_denied">Project creation denied</string>
+    <string name="new_project_close">Close</string>
 </resources>

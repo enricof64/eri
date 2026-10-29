@@ -121,6 +121,17 @@ def language_note(language: str) -> str:
 
 VISION_NOTE = "Images: when the user shares a screenshot or a photo (files under .uploads/), open it with your read tool and look at it; the image reaches you when this model sees images. Never install OCR packages (tesseract, rapidocr...) or other tools to read an image: if you cannot see it, say so and ask the user to switch to a model that sees images or to paste the text."
 
+# SPEC §112: starting a project (a fork of someone else's repository, a new
+# repository, a new local folder) is the «Nuovo progetto» flow of ERI Code,
+# with the owner's approval for the forge write — never improvised here.
+NEW_PROJECT_NOTE = ("New projects: when the user asks to start from someone else's repository (\"fork it\", "
+                    "\"partire da <repo>\", \"fai il fork e crea il progetto\"), to create a new repository, or to "
+                    "start a new project folder, do not fork, clone or create repositories yourself (no gh, no forge "
+                    "API calls, no git clone into the projects root). Propose ERI Code's «Nuovo progetto» instead: "
+                    "say which kind (Da un fork / Da zero / Solo locale), the source URL, the name, and the first "
+                    "task, and tell the user to open ERI Code > Nuovo progetto (app or web) with those values; "
+                    "the server asks the owner's approval before creating the fork or the repository.")
+
 FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clear conventional subject such as `fix(api): ...`, plus `-m \"<body>\"` when the why is not obvious), optionally preceded by `git add <paths> &&`: the runner performs the commit on the session branch. "
                     "Publish with `git push` and open the pull request with open_pr(title, body): the runner asks the owner's approval when needed. "
                     "PR body: what changed / why / how tested / risks, in English unless the repository uses another language. "
@@ -245,6 +256,7 @@ class PiEngine(Engine):
         if note:
             argv += ["--append-system-prompt", note]
         argv += ["--append-system-prompt", VISION_NOTE]
+        argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
         if full_access:
             argv += ["--append-system-prompt", FULL_ACCESS_NOTE]
         if skills_dir:

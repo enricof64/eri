@@ -21,9 +21,12 @@ import io.github.enricof64.eri.shared.history.CodePermissionResult
 import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.shared.history.CodePlanResponse
 import io.github.enricof64.eri.shared.history.CodePlanReviewRequest
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodeProjectList
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeSessionList
+import io.github.enricof64.eri.shared.history.NewProjectRequest
+import io.github.enricof64.eri.shared.history.NewProjectResult
 import io.github.enricof64.eri.shared.history.PaidUsage
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.ApprovalDecision
@@ -73,6 +76,26 @@ class CodeApi(
 
     suspend fun projects(): CodeProjectList =
         get("/v1/code/projects", CodeProjectList.serializer()) { parameter("details", "true") }
+
+    /** SPEC §112: create a new project (scratch, fork, or local). */
+    suspend fun newProject(body: NewProjectRequest): NewProjectResult =
+        post("/v1/code/projects", BrainJson.encodeToString(NewProjectRequest.serializer(), body), NewProjectResult.serializer())
+
+    /** SPEC §112: poll the status of a new project creation. */
+    suspend fun newProjectStatus(key: String): NewProjectResult =
+        get("/v1/code/projects/new/${seg(key)}", NewProjectResult.serializer())
+
+    /** SPEC §112: «Approva» / «Nega» on a new-project card (same endpoint as every approval). */
+    suspend fun decideApproval(approvalId: String, decision: String, nonce: String): ApprovalRequest =
+        post("/v1/app/approvals/${seg(approvalId)}",
+            BrainJson.encodeToString(ApprovalDecision.serializer(), ApprovalDecision(decision, nonce)),
+            ApprovalRequest.serializer())
+
+    /** The forge connections: the personal ones, or those of work space [spaceId] (SPEC §54.7). */
+    suspend fun connections(spaceId: String? = null): List<CodeForgeConnection> =
+        get("/v1/code/connections", CodeConnectionList.serializer()) {
+            spaceId?.takeIf { it.startsWith("ws_") }?.let { parameter("space_id", it) }
+        }.connections
 
     suspend fun models(): CodeModelList = get("/v1/code/models", CodeModelList.serializer())
 

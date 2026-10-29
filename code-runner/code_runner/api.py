@@ -207,6 +207,31 @@ async def projects(include_worktrees: bool = False, details: bool = False, group
     return {"root": settings().root, "results": rows}
 
 
+class PrepareIn(BaseModel):
+    """«Nuovo progetto» (SPEC §112): `clone` = the forge repo into the root
+    (`forge` as in clone sessions, token for that one git process, never
+    stored; `upstream_url` for a fork), `init` = a plain folder."""
+    name: str = Field(..., min_length=1, max_length=100)
+    kind: Literal["clone", "init"]
+    forge: Optional[Dict[str, Any]] = Field(None, repr=False)
+    upstream_url: str = Field("", max_length=500)
+    git_init: bool = True
+
+
+@app.post("/projects/prepare", dependencies=[Depends(_auth)])
+async def projects_prepare(req: PrepareIn):
+    if root_problem():
+        raise HTTPException(503, {"code": "runner.root", "message": root_problem()})
+    if req.kind == "init":
+        return await asyncio.to_thread(workspace.prepare_init, req.name, req.git_init)
+    from .forges import from_dict
+    forge = from_dict(req.forge)
+    if forge is None or not forge.repo:
+        raise HTTPException(422, {"code": "clone.forge", "message": "clone needs the forge repository"})
+    await asyncio.to_thread(workspace.ensure_disk)
+    return await asyncio.to_thread(workspace.prepare_clone, req.name, forge, req.upstream_url)
+
+
 # ── local forks (SPEC §86) ──────────────────────────────────────────────────
 
 

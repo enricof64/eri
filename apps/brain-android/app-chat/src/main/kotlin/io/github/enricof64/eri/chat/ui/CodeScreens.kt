@@ -44,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +72,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,6 +116,11 @@ import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeSourceKind
 import io.github.enricof64.eri.chat.code.PendingFile
 import io.github.enricof64.eri.chat.code.NewSessionStep
+import io.github.enricof64.eri.shared.history.NewProjectFormError
+import io.github.enricof64.eri.shared.history.NewProjectFormLogic
+import io.github.enricof64.eri.shared.history.NewProjectKind
+import io.github.enricof64.eri.shared.history.NewProjectPhase
+import io.github.enricof64.eri.shared.history.NewProjectUi
 import io.github.enricof64.eri.chat.code.CodeNotice
 import io.github.enricof64.eri.chat.code.CodePage
 import io.github.enricof64.eri.chat.code.CodeReducer
@@ -165,6 +173,7 @@ fun CodePage(
                 CodeMessage(Icons.Rounded.Lock, stringResource(
                     if (st.access == CodeAccess.FORBIDDEN) R.string.code_forbidden else R.string.code_not_configured))
             }
+            st.newProject != null -> NewProjectScreen(st.newProject!!, vm)
             st.page == CodePage.NEW && st.form != null -> NewSessionScreen(st.form!!, vm, onOpenWorkProject)
             else -> CodeHome(st.sessions, st.loading, st.error, vm, onClose, onOpenSession)
         }
@@ -436,6 +445,7 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
                     (sp.primary ?: stringResource(R.string.code_source_clone_help))) { vm.pickWorkClone(sp.id) }
             }
         } else listOfNotNull(
+            Triple(Icons.Rounded.AddBox, stringResource(R.string.new_project_button) to stringResource(R.string.new_project_title), vm::openNewProject),
             if (f.connections.isNotEmpty()) Triple(Icons.Rounded.Download,
                 stringResource(R.string.code_source_clone) to stringResource(R.string.code_source_clone_help), vm::pickClone) else null,
             Triple(Icons.Rounded.CreateNewFolder, stringResource(R.string.code_mode_new) to stringResource(R.string.code_mode_new_help), vm::pickNewProject),
@@ -1347,5 +1357,132 @@ private fun DiffFileCard(f: DiffFile) {
                     color = BrainTheme.colors.t3, modifier = Modifier.padding(Space.sm))
             }
         }
+    }
+}
+
+/**
+ * «Nuovo progetto» (SPEC §112): the three kinds, their fields, the inline approval card
+ * while a forge write waits for it, progress, error with «Riprova», the outcome.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
+    val f = np.form
+    val editable = np.phase == NewProjectPhase.FORM || np.phase == NewProjectPhase.ERROR
+    PageTopBar(stringResource(R.string.new_project_title), vm::closeNewProject)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
+        .widthIn(max = 720.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            NewProjectKind.entries.forEach { k ->
+                FilterChip(selected = f.kind == k, enabled = editable, onClick = { vm.editNewProject { it.copy(kind = k) } },
+                    label = { Text(stringResource(when (k) {
+                        NewProjectKind.SCRATCH -> R.string.new_project_kind_scratch
+                        NewProjectKind.FORK -> R.string.new_project_kind_fork
+                        NewProjectKind.LOCAL -> R.string.new_project_kind_local
+                    })) })
+            }
+        }
+        Spacer(Modifier.height(Space.sm))
+        if (f.kind == NewProjectKind.FORK) {
+            NpField(f.sourceUrl, R.string.new_project_source_url, editable, hint = R.string.new_project_source_url_hint) { v ->
+                vm.editNewProject { it.copy(sourceUrl = v.trim()) } }
+        }
+        NpField(f.name, R.string.new_project_name, editable,
+            hint = if (f.kind == NewProjectKind.FORK) null else R.string.new_project_name_hint,
+            placeholder = if (f.kind == NewProjectKind.FORK) NewProjectFormLogic.repoNameFromUrl(f.sourceUrl) else null) { v ->
+            vm.editNewProject { it.copy(name = v.trim()) } }
+        NpField(f.description, R.string.new_project_description, editable, singleLine = false) { v ->
+            vm.editNewProject { it.copy(description = v.take(350)) } }
+        if (f.kind != NewProjectKind.LOCAL) {
+            Text(stringResource(R.string.new_project_connection), style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = Space.sm))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                np.connections.forEach { c ->
+                    FilterChip(selected = f.connectionId == c.id, enabled = editable,
+                        onClick = { vm.editNewProject { it.copy(connectionId = c.id) } },
+                        label = { Text(listOfNotNull(c.label.ifBlank { c.provider }, c.login).joinToString(" · ")) })
+                }
+            }
+        }
+        if (f.kind == NewProjectKind.SCRATCH) {
+            NpField(f.repoOwner.orEmpty(), R.string.new_project_repo_owner, editable) { v ->
+                vm.editNewProject { it.copy(repoOwner = v.trim().ifEmpty { null }) } }
+            NpSwitch(R.string.new_project_private, f.private, editable) { v -> vm.editNewProject { it.copy(private = v) } }
+            NpField(f.license.orEmpty(), R.string.new_project_license, editable) { v ->
+                vm.editNewProject { it.copy(license = v.trim().ifEmpty { null }) } }
+            NpField(f.gitignore.orEmpty(), R.string.new_project_gitignore, editable) { v ->
+                vm.editNewProject { it.copy(gitignore = v.trim().ifEmpty { null }) } }
+        }
+        if (f.kind == NewProjectKind.LOCAL) {
+            NpSwitch(R.string.new_project_git_init, f.gitInit, editable) { v -> vm.editNewProject { it.copy(gitInit = v) } }
+            NpSwitch(R.string.new_project_brain_project, f.brainProject, editable) { v -> vm.editNewProject { it.copy(brainProject = v) } }
+        }
+        NpSwitch(R.string.new_project_open_session, f.openSession, editable) { v -> vm.editNewProject { it.copy(openSession = v) } }
+        if (f.openSession) {
+            NpField(f.task, R.string.new_project_task, editable, hint = R.string.new_project_task_hint, singleLine = false) { v ->
+                vm.editNewProject { it.copy(task = v) } }
+        }
+        np.formError?.let { ErrorBox(stringResource(newProjectErrorText(it))) }
+        Spacer(Modifier.height(Space.md))
+        when (np.phase) {
+            NewProjectPhase.FORM -> io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_button),
+                onClick = vm::submitNewProject, icon = Icons.Rounded.AddBox, height = 50.dp, modifier = Modifier.fillMaxWidth())
+            NewProjectPhase.SUBMITTING, NewProjectPhase.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp))
+                Spacer(Modifier.width(Space.sm))
+                Text(stringResource(R.string.new_project_creating))
+            }
+            NewProjectPhase.APPROVAL -> {
+                np.approval?.let { card ->
+                    InlineApprovalCard(card, np.deciding, null,
+                        if (card.canApprove && card.nonce != null) vm::decideNewProjectApproval else null)
+                }
+                Spacer(Modifier.height(Space.xs))
+                Text(stringResource(R.string.new_project_approval_waiting), style = MaterialTheme.typography.bodySmall)
+            }
+            NewProjectPhase.ERROR -> {
+                ErrorBox(if (np.error == "denied") stringResource(R.string.new_project_denied)
+                    else np.error ?: stringResource(R.string.new_project_error))
+                io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_retry),
+                    onClick = vm::submitNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
+            }
+            NewProjectPhase.DONE -> {
+                Text(stringResource(R.string.new_project_success), style = MaterialTheme.typography.titleSmall)
+                listOfNotNull(np.result?.repo?.url, np.result?.folder?.let { "/$it" }).forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(Space.sm))
+                io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_close),
+                    onClick = vm::closeNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        np.error?.takeIf { np.phase == NewProjectPhase.APPROVAL }?.let { ErrorBox(it) }
+        Spacer(Modifier.height(Space.xl))
+    }
+}
+
+private fun newProjectErrorText(e: NewProjectFormError): Int = when (e) {
+    NewProjectFormError.NAME_REQUIRED -> R.string.new_project_error_name_required
+    NewProjectFormError.NAME_INVALID -> R.string.new_project_error_name_invalid
+    NewProjectFormError.SOURCE_REQUIRED -> R.string.new_project_error_source_required
+    NewProjectFormError.CONNECTION_REQUIRED -> R.string.new_project_error_connection_required
+    NewProjectFormError.SESSION_NEEDS_GIT -> R.string.new_project_error_session_needs_git
+}
+
+@Composable
+private fun NpField(value: String, label: Int, enabled: Boolean, hint: Int? = null, placeholder: String? = null,
+                    singleLine: Boolean = true, onChange: (String) -> Unit) {
+    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(stringResource(label)) },
+        enabled = enabled, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
+        placeholder = (placeholder ?: hint?.let { stringResource(it) })?.let { p -> { Text(p) } },
+        modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
+}
+
+@Composable
+private fun NpSwitch(label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked, onChange, enabled = enabled)
     }
 }

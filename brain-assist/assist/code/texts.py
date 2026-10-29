@@ -8,6 +8,21 @@ from __future__ import annotations
 from ..mcp_client.texts import lang
 
 TEXTS = {
+    "approval_fork_title": {"it": "{assistant} Code: creare il fork di {source}?",
+                            "en": "{assistant} Code: fork {source}?",
+                            "fr": "{assistant} Code : créer le fork de {source} ?"},
+    "approval_fork_body": {"it": "Fork di {source} nel tuo account: {repo}. Poi clone, progetto e cartella chat.",
+                           "en": "Fork of {source} into your account: {repo}. Then clone, project and chat folder.",
+                           "fr": "Fork de {source} dans votre compte : {repo}. Puis clone, projet et dossier."},
+    "approval_new_repo_body": {"it": "Nuovo repository {repo} ({visibility}). Poi clone, progetto e cartella chat.",
+                               "en": "New repository {repo} ({visibility}). Then clone, project and chat folder.",
+                               "fr": "Nouveau dépôt {repo} ({visibility}). Puis clone, projet et dossier."},
+    "label_new_project": {"it": "Code: nuovo progetto {repo}", "en": "Code: new project {repo}",
+                          "fr": "Code : nouveau projet {repo}"},
+    "new_project_done": {"it": "Progetto pronto: {name}", "en": "Project ready: {name}",
+                         "fr": "Projet prêt : {name}"},
+    "new_project_failed": {"it": "Nuovo progetto non riuscito", "en": "New project failed",
+                           "fr": "Nouveau projet échoué"},
     "approval_tool_title": {"it": "{assistant} Code chiede: {reason}?",
                             "en": "{assistant} Code asks: {reason}?",
                             "fr": "{assistant} Code demande : {reason} ?"},

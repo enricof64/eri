@@ -163,6 +163,20 @@ class FakeCode : CodeSource {
         session = session.copy(codeMode = codeMode, codeModes = session.codeModes)
         return io.github.enricof64.eri.shared.history.CodeModeResult(codeMode, from, true, codeModes = session.codeModes.ifEmpty { listOf(codeMode) })
     }
+
+    // new project (SPEC §112): answers in order (the last one repeats); the requests and decisions seen
+    val npAnswers = ArrayDeque<io.github.enricof64.eri.shared.history.NewProjectResult>()
+    val npRequests = mutableListOf<io.github.enricof64.eri.shared.history.NewProjectRequest>()
+    val npDecisions = mutableListOf<Triple<String, String, String>>()
+    private fun npNext() = if (npAnswers.size > 1) npAnswers.removeFirst() else npAnswers.first()
+    override suspend fun newProject(body: io.github.enricof64.eri.shared.history.NewProjectRequest):
+            io.github.enricof64.eri.shared.history.NewProjectResult { guard(); npRequests += body; return npNext() }
+    override suspend fun newProjectStatus(key: String) = run { guard(); npNext() }
+    override suspend fun connections(spaceId: String?) = listOf(
+        io.github.enricof64.eri.shared.history.CodeForgeConnection(id = "gh1", provider = "github", label = "GitHub", login = "alice"))
+    override suspend fun decideApproval(approvalId: String, decision: String, nonce: String) {
+        guard(); npDecisions += Triple(approvalId, decision, nonce)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -414,5 +428,80 @@ class CodeViewModelTest {
         assertEquals(0, form.unified.size, "unified should be empty when catalogAll is null")
         assertEquals(2, form.projects.size, "personal projects should not be filtered")
         vm2.home()
+    }
+
+    private fun np(status: String, sessionId: String? = null, approval: io.github.enricof64.eri.shared.model.ApprovalCard? = null,
+                   error: String? = null) = io.github.enricof64.eri.shared.history.NewProjectResult(
+        key = "np_1", status = status, kind = "fork", sessionId = sessionId, approval = approval, error = error,
+        folder = "tool", approvalId = approval?.id)
+
+    @Test fun newProjectLocalDoneWithoutApproval() = runTest {
+        val f = FakeCode().apply { npAnswers += np("done") }
+        val vm = CodeViewModel(f, { it.message ?: "?" }).apply { newProjectPollMs = 0 }
+        vm.openNewProject()
+        assertEquals("gh1", vm.state.value.newProject!!.form.connectionId)
+        vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.LOCAL, name = "notes") }
+        vm.submitNewProject()
+        val ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.DONE, ui.phase)
+        val sent = f.npRequests.single()
+        assertEquals("local", sent.kind)
+        assertNull(sent.connectionId)
+        vm.closeNewProject()
+        assertNull(vm.state.value.newProject)
+    }
+
+    @Test fun newProjectInvalidFormIsNotSent() = runTest {
+        val f = FakeCode().apply { npAnswers += np("done") }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openNewProject()
+        vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.FORK, sourceUrl = "") }
+        vm.submitNewProject()
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectFormError.SOURCE_REQUIRED,
+            vm.state.value.newProject!!.formError)
+        assertTrue(f.npRequests.isEmpty())
+    }
+
+    @Test fun newProjectForkApprovalThenDoneOpensSession() = runTest {
+        val card = io.github.enricof64.eri.shared.model.ApprovalCard(id = "ap1", title = "Fork acme/tool?", status = "pending",
+            canApprove = true, nonce = "n".repeat(32))
+        val f = FakeCode().apply { npAnswers += np("approval_pending", approval = card) }
+        val vm = CodeViewModel(f, { it.message ?: "?" }).apply { newProjectPollMs = 1_000 }
+        vm.openNewProject()
+        vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.FORK,
+            sourceUrl = "https://github.test/acme/tool", openSession = true, task = "Read the plan") }
+        vm.submitNewProject()
+        var ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.APPROVAL, ui.phase)
+        assertEquals("ap1", ui.approval!!.id)
+        vm.decideNewProjectApproval(true)
+        assertEquals(listOf(Triple("ap1", "approve", "n".repeat(32))), f.npDecisions)
+        // the poll sees it done; the same body sent again brings the first session
+        f.npAnswers.clear(); f.npAnswers += np("done"); f.npAnswers += np("done", sessionId = "s1")
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(2, f.npRequests.size)
+        assertEquals(f.npRequests[0], f.npRequests[1])
+        assertEquals("tool", f.npRequests[0].name)
+        assertNull(vm.state.value.newProject)
+        assertEquals(CodePage.SESSION, vm.state.value.page)
+        vm.home()
+    }
+
+    @Test fun newProjectErrorShowsMessageAndRetries() = runTest {
+        val f = FakeCode().apply { npAnswers += np("error", error = "code.forge_scope: the token cannot create forks") }
+        val vm = CodeViewModel(f, { it.message ?: "?" }).apply { newProjectPollMs = 0 }
+        vm.openNewProject()
+        vm.editNewProject { it.copy(kind = io.github.enricof64.eri.shared.history.NewProjectKind.FORK,
+            sourceUrl = "https://github.test/acme/tool") }
+        vm.submitNewProject()
+        var ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.ERROR, ui.phase)
+        assertEquals("code.forge_scope: the token cannot create forks", ui.error)
+        f.npAnswers.clear(); f.npAnswers += np("done")
+        vm.submitNewProject()
+        ui = vm.state.value.newProject!!
+        assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.DONE, ui.phase)
+        assertEquals(2, f.npRequests.size)
     }
 }

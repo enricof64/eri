@@ -316,6 +316,60 @@ def test_internal_create_project_needs_service_credential(client, internal_world
         assert r.status_code == 403, who
 
 
+def test_internal_create_project_with_repo_and_metadata(client, internal_world):
+    """POST /v1/internal/spaces/…/projects with repo link and metadata.upstream."""
+    svc = CALLERS["service-all"]
+    body = {
+        "name": "Tool",
+        "slug": "tool",
+        "links": [
+            {
+                "kind": "repo",
+                "ref": "https://github.test/alice/tool",
+                "role": "primary",
+                "mirror_of": None,
+                "meta": {"provider": "github", "upstream": "https://github.test/acme/tool"}
+            },
+            {
+                "kind": "code_path",
+                "ref": "tool",
+                "role": None,
+                "mirror_of": None,
+                "meta": {}
+            },
+            {
+                "kind": "journal_slug",
+                "ref": "tool",
+                "role": None,
+                "mirror_of": None,
+                "meta": {}
+            }
+        ],
+    }
+    r = client.post("/v1/internal/spaces/personal:alice/projects?as_user=alice", headers=svc, json=body)
+    assert r.status_code == 201, r.text
+    project = r.json()
+    assert project["name"] == "Tool"
+    assert project["slug"] == "tool"
+    assert len(project["links"]) == 3
+
+    # Verify repo link has metadata.upstream
+    repo_link = next((l for l in project["links"] if l["kind"] == "repo"), None)
+    assert repo_link is not None
+    assert repo_link["role"] == "primary"
+    assert repo_link["meta"]["upstream"] == "https://github.test/acme/tool"
+
+    # Verify code_path link
+    code_link = next((l for l in project["links"] if l["kind"] == "code_path"), None)
+    assert code_link is not None
+    assert code_link["ref"] == "tool"
+
+    # Verify journal_slug link
+    journal_link = next((l for l in project["links"] if l["kind"] == "journal_slug"), None)
+    assert journal_link is not None
+    assert journal_link["ref"] == "tool"
+
+
 def test_folder_links_are_normalised():
     """SPEC §62: an ERI Note folder and a Nextcloud folder of the space."""
     reg = hx.base_registry()

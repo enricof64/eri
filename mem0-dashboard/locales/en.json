@@ -2514,6 +2514,43 @@
         "not_found": "This Code session no longer exists.",
         "refresh": "Refresh",
         "new": "New session",
+        "newproj": {
+          "title": "New Project",
+          "kind": {
+            "scratch": "From scratch",
+            "fork": "From a fork",
+            "local": "Local only"
+          },
+          "name": "Project name",
+          "name_placeholder": "alice-project",
+          "name_placeholder_fork": "alice-project (optional)",
+          "space": {
+            "personal": "Personal"
+          },
+          "connection": "Forge connection",
+          "connection_select": "Select a connection",
+          "description": "Description",
+          "description_placeholder": "What is this project about?",
+          "owner": "Organization (optional)",
+          "owner_placeholder": "acme",
+          "private": "Create as private",
+          "license": "License (optional)",
+          "license_placeholder": "mit",
+          "gitignore": ".gitignore (optional)",
+          "gitignore_placeholder": "Python",
+          "source_url": "Repository URL",
+          "git_init": "Initialize git repository",
+          "brain_project": "Create Brain project",
+          "open_session": "Open first ERI Code session",
+          "task": "First session task",
+          "task_placeholder": "What should the agent do?",
+          "created": "Project «{name}» created",
+          "denied": "Project creation denied",
+          "create": "Create",
+          "approve_on_phone": "Approve it on your phone: the request was sent as a notification.",
+          "space_label": "Project space",
+          "source_url_placeholder": "URL of the repository to fork"
+        },
         "all_sessions": "All sessions",
         "delete": "Delete",
         "delete_confirm": "Delete this session? Its worktree is removed from the server; kept commits stay on their branch.",
@@ -2724,7 +2761,19 @@
           "work_only": "Projects and visibility apply to work spaces only.",
           "project_not_found": "That project is not one of yours in this space.",
           "permission_gone": "You no longer have ERI Code in this project.",
-          "member_gone": "You are no longer a member of this space."
+          "member_gone": "You are no longer a member of this space.",
+          "project_name_required": "Project name is required",
+          "project_name_invalid": "Project name must start with a letter or digit and contain only letters, digits, dots, dashes and underscores (max 100 chars)",
+          "source_url_required": "Repository URL is required",
+          "connection_required": "Forge connection is required",
+          "session_needs_git": "Opening a session requires git initialization",
+          "connection_load_failed": "Failed to load connections",
+          "create_failed": "Failed to create project",
+          "approval_failed": "Failed to process approval",
+          "approval_timeout": "Approval timeout",
+          "unexpected_status": "Unexpected response status",
+          "project_failed": "Project creation failed",
+          "poll_failed": "Failed to check project status"
         },
         "maint": {
           "button": "Maintenance",
@@ -3020,7 +3069,10 @@
         "codemode": {
           "label": "Code mode",
           "needs_git": "This mode requires a git workspace."
-        }
+        },
+        "approval_required": "Approval required",
+        "approve": "Approve",
+        "deny": "Deny"
       },
       "ask": {
         "label": "Questions from the assistant",

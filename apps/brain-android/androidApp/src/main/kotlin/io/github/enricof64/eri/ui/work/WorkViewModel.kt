@@ -52,6 +52,8 @@ data class Part<T>(val data: T? = null, val loading: Boolean = false, val error:
 
 /** Per project: the hub (SPEC §61.3), and its tracker / webhook state for «Altro». */
 data class WorkUi(
+    /** «Nuovo progetto» with code (SPEC §112): repo / fork / local folder + the project. */
+    val newProject: io.github.enricof64.eri.shared.history.NewProjectUi? = null,
     val myWork: Part<MyWork> = Part(),
     val projects: Part<List<SpaceProject>> = Part(),
     /** Open tickets of the whole space (the Ticket tab's «Tutti i progetti» and the board). */
@@ -142,6 +144,73 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
         val p = app.repository.spacesApi().createProject(spaceId, name)
         refreshProjects()
         then(p.id)
+    }
+
+    // ── «Nuovo progetto» with code (SPEC §112) ───────────────────────────────
+    // The owner's ERI Code API (personal context) with this space in the body: the
+    // space's forge connections only, never a member's own token.
+
+    private var newProjectJob: kotlinx.coroutines.Job? = null
+    /** How often a pending creation is read again (tests set 0). */
+    var newProjectPollMs: Long = 2_000L
+
+    fun openNewProject(kind: io.github.enricof64.eri.shared.history.NewProjectKind, name: String = "") {
+        val form = io.github.enricof64.eri.shared.history.NewProjectForm(kind = kind, name = name, spaceId = spaceId)
+        _state.update { it.copy(newProject = io.github.enricof64.eri.shared.history.NewProjectUi(form = form)) }
+        launchSafe({ /* no connections: the form says a connection is needed */ }) {
+            val conns = app.repository.code().connections(spaceId)
+            _state.update { s -> s.copy(newProject = s.newProject?.let { np ->
+                np.copy(connections = conns, form = if (np.form.connectionId == null && conns.isNotEmpty())
+                    np.form.copy(connectionId = conns.first().id) else np.form)
+            }) }
+        }
+    }
+
+    fun editNewProject(f: (io.github.enricof64.eri.shared.history.NewProjectForm) -> io.github.enricof64.eri.shared.history.NewProjectForm) =
+        _state.update { s -> s.copy(newProject = s.newProject?.let { it.copy(form = f(it.form).copy(spaceId = spaceId), formError = null) }) }
+
+    fun submitNewProject() {
+        val np = _state.value.newProject ?: return
+        io.github.enricof64.eri.shared.history.NewProjectFormLogic.validate(np.form)?.let { err ->
+            _state.update { it.copy(newProject = np.copy(formError = err)) }
+            return
+        }
+        val req = io.github.enricof64.eri.shared.history.NewProjectFormLogic.toRequest(np.form).copy(openSession = false)
+        _state.update { it.copy(newProject = np.copy(phase = io.github.enricof64.eri.shared.history.NewProjectPhase.SUBMITTING,
+            error = null, approval = null)) }
+        newProjectJob?.cancel()
+        newProjectJob = viewModelScope.launch {
+            try {
+                val code = app.repository.code()
+                val end = io.github.enricof64.eri.shared.net.NewProjectRunner(code::newProject, code::newProjectStatus,
+                    pollMs = newProjectPollMs).run(req) { r -> _state.update { s -> s.copy(newProject = s.newProject?.with(r)) } }
+                if (end.status == "done") refreshProjects()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(newProject = s.newProject?.copy(
+                    phase = io.github.enricof64.eri.shared.history.NewProjectPhase.ERROR, error = describe(e))) }
+            }
+        }
+    }
+
+    fun decideNewProjectApproval(approve: Boolean) {
+        val np = _state.value.newProject ?: return
+        val card = np.approval ?: return
+        val nonce = card.nonce ?: return
+        _state.update { it.copy(newProject = np.copy(deciding = true)) }
+        launchSafe({ e -> _state.update { s -> s.copy(newProject = s.newProject?.copy(deciding = false, error = describe(e))) } }) {
+            app.repository.code().decideApproval(card.id, if (approve) "approve" else "deny", nonce)
+            _state.update { s -> s.copy(newProject = s.newProject?.let {
+                it.copy(deciding = false, approval = it.approval?.copy(status = if (approve) "approved" else "denied"))
+            }) }
+        }
+    }
+
+    fun closeNewProject() {
+        newProjectJob?.cancel()
+        newProjectJob = null
+        _state.update { it.copy(newProject = null) }
     }
 
     // ── Oggi ─────────────────────────────────────────────────────────────────

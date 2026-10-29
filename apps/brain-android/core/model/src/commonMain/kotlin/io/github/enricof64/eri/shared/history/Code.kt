@@ -956,3 +956,62 @@ data class CodeCatalogAll(
     val unlinked: List<CodeFolderRow> = emptyList(),
     val spaces: List<CodeSpaceRef> = emptyList(),
 )
+
+/** The kind of new project (SPEC §112). */
+enum class NewProjectKind(val wire: String) {
+    SCRATCH("scratch"), FORK("fork"), LOCAL("local");
+    companion object {
+        fun fromWire(w: String?): NewProjectKind? = values().firstOrNull { it.wire == w }
+    }
+}
+
+/** Request body for `POST /v1/code/projects` (SPEC §112). */
+@Serializable
+data class NewProjectRequest(
+    val kind: String,
+    val name: String? = null,
+    @SerialName("space_id") val spaceId: String? = null,
+    val description: String = "",
+    @SerialName("connection_id") val connectionId: String? = null,
+    @SerialName("repo_owner") val repoOwner: String? = null,
+    val private: Boolean = true,
+    val license: String? = null,
+    val gitignore: String? = null,
+    @SerialName("source_url") val sourceUrl: String? = null,
+    @SerialName("git_init") val gitInit: Boolean = true,
+    @SerialName("brain_project") val brainProject: Boolean = true,
+    @SerialName("open_session") val openSession: Boolean = false,
+    val task: String? = null,
+    val model: String? = null,
+)
+
+/** The remote repo info in a NewProjectResult. */
+@Serializable
+data class NewProjectRepo(
+    val full: String? = null,
+    val url: String? = null,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    val private: Boolean? = null,
+    val reused: Boolean? = null,
+)
+
+/** Response from `POST /v1/code/projects` or `GET /v1/code/projects/new/{key}` (SPEC §112). */
+@Serializable
+data class NewProjectResult(
+    val key: String = "",
+    val status: String = "",
+    val kind: String? = null,
+    @SerialName("space_id") val spaceId: String? = null,
+    val name: String? = null,
+    val repo: NewProjectRepo? = null,
+    val upstream: String? = null,
+    val folder: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
+    @SerialName("chat_folder_id") val chatFolderId: String? = null,
+    @SerialName("session_id") val sessionId: String? = null,
+    @SerialName("approval_id") val approvalId: String? = null,
+    @SerialName("approval_status") val approvalStatus: String? = null,
+    /** `code.xxx: message` when `status` is `error` (a plain string). */
+    val error: String? = null,
+    val approval: io.github.enricof64.eri.shared.model.ApprovalCard? = null,
+)
