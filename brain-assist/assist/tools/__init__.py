@@ -190,7 +190,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # long jobs (SPEC §109): in coda
              "piano_lavoro",
              # whole-repository reads (GitHub, connected Forgejo, SPEC §110): in coda
-             "github_repo"]
+             "github_repo",
+             # exact listing/count of Brain documents, no semantic search: in coda
+             "elenca_documenti", "conta_documenti"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

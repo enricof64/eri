@@ -18,7 +18,8 @@ BUILTIN_READ = frozenset({
     "web_search", "read_url", "deep_research", "research_status", "mail_search", "mail_read",
     "mail_accounts", "camera_look", "location", "stato_server", "calendar_free", "agenda_brief",
     "nearby_places", "load_skill", "background_task_status", "ticket_list", "ticket_get",
-    "github_repos", "github_issues", "aderenza_terapia", "github_repo"
+    "github_repos", "github_issues", "aderenza_terapia", "github_repo",
+    "elenca_documenti", "conta_documenti"
 })
 
 WEB_TOOLS = frozenset({"web_search", "read_url", "deep_research", "research_status"})

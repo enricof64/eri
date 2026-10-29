@@ -167,6 +167,9 @@ def expected(caller, target):
 DATA_ROUTES = [
     ("search", "POST", "/v1/search", {"query": "x", "user_id": "{u}"}),
     ("search.user_ids", "POST", "/v1/search", {"query": "x", "user_ids": ["{u}"]}),
+    ("documents.query", "POST", "/v1/documents/query", {"user_id": "{u}"}),
+    ("documents.query.user_ids", "POST", "/v1/documents/query",
+     {"user_ids": ["{u}"], "mode": "count", "group_by": "source"}),
     ("sources", "GET", "/v1/sources?user_id={u}", None),
     ("document", "GET", "/v1/document?doc_id=d1&user_id={u}", None),
     ("document.path", "GET", "/v1/document/d1?user_id={u}", None),

@@ -42,7 +42,9 @@ log = logging.getLogger("brain-assist.bg")
 BG_TOOLS = ["ask_brain", "task_list", "calendar_list", "contact_info", "home_state",
             "weather", "web_search", "read_url", "mail_search",
             # P9 posta: solo lettura (mail_send MAI in background); visibili solo all'owner
-            "mail_read", "mail_triage", "mail_accounts"]
+            "mail_read", "mail_triage", "mail_accounts",
+            # elenco/conteggio documenti (RAG), sola lettura
+            "elenca_documenti", "conta_documenti"]
 MAX_QUEUED_PER_USER = 3
 RESULT_CHARS = 6000
 

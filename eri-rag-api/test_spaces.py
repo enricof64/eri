@@ -242,3 +242,30 @@ def test_capability_narrowed_token_is_enforced_here(client, monkeypatch):
     r = client.post("/v1/ingest", headers=ti.bearer("sbmcp_caps"),
                     json={"text": "hi", "source": "t", "user_id": SC})
     assert r.status_code == 403 and r.headers.get("X-Error-Code") == "token.capability"
+
+
+# ── POST /v1/documents/query in a space: same rules as /v1/search ───────────
+
+def test_documents_query_project_scoped_member_is_filtered_by_project(client):
+    ti.CONN.executed.clear()
+    sel = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS2}
+    r = client.post("/v1/documents/query", json={"mode": "count", "group_by": "source"},
+                    headers=sel)
+    assert r.status_code == 200, r.text[:200]
+    ran = [(s, p) for s, p in ti.CONN.executed if "jarvis_rag" in s]
+    assert ran and all("payload->>'project' = ANY" in s for s, _ in ran)
+    assert all(p[0] == [SC2] and p[1] == ["acme"] for _s, p in ran)
+
+
+def test_documents_query_work_scope_unreachable_outside_its_space(client):
+    for who in ("oidc-bob", "service-all", "personal-all"):
+        ti.CONN.executed.clear()
+        r = client.post("/v1/documents/query", json={"user_id": SC}, headers=ti.CALLERS[who])
+        assert r.status_code == 403, who
+        assert not [e for e in ti.CONN.executed if "jarvis_rag" in e[0]], who
+    h = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS}
+    ti.CONN.executed.clear()
+    r = client.post("/v1/documents/query", json={"mode": "count"}, headers=h)
+    assert r.status_code == 200 and SC in repr(ti.CONN.executed)
+    r = client.post("/v1/documents/query", json={"user_id": "bob"}, headers=h)
+    assert r.status_code == 403

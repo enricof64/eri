@@ -133,7 +133,10 @@ It has three layers:
    (scanned mail/contracts), Nextcloud (personal files: pdf, office, media)
    and AFFiNE (notes). Use `search_documents` for factual questions about
    contracts, invoices, insurance, receipts, notes. Use `get_document` to read
-   a whole document once you found its doc_id.
+   a whole document once you found its doc_id. Search finds the most
+   RELEVANT chunks, never all of them, and cannot count: for «how many …»
+   use `count_documents`, for «the latest N / all documents from X» use
+   `list_documents` with filters — exact answers from the index.
 3. JOURNAL — the episodic/time layer: dated entries of what happened
    ("2026-06-11: visited the notary about the apartment"). Use
    `add_journal_entry` when the user tells you about events of their day or
@@ -626,11 +629,74 @@ async def get_document(doc_id: str, user_id: str = DEFAULT_USER) -> str:
         text = "\n".join(ch.get("text","") for ch in doc.get("chunks", []))
         return f"# {doc.get('title','?')} [{doc.get('source','?')}]\n\n{text[:20000]}"
 
-@mcp.tool()
-async def list_documents(user_id: str = DEFAULT_USER) -> str:
-    """List all documents indexed in the RAG knowledge base."""
+_DATE_NOTE = ("Dates are indexing dates (when the document entered the Brain), "
+              "not the document's own date.")
+
+
+async def _documents_query(body: dict) -> dict:
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
-        r = await c.get(f"{RAG_API}/v1/sources", params={"user_id": effective_user(user_id)})
+        r = await c.post(f"{RAG_API}/v1/documents/query", json=body)
+        if r.status_code == 422:
+            raise ValueError(f"invalid filter: {r.text[:300]}")
+        if r.status_code == 504:
+            raise ValueError("the query was too slow: add a filter (source, title_contains, dates)")
+        r.raise_for_status()
+        return r.json()
+
+
+def _doc_filters(source: str, category: str, tag: str, title_contains: str,
+                 indexed_from: str, indexed_to: str) -> dict:
+    body: dict = {}
+    if source:
+        body["source"] = source
+    if category:
+        body["category"] = category
+    if tag:
+        body["tags_any"] = [tag]
+    if title_contains:
+        body["title_contains"] = title_contains
+    if indexed_from:
+        body["indexed_from"] = indexed_from
+    if indexed_to:
+        body["indexed_to"] = indexed_to
+    return body
+
+
+@mcp.tool()
+async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: int = 50,
+                         order: str = "recent", title_contains: str = "",
+                         indexed_from: str = "", indexed_to: str = "") -> str:
+    """List indexed documents, newest first (order='recent') or by title
+    (order='title'), at most `limit` (1-50). Filters: source ('paperless',
+    'nextcloud', …), title_contains, indexed_from/indexed_to (YYYY-MM-DD, `to`
+    exclusive). Shows the total that match: use it, not search_documents, for
+    «the latest N documents» or «all documents from X». limit=0 returns the
+    legacy full listing grouped by source (can be very long)."""
+    if limit and limit > 0:
+        try:
+            d = await _documents_query({
+                "user_id": effective_user(user_id), "mode": "list",
+                "limit": max(1, min(int(limit), 50)),
+                "order": order if order in ("recent", "title") else "recent",
+                **_doc_filters(source, "", "", title_contains, indexed_from, indexed_to)})
+        except ValueError as e:
+            return str(e)
+        docs = d.get("documents") or []
+        if not docs:
+            return "No documents match."
+        lines = [f"{d.get('total', len(docs))} documents match (showing {len(docs)}).", ""]
+        for x in docs:
+            day = (x.get("indexed_at") or "")[:10]
+            lines.append(f"- [{x.get('source', '?')}] {x.get('title') or '?'} "
+                         f"(indexed {day}, doc_id: {x.get('doc_id', '')})")
+        if d.get("date_basis") == "indexed_at":
+            lines += ["", _DATE_NOTE]
+        return "\n".join(lines)
+    async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
+        params = {"user_id": effective_user(user_id)}
+        if source:
+            params["source"] = source
+        r = await c.get(f"{RAG_API}/v1/sources", params=params)
         r.raise_for_status()
         sources = r.json().get("sources", [])
         if not sources:
@@ -643,6 +709,38 @@ async def list_documents(user_id: str = DEFAULT_USER) -> str:
         for src, docs in sorted(by_source.items()):
             lines.append(f"{src.upper()} ({len(docs)} docs):\n" + "\n".join(docs))
         return "\n\n".join(lines)
+
+
+@mcp.tool()
+async def count_documents(user_id: str = DEFAULT_USER, source: str = "", category: str = "",
+                          tag: str = "", title_contains: str = "", indexed_from: str = "",
+                          indexed_to: str = "", group_by: str = "") -> str:
+    """Count indexed DOCUMENTS exactly (from the index, not from search hits).
+    Use it for «how many documents / invoices / files …»: search_documents
+    finds the most relevant chunks and cannot count. Filters: source, category,
+    tag, title_contains, indexed_from/indexed_to (YYYY-MM-DD, `to` exclusive).
+    group_by: '' (just the total), 'source', 'category', 'file_type', 'tag'
+    or 'month'."""
+    body = {"user_id": effective_user(user_id), "mode": "count",
+            **_doc_filters(source, category, tag, title_contains, indexed_from, indexed_to)}
+    if group_by:
+        body["group_by"] = group_by
+    try:
+        d = await _documents_query(body)
+    except ValueError as e:
+        return str(e)
+    lines = [f"{d.get('total', 0)} documents match (exact count from the index)."]
+    groups = d.get("groups") or []
+    if groups:
+        lines.append("")
+        lines += [f"- {g.get('key')}: {g.get('count')}" for g in groups]
+        if d.get("truncated"):
+            lines.append(f"(only the first {len(groups)} groups)")
+        if group_by == "tag":
+            lines.append("A document with several tags is counted under each of them.")
+    if d.get("date_basis") == "indexed_at":
+        lines += ["", _DATE_NOTE]
+    return "\n".join(lines)
 
 # ── Project registry ──────────────────────────────────────────────────────────
 

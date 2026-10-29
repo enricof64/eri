@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
@@ -346,3 +346,224 @@ register(ServerTool(
     {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
     _contact, source="monica",
     ability="contacts"))
+
+
+# ── elenca_documenti / conta_documenti ───────────────────────────────────────
+# Exact, filterable listing/count of indexed Brain documents (eri-rag-api
+# `POST /v1/documents/query`): no semantic search. ask_brain ranks by
+# relevance and is a poor fit for "how many" or "the latest N" — its hits are
+# a sample, never a total.
+_DOC_ORDER = ("recent", "title")
+_DOC_GROUP_BY = ("source", "category", "file_type", "tag", "month")
+
+_DOC_FILTER_PROPS = {
+    "source": {"type": "string",
+               "description": "exact source key, e.g. 'paperless', 'nextcloud', 'siyuan', 'monica', 'immich', 'calendar'"},
+    "category": {"type": "string"},
+    "file_type": {"type": "string", "description": "e.g. 'pdf', 'docx', 'image'"},
+    "title_contains": {"type": "string", "description": "substring to match in the title"},
+    "tag": {"type": "string"},
+    "indexed_from": {"type": "string", "description": "YYYY-MM-DD, inclusive"},
+    "indexed_to": {"type": "string", "description": "YYYY-MM-DD, exclusive"},
+    "user_id": {"type": "string",
+                "description": "restrict to one user/scope; default: every readable personal scope"},
+}
+
+
+def _valid_date(s: str) -> bool:
+    try:
+        date.fromisoformat(s)
+        return True
+    except ValueError:
+        return False
+
+
+def _doc_filters(args: Dict[str, Any]):
+    """(body, error): `error` is a short English message for the model when
+    an argument is invalid, and `body` is then None — no HTTP call made."""
+    body: Dict[str, Any] = {}
+    for k in ("source", "category", "file_type"):
+        v = args.get(k)
+        if v:
+            body[k] = str(v)[:80]
+    title = args.get("title_contains")
+    if title:
+        body["title_contains"] = str(title)[:200]
+    tag = args.get("tag")
+    if tag:
+        body["tags_any"] = [str(tag).strip().lower()[:100]]
+    for k in ("indexed_from", "indexed_to"):
+        v = args.get(k)
+        if v:
+            v = str(v)[:10]
+            if not _valid_date(v):
+                return None, f"'{k}' must be a date YYYY-MM-DD, got '{v}'."
+            body[k] = v
+    if body.get("indexed_from") and body.get("indexed_to") and body["indexed_to"] <= body["indexed_from"]:
+        return None, "'indexed_to' must be after 'indexed_from' (it is exclusive)."
+    return body, None
+
+
+async def _doc_scopes(ctx: ToolContext, args: Dict[str, Any]) -> List[str]:
+    """user_ids to query: the explicit one if given (checked against the
+    principal's scope), else every personal user of the principal (the same
+    rule as `fast_lane`). Each id passes through `ensure`: by construction
+    they are already in scope, `ensure` is a defensive re-check."""
+    if args.get("user_id"):
+        return [ctx.principal.ensure(args["user_id"])]
+    reg = await brain.registry()
+    kinds = {u: d.get("kind", "human") for u, d in reg.get("users", {}).items()}
+    users = ctx.principal.personal_users(kinds) or [ctx.principal.user_id]
+    return [ctx.principal.ensure(u) for u in users]
+
+
+def _fmt_doc_filters(body: Dict[str, Any]) -> str:
+    parts = []
+    if body.get("source"):
+        parts.append(f"source={body['source']}")
+    if body.get("category"):
+        parts.append(f"category={body['category']}")
+    if body.get("file_type"):
+        parts.append(f"file_type={body['file_type']}")
+    if body.get("title_contains"):
+        parts.append(f"title contains «{body['title_contains']}»")
+    if body.get("tags_any"):
+        parts.append(f"tag={body['tags_any'][0]}")
+    if body.get("indexed_from") or body.get("indexed_to"):
+        parts.append(f"indexed {body.get('indexed_from', '…')} to {body.get('indexed_to', '…')}")
+    return f" ({', '.join(parts)})" if parts else ""
+
+
+def _doc_notes(d: Dict[str, Any]) -> str:
+    notes = []
+    if d.get("date_basis") == "indexed_at":
+        notes.append("Note: dates are indexing dates (when the document entered the Brain), "
+                      "not the document's own date.")
+    notes.append("These are exact counts from the index, not search hits.")
+    return "\n".join(notes)
+
+
+def _doc_error(e: ApiError) -> str:
+    if e.status_code == 504 or "504" in (e.message or ""):
+        return ("The document index took too long to answer: narrow the filter (source, "
+                "category, dates) and try again.")
+    return f"Could not query documents ({e.message})."
+
+
+def _cite_doc(ts: Any, doc: Dict[str, Any]) -> Any:
+    if ts is None:
+        return None
+    did = str(doc.get("doc_id") or "")
+    if not did:
+        return None
+    src = str(doc.get("source") or "")
+    from ..brain_app import source_link
+    try:
+        link = source_link(src, did)
+    except Exception:  # noqa: BLE001 — a link is optional
+        link = None
+    return ts.add_brain(did, doc.get("title") or "", src, doc.get("user_id") or "", link)
+
+
+async def _elenca_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    body, err = _doc_filters(args)
+    if err:
+        return err
+    order = args.get("order") or "recent"
+    if order not in _DOC_ORDER:
+        return f"'order' must be one of {', '.join(_DOC_ORDER)}."
+    limit = args.get("limit")
+    try:
+        limit = int(limit) if limit is not None else 20
+    except (TypeError, ValueError):
+        return "'limit' must be a number."
+    limit = max(1, min(50, limit))
+    scopes = await _doc_scopes(ctx, args)
+    body.update({"mode": "list", "user_id": scopes[0], "user_ids": scopes,
+                "order": order, "limit": limit})
+    try:
+        d = await brain.documents_query(body)
+    except ApiError as e:
+        return _doc_error(e)
+    docs = d.get("documents") or []
+    total = int(d.get("total") or 0)
+    report(source="rag", results=total)
+    head = f"{total} documents match{_fmt_doc_filters(body)}."
+    if not docs:
+        return clip(head + "\n" + _doc_notes(d))
+    lines = []
+    cited = False
+    for doc in docs:
+        num = _cite_doc(ctx.sources, doc)
+        if num:
+            cited = True
+        tag = f"[{num}] " if num else ""
+        title = doc.get("title") or "(untitled)"
+        lines.append(f"- {tag}«{title}» [{doc.get('source') or ''}, "
+                     f"indexed {str(doc.get('indexed_at') or '')[:10]}] doc_id: {doc.get('doc_id') or ''}")
+    if d.get("truncated"):
+        lines.append(f"… and {max(total - len(docs), 0)} more (showing {len(docs)}).")
+    listing = "\n".join(lines)
+    hint = ("\n" + sources.TOOL_HINT) if cited else ""
+    # SPEC §39: titles are written by others, the listing is data
+    wrapped = (wrap_untrusted("ERI Brain (documents)", listing) or listing) + hint
+    return clip(head + "\n" + wrapped + "\n" + _doc_notes(d))
+
+
+register(ServerTool(
+    "elenca_documenti",
+    "List indexed Brain documents (RAG) with exact filters (source, category, file_type, tag, "
+    "title substring, indexing date range), no semantic search. Use it for 'the last N documents "
+    "of X' or 'list the documents from Y', not for finding information inside them.",
+    {"type": "object", "properties": {
+        **_DOC_FILTER_PROPS,
+        "order": {"type": "string", "enum": list(_DOC_ORDER), "description": "default 'recent'"},
+        "limit": {"type": "integer", "description": "1-50, default 20"}}},
+    _elenca_documenti, source="rag",
+    ability="listing and counting documents",
+    hint="For «how many», «list all» or «the latest N» documents use conta_documenti / "
+         "elenca_documenti: exact counts from the index. ask_brain finds by relevance; never "
+         "count or total from its hits."))
+
+
+async def _conta_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    body, err = _doc_filters(args)
+    if err:
+        return err
+    group_by = args.get("group_by") or None
+    if group_by and group_by not in _DOC_GROUP_BY:
+        return f"'group_by' must be one of {', '.join(_DOC_GROUP_BY)}."
+    scopes = await _doc_scopes(ctx, args)
+    body.update({"mode": "count", "user_id": scopes[0], "user_ids": scopes})
+    if group_by:
+        body["group_by"] = group_by
+    try:
+        d = await brain.documents_query(body)
+    except ApiError as e:
+        return _doc_error(e)
+    total = int(d.get("total") or 0)
+    report(source="rag", results=total)
+    head = f"{total} documents match{_fmt_doc_filters(body)}."
+    groups = d.get("groups")
+    if not groups:
+        return clip(head + "\n" + _doc_notes(d))
+    lines = [f"- {g.get('key') or '(none)'}: {g.get('count', 0)}" for g in groups]
+    if d.get("truncated"):
+        lines.append("… more groups not shown.")
+    if group_by == "tag":
+        lines.append("Note: a document with several tags is counted in each.")
+    listing = "\n".join(lines)
+    wrapped = wrap_untrusted("ERI Brain (documents)", listing) or listing
+    return clip(head + "\n" + wrapped + "\n" + _doc_notes(d))
+
+
+register(ServerTool(
+    "conta_documenti",
+    "Count indexed Brain documents (RAG) with exact filters, optionally grouped by source, "
+    "category, file_type, tag or month. Use it for 'how many documents/invoices/files…', never "
+    "ask_brain (it finds by relevance, not by counting).",
+    {"type": "object", "properties": {
+        **_DOC_FILTER_PROPS,
+        "group_by": {"type": "string", "enum": list(_DOC_GROUP_BY)}}},
+    _conta_documenti, source="rag",
+    ability="listing and counting documents"))

@@ -261,6 +261,14 @@ async def documents_enqueue(payload: Dict[str, Any]) -> dict:
     return await _req("POST", f"{settings().rag_api}/v1/jobs/ingest", timeout=30, json=payload)
 
 
+async def documents_query(body: Dict[str, Any], timeout: float = 15.0) -> dict:
+    """List or count indexed documents with whitelisted filters, no semantic
+    search (`POST /v1/documents/query`). `body` already carries `user_id`/
+    `user_ids` the caller has checked against the principal's scope."""
+    return await _req("POST", f"{settings().rag_api}/v1/documents/query",
+                      timeout=timeout, json=body)
+
+
 async def document(doc_id: str, user_id: str, source: Optional[str] = None,
                    timeout: float = 15.0) -> dict:
     params = {"doc_id": doc_id, "user_id": user_id}
