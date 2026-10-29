@@ -85,6 +85,7 @@ import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.data.PendingAttachment
@@ -384,6 +385,18 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
         height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
 }
 
+/** One compact picker row: the model's name, its location tag, and «a pagamento» if paid. */
+@Composable
+private fun ModelRow(name: String, tag: String, paid: Boolean = false) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
+        }
+        Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /**
  * «Modello: Main 27B ▾»: the default model (by name), the registry's chat models, and the phone's model.
  * If defaultModel is null (older server), shows «Automatico» instead.
@@ -412,51 +425,24 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             trailing = if (current?.paid == true) { { PaidBadge() } } else null,
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            // Default model or «Automatico» if older server
+            // Default model or «Automatico» if older server: one compact line, name + location tag
             if (defaultModel != null) {
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(defaultModel.label.ifBlank { defaultModel.id })
-                            Text(
-                                buildString {
-                                    append(stringResource(R.string.model_default_detail))
-                                    if (defaultModel.vision) {
-                                        append(" · ")
-                                        append(stringResource(R.string.model_vision))
-                                    }
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
+                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, locationTag(ChatModels.location(defaultModel))) },
                     leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
                     onClick = { open = false; onSelect(null) },
                 )
             } else {
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(stringResource(R.string.model_auto))
-                            Text(stringResource(R.string.model_auto_help), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
+                    text = { Text(stringResource(R.string.model_auto)) },
                     leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
                     onClick = { open = false; onSelect(null) },
                 )
             }
             // the phone's own model (ERI Brain's, the pill's): offline too, no server tools
-            if (phoneLabel != null) {
+            if (localModel != null) {
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(phoneLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(stringResource(R.string.model_phone_help), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
+                    text = { ModelRow(localModel, locationTag(ModelLocation.LOCAL)) },
                     leadingIcon = { RadioButton(selected = phone, onClick = null) },
                     trailingIcon = { Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp)) },
                     onClick = { open = false; onSelect(ChatModels.PHONE) },
@@ -465,41 +451,11 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             models.forEach { m ->
                 DropdownMenuItem(
                     enabled = m.available,
-                    text = {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(m.label.ifBlank { m.id }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                if (m.paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
-                            }
-                            val subtitle = buildString {
-                                append(modelDetail(m.copy(label = "", paid = false)))
-                                if (ChatModels.isLocalServer(m)) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(stringResource(R.string.model_server))
-                                }
-                                if (m.vision) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(stringResource(R.string.model_vision))
-                                }
-                            }
-                            subtitle.takeIf { it.isNotBlank() }?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    },
+                    text = { ModelRow(m.label.ifBlank { m.id }, locationTag(ChatModels.location(m)), paid = m.paid) },
                     leadingIcon = { RadioButton(selected = selected == m.id, onClick = null, enabled = m.available) },
                     onClick = { open = false; onSelect(m.id) },
                 )
             }
-            // SPEC §73: cloud models come from the person's own API keys, added on the web
-            DropdownMenuItem(
-                enabled = false,
-                text = {
-                    Text(stringResource(R.string.model_byok_hint), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                },
-                onClick = {},
-            )
         }
     }
 }

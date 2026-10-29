@@ -12,6 +12,19 @@
 export const AUTO = '';
 export const MAX_CONFIRMED = 200;
 
+/**
+ * Where a model answers from — the picker's compact tag, the same rule as
+ * the Android apps' `ModelLocation` (core/model/ModelLocation.kt): any cloud
+ * or paid model is an `api`, everything else runs on the owner's own
+ * `server`. `local` (on-device) is not derived from a registry row — the web
+ * client has no on-device models today.
+ */
+export const LOCATION = { SERVER: 'server', LOCAL: 'local', API: 'api' };
+
+export function modelLocation(cloud, paid) {
+  return (cloud || paid) ? LOCATION.API : LOCATION.SERVER;
+}
+
 const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /**
@@ -53,10 +66,13 @@ export function chatModelOptions(registry) {
   for (const r of rows) {
     if (!r || !r.id || seen.has(r.id)) continue;
     seen.add(r.id);
+    const cloud = r.cloud === true || r.paid === true;
     out.push({ key: String(r.id), auto: false, label: r.label || r.id, paid: r.paid === true,
       available: r.available !== false, reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
       // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
-      cloud: r.cloud === true || r.paid === true, vendor: r.vendor || '', spaceKey: r.key === 'space' });
+      cloud, vendor: r.vendor || '', spaceKey: r.key === 'space',
+      // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
+      location: modelLocation(cloud, r.paid === true) });
   }
   return out;
 }

@@ -42,9 +42,7 @@
     <!-- ERI Chat: model selector (P3) -->
     <string name="model_selector">Model</string>
     <string name="model_auto">Automatic</string>
-    <string name="model_auto_help">The server picks the model</string>
     <string name="model_phone">On the phone · %1$s</string>
-    <string name="model_phone_help">Runs on this phone, offline too, with the brain cache. No server tools; the chat is saved on the server once it is reachable.</string>
     <string name="model_phone_composer">On the phone · %1$s</string>
     <string name="model_phone_use">Use the phone</string>
     <string name="model_paid_confirm_title">Use a paid model?</string>
@@ -54,13 +52,14 @@
     <string name="model_chat_total">This chat ≈ %1$s</string>
     <string name="model_overrides_reasoning">The chosen model answers: «Reason» does not apply.</string>
 
+    <!-- Model picker row tag: where the model answers from (SPEC §…) -->
+    <string name="model_tag_server">Server</string>
+    <string name="model_tag_local">Local</string>
+    <string name="model_tag_api">API</string>
+
     <!-- Cloud models with your own key (SPEC §73) -->
     <string name="model_space_key">work space key</string>
     <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model\'s provider.</string>
-    <string name="model_byok_hint">Cloud models use your own API key (Claude, Gemini, OpenAI): add it on the web, Settings → My models.</string>
-    <string name="model_default_detail">on the server (default)</string>
-    <string name="model_server">on the server</string>
-    <string name="model_vision">sees images</string>
     <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
     <string name="code_merge">Merge</string>
     <string name="code_extend">+1 h</string>

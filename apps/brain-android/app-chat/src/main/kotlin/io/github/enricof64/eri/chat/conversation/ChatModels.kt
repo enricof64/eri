@@ -3,9 +3,11 @@ package io.github.enricof64.eri.chat.conversation
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.PaidAmount
 import io.github.enricof64.eri.shared.history.PaidUsage
+import io.github.enricof64.eri.shared.history.location
 
 /** Where the chat's model selector reads its models and what a conversation cost (ERI Code P3, contract §6). */
 interface ChatModelSource {
@@ -133,6 +135,10 @@ object ChatModels {
 
     /** A model running on the user's server (not a cloud model). */
     fun isLocalServer(m: CodeModelInfo): Boolean = !isCloud(m)
+
+    /** The compact picker tag of a registry model (SERVER or API); the on-device
+     * entry is not a registry row — pass [ModelLocation.LOCAL] for it directly. */
+    fun location(m: CodeModelInfo): ModelLocation = m.location()
 
     /** Thinking capabilities of whoever answers the next turn; null = older server (legacy toggle). */
     fun caps(state: ModelChoiceState): ModelThinking? {
