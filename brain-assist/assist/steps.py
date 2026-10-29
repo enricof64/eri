@@ -154,8 +154,13 @@ class LoopGuard:
         self.last[name] = (result, failed)
         if name in self.flagged:
             return None
+        # The stricter limit is for calls that CREATE something (a second identical
+        # create is a duplicate). Reading the same artifact twice to check it is
+        # normal and must not block the update that follows (2026-10-28).
+        action = str((args or {}).get("action") or "").lower()
+        strict = action not in ("read", "list", "get")
         limit = min(self.same_args, PER_TOOL_SAME_ARGS.get(name.rsplit("__", 1)[-1],
-                                                           self.same_args))
+                                                           self.same_args) if strict else self.same_args)
         if same >= limit:
             self.flagged[name] = same
             return same
