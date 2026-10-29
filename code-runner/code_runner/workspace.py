@@ -651,6 +651,60 @@ def clone_repo(name: str, forge: Any, s: Optional[Settings] = None) -> str:
     return target
 
 
+def _norm_url(url: str) -> str:
+    u = (url or "").strip().rstrip("/")
+    return (u[:-4] if u.endswith(".git") else u).lower()
+
+
+def prepare_clone(name: str, forge: Any, upstream_url: str = "", s: Optional[Settings] = None) -> Dict[str, Any]:
+    """«Nuovo progetto» (SPEC §112): the folder `<root>/<name>` holding the
+    forge repo. Idempotent: an existing folder whose `origin` IS that repo is
+    reused (a re-run after a partial failure), any other one is refused. For a
+    fork, `upstream` points at the original (added or updated)."""
+    from .forges import clean_url
+    s = s or settings()
+    name = validate_clone_name(name, s)
+    target = os.path.join(paths._real_root(s), name)
+    created = False
+    if os.path.lexists(target):
+        origin = next((r["url"] for r in remotes(target) if r.get("name") == "origin"), "")
+        if not origin or _norm_url(origin) != _norm_url(clean_url(forge.repo_public_url())):
+            raise PathError("workspace.exists", "a folder with this name already exists in the projects root")
+    else:
+        clone_repo(name, forge, s)
+        created = True
+    if upstream_url:
+        url = clean_url(upstream_url)
+        has = run(["git", "-C", target, "remote", "get-url", "upstream"], uid=s.file_uid, gid=s.file_gid,
+                  check=False)
+        verb = "set-url" if has.returncode == 0 else "add"
+        run(["git", "-C", target, "remote", verb, "upstream", url], uid=s.file_uid, gid=s.file_gid)
+    return {"path": name, "created": created, "reused": not created}
+
+
+def prepare_init(name: str, git_init: bool = True, s: Optional[Settings] = None) -> Dict[str, Any]:
+    """A plain folder `<root>/<name>` for a local project, optionally a git
+    repo with an empty first commit on `main`. Refused when the name is taken."""
+    s = s or settings()
+    name = validate_clone_name(name, s)
+    target = os.path.join(paths._real_root(s), name)
+    if os.path.lexists(target):
+        raise PathError("workspace.exists", "a folder with this name already exists in the projects root")
+    os.mkdir(target, 0o775)
+    if os.geteuid() == 0:
+        os.chown(target, s.file_uid, s.file_gid)
+    if git_init:
+        try:
+            run(["git", "-C", target, "init", "-q", "-b", "main"], uid=s.file_uid, gid=s.file_gid)
+            run(["git", "-C", target, "commit", "-q", "--allow-empty", "-m", "Initial commit"],
+                uid=s.file_uid, gid=s.file_gid, env=_git_identity(s))
+        except Exception:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
+    chown_tree(target, s)
+    return {"path": name, "created": True, "reused": False, "git": bool(git_init)}
+
+
 def fetch_remote(repo: str, forge: Any = None, s: Optional[Settings] = None) -> Dict[str, Any]:
     """Refresh `refs/remotes/origin/*` of a local repo before a worktree is
     cut from it. With a forge (a connection matching origin) the fetch goes to

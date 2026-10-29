@@ -248,6 +248,7 @@ app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for ever
 app.include_router(code_mod.forges.router)  # ERI Code: GitHub / Forgejo connections (SPEC §25.13)
 app.include_router(code_mod.repo_inventory.router)  # repos primary/mirror proposal (SPEC §52)
 app.include_router(code_mod.project_catalog.router)  # project catalog + link management (SPEC §55)
+app.include_router(code_mod.new_project.router)  # «Nuovo progetto»: repo/fork + folder + project (SPEC §112)
 
 
 @app.exception_handler(StarletteHTTPException)
