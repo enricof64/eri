@@ -1,0 +1,176 @@
+# Shared read-only toolchains for ERI Code sandboxes (SPEC §135).
+#
+# Read by scripts/toolchains_fill.py, which the OPERATOR runs on the host in a
+# throwaway container (normal network, root), never by a sandbox. Everything
+# here is a public artifact: no credential, no private registry.
+#
+#   "latest" = resolved online at each run (Adoptium, nodejs.org, go.dev,
+#   services.gradle.org, the Rust stable channel, GitHub releases); an item
+#   whose resolved version did not change is NOT downloaded again.
+#   Every download is checked against a published SHA-256 (or, for the
+#   Android packages and the Python builds, by sdkmanager / uv themselves).
+#
+# Approximate sizes (x86_64 Linux, first fill): see the `size` notes; total
+# about 11-15 GB, most of it the Android SDK and the warm caches.
+schema: 1
+
+jdk:                        # Eclipse Temurin, latest GA of each major (~330 MB each)
+  vendor: temurin
+  versions: [17, 21, 25]
+  default: 21
+
+android:                    # ~2.5 GB with three platforms and build-tools
+  # cmdline-tools: the "latest" stable package of Google's repository XML
+  # (its SHA-1 is in that XML). Licenses are accepted only when the filler
+  # runs with --accept-android-licenses (the operator's decision).
+  cmdline_tools: latest
+  packages:
+    - platform-tools
+    - platforms;android-34
+    - platforms;android-35
+    - platforms;android-36
+    # "build-tools;<major>" = every stable <major>.x.y in the repository (AGP
+    # wants its own default, e.g. 36.0.0, not always the newest).
+    # `;` or `/` both work: the filler speaks the form of the sdkmanager it
+    # downloaded (recent cmdline-tools use `build-tools/36.1.0`)
+    - build-tools;34
+    - build-tools;35
+    - build-tools;36
+    - build-tools;37
+  # - ndk;latest            # ~2 GB, add when a project builds native code
+
+gradle:
+  # distributions (~140 MB each); "latest" = services.gradle.org/versions/current.
+  # The wrapper versions of the warm projects below are added automatically.
+  versions: [latest, "8.14.3"]
+  default: latest
+  warm:
+    # Resolved with Gradle into the read-only dependency cache
+    # (GRADLE_RO_DEP_CACHE, ~2-4 GB). "group:artifact" = latest stable release
+    # (alpha/beta/rc/dev versions skipped); "group:artifact:version" pins.
+    jvm:
+      - com.android.tools.build:gradle
+      - com.android.application:com.android.application.gradle.plugin
+      - com.android.library:com.android.library.gradle.plugin
+      - org.jetbrains.kotlin:kotlin-gradle-plugin
+      - org.jetbrains.kotlin:kotlin-stdlib
+      - org.jetbrains.kotlin:kotlin-compiler-embeddable
+      - org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable
+      - org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable
+      - org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin
+      - org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin
+      - org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin
+      - org.jetbrains.kotlin.multiplatform:org.jetbrains.kotlin.multiplatform.gradle.plugin
+      - org.jetbrains.kotlin.plugin.serialization:org.jetbrains.kotlin.plugin.serialization.gradle.plugin
+      - com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin
+      - org.jetbrains.kotlinx:kotlinx-coroutines-core
+      - org.jetbrains.kotlinx:kotlinx-serialization-json
+      - io.ktor:ktor-client-okhttp
+      - com.squareup.okhttp3:okhttp
+      - junit:junit
+      - org.junit.jupiter:junit-jupiter
+      - org.apache.pdfbox:pdfbox
+    android:
+      - androidx.compose:compose-bom
+      - androidx.compose.ui:ui
+      - androidx.compose.material3:material3
+      - androidx.compose.material:material-icons-extended
+      - androidx.activity:activity-compose
+      - androidx.core:core-ktx
+      - androidx.appcompat:appcompat
+      - androidx.lifecycle:lifecycle-runtime-compose
+      - androidx.lifecycle:lifecycle-viewmodel-compose
+      - androidx.navigation:navigation-compose
+      - androidx.room:room-runtime
+      - androidx.room:room-ktx
+      - androidx.room:room-compiler
+      - androidx.work:work-runtime-ktx
+      - androidx.datastore:datastore-preferences
+      - androidx.camera:camera-camera2
+      - androidx.camera:camera-lifecycle
+      - androidx.camera:camera-view
+      - androidx.test.ext:junit
+      - androidx.test.espresso:espresso-core
+      - org.opencv:opencv
+      - com.microsoft.onnxruntime:onnxruntime-android
+      - com.tom-roush:pdfbox-android
+      - org.jetbrains.kotlinx:kotlinx-coroutines-android
+    # Gradle projects whose every resolvable configuration is resolved too
+    # (exact versions of real builds, + AGP's aapt2). Paths as seen by the
+    # filler; `path::assembleDebug` also runs that task (anything a real build
+    # fetches at execution time). Also --warm-project on the command line.
+    projects: []
+
+node:                       # nodejs.org, latest of each major (~200 MB each)
+  versions: [20, 22, 24]
+  default: 22
+  globals: [pnpm, yarn]     # installed into each Node prefix with its npm
+  warm:                     # `npm install` of these into the npm cache seed (~0.5-1 GB)
+    - typescript
+    - tsx
+    - vite
+    - vitest
+    - eslint
+    - prettier
+    - react
+    - react-dom
+    - "@types/node"
+    - "@types/react"
+    - next
+    - express
+    - zod
+    - jest
+    - "@vitejs/plugin-react"
+    - tailwindcss
+    - esbuild
+    - playwright
+
+python:                     # python-build-standalone via uv (~120 MB each)
+  uv: latest                # astral-sh/uv GitHub release (+ its .sha256)
+  versions: ["3.11", "3.12", "3.13", "3.14"]
+  # wheels for every version above into a find-links dir (~1-2 GB)
+  wheels:
+    - pip
+    - setuptools
+    - wheel
+    - pytest
+    - pytest-asyncio
+    - ruff
+    - mypy
+    - requests
+    - httpx
+    - fastapi
+    - uvicorn
+    - pydantic
+    - numpy
+    - pandas
+    - pyyaml
+    - jinja2
+    - click
+    - rich
+    - sqlalchemy
+    - pillow
+
+go:                         # go.dev (~250 MB) + module cache as a file GOPROXY (~0.3-0.6 GB)
+  version: latest
+  modules:
+    - github.com/stretchr/testify@latest
+    - github.com/spf13/cobra@latest
+    - github.com/gin-gonic/gin@latest
+    - golang.org/x/sync@latest
+    - golang.org/x/net@latest
+    - gopkg.in/yaml.v3@latest
+    - github.com/google/uuid@latest
+
+rust:                       # rustup, minimal profile + components (~1.2 GB)
+  channel: stable
+  components: [rustfmt, clippy]
+  targets: [wasm32-unknown-unknown]
+
+cli:                        # small static binaries into bin/ (the image already has rg and fd)
+  jq:
+    url: https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64
+    sha256_url: https://github.com/jqlang/jq/releases/download/jq-1.8.1/sha256sum.txt
+
+# iOS: Xcode and the Apple SDKs run only on macOS; they cannot live in this
+# cache on a Linux host. A future macOS runner would have its own.

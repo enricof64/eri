@@ -22,7 +22,10 @@ Hardening, all on by construction:
   posture for the regime;
 - mounts: ONLY the session workspace rw at /work (+ for worktrees the repo's
   .git read-only and the worktree admin dir rw, at their own paths so git's
-  absolute gitdir pointers resolve), the per-session agent dir;
+  absolute gitdir pointers resolve), the per-session agent dir; when the
+  operator set up the shared toolchains (SPEC §135), their directory
+  READ-ONLY at /opt/eri-toolchains and a per-session writable cache at
+  ~/.cache (`toolchains.docker_args`, passed in as `toolchains`);
 - no credentials: env carries nothing secret; the only secret in the agent
   dir is the session token, valid only at the egress proxy, for this
   session's models (+ in full access the owner's MCP servers, whose bearer
@@ -33,7 +36,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from . import hostplatform
 from .config import Settings, settings
@@ -76,12 +79,13 @@ REGISTRY_ENV = ["-e", f"PIP_CONFIG_FILE={AGENT_DIR}/pip.conf", "-e", f"NPM_CONFI
 
 def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
                 engine_cmd: List[str], registries: bool = False,
-                full_access: bool = False) -> List[str]:
+                full_access: bool = False, toolchains: Sequence[str] = ()) -> List[str]:
     """`docker run -i …` for the engine (stdin/stdout = the RPC pipe).
     `registries`: pip/npm read their config (the egress registry routes, with
     the session token) from the agent dir (Auto mode, SPEC §25.16).
     `full_access`: git reads its identity from the agent-dir gitconfig
-    (SPEC §83); it holds no credential."""
+    (SPEC §83); it holds no credential.
+    `toolchains`: the shared read-only toolchain mount + env (SPEC §135)."""
     argv = base_args(s, container_name(sid, run), sid, s.sandbox_network)
     argv.insert(2, "-i")
     argv += ["-e", f"PI_CODING_AGENT_DIR={AGENT_DIR}"]
@@ -92,15 +96,19 @@ def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
     if registries:
         argv += REGISTRY_ENV
     argv += workspace_mounts(s, ws)
+    argv += list(toolchains)
     argv += ["-v", f"{s.host_path(agent_dir)}:{AGENT_DIR}:rw", "-w", "/work", s.sandbox_image]
     return argv + engine_cmd
 
 
-def check_argv(s: Settings, ws: Workspace, sid: str, command: str, name: str = "check") -> List[str]:
+def check_argv(s: Settings, ws: Workspace, sid: str, command: str, name: str = "check",
+               toolchains: Sequence[str] = ()) -> List[str]:
     """The oracle: the check command in a fresh container with NO network.
-    Also the OpenSpec CLI operations of the runner (`name="openspec"`)."""
+    Also the OpenSpec CLI operations of the runner (`name="openspec"`).
+    `toolchains`: as in `engine_argv` (a Gradle/npm check runs offline)."""
     argv = base_args(s, f"eri-code-{name}-{sid[:12]}", sid, "none")
     argv += workspace_mounts(s, ws)
+    argv += list(toolchains)
     return argv + ["-w", "/work", s.sandbox_image, "sh", "-c", command]
 
 

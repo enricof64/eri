@@ -188,7 +188,7 @@ class Engine:
     def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
-                host_request: bool = False) -> List[str]:
+                host_request: bool = False, toolchains_note: str = "") -> List[str]:
         raise NotImplementedError
 
     def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -259,7 +259,7 @@ class PiEngine(Engine):
     def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
-                host_request: bool = False) -> List[str]:
+                host_request: bool = False, toolchains_note: str = "") -> List[str]:
         argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
                 "--tools", _tools_arg(host_tools, full_access, host_request), "--no-skills",
                 "--no-prompt-templates", "-e", GATE, "--session-id", sid]
@@ -273,6 +273,9 @@ class PiEngine(Engine):
         argv += ["--append-system-prompt", VISION_NOTE]
         argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
         argv += ["--append-system-prompt", GIT_NOTE]
+        if toolchains_note:
+            # SPEC §135: the shared read-only toolchains and their environment
+            argv += ["--append-system-prompt", toolchains_note]
         if full_access:
             argv += ["--append-system-prompt", FULL_ACCESS_NOTE]
         if skills_dir:

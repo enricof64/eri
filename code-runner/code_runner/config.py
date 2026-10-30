@@ -177,6 +177,15 @@ class Settings:
     forks_autoclean: bool = False
     forks_autoclean_interval_s: float = 86400.0
     forks_trash_days: float = 30.0
+    # Shared read-only toolchains (SPEC §135): the HOST directory filled by
+    # scripts/toolchains_fill.py, mounted read-only at /opt/eri-toolchains in
+    # every sandbox; where the runner sees it (read-only is enough; default =
+    # the same path); the cap of the per-session npm cache seed; the image's
+    # PATH, which stays first (the toolchains are appended after it)
+    toolchains_dir: str = ""
+    toolchains_runner_dir: str = ""
+    toolchains_npm_seed_mb: int = 2048
+    sandbox_base_path: str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     @staticmethod
     def from_env() -> "Settings":
@@ -270,6 +279,12 @@ class Settings:
             forks_autoclean=e.get("CODE_FORKS_AUTOCLEAN", "") in ("1", "true", "yes"),
             forks_autoclean_interval_s=_num("CODE_FORKS_AUTOCLEAN_INTERVAL_S", 86400),
             forks_trash_days=_num("CODE_FORKS_TRASH_DAYS", 30),
+            toolchains_dir=(e.get("CODE_TOOLCHAINS_DIR", "").strip().rstrip("/")
+                            if e.get("CODE_TOOLCHAINS_DIR", "").strip().startswith("/") else ""),
+            toolchains_runner_dir=e.get("CODE_TOOLCHAINS_RUNNER_DIR", "").strip().rstrip("/"),
+            toolchains_npm_seed_mb=max(0, _int("CODE_TOOLCHAINS_NPM_SEED_MB", 2048)),
+            sandbox_base_path=(e.get("CODE_SANDBOX_PATH", "").strip()
+                               or "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
         )
 
     def host_path(self, runner_path: str) -> str:

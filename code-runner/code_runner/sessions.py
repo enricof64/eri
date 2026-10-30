@@ -74,7 +74,7 @@ import httpx
 
 from . import asklist, autorules, merging
 from . import engine as engines
-from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, tokens, workspace
+from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, tokens, toolchains, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
@@ -1429,6 +1429,7 @@ class Manager:
         workspace.chown_tree(agent_dir, self.s)
         has_skills = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, "INDEX.md"))
         has_always = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, engines.SKILLS_ALWAYS))
+        tc_view, tc_args = await self._toolchains(sess)
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir,
                                    cls.command(model, sess.id, reply_language=self.s.reply_language,
                                                host_tools=self.host_allowed(sess),
@@ -1437,11 +1438,45 @@ class Manager:
                                                skills_dir=(f"{sandbox.AGENT_DIR}/{engines.SKILLS_SUBDIR}"
                                                            if has_skills else ""),
                                                full_access=self.s.full_access,
-                                               skills_always=has_always),
-                                   registries=registries, full_access=self.s.full_access)
+                                               skills_always=has_always,
+                                               toolchains_note=toolchains.note(tc_view) if tc_view else ""),
+                                   registries=registries, full_access=self.s.full_access,
+                                   toolchains=tc_args)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
         await pipe.start()
         return cls(pipe)
+
+    async def _toolchain_misses(self, sess: Session, command: str, output: str) -> None:
+        """SPEC §135.5: what a bash step had to download (or could not find):
+        a `toolchain_miss` event + the operator's log, once per session."""
+        try:
+            found = toolchains.misses(command, output)
+        except Exception:  # noqa: BLE001 - a heuristic must never break the run
+            log.exception("toolchain misses")
+            return
+        seen = sess.meta.setdefault("toolchain_misses", [])
+        new = [m for m in found if f"{m[0]}|{m[1]}" not in seen][:max(0, toolchains.MAX_MISSES - len(seen))]
+        if not new:
+            return
+        seen.extend(f"{t}|{i}" for t, i in new)
+        await asyncio.to_thread(toolchains.record_misses, self.s, sess.id, new)
+        for tool, item in new:
+            await self.emit(sess, {"type": "toolchain_miss", "tool": tool, "item": item})
+
+    async def _toolchains(self, sess: Session):
+        """SPEC §135: (view, docker flags) of the shared read-only toolchains,
+        (None, []) when the operator has not set them up. A failure to prepare
+        the per-session cache never blocks the session: it starts without."""
+        tc = toolchains.view(self.s)
+        if tc is None:
+            return None, []
+        cache = os.path.join(self._dir(sess.id), "cache")
+        try:
+            await asyncio.to_thread(toolchains.prepare_cache, self.s, tc, cache)
+            return tc, toolchains.docker_args(self.s, tc, self.s.host_path(cache))
+        except (OSError, ValueError) as e:
+            log.warning("session %s: toolchains off for this run: %s", sess.id, e)
+            return None, []
 
     async def _docker_openspec(self, sess: Session, args: List[str]) -> Dict[str, Any]:
         argv = sandbox.check_argv(self.s, sess.ws, sess.id, ospec.command(args), name="openspec")
@@ -2015,6 +2050,7 @@ class Manager:
                     if ev["name"] == "bash":
                         await self.emit(sess, {"type": "terminal", "tool_call_id": ev["id"],
                                                "text": ev["text"][-TERMINAL_CHARS:], "final": True})
+                        await self._toolchain_misses(sess, str(args.get("command") or ""), ev["text"])
                     if ev["name"] in ("edit", "write") and ev["ok"]:
                         rel = rel_work(args.get("path") or args.get("file_path") or "")
                         try:
@@ -3610,7 +3646,8 @@ class Manager:
     async def run_check(self, sess: Session) -> Dict[str, Any]:
         if not sess.check:
             return {"ok": None}
-        argv = sandbox.check_argv(self.s, sess.ws, sess.id, sess.check)
+        _, tc_args = await self._toolchains(sess)
+        argv = sandbox.check_argv(self.s, sess.ws, sess.id, sess.check, toolchains=tc_args)
         sess.checking = True
         try:
             r = await sandbox.exec_cmd(argv, timeout=self.s.check_timeout_s)
