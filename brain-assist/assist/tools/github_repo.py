@@ -135,6 +135,14 @@ def parse_repo(value: Any) -> Optional[Target]:
 
 # ── auth resolution (server side, the token never leaves this module) ───────
 
+def _space_own_rows(space_id: str) -> List[Dict[str, Any]]:
+    """A work space's OWN connections only (SPEC §133): a connection a member
+    linked from their personal ones (§54.7) carries that person's token, which
+    can read their private personal repositories — never through a work chat."""
+    from ..code import forges
+    return [r for r in forges.space_rows(space_id) if not r.get("linked_from")]
+
+
 async def _github_token(p: Any) -> Tuple[str, str]:
     from ..code import forges, github_app, github_users
     sp = getattr(p, "space", None)
@@ -143,7 +151,7 @@ async def _github_token(p: Any) -> Tuple[str, str]:
         # personal GitHub never feeds a work-space conversation
         for iid in sorted(github_users.space_installations(sp.id)):
             return await github_app.installation_token(iid), "installation"
-        rows = forges.space_rows(sp.id)
+        rows = _space_own_rows(sp.id)
     else:
         got = await github_users.user_token(p.user_id)
         if got is not None:
@@ -176,7 +184,7 @@ async def resolve(ctx: ToolContext, host: str) -> Optional[Forge]:
                 log.warning("github_repo: token not resolved (%s), public API", type(e).__name__)
         return f
     try:
-        rows = forges.space_rows(sp.id) if sp is not None else (forges.rows(p.user_id) if person else [])
+        rows = _space_own_rows(sp.id) if sp is not None else (forges.rows(p.user_id) if person else [])
     except Exception as e:  # noqa: BLE001
         log.warning("github_repo: connections not readable (%s)", type(e).__name__)
         return None

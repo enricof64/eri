@@ -57,12 +57,43 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          "ticket_list", "ticket_get", "ticket_create", "ticket_update",
                          "ticket_comment",
                          # ticket #10: code architecture diagram in work spaces
-                         "code_architecture"})
+                         "code_architecture",
+                         # SPEC §133: offline encyclopedia (Kiwix), no personal data at all
+                         "cerca_wiki", "leggi_wiki",
+                         # SPEC §133: forecast for a NAMED place only (guarded in its tool: no
+                         # default to the person's current/home position)
+                         "weather",
+                         # SPEC §133: offline routing between named stops, always explicit
+                         # places — no default to the person's position
+                         "percorso", "isocrona",
+                         # SPEC §133: nearby places around a NAMED place only (guarded
+                         # above: no default to the person's current position)
+                         "nearby_places",
+                         # SPEC §133: whole-repo reads; `github_repo` already resolves the
+                         # SPACE's own installation/connection in a work turn, never
+                         # a member's personal GitHub (`_github_token`, SPEC §54.7)
+                         "github_repo",
+                         # SPEC §133: consults only the SPACE's own agents in a work turn
+                         # (`consult.consultable`, SPEC §53) — never a personal one
+                         "consult_agent",
+                         # SPEC §133: a long job's later steps stay gated by this same
+                         # closed list (bgtasks.py), so the plan itself is neutral
+                         "piano_lavoro",
+                         # SPEC §133: renders the model's own answer as a card; reads
+                         # nothing by itself
+                         "mostra_ui",
+                         # SPEC §133: exact listing/count of the SPACE's own documents
+                         # (scoped by the principal, like ask_brain) — but see
+                         # SELECTED_DENIED: not filtered by project
+                         "elenca_documenti", "conta_documenti"})
 #: What a PROJECT-SCOPED member (project_scope `selected`) may not run: the
 #: space-wide memory (reads and untagged writes) and the space's MCP servers,
 #: which are not filtered by project. Fail-closed until project-filtered
 #: reads reach brain-assist (SPEC §54.4).
-SELECTED_DENIED = frozenset({"ask_brain", "remember", "journal_note"})
+SELECTED_DENIED = frozenset({"ask_brain", "remember", "journal_note",
+                             # SPEC §133: same reason as ask_brain — the space-wide
+                             # document index is not filtered by project either
+                             "elenca_documenti", "conta_documenti"})
 #: Roles that administer a space's content (design §3.1).
 MANAGERS = ("owner", "admin")
 #: Phone tools a work turn may ask for: a timer only (no calls, messages, apps).
