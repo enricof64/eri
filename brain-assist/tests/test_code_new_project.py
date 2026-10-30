@@ -367,7 +367,8 @@ def test_new_project_fork_name_taken_not_fork(client, world, fake):
 
 
 def test_new_project_work_space_personal_connection_forbidden(client, world, fake):
-    """Using personal connection with work space -> 404 code.connection_not_found."""
+    """A personal connection NOT linked to the work space -> 422 code.connection_not_linked
+    (still refused, now saying how to fix it; SPEC §126)."""
     forges._q("""INSERT INTO code_connections 
         (id, owner, provider, label, base_url, public_url, token_enc, login, created, updated)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -381,8 +382,8 @@ def test_new_project_work_space_personal_connection_forbidden(client, world, fak
         "space_id": WS,  # Work space, not personal
     }, headers=H("alice"))
     
-    assert r.status_code == 404
-    assert "code.connection_not_found" in r.text
+    assert r.status_code == 422
+    assert "code.connection_not_linked" in r.text and "Lavoro" in r.text
 
 
 def test_new_project_work_space_header_rejected(client, world):
@@ -564,3 +565,99 @@ def test_parse_source_invalid(client):
     assert new_project.parse_source("not a url") is None
     assert new_project.parse_source(f"{GH}/alice") is None  # Missing repo
     assert new_project.parse_source(f"{GH}") is None
+
+
+# ── SPEC §126: the default projects space ──
+
+def _seed_work_project(world, pid="pr_01JABCDEFGHJKMNPQRSTVWXYZ1"):
+    world["projects_store"].setdefault(WS, []).append({"id": pid, "name": "old", "links": []})
+
+
+def test_default_space_is_the_work_space_holding_the_projects(client, world):
+    _seed_work_project(world)
+    assert client.get("/v1/code/projects/space", headers=H("alice")).json()["space"] == {
+        "id": WS, "kind": "work", "name": "Lavoro", "source": "auto"}
+    r = client.post("/v1/code/projects", json={"kind": "local", "name": "scan"}, headers=H("alice"))
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["space_id"] == WS and d["space"] == {"id": WS, "kind": "work", "name": "Lavoro"}
+    pid = d["project_id"]
+    assert any(x["id"] == pid for x in world["projects_store"][WS])
+    assert not world["projects_store"].get("personal:alice")
+    assert d["project_url"] == f"/?space={WS}&project={pid}"
+    # the same request again: same key, nothing duplicated
+    r2 = client.post("/v1/code/projects", json={"kind": "local", "name": "scan"}, headers=H("alice"))
+    assert r2.status_code == 200 and r2.json()["key"] == d["key"]
+    assert len(world["runner"].calls) == 1
+
+
+def test_default_space_without_work_projects_is_personal(client, world):
+    assert client.get("/v1/code/projects/space", headers=H("alice")).json()["space"]["id"] == "personal:alice"
+    d = client.post("/v1/code/projects", json={"kind": "local", "name": "notes"}, headers=H("alice")).json()
+    assert d["space_id"] == "personal:alice" and d["space"]["kind"] == "personal"
+    assert d["project_url"] is None
+
+
+def test_default_space_without_work_spaces_is_personal(client, world, fake):
+    fake.routes["GET mem0/v1/internal/spaces"] = lambda req: httpx.Response(200, json={
+        "spaces": [{"id": "personal:alice", "kind": "personal", "name": ""}]})
+    d = client.post("/v1/code/projects", json={"kind": "local", "name": "notes"}, headers=H("alice")).json()
+    assert d["space_id"] == "personal:alice"
+
+
+def test_explicit_space_id_is_respected(client, world):
+    _seed_work_project(world)
+    d = client.post("/v1/code/projects", json={"kind": "local", "name": "notes", "space_id": "personal:alice"},
+                    headers=H("alice")).json()
+    assert d["space_id"] == "personal:alice"
+    assert len(world["projects_store"]["personal:alice"]) == 1
+
+
+def test_the_setting_wins_over_auto(client, world, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "prefs.json"))
+    _seed_work_project(world)
+    client.put("/v1/app/chat/prefs", json={"projects_space": "personal"}, headers=H("alice"))
+    sp = client.get("/v1/code/projects/space", headers=H("alice")).json()["space"]
+    assert sp["id"] == "personal:alice" and sp["source"] == "setting"
+    client.put("/v1/app/chat/prefs", json={"projects_space": WS}, headers=H("alice"))
+    world["projects_store"][WS].clear()
+    sp = client.get("/v1/code/projects/space", headers=H("alice")).json()["space"]
+    assert sp["id"] == WS and sp["source"] == "setting"
+    # a space the person is no longer in: back to auto
+    client.put("/v1/app/chat/prefs", json={"projects_space": "ws_01JZZZZZZZZZZZZZZZZZZZZZZZ"}, headers=H("alice"))
+    assert client.get("/v1/code/projects/space", headers=H("alice")).json()["space"]["source"] == "auto"
+
+
+def test_a_linked_personal_connection_is_accepted_by_its_personal_id(client, world):
+    _seed_work_project(world)
+    now = time.time()
+    forges._q("""INSERT INTO code_connections
+        (id, owner, provider, label, base_url, public_url, token_enc, login, created, updated)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ("gh-alice", "alice", "github", "My GitHub", "https://api.github.test", GH,
+         crypto.encrypt("gh-token"), "alice", now, now))
+    forges._q("""INSERT INTO code_connections
+        (id, owner, provider, label, base_url, public_url, token_enc, login, created, updated,
+         space_id, linked_from, linked_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ("gh-link", SC, "github", "My GitHub", "https://api.github.test", GH,
+         "", "alice", now, now, WS, "gh-alice", "alice"))
+    pl = asyncio.run(new_project.plan("alice", new_project.NewProjectIn(
+        kind="scratch", name="tool", connection_id="gh-alice")))
+    assert pl["space_id"] == WS and pl["connection_id"] == "gh-link"
+
+
+def test_open_session_in_a_work_project_opens_it_in_its_space(client, world, monkeypatch):
+    _seed_work_project(world)
+    from assist.code import routes
+    seen = {}
+
+    async def fake_create(ci, p):
+        seen["ci"], seen["space"] = ci, getattr(getattr(p, "space", None), "id", None)
+        return {"id": "cs_work"}
+
+    monkeypatch.setattr(routes, "create", fake_create)
+    d = client.post("/v1/code/projects", json={"kind": "local", "name": "scan", "open_session": True,
+                                               "task": "look around"}, headers=H("alice")).json()
+    assert d["session_id"] == "cs_work"
+    assert seen["space"] == WS and seen["ci"].project_id == d["project_id"] and seen["ci"].path == "scan"

@@ -189,6 +189,14 @@ def space_get(space_id: str, cid: str) -> Optional[Dict[str, Any]]:
     return r[0] if r else None
 
 
+def space_link_of(space_id: str, uid: str, personal_cid: str) -> Optional[Dict[str, Any]]:
+    """The space's link of `uid`'s personal connection `personal_cid` (§54.7),
+    so a client may name the connection by the id it knows (SPEC §126)."""
+    r = _q("SELECT * FROM code_connections WHERE space_id=? AND linked_from=? AND linked_by=?",
+           (space_id, personal_cid, uid))
+    return r[0] if r else None
+
+
 def hint(token: str) -> str:
     """A recognisable prefix, never enough to use: at most a quarter, max 12."""
     return token[:min(12, len(token) // 4)] + "…"
