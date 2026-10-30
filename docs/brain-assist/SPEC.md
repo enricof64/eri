@@ -3870,7 +3870,7 @@ gives by itself (`semiauto:…`, `fullauto:…`) against the same list (defence 
   mount from the server tools.
 
 **Full-auto availability**: the operator's opt-in `CODE_PERMISSION_BYPASS=1` (the old Bypass gate), never on a `direct`
-folder, never in a work space (409 `code.mode_full_auto`); server tools allowed. **Entering it needs one phone
+folder (409 `code.mode_full_auto`); available in work spaces too since §134; server tools allowed. **Entering it needs one phone
 approval** for the session: brain-assist runs a `dry_run`, asks the phone (approval `code`/`full_auto`), answers
 `{status: approval_pending, approval_id}`, and on «Approva» switches the runner with `approval_id` (403
 `mode.full_auto_approval` without one; recorded in `meta.full_auto`). Creating a session in Full-auto creates it in
@@ -14206,3 +14206,12 @@ work-space guard), `assist/tools/places.py` (`_nearby`'s work-space guard). Test
 `tests/test_spaces_neutral_tools.py` (new; allow/deny per tool, project-scoped denial, the two guards);
 `tests/test_spaces_turns.py`/`tests/test_spaces_stores.py` `identical_to_main` goldens re-run unchanged (no
 PERSONAL prompt/store byte changed); no WORK-space golden file exists yet, so none needed regeneration.
+
+## 134. Full-auto in work spaces (2026-10-30, branch `fix/full-auto-spaces`)
+
+Since ADR 0008 / §126 the person's projects live in a work space («Progetti»), so the rule «Full-auto is never
+available in a work space» (§97 availability) hid Full-auto from every project. Owner decision: Full-auto is available
+in every space. What still gates it is unchanged: the operator's `CODE_PERMISSION_BYPASS=1`, never on a `direct`
+folder, and one phone approval per session (approval `code`/`full_auto`), plus the fixed protections of every mode
+(sandbox deny list, no credentials in the sandbox, push only through the runner, privacy guard). Test:
+`code-runner/tests/test_permissions.py` (a work-space session offers `full_auto`).

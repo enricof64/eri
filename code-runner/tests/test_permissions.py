@@ -44,8 +44,9 @@ def test_full_auto_only_where_it_is_safe(env, monkeypatch):
     assert m.permission_options(_probe("app")) == ["classic", "plan", "semi_auto", "full_auto"]
     # Full-auto not available on a direct folder (edited in place, no branch)
     assert "direct folder" in m.full_auto_problem(_probe("notes", mode="direct"))
-    # Full-auto not available in a work space
-    assert "work space" in m.full_auto_problem(_probe("app", space="ws_1"))
+    # Full-auto is available in a work space too (SPEC §134): the phone approval gates it
+    assert m.full_auto_problem(_probe("app", space="ws_1")) == ""
+    assert "full_auto" in m.permission_options(_probe("app", space="ws_1"))
     config.reset()
 
 
