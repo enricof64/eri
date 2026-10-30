@@ -86,7 +86,7 @@ def _git(path: str, *args: str, timeout: float = 3.0) -> Optional[str]:
         # must not run anything here (#380, see gitsafe).
         argv = ["git", "-c", "safe.directory=*", "-C", path, *args]
         r = subprocess.run(argv, env=gitsafe.for_call(os.environ, argv), capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return r.stdout if r.returncode == 0 else None

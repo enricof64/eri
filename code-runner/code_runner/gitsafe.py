@@ -160,7 +160,8 @@ def push_config_problems(path: str, env: Mapping[str, str],
     programs, extra HTTP headers/TLS settings. Ordinary remotes are fine (the
     runner pushes to an explicit URL), unless named after a URL."""
     r = subprocess.run(["git", "-C", path, "config", "--list", "--show-scope"],
-                       env=harden(env), capture_output=True, text=True, timeout=30)
+                       env=harden(env), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=30)
     bad: List[str] = []
     for line in r.stdout.splitlines():
         scope, _, kv = line.partition("\t")

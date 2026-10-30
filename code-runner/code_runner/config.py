@@ -90,6 +90,12 @@ class Settings:
     github_api: str = "https://api.github.com"
     policy_file: str = ""
     direct_max_mb: int = 500
+    # the runner's automatic commits (WIP, «Tieni», «Apri PR», checkpoints,
+    # git_publish of every change): an untracked file larger than this is
+    # never swept in, and a staged set above the totals is refused (SPEC §136)
+    autocommit_file_mb: float = 5.0
+    autocommit_max_files: int = 2000
+    autocommit_max_mb: float = 50.0
     check_timeout_s: float = 600.0
     reply_language: str = "Italian"
     # P3 hardening: disk guard, stale-worktree cleanup, orphan reconciliation
@@ -226,6 +232,9 @@ class Settings:
             github_api=e.get("CODE_GITHUB_API", "https://api.github.com").rstrip("/"),
             policy_file=e.get("CODE_POLICY_FILE", ""),
             direct_max_mb=_int("CODE_DIRECT_MAX_MB", 500),
+            autocommit_file_mb=max(0.01, _num("CODE_AUTOCOMMIT_FILE_MB", 5)),
+            autocommit_max_files=max(1, _int("CODE_AUTOCOMMIT_MAX_FILES", 2000)),
+            autocommit_max_mb=max(0.01, _num("CODE_AUTOCOMMIT_MAX_MB", 50)),
             check_timeout_s=_num("CODE_CHECK_TIMEOUT_S", 600),
             # language of the agent's answers (code stays English); `off` = no instruction
             reply_language=(e.get("CODE_REPLY_LANGUAGE") or e.get("ASSISTANT_LANGUAGE") or "Italian").strip(),

@@ -48,7 +48,9 @@ PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
 # SPEC §124: git_publish commits /work and pushes exactly that HEAD to the
 # session branch (the runner holds the credential); pr_verify checks a branch
 # of the forge (the base after a merge) really has the intended change
-FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify")
+# SPEC §136: git_reset_session resets the session branch (the runner owns the
+# worktree's git dir), asking the owner's phone whenever it discards anything
+FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify", "git_reset_session")
 PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
@@ -149,6 +151,11 @@ GIT_NOTE = ("Git and pull requests: the sandbox holds no forge credential and ca
             "Never hand-craft git objects (commit-tree, hash-object, update-ref), never copy .git data between containers, never delete or recreate remote branches, "
             "and never use host_exec, gh or the forge API for this session's git or PR work. If a tool refuses, stop and tell the owner why instead of working around it. "
             "Files under .uploads/ are the user's chat attachments: never commit or push them. "
+            "Toolchains, caches, build outputs, binaries (APKs, .class, .so…) and big files are kept out of git automatically: build inside /work freely, "
+            "and if one really belongs to the repository publish it by its exact path. "
+            "To drop broken or unpushable local commits (or to reset/clean the session worktree), use git_reset_session(to?, clean?): the runner does it, "
+            "asking the owner's phone when it discards anything. Never ask the user to run git (reset, clean, push…) in a host terminal: every git action on the "
+            "session worktree that the sandbox cannot do has a runner tool. "
             "Removing a file from a repository in a new commit does not remove it from the history: say so to the user, and never rewrite history or force-push "
             "without the owner's explicit decision.")
 

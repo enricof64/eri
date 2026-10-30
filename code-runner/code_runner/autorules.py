@@ -368,8 +368,9 @@ def host_git_workaround(cmd: str, cwd: str = "", session_paths: Tuple[str, ...] 
     """Why a host_exec command is refused as git/PR plumbing that the
     session's own tools do safely, or "" when it is not."""
     c = str(cmd or "")
-    tools = ("use git_publish (commit + push of the session branch), open_pr, pr_status, merge_pr and "
-             "pr_verify: they need no credential in the sandbox")
+    tools = ("use git_publish (commit + push of the session branch), git_reset_session (drop local commits, "
+             "reset/clean the session worktree), open_pr, pr_status, merge_pr and pr_verify: they need no "
+             "credential in the sandbox")
     if _PLUMBING_RX.search(c):
         return f"hand-made git objects or refs on the server ({_PLUMBING_RX.search(c).group(1)}): {tools}"
     if _DOCKER_CP_GIT_RX.search(c):

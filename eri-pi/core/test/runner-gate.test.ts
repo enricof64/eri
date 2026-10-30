@@ -45,6 +45,7 @@ describe("runner gate", () => {
     assert.ok(pi.tools.includes("merge_pr"));
     assert.ok(pi.tools.includes("git_publish"));
     assert.ok(pi.tools.includes("pr_verify"));
+    assert.ok(pi.tools.includes("git_reset_session"));
   });
 
   it("asks the runner with the exact command and obeys its answer, fail-closed", async () => {
@@ -333,6 +334,19 @@ describe("pr_status and merge_pr", () => {
     assert.deepEqual(JSON.parse(asked[0][1]), { message: "chore: drop shots", remove: ["shots/a.png"], op: "publish" });
     await tools.get("pr_verify").execute("", { removed: ["shots/a.png"] }, undefined, undefined, ctx);
     assert.deepEqual(JSON.parse(asked[1][1]), { removed: ["shots/a.png"], op: "verify" });
+  });
+
+  it("git_reset_session sends op:reset with to and clean, whatever op it is given", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering('{"ok":true,"output":"Reset eri/code/x to abc1234"}', asked);
+    const out = await tools.get("git_reset_session").execute("", { to: "abc1234", clean: true, op: "merge" },
+      undefined, undefined, ctx);
+    assert.equal(out.content[0].text, "Reset eri/code/x to abc1234");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { to: "abc1234", clean: true, op: "reset" });
   });
 
   it("a refused git_publish reaches the agent as a pr error with the runner's reason", async () => {

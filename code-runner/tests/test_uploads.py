@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from code_runner import api
 from code_runner.paths import PathError
 from code_runner.sessions import Manager
-from code_runner.workspace import UPLOAD_DIR, exclude_uploads
+from code_runner.workspace import EXCLUDED_DIRS, UPLOAD_DIR, exclude_uploads
 
 from conftest import make_repo, requires_git
 from test_sessions import SETTLED, ScriptPipe, manager_with, text, types
@@ -179,7 +179,8 @@ def test_exclude_uploads_creates_a_missing_exclude_file(env):
     if os.path.exists(excl):
         os.remove(excl)
     m.store_file(sess.id, "a.png", b"a")
-    assert open(excl).read().splitlines() == [UPLOAD_DIR + "/"]
+    # with the toolchain/cache folders of SPEC §136
+    assert open(excl).read().splitlines() == [UPLOAD_DIR + "/"] + [d + "/" for d in EXCLUDED_DIRS]
     assert UPLOAD_DIR not in _git_status(sess.ws.path)
 
 
