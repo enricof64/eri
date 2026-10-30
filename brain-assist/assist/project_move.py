@@ -83,6 +83,12 @@ router = APIRouter()
 #: older than this many seconds = a stale row from a restart, not a turn
 _STREAMING_S = 15 * 60
 _CODE_CLOSED = ("finished", "discarded", "denied", "deleted")
+#: blocking statuses `close_idle` may close on the person's behalf (SPEC
+#: §129): nobody is working in an `idle` session, and an `error` one is
+#: stuck, not running — closing either keeps the branch and worktree, it only
+#: ends the session row. `queued`/`running`/`waiting_approval` (ACTIVE) and
+#: `pending_approval` still block, exactly as before.
+_CODE_CLOSEABLE = ("idle", "error")
 _locks: Dict[str, asyncio.Lock] = {}
 
 
@@ -232,11 +238,15 @@ def _row(store: str, table: str, r: Dict[str, Any], after: Dict[str, Any]) -> Di
 
 def collect(pl: Dict[str, Any], person: str, share_chats: bool,
             previous: Optional[List[Dict[str, Any]]] = None,
-            conns: Optional[Dict[str, Callable[[], sqlite3.Connection]]] = None
+            conns: Optional[Dict[str, Callable[[], sqlite3.Connection]]] = None,
+            blocked: Optional[List[Dict[str, Any]]] = None
             ) -> Tuple[List[Dict[str, Any]], Dict[str, int], Dict[str, int]]:
     """(rows to update, counts, blockers) of this move in the SQLite stores.
     `previous`: the rows of the move this one reverses (restored as they were
-    when still untouched since)."""
+    when still untouched since). `blocked`, when given, gets the full
+    `code_sessions` row of every ERI Code session counted in `code_open`
+    appended to it (SPEC §129): the preview lists them, and `close_idle`
+    closes the closeable ones from the very same rows, no second query."""
     conns = conns or _conns()
     src, dst = pl["source"], pl["target"]
     pid, slug = pl["project"]["id"], pl["project"]["slug"]
@@ -313,6 +323,8 @@ def collect(pl: Dict[str, Any], person: str, share_chats: bool,
         who = person_of(s)
         if s["status"] not in _CODE_CLOSED:
             blockers["code_open"] += 1
+            if blocked is not None:
+                blocked.append(s)
             continue
         if not author_ok(who):
             blockers["foreign_content"] += 1
@@ -510,14 +522,23 @@ def plan_id(pl: Dict[str, Any], counts: Dict[str, Any], share_chats: bool) -> st
 
 
 def summary(pl: Dict[str, Any], counts: Dict[str, Any], blockers: Dict[str, int],
-            share_chats: bool, agent: Optional[int]) -> Dict[str, Any]:
+            share_chats: bool, agent: Optional[int],
+            code_open_sessions: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     c = {**pl["counts"], **counts, "agent_memory_sessions": agent}
-    return {"project": pl["project"], "source": pl["source"], "target": pl["target"],
-            "counts": c, "blockers": {k: v for k, v in blockers.items() if v},
-            "options": {"share_chats": bool(share_chats)},
-            "pending": pl.get("pending"), "reverses": pl.get("reverses"),
-            "plan_id": plan_id(pl, {k: v for k, v in c.items() if k != "agent_memory_sessions"},
-                               share_chats)}
+    out = {"project": pl["project"], "source": pl["source"], "target": pl["target"],
+           "counts": c, "blockers": {k: v for k, v in blockers.items() if v},
+           "options": {"share_chats": bool(share_chats)},
+           "pending": pl.get("pending"), "reverses": pl.get("reverses"),
+           "plan_id": plan_id(pl, {k: v for k, v in c.items() if k != "agent_memory_sessions"},
+                              share_chats)}
+    if code_open_sessions:
+        # listed in both the dry-run preview and the 409 `move.blocked` body
+        # (both built here), so the person can see WHAT is stuck without a
+        # second call (SPEC §129)
+        out["code_open_sessions"] = [{"id": s["id"], "title": s.get("title") or "",
+                                      "status": s["status"], "closeable": s["status"] in _CODE_CLOSEABLE}
+                                     for s in code_open_sessions]
+    return out
 
 
 # ── the route ───────────────────────────────────────────────────────────────
@@ -527,6 +548,29 @@ class MoveIn(BaseModel):
     dry_run: bool = True
     share_chats: bool = False
     plan_id: Optional[str] = Field(default=None, max_length=80)
+    # SPEC §129: close every closeable (idle/error) blocking ERI Code
+    # session before checking blockers again, instead of just refusing
+    close_idle: bool = False
+
+
+async def _close_idle(blocked: List[Dict[str, Any]]) -> set:
+    """Closes every closeable (`idle`/`error`) session in `blocked`, with the
+    same effect as `POST /v1/code/sessions/{id}/finish {action:"keep",
+    keep_worktree:true}`: branch and worktree are kept, only the session
+    itself ends (SPEC §129). A runner failure on one session leaves that
+    session blocking and does not stop the others; returns the ids actually
+    closed."""
+    from .code import service as code_svc
+    done: set = set()
+    for s in blocked:
+        if s["status"] not in _CODE_CLOSEABLE:
+            continue
+        try:
+            await code_svc.close_keep(s["id"], s)
+        except Exception:  # noqa: BLE001 - left blocking, the move answers 409 as today
+            continue
+        done.add(s["id"])
+    return done
 
 
 async def _person(request: Request):
@@ -564,16 +608,41 @@ async def _run(space_id: str, project_id: str, req: MoveIn, me: Any, person: str
         base = {"target_space_id": pending["target_space_id"]}
     saved = saved_rows(pending["id"]) if pending else None
     previous = saved_rows(pl["reverses"]) if pl.get("reverses") else None
+    blocked: List[Dict[str, Any]] = []
     if saved is not None:
         rows = saved
         counts = _counts_of(saved)
         blockers: Dict[str, int] = {}
     else:
-        rows, counts, blockers = await asyncio.to_thread(collect, pl, person, share, previous)
+        rows, counts, blockers = await asyncio.to_thread(collect, pl, person, share, previous, None, blocked)
     agent = await agent_sessions(pl, person)
-    out = summary(pl, counts, blockers, share, agent)
+    out = summary(pl, counts, blockers, share, agent, blocked)
     if req.dry_run:
         return {"dry_run": True, **out}
+
+    # close_idle (SPEC §129): close the closeable sessions, then recollect.
+    # The plan_id check below must still pass against what the PERSON'S
+    # preview showed — closing an idle/error session only turns an until-now
+    # SKIPPED blocker into a normal moved row, it does not change anything
+    # about the chats/schedules/etc. the person already saw and approved, so
+    # we keep validating against the pre-close plan_id rather than the
+    # recomputed one (which would always differ and spuriously answer
+    # `move.plan_changed` on every successful close_idle).
+    pre_close_plan_id = out["plan_id"]
+    # nothing is closed unless closing is enough to move: the preview is still
+    # current, and the only blockers are sessions that may all be closed
+    can_close = (req.close_idle and saved is None and blockers.get("code_open")
+                 and set(out["blockers"]) == {"code_open"}
+                 and all(s["status"] in _CODE_CLOSEABLE for s in blocked)
+                 and (pending or req.plan_id == pre_close_plan_id))
+    if can_close:
+        closed_ids = await _close_idle(blocked)
+        if closed_ids:
+            blocked = []
+            rows, counts, blockers = await asyncio.to_thread(collect, pl, person, share, previous, None, blocked)
+            agent = await agent_sessions(pl, person)
+            out = summary(pl, counts, blockers, share, agent, blocked)
+            out["plan_id"] = pre_close_plan_id
 
     if out["blockers"]:
         if pending and pending.get("status") == "started" and saved is None:

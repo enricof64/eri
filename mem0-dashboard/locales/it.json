@@ -1045,6 +1045,7 @@
           "note_shared": "Le tue chat arrivano condivise con tutti i membri del progetto.",
           "note_back": "Puoi riportarlo indietro allo stesso modo: torna tutto com'era.",
           "blocked": "Prima sistema:",
+          "close_idle_btn": "Chiudi le sessioni ferme e sposta",
           "done": "«{project}» spostato in {target}",
           "no_targets": "Non amministri nessun altro spazio.",
           "personal_projects": "I tuoi progetti personali",
@@ -1086,7 +1087,15 @@
             "space_not_found": "Spazio o progetto non trovato.",
             "spaces_disabled": "Gli spazi non sono attivi su questo server."
           },
-          "from_to": "Da «{from}» a «{to}»"
+          "from_to": "Da «{from}» a «{to}»",
+          "status": {
+            "idle": "ferma",
+            "error": "in errore",
+            "queued": "in coda",
+            "running": "in corso",
+            "waiting_approval": "aspetta un'approvazione",
+            "pending_approval": "approvazione del progetto in attesa"
+          }
         },
         "github": "GitHub",
         "github_app": "App GitHub",

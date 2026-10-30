@@ -609,6 +609,22 @@ def _code_att(name: str) -> Dict[str, Any]:
             "size": None, "kind": "image" if ext in _CODE_IMAGE_EXT else "file"}
 
 
+async def close_keep(sid: str, r: Dict[str, Any], message: str = "") -> Dict[str, Any]:
+    """Close a session exactly like `POST /v1/code/sessions/{sid}/finish
+    {action:"keep", keep_worktree:true}` — branch and worktree are kept, only
+    the session itself ends. Shared by the finish route's own `keep` action
+    and a project move's `close_idle` (SPEC §129): closing an `idle`/`error`
+    session to unblock a move must never lose work."""
+    out = await runner("POST", f"/sessions/{sid}/finish",
+                       {"action": "keep", "message": message, "keep_worktree": True}, timeout=180)
+    update(sid, status="finished")
+    history_add(r.get("conversation_id"), "assistant",
+               f"[keep] {out.get('branch') or ''} {out.get('commit') or ''}".strip(),
+               {"code": {"finished": out}})
+    await closed(row(sid) or r, out)
+    return out
+
+
 def history_add(cid: Optional[str], role: str, content: str, meta: Optional[Dict[str, Any]] = None) -> None:
     if not cid or not content:
         return

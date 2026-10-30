@@ -30,6 +30,20 @@ test('the body: a preview, or the confirmed run with the preview\'s plan', () =>
   assert.deepEqual(PM.moveBody({ target: WS, dryRun: false, share: true, planId: 'pl_1' }),
     { target_space_id: WS, dry_run: false, share_chats: true, plan_id: 'pl_1' });
   assert.equal('plan_id' in PM.moveBody({ target: WS, planId: 'pl_1' }), false);   // never on a preview
+  assert.deepEqual(PM.moveBody({ target: WS, dryRun: false, planId: 'pl_1', closeIdle: true }),
+    { target_space_id: WS, dry_run: false, share_chats: false, plan_id: 'pl_1', close_idle: true });
+  assert.equal('close_idle' in PM.moveBody({ target: WS, closeIdle: true }), false);  // never on a preview
+});
+
+test('SPEC §129: the blocking ERI Code sessions, and whether close_idle can clear them all', () => {
+  assert.deepEqual(PM.codeOpenSessions(null), []);
+  assert.deepEqual(PM.codeOpenSessions({}), []);
+  const idle = { id: 's1', title: 'stray', status: 'idle', closeable: true };
+  const running = { id: 's2', title: 'busy', status: 'running', closeable: false };
+  assert.deepEqual(PM.codeOpenSessions({ code_open_sessions: [idle] }), [idle]);
+  assert.equal(PM.allCloseable([]), false);
+  assert.equal(PM.allCloseable([idle]), true);
+  assert.equal(PM.allCloseable([idle, running]), false);
 });
 
 test('the preview lists what moves, never zeroes, and what blocks', () => {
@@ -51,6 +65,8 @@ test('every count, blocker and error has its words in English and Italian', () =
     for (const k of PM.COUNT_KEYS) assert.ok(m.count[k], `${lang} count.${k}`);
     for (const k of PM.BLOCKER_KEYS) assert.ok(m.block[k], `${lang} block.${k}`);
     for (const c of PM.ERROR_CODES) assert.ok(m.err[c.replace('.', '_')], `${lang} err.${c}`);
+    for (const k of PM.STATUS_KEYS) assert.ok(m.status[k], `${lang} status.${k}`);
+    assert.ok(m.close_idle_btn, `${lang} close_idle_btn`);
   }
 });
 
