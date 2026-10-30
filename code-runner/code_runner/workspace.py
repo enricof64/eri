@@ -93,8 +93,10 @@ def run(argv: List[str], cwd: Optional[str] = None, uid: Optional[int] = None,
     full = _env(env)
     if argv and argv[0] == "git":
         full = gitsafe.for_call(full, argv, cwd)   # disarm the repo's own drivers (#380)
-    r = subprocess.run(argv, cwd=cwd, env=full, capture_output=True, text=True,
-                       timeout=timeout, input=input_text, **kw)
+    # never strict UTF-8: a patch or a log of binary files is not text (the
+    # 2026-10-30 push died on a UnicodeDecodeError ~12.8 MB into one, SPEC §136)
+    r = subprocess.run(argv, cwd=cwd, env=full, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=timeout, input=input_text, **kw)
     if check and r.returncode != 0:
         raise GitError(f"{' '.join(argv[:4])}…: {(r.stderr or r.stdout).strip()[-300:]}")
     return r
@@ -102,7 +104,7 @@ def run(argv: List[str], cwd: Optional[str] = None, uid: Optional[int] = None,
 
 def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly: bool = False,
         check: bool = True, env: Optional[Dict[str, str]] = None,
-        timeout: float = 120.0) -> subprocess.CompletedProcess:
+        timeout: float = 120.0, input_text: Optional[str] = None) -> subprocess.CompletedProcess:
     """git in a workspace (direct mode = shadow git dir + work tree)."""
     e = dict(env or {})
     if readonly:
@@ -115,7 +117,8 @@ def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly
         cwd = ws_or_path.path if isinstance(ws_or_path, Workspace) else ws_or_path
         argv = ["git", "-C", cwd]
         uid, gid = _owner(as_owner_of) if as_owner_of else (None, None)
-    return run(argv + list(args), cwd=cwd, uid=uid, gid=gid, env=e, timeout=timeout, check=check)
+    return run(argv + list(args), cwd=cwd, uid=uid, gid=gid, env=e, timeout=timeout, check=check,
+               input_text=input_text)
 
 
 def chown_tree(path: str, s: Optional[Settings] = None) -> None:
@@ -309,16 +312,169 @@ def numstat_path(ws: Workspace, rel: str) -> Dict[str, Any]:
 
 # ── end of session ──────────────────────────────────────────────────────────
 
-def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None,
-               author: Optional[Tuple[str, str]] = None) -> Optional[str]:
-    """Commit everything on the session branch but `.uploads/` (SPEC §124.2);
-    the new sha, None if clean."""
+# ── what the runner's automatic commits never sweep in (SPEC §136) ─────────
+# The 2026-10-30 session built an Android fork inside the sandbox: a JDK, an
+# SDK, a Gradle home and the APKs lived untracked under /work, and the WIP
+# commit of «Apri PR» (`git add -A`) swallowed ~70,000 files and 46 MB.
+# Toolchain/cache folders nobody commits: also written to the git dir's
+# info/exclude, so `git status` stays readable and no `git add -A` sees them.
+EXCLUDED_DIRS = (".toolchain", ".gradle-home", ".gradle", ".gradletmp", ".sqltmp", "node_modules", ".venv",
+                 "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".cxx", ".kotlin")
+# build outputs and binaries: skipped by the automatic commits only (some
+# repositories do commit a `dist/` or a prebuilt `.so`: an explicit path of
+# git_publish still commits them)
+BUILD_DIRS = ("build", "target", "dist", "out", ".next")
+BINARY_SUFFIXES = (".apk", ".aab", ".ap_", ".dex", ".class", ".so", ".o", ".a", ".dylib", ".dll", ".exe",
+                   ".pyc", ".pyo", ".keystore", ".jks")
+
+
+class AutoCommitRefused(GitError):
+    """The staged set of an automatic commit is above the configured totals."""
+
+
+def junk_reason(rel: str) -> str:
+    """Why an UNTRACKED path is never swept into an automatic commit, '' if
+    it may be: a toolchain/cache/build folder or a binary build output."""
+    parts = [x for x in str(rel or "").split("/") if x]
+    if not parts:
+        return ""
+    for d in parts[:-1]:
+        if d in EXCLUDED_DIRS or d in BUILD_DIRS:
+            return f"under {d}/"
+    name = parts[-1].lower()
+    for suf in BINARY_SUFFIXES:
+        if name.endswith(suf):
+            return f"*{suf}"
+    return ""
+
+
+def _skip_why(ws: Workspace, rel: str, s: Settings) -> str:
+    why = junk_reason(rel)
+    if not why and _size(ws, rel) > s.autocommit_file_mb * 1024 ** 2:
+        why = f"larger than {s.autocommit_file_mb:g} MB"
+    return why
+
+
+def _size(ws: Workspace, rel: str) -> int:
+    try:
+        return os.lstat(os.path.join(ws.path, rel)).st_size
+    except OSError:
+        return 0
+
+
+def _add_paths(ws: Workspace, own: Optional[str], rels: Sequence[str]) -> None:
+    """`git add` of exact paths (literal pathspecs, through stdin: any count)."""
+    if rels:
+        git(ws, "add", "--pathspec-from-file=-", "--pathspec-file-nul", as_owner_of=own,
+            env={"GIT_LITERAL_PATHSPECS": "1"}, timeout=300, input_text="\0".join(rels) + "\0")
+
+
+def _unstage_paths(ws: Workspace, own: Optional[str], rels: Sequence[str]) -> None:
+    if rels:
+        git(ws, "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul", as_owner_of=own,
+            env={"GIT_LITERAL_PATHSPECS": "1"}, check=False, timeout=300, input_text="\0".join(rels) + "\0")
+
+
+def skip_summary(skipped: Sequence[Dict[str, Any]]) -> str:
+    """«N files skipped: 412 under build/, 3 *.apk, 1 larger than 5 MB (x.bin) …»"""
+    if not skipped:
+        return ""
+    by: Dict[str, List[str]] = {}
+    for x in skipped:
+        by.setdefault(x["why"], []).append(x["path"])
+    parts = [f"{len(v)} {k} ({', '.join(v[:3])}{' …' if len(v) > 3 else ''})"
+             for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))]
+    return f"{len(skipped)} untracked file(s) left out: " + "; ".join(parts[:6])
+
+
+def _check_totals(ws: Workspace, own: Optional[str], s: Settings) -> None:
+    """Refuse (and unstage) a staged set above CODE_AUTOCOMMIT_MAX_FILES / _MB."""
+    names = _staged(ws, own)
+    total = sum(_size(ws, p) for p in _staged(ws, own, "--diff-filter=AM"))
+    mb = total / 1024 ** 2
+    if len(names) > s.autocommit_max_files or mb > s.autocommit_max_mb:
+        git(ws, "reset", "-q", as_owner_of=own, check=False)
+        raise AutoCommitRefused(
+            f"automatic commit refused: {len(names)} files / {mb:.1f} MB staged (limits "
+            f"{s.autocommit_max_files} files / {s.autocommit_max_mb:g} MB). Nothing was committed. Commit the "
+            "files that belong to the repository with git_publish(message, paths=[...]); build outputs, "
+            "toolchains and downloads stay out of git")
+
+
+def stage_auto(ws: Workspace, s: Optional[Settings] = None, keep_removed: bool = True,
+               check_totals: bool = True) -> List[Dict[str, Any]]:
+    """Stage «every change» for an automatic commit, without the junk (SPEC
+    §136): tracked changes and removals (`git add -u`), the removals the
+    sandbox staged itself (§124.1), and the untracked files that are neither
+    toolchains/caches/build outputs/binaries (`junk_reason`) nor larger than
+    CODE_AUTOCOMMIT_FILE_MB. Never `.uploads/`. Then the totals
+    (CODE_AUTOCOMMIT_MAX_FILES / _MB): above them nothing stays staged and
+    AutoCommitRefused is raised. Returns the skipped untracked files
+    [{path, why}]."""
     s = s or settings()
+    own = _owner_dir(ws)
+    removed = [p for p in _staged(ws, own, "--diff-filter=D") if not is_upload_path(p)] if keep_removed else []
+    git(ws, "reset", "-q", as_owner_of=own, check=False)
+    git(ws, "add", "-u", as_owner_of=own, timeout=300)
+    keep: List[str] = []
+    skipped: List[Dict[str, Any]] = []
+    for rel in _untracked(ws):
+        if is_upload_path(rel):
+            continue
+        why = _skip_why(ws, rel, s)
+        if why:
+            skipped.append({"path": rel, "why": why})
+        else:
+            keep.append(rel)
+    _add_paths(ws, own, keep)
+    if removed:
+        git(ws, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--pathspec-from-file=-", "--pathspec-file-nul",
+            as_owner_of=own, env={"GIT_LITERAL_PATHSPECS": "1"}, input_text="\0".join(dict.fromkeys(removed)) + "\0")
+    git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
+    if check_totals:
+        _check_totals(ws, own, s)
+    return skipped
+
+
+def drop_junk_staged(ws: Workspace, explicit: Sequence[str], s: Optional[Settings] = None) -> List[Dict[str, Any]]:
+    """After `git add -- <paths>`: unstage the NEW files that are junk or too
+    big, unless the agent named that exact file (a folder given as a path is
+    not an intention to commit its build outputs). [{path, why}]."""
+    s = s or settings()
+    own = _owner_dir(ws)
+    named = {os.path.normpath(p) for p in explicit}
+    out: List[Dict[str, Any]] = []
+    for rel in _staged(ws, own, "--diff-filter=A"):
+        if rel in named:
+            continue
+        why = _skip_why(ws, rel, s)
+        if why:
+            out.append({"path": rel, "why": why})
+    _unstage_paths(ws, own, [x["path"] for x in out])
+    return out
+
+
+def commit_all(ws: Workspace, message: str, s: Optional[Settings] = None,
+               author: Optional[Tuple[str, str]] = None,
+               report: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """The runner's automatic commit (the WIP fallback of a push/open_pr,
+    Task checkpoints, «Tieni», «Apri PR», a new project's publish): every
+    change but `.uploads/` (SPEC §124.2) and the junk of `stage_auto` (SPEC
+    §136). The new sha, None if there was nothing to commit — or when the
+    staged set is above the totals: then nothing is committed and
+    `report["refused"]` says why. `report["skipped"]`: the untracked files
+    left out."""
+    s = s or settings()
+    rep = report if report is not None else {}
+    rep.setdefault("skipped", [])
     if ws.mode == "direct":
         return None
     own = _owner_dir(ws)
-    git(ws, "add", "-A", as_owner_of=own)
-    git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
+    try:
+        rep["skipped"] = stage_auto(ws, s)
+    except AutoCommitRefused as e:
+        rep["refused"] = str(e)
+        return None
     st = git(ws, "diff", "--cached", "--name-only", as_owner_of=own, readonly=True)
     if not st.stdout.strip():
         return None
@@ -345,7 +501,8 @@ def is_upload_path(rel: str) -> bool:
 
 def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequence[str] = (),
                   s: Optional[Settings] = None, remove: Sequence[str] = (),
-                  author: Optional[Tuple[str, str]] = None) -> Tuple[Optional[str], int]:
+                  author: Optional[Tuple[str, str]] = None,
+                  report: Optional[Dict[str, Any]] = None) -> Tuple[Optional[str], int]:
     """The agent's `git commit` of a worktree session, performed by the runner
     (the sandbox cannot write the main repository's git dir, SPEC §83.3):
     stage `all` (-A), `update` (-u) or `paths`, never `.uploads/`, then
@@ -358,7 +515,12 @@ def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequen
     removal: those staged removals are kept (SPEC §124.1 — the 2026-10-29
     session lost them and committed only its .gitignore). `remove`: paths to
     stop tracking in this commit (`git rm --cached -r`: the files stay on disk).
-    Returns (new sha, files committed); (None, 0) when nothing was staged."""
+    `all` stages like the automatic commits (`stage_auto`: no toolchains,
+    build outputs, binaries or big untracked files, the totals checked —
+    AutoCommitRefused above them); `paths` leaves out the junk found inside a
+    named folder, never a file named exactly (SPEC §136). `report["skipped"]`:
+    what was left out. Returns (new sha, files committed); (None, 0) when
+    nothing was staged."""
     s = s or settings()
     if ws.mode != "worktree" or not ws.branch:
         raise GitError("the runner commits for worktree sessions only")
@@ -373,12 +535,15 @@ def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequen
     removed = [p for p in _staged(ws, own, "--diff-filter=D") if not is_upload_path(p)]
     removed += [p for p in remove if p and not is_upload_path(p)]
     git(ws, "reset", "-q", as_owner_of=own, check=False)            # only what THIS commit stages
+    rep = report if report is not None else {}
+    rep["skipped"] = []
     if stage == "update":
         git(ws, "add", "-u", as_owner_of=own)
     elif stage == "paths" and paths:
         git(ws, "add", "--", *paths, as_owner_of=own)
+        rep["skipped"] = drop_junk_staged(ws, paths, s)
     elif stage != "none":
-        git(ws, "add", "-A", as_owner_of=own)
+        rep["skipped"] = stage_auto(ws, s, keep_removed=False)
     if removed:
         git(ws, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", *dict.fromkeys(removed), as_owner_of=own)
     git(ws, "reset", "-q", "--", UPLOAD_DIR, as_owner_of=own, check=False)   # never the uploads
@@ -554,7 +719,7 @@ def push_to(ws: Workspace, forge: Any, branch: str, force: bool = False) -> Dict
     return out
 
 
-def snapshot(ws: Workspace, why: str = "") -> Dict[str, Any]:
+def snapshot(ws: Workspace, why: str = "", tracked_only: bool = False) -> Dict[str, Any]:
     """The whole working tree (tracked, changed and untracked files, not the
     ignored ones) as a commit on top of HEAD, kept under
     `refs/eri/snapshots/<time>` (SPEC §25.22: before a history rewrite). The
@@ -569,7 +734,7 @@ def snapshot(ws: Workspace, why: str = "") -> Dict[str, Any]:
            "GIT_COMMITTER_NAME": "ERI Code", "GIT_COMMITTER_EMAIL": "eri-code@localhost"}
     try:
         git(ws, "read-tree", "HEAD", as_owner_of=own, env=env)
-        git(ws, "add", "-A", as_owner_of=own, env=env, timeout=300)
+        git(ws, "add", "-u" if tracked_only else "-A", as_owner_of=own, env=env, timeout=300)
         tree = git(ws, "write-tree", as_owner_of=own, env=env).stdout.strip()
         commit = git(ws, "commit-tree", tree, "-p", head.stdout.strip(), "-m",
                      ("ERI Code snapshot before: " + (why or "a history rewrite"))[:200],
@@ -903,8 +1068,11 @@ def exclude_uploads(ws: Workspace, s: Optional[Settings] = None) -> bool:
     is not honoured by git. git runs hardened (`safe.directory`): the runner
     is root and the worktree is not (before 2026-10-29 git refused the
     «dubious ownership» and the exclusion was silently never written).
+    The toolchain/cache folders of EXCLUDED_DIRS go in the same file (SPEC
+    §136): a JDK or a Gradle home built inside the sandbox never shows in
+    `git status` nor in a `git add -A`.
     True when the exclusion is in place."""
-    line = UPLOAD_DIR + "/"
+    wanted = [UPLOAD_DIR + "/"] + [d + "/" for d in EXCLUDED_DIRS]
     try:
         if not os.path.isdir(ws.path):
             return False
@@ -918,16 +1086,22 @@ def exclude_uploads(ws: Workspace, s: Optional[Settings] = None) -> bool:
         excl = os.path.join(info, "exclude")
         if os.path.islink(info) or os.path.islink(excl):
             return False                        # never written through a symlink
+        have: set = set()
+        tail_nl = True
         try:
-            with open(excl, encoding="utf-8") as f:
-                if line in (x.strip() for x in f):
-                    return True
+            with open(excl, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            have = {x.strip() for x in text.splitlines()}
+            tail_nl = not text or text.endswith("\n")
         except FileNotFoundError:
             pass                                # no info/exclude yet: created below
+        missing = [x for x in wanted if x not in have]
+        if not missing:
+            return True
         new_dir = not os.path.isdir(info)
         os.makedirs(info, exist_ok=True)
         with open(excl, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
+            f.write(("" if tail_nl else "\n") + "".join(x + "\n" for x in missing))
         if os.geteuid() == 0:
             uid, gid = _owner(gitdir)
             for p in ((info, excl) if new_dir else (excl,)):
@@ -1047,3 +1221,116 @@ def has_ci_config(ws: Workspace) -> bool:
             ".gitea/workflows", ".woodpecker", ".woodpecker.yml", ".woodpecker.yaml", ".drone.yml",
             ".gitlab-ci.yml", as_owner_of=own, readonly=True, check=False)
     return bool(r.stdout.strip()) if r.returncode == 0 else True     # unreadable: assume there is one
+
+
+# ── reset of the session branch, performed by the runner (SPEC §136) ───────
+
+SHA_RX = re.compile(r"^[0-9a-fA-F]{4,64}$")
+
+
+def _is_ancestor(ws: Workspace, own: Optional[str], a: str, b: str) -> bool:
+    return git(ws, "merge-base", "--is-ancestor", a, b, as_owner_of=own, readonly=True,
+               check=False).returncode == 0
+
+
+def reset_plan(ws: Workspace, forge: Any, to: str = "", clean: bool = False,
+               base_branch: str = "main") -> Dict[str, Any]:
+    """What a reset of the SESSION branch would do, nothing changed yet (the
+    forge's branch is fetched into refs/eri/verify/<branch>). The target is
+    the forge's tip of the session branch (default), or `to`, a commit equal
+    to or an ancestor of that tip; a branch never pushed can only go back to
+    the session base. GitError when refused: not a worktree session, HEAD
+    not on the session branch, the session branch is main/master/the base,
+    `to` not on the forge's history of the branch.
+    {head, target, remote, ahead: [{sha, subject, on_forge}] (dropped
+    commits, newest first), fast_forward, dirty: [tracked paths whose
+    uncommitted changes are discarded], untracked: [paths `clean` removes],
+    destructive}."""
+    if ws.mode != "worktree" or not ws.branch or not ws.repo:
+        raise GitError("only a worktree session has a session branch to reset")
+    br = ws.branch
+    if br in ("main", "master", base_branch) or not br.startswith(BRANCH_PREFIX):
+        raise GitError(f"refused: {br} is not a session branch (main, master and the base are never reset)")
+    if not (ws.admin_dir and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+        raise GitError("reset refused: the worktree's git admin dir no longer points at its repository")
+    own = _owner_dir(ws)
+    head_ref = git(ws, "symbolic-ref", "-q", "HEAD", as_owner_of=own, readonly=True, check=False).stdout.strip()
+    if head_ref != f"refs/heads/{br}":
+        raise GitError(f"reset refused: HEAD is not the session branch {br}")
+    head = git(ws, "rev-parse", "--verify", "HEAD", as_owner_of=own, readonly=True).stdout.strip()
+    remote = remote_tip(ws, forge, br)
+    if remote:
+        remote = fetch_verify_ref(ws, forge, br)
+    to = str(to or "").strip()
+    if to and not SHA_RX.match(to):
+        raise GitError("`to` must be a commit id (hex)")
+    if remote:
+        target = remote
+        if to:
+            r = git(ws, "rev-parse", "--verify", "-q", f"{to}^{{commit}}", as_owner_of=own, readonly=True,
+                    check=False)
+            target = r.stdout.strip()
+            if r.returncode != 0 or not target:
+                raise GitError(f"reset refused: {to} is not a commit of this repository")
+            if not _is_ancestor(ws, own, target, remote):
+                raise GitError(f"reset refused: {to[:12]} is not on the forge's history of {br} (the target must "
+                               f"be the forge's tip {remote[:7]} or one of its ancestors)")
+    else:
+        if not ws.base:
+            raise GitError(f"reset refused: {br} is not on the forge and the session has no base commit")
+        target = ws.base
+        if to and not target.startswith(to.lower()):
+            raise GitError(f"reset refused: {br} was never pushed; it can only go back to the session base "
+                           f"{target[:7]}")
+    log_ = git(ws, "log", "--format=%H%x00%s", f"{target}..{head}", as_owner_of=own, readonly=True,
+               check=False, timeout=60).stdout
+    ahead = []
+    for line in log_.splitlines():
+        sha, _, subj = line.partition("\0")
+        if sha:
+            ahead.append({"sha": sha, "subject": subj[:120],
+                          "on_forge": bool(remote) and _is_ancestor(ws, own, sha, remote)})
+    ff = head != target and _is_ancestor(ws, own, head, target)
+    st = git(ws, "diff", "HEAD", "--name-only", "--no-renames", "-z", as_owner_of=own, readonly=True,
+             check=False, timeout=60)
+    dirty = [p for p in st.stdout.split("\0") if p and not is_upload_path(p)]
+    untracked: List[str] = []
+    if clean:
+        untracked = [p for p in _untracked(ws) if not is_upload_path(p)]
+    destructive = bool(ahead) or bool(dirty) or bool(untracked)
+    return {"branch": br, "head": head, "target": target, "remote": remote, "ahead": ahead,
+            "fast_forward": ff, "dirty": dirty, "untracked": untracked, "clean": bool(clean),
+            "destructive": destructive}
+
+
+def reset_apply(ws: Workspace, plan: Dict[str, Any], s: Optional[Settings] = None) -> Dict[str, Any]:
+    """Run a `reset_plan`: the old HEAD is kept as refs/eri/backups/reset/…
+    when commits are dropped, uncommitted changes of tracked files as a
+    snapshot (refs/eri/snapshots/…); then the branch, the index and the
+    tracked files go to the target (`reset --mixed` + `checkout-index`: files
+    tracked only by the dropped commits stay on disk, untracked); with
+    `clean`, the untracked files that are not ignored are removed (never
+    `.uploads/`, never the excluded toolchains). Refused when HEAD moved
+    since the plan. {backup?, snapshot?, removed}."""
+    s = s or settings()
+    own = _owner_dir(ws)
+    head = git(ws, "rev-parse", "--verify", "HEAD", as_owner_of=own, readonly=True).stdout.strip()
+    if head != plan["head"]:
+        raise GitError("reset refused: the session branch moved since it was checked; check it again")
+    out: Dict[str, Any] = {"removed": 0}
+    if plan.get("dirty"):
+        snap = snapshot(ws, "a reset of the session branch", tracked_only=True)
+        if snap:
+            out["snapshot"] = snap["ref"]
+    if plan.get("ahead"):
+        ref = f"refs/eri/backups/reset/{plan['branch']}/{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+        git(ws, "update-ref", ref, head, as_owner_of=own)
+        out["backup"] = ref
+    git(ws, "reset", "-q", "--mixed", plan["target"], as_owner_of=own, timeout=300)
+    git(ws, "checkout-index", "-a", "-f", as_owner_of=own, timeout=300)
+    if plan.get("clean"):
+        r = git(ws, "clean", "-fd", "-e", UPLOAD_DIR + "/", as_owner_of=own, check=False, timeout=300)
+        out["removed"] = sum(1 for x in r.stdout.splitlines() if x.startswith("Removing "))
+    if ws.admin_dir:
+        chown_tree(ws.admin_dir, s)
+    return out

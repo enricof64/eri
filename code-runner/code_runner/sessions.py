@@ -1834,17 +1834,22 @@ class Manager:
 
     async def _checkpoint(self, sess: Session, message: str, task: Optional[str] = None) -> None:
         """Task mode: commit the work so far on the session branch."""
+        rep: Dict[str, Any] = {}
         try:
             sha = await asyncio.to_thread(workspace.commit_all, sess.ws, message, self.s,
-                                    self._author(sess))
+                                          self._author(sess), rep)
         except Exception as e:  # noqa: BLE001 - a failed checkpoint never stops the plan
             log.warning("session %s: checkpoint failed: %s", sess.id, e)
             await self.emit(sess, {"type": "checkpoint", "task": task, "commit": None,
                                    "error": _clip(str(e), 200)})
             return
+        if rep.get("refused"):
+            await self.emit(sess, {"type": "checkpoint", "task": task, "commit": None,
+                                   "error": _clip(rep["refused"], 200)})
         if sha:
             sess.commit = sha
-            await self.emit(sess, {"type": "checkpoint", "task": task, "commit": sha})
+            await self.emit(sess, {"type": "checkpoint", "task": task, "commit": sha,
+                                   **({"skipped": len(rep["skipped"])} if rep.get("skipped") else {})})
 
     async def _apply_and_verify(self, sess: Session, guidance: str) -> str:
         """Feed the unchecked tasks one by one (same container), tick them off,
@@ -2619,13 +2624,16 @@ class Manager:
             return {"ok": True, "output": out}
         if op == "verify":
             return await self._pr_verify(sess, req)
-        if op not in ("merge", "open", "publish"):
+        if op not in ("merge", "open", "publish", "reset"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":
-            name = {"open": "open_pr", "merge": "merge_pr", "publish": "git_publish"}[op]
+            name = {"open": "open_pr", "merge": "merge_pr", "publish": "git_publish",
+                    "reset": "git_reset_session"}[op]
             return {"ok": False, "error": modes.PLAN_PERM_REASON + f" {name} is refused. Do not retry it."}
         if op == "open":
             return await self._open_pr(sess, req)
+        if op == "reset":
+            return await self._git_reset_session(sess, req)
         if op == "publish":
             return await self._git_publish(sess, req)
         method = str(req.get("method") or "")
@@ -2733,6 +2741,7 @@ class Manager:
         if force and not push:
             return {"ok": False, "error": "force only applies to a push"}
         sha, n, files = None, 0, []
+        crep: Dict[str, Any] = {}
         if message or paths or remove:
             if not message:
                 return {"ok": False, "error": "a commit message is required: a clear conventional subject "
@@ -2741,9 +2750,9 @@ class Manager:
                 author = await self._resolve_author(sess)
                 sha, n = await asyncio.to_thread(workspace.commit_staged, ws, message,
                                                  "paths" if paths else ("none" if remove else "all"),
-                                                 paths, self.s, remove, author)
+                                                 paths, self.s, remove, author, crep)
             except Exception as e:  # noqa: BLE001 - reported to the agent
-                return {"ok": False, "error": f"The runner could not commit: {str(e)[:400]}. Nothing was "
+                return {"ok": False, "error": f"The runner could not commit: {str(e)[:600]}. Nothing was "
                                               "committed; fix the cause (or the message) and publish again."}
             sess.meta.pop("pending_add", None)
             self.save(sess)
@@ -2762,6 +2771,10 @@ class Manager:
                              "all changes would add it back. Delete it or add it to .gitignore, then publish.")
         elif message or paths or remove:
             lines.append("Nothing new to commit (no changes in the given paths).")
+        if crep.get("skipped"):
+            lines.append(workspace.skip_summary(crep["skipped"]) + ": toolchains, build outputs, binaries and big "
+                         "files never go in by themselves (they stay on disk). If one really belongs to the "
+                         "repository, publish it by its exact path.")
         if not push:
             return {"ok": True, "output": "\n".join(lines + ["Not pushed (push: false)."])}
         try:
@@ -2823,6 +2836,91 @@ class Manager:
                         if out.get("backup") else ""))
         lines.append("Next: open_pr(title, body) (or it updates the PR already open), follow pr_status, "
                      "merge_pr when ready, then pr_verify to check the base branch really changed.")
+        return {"ok": True, "output": "\n".join(lines)}
+
+    async def _git_reset_session(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """The git_reset_session tool (SPEC §136): the runner — which owns the
+        worktree's git dir, the sandbox only reads it — resets the SESSION
+        branch to the forge's tip of that branch, or to `to` (a commit equal
+        to or an ancestor of that tip), dropping the local commits after it
+        (e.g. a broken WIP commit that cannot be pushed). Never main, master
+        or the base. Tracked files follow the target; untracked files stay
+        unless `clean`. Nothing destructive (already equal, or a pure
+        fast-forward with a clean tree) runs without asking; anything that
+        discards commits, uncommitted changes or files asks the owner's phone
+        in EVERY mode, Full-auto included: the agent never hands the owner a
+        shell command. The old HEAD is kept under refs/eri/backups/reset/…"""
+        ws = sess.ws
+        if ws.mode != "worktree" or not ws.branch:
+            return {"ok": False, "error": "git_reset_session works in sessions on a git repository (a worktree "
+                                          "session)"}
+        to = str(req.get("to") or "").strip()
+        clean = req.get("clean") is True
+        base = str(ws.extra.get("base_branch") or "main")
+        f = None
+        try:
+            f = await self._session_forge(sess)
+            plan = await asyncio.to_thread(workspace.reset_plan, ws, f, to, clean, base)
+        except (LookupError, ValueError, forges.ForgeError, workspace.GitError) as e:
+            tok = getattr(f, "token", "") if f else ""
+            return {"ok": False, "error": f"{forges.redact(str(e), self.s.github_token, tok)[:400]}. Nothing was "
+                                          "changed. Do not work around it; tell the owner."}
+        tgt = plan["target"][:7]
+        where = "the forge's tip of the session branch" if plan["remote"] and plan["target"] == plan["remote"] \
+            else ("a commit on the forge's history of the session branch" if plan["remote"]
+                  else "the session base (the branch was never pushed)")
+        card = [f"reset {plan['branch']}: {plan['head'][:7]} → {tgt} ({where})"]
+        local = [c for c in plan["ahead"] if not c["on_forge"]]
+        if plan["ahead"]:
+            card.append(f"drops {len(plan['ahead'])} commit(s) from the local branch"
+                        + (f", {len(local)} of them not on the forge:" if local else " (all still on the forge):"))
+            card += [f"  {c['sha'][:7]} {c['subject']}" for c in plan["ahead"][:8]]
+            if len(plan["ahead"]) > 8:
+                card.append(f"  … {len(plan['ahead']) - 8} more")
+        if plan["dirty"]:
+            card.append(f"discards the uncommitted changes of {len(plan['dirty'])} tracked file(s) (a snapshot "
+                        "is kept): " + ", ".join(plan["dirty"][:5]) + (" …" if len(plan["dirty"]) > 5 else ""))
+        if plan["untracked"]:
+            card.append(f"removes {len(plan['untracked'])} untracked file(s): " + ", ".join(plan["untracked"][:5])
+                        + (" …" if len(plan["untracked"]) > 5 else ""))
+        text = "\n".join(card)
+        if plan["destructive"]:
+            approved, _rid, _ = await self._ask_owner(sess, "git_reset_session",
+                                                      "reset the session branch (discards local work)", text)
+            if not approved:
+                return {"ok": False, "error": "Not approved by the owner (reset of the session branch). Nothing was "
+                                              "changed. Do not retry; tell the owner."}
+            self._risky(sess, asklist.GIT_REWRITE, "git_reset_session", card[0], "approved")
+        else:
+            await self._auto_approved(sess, "git_reset_session", text,
+                                      "reset of the session branch (nothing discarded)")
+        try:
+            done = await asyncio.to_thread(workspace.reset_apply, ws, plan, self.s)
+        except Exception as e:  # noqa: BLE001 - reported to the agent
+            return {"ok": False, "error": f"The runner could not reset: {str(e)[:400]}. Do not work around it; "
+                                          "tell the owner."}
+        if plan["destructive"] and (done.get("backup") or done.get("snapshot")):
+            (sess.meta.setdefault("risky_run", []) or [{}])[-1].setdefault("safety", {}).update(
+                {"backup": done.get("backup") or done.get("snapshot")})
+        self.save(sess)
+        lines = [f"Reset {plan['branch']} to {tgt} ({where})."]
+        if plan["ahead"]:
+            lines.append(f"Dropped {len(plan['ahead'])} local commit(s): "
+                         + ", ".join(f"{c['sha'][:7]} {_clip(c['subject'], 60)}" for c in plan["ahead"][:10])
+                         + (" …" if len(plan["ahead"]) > 10 else "")
+                         + f". The old HEAD is kept as {done.get('backup')}.")
+        elif plan["fast_forward"]:
+            lines.append("Fast-forward: no commit was dropped.")
+        else:
+            lines.append("The local branch already was at that commit: no commit was dropped.")
+        if done.get("snapshot"):
+            lines.append(f"Uncommitted changes of {len(plan['dirty'])} tracked file(s) were discarded; snapshot "
+                         f"{done['snapshot']}.")
+        if plan["clean"]:
+            lines.append(f"Removed {done.get('removed', 0)} untracked file(s)/folder(s).")
+        else:
+            lines.append("Untracked files were kept (files only the dropped commits tracked are now untracked).")
+        lines.append("Next: check `git status`, commit what belongs to the repository with git_publish.")
         return {"ok": True, "output": "\n".join(lines)}
 
     async def _pr_verify(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
@@ -2919,7 +3017,7 @@ class Manager:
                 return {"ok": False, "error": f"Not approved by the owner ({why}). Do not retry; tell the owner "
                                               "the work is ready for review."}
         try:
-            sha, _ = await self._push_session(sess, f)
+            sha, pushed = await self._push_session(sess, f)
             pr = await forges.find_pr(f, ws.branch)
             if pr and pr.get("state") == "open" and not pr.get("merged"):
                 url = await forges.update_pr(f, int(pr["number"]), title, body, draft=draft)
@@ -2936,7 +3034,7 @@ class Manager:
         if url:
             sess.pr_url = url
         self.save(sess)
-        return {"ok": True, "output": (f"Done by the runner: {self._wip_note(sha)}pushed {ws.branch} and {verb}: "
+        return {"ok": True, "output": (f"Done by the runner: {self._wip_note(sha, pushed.get('wip'))}pushed {ws.branch} and {verb}: "
                                        f"{url or '(no URL returned)'}. Follow its CI with pr_status.")}
 
     async def _decide(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
@@ -3135,12 +3233,13 @@ class Manager:
         if stage == "default":
             pend = sess.meta.get("pending_add") or {}
             stage, paths = (pend.get("stage") or "all"), list(pend.get("paths") or [])
+        crep: Dict[str, Any] = {}
         try:
             author = await self._resolve_author(sess)
             sha, n = await asyncio.to_thread(workspace.commit_staged, sess.ws, req.message, stage, paths, self.s,
-                                             (), author)
+                                             (), author, crep)
         except Exception as e:  # noqa: BLE001 - reported to the agent
-            return {"allow": False, "reason": f"The runner could not commit: {str(e)[:400]}. Nothing was "
+            return {"allow": False, "reason": f"The runner could not commit: {str(e)[:600]}. Nothing was "
                                               "committed; fix the cause (or the message) and commit again."}
         sess.meta.pop("pending_add", None)
         self.save(sess)
@@ -3149,7 +3248,10 @@ class Manager:
         await self._auto_approved(sess, "bash", summary, "git commit (performed by the runner)")
         return {"allow": False, "reason": (
             f"Done by the runner: committed {sha[:7]} \"{_clip(req.subject, 100)}\" ({n} file"
-            f"{'' if n == 1 else 's'}) on branch {sess.ws.branch}. Do not run this commit again.")}
+            f"{'' if n == 1 else 's'}) on branch {sess.ws.branch}. Do not run this commit again."
+            + (f" {workspace.skip_summary(crep['skipped'])}: toolchains, build outputs, binaries and big files "
+               "stay out of git (on disk); publish one by its exact path if it belongs to the repository."
+               if crep.get("skipped") else ""))}
 
     def _note_author(self, sess: Session, a: Any) -> None:
         """Keep the commit author brain-assist sent for this session (SPEC §124.4)."""
@@ -3192,21 +3294,47 @@ class Manager:
         `workspace.push_to`, a force push saves the remote branch first). A
         worktree still holding uncommitted changes is committed first as
         `WIP: <session title>` (a fallback: the agent should have committed
-        with its own message). (the WIP sha or None, push_to's result)."""
+        with its own message), without toolchains, build outputs, binaries
+        and big files; a WIP above the totals is not made and what is already
+        committed is pushed (SPEC §136). (the WIP sha or None, push_to's
+        result + `wip`: the commit_all report)."""
         sha = None
+        rep: Dict[str, Any] = {}
         if sess.ws.mode == "worktree":
             title = " ".join(str(getattr(sess, "title", "") or "").split())[:66]
             msg = "WIP: " + (title or "ERI Code session")
             await asyncio.to_thread(workspace.privacy_check_text, sess.ws, msg, "")
             sha = await asyncio.to_thread(workspace.commit_all, sess.ws, msg, self.s,
-                                                  self._author(sess))
+                                          self._author(sess), rep)
         out = await asyncio.to_thread(workspace.push_to, sess.ws, f, branch or sess.ws.branch or "", force)
+        out["wip"] = rep
         return sha, out
 
     @staticmethod
-    def _wip_note(sha: Optional[str]) -> str:
-        return (f"the changes you had not committed were committed as {sha[:7]} \"WIP: …\" (next time "
-                "commit them yourself first with `git commit -m \"<clear subject>\"`), then " if sha else "")
+    def _left_out(out: Dict[str, Any], wip: Dict[str, Any]) -> bool:
+        """The end-of-session commit left files out (junk, too big, or the
+        whole WIP refused, SPEC §136): say so in the answer. True = keep the
+        worktree folder, the files left out would be lost with it."""
+        if wip.get("refused"):
+            out["commit_refused"] = wip["refused"]
+        if wip.get("skipped"):
+            out["skipped"] = {"count": len(wip["skipped"]), "summary": workspace.skip_summary(wip["skipped"])}
+        left = bool(wip.get("refused") or wip.get("skipped"))
+        if left:
+            out["worktree_kept"] = True
+        return left
+
+    @staticmethod
+    def _wip_note(sha: Optional[str], rep: Optional[Dict[str, Any]] = None) -> str:
+        rep = rep or {}
+        note = (f"the changes you had not committed were committed as {sha[:7]} \"WIP: …\" (next time "
+                "commit them yourself first with git_publish or `git commit -m \"<clear subject>\"`), " if sha else "")
+        if rep.get("refused"):
+            note += (f"no WIP commit was made ({rep['refused']}); only what was already committed was "
+                     "pushed, ")
+        if rep.get("skipped"):
+            note += (workspace.skip_summary(rep["skipped"]) + " — they stay on disk, out of git; ")
+        return note + ("then " if note else "")
 
     async def _runner_push(self, sess: Session, target: Optional[tuple] = None) -> Dict[str, Any]:
         """A `git push` of a full-access session, performed HERE with the
@@ -3231,7 +3359,7 @@ class Manager:
         saved = (f" The previous remote branch is saved as {out.get('backup_tag') or out['backup']}."
                  if out.get("backup") else "")
         return {"allow": False, "reason": (
-            f"Done by the runner, not in the sandbox: {self._wip_note(sha)}pushed HEAD to {f.owner}/{f.repo} "
+            f"Done by the runner, not in the sandbox: {self._wip_note(sha, out.get('wip'))}pushed HEAD to {f.owner}/{f.repo} "
             f"branch {branch}{' (force)' if force else ''} (the sandbox holds no forge credential).{saved} "
             "Do not run git push again unless you make new changes.")}
 
@@ -3715,6 +3843,7 @@ class Manager:
         except Exception:  # noqa: BLE001
             out["files"] = []
         msg = message or f"ERI Code: {_clip(sess.task, 72)}"
+        wip: Dict[str, Any] = {}
         if action == "discard":
             if ws.extra.get("parked"):
                 await asyncio.to_thread(workspace.remove_worktree, ws, True)
@@ -3723,8 +3852,8 @@ class Manager:
             sess.status = "discarded"
         elif action == "keep":
             out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
-                                                  self._author(sess))
-            if ws.mode == "worktree" and not keep_worktree:
+                                                  self._author(sess), wip)
+            if ws.mode == "worktree" and not keep_worktree and not self._left_out(out, wip):
                 await asyncio.to_thread(workspace.remove_worktree, ws, False)
             sess.status = "finished"
         elif action == "pr":
@@ -3734,7 +3863,7 @@ class Manager:
             if not (f.owner and f.repo):
                 raise ValueError("the target repository (owner/repo) is missing")
             out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
-                                                  self._author(sess))
+                                                  self._author(sess), wip)
             title, body = pr_title or msg, pr_body or sess.last_text
             await asyncio.to_thread(workspace.privacy_check_text, ws, title, body)
             await asyncio.to_thread(workspace.push_branch, ws, f)
@@ -3745,7 +3874,7 @@ class Manager:
                 raise RuntimeError(str(e)) from None
             out["provider"], out["repo"] = f.provider, f"{f.owner}/{f.repo}"
             sess.pr_url = out["pr_url"]
-            if not keep_worktree:
+            if not keep_worktree and not self._left_out(out, wip):
                 await asyncio.to_thread(workspace.remove_worktree, ws, False)
             sess.status = "finished"
         elif action == "publish":
@@ -3755,7 +3884,9 @@ class Manager:
             if f is None or not f.repo:
                 raise ValueError("publish needs a forge connection and a repository name")
             out["commit"] = await asyncio.to_thread(workspace.commit_all, ws, msg, self.s,
-                                                  self._author(sess))
+                                                  self._author(sess), wip)
+            if self._left_out(out, wip):
+                out.pop("worktree_kept", None)       # a new project's folder always stays
             try:
                 made = await forges.create_repo(f, sess.title)
             except forges.ForgeError as e:
