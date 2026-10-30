@@ -106,11 +106,6 @@ val MoreIcon: ImageVector = Icons.Rounded.GridView
 /** Il contenuto di una sezione "nuova" (non OGGI/ERI). */
 @Composable
 fun SectionContent(section: AppSection, modifier: Modifier = Modifier) {
-    // SPEC §56: inside a work space a personal section says so instead of showing personal data
-    if (io.github.enricof64.eri.ui.spaces.activeWorkSpace() != null && section !in io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.SPACE_AWARE) {
-        io.github.enricof64.eri.ui.spaces.PersonalOnly(section.label, modifier)
-        return
-    }
     Box(modifier) {
         when (section) {
             AppSection.MEMORIE -> MemoriesScreen()
@@ -167,7 +162,7 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
             Column(Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Il tuo Brain", style = BrainType.screenTitle, color = BrainTheme.colors.t1)
                 Text("Tutte le sezioni", style = BrainType.bodySmall, color = BrainTheme.colors.t2)
-                io.github.enricof64.eri.ui.spaces.SecondBrainSpaceSwitcher(Modifier.padding(top = 6.dp))
+                io.github.enricof64.eri.ui.spaces.WorkLensToggle(Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(10.dp))
                 BrainSearchField(q, { q = it }, "Cerca una sezione…")
             }

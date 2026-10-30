@@ -60,10 +60,25 @@ test('every personal section is reachable in Personal (without work spaces)', ()
 });
 
 test('progetti is reachable only when there are work spaces', () => {
-  assert.equal(SM.tabAllowed('progetti', false, false), false);
-  assert.equal(SM.tabAllowed('progetti', false, true), true);
-  assert.equal(SM.tabAllowed('progetti', true, true), true);
-  assert.equal(SM.tabAllowed('lavoro', false, true), false);
+  assert.equal(SM.tabAllowed('progetti', false), false);
+  assert.equal(SM.tabAllowed('progetti', true), true);
+  assert.equal(SM.tabAllowed('lavoro', false), false);
+});
+
+test('Modalità Lavoro: the work navigation first, every personal section still there (SPEC §131)', () => {
+  const groups = SM.navGroups(true, true);
+  assert.equal(groups[0].group, 'lavoro');
+  const ids = groups.flatMap(g => g.items.map(x => x.id));
+  for (const id of Object.values(PERSONAL).flat()) assert.ok(ids.includes(id), id);
+  for (const id of ids) assert.equal(SM.tabAllowed(id, true), true, id);
+  // the personal groups keep their order, minus what the work navigation shows
+  const rest = groups.slice(2).map(g => g.group);
+  assert.deepEqual(rest, ['giornata', 'conoscenza', 'persone', 'vita', 'sistema']);
+  // the sheet of a person with work spaces offers the toggle, lens or not
+  for (const lens of [false, true]) assert.ok(SM.sheetItems(lens, true).some(x => x.action === 'work-mode'));
+  assert.ok(!SM.sheetItems(false, false).some(x => x.action));
+  // the archive chips can offer a work space only in the sections that read one
+  assert.deepEqual(SM.ARCHIVE_TABS, ['cerca', 'memorie', 'rag', 'journal', 'sessioni']);
 });
 
 test('the shell markup: segmented space switch, LAVORO pill and mobile pill hidden by default', () => {
@@ -100,19 +115,25 @@ test('no element outside a tab button carries data-tab (the click handler uses c
   assert.doesNotMatch(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /<(html|body|main|div|nav)[^>]*\sdata-tab=/);
 });
 
-test('user switch: hidden on the chat, in a work space and with one choice', () => {
-  assert.equal(SM.userSwitchShown(3, false, 'memorie'), true);
-  assert.equal(SM.userSwitchShown(3, false, 'oggi'), true);
+test('user switch: hidden on the chat and with one choice', () => {
+  assert.equal(SM.userSwitchShown(3, 'memorie'), true);
+  assert.equal(SM.userSwitchShown(3, 'oggi'), true);
   // the chat always speaks as the signed-in person (brain-assist)
-  assert.equal(SM.userSwitchShown(3, false, 'chat'), false);
-  assert.equal(SM.userSwitchShown(3, false, 'eri'), false);
-  assert.equal(SM.userSwitchShown(3, true, 'memorie'), false);
-  assert.equal(SM.userSwitchShown(1, false, 'memorie'), false);
+  assert.equal(SM.userSwitchShown(3, 'chat'), false);
+  assert.equal(SM.userSwitchShown(3, 'eri'), false);
+  assert.equal(SM.userSwitchShown(1, 'memorie'), false);
   for (const id of SM.OWN_IDENTITY_TABS) assert.ok(SM.tabDef(id), id);
 });
 
-test('app.js: no more space-next action, has space-personal for work spaces', () => {
+test('app.js: no space is entered — no «Tutte le sezioni», a «Modalità Lavoro» toggle instead', () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(app, /space-next/);
-  assert.match(app, /data-action="space-personal"/);
+  assert.doesNotMatch(app, /space-next|space-personal|back_personal|switchTo|workSpace\(/);
+  assert.match(app, /data-action="work-mode"/);
+  const altro = readFileSync(new URL('../js/tabs/altro.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(altro, /back_personal|switchTo/);
+  for (const lang of ['it', 'en']) {
+    const loc = JSON.parse(readFileSync(new URL(`../locales/${lang}.json`, import.meta.url), 'utf8'));
+    assert.equal(loc.app.space.back_personal, undefined, lang);
+    assert.ok(loc.app.lens.label, lang);
+  }
 });

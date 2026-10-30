@@ -104,7 +104,6 @@ fun SpacesScreen() {
                             Text(if (s.isWork) s.name else stringResource(R.string.space_personal), style = BrainType.body, color = BrainTheme.colors.t1)
                             Text(roleLabel(s.role), style = BrainType.meta, color = BrainTheme.colors.t3)
                         }
-                        if (s.id == ui.activeId || (!s.isWork && ui.activeId == null)) Text(stringResource(R.string.spaces_active), style = BrainType.meta, color = BrainTheme.colors.t2)
                     }
                 }
                 if (ui.enabled && ui.canCreate) {

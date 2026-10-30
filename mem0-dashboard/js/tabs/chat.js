@@ -36,9 +36,9 @@ import { normalizePrefs } from './chat-prefs-model.js';
 import { readStudioLink } from '../settings-link.js';
 import { t, lang, d as fmtDate } from '../i18n.js';
 import { escHtml, toast, modal, icon, orb } from '../ui.js';
-import { assist, ChatSocket, AssistError, BASE } from '../chat/client.js';
+import { assist as rawAssist, ChatSocket, AssistError, BASE } from '../chat/client.js';
 import { api } from '../api.js';
-import { workSpace, personalSpace, spaces as allSpaces, spacesEnabled } from '../space-state.js';
+import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, workSpaces, workMode, setPageSpace } from '../space-state.js';
 import * as PM from '../project-move.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as SC from '../chat/space-chat.js';
@@ -161,6 +161,30 @@ if (S.seen.fresh) store.set('sb-chat-seen', serializeSeen(S.seen));
 
 let root = null;
 let socket = null;
+
+// ── the space this view shows (SPEC §131) ───────────────────────────────────
+// There is no active space. The chat shows ONE space at a time — the space of
+// what is open: a project's chat opened from its page (or a link), or, with
+// «Modalità Lavoro», the first (or only) work space. It is never stored; every
+// request and the socket's hello name it, and a personal view names nothing.
+let chatSpace = null;
+/** The work space the chat shows, or null (personal). */
+const viewSpace = () => chatSpace;
+const viewSpaceId = () => (chatSpace ? chatSpace.id : '');
+/** brain-assist, in the view's space unless the call says otherwise. */
+const assist = (path, o = {}) => rawAssist(path, o.space === false || o.spaceId ? o : { ...o, spaceId: viewSpaceId() });
+
+/**
+ * The space to show for what is being opened: what names a space opens in it
+ * (a project page passes its own, `''` = personal); otherwise the lens —
+ * on, the space already shown or the first work space; off, personal.
+ */
+function wantedSpace(w) {
+  if (w && 'space' in w) return spaceById(w.space);
+  if (w) return null;
+  if (!workMode()) return null;
+  return spaceById(viewSpaceId()) || workSpaces()[0] || null;
+}
 let art = null;                    // artifacts panel bound to the current DOM
 let renderQueued = false;
 let reattachTimer = null;          // SPEC §16.8: reconnecting to a turn that kept running
@@ -195,6 +219,11 @@ const alive = () => root && root.isConnected;
 
 // ── lifecycle ────────────────────────────────────────────────────────────────
 export async function init(el) {
+  // The space of what opens now (SPEC §131); a different one starts afresh
+  // (before `root` moves: the reset tidies the previous page's DOM).
+  const want = wantedSpace(pending);
+  if ((want ? want.id : '') !== viewSpaceId()) { spaceChanged(); chatSpace = want; }
+  setPageSpace(viewSpaceId());     // the dock and the voice follow this view
   root = el;
   root.classList.add('chat-host');
   root.innerHTML = skeleton();
@@ -218,12 +247,12 @@ export async function init(el) {
   pf.configure({ assist, base: BASE, t, escHtml, toast, modal, errorText });
   // ERI Code (SPEC §25): the «Code» page, owner only
   studioUi.configure({
-    me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText,
+    me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText, assist, spaceId: viewSpaceId,
     startChat: id => { showView('chat'); pickFromGallery(id); },
     sideButton: () => `<button type="button" class="chat-icon chat-menu" data-act="side-open"
       aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>`,
   });
-  codeUi.configure({ assist, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,
+  codeUi.configure({ assist, spaceId: viewSpaceId, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,
     markdown: md => renderMarkdown(md, mdLabels()),
     // SPEC §91: a session opens where every conversation opens, in this view
     openConversation: cid => { showView('chat'); openConversation(cid); },
@@ -297,7 +326,7 @@ async function refreshLists() {
 }
 
 // ── work spaces (SPEC §54.2–§54.3, §56) ─────────────────────────────────────
-/** The active space changed (js/spaces.js): nothing of the old one is kept. */
+/** The view's space changed: nothing of the old one is kept. */
 export function spaceChanged() {
   socket?.close(); socket = null;
   S.me = null; S.current = null; S.convs = []; S.projects = []; S.projectId = null;
@@ -309,7 +338,7 @@ export function spaceChanged() {
 }
 
 async function loadSpaceProjects() {
-  const ws = workSpace();
+  const ws = viewSpace();
   if (!ws) { S.spaceProjects = null; return; }
   try {
     const d = await api(`/v1/spaces/${encodeURIComponent(ws.id)}/projects`, { space: false });
@@ -349,7 +378,7 @@ async function startInProject(brainProjectId) {
 async function startWorkChat(choice, vis) {
   try {
     const folder = await ensureFolder(choice);
-    store.set(SC.lastProjectKey(workSpace().id), choice.id);
+    store.set(SC.lastProjectKey(viewSpace().id), choice.id);
     newChat(folder, { visibility: vis });
   } catch (err) { toast(errorText(err)); }
 }
@@ -360,7 +389,7 @@ const spaceLabels = () => SC.spaceLabelsShown((allSpaces() || []).map(sp => ({ s
 /** «+ Nuova chat» in a work space: which project, shared or private (§7.3). */
 async function pickProjectForChat() {
   if (S.spaceProjects === null) await loadSpaceProjects();
-  const ws = workSpace();
+  const ws = viewSpace();
   const choices = workChoices();
   // #30 (SPEC §95.8): «Nessun progetto» unless the open chat is in one of the projects
   const curFolder = S.current?.conv?.project_id || '';
@@ -434,7 +463,7 @@ async function pickProjectForChat() {
 
 /** A new project of the work space (mem0-api), with its chat folder. */
 function workProjectForm() {
-  const ws = workSpace();
+  const ws = viewSpace();
   const bk = modal(`
     <h2 id="chat-wnew-h">${escHtml(t('tab.chat.project.new'))}</h2>
     <form class="chat-form" data-form="work-project">
@@ -478,7 +507,7 @@ async function openBrainProject(pid) {
  */
 function projectMoveSource(p) {
   if (!p || p.system || !p.brain_project_id || !spacesEnabled()) return null;
-  const src = workSpace() || personalSpace();
+  const src = viewSpace() || personalSpace();
   return src && PM.canMove(allSpaces(), src.id) ? src : null;
 }
 
@@ -773,8 +802,8 @@ function saveReason(convId) {
  * agent — never the agent of the previous chat (pickFromGallery picks one). */
 function newChat(projectId = null, { noProject = false, visibility = '' } = {}) {
   // SPEC §56: in a work space every chat lives in a project — ask which one
-  if (workSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
-  S.pendingVisibility = workSpace() && projectId ? (visibility || 'project') : '';
+  if (viewSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
+  S.pendingVisibility = viewSpace() && projectId ? (visibility || 'project') : '';
   S.current = null; S.editing = null; S.reason = false; S.pendingFolders = [];
   S.view = 'chat'; S.modelMenu = false; S.ctxMenu = false;
   S.projectId = projectId;
@@ -802,6 +831,7 @@ function ensureSocket() {
   if (!socket) {
     socket = new ChatSocket({
       lang,
+      space: viewSpaceId,
       onMessage: onSocketMessage,
       onState: st => { if (st === 'auth') toast(t('tab.chat.err.auth')); },
     });
@@ -910,7 +940,7 @@ async function ensureConversation() {
   if (agentId) body.agent_id = agentId;
   if (S.pendingFolders.length) body.knowledge_folders = S.pendingFolders;
   const conv = await assist('/v1/history/conversations',
-                            { body: SC.withVisibility(body, !!workSpace(), S.pendingVisibility) });
+                            { body: SC.withVisibility(body, !!viewSpace(), S.pendingVisibility) });
   S.pendingVisibility = '';
   S.pendingFolders = [];
   S.current = { conv, messages: [], hasMore: false, nextBeforeSeq: null };
@@ -1132,7 +1162,7 @@ async function deleteConversation() {
     await assist(`/v1/history/conversations/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
     toast(t('tab.chat.deleted'));
     // in a work space the empty chat stays in the same project, no picker
-    if (workSpace()) newChat(c.project_id || null, { noProject: true }); else newChat();
+    if (viewSpace()) newChat(c.project_id || null, { noProject: true }); else newChat();
     loadConversations(); loadCounts(); loadProjects();
   } catch (e) { toast(errorText(e)); }
 }
@@ -1250,7 +1280,7 @@ function projectForm(p) {
 
 /** A personal folder of mine can be linked to one of my projects (spaces on). */
 function linkableToProject(p) {
-  return !!p && !p.system && !workSpace() && spacesEnabled() && !!personalSpace()
+  return !!p && !p.system && !viewSpace() && spacesEnabled() && !!personalSpace()
     && p.owner === S.me?.user_id;
 }
 
@@ -1674,7 +1704,7 @@ function renderPage() {
   if (S.view === 'projects') {
     const list = S.projects.filter(p => !p.archived);
     // SPEC §56: the space's projects that have no chat folder yet
-    const bare = workSpace() ? workChoices().filter(c => !c.folderId) : [];
+    const bare = viewSpace() ? workChoices().filter(c => !c.folderId) : [];
     const bareHtml = bare.map(c => `<button type="button" class="chat-card" data-open-brain="${escHtml(c.id)}">
           <span class="chat-card-top"><strong>${escHtml(c.name)}</strong></span>
           <span class="chat-card-meta"><span>${escHtml(t('tab.chat.space.no_chats_yet'))}</span></span>
@@ -2181,7 +2211,7 @@ function pickFromGallery(id) {
   const target = pickTarget(a, S.galResume);
   if (target.open) { openConversation(target.open); return; }
   // a work space: the agent's chat goes in the project on screen (no picker)
-  if (workSpace()) newChat(S.projectId, { noProject: true }); else newChat(null);
+  if (viewSpace()) newChat(S.projectId, { noProject: true }); else newChat(null);
   S.pendingAgent = target.agentId;
   renderMain(true);
   root.querySelector('.chat-input')?.focus();
@@ -2583,7 +2613,7 @@ function renderComposer() {
   const prev = form.querySelector('.chat-input');
   const draft = prev ? prev.value : '';
   // «Lavoro · Acme Care»: in a work space the composer names the world (§7.1)
-  const ws = workSpace();
+  const ws = viewSpace();
   const showSpace = ws ? spaceLabels() : false;
   const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '', showSpace) : '';
   const ph = where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
@@ -2818,7 +2848,7 @@ function bind() {
       case 'more': loadConversations(true); break;
       case 'earlier': loadEarlier(); break;
       case 'project-new': S.footMenu = false; renderSideChrome();
-        if (workSpace()) workProjectForm(); else projectForm(null);
+        if (viewSpace()) workProjectForm(); else projectForm(null);
         break;
       case 'visibility': {
         const wm = SC.convSpaceMeta(S.current?.conv);
@@ -2844,7 +2874,7 @@ function bind() {
         break;
       case 'trash':                       // SPEC §74: chats (and, in a work space, tickets)
         S.footMenu = false; renderSideChrome();
-        openTrashPanel({ errorText, onChange: () => { loadConversations(); loadCounts(); loadProjects(); } });
+        openTrashPanel({ errorText, space: viewSpace(), onChange: () => { loadConversations(); loadCounts(); loadProjects(); } });
         break;
       case 'auto-schedules':
         closeSide();

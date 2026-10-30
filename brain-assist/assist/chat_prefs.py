@@ -1,10 +1,11 @@
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
-Six fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, no —
+Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, no —
 «Pensiero» starts on in new chats), `reasoning_level` (str|None, None — default reasoning level,
 None means the model's default), `default_model` (str|None, None — default chat model, None means
 automatic/server default), `projects_space` (str|None, None — where «Nuovo progetto» creates a
-project: `personal`, a work space id, or None = automatic, SPEC §126). GET returns all six; PUT
+project: `personal`, a work space id, or None = automatic, SPEC §126), `work_mode` (bool, no —
+«Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131). GET returns all seven; PUT
 accepts any subset, omitted/null leaves it unchanged, empty string "" clears reasoning_level,
 default_model and projects_space. The server stores all;
 the clients decide how to apply them. A JSON file in /data, like the notification preferences.
@@ -31,6 +32,7 @@ DEFAULTS: Dict[str, Any] = {
     "reasoning_level": None,
     "default_model": None,
     "projects_space": None,
+    "work_mode": False,
 }
 
 _LOCK = asyncio.Lock()
@@ -75,6 +77,8 @@ def get(user_id: str) -> Dict[str, Any]:
         out["reasoning_level"] = raw["reasoning_level"]
     if isinstance(raw.get("default_model"), str) and raw["default_model"]:
         out["default_model"] = raw["default_model"]
+    if isinstance(raw.get("work_mode"), bool):
+        out["work_mode"] = raw["work_mode"]
     if isinstance(raw.get("projects_space"), str) and raw["projects_space"]:
         out["projects_space"] = raw["projects_space"]
     return out
@@ -88,6 +92,7 @@ async def put(
     reasoning_level: Optional[str] = None,
     default_model: Optional[str] = None,
     projects_space: Optional[str] = None,
+    work_mode: Optional[bool] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -109,6 +114,8 @@ async def put(
                 mine.pop("default_model", None)
             else:
                 mine["default_model"] = default_model
+        if work_mode is not None:
+            mine["work_mode"] = bool(work_mode)
         if projects_space is not None:
             if projects_space == "":
                 mine.pop("projects_space", None)
@@ -128,6 +135,7 @@ class PrefsIn(BaseModel):
     reasoning_level: Optional[str] = Field(None, max_length=32, pattern=r"^[a-z0-9_-]*$")
     default_model: Optional[str] = Field(None, max_length=128, pattern=r"^[A-Za-z0-9._:/@-]*$")
     projects_space: Optional[str] = Field(None, max_length=40, pattern=r"^(|personal|ws_[0-9A-HJKMNP-TV-Z]{26})$")
+    work_mode: Optional[bool] = None
 
 
 @router.get("/prefs")
@@ -145,4 +153,5 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.reasoning_level,
         req.default_model,
         req.projects_space,
+        req.work_mode,
     )

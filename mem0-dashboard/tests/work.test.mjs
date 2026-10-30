@@ -7,23 +7,34 @@ import { readFileSync } from 'node:fs';
 import * as SM from '../js/shell-model.js';
 import * as M from '../js/work/model.js';
 
-test('Lavoro shell: Oggi · Progetti · Ticket · Chat · Altro, then the space-aware sections', () => {
-  const groups = SM.navGroups(true).map(g => [g.group, g.items.map(x => x.id)]);
-  assert.deepEqual(groups, [
+test('Modalità Lavoro: Oggi · Progetti · Ticket · Chat · Altro, the space-aware sections, then every personal one', () => {
+  const groups = SM.navGroups(true, true).map(g => [g.group, g.items.map(x => x.id)]);
+  assert.deepEqual(groups.slice(0, 2), [
     ['lavoro', ['lavoro', 'progetti', 'ticket', 'chat', 'altro']],
     ['conoscenza', ['cerca', 'memorie', 'rag', 'journal', 'sessioni']],
   ]);
-  for (const g of SM.navGroups(true)) for (const x of g.items) assert.equal(x.space, true, x.id);
-  assert.deepEqual(SM.bottomItems(true).map(x => x.id || x.action), ['lavoro', 'progetti', 'eri', 'ticket', 'more']);
+  for (const g of SM.navGroups(true, true).slice(0, 2)) for (const x of g.items) assert.equal(x.space, true, x.id);
+  // nothing disappears: every personal section follows, once
+  const ids = groups.flatMap(([, items]) => items);
+  for (const x of SM.TABS) assert.ok(ids.includes(x.id), x.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(SM.bottomItems(true, true).map(x => x.id || x.action), ['lavoro', 'progetti', 'eri', 'ticket', 'more']);
+  // no work space: the lens does nothing
+  assert.deepEqual(SM.navGroups(true, false), SM.navGroups(false, false));
+  assert.deepEqual(SM.bottomItems(true, false), SM.bottomItems(false, false));
 });
 
-test('a section that does not exist in the space lands on its Oggi', () => {
-  // personal-only sections in a work space → Oggi Lavoro
-  for (const id of ['oggi', 'calendario', 'task', 'crm', 'finanza', 'salute', 'grafo', 'wiki', 'sistema', 'nope'])
-    assert.equal(SM.tabAllowed(id, true), false, id);
+test('no section is redirected away; work sections need a work space; landing follows the lens', () => {
+  // every personal section, with or without work spaces
+  for (const id of ['oggi', 'calendario', 'task', 'crm', 'finanza', 'salute', 'grafo', 'wiki', 'sistema'])
+    for (const hw of [false, true]) assert.equal(SM.tabAllowed(id, hw), true, id);
+  assert.equal(SM.tabAllowed('nope', true), false);
+  // work-only sections: with a work space (lens or not), never without
+  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) {
+    assert.equal(SM.tabAllowed(id, true), true, id);
+    assert.equal(SM.tabAllowed(id, false), false, id);
+  }
   assert.equal(SM.landing(true), 'lavoro');
-  // work-only sections in Personal → Oggi
-  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) assert.equal(SM.tabAllowed(id, false), false, id);
   assert.equal(SM.landing(false), 'oggi');
   // ERI (mobile) everywhere
   assert.equal(SM.tabAllowed('eri', true), true);
@@ -37,12 +48,16 @@ test('the personal shell does not change when Lavoro exists', () => {
   assert.ok(SM.sheetItems(false).every(x => x.id && !x.section && !x.action));
 });
 
-test("Lavoro's Altro sheet: members, GitHub/Forgejo, accounts, folders, agents, settings, the rest, Torna a Personale", () => {
-  const items = SM.sheetItems(true);
+test("Modalità Lavoro's sheet: Lavoro's Altro sections, the work sections, every personal one, the lens toggle", () => {
+  const items = SM.sheetItems(true, true);
   assert.deepEqual(items.filter(x => x.section).map(x => x.section),
     ['members', 'forges', 'accounts', 'folders', 'agents', 'settings']);
-  assert.deepEqual(items.filter(x => !x.section && !x.action).map(x => x.id), ['chat', 'cerca', 'memorie', 'rag', 'journal', 'sessioni']);
-  assert.equal(items[items.length - 1].action, 'personal');
+  const tabs = items.filter(x => !x.section && !x.action).map(x => x.id);
+  assert.deepEqual(tabs.slice(0, 6), ['chat', 'cerca', 'memorie', 'rag', 'journal', 'sessioni']);
+  const inBar = SM.bottomItems(true, true).map(x => x.id).filter(Boolean);
+  for (const x of SM.TABS) assert.ok(tabs.includes(x.id) || inBar.includes(x.id), x.id);
+  assert.equal(items[items.length - 1].action, 'work-mode');
+  assert.ok(!items.some(x => x.action === 'personal'), 'no «Tutte le sezioni»');
 });
 
 test('due dates: overdue, today, tomorrow, this week, later', () => {
@@ -407,10 +422,10 @@ test('fallback_code_graph key exists in both locales', () => {
   assert.equal(typeof en.tab.progetti.arch.fallback_code_graph, 'string');
 });
 
-test('source assertions: progetti.js uses brainProject and switchTo', () => {
+test('source assertions: progetti.js passes the project and its space, never enters one', () => {
   const progetti = readFileSync(new URL('../js/tabs/progetti.js', import.meta.url), 'utf8');
-  assert.match(progetti, /brainProject: S\.pid/);
-  assert.match(progetti, /switchTo\(/);
+  assert.match(progetti, /brainProject: S\.pid, space: S\.sid/);
+  assert.doesNotMatch(progetti, /switchTo\(|workSpace\(/);
 });
 
 test('source assertions: chat.js has startInProject', () => {

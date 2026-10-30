@@ -51,7 +51,7 @@ async function loadProjects() {
   const projEl = root.querySelector('#sess-projects');
   if (!projEl) return;
   try {
-    const data = await api('/v1/projects/');
+    const data = await api('/v1/projects/', { archive: state.user });
     projects = data.results || [];
     projEl.innerHTML = [
       `<button type="button" class="ss-project-pill" data-action="sel-project" data-slug="">${
@@ -222,7 +222,7 @@ function openRetagModal(id) {
       const tags = bk.querySelector('#retag-input').value
         .split(',').map(x => x.trim()).filter(Boolean);
       try {
-        await api(`/v1/sessions/${id}`, { method: 'PATCH', body: { tags } });
+        await api(`/v1/sessions/${id}`, { method: 'PATCH', body: { tags }, archive: state.user });
         bk.remove();
         toast(t('tab.sessioni.retag_saved'));
         // Cache locale aggiornata invece di un ricarico: la PATCH ha già

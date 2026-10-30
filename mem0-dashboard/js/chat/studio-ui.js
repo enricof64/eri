@@ -28,7 +28,7 @@
  */
 import { t, lang, d as fmtIn } from '../i18n.js';
 import { escHtml, toast, modal } from '../ui.js';
-import { assist, ChatSocket } from './client.js';
+import { assist as rawAssist, ChatSocket } from './client.js';
 import { agentForm, agentBody, agentGlyph, cssColor, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
 import { TurnState, newTurnId } from './stream.js';
 import { renderMarkdown } from './markdown.js';
@@ -40,7 +40,9 @@ import * as hubUi from './hub-ui.js';
 const enc = encodeURIComponent;
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';
-let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton()}
+let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton(), assist?, spaceId?}
+// The chat's transport (SPEC §131): a work conversation's space goes along.
+const assist = (path, opts) => ((ctx && ctx.assist) || rawAssist)(path, opts);
 let host = null;       // the .chat-page element
 let root = null;       // our wrapper inside it (listeners live here)
 
@@ -71,8 +73,8 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 /** `c`: {me, agents, reloadAgents, errorText, startChat, sideButton}. */
 export function configure(c) {
   ctx = c;
-  skillsUi.configure({ render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
-  hubUi.configure({ render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
+  skillsUi.configure({ assist: c.assist, render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
+  hubUi.configure({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 
 export function mount(el) {
@@ -975,7 +977,7 @@ function renderTest() {
 
 function testSocket() {
   if (!T.sock) {
-    T.sock = new ChatSocket({ lang, onMessage: onTestMessage, onState: () => {} });
+    T.sock = new ChatSocket({ lang, onMessage: onTestMessage, onState: () => {}, space: ctx && ctx.spaceId });
   }
   return T.sock;
 }

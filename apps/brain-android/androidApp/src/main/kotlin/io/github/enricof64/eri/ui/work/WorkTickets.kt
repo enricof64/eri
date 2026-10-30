@@ -117,11 +117,16 @@ fun NewTicketFab(space: Space, onClick: () -> Unit, modifier: Modifier = Modifie
 
 /** Ticket (mockup): Miei · Tutti i progetti · Board, and «Nuovo ticket». */
 @Composable
-fun WorkTickets(vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) -> Unit) {
+fun WorkTickets(
+    vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) -> Unit,
+    /** SPEC §131: the view model of a project's space (a new ticket is filed there); [vm] with one space. */
+    vmFor: (String) -> WorkViewModel = { vm },
+    refreshAll: () -> Unit = vm::refreshAllOpen,
+) {
     val c = BrainTheme.colors
     var view by rememberSaveable { mutableStateOf(0) }
     var creating by remember { mutableStateOf(false) }
-    LaunchedEffect(space.id) { if (ui.allOpen.data == null) vm.refreshAllOpen() }
+    LaunchedEffect(space.id) { if (ui.allOpen.data == null) refreshAll() }
     val names = ui.projects.data.orEmpty().associate { it.id to it.name }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -158,7 +163,7 @@ fun WorkTickets(vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) 
     }
     NewTicketFab(space, { creating = true }, Modifier.align(Alignment.BottomEnd).padding(end = Gap.margin, bottom = 14.dp))
     }
-    if (creating) TicketEditor(vm, ui, space, ticket = null, projectId = null, onDismiss = { creating = false })
+    if (creating) TicketEditor(vm, ui, space, ticket = null, projectId = null, onDismiss = { creating = false }, vmFor = vmFor)
 }
 
 /** Room under a list so its last row is not under the FAB. */
@@ -222,7 +227,11 @@ internal fun priorityName(p: String): String = stringResource(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TicketEditor(vm: WorkViewModel, ui: WorkUi, space: Space, ticket: Ticket?, projectId: String?, onDismiss: () -> Unit) {
+fun TicketEditor(
+    vm: WorkViewModel, ui: WorkUi, space: Space, ticket: Ticket?, projectId: String?, onDismiss: () -> Unit,
+    /** The view model of the chosen project's space (SPEC §131); [vm] inside one space. */
+    vmFor: (String) -> WorkViewModel = { vm },
+) {
     val c = BrainTheme.colors
     val projects = ui.projects.data.orEmpty()
     var pid by rememberSaveable { mutableStateOf(projectId ?: projects.firstOrNull()?.id) }
@@ -292,7 +301,7 @@ fun TicketEditor(vm: WorkViewModel, ui: WorkUi, space: Space, ticket: Ticket?, p
                 {
                     val p = pid
                     if (ticket == null && p != null) {
-                        vm.create(p, TicketDraft(title = title.trim(), body = body.ifBlank { null }, type = type, priority = prio,
+                        vmFor(p).create(p, TicketDraft(title = title.trim(), body = body.ifBlank { null }, type = type, priority = prio,
                             assignee = if (toMe) "me" else null, due = due.ifBlank { null }), idem, created, files.toList())
                     } else if (ticket != null) {
                         vm.update(ticket.id.ifBlank { ticket.key }, TicketDraft(

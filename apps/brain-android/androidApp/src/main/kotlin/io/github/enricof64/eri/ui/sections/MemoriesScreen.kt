@@ -86,7 +86,8 @@ data class MemoriesUi(
 /** Id degli scope agente nascosti dai chip (vedi [MemoriesViewModel.scopeUsers]). */
 private val AGENT_SCOPES = setOf("assistant", "jarvis")
 
-class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
+/** [space] = the work space this view reads (the Lavoro shell's «Memorie», SPEC §131); null = personal. */
+class MemoriesViewModel(app: AppContainer, private val space: String? = null) : SectionViewModel(app) {
     private val _state = MutableStateFlow(MemoriesUi())
     val state: StateFlow<MemoriesUi> = _state.asStateFlow()
     private var job: Job? = null
@@ -99,7 +100,7 @@ class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
      */
     val scopeUsers: List<String> get() =
         // a work space has one memory scope, the space's (SPEC §50): no person/household chips there
-        if (app.profiles.state.value.active?.id?.let(app.spaces::activeWork) != null) emptyList()
+        if (space != null) emptyList()
         else repo.scopeUsers().filter { it !in AGENT_SCOPES }
 
     init { reload(); loadFacets() }
@@ -107,7 +108,7 @@ class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
     override fun onProfileChanged() { _state.value = MemoriesUi(); reload(); loadFacets() }
 
     private fun loadFacets() = guard({}) {
-        val f = repo.api().memoryFacets(_state.value.query.userId)
+        val f = repo.api(space).memoryFacets(_state.value.query.userId)
         _state.update { it.copy(facets = f) }
     }
 
@@ -126,7 +127,7 @@ class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
         job = viewModelScope.launch {
             if (debounceMs > 0) delay(debounceMs)
             val res = try {
-                Load.Ok(repo.api().memories(_state.value.query))
+                Load.Ok(repo.api(space).memories(_state.value.query))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -146,14 +147,14 @@ class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     fun add(text: String, category: String?, userId: String?) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
-        repo.api().addMemory(MemoryAdd(text = text.trim(), userId = userId, category = category?.ifBlank { null }))
+        repo.api(space).addMemory(MemoryAdd(text = text.trim(), userId = userId, category = category?.ifBlank { null }))
         _state.update { it.copy(message = "Memoria salvata") }
         reload()
     }
 
     fun update(m: MemoryItem, text: String) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
-        repo.api().updateMemory(m.id, text.trim())
-        val fresh = runCatching { repo.api().memory(m.id) }.getOrElse { m.copy(memory = text.trim()) }
+        repo.api(space).updateMemory(m.id, text.trim())
+        val fresh = runCatching { repo.api(space).memory(m.id) }.getOrElse { m.copy(memory = text.trim()) }
         _state.update { s ->
             val list = (s.list as? Load.Ok)?.let { ok -> ok.copy(data = ok.data.map { if (it.id == m.id) fresh else it }) } ?: s.list
             s.copy(selected = fresh, list = list, message = "Memoria aggiornata")
@@ -161,7 +162,7 @@ class MemoriesViewModel(app: AppContainer) : SectionViewModel(app) {
     }
 
     fun delete(m: MemoryItem) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
-        repo.api().deleteMemory(m.id)
+        repo.api(space).deleteMemory(m.id)
         _state.update { s ->
             val list = (s.list as? Load.Ok)?.let { ok -> ok.copy(data = ok.data.filterNot { it.id == m.id }) } ?: s.list
             s.copy(selected = null, list = list, message = "Memoria cancellata")
@@ -180,9 +181,9 @@ fun memoryCategoryColor(category: String?, p: io.github.enricof64.eri.ui.theme.B
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MemoriesScreen() {
+fun MemoriesScreen(space: String? = null) {
     val app = LocalContext.current.container
-    val vm = viewModel { MemoriesViewModel(app) }
+    val vm = viewModel(key = "memories-${space.orEmpty()}") { MemoriesViewModel(app, space) }
     val ui by vm.state.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     SnackMessage(ui.message, vm::consumeMessage)

@@ -66,4 +66,6 @@ data class ChatPrefs(
     @SerialName("reasoning_level") val reasoningLevel: String? = null,
     /** Default chat model id; null = automatic. In a PUT, "" clears it. */
     @SerialName("default_model") val defaultModel: String? = null,
+    /** «Modalità Lavoro» for a device that has no choice of its own yet (SPEC §131, set on the web); null = older server / unchanged. */
+    @SerialName("work_mode") val workMode: Boolean? = null,
 )

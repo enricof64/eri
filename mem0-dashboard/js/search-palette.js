@@ -27,10 +27,10 @@
  *      colore che il tema chiaro non raggiunge — cioè esattamente il difetto che
  *      §1.4 conta.
  */
-import { state, showTab } from './app.js';
+import { lookingAtNow, spaceHeader } from './space-state.js';
+import { state, showTab, personUser } from './app.js';
 import { escHtml, icon } from './ui.js';
 import { t, d } from './i18n.js';
-import { spaceHeaders } from './space-state.js';
 
 let overlay = null;
 
@@ -123,11 +123,13 @@ export function openSearchPalette() {
     if (q.length < 2) return say(t('app.palette.empty_short'));
     const my = ++seq;
     say(t('app.palette.searching'));
+    const look = lookingAtNow();
     let data;
     try {
       const res = await fetch('/api/v1/ask', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...spaceHeaders({ always: true }) },
-        body: JSON.stringify({ query: q, user_id: state.user, include_shared: true, limit: 24 }),
+        // The space the person is looking at (SPEC §131): its archive, or theirs.
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...spaceHeader(look && look.id) },
+        body: JSON.stringify({ query: q, user_id: look && look.scope_id ? look.scope_id : personUser(), include_shared: true, limit: 24 }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();

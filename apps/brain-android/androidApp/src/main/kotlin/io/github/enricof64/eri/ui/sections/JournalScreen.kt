@@ -96,7 +96,8 @@ data class JournalUi(
     val message: String? = null,
 )
 
-class JournalViewModel(app: AppContainer) : SectionViewModel(app) {
+/** [space] = the work space this view reads (the Lavoro shell's «Diario», SPEC §131); null = personal. */
+class JournalViewModel(app: AppContainer, private val space: String? = null) : SectionViewModel(app) {
     private val _state = MutableStateFlow(JournalUi())
     val state: StateFlow<JournalUi> = _state.asStateFlow()
 
@@ -108,7 +109,7 @@ class JournalViewModel(app: AppContainer) : SectionViewModel(app) {
         _state.update { it.copy(days = prev?.copy(refreshing = true) ?: Load.Loading) }
         viewModelScope.launch {
             val r = try {
-                Load.Ok(JournalDays.group(repo.api().journal(limit = 120)))
+                Load.Ok(JournalDays.group(repo.api(space).journal(limit = 120)))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -121,7 +122,7 @@ class JournalViewModel(app: AppContainer) : SectionViewModel(app) {
     fun addText(text: String, onDone: () -> Unit) {
         _state.update { it.copy(saving = true) }
         guard({ msg -> _state.update { it.copy(saving = false, message = msg) } }) {
-            repo.api().addJournal(JournalCreate(text.trim()))
+            repo.api(space).addJournal(JournalCreate(text.trim()))
             _state.update { it.copy(saving = false, message = "Annotato nel diario") }
             onDone()
             reload()
@@ -131,7 +132,7 @@ class JournalViewModel(app: AppContainer) : SectionViewModel(app) {
     fun uploadVoice(bytes: ByteArray, filename: String, mime: String) {
         _state.update { it.copy(uploading = true, lastVoice = null) }
         guard({ msg -> _state.update { it.copy(uploading = false, message = "Diario vocale non salvato: $msg") } }) {
-            val r = repo.api().addJournalAudio(bytes, filename, mime)
+            val r = repo.api(space).addJournalAudio(bytes, filename, mime)
             _state.update { it.copy(uploading = false, lastVoice = r) }
             reload()
         }
@@ -177,10 +178,10 @@ private class DiaryRecorder(private val context: Context) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun JournalScreen() {
+fun JournalScreen(space: String? = null) {
     val ctx = LocalContext.current
     val app = ctx.container
-    val vm = viewModel { JournalViewModel(app) }
+    val vm = viewModel(key = "journal-${space.orEmpty()}") { JournalViewModel(app, space) }
     val ui by vm.state.collectAsStateWithLifecycle()
     SnackMessage(ui.message, vm::consumeMessage)
 

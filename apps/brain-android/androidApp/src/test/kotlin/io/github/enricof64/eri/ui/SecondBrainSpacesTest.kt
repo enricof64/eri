@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** SPEC §56: with spaces off nothing changes; in a work space only the space-aware sections are offered. */
+/** SPEC §56, §131: with spaces off nothing changes; no remembered space narrows Second Brain. */
 class SecondBrainSpacesTest {
     private val work = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W3"
     private val two = listOf(Space("personal:alice", "personal", "Personale"), Space(work, "work", "Lavoro"))
@@ -20,13 +20,11 @@ class SecondBrainSpacesTest {
         assertEquals(AppSection.entries.filter { it != AppSection.SPAZI }, AppSection.entries.filter { SecondBrainSpaces.offered(it, off) })
     }
 
-    @Test fun workSpaceKeepsOnlyTheSpaceAwareSections() {
+    @Test fun aRememberedWorkSpaceNoLongerNarrowsTheSections() {
+        // SPEC §131: no active space — the personal shell offers every section; «Spazi» with spaces on
         val w = SpaceSnapshot(true, two, work)
-        assertTrue(SecondBrainSpaces.offered(AppSection.MEMORIE, w))
-        assertTrue(SecondBrainSpaces.offered(AppSection.SPAZI, w))
-        assertFalse(SecondBrainSpaces.offered(AppSection.CALENDARIO, w))
-        assertFalse(SecondBrainSpaces.offered(AppSection.SALUTE, w))
-        // personal again: everything back
-        assertTrue(SecondBrainSpaces.offered(AppSection.SALUTE, w.copy(active = null)))
+        assertEquals(AppSection.entries, AppSection.entries.filter { SecondBrainSpaces.offered(it, w) })
+        assertTrue(SecondBrainSpaces.offered(AppSection.SALUTE, w))
+        assertTrue(SecondBrainSpaces.offered(AppSection.SPAZI, w.copy(active = null)))
     }
 }

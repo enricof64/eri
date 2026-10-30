@@ -327,10 +327,10 @@ function openViewer(src, name) {
 /** The drawer's box outlives a re-render: its listeners go with the render. */
 let bound = null;
 
-/** The session in the web chat's «Code» (the drawer closes). */
-async function openSession(id) {
+/** The session in the web chat's «Code», in the ticket's space (the drawer closes). */
+async function openSession(id, sid) {
   const m = await import('../tabs/chat.js');
-  m.openLater?.({ code: id });
+  m.openLater?.({ code: id, space: sid || '' });
   const { showTab } = await import('../app.js');
   close();
   showTab('chat');
@@ -428,7 +428,7 @@ function bind(box, ctx, tk, wf, eri) {
       else if (a) await W.downloadAttachment(ctx.sid, a).catch(err => toast(errText(err)));
       return;
     }
-    if (act === 'eri-open') return openSession(b.dataset.session);
+    if (act === 'eri-open') return openSession(b.dataset.session, ctx.sid);
     try {
       if (act === 'eri-plan' || act === 'eri-work') {
         b.disabled = true;

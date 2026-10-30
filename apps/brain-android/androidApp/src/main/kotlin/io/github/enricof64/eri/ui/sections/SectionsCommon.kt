@@ -127,11 +127,8 @@ abstract class SectionViewModel(protected val app: AppContainer) : ViewModel() {
 
     init {
         viewModelScope.launch {
-            // a new profile, or a new active space of the same profile (SPEC §56): the data is another person's / world's
-            kotlinx.coroutines.flow.combine(app.profiles.state, app.spaces.state) { p, sp ->
-                val id = p.active?.id
-                id to id?.let { sp[it] }?.let(io.github.enricof64.eri.shared.spaces.SpaceRules::activeWork)?.id
-            }.distinctUntilChanged().drop(1).collect { onProfileChanged() }
+            // a new profile: the data is another person's (SPEC §131: no active space to follow)
+            app.profiles.state.map { it.active?.id }.distinctUntilChanged().drop(1).collect { onProfileChanged() }
         }
     }
 

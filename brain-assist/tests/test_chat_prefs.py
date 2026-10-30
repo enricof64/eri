@@ -15,10 +15,16 @@ def users(fake, monkeypatch, tmp_path):
     yield fake
 
 
-def test_defaults_have_all_six(client, users):
+def test_defaults_have_all_seven(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
-        "reasoning_level": None, "default_model": None, "projects_space": None}
+        "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False}
+
+
+def test_work_mode_default(client, users):
+    assert client.put(URL, json={"work_mode": True}, headers=A).json()["work_mode"] is True
+    assert client.put(URL, json={"ironic_tone": True}, headers=A).json()["work_mode"] is True
+    assert client.get(URL, headers=B).json()["work_mode"] is False
 
 
 def test_projects_space_set_and_clear(client, users):

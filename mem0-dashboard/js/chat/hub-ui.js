@@ -12,12 +12,15 @@
  */
 import { t, lang } from '../i18n.js';
 import { escHtml, toast } from '../ui.js';
-import { assist } from './client.js';
+import { assist as rawAssist } from './client.js';
 import * as HUB from './hub.js';
 
 const enc = encodeURIComponent;
 const H = { data: null, cur: null, ticked: [], confirm: false, busy: false };
 let redraw = () => {};
+// The Studio's transport: the chat's, so a work conversation's space goes along (SPEC §131).
+let transport = rawAssist;
+const assist = (path, opts) => transport(path, opts);
 let errorText = e => String((e && e.message) || e);
 let openAgent = () => {};
 let reloadAgents = () => {};
@@ -31,6 +34,7 @@ const tx = (k, vars) => t(`tab.chat.hub.${k}`, vars);
 /** `c`: {render(), errorText(e), reloadAgents(), openAgent(id)} from the Studio. */
 export function configure(c) {
   if (c.render) redraw = c.render;
+  if (c.assist) transport = c.assist;
   if (c.errorText) errorText = c.errorText;
   if (c.openAgent) openAgent = c.openAgent;
   if (c.reloadAgents) reloadAgents = c.reloadAgents;

@@ -11,7 +11,7 @@
  * an `sbmcp_` token like «Connect the app» does for the phone.
  */
 import { wsUrl } from './stream.js';
-import { spaceHeaders, helloSpaceId } from '../space-state.js';
+import { spaceHeader } from '../space-state.js';
 
 export const BASE = '/assist';
 
@@ -26,10 +26,12 @@ export class AssistError extends Error {
 /** JSON request to brain-assist. Errors carry `status` and `code` (SPEC §1.2). */
 export async function assist(path, { method, body, signal, raw, space = true, spaceId = '' } = {}) {
   let res;
-  // The active work space (SPEC §56): the same selector the apps send.
-  // `spaceId`: this call acts in that space whatever is active (Impostazioni
-  // → I miei modelli manages a space's keys from the personal Sistema).
-  const headers = { ...(spaceId ? { 'X-Brain-Space': spaceId } : space ? spaceHeaders() : {}),
+  // No active space (SPEC §131): a call acts in a work space only when it
+  // names one — `spaceId`, the space of what it is about (the open
+  // conversation, the project, Impostazioni → I miei modelli's keys) — or the
+  // server derives it from the project or conversation (SPEC §128).
+  // `space: false` keeps a call personal even when a `spaceId` is passed.
+  const headers = { ...(space ? spaceHeader(spaceId) : {}),
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
   try {
     res = await fetch(BASE + path, {
@@ -68,8 +70,11 @@ export async function assist(path, { method, body, signal, raw, space = true, sp
  * 'connecting' | 'ready' | 'closed' | 'auth' (authentication refused).
  */
 export class ChatSocket {
-  constructor({ onMessage, onState, lang }) {
+  constructor({ onMessage, onState, lang, space }) {
     this.onMessage = onMessage;
+    // The space of the conversation on screen (SPEC §131): a function, read at
+    // each connect; '' or absent = personal.
+    this.spaceOf = typeof space === 'function' ? space : () => '';
     this.onState = onState || (() => {});
     this.lang = lang || 'en';
     this.ws = null;
@@ -80,7 +85,7 @@ export class ChatSocket {
 
   connect() {
     // A socket opened in another space is closed: the space is fixed at hello.
-    if (this.ws && this.ws.readyState <= 1 && this.ready && (this.space || '') !== helloSpaceId()) this.close();
+    if (this.ws && this.ws.readyState <= 1 && this.ready && (this.space || '') !== this.wantSpace()) this.close();
     if (this.ws && this.ws.readyState <= 1 && this.ready) return this.ready;
     this.closedByUs = false;
     this.onState('connecting');
@@ -95,7 +100,7 @@ export class ChatSocket {
         };
         // A browser cannot set headers on a WebSocket: the space goes in the
         // hello, as the apps send it (SPEC §53.1). Absent in Personal.
-        const space = helloSpaceId();
+        const space = this.wantSpace();
         if (space) hello.space_id = space;
         this.space = space;
         ws.send(JSON.stringify(hello));
@@ -135,6 +140,12 @@ export class ChatSocket {
       ws.onerror = () => { /* onclose follows and decides */ };
     });
     return this.ready;
+  }
+
+  /** The space the socket must be opened in: a work id, or '' (personal). */
+  wantSpace() {
+    const id = this.spaceOf() || '';
+    return Object.keys(spaceHeader(id)).length ? id : '';
   }
 
   send(obj) {

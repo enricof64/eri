@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.model.ApprovalList
 import io.github.enricof64.eri.shared.model.ApprovalRequest
@@ -62,6 +63,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
@@ -98,6 +100,12 @@ class SectionsApi(
     serverUrl: String,
     private val token: String,
     private val http: HttpClient,
+    /**
+     * The work space this client reads (SPEC §131): the Work shell's memory and
+     * journal view names it; null = personal. It goes as `X-Brain-Space` only on
+     * the per-space paths ([SpaceRules.secondBrainSendsHeader]).
+     */
+    private val space: String? = null,
 ) {
     val baseUrl: String = normalizeServerUrl(serverUrl)
 
@@ -437,7 +445,14 @@ class SectionsApi(
         }
     }
 
-    private fun HttpRequestBuilder.auth() = bearerAuth(token)
+    private fun HttpRequestBuilder.auth() {
+        bearerAuth(token)
+        if (space != null) {
+            val e = url.pathSegments.joinToString("/", prefix = "/")
+            val p = e.indexOf("/v1/").let { i -> if (i >= 0) e.substring(i) else e }
+            if (SpaceRules.secondBrainSendsHeader(p)) header(SpaceRules.HEADER, space)
+        }
+    }
 
     private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
         val resp = try {

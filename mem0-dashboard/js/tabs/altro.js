@@ -7,15 +7,19 @@
  *   accounts     «Account collegati»: forge login → member (SPEC §68.3)
  *   folders      the projects' ERI Note and Nextcloud folders (SPEC §62)
  *   agents       the agents' policy and approvals (SPEC §66.3)
- *   settings     the person's work preferences, «Torna a Personale»
+ *   settings     the person's work preferences
+ *
+ * The space is chosen HERE (SPEC §131: there is no active space): the one a
+ * link names (a project page's «Gestisci»), else the one shown last, else the
+ * first; with two or more work spaces a picker in the header.
  *
  * Owners and admins change things; members read. The server decides in any
  * case: a refused write shows its error.
  */
 import { escHtml, icon, toast } from '../ui.js';
 import { t } from '../i18n.js';
-import { workSpace } from '../space-state.js';
-import { switchTo, spaceName } from '../spaces.js';
+import { workSpaces, spaceById, setPageSpace } from '../space-state.js';
+import { spaceName } from '../spaces.js';
 import { state } from '../app.js';
 import * as M from '../work/model.js';
 import * as W from '../work/api.js';
@@ -26,13 +30,16 @@ import { renderSpaceAdmin } from './spazi.js';
 let root = null;
 let S = { sid: '', section: 'members', projects: [], members: [] };
 
-const manager = () => { const ws = workSpace(); return !!ws && (ws.role === 'owner' || ws.role === 'admin'); };
+const manager = () => { const ws = spaceById(S.sid); return !!ws && (ws.role === 'owner' || ws.role === 'admin'); };
 
 export async function init(el) {
   root = el;
   const want = state.section;
   state.section = '';
   if (SM.WORK_MORE.some(x => x.section === want)) S.section = want;
+  const asked = state.sectionSpace;
+  state.sectionSpace = '';
+  S.sid = spaceById(asked) ? asked : spaceById(S.sid) ? S.sid : ((workSpaces()[0] || {}).id || '');
   root.onclick = onClick;
   root.onchange = onChange;
   root.onsubmit = onSubmit;
@@ -40,17 +47,23 @@ export async function init(el) {
 }
 
 export async function refresh() {
-  const ws = workSpace();
-  if (!root || !ws) return;
-  S.sid = ws.id;
+  const ws = spaceById(S.sid);
+  if (!root) return;
+  if (!ws) { root.innerHTML = `<div class="wk-page">${empty(t('tab.altro.no_space'))}</div>`; return; }
+  setPageSpace(S.sid);
+  import('../dock.js').then(m => m.followSpace()).catch(() => {});
+  const all = workSpaces();
+  // §95.10: the space's name, and a picker, only with two or more work spaces
+  const pickerHtml = all.length > 1 ? `<label class="wk-select"><span class="visually-hidden">${escHtml(t('app.space.label'))}</span>
+      <select name="altro-space">${all.map(s => `<option value="${escHtml(s.id)}"${s.id === S.sid ? ' selected' : ''}>${escHtml(spaceName(s))}</option>`).join('')}</select></label>` : '';
+  const kickerHtml = all.length > 1 ? '' : `<div class="wk-kicker">${escHtml(t('app.space.work'))}</div>`;
   root.innerHTML = `<div class="wk-page wk-altro">
-    <header class="wk-hero"><div class="wk-kicker">${escHtml(spaceName(ws))}</div>
-      <h1 class="wk-hero-title">${escHtml(t('tab.altro.title'))}</h1></header>
+    <header class="wk-hero wk-hero--row"><div>${kickerHtml}
+      <h1 class="wk-hero-title">${escHtml(t('tab.altro.title'))}</h1></div>${pickerHtml}</header>
     <div class="wk-altro-grid">
       <nav class="wk-subnav" aria-label="${escHtml(t('tab.altro.title'))}">
         ${SM.WORK_MORE.map(x => `<button type="button" class="wk-subnav-item${x.section === S.section ? ' active' : ''}" data-section-go="${escHtml(x.section)}"
           ${x.section === S.section ? 'aria-current="page"' : ''}>${icon(x.icon, { size: 18 })}<span>${escHtml(t(`tab.altro.section.${x.section}`))}</span></button>`).join('')}
-        <button type="button" class="wk-subnav-item" data-act="personal">${icon('logout', { size: 18 })}<span>${escHtml(t('app.space.back_personal'))}</span></button>
       </nav>
       <div class="wk-altro-body" data-body>${loading()}</div>
     </div></div>`;
@@ -193,12 +206,11 @@ async function agentsHtml() {
 async function settingsHtml() {
   let prefs = null;
   try { prefs = await W.agendaPrefs(); } catch { /* no agenda */ }
-  const ws = workSpace();
+  const ws = spaceById(S.sid);
   const brief = prefs ? `<label class="wk-switch"><input type="checkbox" data-pref="brief"${prefs.work_in_brief ? ' checked' : ''}>
       <span>${escHtml(t('tab.lavoro.in_morning_brief'))}</span></label>` + note(t('tab.altro.brief_hint')) : note(t('tab.altro.brief_unavailable'));
-  return card('settings', t('tab.altro.section.settings'), spaceName(ws), brief
-    + note(t('tab.altro.settings_where'))
-    + `<div class="wk-actions"><button type="button" class="wk-btn" data-act="personal">${icon('logout', { size: 17 })} ${escHtml(t('app.space.back_personal'))}</button></div>`);
+  return card('settings', t('tab.altro.section.settings'), workSpaces().length > 1 ? spaceName(ws) : '', brief
+    + note(t('tab.altro.settings_where')));
 }
 
 // ── actionsHtml ─────────────────────────────────────────────────────────────────
@@ -217,7 +229,6 @@ async function onClick(e) {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;
-  if (act === 'personal') return switchTo('');
   const pid = b.dataset.p, ref = b.dataset.ref;
   const out = pid && root.querySelector(`[data-out="${CSS.escape(pid)}"]`);
   b.disabled = true;
@@ -256,6 +267,10 @@ async function onClick(e) {
 }
 
 async function onChange(e) {
+  if (e.target.name === 'altro-space') {
+    if (spaceById(e.target.value)) { S.sid = e.target.value; await refresh(); }
+    return;
+  }
   if (e.target.dataset.pref !== 'brief') return;
   try {
     await W.putAgendaPrefs({ work_in_brief: e.target.checked });

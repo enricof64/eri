@@ -1,8 +1,8 @@
 import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
 import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
-import { suspendSpace, workSpace, workScope, hasWorkSpaces } from './space-state.js';
-import { initSpaces, spaceName, switchTo } from './spaces.js';
+import * as SS from './space-state.js';
+import { initSpaces, spaceName, toggleWorkMode, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
 import * as M from './work/model.js';
 import { takeGithubReturn } from './github-return.js';
@@ -20,18 +20,27 @@ export const state = {
   // utente "proprio" del chiamante secondo l'API (con lista filtrata è sé stesso)
   primary: '',
   tab: localStorage.getItem('sb-tab') || null,
-  // The section a page should open on (Lavoro's Altro), set by a tile/link.
+  // The section a page should open on (Lavoro's Altro), set by a tile/link,
+  // and the work space it is about (a project page's «Gestisci»): one visit.
   section: '',
+  sectionSpace: '',
 };
 
 // The sections, the sidebar groups, the mobile bar and the «Altro» sheet live
-// in js/shell-model.js (pure, tested). In a work space only the sections that
-// work in a space stay (SPEC §56); in Personal, and with spaces off, the menu
-// is the usual one.
+// in js/shell-model.js (pure, tested). «Modalità Lavoro» (SPEC §131) puts the
+// work navigation first and hides nothing; without it, and with spaces off,
+// the menu is the usual one.
 const tabDef = SM.tabDef;
-// La persona, quando si entra in uno spazio di lavoro: lì l'archivio attivo è
-// lo scope dello spazio, e tornando in Personale si ritrova il proprio.
+// L'archivio di uno spazio di lavoro (SPEC §56.2) si sceglie DENTRO le sezioni
+// che lo sanno leggere (Memorie, Documenti, Diario, Sessioni, Cerca: le chip
+// dell'archivio offrono anche gli spazi). Non è uno spazio «attivo»: fuori da
+// quelle sezioni l'archivio torna quello della persona, e nulla viene salvato.
+// `workArchive`: l'id dello spazio scelto ('' = l'archivio della persona);
+// `personalUser`: l'archivio della persona mentre se ne legge uno di lavoro.
+let workArchive = '';
 let personalUser = '';
+/** The person's own archive, also while a section reads a work space's. */
+export const personUser = () => personalUser || state.user;
 const tabLabel = id => t(`nav.tab.${id}`);
 const modules = {};
 
@@ -61,9 +70,10 @@ export async function loadUsers() {
   // interrogherebbe l'API per quell'utente e riceverebbe 403. Lo correggiamo
   // subito, prima che showTab() faccia partire il primo caricamento.
   const visible = new Set(state.users.map(u => u.user_id));
-  // In uno spazio di lavoro l'archivio è lo scope dello spazio, che la lista
-  // delle persone non elenca mai (SPEC §49.3): non è un archivio sparito.
-  if (!workSpace() && (!state.user || !visible.has(state.user))) {
+  // Mentre una sezione legge l'archivio di uno spazio di lavoro, quello è lo
+  // scope dello spazio, che la lista delle persone non elenca mai (SPEC
+  // §49.3): non è un archivio sparito.
+  if (!personalUser && (!state.user || !visible.has(state.user))) {
     const stale = state.user;
     state.user = visible.has(state.primary) ? state.primary
                : (state.users[0]?.user_id || 'owner');
@@ -114,14 +124,17 @@ const KIND_META = {
   agent:  { icon: '', hint: true  },
 };
 
+/** The work spaces whose archive the open section can read (SPEC §56.2). */
+const archiveSpaces = () => (SM.ARCHIVE_TABS.includes(state.tab) ? SS.workSpaces().filter(s => s.scope_id) : []);
+
 function renderUserSwitch() {
   const list = chipOrder();
+  const works = archiveSpaces();
   // Un selettore con una sola posizione non è un selettore. Se resta un solo
   // utente selezionabile lo nascondiamo del tutto: è anche il segnale visivo
   // corretto in modalità isolata — non deve trapelare che ne esistano altri.
-  // In uno spazio di lavoro l'archivio è lo spazio stesso (SPEC §56), e la
-  // Chat parla sempre come la persona autenticata: lì il selettore mentirebbe.
-  const show = SM.userSwitchShown(list.length, !!workSpace(), state.tab);
+  // La Chat parla sempre come la persona autenticata: lì il selettore mentirebbe.
+  const show = SM.userSwitchShown(list.length + works.length, state.tab);
   let html = '', prevKind = null;
   for (const u of list) {
     const meta = KIND_META[u.kind] || KIND_META.human;
@@ -140,6 +153,15 @@ function renderUserSwitch() {
       data-user="${escHtml(u.user_id)}" data-kind="${escHtml(u.kind || 'human')}"
       title="${escHtml(title)}" aria-pressed="${active}"
       >${meta.icon}${escHtml(u.user_id)}</button>`;
+  }
+  // The work spaces' archives, in the sections that read them (SPEC §131): the
+  // space's name only with two or more work spaces (SPEC §95.10).
+  if (works.length) html += `<span class="user-switch-sep" aria-hidden="true">·</span>`;
+  for (const sp of works) {
+    const active = sp.scope_id === state.user;
+    const label = works.length > 1 ? spaceName(sp) : t('app.space.work');
+    html += `<button class="user-chip user-chip--archive${active ? ' active' : ''}" data-archive-space="${escHtml(sp.id)}"
+      title="${escHtml(t('app.lens.archive', { name: label }))}" aria-pressed="${String(active)}">${escHtml(label)}</button>`;
   }
   for (const id of ['user-switch', 'user-switch-m']) {
     const el = document.getElementById(id);
@@ -160,6 +182,8 @@ export async function setUser(u) {
     toast(t('app.user_unavailable', { user: u }));
     return;
   }
+  // A person's chip leaves a work space's archive (SPEC §131).
+  workArchive = ''; personalUser = '';
   state.user = u; localStorage.setItem('sb-user', u);
   renderUserSwitch();
   modules[state.tab]?.refresh?.();
@@ -171,6 +195,36 @@ export async function setUser(u) {
   // il sottotitolo deve tornare nudo, non restare a raccontare l'utente di prima.
   statsCache = null;
   statsSnapshot = null;
+  renderTopbar(state.tab);
+  brainStats().then(() => renderTopbar(state.tab)).catch(() => { /* sottotitolo nudo */ });
+}
+
+/**
+ * The archive the section reads: a work space's when the section can read it
+ * and one is chosen there, else the person's. True when it changed.
+ */
+function applyArchive(tab) {
+  const sp = SM.ARCHIVE_TABS.includes(tab) ? SS.spaceById(workArchive) : null;
+  const before = state.user;
+  if (sp && sp.scope_id) {
+    if (!personalUser) personalUser = state.user;
+    state.user = sp.scope_id;
+  } else if (personalUser) {
+    state.user = personalUser;
+    personalUser = '';
+  }
+  if (state.user === before) return false;
+  statsCache = null; statsSnapshot = null;
+  return true;
+}
+
+/** An archive chip of a work space (SPEC §131): read that space here. */
+function setArchiveSpace(id) {
+  if (!SS.spaceById(id)) return;
+  workArchive = id;
+  if (!applyArchive(state.tab)) return;
+  renderUserSwitch();
+  modules[state.tab]?.refresh?.();
   renderTopbar(state.tab);
   brainStats().then(() => renderTopbar(state.tab)).catch(() => { /* sottotitolo nudo */ });
 }
@@ -202,22 +256,22 @@ export function brainHealth(force) {
 }
 
 export async function showTab(id) {
-  // Una sezione che non esiste in questo spazio porta alla chat (SPEC §56).
   // An old id of a settings page opens Impostazioni on that sub-section.
   if (SM.SETTINGS_ALIASES[id]) { try { localStorage.setItem('sb-set-section', SM.SETTINGS_ALIASES[id]); } catch { /* private mode */ } }
   id = SM.ALIASES[id] || id;
-  // A section that does not exist in this space lands on its «Oggi» (Oggi
-  // Lavoro in a work space): handoff §5, approved Lavoro shell.
-  if (!SM.tabAllowed(id, !!workSpace(), hasWorkSpaces())) id = SM.landing(!!workSpace());
-  // Le sezioni che non conoscono lo spazio (Sistema) parlano come la persona
-  // in Personale: niente X-Brain-Space nelle loro chiamate.
-  suspendSpace(!(tabDef(id) || {}).space);
+  // A section that does not exist lands on its «Oggi» (Oggi Lavoro with
+  // «Modalità Lavoro»): handoff §5, approved Lavoro shell.
+  if (!SM.tabAllowed(id, SS.hasWorkSpaces())) id = SM.landing(SS.workMode());
   // «eri» is the mobile conversation: on a desktop screen the dock does it.
   if ((tabDef(id) || {}).mobileOnly && matchMedia('(min-width: 900px)').matches) {
     import('./dock.js').then(m => m.toggleDock(true));
     id = state.tab && state.tab !== id ? state.tab : 'oggi';
   }
   state.tab = id; localStorage.setItem('sb-tab', id);
+  // A new page says again which space it shows (SPEC §131).
+  SS.setPageSpace('');
+  // The archive follows the section: a work space's only where it was chosen.
+  applyArchive(id);
   renderUserSwitch();
   // The dock hides on the Chat tab (the chat is the same conversation, wider).
   // NOT `data-tab`: the click handler finds tabs with closest("[data-tab]"),
@@ -257,34 +311,35 @@ export async function showTab(id) {
     container.innerHTML = `<div class="empty">${escHtml(
       t('app.tab_load_failed', { tab: tabLabel(id), message: e.message }))}</div>`;
   }
+  // The page has said which space it shows: the dock follows it (SPEC §131).
+  import('./dock.js').then(m => m.followSpace()).catch(() => {});
   // tornare su Oggi è il momento naturale per rinfrescare i badge proattivi
   if (id === 'oggi') updateBadges();
 }
 
-/** The work space became active, or Personal came back (SPEC §56). */
-async function onSpaceChange() {
-  const ws = workSpace();
-  if (ws) {
-    if (!personalUser) personalUser = state.user;
-    state.user = workScope() || state.user;
-  } else if (personalUser) {
-    state.user = personalUser;
-    personalUser = '';
-  }
+/**
+ * The work archive the sections start on: with «Modalità Lavoro», the first
+ * (or only) work space's; without it, the person's own.
+ */
+function defaultArchive() {
+  workArchive = SS.workMode() ? ((SS.workSpaces().find(s => s.scope_id) || {}).id || '') : '';
+}
+
+/** «Modalità Lavoro» was turned on or off (SPEC §131): the shell, not the data. */
+async function onLensChange() {
+  defaultArchive();
   renderNavs();
-  renderUserSwitch();
-  statsCache = null; statsSnapshot = null;
-  // la chat tiene conversazioni e socket dello spazio di prima; il dock pure
-  modules.chat?.spaceChanged?.();
-  import('./dock.js').then(m => m.resetDock()).catch(() => {});
-  await showTab(state.tab || 'chat');
+  // On: the work home. Off: stay, unless on a section that only the work
+  // navigation lists (it stays reachable from Progetti).
+  const workOnly = ['lavoro', 'ticket', 'altro'];
+  await showTab(SS.workMode() ? 'lavoro' : (workOnly.includes(state.tab) ? 'oggi' : state.tab || 'oggi'));
 }
 
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
-  const work = !!workSpace();
-  const hw = hasWorkSpaces();
-  let html = SM.navGroups(work, hw).map(g => `
+  const lens = SS.workMode();
+  const hw = SS.hasWorkSpaces();
+  const html = SM.navGroups(lens, hw).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -295,11 +350,6 @@ function renderNavs() {
           <span class="nav-badge" data-badge-tab="${escHtml(x.id)}" hidden></span>
         </button>`).join('')}
     </div>`).join('');
-  // In a work space, add a button to return to Personal at the bottom of the sidebar
-  if (work) {
-    html += `<div class="nav-group"><button type="button" data-action="space-personal" class="nav-item">
-      ${icon('logout', { cls: 'nav-icon' })}<span class="nav-label">${escHtml(t('app.space.back_personal'))}</span></button></div>`;
-  }
   document.getElementById('nav-desktop').innerHTML = html;
   renderBottomNav(hw);
   renderSheet(hw);
@@ -327,7 +377,7 @@ function mountOrbs() {
 function renderBottomNav(hasWork = false) {
   const el = document.getElementById('bottom-nav');
   if (!el) return;
-  el.innerHTML = SM.bottomItems(!!workSpace(), hasWork).map(x => {
+  el.innerHTML = SM.bottomItems(SS.workMode(), hasWork).map(x => {
     if (x.action === 'eri')
       return `<button type="button" class="bn-orb" data-action="eri-mobile" aria-label="${escHtml(t('nav.talk_to_assistant'))}">
         <span class="bn-orb-mark" data-orb="nav" aria-hidden="true"></span></button>`;
@@ -340,18 +390,18 @@ function renderBottomNav(hasWork = false) {
   }).join('');
 }
 
-// The sheet: the space it belongs to, the archive chips (they were in the old
+// The sheet: the lens it shows, the archive chips (they were in the old
 // mobile header), a 4-column grid of the other sections, the language.
 function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
-  const ws = workSpace();
-  const tilesHtml = SM.sheetItems(!!ws, hasWork).map(sheetTile).join('');
+  const lens = SS.workMode();
+  const tilesHtml = SM.sheetItems(lens, hasWork).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <h2 class="sheet-title">${escHtml(t('nav.more'))}</h2>
-      <span class="sheet-space">${escHtml(ws ? t('app.space.sheet_work', { name: spaceName(ws) }) : t('app.space.sheet_personal'))}</span>
+      <span class="sheet-space">${escHtml(lens ? t('app.lens.on') : t('app.space.sheet_personal'))}</span>
     </div>
     <div id="user-switch-m" class="user-switch user-switch--sheet" role="group" aria-label="${escHtml(t('app.active_user'))}"></div>
     <div class="sheet-grid">${tilesHtml}</div>
@@ -360,12 +410,14 @@ function renderSheet(hasWork = false) {
   renderUserSwitch();
 }
 
-// A tile of the sheet: a section, a section of Lavoro's Altro, or «Torna a
-// Personale».
+// A tile of the sheet: a section, a section of Lavoro's Altro, or the
+// «Modalità Lavoro» toggle.
 function sheetTile(x) {
-  if (x.action === 'personal')
-    return `<button type="button" class="sheet-tile" data-action="space-personal">
-      ${icon(x.icon, { cls: 'sheet-tile-icon' })}<span class="sheet-tile-label">${escHtml(t('app.space.back_personal'))}</span></button>`;
+  if (x.action === 'work-mode') {
+    const on = SS.workMode();
+    return `<button type="button" class="sheet-tile${on ? ' active' : ''}" data-action="work-mode" aria-pressed="${String(on)}">
+      ${icon(x.icon, { cls: 'sheet-tile-icon' })}<span class="sheet-tile-label">${escHtml(t('app.lens.label'))}</span></button>`;
+  }
   if (x.section)
     return `<button type="button" class="sheet-tile" data-tab="altro" data-section="${escHtml(x.section)}">
       ${icon(x.icon, { cls: 'sheet-tile-icon' })}<span class="sheet-tile-label">${escHtml(t(`tab.altro.section.${x.section}`))}</span></button>`;
@@ -537,7 +589,8 @@ function setBadge(tabId, n) {
 
 export async function updateBadges() {
   let d;
-  try { d = await api(`/v1/today?user_id=${encodeURIComponent(state.user)}`); }
+  // The person's own day, also while a section reads a work space's archive.
+  try { d = await api(`/v1/today?user_id=${encodeURIComponent(personUser())}`); }
   catch { return; }
   const overdue = Array.isArray(d.tasks?.overdue) ? d.tasks.overdue.length : 0;
   setBadge('task', overdue);
@@ -560,11 +613,12 @@ document.addEventListener('click', e => {
     return showTab('eri');
   if (e.target.closest('[data-action="dock-toggle"]'))
     return import('./dock.js').then(m => m.toggleDock());
-  if (e.target.closest('[data-action="space-personal"]')) {
+  if (e.target.closest('[data-action="work-mode"]')) {
     toggleMoreSheet(false);
-    state.tab = 'oggi';
-    return switchTo('', { quiet: true });
+    return toggleWorkMode();
   }
+  const archBtn = e.target.closest('[data-archive-space]');
+  if (archBtn) return setArchiveSpace(archBtn.dataset.archiveSpace);
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
     // A section inside a page (Lavoro's Altro): the page reads it on init.
@@ -645,9 +699,30 @@ import('./assistant.js').then(m => m.assistantName()).then(name => {
   const el = document.getElementById('dock-btn-name');
   if (el) el.textContent = name;
 }).catch(() => {});
+/**
+ * «Modalità Lavoro» at start (SPEC §131): the device's choice, else the
+ * person's `work_mode` chat preference (web-first default, Impostazioni →
+ * Chat). A deep link to a work project turns it on for this visit only.
+ */
+async function startLens(linked) {
+  const hw = SS.hasWorkSpaces();
+  const stored = SS.readLens();
+  let pref = false;
+  if (hw && stored === null) {
+    try {
+      const [{ assist }, { normalizePrefs }] = await Promise.all([import('./chat/client.js'), import('./tabs/chat-prefs-model.js')]);
+      pref = normalizePrefs(await assist('/v1/app/chat/prefs')).workMode;
+    } catch { /* no preference: off */ }
+  }
+  SS.setLens(SS.lensOn(stored, pref, hw) || !!(linked && hw));
+  defaultArchive();
+  renderSpaces();
+}
+
+let linkedProject = false;
 loadUsers()
-  // Gli spazi prima della prima scheda: lo spazio attivo decide le voci del
-  // menu e l'archivio. Con gli spazi spenti non cambia nulla (SPEC §56).
+  // Gli spazi prima della prima scheda: «Modalità Lavoro» decide le voci del
+  // menu. Con gli spazi spenti non cambia nulla (SPEC §56).
   .then(() => {
     // Il link a un progetto (`?space=…&project=…`, da ERI Chat) si legge prima
     // di initSpaces, che consuma `space`: si apre Progetti su quel progetto.
@@ -655,6 +730,7 @@ loadUsers()
     if (link) {
       try {
         localStorage.setItem('sb-work-project', JSON.stringify({ sid: link.sid, pid: link.pid, tab: 'panoramica' }));
+        linkedProject = true;
         state.tab = 'progetti';
         localStorage.setItem('sb-tab', 'progetti');
         // Rimuovi il parametro project dall'URL, tieni space per initSpaces
@@ -664,8 +740,9 @@ loadUsers()
       } catch { /* private mode */ }
     }
   })
-  .then(() => initSpaces(() => onSpaceChange()))
-  .then(() => { renderNavs(); return workSpace() ? onSpaceChange() : showTab(state.tab || 'oggi'); })
+  .then(() => initSpaces(() => onLensChange()))
+  .then(linked => startLens(linkedProject ? linked : null))
+  .then(() => { renderNavs(); return showTab(state.tab || SM.landing(SS.workMode())); })
   .then(() => updateBadges())
   // Le due fetch condivise, dopo loadUsers perché /v1/stats è per utente. Sono
   // agganciate qui e non dentro showTab per la scheda che si apre per prima:

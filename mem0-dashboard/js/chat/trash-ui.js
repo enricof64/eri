@@ -1,6 +1,7 @@
 /**
  * «Cestino» (SPEC §74): the chats deleted in the last TRASH_RETENTION_DAYS
- * and, in a work space, its tickets and comments the person may restore.
+ * and, for a chat view in a work space (`space`, SPEC §131: the space of the
+ * conversations on screen), that space's tickets and comments the person may restore.
  * Restore, delete forever, «Svuota cestino». Chats through brain-assist
  * (js/chat/client.js), tickets through mem0-api (js/api.js, the space in the
  * path). Pure logic in js/chat/trash.js. Every server string is escaped.
@@ -8,11 +9,10 @@
 import { t } from '../i18n.js';
 import { escHtml, toast, modal } from '../ui.js';
 import { api } from '../api.js';
-import { workSpace } from '../space-state.js';
 import { assist } from './client.js';
 import { chatRows, ticketRows, routes, daysLeft } from './trash.js';
 
-export function openTrashPanel({ errorText, onChange }) {
+export function openTrashPanel({ errorText, onChange, space = null }) {
   const bk = modal(`
     <div class="chat-auto">
       <div class="chat-auto-head">
@@ -29,13 +29,15 @@ export function openTrashPanel({ errorText, onChange }) {
   bk.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); bk.remove(); } });
   bk.querySelector('[data-close]').focus();
   const body = bk.querySelector('.chat-auto-body');
-  const ws = workSpace();
+  const ws = space && space.id ? space : null;
+  // The chat bin of the view's space: named on each call, never borrowed.
+  const chat = (path, o = {}) => assist(path, ws ? { ...o, spaceId: ws.id } : o);
   const st = { chats: [], tickets: [], days: 30, loaded: false };
   const fail = e => toast(errorText(e));
 
   async function load() {
     try {
-      const d = await assist('/v1/history/trash');
+      const d = await chat('/v1/history/trash');
       st.chats = chatRows(d);
       st.days = Number(d.retention_days) || 30;
     } catch (e) { fail(e); st.chats = []; }
@@ -73,7 +75,7 @@ export function openTrashPanel({ errorText, onChange }) {
   }
 
   async function call(kind, path, method) {
-    return kind === 'chat' ? assist(path, { method }) : api(path, { method, space: false });
+    return kind === 'chat' ? chat(path, { method }) : api(path, { method, space: false });
   }
 
   body.addEventListener('click', async e => {
@@ -83,7 +85,7 @@ export function openTrashPanel({ errorText, onChange }) {
     try {
       if (a === 'empty') {
         if (!confirm(t('tab.chat.trash.empty_confirm'))) return;
-        await assist('/v1/history/trash', { method: 'DELETE' });
+        await chat('/v1/history/trash', { method: 'DELETE' });
         if (ws && st.tickets.length) await api(`/v1/spaces/${encodeURIComponent(ws.id)}/trash`, { method: 'DELETE', space: false });
         toast(t('tab.chat.trash.emptied'));
       } else {

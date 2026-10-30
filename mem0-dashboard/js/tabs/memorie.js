@@ -538,7 +538,7 @@ function openSplitModal(key) {
       return;
     }
     try {
-      const res = await api('/v1/memories/fact-key', { body: { assegnazioni } });
+      const res = await api('/v1/memories/fact-key', { body: { assegnazioni }, archive: state.user });
       bk.remove();
       toast(t('tab.memorie.conflicts.split_done', { count: res.riassegnate || assegnazioni.length }));
       await load();
@@ -783,7 +783,7 @@ function openEditModal(id, text) {
       const content = bk.querySelector('#edit-text').value.trim();
       if (!content) return;
       try {
-        await api(`/v1/memories/${id}`, { method: 'PATCH', body: { memory: content } });
+        await api(`/v1/memories/${id}`, { method: 'PATCH', body: { memory: content }, archive: state.user });
         bk.remove();
         toast(t('tab.memorie.updated'));
         await load();
@@ -795,7 +795,7 @@ function openEditModal(id, text) {
 async function doDelete(id) {
   if (!confirm(t('tab.memorie.delete_confirm'))) return;
   try {
-    await api(`/v1/memories/${id}`, { method: 'DELETE' });
+    await api(`/v1/memories/${id}`, { method: 'DELETE', archive: state.user });
     toast(t('tab.memorie.deleted'));
     await load();
   } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }

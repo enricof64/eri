@@ -107,32 +107,38 @@ class SpacesTest {
     }
 
     // ── store ───────────────────────────────────────────────────────────────
-    @Test fun selectionIsPerProfileAndSurvivesReload() = runTest {
+    @Test fun selectionIsPerProfileAndNeverSurvivesARun() = runTest {
         val (profiles, store, kv) = stores()
         store.update("p1", twoSpaces)
         assertEquals(lavoro, store.select("p1", work))
         assertEquals(work, store.activeWork("p1")?.id)
         assertNull(store.activeWork("p2"))                               // bob's profile untouched
+        // SPEC §131: no client keeps a remembered space; the list is kept, the choice is not
         val reloaded = SpaceStore(kv, profiles)
-        assertEquals(work, reloaded.activeWork("p1")?.id)
-        assertNull(reloaded.select("p1", "personal:alice"))
         assertNull(reloaded.activeWork("p1"))
+        assertEquals(listOf(personal, lavoro), reloaded.snapshot("p1").spaces)
+        assertNull(reloaded.headerFor("sbmcp_alice", "/v1/history/conversations"))
+        assertNull(reloaded.headerFor("sbmcp_alice", "/v1/app/memory-list", SpaceRules::secondBrainSendsHeader))
     }
 
-    @Test fun chatNeverRemembersAWorkSpaceAcrossRuns() = runTest {
+    @Test fun aChoiceWrittenByAnOlderBuildIsDroppedOnLoad() = runTest {
         val (profiles, _, kv) = stores()
-        // ERI Chat: the space follows the open chat in memory, the next run starts personal
-        val chat = SpaceStore(kv, profiles, rememberActive = false)
-        chat.update("p1", twoSpaces)
-        assertEquals(lavoro, chat.select("p1", work))
-        assertEquals(work, chat.activeWork("p1")?.id)
-        assertNull(SpaceStore(kv, profiles, rememberActive = false).activeWork("p1"))
-        assertNull(SpaceStore(kv, profiles).activeWork("p1"))                  // nothing written
-        // migration: a work space persisted by an older build is dropped on load
-        val old = SpaceStore(kv, profiles)
-        old.update("p1", twoSpaces)
-        old.select("p1", work)
-        assertNull(SpaceStore(kv, profiles, rememberActive = false).activeWork("p1"))
+        // what the Second Brain switcher persisted before the lens
+        kv.putString("spaces.v1", Json.encodeToString(
+            kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.serializer<String>(), SpaceSnapshot.serializer()),
+            mapOf("p1" to SpaceSnapshot(true, listOf(personal, lavoro), work)),
+        ))
+        val store = SpaceStore(kv, profiles)
+        assertNull(store.activeWork("p1"))
+        assertEquals(listOf(lavoro), SpaceRules.workSpaces(store.snapshot("p1")))
+        assertNull(store.headerFor("sbmcp_alice", "/v1/app/journal", SpaceRules::secondBrainSendsHeader))
+    }
+
+    @Test fun workSpacesAreEveryWorkSpaceWithTheFlagOn() {
+        val cliente = Space(other, "work", "Cliente")
+        assertEquals(listOf(lavoro, cliente), SpaceRules.workSpaces(SpaceSnapshot(true, listOf(personal, lavoro, cliente))))
+        assertEquals(emptyList<Space>(), SpaceRules.workSpaces(SpaceSnapshot(false, listOf(personal, lavoro))))
+        assertEquals(emptyList<Space>(), SpaceRules.workSpaces(SpaceSnapshot(true, listOf(personal))))
     }
 
     @Test fun unknownSpaceCannotBeSelected() = runTest {

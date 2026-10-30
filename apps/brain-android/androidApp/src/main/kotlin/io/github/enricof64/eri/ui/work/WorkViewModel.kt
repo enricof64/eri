@@ -110,6 +110,8 @@ data class WorkUi(
     val saved: Long = 0,
     /** Files being sent to the open ticket (the sheet shows a progress row). */
     val uploading: Int = 0,
+    /** SPEC §131, merged lists only: project id, ticket id/key, held comment id → its space ([WorkMerge]). */
+    val spaceOf: Map<String, String> = emptyMap(),
 )
 
 /**

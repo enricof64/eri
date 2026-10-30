@@ -18,11 +18,11 @@ import * as F from './forks.js';
 import * as Ring from './context-ring.js';
 import * as NP from './new-project.js';
 import { costPerMtok, modelLocation } from './models.js';
-import { spaceHeaders, workSpace } from '../space-state.js';
+import { spaceHeader } from '../space-state.js';
 import { orb } from '../orb-ui.js';
 import { queriSvg } from './queri.js';
 
-let cfg = null;      // {assist, base, t, escHtml, toast, stepsHtml, pageHead, icons}
+let cfg = null;      // {assist, base, t, escHtml, toast, stepsHtml, pageHead, icons, spaceId}
 let host = null;     // the .chat-page element the page renders into
 let stream = null;   // AbortController of the live event stream
 let timers = [];
@@ -59,8 +59,10 @@ export function reset() {
   M.form = null; M.open = null; M.maint = null; M.error = ''; M.workNames = null; M.forks = {}; M.codeModels = null;
 }
 
+/** The work space the chat shows (SPEC §131), or '' (personal). */
+const viewSpaceId = () => (cfg && cfg.spaceId ? cfg.spaceId() || '' : '');
 /** In a work space (SPEC §55): project sessions, worktree only, a visibility. */
-const inWork = () => !!workSpace();
+const inWork = () => !!viewSpaceId();
 
 /** Access as last seen (the side panel hides the entry when 'forbidden'). */
 export function access() { return M.access; }
@@ -868,7 +870,7 @@ function listen(id, backoff = 1000) {
     try {
       const res = await fetch(`${cfg.base}/v1/code/sessions/${encodeURIComponent(id)}/events?after=${M.open.live.seq}`, {
         credentials: 'same-origin', cache: 'no-store', signal: ctl.signal,
-        headers: { Accept: 'text/event-stream', ...spaceHeaders() },
+        headers: { Accept: 'text/event-stream', ...spaceHeader(viewSpaceId()) },
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
       const reader = res.body.getReader();
