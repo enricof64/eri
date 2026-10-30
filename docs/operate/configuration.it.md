@@ -330,6 +330,10 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `CODE_FORKS_AUTOCLEAN` | no | `0` | Pulizia giornaliera dei fork uniti e puliti (spenta di default) |
 | `CODE_FORKS_AUTOCLEAN_INTERVAL_S` | no | `86400` | Intervallo (secondi) di quella pulizia |
 | `CODE_FORKS_TRASH_DAYS` | no | `30` | Giorni prima che i cloni dei fork nel cestino vengano cancellati |
+| `CODE_TOOLCHAINS_DIR` | no | (vuoto) | Cartella dell'host con i toolchain condivisi in sola lettura (SPEC §135), montata in /opt/eri-toolchains in ogni sandbox; la riempie `code-runner/scripts/toolchains_fill.py`; vuota o assente = spento |
+| `CODE_TOOLCHAINS_RUNNER_DIR` | no | (= `CODE_TOOLCHAINS_DIR`) | Dove code-runner vede quella cartella (montarla in sola lettura) |
+| `CODE_TOOLCHAINS_NPM_SEED_MB` | no | `2048` | Cache npm calda più grande che si copia nella cache scrivibile di una sessione |
+| `CODE_SANDBOX_PATH` | no | (default Debian) | Il PATH dell'immagine sandbox; i toolchain vengono aggiunti dopo |
 | `LOCATION_SHARE_DEFAULT_USERS` | no | (vuoto) | Utenti la cui posizione attuale è condivisa per default |
 | `HA_ALLOWED_URLS` | no | (vuoto) | URL di Home Assistant ammessi per i connettori personali |
 | `HOME_OWNERS` | no | (vuoto) | Utenti con pieno accesso a Home Assistant (vuoto = MAIL_OWNERS) |
