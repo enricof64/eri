@@ -815,6 +815,11 @@ agent card can be published later as an adapter.
 
 ### 7.1 Space switcher
 
+> **Superseded (2026-10-29, [ADR 0008](../adr/0008-the-project-is-the-unit.md)):** the space is a
+> property of the project, not a mode of the client. The switchers and the remembered active space are
+> replaced by the «Modalità Lavoro» lens (SPEC §131); the server derives the space from the project
+> (SPEC §128). The text below is the original design.
+
 - **Where**: top of the side panel in the dashboard and ERI Chat («Personale ▾»), the Second
   Brain app's header. Shown only when the person has ≥ 2 spaces: single-space users see nothing
   new.
