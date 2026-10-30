@@ -27,8 +27,6 @@ import kotlinx.coroutines.launch
 data class SpacesUi(
     val enabled: Boolean = false,
     val spaces: List<Space> = emptyList(),
-    /** The active work space on this device; null = personal. */
-    val activeId: String? = null,
     val canCreate: Boolean = true,
     /** The open work space (detail page); null = the list. */
     val detail: Space? = null,
@@ -57,14 +55,14 @@ class SpacesViewModel(app: AppContainer) : SectionViewModel(app) {
 
     init {
         // The list mirrors the profile's SpaceStore snapshot, whoever refreshed
-        // it (this screen, the switcher, a deep link): a value read before the
+        // it (this screen, the lens, a deep link): a value read before the
         // server turned spaces on never stays on screen.
         viewModelScope.launch {
             combine(app.profiles.state, app.spaces.state) { p, all -> p.active?.id?.let { all[it] } }
                 .distinctUntilChanged()
                 .collect { snap ->
                     if (snap != null) _state.update {
-                        it.copy(enabled = snap.enabled, spaces = snap.spaces, activeId = SpaceRules.activeWork(snap)?.id)
+                        it.copy(enabled = snap.enabled, spaces = snap.spaces)
                     }
                 }
         }
@@ -84,8 +82,6 @@ class SpacesViewModel(app: AppContainer) : SectionViewModel(app) {
         return AgendaApi(p.serverUrl, token, app.http)
     }
 
-    private fun profileId(): String? = app.profiles.state.value.active?.id
-
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     private fun fail(e: Throwable) = _state.update { it.copy(message = e.short()) }
@@ -98,11 +94,7 @@ class SpacesViewModel(app: AppContainer) : SectionViewModel(app) {
 
     private suspend fun loadList() {
         val snap = app.repository.refreshSpaces()
-        val pid = profileId()
-        _state.update {
-            it.copy(enabled = snap?.enabled == true, spaces = snap?.spaces.orEmpty(),
-                activeId = pid?.let(app.spaces::activeWork)?.id)
-        }
+        _state.update { it.copy(enabled = snap?.enabled == true, spaces = snap?.spaces.orEmpty()) }
     }
 
     fun reload() = run {

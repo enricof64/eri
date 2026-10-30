@@ -24,12 +24,13 @@ class SectionsRepository(
         return SectionsApi(p.serverUrl, token, http)
     }
 
-    suspend fun api(): SectionsApi {
+    /** [space] = the work space a view reads explicitly (SPEC §131); null = personal. */
+    suspend fun api(space: String? = null): SectionsApi {
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
-        return SectionsApi(p.serverUrl, token, http)
+        return SectionsApi(p.serverUrl, token, http, space)
     }
 
     /** Gli utenti leggibili dal profilo attivo (il primo è il principale). */

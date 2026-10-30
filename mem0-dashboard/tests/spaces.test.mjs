@@ -23,70 +23,125 @@ test('switcher only with spaces on and two or more spaces', () => {
 });
 
 test('hasWorkSpaces: true only with spaces on and at least one work space', () => {
-  SS.setSpaces(null, null);
+  SS.setSpaces(null);
   assert.equal(SS.hasWorkSpaces(), false);
-  SS.setSpaces(on(P), null);
+  SS.setSpaces(on(P));
   assert.equal(SS.hasWorkSpaces(), false);
-  SS.setSpaces(on(P, W), null);
+  SS.setSpaces(on(P, W));
   assert.equal(SS.hasWorkSpaces(), true);
-  SS.setSpaces({ enabled: false, spaces: [P, W] }, null);
+  SS.setSpaces({ enabled: false, spaces: [P, W] });
   assert.equal(SS.hasWorkSpaces(), false);
 });
 
-test('the active space: stored, deep link, and never one the person lacks', () => {
-  assert.equal(SS.pickActive(on(P, W), WS, ''), W);
-  assert.equal(SS.pickActive(on(P, W), WS2, ''), null);                 // gone → Personal
-  assert.equal(SS.pickActive(on(P, W), '', WS), W);                     // ?space= wins
-  assert.equal(SS.pickActive(on(P, W), WS, 'personal:alice'), null);    // a link back to Personal
-  assert.equal(SS.pickActive({ enabled: false, spaces: [P, W] }, WS, WS), null);
+test('a deep link names a space the person has; it never makes one active', () => {
+  assert.equal(SS.linkSpace(on(P, W), WS), W);
+  assert.equal(SS.linkSpace(on(P, W), WS2), null);                    // not theirs
+  assert.equal(SS.linkSpace(on(P, W), 'personal:alice'), null);       // only work spaces
+  assert.equal(SS.linkSpace({ enabled: false, spaces: [P, W] }, WS), null);
   assert.equal(SS.linkRefused(on(P, W), WS2), true);
   assert.equal(SS.linkRefused(on(P, W), WS), false);
   assert.equal(SS.linkRefused(on(P, W), 'javascript:alert(1)'), false);  // not a space id: ignored
-  assert.equal(SS.pickActive(on(P, W), '', 'ws_<script>'), null);
+  assert.equal(SS.linkSpace(on(P, W), 'ws_<script>'), null);
+  // the former active-space API is gone
+  for (const gone of ['workSpace', 'spaceHeaders', 'helloSpaceId', 'workScope', 'suspendSpace', 'pickActive', 'readStored'])
+    assert.equal(SS[gone], undefined, gone);
 });
 
-test('X-Brain-Space only in a work space, never while a personal tab suspends it', () => {
-  SS.setSpaces(on(P, W), null);
-  assert.deepEqual(SS.spaceHeaders(), {});
-  assert.equal(SS.helloSpaceId(), '');
-  SS.setSpaces(on(P, W), W);
-  assert.deepEqual(SS.spaceHeaders(), { 'X-Brain-Space': WS });
-  assert.equal(SS.helloSpaceId(), WS);
-  assert.equal(SS.workScope(), 'w-7k2m9q4z');
-  SS.suspendSpace(true);                        // Sistema: install and personal settings
-  assert.deepEqual(SS.spaceHeaders(), {});
-  assert.deepEqual(SS.spaceHeaders({ always: true }), { 'X-Brain-Space': WS });   // the dock
-  assert.equal(SS.helloSpaceId(), '');
-  SS.suspendSpace(false);
-  // flag turned off on the server: nothing is sent any more
-  SS.setSpaces({ enabled: false, spaces: [P] }, SS.pickActive({ enabled: false, spaces: [P] }, WS, ''));
-  assert.deepEqual(SS.spaceHeaders(), {});
-  assert.equal(SS.workSpace(), null);
+/** A localStorage stand-in; `fail` makes every access throw (private mode). */
+function fakeStorage({ fail = false } = {}) {
+  const m = new Map();
+  const guard = fn => (...a) => { if (fail) throw new Error('blocked'); return fn(...a); };
+  return { map: m, getItem: guard(k => (m.has(k) ? m.get(k) : null)), setItem: guard((k, v) => m.set(k, String(v))),
+    removeItem: guard(k => m.delete(k)) };
+}
+
+test('«Modalità Lavoro»: per device, else the work_mode preference, never without a work space', () => {
+  // the device's choice wins; no choice → the person's preference
+  assert.equal(SS.lensOn(null, true, true), true);
+  assert.equal(SS.lensOn(null, false, true), false);
+  assert.equal(SS.lensOn(undefined, undefined, true), false);       // default off
+  assert.equal(SS.lensOn(false, true, true), false);
+  assert.equal(SS.lensOn(true, false, true), true);
+  assert.equal(SS.lensOn(true, true, false), false);                // no work space: never
+  const st = fakeStorage();
+  globalThis.localStorage = st;
+  assert.equal(SS.readLens(), null);
+  SS.setSpaces(on(P, W));
+  SS.setLens(true);                                                 // this visit only
+  assert.equal(SS.workMode(), true);
+  assert.equal(st.map.size, 0);
+  SS.setLens(false, { remember: true });
+  assert.equal(st.map.get('sb-work-mode'), '0');
+  assert.equal(SS.readLens(), false);
+  SS.setLens(true, { remember: true });
+  assert.equal(SS.readLens(), true);
+  // nothing remembers a space
+  assert.ok(![...st.map.keys()].includes('sb-space'));
+  // spaces turned off on the server: no lens
+  SS.setSpaces({ enabled: false, spaces: [P, W] });
+  assert.equal(SS.workMode(), false);
+  // private mode: every access throws, nothing breaks
+  globalThis.localStorage = fakeStorage({ fail: true });
+  assert.equal(SS.readLens(), null);
+  assert.doesNotThrow(() => SS.setLens(true, { remember: true }));
+  SS.setLens(false);
+  delete globalThis.localStorage;
 });
+
+test('X-Brain-Space comes from what a request is about, never from a remembered space', () => {
+  SS.setSpaces(on(P, W));
+  SS.setLens(true);
+  // the archive a request names: user_id in its query or body
+  assert.equal(SS.requestArchive('/v1/memories/?user_id=w-7k2m9q4z&x=1'), 'w-7k2m9q4z');
+  assert.equal(SS.requestArchive('/v1/memories/search/', { user_id: 'alice' }), 'alice');
+  assert.equal(SS.requestArchive('/v1/health/services'), '');
+  // a work space's archive → its space; the person's own → nothing
+  assert.deepEqual(SS.scopeHeaders('w-7k2m9q4z'), { 'X-Brain-Space': WS });
+  assert.deepEqual(SS.scopeHeaders('alice'), {});
+  assert.deepEqual(SS.scopeHeaders(''), {});
+  assert.deepEqual(SS.spaceHeader(WS), { 'X-Brain-Space': WS });
+  assert.deepEqual(SS.spaceHeader('personal:alice'), {});
+  assert.deepEqual(SS.spaceHeader('ws_<script>'), {});
+  // spaces off on the server: no work scope is known any more
+  SS.setSpaces({ enabled: false, spaces: [P, W] });
+  assert.deepEqual(SS.scopeHeaders('w-7k2m9q4z'), {});
+  SS.setLens(false);
+  // api() takes its header only from the request (no global one)
+  const apiSrc = readFileSync(new URL('../js/api.js', import.meta.url), 'utf8');
+  assert.match(apiSrc, /scopeHeaders\(archive \|\| requestArchive\(path, body\)\)/);
+  assert.doesNotMatch(apiSrc, /spaceHeaders|workSpace/);
+});
+
 
 test('a space colour reaches a style only as #rrggbb', () => {
   assert.equal(SS.safeColor('#a1B2c3'), '#a1B2c3');
   for (const bad of ['red', '#fff', 'url(x)', '#a1b2c3;x:y', null]) assert.equal(SS.safeColor(bad), '');
 });
 
-test('the transport adds the header to brain-assist calls only in a work space', async () => {
+test('the transport sends a space only when the call names one', async () => {
   const seen = [];
   globalThis.location = { protocol: 'https:', host: 'brain.example' };
   globalThis.fetch = async (url, opts) => {
     seen.push({ url, headers: opts.headers || {} });
     return new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
-  const { assist } = await import('../js/chat/client.js');
-  SS.setSpaces(on(P, W), null);
+  const { assist, ChatSocket } = await import('../js/chat/client.js');
+  SS.setSpaces(on(P, W));
+  SS.setLens(true);                                   // the lens is the shell, not a header
   await assist('/v1/history/conversations');
   assert.equal(seen.at(-1).headers['X-Brain-Space'], undefined);
-  SS.setSpaces(on(P, W), W);
-  await assist('/v1/history/conversations', { body: { project_id: 'f1' } });
+  await assist('/v1/history/conversations', { body: { project_id: 'f1' }, spaceId: WS });
   assert.equal(seen.at(-1).headers['X-Brain-Space'], WS);
   assert.equal(seen.at(-1).headers['Content-Type'], 'application/json');
-  await assist('/v1/agenda/prefs', { space: false });
+  await assist('/v1/agenda/prefs', { space: false, spaceId: WS });   // personal wins
   assert.equal(seen.at(-1).headers['X-Brain-Space'], undefined);
-  SS.setSpaces(on(P, W), null);
+  await assist('/v1/me', { spaceId: 'personal:alice' });
+  assert.equal(seen.at(-1).headers['X-Brain-Space'], undefined);
+  // the socket's hello: the space of the conversation on screen, or none
+  assert.equal(new ChatSocket({ onMessage() {}, space: () => WS }).wantSpace(), WS);
+  assert.equal(new ChatSocket({ onMessage() {}, space: () => 'ws_bad' }).wantSpace(), '');
+  assert.equal(new ChatSocket({ onMessage() {} }).wantSpace(), '');
+  SS.setLens(false);
 });
 
 test('new work chat: the projects, the folder already made, the last one used', () => {
@@ -239,4 +294,39 @@ test('nginx: Lavoro reaches the hub, tracker, attachments and policy of a work s
     '/app/approvals', '/internal/x', `/app/spaces/${WS}/projects/${P}/forks/x`, "/code/forks/../x",
     `/app/spaces/${WS}/projects/${P}/architecture/x`, `/app/spaces/${WS}/projects/${P}/architecture/render/x`])
     assert.ok(!re.test('/assist/v1' + no), no);
+});
+
+test('lookingAt: the page\'s work space, else the lens\'s first, else personal; nothing stored', () => {
+  const W2 = { id: WS2, kind: 'work', name: 'Beta', scope_id: 'w-beta' };
+  const works = [W, W2];
+  assert.equal(SS.lookingAt({ page: WS2, lens: false, works }), W2);       // the project / conversation on screen
+  assert.equal(SS.lookingAt({ page: WS2, lens: true, works }), W2);
+  assert.equal(SS.lookingAt({ page: '', lens: true, works }), W);          // lens: the first
+  assert.equal(SS.lookingAt({ page: '', lens: true, works: [W2] }), W2);   // the only one
+  assert.equal(SS.lookingAt({ page: '', lens: false, works }), null);      // personal
+  assert.equal(SS.lookingAt({ page: 'ws_01JZZZZZZZZZZZZZZZZZZZZZZZ', lens: false, works }), null);  // not theirs
+  assert.equal(SS.lookingAt({ page: WS, lens: true, works: [P] }), null);  // no work space
+  assert.equal(SS.lookingAt(), null);
+  // with the dashboard's state: the page says it, the shell clears it
+  const st = new Map();
+  globalThis.localStorage = { getItem: k => st.get(k) ?? null, setItem: (k, v) => st.set(k, v), removeItem: k => st.delete(k) };
+  SS.setSpaces(on(P, W, W2));
+  SS.setLens(false);
+  assert.equal(SS.lookingAtNow(), null);
+  SS.setPageSpace(WS2);
+  assert.equal(SS.lookingAtNow(), W2);
+  SS.setPageSpace('');
+  SS.setLens(true);
+  assert.equal(SS.lookingAtNow(), W);
+  SS.setPageSpace('ws_<script>');
+  assert.equal(SS.lookingAtNow(), W);
+  SS.setLens(false);
+  assert.equal(st.size, 0);
+  delete globalThis.localStorage;
+  // the dock, the voice chat and the palette follow it, with the work starters back
+  for (const f of ['dock.js', 'voice-chat.js', 'search-palette.js'])
+    assert.match(readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8'), /lookingAtNow\(\)/, f);
+  const dock = readFileSync(new URL('../js/dock.js', import.meta.url), 'utf8');
+  assert.match(dock, /lookingAtNow\(\) \? STARTERS_WORK : STARTERS/);
+  assert.match(dock, /lookingAtNow\(\) \? t\('dock\.blurb_work'\)/);
 });

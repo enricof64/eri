@@ -52,8 +52,9 @@ export const NAV = [
 /**
  * The «Lavoro» shell (work spaces, Phase 2 web): Oggi Lavoro, Progetti (with
  * the project page), Ticket, Chat, Altro — the approved information
- * architecture — then the sections that already work inside a space.
- * `work: true` marks the sections that exist only in a work space.
+ * architecture — then the sections that can read a work space's archive.
+ * `work: true` marks the sections that exist only with work spaces.
+ * «Modalità Lavoro» puts it first (SPEC §131); it never hides the rest.
  */
 export const WORK_NAV = [
   { group: 'lavoro', items: [
@@ -94,13 +95,19 @@ export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x
 export const OWN_IDENTITY_TABS = ['chat', 'eri'];
 
 /**
- * Is the header's user switch shown? Only with more than one choice, outside a
- * work space (the archive is the space itself, SPEC §56) and outside the
- * sections that ignore it.
+ * Is the header's user switch shown? Only with more than one choice and
+ * outside the sections that ignore it.
  */
-export function userSwitchShown(choices, work, tab) {
-  return choices > 1 && !work && !OWN_IDENTITY_TABS.includes(tab);
+export function userSwitchShown(choices, tab) {
+  return choices > 1 && !OWN_IDENTITY_TABS.includes(tab);
 }
+
+/**
+ * The sections that can read a work space's archive instead of the person's
+ * (SPEC §56.2): there the archive chips also offer the work spaces, an
+ * explicit choice inside the section (SPEC §131).
+ */
+export const ARCHIVE_TABS = WORK_NAV.find(g => g.group === 'conoscenza').items.map(x => x.id);
 
 /**
  * Sections merged into others by the redesign: an old link or a stored
@@ -114,23 +121,32 @@ export const ALIASES = { voce: 'journal', accessi: 'sistema', gestisci: 'sistema
 export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
 
 /**
- * The sidebar groups for the active space (`work` = a work space is active).
- * When personal with work spaces, projects come first as the entry point
- * (SPEC §95.7: no switcher, projects first).
+ * The sidebar groups. `lens` = «Modalità Lavoro» (SPEC §131): the work
+ * navigation first, then every personal group without the sections it
+ * already shows — nothing disappears. Without the lens and with work spaces,
+ * projects come first as the entry point (SPEC §95.7).
  */
-export function navGroups(work, hasWork = false) {
-  if (work) return WORK_NAV;
+export function navGroups(lens, hasWork = false) {
+  if (lens && hasWork) return [...WORK_NAV, ...personalRest()];
   return hasWork ? [PROJECTS_GROUP, ...NAV] : NAV;
 }
 
+/** The personal groups minus the sections of the work navigation. */
+function personalRest() {
+  const shown = new Set(WORK_TABS.map(x => x.id));
+  return NAV.map(g => ({ group: g.group, items: g.items.filter(x => !shown.has(x.id)) }))
+    .filter(g => g.items.length);
+}
+
 /**
- * Is a section reachable in the active space?
- * In Personal, `progetti` is reachable only when there are work spaces.
+ * Is a section reachable? Every personal one always; the work sections
+ * (Oggi Lavoro, Progetti, Ticket, Altro) whenever the person has a work space,
+ * with or without the lens — a link from a project page must not bounce.
  */
-export function tabAllowed(id, work, hasWork = false) {
+export function tabAllowed(id, hasWork = false) {
   if (HIDDEN_TABS.some(x => x.id === id)) return true;
-  if (!work && id === 'progetti') return hasWork;
-  return (work ? WORK_TABS : TABS).some(x => x.id === id);
+  if (TABS.some(x => x.id === id)) return true;
+  return hasWork && WORK_TABS.some(x => x.id === id);
 }
 
 /**
@@ -140,12 +156,11 @@ export function tabAllowed(id, work, hasWork = false) {
 export const PROJECTS_GROUP = { group: 'progetti', items: [{ id: 'progetti', icon: 'folder', space: true, work: true }] };
 
 /**
- * Where a section that does not exist in this space lands (handoff §5: «a page
- * not available there redirects»): Oggi Lavoro in a work space, Oggi in
- * Personal.
+ * Where a section that does not exist lands (handoff §5): Oggi Lavoro with
+ * «Modalità Lavoro», Oggi otherwise.
  */
-export function landing(work) {
-  return work ? 'lavoro' : 'oggi';
+export function landing(lens) {
+  return lens ? 'lavoro' : 'oggi';
 }
 
 /**
@@ -168,11 +183,12 @@ export const BOTTOM_WORK = [
 ];
 
 /**
- * The mobile bottom bar. In personal with work spaces, Progetti replaces Cerca
- * (entry point to projects); the sheet will have Cerca instead.
+ * The mobile bottom bar. With «Modalità Lavoro», the work bar. Without it and
+ * with work spaces, Progetti replaces Cerca (entry point to projects); the
+ * sheet has Cerca instead.
  */
-export function bottomItems(work, hasWork = false) {
-  if (work) return BOTTOM_WORK;
+export function bottomItems(lens, hasWork = false) {
+  if (lens && hasWork) return BOTTOM_WORK;
   if (hasWork)
     return [
       { id: 'oggi', icon: 'wb_sunny' },
@@ -199,17 +215,22 @@ export const WORK_MORE = [
 ];
 
 /**
- * The «Altro» sheet. Personal: every section that is not in the bar. Work:
- * Lavoro's Altro sections, the other sections of the space, and «Torna a
- * Personale». With work spaces, the bar has Progetti instead of Cerca, so
- * Cerca moves to the sheet.
+ * The «Altro» sheet: every section that is not in the bar, then — with work
+ * spaces — the «Modalità Lavoro» toggle. With the lens: Lavoro's Altro
+ * sections, the other work sections, then every personal section (SPEC §131:
+ * nothing disappears). Without it and with work spaces, the bar has Progetti
+ * instead of Cerca, so Cerca moves to the sheet.
  */
-export function sheetItems(work, hasWork = false) {
-  const inBar = new Set(bottomItems(work, hasWork).map(x => x.id).filter(Boolean));
-  if (!work) return TABS.filter(x => !inBar.has(x.id));
+export function sheetItems(lens, hasWork = false) {
+  const inBar = new Set(bottomItems(lens, hasWork).map(x => x.id).filter(Boolean));
+  const toggle = hasWork ? [{ action: 'work-mode', icon: 'work' }] : [];
+  if (!(lens && hasWork)) return [...TABS.filter(x => !inBar.has(x.id)), ...toggle];
+  const work = WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro');
+  const listed = new Set([...inBar, ...work.map(x => x.id)]);
   return [
     ...WORK_MORE.map(x => ({ id: 'altro', ...x })),
-    ...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'),
-    { action: 'personal', icon: 'logout' },
+    ...work,
+    ...TABS.filter(x => !listed.has(x.id)),
+    ...toggle,
   ];
 }

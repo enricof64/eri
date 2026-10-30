@@ -33,8 +33,12 @@
       "active": "Spazio attivo: {name}",
       "link_unavailable": "Quello spazio non è disponibile per te: resti dove sei",
       "sheet_personal": "Spazio personale",
-      "sheet_work": "Spazio {name}",
-      "back_personal": "Tutte le sezioni"
+      "sheet_work": "Spazio {name}"
+    },
+    "lens": {
+      "label": "Modalità Lavoro",
+      "on": "Modalità Lavoro attiva",
+      "archive": "Archivio: {name}"
     }
   },
   "lang": {
@@ -617,7 +621,9 @@
         "note": "Valgono per ERI Chat e per la chat del web. Il compositore può cambiarle per la conversazione aperta.",
         "projects_space_label": "Spazio dei nuovi progetti",
         "projects_space_auto": "Automatico (dove sono i tuoi progetti)",
-        "projects_space_personal": "Personale"
+        "projects_space_personal": "Personale",
+        "work_mode_label": "Modalità Lavoro all'avvio",
+        "work_mode_note": "Vale sui dispositivi dove non l'hai ancora accesa o spenta a mano: lì resta la scelta del dispositivo."
       },
       "asp": {
         "title": "Aspetto",
@@ -4031,7 +4037,8 @@
       "search": "Cerca nei ticket",
       "none": "Nessun ticket",
       "none_mine": "Niente assegnato a te",
-      "task_hint": "Gli stessi ticket possono comparire in ERI Task, nella lista «Lavoro: assegnati a me», se la attivi lì."
+      "task_hint": "Gli stessi ticket possono comparire in ERI Task, nella lista «Lavoro: assegnati a me», se la attivi lì.",
+      "pick_project": "Hai più spazi di lavoro: scegli prima il progetto del ticket"
     },
     "altro": {
       "section": {
@@ -4114,7 +4121,8 @@
         "approve": "Con approvazione",
         "deny": "Vietato"
       },
-      "hook_stats_many": "{count} consegne · ultima {last}"
+      "hook_stats_many": "{count} consegne · ultima {last}",
+      "no_space": "Nessuno spazio di lavoro"
     }
   },
   "connector": {

@@ -49,7 +49,11 @@ import io.github.enricof64.eri.ui.theme.Space as Gap
 
 /** Progetti (mockup): the space's projects with open tickets, a PR/CI chip and the last activity. */
 @Composable
-fun WorkProjects(vm: WorkViewModel, ui: WorkUi, space: Space, onOpen: (String) -> Unit) {
+fun WorkProjects(
+    vm: WorkViewModel, ui: WorkUi, space: Space, onOpen: (String) -> Unit,
+    /** SPEC §95.7: the project's space as a small label, only with two or more work spaces. */
+    spaceLabel: (String) -> String? = { null },
+) {
     val c = BrainTheme.colors
     val tint = workTint(space)
     var creating by remember { mutableStateOf(false) }
@@ -79,7 +83,8 @@ fun WorkProjects(vm: WorkViewModel, ui: WorkUi, space: Space, onOpen: (String) -
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val repo = primary?.ref?.let(::repoShort)?.let { r -> if (mirrors.isNotEmpty()) stringResource(R.string.work_repo_with_mirror, r) else r }
-                            Text(repo ?: stringResource(R.string.work_no_repo), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(repo ?: stringResource(R.string.work_no_repo), spaceLabel(p.id)).joinToString(" · "),
+                                style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Spacer(Modifier.height(10.dp))

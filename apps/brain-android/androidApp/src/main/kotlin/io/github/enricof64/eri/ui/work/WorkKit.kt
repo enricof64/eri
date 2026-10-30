@@ -209,8 +209,8 @@ object WorkHandoff {
 
 /** «LAVORO · GIOVEDÌ 15»: the kicker of Oggi. */
 @Composable
-fun todayKicker(space: Space): String {
+fun todayKicker(name: String): String {
     val d = LocalDate.now()
     val day = d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d"))
-    return "${space.name} · $day"
+    return "$name · $day"
 }

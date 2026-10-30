@@ -17,12 +17,15 @@
  */
 import { t, lang } from '../i18n.js';
 import { escHtml, toast } from '../ui.js';
-import { assist } from './client.js';
+import { assist as rawAssist } from './client.js';
 import * as SK from './skills.js';
 
 const enc = encodeURIComponent;
 const K = { data: null, page: 'list', cur: null, busy: false, imp: null, upd: null, q: '', col: null, side: '' };
 let redraw = () => {};
+// The Studio's transport: the chat's, so a work conversation's space goes along (SPEC §131).
+let transport = rawAssist;
+const assist = (path, opts) => transport(path, opts);
 let errorText = e => String((e && e.message) || e);
 
 const badge = (text, tone) => `<span class="chat-auto-badge" data-tone="${escHtml(tone || 'idle')}">${escHtml(text)}</span>`;
@@ -31,6 +34,7 @@ const fail = e => toast(errorText(e));
 /** `c`: {render(), errorText(e)} from the Studio. */
 export function configure(c) {
   if (c.render) redraw = c.render;
+  if (c.assist) transport = c.assist;
   if (c.errorText) errorText = c.errorText;
 }
 

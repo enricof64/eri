@@ -33,18 +33,13 @@
     <string name="channel_should_popup">dovrebbe comparire in primo piano</string>
     <string name="channel_fix">Correggi</string>
     <!-- Spazi (SPEC §56) -->
-    <string name="space_switched">Passato a %1$s</string>
     <string name="space_unavailable">Questo spazio non è disponibile su questo profilo.</string>
     <string name="space_personal">Personale</string>
-    <string name="space_switcher_label">Spazio: %1$s. Tocca per cambiare.</string>
-    <string name="space_personal_only_title">%1$s è personale</string>
-    <string name="space_personal_only_body">Sei in %1$s: qui ERI Brain mostra memorie, diario, documenti e notifiche dello spazio. Chat e codice sono in ERI Chat.</string>
     <string name="space_back_to_personal">Torna a Personale</string>
     <string name="spaces_title">Spazi</string>
     <string name="spaces_subtitle">Personale e lavoro, separati</string>
     <string name="spaces_disabled">Gli spazi non sono attivi su questo server: tutto è nel tuo spazio Personale.</string>
     <string name="spaces_mine">I tuoi spazi</string>
-    <string name="spaces_active">attivo qui</string>
     <string name="spaces_create">Crea spazio di lavoro</string>
     <string name="spaces_create_more">Crea un altro spazio di lavoro</string>
     <string name="spaces_default_name">Lavoro</string>
@@ -268,6 +263,14 @@
     <string name="work_more_calendar_hint">Livello Lavoro: oggi le scadenze dei ticket; le riunioni quando il calendario avrà il livello Lavoro</string>
     <string name="work_more_settings">Impostazioni di Lavoro</string>
     <string name="work_more_settings_hint">Nome, membri, brief del mattino</string>
+    <string name="work_lens">Modalità Lavoro</string>
+    <string name="work_lens_short">Lavoro</string>
+    <string name="work_more_memories">Memorie</string>
+    <string name="work_more_memories_hint">Cosa ricorda ERI in %1$s</string>
+    <string name="work_more_journal">Diario</string>
+    <string name="work_more_journal_hint">Il diario di %1$s</string>
+    <string name="work_more_personal">Sezioni personali</string>
+    <string name="work_more_personal_hint">Agenda, memorie, documenti, contatti… senza uscire da Lavoro</string>
     <string name="work_more_agents_none">Nessun agente in questo spazio</string>
     <string name="work_more_loading">Caricamento…</string>
     <string name="work_more_manage_web">Gestisci in Studio sul web ›</string>

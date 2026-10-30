@@ -12,10 +12,14 @@
  *   publish.
  *
  * Every number comes from those answers; a part that fails says so alone.
+ *
+ * Across every work space of the person (SPEC §131: no active space): each
+ * part reads each space and merges; with one work space it is just that one.
+ * Every row keeps its space, and acting on it names that space.
  */
 import { escHtml, icon, orb, toast } from '../ui.js';
 import { t, d as fmtDate } from '../i18n.js';
-import { workSpace } from '../space-state.js';
+import { workSpaces, setPageSpace } from '../space-state.js';
 import { state, showTab } from '../app.js';
 import * as M from '../work/model.js';
 import * as W from '../work/api.js';
@@ -23,7 +27,9 @@ import { card, empty, note, loading, failed, ticketRow, badge, dot, ago, errText
 import { openTicket } from '../work/ticket-ui.js';
 
 let root = null;
-let ctx = { sid: '', projects: [], members: [] };
+// Per space: its projects and members (`bySid`), for the rows that open a ticket.
+let ctx = { bySid: {} };
+const of = sid => ctx.bySid[sid] || { projects: [], members: [] };
 
 export async function init(el) {
   root = el;
@@ -31,10 +37,12 @@ export async function init(el) {
 }
 
 export async function refresh() {
-  const ws = workSpace();
-  if (!root || !ws) return;
-  const sid = ws.id;
-  ctx = { sid, projects: [], members: [] };
+  const all = workSpaces();
+  if (!root || !all.length) return;
+  // Oggi Lavoro is a work page: «Chiedi a ERI» asks in the first (or only)
+  // work space, lens or not (SPEC §131).
+  setPageSpace(all[0].id);
+  ctx = { bySid: {} };
   const dateLine = fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
   root.innerHTML = `<div class="wk-page">
     <header class="wk-hero">
@@ -54,19 +62,38 @@ export async function refresh() {
   root.onclick = onClick;
   root.onchange = onChange;
 
-  const [work, projects, members, prefs] = await Promise.all([
+  const [work, per, prefs] = await Promise.all([
     W.meWork().catch(e => ({ error: e })),
-    W.projects(sid).catch(() => []),
-    W.members(sid).catch(() => []),
+    Promise.all(all.map(s => Promise.all([W.projects(s.id).catch(() => []), W.members(s.id).catch(() => [])])
+      .then(([projects, members]) => ({ sid: s.id, projects, members })))),
     W.agendaPrefs().catch(() => null),
   ]);
   if (!root.isConnected) return;
-  ctx.projects = projects; ctx.members = members;
-  const mine = work.error ? null : M.workOf(work, sid);
+  for (const x of per) ctx.bySid[x.sid] = { projects: x.projects, members: x.members };
+  const mine = work.error ? null : mergeWork(all.map(s => [s.id, M.workOf(work, s.id)]));
   part('brief', briefHtml(work.error, mine, prefs));
   part('mine', mineHtml(work.error, mine));
-  renderHeld(sid);
-  renderCode(sid, projects, work.error ? state.primary : (work.user_id || state.primary));
+  renderHeld(all.map(s => s.id));
+  const projects = per.flatMap(x => x.projects.map(p => ({ ...p, _sid: x.sid })));
+  renderCode(projects, work.error ? state.primary : (work.user_id || state.primary));
+}
+
+/**
+ * «My work» of several spaces as one: the counts added up, the rows of each
+ * space tagged with it (`_sid`). null when no space has anything to say.
+ */
+function mergeWork(pairs) {
+  const got = pairs.filter(([, w]) => w);
+  if (!got.length) return null;
+  const counts = {};
+  const tag = (sid, list) => (list || []).map(tk => ({ ...tk, _sid: sid }));
+  const out = { counts, assigned: [], due_soon: [] };
+  for (const [sid, w] of got) {
+    for (const [k, v] of Object.entries(w.counts || {})) counts[k] = (counts[k] || 0) + (Number(v) || 0);
+    out.assigned.push(...tag(sid, w.assigned));
+    out.due_soon.push(...tag(sid, w.due_soon));
+  }
+  return out;
 }
 
 function part(name, html) {
@@ -105,15 +132,15 @@ function mineHtml(err, mine) {
   const action = `<button type="button" class="wk-btn wk-btn--ghost" data-go="ticket">${escHtml(t('tab.lavoro.all_tickets'))}</button>`;
   if (err) return card('task_alt', t('tab.lavoro.assigned'), '', failed(err, t('tab.lavoro.assigned')), { action });
   const rows = M.myRows(mine);
-  const pname = id => (ctx.projects.find(p => p.id === id) || {}).name || '';
+  const pname = (sid, id) => (of(sid).projects.find(p => p.id === id) || {}).name || '';
   const body = rows.length
-    ? '<div class="wk-list">' + rows.map(tk => ticketRow(tk, { project: pname(tk.project && tk.project.id), showProject: true })).join('') + '</div>'
+    ? '<div class="wk-list">' + rows.map(tk => ticketRow(tk, { project: pname(tk._sid, tk.project && tk.project.id), showProject: true, sid: tk._sid })).join('') + '</div>'
     : empty(t('tab.lavoro.assigned_none'));
   return card('task_alt', t('tab.lavoro.assigned'), rows.length ? String(rows.length) : '', body, { action });
 }
 
 // ── code: PRs to review and CI ──────────────────────────────────────────────
-async function renderCode(sid, projects, me) {
+async function renderCode(projects, me) {
   const withRepo = projects.filter(p => p.status === 'active' && M.repos(p).primary)
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || ''))).slice(0, 8);
   if (!withRepo.length) {
@@ -124,13 +151,16 @@ async function renderCode(sid, projects, me) {
   // «Da rivedere» leaves out the person's own PRs: their forge logins come
   // from «Account collegati» (SPEC §68.3). Without a mapping every PR shows.
   let logins = [];
-  try { logins = M.loginsOf(await W.identities(sid), me); } catch { /* no mapping */ }
+  for (const sid of [...new Set(withRepo.map(p => p._sid))]) {
+    try { logins.push(...M.loginsOf(await W.identities(sid), me)); } catch { /* no mapping */ }
+  }
+  logins = [...new Set(logins)];
   const results = [];
   // Three at a time: the forge answers are cached server side, but 14
   // projects at once would still be 14 parallel requests.
   for (let i = 0; i < withRepo.length; i += 3) {
     const chunk = withRepo.slice(i, i + 3);
-    results.push(...await Promise.all(chunk.map(p => W.code(sid, p.id).then(c => ({ p, c })).catch(e => ({ p, e })))));
+    results.push(...await Promise.all(chunk.map(p => W.code(p._sid, p.id).then(c => ({ p, c })).catch(e => ({ p, e })))));
   }
   if (!root || !root.isConnected) return;
   const prs = [], ci = [], down = [];
@@ -167,19 +197,22 @@ async function renderCode(sid, projects, me) {
 const safeUrl = u => (/^https:\/\//.test(String(u || '')) ? String(u) : '#');
 
 // ── held agent comments ─────────────────────────────────────────────────────
-async function renderHeld(sid) {
-  let rows;
-  try { rows = await W.held(sid); } catch (e) {
-    // Tracker sync off on this server: nothing is ever held, say nothing.
-    part('held', e.status === 404 ? '' : card('smart_toy', t('tab.lavoro.held'), '', failed(e, t('tab.lavoro.held'))));
+async function renderHeld(sids) {
+  const got = await Promise.all(sids.map(sid => W.held(sid)
+    .then(list => ({ rows: (list || []).map(h => ({ ...h, _sid: sid })) })).catch(e => ({ e }))));
+  // Tracker sync off on this server: nothing is ever held, say nothing.
+  const err = got.find(g => g.e && g.e.status !== 404);
+  if (got.every(g => g.e)) {
+    part('held', err ? card('smart_toy', t('tab.lavoro.held'), '', failed(err.e, t('tab.lavoro.held'))) : '');
     return;
   }
+  const rows = got.flatMap(g => g.rows || []);
   if (!root || !root.isConnected) return;
   const body = rows.length ? '<div class="wk-list">' + rows.map(h => `<div class="wk-row wk-row--static">
       ${icon('smart_toy', { size: 18, cls: 'wk-row-icon' })}
-      <span class="wk-row-main"><button type="button" class="wk-linkbtn" data-ticket="${escHtml(h.ticket_id)}">${escHtml(h.key)}</button>
+      <span class="wk-row-main"><button type="button" class="wk-linkbtn" data-ticket="${escHtml(h.ticket_id)}" data-sid="${escHtml(h._sid)}">${escHtml(h.key)}</button>
         <span class="wk-row-meta">${escHtml([h.author, ago(h.created_at)].filter(Boolean).join(' · '))}</span></span>
-      <button type="button" class="wk-btn wk-btn--ghost" data-publish="${escHtml(h.comment_id)}">${escHtml(t('tab.lavoro.publish'))}</button>
+      <button type="button" class="wk-btn wk-btn--ghost" data-publish="${escHtml(h.comment_id)}" data-sid="${escHtml(h._sid)}">${escHtml(t('tab.lavoro.publish'))}</button>
     </div>`).join('') + '</div>' + note(t('tab.lavoro.held_hint'))
     : empty(t('tab.lavoro.held_none'));
   part('held', card('smart_toy', t('tab.lavoro.held'), rows.length ? String(rows.length) : '', body));
@@ -192,14 +225,18 @@ async function onClick(e) {
   const go = e.target.closest('[data-go]');
   if (go) return showTab(go.dataset.go);
   const tk = e.target.closest('[data-ticket]');
-  if (tk) return openTicket({ sid: ctx.sid, ref: tk.dataset.ticket, members: ctx.members, projects: ctx.projects, onChange: refresh });
+  if (tk) {
+    const sid = tk.dataset.sid || '';
+    if (!sid) return;
+    return openTicket({ sid, ref: tk.dataset.ticket, members: of(sid).members, projects: of(sid).projects, onChange: refresh });
+  }
   const pub = e.target.closest('[data-publish]');
   if (pub) {
     pub.disabled = true;
     try {
-      await W.publish(ctx.sid, pub.dataset.publish);
+      await W.publish(pub.dataset.sid, pub.dataset.publish);
       toast(t('tab.lavoro.published'));
-      renderHeld(ctx.sid);
+      renderHeld(workSpaces().map(s => s.id));
     } catch (err) { toast(errText(err)); pub.disabled = false; }
   }
 }

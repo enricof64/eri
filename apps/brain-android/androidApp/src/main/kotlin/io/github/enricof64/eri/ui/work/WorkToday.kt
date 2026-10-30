@@ -44,12 +44,19 @@ import io.github.enricof64.eri.ui.theme.Space as Gap
  * the work agenda (ticket due dates; hidden when there is none).
  */
 @Composable
-fun WorkToday(vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) -> Unit, onEri: () -> Unit, onProject: (String) -> Unit) {
+fun WorkToday(
+    vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) -> Unit, onEri: () -> Unit, onProject: (String) -> Unit,
+    /** SPEC §131: the view model of the space an item (held comment id) lives in; [vm] with one space. */
+    vmFor: (String) -> WorkViewModel = { vm },
+    /** Every work space at once (the lens with two or more). */
+    allSpaces: Boolean = false,
+) {
     val c = BrainTheme.colors
     val tint = workTint(space)
     val work = ui.myWork.data
-    val mine = work?.let { WorkRules.assignedToMe(it, space.id) }.orEmpty()
-    val review = work?.let { WorkRules.inReview(it, space.id) }.orEmpty()
+    val only = space.id.takeUnless { allSpaces }
+    val mine = work?.let { WorkRules.assignedToMe(it, only) }.orEmpty()
+    val review = work?.let { WorkRules.inReview(it, only) }.orEmpty()
     val projectsById = ui.projects.data.orEmpty().associateBy { it.id }
     // PRs to review and red CI, from the projects' «Codice» (only where a forge is linked)
     val pulls = ui.code.flatMap { (pid, code) -> code.forge?.pulls.orEmpty().filter { !it.draft }.map { pid to it } }.take(5)
@@ -132,7 +139,7 @@ fun WorkToday(vm: WorkViewModel, ui: WorkUi, space: Space, onTicket: (String) ->
                             Text(h.key ?: h.ticketId.orEmpty(), style = BrainType.body, color = c.t1)
                             Text(h.author.orEmpty(), style = BrainType.meta, color = c.t3)
                         }
-                        BrainButton(stringResource(R.string.work_held_publish), { vm.publish(h.commentId, done) }, filled = false, height = 44.dp)
+                        BrainButton(stringResource(R.string.work_held_publish), { vmFor(h.commentId).publish(h.commentId, done) }, filled = false, height = 44.dp)
                     }
                 }
             }

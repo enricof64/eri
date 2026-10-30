@@ -60,15 +60,25 @@ import io.github.enricof64.eri.ui.components.BrainNavBar
 import io.github.enricof64.eri.ui.components.NavSlot
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.sections.SnackMessage
-import io.github.enricof64.eri.ui.spaces.SecondBrainSpaceSwitcher
+import io.github.enricof64.eri.ui.spaces.WorkLensToggle
+import io.github.enricof64.eri.ui.sections.AppSection
+import io.github.enricof64.eri.ui.sections.SectionContent
+import io.github.enricof64.eri.ui.components.BrainChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.key
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 /** A ticket asked from outside (a notification's `brain://work/…/tickets/<id>`); `nonce` = twice counts twice. */
-data class WorkTicketRequest(val ticketId: String, val nonce: Long = System.nanoTime())
+data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
 
 /** A project asked from outside (a deep link `brain://work/…/projects/<id>`); `nonce` = twice counts twice. */
-data class WorkProjectRequest(val projectId: String, val nonce: Long = System.nanoTime())
+data class WorkProjectRequest(val projectId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
+
+/** A personal section asked from outside while the lens is on (SectionNav); `nonce` = twice counts twice. */
+data class WorkSectionRequest(val section: AppSection, val nonce: Long = System.nanoTime())
 
 private val WorkSaver = listSaver<WorkState, String>(save = { WorkNav.save(it) }, restore = { WorkNav.restore(it) })
 
@@ -76,61 +86,106 @@ private val WorkSaver = listSaver<WorkState, String>(save = { WorkNav.save(it) }
 private val NAV_BAR_HEIGHT = 78.dp
 
 /**
- * The Lavoro shell (SPEC §77): what Second Brain shows while a work space is
- * active. Bar: Oggi · Progetti · [ERI orb] · Ticket · Altro. The space chip at
- * the top switches spaces; Personale brings back the personal shell exactly
- * as it was (its navigation state is kept by HomeScreen, untouched).
+ * The Lavoro shell (SPEC §77, §131): what Second Brain shows with «Modalità
+ * Lavoro» on. Bar: Oggi · Progetti · [ERI orb] · Ticket · Altro. Oggi, Progetti
+ * and Ticket read EVERY work space of the person ([WorkMerge]); a project or a
+ * ticket opens in its own space; ERI and Altro are one space's, picked with
+ * chips only with two or more (§95.10). The switch in the top bar turns the
+ * lens off (the personal shell, its navigation state kept by HomeScreen);
+ * Altro also opens the personal sections here.
  *
  * [orb] draws the bar's orb (HomeScreen's, so ERI looks the same in both shells).
  */
 @Composable
 fun WorkShell(
-    space: Space,
+    spaces: List<Space>,
     profile: Profile?,
     onProfileClick: () -> Unit,
     ticketRequest: WorkTicketRequest? = null,
     projectRequest: WorkProjectRequest? = null,
+    sectionRequest: WorkSectionRequest? = null,
     orb: @Composable (onTap: () -> Unit) -> Unit,
 ) {
+    if (spaces.isEmpty()) return
     val app = LocalContext.current.container
     val ctx = LocalContext.current
-    val vm = viewModel(key = "work-${space.id}") { WorkViewModel(app, space.id) }
-    vm.describe = { describeWorkError(ctx, it) }
-    val ui by vm.state.collectAsStateWithLifecycle()
-    var nav by rememberSaveable(space.id, stateSaver = WorkSaver) { mutableStateOf(WorkState()) }
-    LaunchedEffect(ticketRequest) { ticketRequest?.let { nav = WorkNav.openTicket(nav, it.ticketId) } }
-    LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId) } }
-    LaunchedEffect(space.id) { vm.refreshToday() }
+    val vms = spaces.map { s -> key(s.id) { viewModel(key = "work-${s.id}") { WorkViewModel(app, s.id) } } }
+    val uis = vms.map { v -> key(v.spaceId) { v.describe = { describeWorkError(ctx, it) }; v.state.collectAsStateWithLifecycle().value } }
+    val merged = WorkMerge.merge(vms.map { it.spaceId }.zip(uis))
+    var nav by rememberSaveable(stateSaver = WorkSaver) { mutableStateOf(WorkState()) }
+    /** ERI and Altro with two or more work spaces: the one shown (null = the first). */
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val primary = spaces.first()
+    val many = spaces.size > 1
+    fun spaceFor(id: String?): String = id?.let { merged.spaceOf[it] } ?: primary.id
+    val focus = (nav.space ?: picked)?.let { id -> spaces.firstOrNull { it.id == id } } ?: primary
+    val focusIndex = vms.indexOfFirst { it.spaceId == focus.id }.coerceAtLeast(0)
+    val vm = vms[focusIndex]
+    val ui = uis[focusIndex]
+    val primaryVm = vms.first()
+    fun vmOf(id: String?): WorkViewModel = vms.firstOrNull { it.spaceId == id } ?: primaryVm
+    LaunchedEffect(ticketRequest) { ticketRequest?.let { nav = WorkNav.openTicket(nav, it.ticketId, it.spaceId ?: spaceFor(it.ticketId)) } }
+    LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId, space = it.spaceId ?: spaceFor(it.projectId)) } }
+    LaunchedEffect(sectionRequest) { sectionRequest?.let { nav = WorkNav.openSection(nav, it.section.name) } }
+    LaunchedEffect(spaces.map { it.id }) { vms.forEach { it.refreshToday() } }
     BackHandler(enabled = WorkNav.back(nav) != null) { WorkNav.back(nav)?.let { nav = it } }
-    SnackMessage(ui.message, vm::consumeMessage)
+    vms.forEachIndexed { i, v -> key(v.spaceId) { SnackMessage(uis[i].message, v::consumeMessage) } }
+
+    val openTicket: (String) -> Unit = { ref -> nav = WorkNav.openTicket(nav, ref, spaceFor(ref)) }
+    val openProject: (String) -> Unit = { pid -> nav = WorkNav.openProject(nav, pid, space = spaceFor(pid)) }
+    val listName = if (many) stringResource(R.string.work_lens_short) else primary.name
+    val section = nav.section?.let { n -> AppSection.entries.firstOrNull { it.name == n } }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = NAV_BAR_HEIGHT + navInset)) {
             val project = nav.project?.let { pid -> ui.projects.data?.firstOrNull { it.id == pid } }
             val (kicker, title) = when {
+                section != null -> listName to section.label
                 nav.project != null -> stringResource(R.string.work_project_kicker) to (project?.name ?: ui.hubs[nav.project]?.data?.project?.name ?: "…")
-                nav.tab == WorkTab.OGGI -> todayKicker(space) to stringResource(R.string.work_tab_today)
-                nav.tab == WorkTab.PROGETTI -> space.name to stringResource(R.string.work_tab_projects)
-                nav.tab == WorkTab.ERI -> space.name to "ERI"
-                nav.tab == WorkTab.TICKET -> space.name to stringResource(R.string.work_tab_tickets)
-                else -> space.name to stringResource(R.string.work_tab_more)
+                nav.tab == WorkTab.OGGI -> todayKicker(listName) to stringResource(R.string.work_tab_today)
+                nav.tab == WorkTab.PROGETTI -> listName to stringResource(R.string.work_tab_projects)
+                nav.tab == WorkTab.ERI -> focus.name to "ERI"
+                nav.tab == WorkTab.TICKET -> listName to stringResource(R.string.work_tab_tickets)
+                else -> focus.name to stringResource(R.string.work_tab_more)
             }
-            WorkTopBar(kicker, title, profile, onProfileClick, onBack = if (nav.project != null) ({ nav = WorkState(tab = WorkTab.PROGETTI) }) else null)
+            val back: (() -> Unit)? = when {
+                section != null -> ({ nav = nav.copy(section = null) })
+                nav.project != null -> ({ nav = WorkState(tab = WorkTab.PROGETTI) })
+                else -> null
+            }
+            WorkTopBar(kicker, title, profile, onProfileClick, onBack = back)
             AnimatedContent(
-                targetState = Triple(nav.tab, nav.project, nav.projectTab),
+                targetState = nav.copy(ticket = null),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "work",
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) { (tab, pid, ptab) ->
+            ) { st ->
+                val pid = st.project
+                val tab = st.tab
+                val sec = st.section?.let { n -> AppSection.entries.firstOrNull { it.name == n } }
                 when {
-                    pid != null -> ProjectPage(vm, ui, space, pid, ptab, onTab = { nav = WorkNav.projectTab(nav, it) }, onTicket = { nav = WorkNav.openTicket(nav, it) })
-                    tab == WorkTab.OGGI -> WorkToday(vm, ui, space, onTicket = { nav = WorkNav.openTicket(nav, it) },
-                        onEri = { nav = WorkNav.go(nav, WorkTab.ERI) }, onProject = { nav = WorkNav.openProject(nav, it) })
-                    tab == WorkTab.PROGETTI -> WorkProjects(vm, ui, space, onOpen = { nav = WorkNav.openProject(nav, it) })
-                    tab == WorkTab.ERI -> WorkEri(vm, ui, space)
-                    tab == WorkTab.TICKET -> WorkTickets(vm, ui, space, onTicket = { nav = WorkNav.openTicket(nav, it) })
-                    else -> WorkMore(vm, ui, space)
+                    sec != null -> SectionContent(sec, Modifier.fillMaxSize())
+                    pid != null -> ProjectPage(vm, ui, focus, pid, st.projectTab, onTab = { nav = WorkNav.projectTab(nav, it) }, onTicket = { nav = WorkNav.openTicket(nav, it) })
+                    tab == WorkTab.OGGI -> WorkToday(primaryVm, merged, primary, onTicket = openTicket,
+                        onEri = { nav = WorkNav.go(nav, WorkTab.ERI) }, onProject = openProject,
+                        vmFor = { id -> vmOf(spaceFor(id)) }, allSpaces = many)
+                    tab == WorkTab.PROGETTI -> WorkProjects(primaryVm, merged, primary, onOpen = openProject,
+                        spaceLabel = { id -> if (many) spaces.firstOrNull { it.id == merged.spaceOf[id] }?.name else null })
+                    tab == WorkTab.ERI -> Column(Modifier.fillMaxSize()) {
+                        if (many) WorkSpaceChips(spaces, focus.id) { picked = it }
+                        Box(Modifier.weight(1f)) { WorkEri(vm, ui, focus) }
+                    }
+                    tab == WorkTab.TICKET -> WorkTickets(primaryVm, merged, primary, onTicket = openTicket,
+                        vmFor = { projectId -> vmOf(spaceFor(projectId)) }, refreshAll = { vms.forEach { it.refreshAllOpen() } })
+                    else -> Column(Modifier.fillMaxSize()) {
+                        if (many) WorkSpaceChips(spaces, focus.id) { picked = it }
+                        Box(Modifier.weight(1f)) {
+                            WorkMore(vm, ui, focus,
+                                onSection = { nav = WorkNav.openSection(nav, it.name) },
+                                onPersonal = { profile?.id?.let { id -> app.workLens.set(id, false) } })
+                        }
+                    }
                 }
             }
         }
@@ -140,8 +195,8 @@ fun WorkShell(
                 NavSlot(stringResource(R.string.work_tab_projects), Icons.Outlined.FolderOpen, Icons.Rounded.FolderOpen),
             ),
             right = listOf(
-                NavSlot(stringResource(R.string.work_tab_tickets), Icons.Outlined.ConfirmationNumber, Icons.Rounded.ConfirmationNumber, badge = ui.mine.data?.size ?: 0),
-                NavSlot(stringResource(R.string.work_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = ui.held.size),
+                NavSlot(stringResource(R.string.work_tab_tickets), Icons.Outlined.ConfirmationNumber, Icons.Rounded.ConfirmationNumber, badge = merged.mine.data?.size ?: 0),
+                NavSlot(stringResource(R.string.work_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = merged.held.size),
             ),
             selected = when (nav.tab) {
                 WorkTab.OGGI -> 0; WorkTab.PROGETTI -> 1; WorkTab.TICKET -> 2; WorkTab.ALTRO -> 3; WorkTab.ERI -> null
@@ -154,7 +209,18 @@ fun WorkShell(
         ) { orb { nav = WorkNav.go(nav, WorkTab.ERI) } }
     }
     nav.ticket?.let { ref ->
-        TicketSheet(vm, ui, space, ref, onDismiss = { nav = nav.copy(ticket = null); vm.closeTicket() })
+        TicketSheet(vm, ui, focus, ref, onDismiss = { nav = nav.copy(ticket = null); vm.closeTicket() })
+    }
+}
+
+/** The work space ERI and Altro show, with two or more (SPEC §95.10: names only then). */
+@Composable
+private fun WorkSpaceChips(spaces: List<Space>, selected: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        spaces.forEach { s -> BrainChip(s.name, selected = s.id == selected, onClick = { onPick(s.id) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp)) }
     }
 }
 
@@ -174,7 +240,7 @@ private fun WorkTopBar(kicker: String, title: String, profile: Profile?, onProfi
             Overline(kicker)
             Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        SecondBrainSpaceSwitcher()
+        WorkLensToggle()
         val cd = stringResource(R.string.work_profile_cd)
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfileClick).semantics { contentDescription = cd },

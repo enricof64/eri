@@ -24,10 +24,10 @@
  * la persona ha davanti (solo il nome della sezione, nessun dato). Se la testata
  * lo dichiara, deve essere vero.
  */
+import { lookingAtNow, spaceHeader } from './space-state.js';
 import { escHtml, icon, orb, setEriMode, eriMode } from './ui.js';
 import { t } from './i18n.js';
 import { assistantName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
-import { spaceHeaders, workSpace } from './space-state.js';
 
 // Il system prompt nomina l'assistente col nome deciso dal server (assistant.js).
 let NAME = DEFAULT_ASSISTANT_NAME;
@@ -136,9 +136,12 @@ function systemPrompt() {
   return SYSTEM + where;
 }
 
+// The dock acts in the space the person is looking at (SPEC §131): the page's
+// work space, else the lens's, else personal — and offers its starters.
 function starters() {
-  return workSpace() ? STARTERS_WORK : STARTERS;
+  return lookingAtNow() ? STARTERS_WORK : STARTERS;
 }
+const lookHeaders = () => spaceHeader((lookingAtNow() || {}).id);
 
 /** Costruisce il dock la prima volta che serve davvero. */
 function mountDock() {
@@ -195,7 +198,7 @@ function mountDock() {
   // Il modello si LEGGE, non si scrive a mano: brain-assist espone il proprio
   // id e non il modello sotto, e mostrare altro sarebbe inventare. Resta nel
   // `title` della testata; se la fetch fallisce resta «locale», che è vero.
-  fetch('/assist/v1/models', { cache: 'no-store', headers: spaceHeaders({ always: true }) })
+  fetch('/assist/v1/models', { cache: 'no-store', headers: lookHeaders() })
     .then(r => r.ok ? r.json() : null)
     .then(d => {
       const id = d?.data?.[0]?.id;
@@ -250,7 +253,7 @@ export function mountPage(el) {
 
 function emptyState(v) {
   const big = v.kind === 'page';
-  const blurb = workSpace() ? t('dock.blurb_work') : t(big ? 'dock.blurb_page' : 'dock.blurb');
+  const blurb = lookingAtNow() ? t('dock.blurb_work') : t(big ? 'dock.blurb_page' : 'dock.blurb');
   const rows = big ? `<div class="eri-sugs">${starters().map(k => {
     const label = t(`dock.starter.${k}`);
     return `<button type="button" class="eri-sug" data-prompt="${escHtml(label)}">${icon(STARTER_ICONS[k] || 'auto_awesome')}<span>${escHtml(label)}</span></button>`;
@@ -346,7 +349,7 @@ async function send(text) {
   try {
     const r = await fetch('/assist/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...spaceHeaders({ always: true }) },
+      headers: { 'Content-Type': 'application/json', ...lookHeaders() },
       signal: abort.signal,
       body: JSON.stringify({ model: 'eri', stream: true,
         messages: [{ role: 'system', content: systemPrompt() }, ...history] }),
@@ -412,6 +415,18 @@ export function initDock() {
   let open = false;
   try { open = localStorage.getItem(OPEN_KEY) === '1'; } catch { /* vedi theme-boot.js */ }
   toggleDock(open);
+}
+
+let followed = '';
+/**
+ * The page on screen is ready (js/app.js): when the space the person looks at
+ * changed, the dock starts afresh in it — a conversation never crosses spaces.
+ */
+export function followSpace() {
+  const id = (lookingAtNow() || {}).id || '';
+  if (id === followed) return;
+  followed = id;
+  resetDock();
 }
 
 /** The space changed: a conversation never crosses spaces. */

@@ -35,14 +35,15 @@ class AppContainer(context: Context) {
 
     val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     /**
-     * SPEC §56: the active space per profile on this device. Second Brain switches only
-     * its space-aware sections (Memorie, Diario, Documenti, Notifiche): every other
-     * request — Oggi, Agenda, the Assist, the car — stays personal, header or not.
+     * SPEC §56: the spaces of each profile. SPEC §131: Second Brain has no active space
+     * and the client adds no `X-Brain-Space` by itself: each work call names its space
+     * (the Lavoro shell's [io.github.enricof64.eri.shared.net.WorkApi], the work memory
+     * and journal view), every other request is personal.
      */
     val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
-    val http = brainHttpClient(spaces = { token, path ->
-        spaces.headerFor(token, path, io.github.enricof64.eri.shared.spaces.SpaceRules::secondBrainSendsHeader)
-    })
+    /** «Modalità Lavoro» per profile on this device (SPEC §131). */
+    val workLens = io.github.enricof64.eri.ui.work.WorkLensStore(PrefsKeyValueStorage(context))
+    val http = brainHttpClient()
     val repository = BrainRepository(profiles, http, spaces)
     val deviceAgent: DeviceAgent = androidDeviceAgent(context)
     /** P3: app di cui l'Assist non manda mai testo dello schermo né screenshot (resta sul telefono). */

@@ -5,8 +5,8 @@
  * sentence-chunker → pocket-tts streaming → coda playback. Barge-in con tap.
  * History effimera (RAM). Mai LiteLLM: bufferizza l'audio.
  */
+import { lookingAtNow, spaceHeader } from './space-state.js';
 import { assistantName, voiceSystemPrompt, voiceChatTts, DEFAULT_ASSISTANT_NAME } from './assistant.js';
-import { spaceHeaders } from './space-state.js';
 import { setEriMode } from './orb-ui.js';
 
 let SYSTEM = voiceSystemPrompt(DEFAULT_ASSISTANT_NAME);
@@ -223,7 +223,7 @@ export class VoiceSession {
 
     try {
       const r = await fetch('/assist/v1/chat/completions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', ...spaceHeaders({ always: true }) },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...spaceHeader((lookingAtNow() || {}).id) },  // the space looked at (SPEC §131)
         signal: this.abort.signal,
         body: JSON.stringify({ model: 'eri', stream: true,
           messages: [{ role: 'system', content: SYSTEM }, ...this.history] }),

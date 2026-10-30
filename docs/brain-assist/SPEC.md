@@ -14012,40 +14012,6 @@ Code: `brain-assist/assist/project_spaces.py`, `assist/spaces.py` (`narrow_to`),
 (`create`), `assist/history/routes.py`, `assist/main.py` (`/v1/assist`), `assist/project_move.py`. Tests:
 `brain-assist/tests/test_spaces_derive.py`, `tests/test_spaces_code.py`.
 
-## 130. One list of projects, whatever their space (2026-10-29, branch `feat/spaces-one-list`)
-
-**Problem.** ERI Work (`progetti.js`) listed only the projects of work spaces, so a project in the personal
-space appeared in no «Progetti» list; ERI Chat split its panel into «Progetti di lavoro» and «Cartelle
-mie», keeping «lavoro» in the navigation and putting a personal folder linked to a Brain project among the
-plain folders.
-
-**Web (ERI Work «Progetti»).** The list also loads the projects of the personal space (no tickets are
-asked for it: `tickets.work_only`); a failure there leaves the work projects shown. The space label stays
-on only with two or more contributing spaces (§95.10); a personal project reads «Personale». A personal
-project's page opens in place, without switching the dashboard's space, and its work-only parts do not call
-work endpoints: the hub-based cards (decisions, activity, PRs/CI, sessions, chat list), architecture and
-tracker are empty or say «Disponibile solo per i progetti negli spazi di progetto»; the Ticket tab says
-«Ticket: sposta il progetto in «<spazio>» per usarli.» with «Sposta in…» (the move dialog of §57), the
-suggested space being the projects space (§126) when it is a work space, else the first work space (none:
-a plain notice). Members, links and folders keep working (mem0-api serves the personal space too).
-
-**ERI Chat «Progetti».** One section «Progetti» holds every folder with a Brain project behind it
-(`brain_project_id` set, managed or not, any space), then «Cartelle» (folders without a project, system
-folders last). A personal project's row still opens as a folder (its chats); its space label (with 2+
-spaces) reads «Personale». Owner-approved renames, same functions:
-
-| Key | Before | After |
-|---|---|---|
-| `projects_section_work` | Progetti di lavoro | Progetti |
-| `projects_section_mine` | Cartelle mie | Cartelle |
-| `convert_to_work_project`, `convert_dialog_title` | Trasforma in progetto ERI Work | Rendi progetto |
-
-Nothing is removed and no data changes.
-
-Code: `mem0-dashboard/js/tabs/progetti.js`, `js/work/model.js` (`isPersonalSid`, `ticketsNotice`),
-`js/work/api.js` (`defaultProjectsSpace`), Android `app-chat` `WorkProjectModel.kt` (`split`), `ChatHome.kt`,
-strings. Tests: `mem0-dashboard/tests/work.test.mjs`, Android `WorkProjectModelTest`.
-
 ## 129. «Sposta» does not stay stuck on idle sessions (2026-10-29, branch `feat/spaces-move-idle`)
 
 **Why.** Moving a project (§57) is blocked by `code_open` the moment one of its ERI Code sessions is not
@@ -14089,3 +14055,81 @@ Code: `brain-assist/assist/project_move.py` (`collect`'s `blocked` argument, `su
 service.py` (`close_keep`), `brain-assist/assist/code/routes.py` (`finish`). Tests:
 `brain-assist/tests/test_project_move.py`. Web: `mem0-dashboard/js/project-move-ui.js`,
 `mem0-dashboard/js/project-move.js`, `mem0-dashboard/tests/project-move.test.mjs`.
+
+## 130. One list of projects, whatever their space (2026-10-29, branch `feat/spaces-one-list`)
+
+**Problem.** ERI Work (`progetti.js`) listed only the projects of work spaces, so a project in the personal
+space appeared in no «Progetti» list; ERI Chat split its panel into «Progetti di lavoro» and «Cartelle
+mie», keeping «lavoro» in the navigation and putting a personal folder linked to a Brain project among the
+plain folders.
+
+**Web (ERI Work «Progetti»).** The list also loads the projects of the personal space (no tickets are
+asked for it: `tickets.work_only`); a failure there leaves the work projects shown. The space label stays
+on only with two or more contributing spaces (§95.10); a personal project reads «Personale». A personal
+project's page opens in place, without switching the dashboard's space, and its work-only parts do not call
+work endpoints: the hub-based cards (decisions, activity, PRs/CI, sessions, chat list), architecture and
+tracker are empty or say «Disponibile solo per i progetti negli spazi di progetto»; the Ticket tab says
+«Ticket: sposta il progetto in «<spazio>» per usarli.» with «Sposta in…» (the move dialog of §57), the
+suggested space being the projects space (§126) when it is a work space, else the first work space (none:
+a plain notice). Members, links and folders keep working (mem0-api serves the personal space too).
+
+**ERI Chat «Progetti».** One section «Progetti» holds every folder with a Brain project behind it
+(`brain_project_id` set, managed or not, any space), then «Cartelle» (folders without a project, system
+folders last). A personal project's row still opens as a folder (its chats); its space label (with 2+
+spaces) reads «Personale». Owner-approved renames, same functions:
+
+| Key | Before | After |
+|---|---|---|
+| `projects_section_work` | Progetti di lavoro | Progetti |
+| `projects_section_mine` | Cartelle mie | Cartelle |
+| `convert_to_work_project`, `convert_dialog_title` | Trasforma in progetto ERI Work | Rendi progetto |
+
+Nothing is removed and no data changes.
+
+Code: `mem0-dashboard/js/tabs/progetti.js`, `js/work/model.js` (`isPersonalSid`, `ticketsNotice`),
+`js/work/api.js` (`defaultProjectsSpace`), Android `app-chat` `WorkProjectModel.kt` (`split`), `ChatHome.kt`,
+strings. Tests: `mem0-dashboard/tests/work.test.mjs`, Android `WorkProjectModelTest`.
+
+## 131. «Modalità Lavoro» is a lens, not a space you enter (2026-10-29, branch `feat/spaces-lens`)
+
+**Why.** The dashboard and ERI Brain still kept a remembered «active space» (dashboard `localStorage
+sb-space`, Android `SpaceStore`), set by a switcher, sent as `X-Brain-Space` with requests, and deciding
+which shell was shown. With the space now a property of the project (ADR 0008, §128) that state only
+made requests act in the wrong place. Owner-approved removals, exactly: the ERI Brain global space
+switcher (`SecondBrainSpaceSwitcher`) and its remembered active space; the dashboard's remembered active
+space (`sb-space`) and the «Tutte le sezioni» shell entry. Nothing else is removed.
+
+**The lens.** «Modalità Lavoro» is a per-device toggle (web `localStorage sb-work-mode`; Android
+SharedPreferences per profile, `WorkLensStore`), shown only to a person with a work space. A device with
+no choice yet starts from the person's `work_mode` (chat prefs, default `false`, set on the web in
+Impostazioni → Chat «Modalità Lavoro all'avvio»). On: the work navigation first (Oggi lavoro, Ticket,
+Progetti, CI), aggregated over all the person's work spaces (with one work space, exactly that space);
+off: the personal shell. The personal sections stay reachable with the lens on (web: after the work
+groups; Android: Altro → «Sezioni personali»). A deep link to a work project or ticket opens it in its
+space and turns the lens on for that visit; nothing is persisted.
+
+**Where a request acts.** No client sends a space from a remembered choice:
+
+- web `api()` adds `X-Brain-Space` only for a work archive the request names (its `user_id` or an
+  explicit `archive:` is a work space's scope: Cerca, Memorie, Documenti, Diario, Sessioni, with a chip
+  to choose the work archive); `assist()` only for an explicit `spaceId`; the chat WebSocket sends the
+  open view's space in `hello.space_id`;
+- one project's / ticket's / conversation's calls carry their own space (ERI Work calls already did) or
+  rely on the server's derivation (§128);
+- the views that show «what the person is looking at» (chat, dock, voice, ⌘K palette) use the open
+  project's or conversation's space, else with the lens on the first work space, else personal;
+- Android: the HTTP client no longer injects a header; the five per-space Second Brain paths
+  (`SpaceRules.secondBrainSendsHeader`) get it only from a view that names its space (the Work shell's
+  new Memorie / Diario cards); with 2+ work spaces a chip picker chooses (§95.10).
+
+ERI Chat (Android) already took the space from the open chat (§78) and is unchanged; its in-memory space
+is no longer persisted by `SpaceStore` (an older build's saved choice is dropped). The ERI Work launcher
+icon turns the lens on; the ERI Brain icon keeps the device's lens.
+
+Code: web `mem0-dashboard/js/space-state.js`, `js/spaces.js`, `js/api.js`, `js/chat/client.js`,
+`js/shell-model.js`, `js/app.js` and the tabs that read the active space; Android
+`androidApp/.../ui/work/WorkLens.kt`, `ui/HomeScreen.kt`, `ui/work/WorkShell.kt` (`WorkMerge`), `MainActivity.kt`,
+`core/network/.../spaces/SpaceStore.kt`, `net/SectionsApi.kt`; server `assist/chat_prefs.py` (`work_mode`).
+Tests: `mem0-dashboard/tests/spaces.test.mjs`, `shell.test.mjs`, `work.test.mjs`, `chat-prefs-model.test.mjs`;
+Android `WorkShellTest`, `SecondBrainSpacesTest`, `SpacesTest`, `SectionsApiTest`; brain-assist
+`tests/test_chat_prefs.py`.

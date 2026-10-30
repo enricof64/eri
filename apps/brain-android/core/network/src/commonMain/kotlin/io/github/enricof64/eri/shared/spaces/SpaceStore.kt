@@ -30,6 +30,9 @@ object SpaceRules {
     /** The switcher is shown only when the server has spaces on AND the person has two or more. */
     fun switcherVisible(s: SpaceSnapshot): Boolean = s.enabled && s.spaces.size > 1
 
+    /** The person's work spaces, in the server's order; none with spaces off (SPEC §131: the lens reads them all). */
+    fun workSpaces(s: SpaceSnapshot): List<Space> = if (!s.enabled) emptyList() else s.spaces.filter { isWorkId(it.id) }
+
     /**
      * The work space the requests act in, or null = personal (no header, no
      * `hello.space_id`). Null when spaces are off, when nothing is chosen, or
@@ -56,11 +59,12 @@ object SpaceRules {
     private val CONNECTION_LINK = Regex("^/v1/code/connections/[^/]+/spaces(/.*)?$")
 
     /**
-     * Second Brain (androidApp) switches only the sections whose data the server
-     * keeps per space: Memorie, Diario, Documenti, Notifiche. Oggi, Agenda,
-     * Task, Contatti, the phone's Assist… are personal in Phase 1 (design §3.6:
-     * no mail, home, calendar or location tools in a work space), so their
-     * requests never carry the header, whatever the switcher says.
+     * The Second Brain paths whose data the server keeps per space: memories
+     * (and their facets), journal, files, notifications. Second Brain has no
+     * active space (SPEC §131): only a client built with an explicit space —
+     * the Work shell's memory and journal view of the space it shows — sends
+     * the header, and only on these paths. Oggi, Agenda, Task, Contatti, the
+     * phone's Assist… are personal (design §3.6) and never carry it.
      */
     fun secondBrainSendsHeader(path: String): Boolean {
         val p = path.substringBefore('?').trimEnd('/')
@@ -86,18 +90,20 @@ object SpaceRules {
         raw?.let { BrainUri.parse(it) }?.query?.get("space")?.trim()?.takeIf(::isValidId)
 }
 
-/** What one profile knows of its spaces: the last list from the server and the choice on this device. */
+/** What one profile knows of its spaces: the last list from the server and, in memory only, the space of the open chat. */
 @Serializable
 data class SpaceSnapshot(
     val enabled: Boolean = false,
     val spaces: List<Space> = emptyList(),
-    /** The chosen space id; null = personal. */
+    /** The space of the open chat (ERI Chat, SPEC §78); null = personal. Never persisted. */
     val active: String? = null,
 )
 
 /**
- * The active space, per device and per profile (design §7.1: «Persistence: per
- * device and per profile»). Each app keeps its own, like its profiles.
+ * The spaces of each profile, per device and per profile. The list is
+ * persisted; the active space is not (SPEC §131: no client keeps a remembered
+ * space): ERI Chat sets it, in memory, to the space of the chat it opens
+ * (SPEC §78) and every run starts personal. Second Brain never sets it.
  *
  * [headerFor] is what the HTTP client asks on every request: it maps the
  * request's bearer token back to its profile (memoised; tokens never leave
@@ -106,7 +112,6 @@ data class SpaceSnapshot(
 class SpaceStore(
     private val kv: KeyValueStorage,
     private val profiles: ProfileStore,
-    private val rememberActive: Boolean = true,
 ) {
     private val mutex = Mutex()
     private val ser = MapSerializer(String.serializer(), SpaceSnapshot.serializer())
@@ -116,15 +121,13 @@ class SpaceStore(
 
     private fun load(): Map<String, SpaceSnapshot> {
         val m = kv.getString(KEY)?.let { runCatching { BrainJson.decodeFromString(ser, it) }.getOrNull() }.orEmpty()
-        // ERI Chat passes rememberActive=false (SPEC §78: the space follows the open chat;
-        // the app always starts personal); Second Brain keeps true.
-        return if (rememberActive) m else m.mapValues { (_, v) -> v.copy(active = null) }
+        // a choice written by an older version (the Second Brain switcher) is dropped: every run starts personal
+        return m.mapValues { (_, v) -> v.copy(active = null) }
     }
 
     private fun persist(m: Map<String, SpaceSnapshot>) {
-        // the choice stays in memory only: this run follows it, the next one starts personal
-        val toWrite = if (rememberActive) m else m.mapValues { (_, v) -> v.copy(active = null) }
-        kv.putString(KEY, BrainJson.encodeToString(ser, toWrite))
+        // the active space stays in memory only: this run follows it, the next one starts personal
+        kv.putString(KEY, BrainJson.encodeToString(ser, m.mapValues { (_, v) -> v.copy(active = null) }))
         _state.value = m
     }
 

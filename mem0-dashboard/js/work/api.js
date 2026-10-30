@@ -46,10 +46,11 @@ async function mem(sid, path, { method, body, headers = {} } = {}) {
 
 /** brain-assist's app routes, in the space of the path. */
 async function app(sid, path, opts = {}) {
-  // `assist()` adds the ACTIVE space's header; Lavoro only calls these for the
-  // active space, and the server refuses any other (404 space.not_found).
+  // The path's space is also the request's selector (SPEC §131: there is no
+  // active space to borrow it from); the server refuses a space the person is
+  // not in (404 space.not_found).
   try {
-    return await assist(`/v1/app/spaces/${enc(sid)}${path}`, opts);
+    return await assist(`/v1/app/spaces/${enc(sid)}${path}`, { ...opts, spaceId: sid });
   } catch (e) {
     throw new WorkError(e.status || 0, e.code || '', e.message, null);
   }

@@ -58,12 +58,13 @@ export function dueText(due) {
 }
 
 /** A ticket as a list row (button: opens the detail). */
-export function ticketRow(tk, { project = '', workflow = null, showProject = false } = {}) {
+export function ticketRow(tk, { project = '', workflow = null, showProject = false, sid = '' } = {}) {
   const due = tk.due ? dueText(tk.due) : null;
   const meta = [tk.key, showProject && project ? project : '', statusName(tk.status, workflow)].filter(Boolean).join(' · ');
   const extHtml = tk.trust && tk.trust !== 'member' ? badge(t('work.ticket.external'), '') : '';
   const pr = M.priorityTone(tk.priority) ? `<span class="visually-hidden">${escHtml(t(`work.priority.${tk.priority}`))}</span>` : '';
-  return `<button type="button" class="wk-row" data-ticket="${escHtml(tk.id)}">
+  // `sid`: the ticket's space, on a view that lists several (SPEC §131)
+  return `<button type="button" class="wk-row" data-ticket="${escHtml(tk.id)}"${sid ? ` data-sid="${escHtml(sid)}"` : ''}>
       ${dot(M.categoryTone(tk.status_category))}
       <span class="wk-row-main"><span class="wk-row-title">${escHtml(tk.title || '')}</span>
         <span class="wk-row-meta">${escHtml(meta)}</span></span>

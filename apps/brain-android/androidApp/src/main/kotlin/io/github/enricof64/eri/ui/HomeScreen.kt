@@ -137,6 +137,12 @@ fun HomeScreen(
     /** A work project asked from outside (SPEC §77): opened by the Lavoro shell. */
     workProject: io.github.enricof64.eri.ui.work.WorkProjectRequest? = null,
 ) {
+    // SPEC §131: «Modalità Lavoro» on (and a work space) draws the Lavoro shell over every
+    // work space; the personal state below is kept as it is
+    val spaces = io.github.enricof64.eri.ui.spaces.rememberSpaces()
+    val lens = io.github.enricof64.eri.ui.spaces.rememberWorkLens(spaces)
+    val work = io.github.enricof64.eri.ui.work.ShellKind.of(spaces, lens) == io.github.enricof64.eri.ui.work.ShellKind.WORK
+    var workSection by remember { mutableStateOf<io.github.enricof64.eri.ui.work.WorkSectionRequest?>(null) }
     var nav by rememberSaveable(stateSaver = ShellSaver) { mutableStateOf(ShellState(tab = initialTab)) }
     LaunchedEffect(tabRequest) {
         tabRequest?.let { nav = ShellNav.fromTabRequest(nav, it.tab) }
@@ -148,11 +154,14 @@ fun HomeScreen(
     // P7: una sezione chiesta da fuori (deep link brain://calls, «Apri contatto», notifiche)
     val sectionReq by io.github.enricof64.eri.ui.sections.SectionNav.section.collectAsState()
     LaunchedEffect(sectionReq) {
-        sectionReq?.let { nav = ShellNav.open(nav, it.section); io.github.enricof64.eri.ui.sections.SectionNav.consumeSection() }
+        sectionReq?.let {
+            nav = ShellNav.open(nav, it.section)
+            // with the lens on the section opens inside the Lavoro shell (no section disappears)
+            if (work) workSection = io.github.enricof64.eri.ui.work.WorkSectionRequest(it.section)
+            io.github.enricof64.eri.ui.sections.SectionNav.consumeSection()
+        }
     }
-    // SPEC §77: a work space draws the Lavoro shell; the personal state above is kept as it is
-    val workSpace = io.github.enricof64.eri.ui.spaces.activeWorkSpace()
-    BackHandler(enabled = workSpace == null && ShellNav.back(nav) != null) { ShellNav.back(nav)?.let { nav = it } }
+    BackHandler(enabled = !work && ShellNav.back(nav) != null) { ShellNav.back(nav)?.let { nav = it } }
 
     val assist by assistVm.state.collectAsStateWithLifecycle()
     val voice = assist.voice
@@ -167,8 +176,9 @@ fun HomeScreen(
     val openSection: (AppSection) -> Unit = { nav = ShellNav.open(nav, it) }
     val talk: () -> Unit = { nav = ShellNav.go(nav, ShellTab.ERI); assistVm.requestListen() }
 
-    if (workSpace != null) {
-        io.github.enricof64.eri.ui.work.WorkShell(workSpace, profile, onProfileClick, workTicket, workProject) { onTap ->
+    if (work) {
+        io.github.enricof64.eri.ui.work.WorkShell(io.github.enricof64.eri.shared.spaces.SpaceRules.workSpaces(spaces), profile, onProfileClick,
+            workTicket, workProject, workSection) { onTap ->
             NavOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap)
         }
         return
@@ -319,11 +329,6 @@ private fun ShellContent(
                 SectionContent(sub, Modifier.weight(1f).fillMaxWidth())
             }
             // the top bar scrolls with Oggi, over its time-of-day halo
-            // SPEC §56: Oggi is personal; in a work space the header (with the switcher) stays, the day does not
-            st.tab == ShellTab.OGGI && io.github.enricof64.eri.ui.spaces.activeWorkSpace() != null -> Column(Modifier.fillMaxSize()) {
-                TopBar(profile, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) })
-                io.github.enricof64.eri.ui.spaces.PersonalOnly("Oggi", Modifier.weight(1f))
-            }
             st.tab == ShellTab.OGGI -> TodayScreen(todayVm, profile?.displayName ?: profile?.name, Modifier.fillMaxSize()) {
                 TopBar(profile, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) })
             }
@@ -350,8 +355,8 @@ private fun TopBar(profile: Profile?, visuals: VoiceVisuals, tod: TimeOfDay, onP
         VoiceOrb(visuals, size = 28.dp, style = OrbStyle.TopBar.copy(bias = tod.bias))
         Text("ERI Brain", style = BrainType.cardTitle.copy(fontSize = BrainType.body.fontSize, letterSpacing = BrainType.cardTitle.letterSpacing), color = c.t1,
             maxLines = 1, modifier = Modifier.weight(1f))
-        // SPEC §56: «Personale ▾» / «Lavoro ▾»; nothing with one space or spaces off
-        io.github.enricof64.eri.ui.spaces.SecondBrainSpaceSwitcher()
+        // SPEC §131: «Modalità Lavoro», where the space switcher was; nothing without a work space
+        io.github.enricof64.eri.ui.spaces.WorkLensToggle()
         // Campanella: le notifiche ricevute (archivio), con le non lette.
         val unread by Inbox.unread.collectAsState()
         Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onInbox).semantics { contentDescription = "Notifiche" }, contentAlignment = Alignment.Center) {

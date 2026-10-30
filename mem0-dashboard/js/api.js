@@ -1,19 +1,22 @@
 import { t } from './i18n.js';
-import { spaceHeaders } from './space-state.js';
+import { scopeHeaders, requestArchive } from './space-state.js';
 
 const BASE = '/api';
 const controllers = new Map();
 
-export async function api(path, { method, body, abortKey, space = true } = {}) {
+export async function api(path, { method, body, abortKey, space = true, archive = '' } = {}) {
   let signal;
   if (abortKey) {
     controllers.get(abortKey)?.abort();
     const c = new AbortController(); controllers.set(abortKey, c); signal = c.signal;
   }
-  // The active work space (SPEC §56), only while one is active: in Personal,
-  // or with spaces off, the request is exactly today's. `space: false` for
-  // routes that address a space in their path or must stay personal.
-  const headers = { ...(space ? spaceHeaders() : {}),
+  // No active space (SPEC §131): a request carries `X-Brain-Space` only when
+  // it is about a work space's archive — its `user_id` is that space's scope
+  // (a section reading a work archive, SPEC §56.2). Every other request is
+  // exactly the personal one. `space: false` for routes that address a space
+  // in their path or must stay personal. `archive`: the archive a request is
+  // about when it does not name it (a memory's id: DELETE, PATCH).
+  const headers = { ...(space ? scopeHeaders(archive || requestArchive(path, body)) : {}),
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
   const res = await fetch(BASE + path, {
     method: method || (body !== undefined ? 'POST' : 'GET'),

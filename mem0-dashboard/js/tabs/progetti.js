@@ -8,12 +8,15 @@
  * one call, each section failing alone) and, per tab, what the hub does not
  * carry: the tickets with their workflow, the tracker, the folderHtml checks, the
  * project's members. The open project and tab are kept per browser.
+ *
+ * No active space (SPEC §131): every call names the project's own space
+ * (`S.sid`, the `_sid` of the project opened, or the deep link's), and the
+ * list reads every work space of the person.
  */
 import { escHtml, icon, toast } from '../ui.js';
 import { t, lang } from '../i18n.js';
-import { workSpace, spaces, personalSpace } from '../space-state.js';
-import { switchTo } from '../spaces.js';
-import { showTab } from '../app.js';
+import { spaces, spaceById, personalSpace, setPageSpace } from '../space-state.js';
+import { showTab, state as appState } from '../app.js';
 import * as M from '../work/model.js';
 import * as W from '../work/api.js';
 import {
@@ -43,37 +46,32 @@ const store = {
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
-/**
- * Which space's calls back this page right now: the active work space, or —
- * while a personal project's page is open — the personal space itself (SPEC
- * §130: a project is the unit, opening a personal one never switches the
- * dashboard's active space, so `workSpace()` alone cannot say it).
- */
-function pickSid(ws, personal, candidateSid, candidatePid) {
-  if (ws) return ws.id;
-  if (personal && candidatePid && candidateSid === personal.id) return personal.id;
-  return '';
-}
+/** A space this page can show: one of the person's work spaces, or their
+ * personal space (SPEC §130: personal projects are listed and open in place). */
+const knownSpace = sid => spaceById(sid) || (M.isPersonalSid(sid) && personalSpace()?.id === sid ? personalSpace() : null);
+/** The space of the open project (or the last one opened), or null. */
+const openSpace = () => knownSpace(S.sid);
+const manages = sp => !!sp && (sp.role === 'owner' || sp.role === 'admin');
+const managesAny = () => spaces().some(s => s && s.kind === 'work' && manages(s));
 
 export async function init(el) {
   root = el;
   root.onclick = onClick;
   root.oninput = onInput;
   root.onchange = onChange;
+  // The open project and ITS space (a deep link writes them too): that is
+  // where the project page's calls go, nothing else is «entered».
   const saved = store.get();
-  const ws = workSpace();
-  const sid = pickSid(ws, personalSpace(), saved.sid, saved.pid);
-  S = { ...S, sid, pid: sid && sid === saved.sid ? saved.pid || '' : '',
+  const sid = knownSpace(saved.sid) ? saved.sid : '';
+  S = { ...S, sid, pid: sid ? saved.pid || '' : '',
     tab: TABS.includes(saved.tab) ? saved.tab : 'panoramica' };
   await refresh();
 }
 
 export async function refresh() {
-  const ws = workSpace();
   if (!root) return;
   const personal = personalSpace();
-  const sid = pickSid(ws, personal, S.sid, S.pid);
-  if (sid !== S.sid) { S.sid = sid; S.pid = ''; }
+  if (S.sid && !openSpace()) { S.sid = ''; S.pid = ''; }
   root.innerHTML = `<div class="wk-page">${loading()}</div>`;
   // SPEC §95.7/§130: one project list — every work space's projects, plus the
   // person's own personal-space projects (a project is the unit, the space is
@@ -110,14 +108,14 @@ function save() { store.set({ sid: S.sid, pid: S.pid, tab: S.tab }); }
 
 // ── the list ────────────────────────────────────────────────────────────────
 function renderList() {
+  setPageSpace('');                // the list shows every space
+  import('../dock.js').then(m => m.followSpace()).catch(() => {});
   const list = S.all;
   const counts = { active: 0, paused: 0, archived: 0 };
   for (const p of list) counts[p.status] = (counts[p.status] || 0) + 1;
   const shown = list.filter(p => p.status === S.filter)
     .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
-  const ws = workSpace();
-  const manage = ws && (ws.role === 'owner' || ws.role === 'admin') ||
-    (!ws && spaces().some(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin')));
+  const manage = managesAny();
   root.innerHTML = `<div class="wk-page">
     <header class="wk-hero wk-hero--row">
       <div><div class="wk-kicker">${escHtml(t('tab.progetti.kicker', { count: list.length }))}</div>
@@ -160,9 +158,9 @@ function project() {
 async function renderProject() {
   const p = project();
   if (!p) { S.pid = ''; save(); renderList(); return; }
-  const ws = workSpace();
-  const manage = ws && (ws.role === 'owner' || ws.role === 'admin') ||
-    (!ws && spaces().some(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin')));
+  setPageSpace(S.sid);             // the dock and the voice follow this project
+  import('../dock.js').then(m => m.followSpace()).catch(() => {});
+  const manage = manages(openSpace());
   const col = M.projectColor(p);
   const colStyleHtml = col ? ` style="--wk-pcolor: ${escHtml(col)}"` : '';
   const colorHtml = manage ? colorControlHtml(col) : '';
@@ -797,8 +795,7 @@ async function trackerCard() {
 // Note (ERI Note folderHtml) and Documenti (Nextcloud folderHtml), SPEC §62
 async function folderPanel(kind) {
   const link = M.linkOf(project(), kind);
-  const ws = workSpace();
-  const manage = ws && (ws.role === 'owner' || ws.role === 'admin');
+  const manage = manages(openSpace());
   const title = t(`tab.progetti.folder.${kind}.title`);
   if (!link) {
     const form = manage ? `<form class="wk-inline-form" data-form="link-folder" data-kind="${escHtml(kind)}">
@@ -881,18 +878,10 @@ async function onClick(e) {
   if (open) {
     const sid = open.dataset.sid;
     const pid = open.dataset.project;
-    const ws = workSpace();
-    if (M.isPersonalSid(sid)) {
-      // SPEC §130: a personal project opens in place — the dashboard's
-      // active space is a later PR's problem, not this one's.
+    if (sid && sid !== S.sid) {
+      // A project of another space: its page reads that space (SPEC §131)
       S.sid = sid; S.pid = pid; S.tab = 'panoramica'; save();
-      return renderProject();
-    }
-    if (sid && (!ws || ws.id !== sid)) {
-      // Opening a project from another work space: switch first, then show it
-      store.set({ sid, pid, tab: 'panoramica' });
-      switchTo(sid, { quiet: true });
-      return;
+      return refresh();
     }
     S.pid = pid; S.tab = 'panoramica'; save(); return renderProject();
   }
@@ -960,9 +949,9 @@ async function onClick(e) {
   const tk = e.target.closest('[data-ticket]');
   if (tk) return openTicket({ sid: S.sid, ref: tk.dataset.ticket, members: S.members, projects: S.projects, onChange: () => reloadTab() });
   const chat = e.target.closest('[data-chat]');
-  if (chat) return openInChat({ conversation: chat.dataset.chat });
+  if (chat) return openInChat({ conversation: chat.dataset.chat, space: S.sid });
   const ses = e.target.closest('[data-session]');
-  if (ses) return openInChat({ code: ses.dataset.session });
+  if (ses) return openInChat({ code: ses.dataset.session, space: S.sid });
   const inc = e.target.closest('[data-fg-include]');
   if (inc) {
     const G = graphState();
@@ -973,20 +962,20 @@ async function onClick(e) {
   const fgRow = e.target.closest('[data-fg-row]');
   if (fgRow) return selectRow(Number(fgRow.dataset.fgRow));
   const alt = e.target.closest('[data-go-altro]');
-  if (alt) { const { state } = await import('../app.js'); state.section = alt.dataset.goAltro; return showTab('altro'); }
+  if (alt) { appState.section = alt.dataset.goAltro; appState.sectionSpace = S.sid; return showTab('altro'); }
   const act = e.target.closest('[data-act]');
   if (!act) return;
   const a = act.dataset.act;
   if (a === 'back') { S.pid = ''; save(); return renderList(); }
   if (a === 'new-ticket') return newTicket({ sid: S.sid, projects: S.projects, projectId: S.pid, members: S.members, onCreated: () => reloadTab() });
-  if (a === 'new-chat') return openInChat({ newChat: true, brainProject: S.pid });
-  if (a === 'new-session') return openInChat({ codeNew: true });
+  if (a === 'new-chat') return openInChat({ newChat: true, brainProject: S.pid, space: S.sid });
+  if (a === 'new-session') return openInChat({ codeNew: true, space: S.sid });
   if (a === 'new-project') return createProject();
   if (a === 'color-clear') return setColor('');
   if (a === 'fork-clean') return cleanForks(act.dataset.fork);
   if (a === 'fork-view') { S.forkView = act.dataset.view === 'graph' ? 'graph' : 'list'; return reloadTab(); }
   if (a === 'fg-more') { const G = graphState(); G.limit = Math.min(2000, G.limit + 300); return refetchGraph(); }
-  if (a === 'fork-session') return openInChat({ codeNew: true, project: graphState().data && graphState().data.project, base: act.dataset.branch });
+  if (a === 'fork-session') return openInChat({ codeNew: true, project: graphState().data && graphState().data.project, base: act.dataset.branch, space: S.sid });
   if (a === 'fork-clean-all') return cleanForks(null);
   if (a === 'tickets-move') return moveToTickets();
 }
@@ -1015,31 +1004,20 @@ async function createProject() {
   const name = (prompt(t('tab.progetti.new_prompt')) || '').trim();
   if (!name) return;
 
-  let sid = S.sid;
+  // The space it goes in: the only one the person manages, else the space of
+  // the project opened last (when managed there).
+  const managed = spaces().filter(s => s && s.kind === 'work' && manages(s));
+  const sid = managed.length === 1 ? managed[0].id : (managed.some(s => s.id === S.sid) ? S.sid : '');
   if (!sid) {
-    // In Personal: find a managed space
-    const managed = spaces().filter(s => s && s.kind === 'work' && (s.role === 'owner' || s.role === 'admin'));
-    if (managed.length === 1) sid = managed[0].id;
-    if (!sid && managed.length > 1) {
-      toast(t('tab.progetti.pick_space_first'));
-      return;
-    }
-    if (!sid) {
-      toast(t('tab.progetti.no_managed_space'));
-      return;
-    }
+    toast(managed.length > 1 ? t('tab.progetti.pick_space_first') : t('tab.progetti.no_managed_space'));
+    return;
   }
 
   try {
     const p = await W.createProject(sid, { name });
     toast(t('tab.progetti.created', { name: p.name || name }));
-    if (sid !== S.sid) {
-      // created from the one list: open it, in its space (SPEC §95.7)
-      store.set({ sid, pid: p.id, tab: 'panoramica' });
-      switchTo(sid, { quiet: true });
-      return;
-    }
-    S.pid = p.id; S.tab = 'panoramica'; save();
+    // created from the one list: open it, in its space (SPEC §95.7)
+    S.sid = sid; S.pid = p.id; S.tab = 'panoramica'; save();
     await refresh();
   } catch (err) { toast(errText(err)); }
 }

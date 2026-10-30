@@ -86,6 +86,21 @@ class SectionsApiTest {
         assertEquals("""{"share_with":[]}""", seen[1].body.toByteArray().decodeToString())
     }
 
+    @Test fun anExplicitSpaceGoesOnlyOnThePerSpacePaths() = runTest {
+        // SPEC §131: no remembered space; the Work shell's memory/journal view names its own
+        val work = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W3"
+        val http = brainHttpClient(engine { respond("""{"results":[]}""", headers = json) })
+        val inSpace = SectionsApi("https://assist.example", "sbmcp_t", http, space = work)
+        inSpace.memories(MemoryQuery())
+        assertEquals(work, seen.last().headers["X-Brain-Space"])
+        inSpace.journal(limit = 5)
+        assertEquals(work, seen.last().headers["X-Brain-Space"])
+        runCatching { inSpace.contacts("", limit = 5) }
+        assertNull(seen.last().headers["X-Brain-Space"])                 // personal data: never
+        SectionsApi("https://assist.example", "sbmcp_t", http).memories(MemoryQuery())
+        assertNull(seen.last().headers["X-Brain-Space"])                 // no space named: personal
+    }
+
     @Test fun journalAudioIsMultipartWithFile() = runTest {
         val a = api { respond("""{"date":"2026-10-06","transcript":"ciao","facts_stored":1,"analysis":{"mood":"sereno"}}""", headers = json) }
         val r = a.addJournalAudio(byteArrayOf(1, 2, 3), "diario.m4a", "audio/mp4", date = "2026-10-06")

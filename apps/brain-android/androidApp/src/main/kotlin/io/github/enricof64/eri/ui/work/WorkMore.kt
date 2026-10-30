@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,12 +46,14 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.Overline
-import io.github.enricof64.eri.ui.spaces.SecondBrainSpaces
+import io.github.enricof64.eri.ui.sections.AppSection
+import io.github.enricof64.eri.ui.sections.JournalScreen
+import io.github.enricof64.eri.ui.sections.MemoriesScreen
+import io.github.enricof64.eri.ui.sections.MoreScreen
 import io.github.enricof64.eri.ui.spaces.SpacesScreen
 import io.github.enricof64.eri.ui.spaces.SpacesViewModel
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import kotlinx.coroutines.launch
 import io.github.enricof64.eri.ui.theme.Space as Gap
 
 /**
@@ -110,22 +111,43 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
     }
 }
 
-private enum class MoreSub { MEMBERS }
+private enum class MoreSub { MEMBERS, MEMORIES, JOURNAL, SECTIONS }
 
 /**
  * Altro in Lavoro: members and invitations, the space's connections and agents
  * (read-only, from /v1/integrations and /v1/agents in the space, with links to
  * the web where they are configured), each project's tracker and webhook,
- * linked folders, the calendar layer, Lavoro settings, and «Torna a Personale».
+ * linked folders, the calendar layer, Lavoro settings; the space's memories and
+ * journal (SPEC §131: this view names its space, nothing global does), the
+ * personal sections ([onSection]) and «Torna a Personale» (the lens off, [onPersonal]).
  */
 @Composable
-fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
+fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection) -> Unit, onPersonal: () -> Unit) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val app = ctx.container
-    val scope = rememberCoroutineScope()
     var sub by rememberSaveable { mutableStateOf<MoreSub?>(null) }
     LaunchedEffect(space.id) { vm.loadAltro() }
+    if (sub == MoreSub.SECTIONS) {
+        Column(Modifier.fillMaxSize()) {
+            IconButton(onClick = { sub = null }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+            }
+            Column(Modifier.weight(1f)) { MoreScreen(onPick = { sub = null; onSection(it) }) }
+        }
+        return
+    }
+    if (sub == MoreSub.MEMORIES || sub == MoreSub.JOURNAL) {
+        Column(Modifier.fillMaxSize()) {
+            IconButton(onClick = { sub = null }) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+            }
+            Column(Modifier.weight(1f)) {
+                if (sub == MoreSub.MEMORIES) MemoriesScreen(space = space.id) else JournalScreen(space = space.id)
+            }
+        }
+        return
+    }
     if (sub == MoreSub.MEMBERS) {
         // Sistema → Spazi, opened on this space: members, invitations, projects, connections, settings
         val svm = viewModel { SpacesViewModel(app) }
@@ -147,6 +169,16 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
         item {
             BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
                 MoreRow(stringResource(R.string.work_more_members), stringResource(R.string.work_more_members_hint, ui.members.size))
+            }
+        }
+        item {
+            BrainCard(onClick = { sub = MoreSub.MEMORIES }) {
+                MoreRow(stringResource(R.string.work_more_memories), stringResource(R.string.work_more_memories_hint, space.name))
+            }
+        }
+        item {
+            BrainCard(onClick = { sub = MoreSub.JOURNAL }) {
+                MoreRow(stringResource(R.string.work_more_journal), stringResource(R.string.work_more_journal_hint, space.name))
             }
         }
         item {
@@ -254,11 +286,14 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space) {
                 MoreRow(stringResource(R.string.work_more_settings), stringResource(R.string.work_more_settings_hint))
             }
         }
+        // SPEC §131: no section disappears in Lavoro — the personal ones open here
         item {
-            BrainButton(stringResource(R.string.space_back_to_personal), {
-                val pid = app.profiles.state.value.active?.id ?: return@BrainButton
-                scope.launch { SecondBrainSpaces.select(app, ctx, pid, null) }
-            }, height = 48.dp, modifier = Modifier.fillMaxWidth())
+            BrainCard(onClick = { sub = MoreSub.SECTIONS }) {
+                MoreRow(stringResource(R.string.work_more_personal), stringResource(R.string.work_more_personal_hint))
+            }
+        }
+        item {
+            BrainButton(stringResource(R.string.space_back_to_personal), onPersonal, height = 48.dp, modifier = Modifier.fillMaxWidth())
         }
     }
 }

@@ -25,7 +25,7 @@ import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
-import { spacesEnabled } from '../space-state.js';
+import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices } from './chat-prefs-model.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
@@ -1890,7 +1890,11 @@ async function renderChatPrefs(body) {
     prefs.projectsSpace === c.id)).join('');
   const checks = check('show_thinking', t('tab.sistema.chatprefs.thinking_label'), prefs.showThinking)
     + check('ironic_tone', t('tab.sistema.chatprefs.ironic_label'), prefs.ironicTone)
-    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault);
+    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault)
+    // SPEC §131: «Modalità Lavoro» at start, for a device with no choice of its
+    // own yet — only for a person with a work space
+    + (hasWorkSpaces() ? check('work_mode', t('tab.sistema.chatprefs.work_mode_label'), prefs.workMode)
+      + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.work_mode_note'))}</div>` : '');
   const select = (id, field, label, opts) => `
     <div class="settings-row settings-row--center">
       <label class="settings-key settings-key--auto" for="${escHtml(id)}">${escHtml(label)}</label>

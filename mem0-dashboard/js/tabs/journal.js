@@ -262,7 +262,7 @@ async function doDelete(id) {
   try {
     // Le voci di journal sono memorie con metadata.type='journal': non esiste
     // DELETE /v1/journal/{id}, si cancella dal layer sottostante.
-    await api(`/v1/memories/${id}`, { method: 'DELETE' });
+    await api(`/v1/memories/${id}`, { method: 'DELETE', archive: state.user });
     toast(t('tab.journal.deleted'));
     await load();
   } catch (e) { toast(t('tab.journal.error', { message: e.message })); }

@@ -60,8 +60,8 @@ class MainActivity : ComponentActivity() {
     private val pendingNav = MutableStateFlow<PendingNav?>(null)
 
     /**
-     * Launcher icon tapped (SPEC §77): «ERI Work» opens the last work space, «ERI Brain»
-     * the personal one — also when the activity is already running (singleTask → onNewIntent).
+     * Launcher icon tapped (SPEC §77, §131): «ERI Work» turns «Modalità Lavoro» on — also
+     * when the activity is already running (singleTask → onNewIntent).
      */
     private val launcherEntry = MutableStateFlow<Pair<io.github.enricof64.eri.ui.work.WorkLauncher.Entry, Long>?>(null)
 
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         if (entry != io.github.enricof64.eri.ui.work.WorkLauncher.Entry.NONE) launcherEntry.value = entry to System.nanoTime()
         val fromNotification = intent?.getStringExtra(io.github.enricof64.eri.inbox.Inbox.EXTRA_NOTIFICATION_ID)
         BrainRoute.parse(intent?.dataString)?.let {
-            // SPEC §54.6: `?space=` — the link belongs to that space (switch first, SPEC §56)
+            // SPEC §54.6: `?space=` — the space of the link's target (SPEC §131: never a remembered one)
             pendingNav.value = PendingNav(it, space = io.github.enricof64.eri.shared.spaces.SpaceRules.spaceOfLink(intent?.dataString),
                 notificationId = fromNotification)
         }
@@ -141,17 +141,15 @@ class MainActivity : ComponentActivity() {
                         val entry = launched?.first ?: return@LaunchedEffect
                         launcherEntry.value = null
                         when (entry) {
+                            // «ERI Work» icon: the lens on (with a work space; else it is just Second Brain)
                             io.github.enricof64.eri.ui.work.WorkLauncher.Entry.WORK -> {
                                 runCatching { app.repository.refreshSpaces() }
-                                val target = io.github.enricof64.eri.ui.work.WorkLauncher.target(this@MainActivity, pid, app.spaces.snapshot(pid))
-                                if (target != null && target != app.spaces.activeWork(pid)?.id) {
-                                    io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
-                                }
+                                if (io.github.enricof64.eri.ui.work.WorkLens.available(app.spaces.snapshot(pid))) app.workLens.set(pid, true)
                                 sheet = false
                             }
-                            // «ERI Brain» icon: always personal, even if the last session was in Lavoro
-                            io.github.enricof64.eri.ui.work.WorkLauncher.Entry.PERSONAL ->
-                                if (app.spaces.activeWork(pid) != null) io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, null)
+                            // «ERI Brain» icon: the lens as this device has it (SPEC §131: the switch,
+                            // or the person's `work_mode` until the device chooses)
+                            io.github.enricof64.eri.ui.work.WorkLauncher.Entry.PERSONAL,
                             io.github.enricof64.eri.ui.work.WorkLauncher.Entry.NONE -> Unit
                         }
                     }
@@ -169,12 +167,22 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(nav) {
                         val n = nav ?: return@LaunchedEffect
                         val pid = profiles.active?.id
-                        // ERI Code lives in the chat app, which switches by itself
-                        if (n.space != null && pid != null && n.route !is BrainRoute.Code) {
-                            val target = n.space.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                            if (target != app.spaces.activeWork(pid)?.id) {
-                                if (target != null && app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
-                                io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
+                        /**
+                         * SPEC §131: a work ticket or project opens in the Lavoro shell, in ITS space
+                         * ([target]); the lens goes on, no space is remembered. False = refused (a
+                         * space the person does not have) or no profile.
+                         */
+                        suspend fun openInLens(target: String?): Boolean {
+                            if (pid == null) return false
+                            if (target != null && app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
+                            val snap = app.spaces.snapshot(pid)
+                            return when (io.github.enricof64.eri.ui.work.WorkLens.forLink(target, snap)) {
+                                io.github.enricof64.eri.ui.work.WorkLens.Link.UNAVAILABLE -> { toast(getString(R.string.space_unavailable)); false }
+                                io.github.enricof64.eri.ui.work.WorkLens.Link.ON -> { app.workLens.set(pid, true); true }
+                                io.github.enricof64.eri.ui.work.WorkLens.Link.KEEP -> {
+                                    if (io.github.enricof64.eri.ui.work.WorkLens.available(snap)) app.workLens.set(pid, true)
+                                    true
+                                }
                             }
                         }
                         when (val r = n.route) {
@@ -206,21 +214,13 @@ class MainActivity : ComponentActivity() {
                             is BrainRoute.WorkTicket -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (pid != null && target != null && target != app.spaces.activeWork(pid)?.id) {
-                                    if (app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
-                                    io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
-                                }
-                                workTicket = io.github.enricof64.eri.ui.work.WorkTicketRequest(r.ticketId)
+                                if (openInLens(target)) workTicket = io.github.enricof64.eri.ui.work.WorkTicketRequest(r.ticketId, target)
                             }
                             // A work project from a deep link opens in the Lavoro shell of its space
                             is BrainRoute.WorkProject -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (pid != null && target != null && target != app.spaces.activeWork(pid)?.id) {
-                                    if (app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
-                                    io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.select(app, this@MainActivity, pid, target)
-                                }
-                                workProject = io.github.enricof64.eri.ui.work.WorkProjectRequest(r.projectId)
+                                if (openInLens(target)) workProject = io.github.enricof64.eri.ui.work.WorkProjectRequest(r.projectId, target)
                             }
                             // ERI Code lives in the chat app («Code»): the end-of-run notification lands there
                             is BrainRoute.Code -> if (!io.github.enricof64.eri.chat.ChatHandoff.openCode(this@MainActivity, r.sessionId, n.space)) {
@@ -262,15 +262,6 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(profiles.profiles.map { it.id to it.name }) { PushManager.registerAll(applicationContext) }
                     // Cambio di profilo: il badge delle notifiche è quello del nuovo.
                     LaunchedEffect(profiles.active?.id) { io.github.enricof64.eri.inbox.Inbox.refresh(app) }
-                    // SPEC §56: the badge follows the active space too (the inbox is per space)
-                    val spacesState by app.spaces.state.collectAsStateWithLifecycle()
-                    val activeSpace = profiles.active?.id?.let { spacesState[it] }?.let(io.github.enricof64.eri.shared.spaces.SpaceRules::activeWork)?.id
-                    LaunchedEffect(activeSpace) {
-                        io.github.enricof64.eri.inbox.Inbox.refresh(app)
-                        // the «ERI Work» launcher reopens the last work space used
-                        val pid = profiles.active?.id
-                        if (activeSpace != null && pid != null) io.github.enricof64.eri.ui.work.WorkLauncher.remember(this@MainActivity, pid, activeSpace)
-                    }
                     // Token nuovo (onboarding, cambio token) o cambio di profilo: la
                     // registrazione push sul server deve usare il token di adesso.
                     LaunchedEffect(profiles.tokenRevision, profiles.active?.id) {

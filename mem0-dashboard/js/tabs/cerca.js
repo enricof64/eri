@@ -40,7 +40,7 @@
 import { escHtml, empty, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, n, d } from '../i18n.js';
-import { spaceHeaders } from '../space-state.js';
+import { scopeHeaders } from '../space-state.js';
 
 // Deve combaciare con `AskAnswerRequest.synth_limit` lato server: è il numero di
 // estratti che finiscono davvero nel prompt, e quindi il sottoinsieme su cui le
@@ -180,7 +180,8 @@ async function run(q) {
   try {
     const res = await fetch('/api/v1/ask/answer', {
       method: 'POST', signal: mine.signal,
-      headers: { 'Content-Type': 'application/json', ...spaceHeaders() },
+      // a work space's archive chosen in the section names its space (SPEC §131)
+      headers: { 'Content-Type': 'application/json', ...scopeHeaders(state.user) },
       body: JSON.stringify({ query: q, user_id: state.user, include_shared: true,
                              limit: RETRIEVE_LIMIT, synth_limit: SYNTH_LIMIT }),
     });
