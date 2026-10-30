@@ -50,7 +50,10 @@ PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
 # of the forge (the base after a merge) really has the intended change
 # SPEC §136: git_reset_session resets the session branch (the runner owns the
 # worktree's git dir), asking the owner's phone whenever it discards anything
-FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify", "git_reset_session")
+# SPEC §137: share_file hands a file of /work to the user (a «Scarica» card);
+# answered by the runner over the same channel, read-only, never asks
+FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify", "git_reset_session",
+               "share_file")
 PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
@@ -158,6 +161,13 @@ GIT_NOTE = ("Git and pull requests: the sandbox holds no forge credential and ca
             "session worktree that the sandbox cannot do has a runner tool. "
             "Removing a file from a repository in a new commit does not remove it from the history: say so to the user, and never rewrite history or force-push "
             "without the owner's explicit decision.")
+
+# SPEC §137: build outputs reach the user through share_file, never a copy command
+SHARE_NOTE = ("Files for the user: to give the user a file you produced (an APK, a PDF, a report, an archive, a log), call "
+              "share_file(path, note?) with its path in /work: the runner copies it and the user gets a «File condiviso» card "
+              "with a Scarica button in the chat (on the phone an APK can be installed from there). No approval is needed. "
+              "Never ask the user to copy files out of the workspace, to run a command, or to approve a copy for that. "
+              "One file per call (zip a folder first); secrets (.env, keys, keystores, credentials, .git/) are always refused.")
 
 SKILLS_SUBDIR = "eri-skills"
 SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)
@@ -280,6 +290,7 @@ class PiEngine(Engine):
         argv += ["--append-system-prompt", VISION_NOTE]
         argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
         argv += ["--append-system-prompt", GIT_NOTE]
+        argv += ["--append-system-prompt", SHARE_NOTE]
         if toolchains_note:
             # SPEC §135: the shared read-only toolchains and their environment
             argv += ["--append-system-prompt", toolchains_note]

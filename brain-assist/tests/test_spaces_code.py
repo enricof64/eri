@@ -453,3 +453,29 @@ def test_work_skills_and_journal(client, world, monkeypatch):
         _ok(client.post(f"/v1/code/sessions/{s['id']}/finish", headers=H("bob"), json={"action": "keep"}))
     # the space's journal, keyed by the project; a private session writes none
     assert [(j["user_id"], j["project"], j["session_id"]) for j in posted] == [(SC, "acme", shared["id"])]
+
+
+# ── files the agent shared (SPEC §137): the session's own visibility ────────
+
+def test_shared_files_follow_the_session_visibility(client, world, fake):
+    s = _ok(_new(client, "bob"))
+    private = _ok(_new(client, "bob", visibility="private"))
+    for sid in (s["id"], private["id"]):
+        fake.routes[f"GET runner/sessions/{sid}/shared/0123456789ab"] = lambda req: httpx.Response(
+            200, content=b"APK", headers={"content-type": "application/vnd.android.package-archive",
+                                          "content-disposition": 'attachment; filename="a.apk"'})
+    url = f"/v1/code/sessions/{s['id']}/shared/0123456789ab"
+    # a project session: bob and alice (members with Code); with the header or a plain link's ?space=
+    assert client.get(url, headers=H("bob")).content == b"APK"
+    r = client.get(url + f"?space={WS}", headers=H("alice", False))
+    assert r.status_code == 200 and r.content == b"APK"
+    # without naming the space it is not a personal session: 404
+    assert client.get(url, headers=H("alice", False)).status_code == 404
+    # not a member / no Code flag: refused
+    assert client.get(url + f"?space={WS}", headers=H("erin", False)).status_code == 404
+    assert client.get(url, headers=H("dave")).status_code == 403
+    # a private session: its author only
+    purl = f"/v1/code/sessions/{private['id']}/shared/0123456789ab"
+    assert client.get(purl, headers=H("bob")).status_code == 200
+    assert client.get(purl, headers=H("alice")).status_code == 404
+    assert client.get(purl + f"?space={WS}", headers=H("alice", False)).status_code == 404

@@ -96,6 +96,10 @@ class Settings:
     autocommit_file_mb: float = 5.0
     autocommit_max_files: int = 2000
     autocommit_max_mb: float = 50.0
+    # share_file (SPEC §137): one shared file at most this big, and the
+    # session's shared files at most this much in total
+    share_max_mb: float = 300.0
+    share_total_mb: float = 1024.0
     check_timeout_s: float = 600.0
     reply_language: str = "Italian"
     # P3 hardening: disk guard, stale-worktree cleanup, orphan reconciliation
@@ -235,6 +239,8 @@ class Settings:
             autocommit_file_mb=max(0.01, _num("CODE_AUTOCOMMIT_FILE_MB", 5)),
             autocommit_max_files=max(1, _int("CODE_AUTOCOMMIT_MAX_FILES", 2000)),
             autocommit_max_mb=max(0.01, _num("CODE_AUTOCOMMIT_MAX_MB", 50)),
+            share_max_mb=max(0.01, _num("CODE_SHARE_MAX_MB", 300)),
+            share_total_mb=max(0.01, _num("CODE_SHARE_TOTAL_MB", 1024)),
             check_timeout_s=_num("CODE_CHECK_TIMEOUT_S", 600),
             # language of the agent's answers (code stays English); `off` = no instruction
             reply_language=(e.get("CODE_REPLY_LANGUAGE") or e.get("ASSISTANT_LANGUAGE") or "Italian").strip(),

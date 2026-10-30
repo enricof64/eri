@@ -46,6 +46,7 @@ describe("runner gate", () => {
     assert.ok(pi.tools.includes("git_publish"));
     assert.ok(pi.tools.includes("pr_verify"));
     assert.ok(pi.tools.includes("git_reset_session"));
+    assert.ok(pi.tools.includes("share_file"));
   });
 
   it("asks the runner with the exact command and obeys its answer, fail-closed", async () => {
@@ -347,6 +348,22 @@ describe("pr_status and merge_pr", () => {
     assert.equal(out.content[0].text, "Reset eri/code/x to abc1234");
     assert.equal(asked[0][0], "eri.forge");
     assert.deepEqual(JSON.parse(asked[0][1]), { to: "abc1234", clean: true, op: "reset" });
+  });
+
+  it("share_file sends op:share with path and note; a refusal reads as a share_file error", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const ok = await tools.get("share_file").execute("", { path: "/work/app.apk", note: "debug build", op: "merge" },
+      undefined, undefined, ctxAnswering('{"ok":true,"output":"Shared app.apk"}', asked));
+    assert.equal(ok.content[0].text, "Shared app.apk");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { path: "/work/app.apk", note: "debug build", op: "share" });
+    const no = await tools.get("share_file").execute("", { path: ".env" }, undefined, undefined,
+      ctxAnswering('{"ok":false,"error":"never shared"}', []));
+    assert.equal(no.content[0].text, "share_file error: never shared");
+    assert.deepEqual(tools.get("share_file").parameters.required, ["path"]);
   });
 
   it("a refused git_publish reaches the agent as a pr error with the runner's reason", async () => {

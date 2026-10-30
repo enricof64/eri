@@ -66,7 +66,7 @@ import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/
 import * as appr from '../chat/approvals.js';
 import * as tmr from '../chat/timers.js';
 import * as cctx from '../chat/chat-context.js';
-import { groupSteps, thoughtSeconds, fmtMs, prettyTool } from '../chat/steps.js';
+import { groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes } from '../chat/steps.js';
 import { linkCitations, sourceList, lastLine } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
 import * as RS from '../chat/reasoning.js';
@@ -1974,6 +1974,18 @@ function stepsHtml(steps, scope) {
       // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», same family as the mode note
       const model = [r.text, r.mode ? reasoningText(r.mode, t) : ''].filter(Boolean).join(' · ');
       return `<div class="chat-step chat-step--perm chat-step--model" role="note">${escHtml(t('tab.chat.code.model_note', { model }))}</div>`;
+    }
+    if (r.type === 'shared') {
+      // SPEC §137: a file ERI Code's agent handed over — «File condiviso: name · size» + Scarica
+      const what = [r.name, fmtBytes(r.size)].filter(Boolean).join(' · ');
+      const url = sharedFileUrl(BASE, r, viewSpaceId());
+      return `<div class="chat-step chat-step--shared" role="group" aria-label="${escHtml(t('tab.chat.code.shared.label', { what }))}">`
+        + `<span class="chat-step-mark" aria-hidden="true">${icon('attach_file', { size: 17 })}</span>`
+        + `<span class="chat-step-shared-text"><span class="chat-step-label">${escHtml(t('tab.chat.code.shared.label', { what }))}</span>`
+        + (r.note ? `<small>${escHtml(r.note)}</small>` : '') + '</span>'
+        + (url ? `<a class="btn btn-sm chat-step-shared-dl" href="${escHtml(url)}" download="${escHtml(r.name)}" rel="noopener">`
+          + `${icon('download', { size: 16 })}${escHtml(t('tab.chat.code.shared.download'))}</a>` : '')
+        + '</div>';
     }
     if (r.type === 'auto' && r.readonly) {
       return `<div class="chat-step chat-step--auto"><span class="chat-step-mark" aria-hidden="true">✓</span> ${escHtml(

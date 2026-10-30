@@ -74,7 +74,7 @@ import httpx
 
 from . import asklist, autorules, merging
 from . import engine as engines
-from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, tokens, toolchains, workspace
+from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, shared, tokens, toolchains, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
@@ -2624,6 +2624,9 @@ class Manager:
             return {"ok": True, "output": out}
         if op == "verify":
             return await self._pr_verify(sess, req)
+        if op == "share":
+            # SPEC §137: read-only, inside the workspace: no approval in any mode
+            return await self._share_file(sess, req)
         if op not in ("merge", "open", "publish", "reset"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":
@@ -2922,6 +2925,45 @@ class Manager:
             lines.append("Untracked files were kept (files only the dropped commits tracked are now untracked).")
         lines.append("Next: check `git status`, commit what belongs to the repository with git_publish.")
         return {"ok": True, "output": "\n".join(lines)}
+
+    # ── files handed to the user (SPEC §137) ────────────────────────────────
+    async def _share_file(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """The share_file tool: copy one file of /work into the session's
+        shared area and put a «File condiviso» card in the timeline."""
+        try:
+            e = await asyncio.to_thread(
+                shared.share, sess.ws.path, self._dir(sess.id), str(req.get("path") or ""),
+                str(req.get("note") or ""), int(self.s.share_max_mb * 1024 ** 2),
+                int(self.s.share_total_mb * 1024 ** 2))
+        except PathError as ex:
+            return {"ok": False, "error": str(ex)}
+        except OSError as ex:
+            log.warning("session %s: share_file failed: %s", sess.id, ex)
+            return {"ok": False, "error": f"the file could not be copied ({ex.strerror or type(ex).__name__})"}
+        size = shared.size_text(e["size"])
+        step = {"id": f"share-{e['id']}", "kind": "shared_file", "name": e["name"], "file_id": e["id"],
+                "session": sess.id,
+                "size": e["size"], "mime": e["mime"], "text": f"{e['name']} · {size}", "status": "ok"}
+        if e.get("note"):
+            step["note"] = e["note"]
+        await self.emit(sess, {"type": "step", "step": step})
+        log.info("session %s: shared %s (%s, sha256 %s)", sess.id, e["path"], size, e["sha256"][:12])
+        return {"ok": True, "output": (
+            f"Shared {e['name']} ({size}, sha256 {e['sha256'][:16]}…) from /work/{e['path']}. "
+            "The user now sees a «File condiviso» card with a Scarica button in the chat: tell them it is there; "
+            "do not ask them to copy the file or run a command. The copy is frozen: rebuild and share again "
+            "to give them a newer version.")}
+
+    def shared_files(self, sid: str) -> List[Dict[str, Any]]:
+        """The session's shared files (SPEC §137), oldest first."""
+        self.get(sid)
+        return [shared.public(e) for e in shared.entries(self._dir(sid))]
+
+    def shared_file(self, sid: str, fid: str):
+        """(stored path, public metadata) of one shared file."""
+        self.get(sid)
+        p, e = shared.get(self._dir(sid), fid)
+        return p, shared.public(e)
 
     async def _pr_verify(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
         """The pr_verify tool (SPEC §124.5): fetch a branch of the forge (by

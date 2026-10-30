@@ -55,6 +55,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -236,6 +237,42 @@ class CodeApi(
     suspend fun fileBytes(id: String, name: String): ByteArray =
         call { http.get("$baseUrl/v1/code/sessions/${seg(id)}/files/${seg(name)}") { auth() } }.bodyAsBytes()
 
+    /**
+     * SPEC §137: one file the agent shared, streamed chunk by chunk into [sink]
+     * (an APK can be hundreds of MB: never held whole in memory). Returns the
+     * bytes written. [fileId] must be the 12 hex chars of the card.
+     */
+    suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long {
+        if (!SHARED_FILE_ID.matches(fileId)) throw BrainApiException(404, "share.missing", "no such shared file")
+        val stmt = http.prepareGet("$baseUrl/v1/code/sessions/${seg(id)}/shared/$fileId") {
+            auth()
+            timeout { requestTimeoutMillis = 60 * 60_000L; socketTimeoutMillis = 120_000L }
+        }
+        try {
+            return stmt.execute { resp ->
+                check(resp)
+                val ch = resp.bodyAsChannel()
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = ch.readAvailable(buf, 0, buf.size)
+                    if (n < 0) break
+                    if (n > 0) {
+                        sink(buf, n)
+                        total += n
+                    }
+                }
+                total
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BrainApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+    }
+
     suspend fun resume(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/resume", "{}", JsonObject.serializer())
 
     suspend fun abort(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/abort", "{}", JsonObject.serializer())
@@ -365,6 +402,9 @@ class CodeApi(
         }
     }
 }
+
+/** The id of a file the agent shared (SPEC §137). */
+private val SHARED_FILE_ID = Regex("^[0-9a-f]{12}$")
 
 /** Line-by-line Server-Sent Events parser: `data:` lines joined, a blank line ends an event, `:` comments are pings. */
 class SseParser {

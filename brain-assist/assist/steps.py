@@ -13,6 +13,10 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
   (`name` = task id, `text`, `status`) and an action Auto mode approved by itself
   (`readonly: true` = a provably read-only command, «auto (sola lettura)», §27.8).
 - `permission_mode` — the owner switched the ERI Code permission mode (`mode`, §25.17).
+- `shared_file` — ERI Code's agent handed the user a file with share_file (SPEC §137):
+  `name`, `size` (bytes), `mime`, `session` + `file_id` (download at
+  `/v1/code/sessions/{session}/shared/{file_id}`), `note`, `text` («name · size»).
+  Kept even past MAX_STEPS: the card is how the person gets the file.
 - `model` — the owner changed the ERI Code model between prompts (`text` = the model's
   name, `mode` = the reasoning option, `name` = the session's id; §125).
 
@@ -301,10 +305,20 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
             "reason", "before", "after", "error_code", "readonly", "note", "mode")
     caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS}
     out = []
+    shared = 0
     for s in steps[:MAX_STEPS * 4]:
-        if len(out) >= MAX_STEPS:
-            break
-        if not isinstance(s, dict) or s.get("kind") not in (
+        if not isinstance(s, dict):
+            continue
+        if s.get("kind") == "shared_file":
+            # SPEC §137: the download card survives the cap (at most SHARED_MAX)
+            d = _shared_step(s)
+            if d and shared < SHARED_MAX:
+                shared += 1
+                out.append(d)
+            continue
+        if len(out) - shared >= MAX_STEPS:
+            continue
+        if s.get("kind") not in (
                 "reasoning", "tool", "text", "loop_detected", "task", "auto_approved", "compaction",
                 "permission_mode", "model"):
             continue
@@ -321,6 +335,28 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 d["sub"] = sub
         out.append(d)
     return out
+
+
+SHARED_MAX = 20
+_HEX12 = re.compile(r"^[0-9a-f]{12}$")
+_SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _shared_step(s: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A «File condiviso» card (SPEC §137), or None when it is malformed."""
+    fid = str(s.get("file_id") or "")
+    if not _HEX12.match(fid) or not isinstance(s.get("name"), str):
+        return None
+    d: Dict[str, Any] = {"id": str(s.get("id") or f"share-{fid}")[:80], "kind": "shared_file",
+                         "name": s["name"][:120], "file_id": fid, "status": "ok"}
+    if isinstance(s.get("session"), str) and _SESSION_ID.match(s["session"]):
+        d["session"] = s["session"]
+    if isinstance(s.get("size"), int) and not isinstance(s.get("size"), bool) and s["size"] >= 0:
+        d["size"] = s["size"]
+    for k, n in (("mime", 100), ("note", 300), ("text", 200)):
+        if isinstance(s.get(k), str) and s[k]:
+            d[k] = s[k][:n]
+    return d
 
 
 SUB_MAX = 12

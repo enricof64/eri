@@ -313,4 +313,32 @@ class CodeApiTest {
         assertEquals("setting", s.source)
         assertTrue(s.isWork)
     }
+
+    // SPEC §137: a shared file is streamed, with the session's auth, from its own route
+    @Test fun downloadSharedStreamsTheBytes() = runTest {
+        val payload = ByteArray(200_000) { (it % 251).toByte() }
+        val a = CodeApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req ->
+            seen += req
+            respond(payload, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/vnd.android.package-archive"))
+        }))
+        var got = ByteArray(0)
+        var chunks = 0
+        val n = a.downloadShared("s1", "0123456789ab") { b, len -> got += b.copyOf(len); chunks++ }
+        assertEquals(payload.size.toLong(), n)
+        assertTrue(payload.contentEquals(got))
+        assertTrue(chunks >= 1)
+        assertEquals("/v1/code/sessions/s1/shared/0123456789ab", seen.last().url.encodedPath)
+        assertEquals("Bearer sbmcp_t", seen.last().headers[HttpHeaders.Authorization])
+    }
+
+    @Test fun downloadSharedRefusesBadIdsAndReportsTheServersError() = runTest {
+        val a = api(HttpStatusCode.NotFound, """{"error":{"code":"share.missing","message":"no such shared file"}}""")
+        val before = seen.size
+        val bad = assertFailsWith<BrainApiException> { a.downloadShared("s1", "../index") { _, _ -> } }
+        assertEquals("share.missing", bad.code)
+        assertEquals(before, seen.size)                       // never sent
+        val e = assertFailsWith<BrainApiException> { a.downloadShared("s1", "0123456789ab") { _, _ -> } }
+        assertEquals(404, e.status)
+        assertEquals("share.missing", e.code)
+    }
 }
