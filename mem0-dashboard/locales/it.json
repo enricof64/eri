@@ -38,7 +38,8 @@
     "lens": {
       "label": "Modalità Lavoro",
       "on": "Modalità Lavoro attiva",
-      "archive": "Archivio: {name}"
+      "archive": "Archivio: {name}",
+      "exit": "Esci dalla Modalità Lavoro"
     }
   },
   "lang": {

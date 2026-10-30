@@ -335,6 +335,18 @@ async function onLensChange() {
   await showTab(SS.workMode() ? 'lavoro' : (workOnly.includes(state.tab) ? 'oggi' : state.tab || 'oggi'));
 }
 
+// «Modalità Lavoro» on the desktop sidebar too (SPEC §131.1): the mobile sheet
+// had the only toggle, so on a wide screen the lens could not be left.
+function navLensToggle(lens) {
+  return `
+    <div class="nav-group nav-group--lens">
+      <button type="button" data-action="work-mode" class="nav-item${lens ? ' active' : ''}" aria-pressed="${String(lens)}">
+        ${icon(lens ? 'logout' : 'work', { cls: 'nav-icon' })}
+        <span class="nav-label">${escHtml(lens ? t('app.lens.exit') : t('app.lens.label'))}</span>
+      </button>
+    </div>`;
+}
+
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const lens = SS.workMode();
@@ -349,7 +361,7 @@ function renderNavs() {
           ${x.beta ? `<span class="nav-beta">${escHtml(t('nav.beta'))}</span>` : ''}
           <span class="nav-badge" data-badge-tab="${escHtml(x.id)}" hidden></span>
         </button>`).join('')}
-    </div>`).join('');
+    </div>`).join('') + (hw ? navLensToggle(lens) : '');
   document.getElementById('nav-desktop').innerHTML = html;
   renderBottomNav(hw);
   renderSheet(hw);

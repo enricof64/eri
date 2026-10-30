@@ -38,7 +38,8 @@
     "lens": {
       "label": "Work mode",
       "on": "Work mode on",
-      "archive": "Archive: {name}"
+      "archive": "Archive: {name}",
+      "exit": "Leave Work mode"
     }
   },
   "lang": {
