@@ -614,7 +614,10 @@
         "unavailable_model": "{label} (non disponibile)",
         "error": "Impossibile caricare le preferenze: {message}",
         "saved": "Preferenze aggiornate",
-        "note": "Valgono per ERI Chat e per la chat del web. Il compositore può cambiarle per la conversazione aperta."
+        "note": "Valgono per ERI Chat e per la chat del web. Il compositore può cambiarle per la conversazione aperta.",
+        "projects_space_label": "Spazio dei nuovi progetti",
+        "projects_space_auto": "Automatico (dove sono i tuoi progetti)",
+        "projects_space_personal": "Personale"
       },
       "asp": {
         "title": "Aspetto",
@@ -2629,7 +2632,15 @@
           "create": "Crea",
           "approve_on_phone": "Approva dal telefono: la richiesta è arrivata come notifica.",
           "space_label": "Spazio del progetto",
-          "source_url_placeholder": "URL del repository da cui fare il fork"
+          "source_url_placeholder": "URL del repository da cui fare il fork",
+          "not_linked": "«{conn}» non è collegata a «{space}»",
+          "link": "Collega a {space}",
+          "where": "Spazio: {space}",
+          "folder": "Cartella",
+          "copy": "Copia",
+          "copied": "Percorso copiato",
+          "open_work": "Apri in ERI Work",
+          "open_session_now": "Apri sessione"
         },
         "all_sessions": "Tutte le sessioni",
         "delete": "Elimina",

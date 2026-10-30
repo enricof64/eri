@@ -658,6 +658,13 @@
     <string name="new_project_cancel">Annulla</string>
     <string name="new_project_approval_title">Crea progetto</string>
     <string name="new_project_approval_waiting">In attesa di approvazione…</string>
+    <string name="new_project_space">Dove</string>
+    <string name="new_project_space_personal">Personale</string>
+    <string name="new_project_not_linked">%1$s non è collegata a %2$s</string>
+    <string name="new_project_unlinked_fallback">Quella connessione</string>
+    <string name="new_project_link_connection">Collega a %1$s</string>
+    <string name="new_project_open_work">Apri in ERI Work</string>
+    <string name="new_project_open_session_button">Apri sessione</string>
 
     <!-- Notifiche di ERI Chat (SPEC §4.A.3) e approvazioni nella conversazione (SPEC §26.3) -->
     <string name="notif_channel_answers">Risposte</string>

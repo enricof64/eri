@@ -38,8 +38,10 @@ import io.github.enricof64.eri.shared.history.NewProjectResult
 import io.github.enricof64.eri.shared.history.NewProjectForm
 import io.github.enricof64.eri.shared.history.NewProjectFormLogic
 import io.github.enricof64.eri.shared.history.NewProjectPhase
+import io.github.enricof64.eri.shared.history.NewProjectSpace
 import io.github.enricof64.eri.shared.history.NewProjectUi
 import io.github.enricof64.eri.shared.net.NewProjectRunner
+import io.github.enricof64.eri.shared.net.SectionsApi
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.model.ApprovalRequest
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -123,10 +125,19 @@ interface CodeSource {
     suspend fun connections(spaceId: String?): List<CodeForgeConnection> = emptyList()
     /** «Approva» / «Nega» on an approval card (`/v1/app/approvals/{id}`). */
     suspend fun decideApproval(approvalId: String, decision: String, nonce: String) { throw UnsupportedOperationException() }
+    /** SPEC §126: the personal context's default space for «Nuovo progetto»; null = older server (personal). */
+    suspend fun projectsSpace(): NewProjectSpace? = null
+    /** SPEC §126: the person's spaces (personal + work), for the «Dove» picker; empty = no picker. */
+    suspend fun spaces(): List<NewProjectSpace> = emptyList()
+    /** `web_base` of `GET /v1/integrations`: turns a dashboard path into an https link; null = none. */
+    suspend fun webBase(): String? = null
 }
 
 /** The real one: the API of the ACTIVE profile. */
-class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
+class ApiCodeSource(
+    private val repository: BrainRepository,
+    private val sections: suspend () -> SectionsApi? = { null },
+) : CodeSource {
     private suspend fun api() = repository.code()
     override suspend fun sessions() = api().sessions().results
     override suspend fun session(id: String) = api().session(id)
@@ -172,6 +183,10 @@ class ApiCodeSource(private val repository: BrainRepository) : CodeSource {
     override suspend fun decideApproval(approvalId: String, decision: String, nonce: String) {
         api().decideApproval(approvalId, decision, nonce)
     }
+    override suspend fun projectsSpace() = api().projectsSpace()
+    override suspend fun spaces(): List<NewProjectSpace> =
+        repository.spacesApi().list().spaces.map { NewProjectSpace(id = it.id, kind = it.kind, name = it.name) }
+    override suspend fun webBase(): String? = sections()?.integrations()?.webBase
 }
 
 enum class CodePage { HOME, NEW, SESSION }
@@ -713,14 +728,42 @@ class CodeViewModel(
     /** How often a pending creation is read again (tests set 0). */
     var newProjectPollMs: Long = 2_000L
 
-    /** «Nuovo progetto»: the sheet, with the personal forge connections. */
+    /** «Nuovo progetto»: the sheet, with the personal context's default space loaded (SPEC §126). */
     fun openNewProject() {
         _state.update { it.copy(newProject = NewProjectUi()) }
         viewModelScope.launch {
-            val conns = try { source.connections(null) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            val default = try { source.projectsSpace() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val spaces = try { source.spaces() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            val base = try { source.webBase() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val spaceId = default?.id
+            val (conns, personal) = loadSpaceConnections(spaceId)
             _state.update { s -> s.copy(newProject = s.newProject?.let { np ->
-                np.copy(connections = conns, form = if (np.form.connectionId == null && conns.isNotEmpty())
-                    np.form.copy(connectionId = conns.first().id) else np.form)
+                np.copy(connections = conns, personalConnections = personal, spaces = spaces, webBase = base,
+                    form = np.form.copy(spaceId = spaceId,
+                        connectionId = if (np.form.connectionId == null && conns.isNotEmpty()) conns.first().id else np.form.connectionId))
+            }) }
+        }
+    }
+
+    /** The forge connections of [spaceId] (work space: own + linked), and the profile's own personal ones. */
+    private suspend fun loadSpaceConnections(spaceId: String?): Pair<List<CodeForgeConnection>, List<CodeForgeConnection>> {
+        val workId = spaceId?.takeIf { it.startsWith("ws_") }
+        val conns = try { source.connections(workId) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        val personal = if (workId == null) conns
+            else try { source.connections(null) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        return conns to personal
+    }
+
+    /** «Dove: <spazio>»: switching reloads that space's connections and resets the chosen one. */
+    fun selectNewProjectSpace(spaceId: String) {
+        val np = _state.value.newProject ?: return
+        if (np.form.spaceId == spaceId) return
+        _state.update { it.copy(newProject = np.copy(form = np.form.copy(spaceId = spaceId, connectionId = null), connectionNotLinked = false)) }
+        viewModelScope.launch {
+            val (conns, personal) = loadSpaceConnections(spaceId)
+            _state.update { s -> s.copy(newProject = s.newProject?.let { np2 ->
+                if (np2.form.spaceId != spaceId) np2 else np2.copy(connections = conns, personalConnections = personal,
+                    form = np2.form.copy(connectionId = conns.firstOrNull()?.id))
             }) }
         }
     }
@@ -737,21 +780,32 @@ class CodeViewModel(
             return
         }
         val req = NewProjectFormLogic.toRequest(np.form)
-        _state.update { it.copy(newProject = np.copy(phase = NewProjectPhase.SUBMITTING, error = null, approval = null)) }
+        _state.update { it.copy(newProject = np.copy(phase = NewProjectPhase.SUBMITTING, error = null, approval = null, connectionNotLinked = false)) }
         newProjectJob?.cancel()
         newProjectJob = viewModelScope.launch {
             try {
-                val end = NewProjectRunner(source::newProject, source::newProjectStatus, pollMs = newProjectPollMs)
+                // the sheet stays open when it's done: the result card shows the folder and where to go next
+                NewProjectRunner(source::newProject, source::newProjectStatus, pollMs = newProjectPollMs)
                     .run(req) { r -> _state.update { s -> s.copy(newProject = s.newProject?.with(r)) } }
-                if (end.status == "done") {
-                    end.sessionId?.let { sid -> _state.update { it.copy(newProject = null) }; open(sid) }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { s -> s.copy(newProject = s.newProject?.copy(phase = NewProjectPhase.ERROR, error = describe(e))) }
+                if (e is BrainApiException && e.code == "code.connection_not_linked") {
+                    _state.update { s -> s.copy(newProject = s.newProject?.copy(phase = NewProjectPhase.FORM, connectionNotLinked = true)) }
+                } else {
+                    _state.update { s -> s.copy(newProject = s.newProject?.copy(phase = NewProjectPhase.ERROR, error = describe(e))) }
+                }
             }
         }
+    }
+
+    /** «Apri sessione» on the done card: close the sheet and follow the session it created. */
+    fun openCreatedSession() {
+        val sid = _state.value.newProject?.result?.sessionId ?: return
+        newProjectJob?.cancel()
+        newProjectJob = null
+        _state.update { it.copy(newProject = null) }
+        open(sid)
     }
 
     /** «Approva» / «Nega» on the inline card; the polling started by [submitNewProject] follows the outcome. */

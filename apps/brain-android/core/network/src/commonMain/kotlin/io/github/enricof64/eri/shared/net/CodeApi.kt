@@ -26,8 +26,10 @@ import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodeProjectList
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeSessionList
+import io.github.enricof64.eri.shared.history.CodeProjectsSpaceResponse
 import io.github.enricof64.eri.shared.history.NewProjectRequest
 import io.github.enricof64.eri.shared.history.NewProjectResult
+import io.github.enricof64.eri.shared.history.NewProjectSpace
 import io.github.enricof64.eri.shared.history.PaidUsage
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.ApprovalDecision
@@ -85,6 +87,10 @@ class CodeApi(
     /** SPEC §112: poll the status of a new project creation. */
     suspend fun newProjectStatus(key: String): NewProjectResult =
         get("/v1/code/projects/new/${seg(key)}", NewProjectResult.serializer())
+
+    /** SPEC §126: the personal context's default space for «Nuovo progetto» (a work space it was set to, else personal). */
+    suspend fun projectsSpace(): NewProjectSpace =
+        get("/v1/code/projects/space", CodeProjectsSpaceResponse.serializer()).space
 
     /** SPEC §112: «Approva» / «Nega» on a new-project card (same endpoint as every approval). */
     suspend fun decideApproval(approvalId: String, decision: String, nonce: String): ApprovalRequest =
