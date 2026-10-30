@@ -11,7 +11,7 @@
  */
 import { escHtml, icon, toast } from '../ui.js';
 import { t, lang } from '../i18n.js';
-import { workSpace, spaces } from '../space-state.js';
+import { workSpace, spaces, personalSpace } from '../space-state.js';
 import { switchTo } from '../spaces.js';
 import { showTab } from '../app.js';
 import * as M from '../work/model.js';
@@ -20,6 +20,7 @@ import {
   card, empty, note, loading, failed, ticketRow, badge, dot, ago, errText, tabs, chips, who,
 } from '../work/ui.js';
 import { openTicket, newTicket } from '../work/ticket-ui.js';
+import { openMoveDialog } from '../project-move-ui.js';
 import * as F from '../chat/forks.js';
 import * as FG from '../chat/fork-graph.js';
 
@@ -42,6 +43,18 @@ const store = {
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
+/**
+ * Which space's calls back this page right now: the active work space, or —
+ * while a personal project's page is open — the personal space itself (SPEC
+ * §130: a project is the unit, opening a personal one never switches the
+ * dashboard's active space, so `workSpace()` alone cannot say it).
+ */
+function pickSid(ws, personal, candidateSid, candidatePid) {
+  if (ws) return ws.id;
+  if (personal && candidatePid && candidateSid === personal.id) return personal.id;
+  return '';
+}
+
 export async function init(el) {
   root = el;
   root.onclick = onClick;
@@ -49,8 +62,8 @@ export async function init(el) {
   root.onchange = onChange;
   const saved = store.get();
   const ws = workSpace();
-  const savedSid = saved.sid === '' || (ws && ws.id === saved.sid) ? saved.sid : '';
-  S = { ...S, sid: ws ? ws.id : '', pid: savedSid === S.sid ? saved.pid || '' : '',
+  const sid = pickSid(ws, personalSpace(), saved.sid, saved.pid);
+  S = { ...S, sid, pid: sid && sid === saved.sid ? saved.pid || '' : '',
     tab: TABS.includes(saved.tab) ? saved.tab : 'panoramica' };
   await refresh();
 }
@@ -58,22 +71,30 @@ export async function init(el) {
 export async function refresh() {
   const ws = workSpace();
   if (!root) return;
-  if (ws && ws.id !== S.sid) { S.sid = ws.id; S.pid = ''; }
-  if (!ws) { S.sid = ''; S.pid = ''; }
+  const personal = personalSpace();
+  const sid = pickSid(ws, personal, S.sid, S.pid);
+  if (sid !== S.sid) { S.sid = sid; S.pid = ''; }
   root.innerHTML = `<div class="wk-page">${loading()}</div>`;
-  // SPEC §95.7: one project list, the projects of every work space of the
-  // person; inside a space its members and projects for the project page.
+  // SPEC §95.7/§130: one project list — every work space's projects, plus the
+  // person's own personal-space projects (a project is the unit, the space is
+  // its property). Tickets are work-only (422 tickets.work_only): never
+  // asked for the personal space. Inside a space its members and projects
+  // for the project page.
   const work = spaces().filter(s => s && s.kind === 'work');
   const [lists, members] = await Promise.all([
-    Promise.all(work.map(s => Promise.all([
-      W.projects(s.id).catch(e => ({ error: e })),
-      W.tickets(s.id, { open: 'true', limit: 200 }).catch(() => null),
-    ]).then(([projects, open]) => ({ space: s, projects, open })))),
-    ws ? W.members(S.sid).catch(() => []) : Promise.resolve([]),
+    Promise.all([
+      ...work.map(s => Promise.all([
+        W.projects(s.id).catch(e => ({ error: e })),
+        W.tickets(s.id, { open: 'true', limit: 200 }).catch(() => null),
+      ]).then(([projects, open]) => ({ space: s, projects, open }))),
+      ...(personal ? [W.projects(personal.id).catch(e => ({ error: e }))
+        .then(projects => ({ space: personal, projects, open: null }))] : []),
+    ]),
+    S.sid ? W.members(S.sid).catch(() => []) : Promise.resolve([]),
   ]);
   if (!root.isConnected) return;
   const ok = lists.filter(x => !x.projects.error);
-  const mine = ws ? lists.find(x => x.space.id === ws.id) : null;
+  const mine = S.sid ? lists.find(x => x.space.id === S.sid) : null;
   if (mine && mine.projects.error) { root.innerHTML = `<div class="wk-page">${failed(mine.projects.error, t('tab.progetti.title'))}</div>`; return; }
   if (!ok.length && lists.length) { root.innerHTML = `<div class="wk-page">${failed(lists[0].projects.error, t('tab.progetti.title'))}</div>`; return; }
   S.all = M.mergeProjects(ok);
@@ -121,7 +142,7 @@ function projectCard(p) {
           <span class="wk-row-meta">${escHtml(repo)}</span></span>
         ${icon('chevron_right', { size: 18, cls: 'wk-pcard-go' })}</span>
       <span class="wk-pcard-chips">
-        ${S.multi && p._space ? `<span class="wk-mini">${escHtml(p._space)}</span>` : ''}
+        ${S.multi && p._space ? `<span class="wk-mini">${escHtml(M.isPersonalSid(p._sid) ? t('app.space.personal') : p._space)}</span>` : ''}
         ${open !== null ? `<span class="wk-mini">${escHtml(t('tab.progetti.open_tickets', { count: open }))}</span>` : ''}
         ${M.trackers(p).length ? `<span class="wk-mini">${escHtml(t('tab.progetti.tracker'))}</span>` : ''}
         ${p.updated_at ? `<span class="wk-mini">${escHtml(ago(p.updated_at))}</span>` : ''}
@@ -129,7 +150,12 @@ function projectCard(p) {
 }
 
 // ── the project page ────────────────────────────────────────────────────────
-function project() { return S.projects.find(p => p.id === S.pid) || null; }
+function project() {
+  return S.projects.find(p => p.id === S.pid)
+    // A personal project opened straight from the one list (SPEC §130): its
+    // sid is set before the next refresh() re-fetches S.projects for it.
+    || S.all.find(p => p.id === S.pid && p._sid === S.sid) || null;
+}
 
 async function renderProject() {
   const p = project();
@@ -162,6 +188,12 @@ async function renderProject() {
 
 async function hub() {
   if (S.hub && S.hub.project && S.hub.project.id === S.pid) return S.hub;
+  if (M.isPersonalSid(S.sid)) {
+    // SPEC §130: the hub is a work-space route (404 space.not_found
+    // otherwise) — a personal project's page uses only what it already has.
+    S.hub = { project: project(), sections: {}, errors: {} };
+    return S.hub;
+  }
   S.hub = await W.hub(S.sid, S.pid);
   return S.hub;
 }
@@ -225,12 +257,15 @@ async function tabOverview() {
   const mineHtml = tk && tk.assigned_to_me && tk.assigned_to_me.length
     ? card('task_alt', t('tab.lavoro.assigned'), String(tk.assigned_to_me.length),
       '<div class="wk-list">' + tk.assigned_to_me.map(x => ticketRow(x)).join('') + '</div>') : '';
+  // SPEC §130: decisions/activity are hub (work-only) sections; a personal
+  // project simply has no such cards rather than an empty, unexplained one.
+  const personal = M.isPersonalSid(S.sid);
   const dec = h.sections.decisions;
-  const decisionsHtml = card('gavel', t('tab.progetti.decisions'), dec ? String(dec.items.length) : '',
+  const decisionsHtml = personal ? '' : card('gavel', t('tab.progetti.decisions'), dec ? String(dec.items.length) : '',
     dec ? (dec.items.length ? '<div class="wk-list">' + dec.items.map(docRow).join('') + '</div>' : empty(t('tab.progetti.decisions_none')))
       : sectionError(h, 'decisions'));
   const act = h.sections.activity;
-  const activityHtml = card('history', t('tab.progetti.activity'), '',
+  const activityHtml = personal ? '' : card('history', t('tab.progetti.activity'), '',
     act ? (act.events.length ? '<div class="wk-list">' + act.events.map(eventRow).join('') + '</div>' : empty(t('tab.progetti.activity_none')))
       : sectionError(h, 'activity'));
   return `<div class="wk-grid"><div class="wk-col">${statusHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
@@ -252,6 +287,7 @@ function eventRow(e) {
 
 // Ticket: list or board, open/all, create
 async function tabTickets() {
+  if (M.isPersonalSid(S.sid)) return ticketsNoticeHtml();
   const params = { project: S.pid, limit: 200 };
   if (S.ticketScope === 'open') params.open = 'true';
   const [d, wf] = await Promise.all([W.tickets(S.sid, params), W.workflow(S.sid, S.pid).catch(() => null)]);
@@ -267,6 +303,18 @@ async function tabTickets() {
   else body = '<div class="wk-card wk-card--list"><div class="wk-list">' + M.sortTickets(list).map(x => ticketRow(x, { workflow: wf })).join('') + '</div></div>';
   const tr = M.trackers(project()).length ? note(t('tab.progetti.tickets_synced')) : '';
   return head + body + (d.next_cursor ? note(t('tab.progetti.tickets_more')) : '') + tr;
+}
+
+// SPEC §130: tickets are work-only (422 tickets.work_only) — a personal
+// project's Ticket tab offers to move it instead of asking for tickets.
+async function ticketsNoticeHtml() {
+  let def = null;
+  try { def = (await W.defaultProjectsSpace()).space; } catch { /* falls back to the first work space */ }
+  const n = M.ticketsNotice(def, spaces());
+  S.ticketsTarget = n.target;
+  const spaceName = n.target ? (n.target.name || n.target.id) : '';
+  const btn = n.target ? `<div class="wk-actions"><button type="button" class="wk-btn" data-act="tickets-move">${escHtml(t('tab.sistema.spazi.move.action'))}</button></div>` : '';
+  return note(t(n.key, { space: spaceName })) + btn;
 }
 
 export function boardHtml(cols, wf) {
@@ -484,6 +532,11 @@ function archRenderPanel() {
 const archCurrentData = () => S.archData || {};
 
 async function tabArchitecture() {
+  if (M.isPersonalSid(S.sid)) {
+    // SPEC §130: the diagram is a work-space route (404 space.not_found).
+    archStopRefresh();
+    return card('account_tree', t('tab.progetti.arch.title'), '', empty(t('tab.progetti.work_only')));
+  }
   const level = archCurrentLevel();
   const scope = archCurrentScope();
   const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -727,7 +780,7 @@ async function cleanForks(fork) {
 const httpsOnly = u => (/^https:\/\//.test(String(u || '')) ? String(u) : '#');
 
 async function trackerCard() {
-  if (!M.trackers(project()).length) return '';
+  if (M.isPersonalSid(S.sid) || !M.trackers(project()).length) return '';
   let d;
   try { d = await W.tracker(S.sid, S.pid); } catch (e) { return card('sync', t('tab.progetti.tracker_title'), '', failed(e, t('tab.progetti.tracker_title'))); }
   const rowsHtml = (d.trackers || []).map(tr => {
@@ -755,10 +808,16 @@ async function folderPanel(kind) {
     return card(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', title, '',
       empty(t(`tab.progetti.folder.${kind}.none`)) + form + note(t(`tab.progetti.folder.${kind}.hint`)));
   }
-  let chk = null, err = null;
-  try { chk = await W.linkCheck(S.sid, S.pid, kind, link.ref); } catch (e) { err = e; }
   let body = `<div class="wk-row wk-row--static">${icon(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', { size: 18, cls: 'wk-row-icon' })}
     <span class="wk-row-main"><span class="wk-row-title wk-mono">${escHtml(link.ref)}</span></span></div>`;
+  if (M.isPersonalSid(S.sid)) {
+    // SPEC §130: the check is a work-space route (404 space.not_found) —
+    // show the link as linked, with no live status.
+    body += note(t(`tab.progetti.folder.${kind}.hint`));
+    return card(kind === 'note_folder' ? 'sticky_note_2' : 'folder_open', title, '', body);
+  }
+  let chk = null, err = null;
+  try { chk = await W.linkCheck(S.sid, S.pid, kind, link.ref); } catch (e) { err = e; }
   if (err) body += failed(err, title);
   else if (chk && chk.reason === 'not_configured') {
     body += `<div class="wk-callout">${escHtml(t('tab.progetti.folder.not_configured'))}
@@ -778,6 +837,7 @@ const tabNotes = () => folderPanel('note_folder');
 
 async function tabDocs() {
   const folderHtml = await folderPanel('nextcloud_folder');
+  if (M.isPersonalSid(S.sid)) return `<div class="wk-grid"><div class="wk-col">${folderHtml}</div></div>`;
   let docsCardHtml = '';
   try {
     const h = await hub();
@@ -791,6 +851,7 @@ async function tabDocs() {
 
 // Chat: the project's chats, shared and private (SPEC §54.2)
 async function tabChats() {
+  if (M.isPersonalSid(S.sid)) return empty(t('tab.progetti.work_only'));
   const h = await hub();
   const c = h.sections.chats;
   if (!c) return sectionError(h, 'chats');
@@ -821,8 +882,14 @@ async function onClick(e) {
     const sid = open.dataset.sid;
     const pid = open.dataset.project;
     const ws = workSpace();
+    if (M.isPersonalSid(sid)) {
+      // SPEC §130: a personal project opens in place — the dashboard's
+      // active space is a later PR's problem, not this one's.
+      S.sid = sid; S.pid = pid; S.tab = 'panoramica'; save();
+      return renderProject();
+    }
     if (sid && (!ws || ws.id !== sid)) {
-      // Opening a project from another space: switch first, then show it
+      // Opening a project from another work space: switch first, then show it
       store.set({ sid, pid, tab: 'panoramica' });
       switchTo(sid, { quiet: true });
       return;
@@ -921,6 +988,7 @@ async function onClick(e) {
   if (a === 'fg-more') { const G = graphState(); G.limit = Math.min(2000, G.limit + 300); return refetchGraph(); }
   if (a === 'fork-session') return openInChat({ codeNew: true, project: graphState().data && graphState().data.project, base: act.dataset.branch });
   if (a === 'fork-clean-all') return cleanForks(null);
+  if (a === 'tickets-move') return moveToTickets();
 }
 
 function reloadTab() { S.hub = null; return renderTab(); }
@@ -929,6 +997,18 @@ async function openInChat(what) {
   const m = await import('./chat.js');
   m.openLater?.(what);
   showTab('chat');
+}
+
+// SPEC §130: the «Ticket» tab's way out for a personal project — the same
+// «Sposta in…» dialog Sistema → Spazi and the chat's project page use.
+function moveToTickets() {
+  const personal = personalSpace();
+  const p = project();
+  if (!personal || !p) return;
+  openMoveDialog({
+    spaces: spaces(), source: personal, project: { id: S.pid, name: p.name || p.slug || '' },
+    onDone: () => { S.pid = ''; save(); refresh(); },
+  });
 }
 
 async function createProject() {

@@ -149,7 +149,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                 return@Column
             }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              // SPEC §98: split into work projects and personal folders
+              // SPEC §130: one list — split into Brain projects (any space, incl. personal) and plain folders
               val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(state.projects)
 
               // an older server: work projects whose chat folder does not exist yet (SPEC §95.8)
@@ -157,7 +157,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
               val bare = actions.workProjectsWithoutChats.flatMap { (sid, list) ->
                   list.filter { it.first !in withFolder }.map { Triple(sid, it.first, it.second) }
               }
-              // «Progetti di lavoro»: ERI Work's projects, each with its chat folder
+              // «Progetti»: every Brain project with a chat folder, managed or personal
               if (workProjects.isNotEmpty() || bare.isNotEmpty()) {
                   item("work-header") {
                       Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

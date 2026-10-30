@@ -554,6 +554,31 @@ export function showSpaceLabel(lists) {
 }
 
 /**
+ * A personal space's id (`personal:<name>`), as space-state.js defines it —
+ * duplicated here (this module takes no imports) rather than shared, since
+ * it is a one-line format check.
+ */
+const PERSONAL_SID = /^personal:[a-z][a-z0-9_-]{0,63}$/;
+export const isPersonalSid = sid => PERSONAL_SID.test(String(sid || ''));
+
+/**
+ * SPEC §130: what the «Ticket» tab offers on a personal project — tickets are
+ * work-only. `defaultSpace` is `GET /v1/code/projects/space`'s `space` (or
+ * null on failure); `spaces` is the person's full space list. Prefers the
+ * default projects space when it is a work space; otherwise the first work
+ * space; with none, a notice with no target to move to.
+ */
+export function ticketsNotice(defaultSpace, spaces) {
+  const work = (spaces || []).filter(s => s && s.kind === 'work');
+  let target = null;
+  if (defaultSpace && defaultSpace.kind === 'work') {
+    target = work.find(s => s.id === defaultSpace.id) || null;
+  }
+  if (!target) target = work[0] || null;
+  return target ? { key: 'tab.progetti.tickets_move', target } : { key: 'tab.progetti.tickets_move_none', target: null };
+}
+
+/**
  * Parse a deep link to a project from location.search.
  * Returns {sid, pid} when both space and project params are valid Crockford base32 ids,
  * else null. IDs must be prefixed with 'ws_' and 'pr_' respectively and contain 26 base32 chars.

@@ -31,7 +31,7 @@ interface HistorySource {
     suspend fun createProject(body: ProjectCreate): HistoryProject
     suspend fun updateProject(id: String, body: ProjectPatch): HistoryProject
     suspend fun deleteProject(id: String)
-    /** «Trasforma in progetto ERI Work» (SPEC §98): convert a folder to a work project. */
+    /** «Rendi progetto» (SPEC §98): convert a folder to a work project. */
     suspend fun convertProject(id: String, body: io.github.enricof64.eri.shared.history.ConvertRequest): io.github.enricof64.eri.shared.history.ConvertResult =
         throw UnsupportedOperationException("convert")
     /** «Unisci a un progetto» (SPEC §98.X): merge a folder into an existing work project. */

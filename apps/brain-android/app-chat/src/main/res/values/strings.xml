@@ -905,8 +905,8 @@
     <string name="orb_on_phone">On the phone</string>
     <string name="orb_offline">Offline</string>
     <!-- SPEC §98: Work Projects and convert folder to project -->
-    <string name="projects_section_work">Work Projects</string>
-    <string name="projects_section_mine">My Folders</string>
+    <string name="projects_section_work">Projects</string>
+    <string name="projects_section_mine">Folders</string>
     <string name="project_managed_label">Managed by ERI Work</string>
     <string name="work_project_tab_chat">Chat</string>
     <string name="work_project_tab_settings">Settings</string>
@@ -915,8 +915,8 @@
     <string name="work_project_ci_failure">Failed</string>
     <string name="work_project_ci_pending">In progress</string>
     <string name="work_project_ci_none">No CI</string>
-    <string name="convert_to_work_project">Transform into ERI Work project</string>
-    <string name="convert_dialog_title">Transform into ERI Work project</string>
+    <string name="convert_to_work_project">Make it a project</string>
+    <string name="convert_dialog_title">Make it a project</string>
     <string name="convert_dialog_target_label">Target space</string>
     <string name="convert_dialog_share_label">Share chats with the project</string>
     <string name="convert_dialog_share_off">Chats stay private: only you see them</string>

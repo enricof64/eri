@@ -70,7 +70,7 @@ data class HistoryState(
     /** Last-seen time per conversation, and the time before which all are seen ([SeenStore]). */
     val seen: Map<String, Double> = emptyMap(),
     val seenBaseline: Double = 0.0,
-    /** «Trasforma in progetto ERI Work» dialog state (SPEC §98). */
+    /** «Rendi progetto» dialog state (SPEC §98). */
     val convert: ConvertUi? = null,
     /** «Unisci a un progetto» dialog state (SPEC §98.X). */
     val merge: MergeUi? = null,
@@ -187,7 +187,7 @@ object Unread {
 enum class RowKind { CHAT, PROJECT, CODE, ASSISTANT, WHATSAPP, SECRETARY, API, IMPORTED }
 
 /**
- * State of the «Trasforma in progetto ERI Work» dialog (SPEC §98.4):
+ * State of the «Rendi progetto» dialog (SPEC §98.4):
  * convert a personal folder to a work project.
  */
 data class ConvertUi(

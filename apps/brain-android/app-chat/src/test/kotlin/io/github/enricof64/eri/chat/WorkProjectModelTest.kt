@@ -107,6 +107,19 @@ class WorkProjectModelTest {
     }
 
     @Test
+    fun splitPutsPersonalFolderWithBrainProjectInProgetti() {
+        // SPEC §130: a personal folder linked to a Brain project (no space_id) joins «Progetti», not «Cartelle»
+        val projects = listOf(
+            HistoryProject(id = "p1", name = "Personal linked", managed = false, spaceId = null, brainProjectId = "bp1"),
+            HistoryProject(id = "p2", name = "Plain folder", managed = false, spaceId = null, brainProjectId = null),
+        )
+        val (work, mine) = WorkProjectModel.split(projects)
+
+        assertEquals(listOf("p1"), work.map { it.id })
+        assertEquals(listOf("p2"), mine.map { it.id })
+    }
+
+    @Test
     fun splitKeepsOrderWhenNoSystemFolders() {
         val projects = listOf(
             HistoryProject(id = "a", name = "A", managed = false),
