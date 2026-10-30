@@ -1009,8 +1009,9 @@ class Manager:
             return "Full-auto is disabled on this server (CODE_PERMISSION_BYPASS)"
         if getattr(getattr(sess, "ws", None), "mode", "") == "direct":
             return "Full-auto is never available on a direct folder (edited in place, no branch)"
-        if (getattr(sess, "meta", None) or {}).get("space_id"):
-            return "Full-auto is never available in a work space"
+        # SPEC §134 (2026-10-30): projects live in a space now (ADR 0008), so the
+        # old «never in a work space» rule hid Full-auto from every project.
+        # The phone approval per session still gates it, in every space.
         return ""
 
     def permission_options(self, sess: Any) -> List[str]:
