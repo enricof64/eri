@@ -256,7 +256,7 @@ def test_catalog_only_primary_repos_of_code_projects(client, world):
     assert caps["providers"]["github"]["usable"] and list(caps["finish_actions"]) == ["worktree"]
 
 
-def test_session_opens_on_the_primary_only(client, world):
+def test_session_opens_on_the_primary_only(client, world, fake):
     s = _ok(_new(client))
     assert s["space_id"] == WS and s["project_id"] == P1 and s["author"] == "bob"
     assert s["visibility"] == "project" and s["can_manage"] is True
@@ -278,9 +278,20 @@ def test_session_opens_on_the_primary_only(client, world):
     assert _new(client, "carol").status_code == 200
     assert _new(client, "carol", path="svc").status_code == 422
     assert _new(client, "carol", path="svc", project_id=P2).status_code == 404
-    # personal fields are refused in the personal space
+    # `visibility` alone is refused in the personal space
     assert "code.work_only" in client.post("/v1/code/sessions", headers=H("alice", False), json={
-        "mode": "worktree", "path": "app", "task": "x", "project_id": P1}).text
+        "mode": "worktree", "path": "app", "task": "x", "visibility": "private"}).text
+    # SPEC §128: a `project_id` names its space, so the session opens there without the header
+    from assist import project_spaces
+    project_spaces.reset()
+    fake.routes["GET mem0/v1/internal/spaces"] = lambda req: httpx.Response(200, json={
+        "spaces": [{"id": WS, "kind": "work", "name": "Lavoro", "status": "active"}]})
+    fake.routes["GET mem0/v1/internal/spaces/personal:alice/projects"] = \
+        lambda req: httpx.Response(200, json={"projects": []})
+    s2 = _ok(client.post("/v1/code/sessions", headers=H("alice", False), json={
+        "mode": "worktree", "path": "app", "task": "x", "project_id": P1}))
+    assert s2["space_id"] == WS and s2["project_id"] == P1 and s2["author"] == "alice"
+    project_spaces.reset()
 
 
 def test_clone_through_the_space_connection(client, world):

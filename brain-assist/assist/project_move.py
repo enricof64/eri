@@ -622,3 +622,5 @@ def _forget_caches() -> None:
     """The project changed space: brain-assist's 60 s view of the spaces
     (project ids of a context) is dropped at once."""
     spaces.reset_cache()
+    from . import project_spaces
+    project_spaces.reset()

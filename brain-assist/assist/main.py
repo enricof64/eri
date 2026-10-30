@@ -436,6 +436,12 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
     import time as _t
     t0 = _t.perf_counter()
     req, extra = await _parse_assist(request)
+    if req.conversation_id:
+        # SPEC §128: a work conversation names its space; no X-Brain-Space needed
+        from . import spaces
+        from .history import service as history_svc
+        conv = history_svc.store().get_conversation(req.conversation_id) or {}
+        p = await spaces.narrow_to(p, conv.get("space_id"))
     sess = orchestrator.get_session(p, req.session_id)
     if req.client:
         from .history import service as history

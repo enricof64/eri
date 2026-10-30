@@ -328,3 +328,25 @@ async def context_of(sid: str, who: str) -> Dict[str, Any]:
     if d.get("personal"):
         raise ApiError(404, "space.not_found", "space not found")
     return d
+
+
+async def narrow_to(p: Any, space_id: Optional[str]) -> Any:
+    """`p` acting in the space that owns a resource the request names (a
+    project, a chat folder, a conversation; SPEC §128), so the client need not
+    send ``X-Brain-Space``: a personal principal is narrowed to that work space
+    (membership checked by mem0-api, 404 for a non-member). A request already
+    in a space must be in THAT one: ``409 space.project_mismatch`` otherwise.
+    A personal resource, or no space, leaves `p` as it is."""
+    sid = (space_id or "").strip()
+    cur = getattr(p, "space", None)
+    if not sid or sid.startswith(PERSONAL_PREFIX):
+        if cur is not None and sid:
+            raise ApiError(409, "space.project_mismatch", "this belongs to the personal space, not to the "
+                                                         "space the request names")
+        return p
+    if cur is not None:
+        if cur.id != sid:
+            raise ApiError(409, "space.project_mismatch", "this belongs to another space than the one "
+                                                         "the request names")
+        return p
+    return await apply(p, sid)

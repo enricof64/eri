@@ -260,7 +260,10 @@ async def _work_project(p: Principal, req: CreateIn) -> Dict[str, Any]:
 
 @router.post("/v1/code/sessions")
 async def create(req: CreateIn, p: Principal = Depends(require_principal)):
-    from .. import spaces
+    from .. import project_spaces, spaces
+    if req.project_id:
+        # SPEC §128: the project names its space; no X-Brain-Space needed
+        p = await project_spaces.narrow_for_project(p, req.project_id, required=True)
     svc.require_code(p)
     in_space = getattr(p, "space", None) is not None
     if (req.project_id or req.visibility) and not in_space:

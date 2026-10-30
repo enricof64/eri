@@ -190,6 +190,10 @@ async def list_projects(archived: Optional[bool] = None,
 
 @router.post("/projects", status_code=201)
 async def create_project(req: ProjectIn, p: Principal = Depends(require_principal)):
+    if (req.brain_project_id or "").strip() and spaces.enabled():
+        # SPEC §128: the Brain project names its space; no X-Brain-Space needed
+        from .. import project_spaces
+        p = await project_spaces.narrow_for_project(p, req.brain_project_id)
     owner, acc = await _target_owner(req.owner, p)
     folders = normalize_folders(req.knowledge_folders) if req.knowledge_folders else []
     check_providers(folders, owner, spaces.person(p), space_scope=_space_scope(p))
@@ -408,7 +412,11 @@ async def categories(scope: str = Query("all", pattern=SCOPE_PATTERN),
 async def create_conversation(req: ConversationIn, p: Principal = Depends(require_principal)):
     """An empty conversation (e.g. "new chat in project X"): the first turn
     then goes to `POST /v1/assist` or the WebSocket with its `conversation_id`.
-    In a shared account's project (or with `owner`) it belongs to that account."""
+    In a shared account's project (or with `owner`) it belongs to that account.
+    A work project's chat folder names its space (SPEC §128)."""
+    if req.project_id:
+        folder = svc.store().get_project(req.project_id) or {}
+        p = await spaces.narrow_to(p, folder.get("space_id"))
     owner, acc = await _target_owner(req.owner, p)
     if req.project_id and not req.owner:
         owner = _project(req.project_id, acc)["owner"]
