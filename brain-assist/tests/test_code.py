@@ -67,6 +67,15 @@ class FakeRunner:
                 self.route(method, f"/sessions/{sid}{suffix}")
             return httpx.Response(200, json=live)
         sid = p.split("/")[2]
+        if "/shared" in p:
+            if p.endswith("/shared"):
+                return httpx.Response(200, json={"files": []})
+            data = self.file_store.get(p)
+            if data is None:
+                return httpx.Response(404, json={"error": {"code": "share.missing", "message": "no such shared file"}})
+            return httpx.Response(200, content=data[0], headers={
+                "content-type": data[1], "content-disposition": 'attachment; filename="app.apk"',
+                "x-content-sha256": "abc", "x-runner-internal": "never forwarded"})
         if "/files" in p:
             self.file_calls.append({"method": req.method, "path": p,
                                     "name": req.headers.get("x-file-name"), "body": req.content})
@@ -948,3 +957,61 @@ def test_non_approver_viewer_still_pushes(client, code_env, monkeypatch):
 
     # Cleanup
     svc.VIEWERS.clear()
+
+
+# ── files the agent shared (SPEC §137) ──────────────────────────────────────
+
+def test_shared_files_proxy_streams_and_keeps_headers(client, code_env):
+    runner = code_env["runner"]
+    sid = _create(client).json()["id"]
+    data = bytes(range(256)) * 4096          # 1 MB
+    fid = "0123456789ab"
+    runner.route("GET", f"/sessions/{sid}/shared")
+    runner.route("GET", f"/sessions/{sid}/shared/{fid}")
+    runner.route("GET", f"/sessions/{sid}/shared/ba9876543210")
+    runner.file_store[f"/sessions/{sid}/shared/{fid}"] = (data, "application/vnd.android.package-archive")
+    r = client.get(f"/v1/code/sessions/{sid}/shared/{fid}", headers=APP)
+    assert r.status_code == 200 and r.content == data
+    assert r.headers["content-type"] == "application/vnd.android.package-archive"
+    assert r.headers["content-disposition"] == 'attachment; filename="app.apk"'
+    assert r.headers["x-content-sha256"] == "abc"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "x-runner-internal" not in r.headers
+    # the list comes from the runner as it is
+    assert client.get(f"/v1/code/sessions/{sid}/shared", headers=APP).json() == {"files": []}
+    # unknown file: the runner's 404 and code; a malformed id never reaches it
+    r = client.get(f"/v1/code/sessions/{sid}/shared/ba9876543210", headers=APP)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "share.missing"
+    n = len(runner.calls)
+    assert client.get(f"/v1/code/sessions/{sid}/shared/..%2Findex", headers=APP).status_code == 404
+    assert len(runner.calls) == n
+
+
+def test_shared_files_of_another_users_session_are_404(client, code_env, monkeypatch):
+    runner = code_env["runner"]
+    monkeypatch.setenv("CODE_OWNERS", "erin,cleo")
+    sid = _create(client).json()["id"]
+    n = len(runner.calls)
+    for path in (f"/v1/code/sessions/{sid}/shared", f"/v1/code/sessions/{sid}/shared/0123456789ab"):
+        r = client.get(path, headers=bearer("sbmcp_cleo"))
+        assert r.status_code == 404 and r.json()["error"]["code"] == "code.not_found"
+    assert len(runner.calls) == n             # never reached the runner
+    # not a Code owner at all: 403
+    monkeypatch.setenv("CODE_OWNERS", "erin")
+    assert client.get(f"/v1/code/sessions/{sid}/shared", headers=bearer("sbmcp_cleo")).status_code == 403
+
+
+def test_shared_file_card_is_stored_with_the_steps():
+    card = {"id": "share-0123456789ab", "kind": "shared_file", "name": "app.apk", "file_id": "0123456789ab",
+            "session": "c0ffee00c0ffee00",
+            "size": 12345678, "mime": "application/vnd.android.package-archive", "note": "debug build",
+            "text": "app.apk · 11.8 MB", "status": "ok", "path": "app/build/app.apk"}
+    tools = [{"type": "step", "step": {"id": f"t{i}", "kind": "tool", "name": "bash", "status": "ok"}}
+             for i in range(60)]
+    ev = [{"type": "user_message", "text": "build it"}, *tools, {"type": "step", "step": card},
+          {"type": "step", "step": {"id": "share-bad", "kind": "shared_file", "name": "x", "file_id": "../x"}}]
+    steps = svc.steps_of(ev)
+    shared = [s for s in steps if s["kind"] == "shared_file"]
+    # kept past the 40-step cap, without the workspace path; a malformed one is dropped
+    assert shared == [{k: v for k, v in card.items() if k != "path"}]
+    assert len([s for s in steps if s["kind"] == "tool"]) == 40

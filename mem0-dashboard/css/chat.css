@@ -952,6 +952,14 @@ button.chat-title:hover { color: var(--accent); }
 .chat-step--task-running::before { content: ""; flex: none; align-self: center; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%;
   background: var(--cyan); animation: code-pulse 1.4s ease-in-out infinite; }
 .chat-step--auto { color: var(--amber); overflow-wrap: anywhere; }
+/* a file ERI Code's agent shared (SPEC §137): a card with «Scarica» */
+.chat-step--shared { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin: 4px 0; border-radius: var(--radius-m);
+  border: 1px solid var(--border-2); background: var(--surface); color: var(--text); }
+.chat-step--shared .chat-step-mark { flex: none; color: var(--accent); }
+.chat-step-shared-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.chat-step-shared-text .chat-step-label { overflow-wrap: anywhere; color: var(--text-strong); }
+.chat-step-shared-text small { color: var(--text-muted); font-size: var(--f-xs); overflow-wrap: anywhere; }
+.chat-step-shared-dl { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .code-task--current .code-task-mark::before, .chat-step--task-running::before { animation: none; } }
 @media (max-width: 640px) {
   .code-review .code-finish-row .btn { flex: 1 1 30%; }

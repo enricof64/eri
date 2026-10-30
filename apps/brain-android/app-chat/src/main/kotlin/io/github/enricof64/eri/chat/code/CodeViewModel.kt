@@ -86,6 +86,9 @@ interface CodeSource {
     suspend fun uploadFile(id: String, name: String, bytes: ByteArray): JsonObject
     /** SPEC §25.18: the bytes of an uploaded file (the images in the chat). */
     suspend fun fileBytes(id: String, name: String): ByteArray
+    /** SPEC §137: a file the agent shared, streamed into [sink]; the bytes written. */
+    suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long =
+        throw UnsupportedOperationException()
     suspend fun resume(id: String)
     suspend fun abort(id: String)
     /** «Compatta ora»: the agent condenses its context (the result arrives on the event stream). */
@@ -157,6 +160,8 @@ class ApiCodeSource(
         api().uploadFile(id, name, bytes)
 
     override suspend fun fileBytes(id: String, name: String): ByteArray = api().fileBytes(id, name)
+    override suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long =
+        api().downloadShared(id, fileId, sink)
     override suspend fun resume(id: String) { api().resume(id) }
     override suspend fun abort(id: String) { api().abort(id) }
     override suspend fun compact(id: String) { api().compact(id) }
@@ -590,6 +595,29 @@ class CodeViewModel(
 
     private fun isImageName(n: String): Boolean =
         n.substringAfterLast('.', "").lowercase() in listOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
+
+    /**
+     * SPEC §137: «Scarica» on a file the agent shared. [save] creates the
+     * destination (Downloads on the phone) and streams into it; the outcome
+     * goes to [onDone] (null = saved) — the UI says so and opens it.
+     */
+    fun downloadShared(
+        f: io.github.enricof64.eri.chat.conversation.SharedFile,
+        save: suspend (suspend (java.io.OutputStream) -> Unit) -> android.net.Uri,
+        onDone: (android.net.Uri?, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val r = try {
+                val uri = save { out -> source.downloadShared(f.session, f.fileId) { b, n -> out.write(b, 0, n) } }
+                uri to null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to describe(e)
+            }
+            onDone(r.first, r.second)
+        }
+    }
 
     /** Load one uploaded image for the bubble (SPEC §25.18), downsampled. */
     fun loadAttachmentImage(sid: String, name: String, onResult: (Bitmap?) -> Unit) {

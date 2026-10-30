@@ -121,7 +121,7 @@ async def _http(_req, exc: HTTPException):
 
 @app.exception_handler(PathError)
 async def _path(_req, exc: PathError):
-    status = 404 if exc.code in ("path.not_found", "code.file_missing") \
+    status = 404 if exc.code in ("path.not_found", "code.file_missing", "share.missing") \
         else 409 if exc.code.endswith("exists") else 422
     return _err(status, exc.code, str(exc))
 
@@ -486,6 +486,23 @@ async def get_file(sid: str, name: str):
     path = manager().file_path(sid, name)
     media = mimetypes.guess_type(name)[0] or "application/octet-stream"
     return FileResponse(path, media_type=media, filename=name)
+
+
+# ── files the agent shared with the user (SPEC §137) ──────────────────────
+
+
+@app.get("/sessions/{sid}/shared", dependencies=[Depends(_auth)])
+async def shared_list(sid: str):
+    """The files the agent handed to the user with share_file."""
+    return {"files": manager().shared_files(sid)}
+
+
+@app.get("/sessions/{sid}/shared/{fid}", dependencies=[Depends(_auth)])
+async def shared_get(sid: str, fid: str):
+    """One shared file, streamed from the runner's frozen copy."""
+    path, e = manager().shared_file(sid, fid)
+    return FileResponse(path, media_type=e["mime"], filename=e["name"],
+                        headers={"X-Content-SHA256": e["sha256"], "X-Content-Type-Options": "nosniff"})
 
 
 @app.post("/sessions/{sid}/abort", dependencies=[Depends(_auth)])

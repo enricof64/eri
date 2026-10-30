@@ -3119,6 +3119,10 @@
         "approve": "Approve",
         "deny": "Deny",
         "model_note": "Model: {model}",
+        "shared": {
+          "label": "Shared file: {what}",
+          "download": "Download"
+        },
         "model_idle_only": "You can change the model between prompts, when the session is idle.",
         "model_paid_confirm": "Switch this session to {model}, a paid API model?"
       },

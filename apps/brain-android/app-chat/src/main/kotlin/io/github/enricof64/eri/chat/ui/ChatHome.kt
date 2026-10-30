@@ -592,6 +592,7 @@ fun ChatHome(
         val pending by vm.pendingFiles.collectAsStateWithLifecycle()
         val attachLimit = stringResource(R.string.code_attach_limit)
         val codeName = stringResource(R.string.code_chat_name)
+        val res = LocalResources.current
         val reopen: () -> Unit = { (o?.session?.id ?: codeSid)?.let { id -> codeTried = id; vm.open(id) } }
         ConversationPane(
             model = ConversationPaneModel(
@@ -633,6 +634,16 @@ fun ChatHome(
                     onSwitchBranch = null,
                     onPromote = null,
                     showThinking = showThinking,
+                    // SPEC §137: a file the agent shared → Downloads, then the Downloads view (APK) or the file
+                    onDownloadShared = { f ->
+                        toast(res.getString(R.string.code_shared_downloading, f.name))
+                        vm.downloadShared(f, save = { w -> io.github.enricof64.eri.chat.code.SharedDownloads.save(context, f, w) }) { uri, err ->
+                            if (uri != null) {
+                                toast(res.getString(if (f.isApk) R.string.code_shared_saved_apk else R.string.code_shared_saved, f.name))
+                                io.github.enricof64.eri.chat.code.SharedDownloads.open(context, f, uri)
+                            } else toast(res.getString(R.string.code_shared_failed, err.orEmpty()))
+                        }
+                    },
                 ),
                 onManageAgents = { settings = SettingsPage.CODE },
             ),

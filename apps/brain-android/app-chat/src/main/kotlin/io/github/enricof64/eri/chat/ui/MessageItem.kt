@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.artifacts.ArtifactCard
@@ -110,6 +112,8 @@ class MessageActions(
     val onSource: ((ChatSource) -> Unit)? = null,
     /** The user's «Mostra il ragionamento» (SPEC §37.3): false = no reasoning block. */
     val showThinking: Boolean = true,
+    /** «Scarica» on a file ERI Code's agent shared (SPEC §137); null = the card shows no button. */
+    val onDownloadShared: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)? = null,
 )
 
 @Composable
@@ -245,6 +249,8 @@ private fun AssistantMessage(
                 }
             }
         }
+        // SPEC §137: the files ERI Code's agent shared, as cards (not hidden in the steps pill)
+        StepTimeline.sharedFiles(m.steps).forEach { f -> SharedFileCard(f, actions.onDownloadShared) }
         footer?.invoke()
         if (!m.isError) SourcesRow(m.sources, actions.onSource)
         if (m.connectionLost) actions.onReconnect?.let { reconnect ->
@@ -329,6 +335,34 @@ private fun ToolsUsed(m: UiMessage) {
                 Text(parts.joinToString(" · "), style = BrainType.meta,
                     color = if (t.ok == false) BrainTheme.colors.rose else muted, modifier = Modifier.padding(top = 4.dp, start = 12.dp))
             } else m.tools.forEach { Text(it, style = BrainType.meta, color = muted, modifier = Modifier.padding(top = 4.dp, start = 12.dp)) }
+        }
+    }
+}
+
+/** «File condiviso: app.apk · 12.3 MB» with the agent's note and «Scarica» (SPEC §137). */
+@Composable
+fun SharedFileCard(f: io.github.enricof64.eri.chat.conversation.SharedFile,
+                   onDownload: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)?) {
+    val c = BrainTheme.colors
+    val what = listOf(f.name, StepTimeline.bytes(f.size)).filter { it.isNotBlank() }.joinToString(" · ")
+    val label = stringResource(R.string.code_shared_file, what)
+    Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .border(1.dp, c.s2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp), tint = c.t2)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (f.note.isNotBlank()) Text(f.note, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        onDownload?.let { dl ->
+            Spacer(Modifier.width(8.dp))
+            BrainButton(stringResource(R.string.code_shared_download), onClick = { dl(f) }, filled = false,
+                icon = Icons.Rounded.SaveAlt, height = 34.dp)
         }
     }
 }

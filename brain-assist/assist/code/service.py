@@ -49,7 +49,8 @@ import time
 from dataclasses import replace
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
+from starlette.background import BackgroundTask
 
 from .. import approvals, authz, http, notify, steps as _steps
 from ..auth import Principal
@@ -240,6 +241,41 @@ async def runner_file(path: str) -> Response:
                           err.get("message") or f"runner HTTP {r.status_code}")
     return Response(content=r.content,
                     media_type=r.headers.get("content-type", "application/octet-stream"))
+
+
+# headers of a shared file passed through to the client (SPEC §137)
+STREAM_HEADERS = ("content-type", "content-length", "content-disposition", "x-content-sha256",
+                  "x-content-type-options")
+
+
+async def runner_stream(path: str) -> StreamingResponse:
+    """A file the agent shared (SPEC §137), streamed from the runner chunk by
+    chunk: a 300 MB APK never sits in memory here."""
+    c = cfg()
+    client = http.client()
+    try:
+        req = client.build_request("GET", f"{c['url']}{path}",
+                                   headers={"Authorization": f"Bearer {c['token']}"})
+        r = await client.send(req, stream=True)
+    except Exception as e:  # noqa: BLE001
+        raise RunnerError(502, "code.runner_down", f"code-runner unreachable ({type(e).__name__})")
+    if r.status_code >= 400:
+        err: Dict[str, Any] = {}
+        try:
+            await r.aread()
+            err = (r.json() or {}).get("error") or {}
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            await r.aclose()
+        status = r.status_code if r.status_code in (404, 503) else 502
+        raise RunnerError(status, err.get("code") or "code.runner_error",
+                          err.get("message") or f"runner HTTP {r.status_code}")
+    headers = {k: r.headers[k] for k in STREAM_HEADERS if k in r.headers and k != "content-type"}
+    headers.setdefault("x-content-type-options", "nosniff")
+    return StreamingResponse(r.aiter_bytes(), status_code=200, headers=headers,
+                             media_type=r.headers.get("content-type", "application/octet-stream"),
+                             background=BackgroundTask(r.aclose))
 
 
 async def runner_events(sid: str, after: int, keepalive: bool = False) -> AsyncIterator[Dict[str, Any]]:

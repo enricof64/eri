@@ -16,6 +16,8 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/model          {model?, reasoning?, planner_model?, planner_reasoning?, no_planner?}
                                                   the model of the next prompts (SPEC §125; 409 while working)
     POST   /v1/code/sessions/{id}/resume         continue after an interruption
+    GET    /v1/code/sessions/{id}/shared         files the agent shared with share_file (SPEC §137)
+    GET    /v1/code/sessions/{id}/shared/{file_id}  one shared file, streamed (Content-Disposition: attachment)
     POST   /v1/code/sessions/{id}/abort
     POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
     GET    /v1/code/sessions/{id}/diff
@@ -43,6 +45,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import re
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, Query, Request
@@ -596,6 +599,37 @@ async def get_file(sid: str, name: str, p: Principal = Depends(require_principal
     svc.require_code(p)
     svc.owned(sid, p)
     return await svc.runner_file(f"/sessions/{sid}/files/{name}")
+
+
+# ── files the agent shared (SPEC §137) ─────────────────────────────────────
+
+_SPACE_ID = re.compile(r"ws_[0-9A-HJKMNP-TV-Z]{26}")
+
+
+@router.get("/v1/code/sessions/{sid}/shared")
+async def shared_files(sid: str, p: Principal = Depends(require_principal)):
+    """The files the agent handed to the user with share_file. Same rule as
+    the session itself: whoever can see it (owner, space members per
+    visibility); anyone else gets 404."""
+    svc.require_code(p)
+    svc.owned(sid, p)
+    return await svc.runner("GET", f"/sessions/{sid}/shared")
+
+
+@router.get("/v1/code/sessions/{sid}/shared/{fid}")
+async def shared_file(sid: str, fid: str, space: str = Query("", max_length=40),
+                      p: Principal = Depends(require_principal)):
+    """One shared file, streamed through (never read whole into memory).
+    `?space=` names the work space for a plain download link, which cannot
+    send X-Brain-Space; membership is checked exactly as with the header."""
+    if getattr(p, "space", None) is None and _SPACE_ID.fullmatch(space or ""):
+        from .. import spaces
+        p = await spaces.apply(p, space)
+    svc.require_code(p)
+    svc.owned(sid, p)
+    if not (len(fid) == 12 and all(ch in "0123456789abcdef" for ch in fid)):
+        raise ApiError(404, "share.missing", "no such shared file")
+    return await svc.runner_stream(f"/sessions/{sid}/shared/{fid}")
 
 
 class ResumeIn(BaseModel):

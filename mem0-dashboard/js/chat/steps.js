@@ -9,11 +9,12 @@
  * auto_approved (an approval Auto mode granted by itself, or a read-only
  * command that needed none), compaction (the engine condensed its context: a
  * divider in the transcript), permission_mode (the person switched it, §25.17),
- * model (the person changed the session's model between prompts, §125).
+ * model (the person changed the session's model between prompts, §125),
+ * shared_file (ERI Code's agent handed the person a file: a «Scarica» card, §137).
  */
 
 const KINDS = new Set(['reasoning', 'tool', 'text', 'loop_detected', 'task', 'auto_approved', 'compaction',
-  'permission_mode', 'model']);
+  'permission_mode', 'model', 'shared_file']);
 
 /** `list` with `step` added, or replacing the step with the same id. */
 export function applyStep(list, step) {
@@ -50,6 +51,7 @@ export function applyReasoningDelta(list, id, delta) {
  *   {type:'perm', key, mode}                           (the permission mode was switched, §25.17)
  *   {type:'model', key, model, text, mode}             (the model was changed, §125; mode = reasoning option)
  *   {type:'compaction', key, reason, status, before, after, error, errorCode}
+ *   {type:'shared', key, name, size, mime, note, session, fileId}   (a file to download, §137)
  */
 export function groupSteps(steps) {
   const rows = [];
@@ -90,6 +92,12 @@ export function groupSteps(steps) {
                   before: Number.isFinite(Number(s.before)) && s.before !== null ? Number(s.before) : null,
                   after: Number.isFinite(Number(s.after)) && s.after !== null ? Number(s.after) : null,
                   error: s.error ? String(s.error) : '', errorCode: s.error_code ? String(s.error_code) : '' });
+    } else if (s.kind === 'shared_file') {
+      if (!/^[0-9a-f]{12}$/.test(String(s.file_id || ''))) continue;
+      rows.push({ type: 'shared', key, name: String(s.name || ''),
+                  size: Number.isFinite(Number(s.size)) && s.size !== null ? Number(s.size) : null,
+                  mime: String(s.mime || ''), note: String(s.note || ''), session: String(s.session || ''),
+                  fileId: String(s.file_id) });
     } else if (s.kind === 'text') {
       if (String(s.text || '').trim()) rows.push({ type: 'text', key, text: String(s.text) });
     } else {
@@ -114,4 +122,28 @@ export function fmtMs(ms) {
 /** A tool name people can read when no translation exists: `update_task` → "update task". */
 export function prettyTool(name) {
   return String(name || '').replace(/^mcp__/, '').replace(/[_.-]+/g, ' ').trim();
+}
+
+/**
+ * Download link of a shared file (SPEC §137): a plain link (the browser
+ * streams it to disk; the same-origin session authenticates it), with
+ * `?space=` for a work-space session (a link cannot send X-Brain-Space).
+ * '' when the row has no session.
+ */
+export function sharedFileUrl(base, row, spaceId = '') {
+  if (!row || !/^[A-Za-z0-9_-]{1,64}$/.test(String(row.session || ''))
+      || !/^[0-9a-f]{12}$/.test(String(row.fileId || ''))) return '';
+  const q = spaceId && /^ws_[0-9A-Za-z]{26}$/.test(String(spaceId)) ? `?space=${encodeURIComponent(spaceId)}` : '';
+  return `${base}/v1/code/sessions/${encodeURIComponent(row.session)}/shared/${row.fileId}${q}`;
+}
+
+/** A size people read: "512 B", "84 KB", "12.3 MB", "1.20 GB"; '' when unknown. */
+export function fmtBytes(n) {
+  if (n === null || n === undefined || n === '') return '';
+  const b = Number(n);
+  if (!Number.isFinite(b) || b < 0) return '';
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 ** 2) return `${Math.round(b / 1024)} KB`;
+  if (b < 1024 ** 3) return `${(b / 1024 ** 2).toFixed(1)} MB`;
+  return `${(b / 1024 ** 3).toFixed(2)} GB`;
 }

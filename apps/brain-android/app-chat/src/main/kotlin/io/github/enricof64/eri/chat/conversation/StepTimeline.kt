@@ -39,6 +39,16 @@ sealed class TimelineRow {
                           val error: String? = null, val errorCode: String? = null) : TimelineRow()
 }
 
+/** A file ERI Code's agent shared (SPEC §137): downloaded from `/v1/code/sessions/{session}/shared/{fileId}`. */
+data class SharedFile(val session: String, val fileId: String, val name: String, val size: Long?, val mime: String,
+                      val note: String) {
+    val isApk: Boolean get() = mime == APK_MIME || name.endsWith(".apk", ignoreCase = true)
+
+    companion object {
+        const val APK_MIME = "application/vnd.android.package-archive"
+    }
+}
+
 /** What the steps pill says (redesign v1): see [StepTimeline.summary]. */
 data class StepsSummary(val count: Int, val ms: Double, val running: Boolean, val reasoned: Boolean, val asked: Boolean) {
     /** "24 s" / "350 ms"; empty when no step has a duration. */
@@ -65,7 +75,44 @@ object StepTimeline {
     }
 
     private val KINDS = setOf(ChatStep.REASONING, ChatStep.TOOL, ChatStep.TEXT, ChatStep.LOOP, ChatStep.TASK, ChatStep.AUTO_APPROVED,
-        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL)
+        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL, ChatStep.SHARED_FILE)
+
+    private val FILE_ID = Regex("^[0-9a-f]{12}$")
+    private val SESSION_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+    /**
+     * SPEC §137: the files ERI Code's agent shared in these steps, in order, one
+     * per file id. They are cards under the answer (with «Scarica»), not rows of
+     * the collapsed timeline; a step without a valid session or file id is dropped.
+     */
+    fun sharedFiles(steps: List<ChatStep>): List<SharedFile> = steps
+        .filter { it.kind == ChatStep.SHARED_FILE }
+        .mapNotNull { s ->
+            val fid = s.fileId.orEmpty()
+            val sid = s.session.orEmpty()
+            if (!FILE_ID.matches(fid) || !SESSION_ID.matches(sid)) null
+            else SharedFile(sid, fid, s.name.orEmpty().ifBlank { fid }, s.size, s.mime.orEmpty(), s.note.orEmpty())
+        }
+        .distinctBy { it.fileId }
+
+    /** "512 B", "84 KB", "12.3 MB", "1.20 GB"; empty when unknown (same as the web, SPEC §137). */
+    fun bytes(n: Long?): String = when {
+        n == null || n < 0 -> ""
+        n < 1024 -> "$n B"
+        n < 1024L * 1024 -> "${kotlin.math.round(n / 1024.0).toLong()} KB"
+        n < 1024L * 1024 * 1024 -> "${fmt1(n / (1024.0 * 1024))} MB"
+        else -> "${fmt2(n / (1024.0 * 1024 * 1024))} GB"
+    }
+
+    private fun fmt1(v: Double): String {
+        val t = kotlin.math.round(v * 10).toLong()
+        return "${t / 10}.${t % 10}"
+    }
+
+    private fun fmt2(v: Double): String {
+        val t = kotlin.math.round(v * 100).toLong()
+        return "${t / 100}.${(t % 100).toString().padStart(2, '0')}"
+    }
 
     /** [list] with [step] added, or replacing the step with the same id. */
     fun apply(list: List<ChatStep>, step: ChatStep): List<ChatStep> {
@@ -137,7 +184,7 @@ object StepTimeline {
      */
     fun summary(steps: List<ChatStep>, reasoning: Boolean = true): StepsSummary {
         val shown = steps.filter { s ->
-            s.kind != ChatStep.COMPACTION && (reasoning || s.kind != ChatStep.REASONING) &&
+            s.kind != ChatStep.COMPACTION && s.kind != ChatStep.SHARED_FILE && (reasoning || s.kind != ChatStep.REASONING) &&
                 (s.kind != ChatStep.TEXT || !s.text.isNullOrBlank())
         }
         return StepsSummary(

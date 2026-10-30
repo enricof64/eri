@@ -867,6 +867,13 @@
     <string name="steps_auto_readonly">auto (read-only): %1$s</string>
     <string name="steps_permission_mode">Mode: %1$s</string>
     <string name="steps_model_change">Model: %1$s</string>
+    <!-- SPEC §137: files ERI Code's agent shared -->
+    <string name="code_shared_file">Shared file: %1$s</string>
+    <string name="code_shared_download">Download</string>
+    <string name="code_shared_downloading">Downloading %1$s…</string>
+    <string name="code_shared_saved">%1$s saved in Downloads</string>
+    <string name="code_shared_saved_apk">%1$s saved in Downloads: tap it there to install</string>
+    <string name="code_shared_failed">Download failed: %1$s</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
     <string name="code_full_auto_approval_pending">Approval needed to switch to Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto not available: %1$s</string>

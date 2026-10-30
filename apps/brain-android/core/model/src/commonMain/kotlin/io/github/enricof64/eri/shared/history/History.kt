@@ -434,7 +434,7 @@ data class AskAnswer(
 
 /**
  * One step of an answer (SPEC §23). [kind] is `reasoning` | `tool` | `text` |
- * `loop_detected` (ERI Code also: `task` | `auto_approved`); a step with a known [id] replaces the earlier one (a tool
+ * `loop_detected` (ERI Code also: `task` | `auto_approved` | `shared_file`); a step with a known [id] replaces the earlier one (a tool
  * goes `running` → `ok`/`error`). Tool results are never sent, only [results] counts.
  */
 @Serializable
@@ -470,6 +470,16 @@ data class ChatStep(
     val agent: String? = null,
     /** `consult_agent` tool step (SPEC §117): that agent's own tool calls. */
     val sub: List<ChatStep> = emptyList(),
+    /** `shared_file` (SPEC §137): the ERI Code session the file belongs to. */
+    val session: String? = null,
+    /** `shared_file` (SPEC §137): the shared file's id (12 hex chars). */
+    @SerialName("file_id") val fileId: String? = null,
+    /** `shared_file` (SPEC §137): its size in bytes. */
+    val size: Long? = null,
+    /** `shared_file` (SPEC §137): its media type (an APK: `application/vnd.android.package-archive`). */
+    val mime: String? = null,
+    /** `shared_file` (SPEC §137): the agent's one-line note. */
+    val note: String? = null,
 ) {
     companion object {
         const val REASONING = "reasoning"
@@ -486,6 +496,8 @@ data class ChatStep(
         const val PERMISSION_MODE = "permission_mode"
         /** ERI Code (SPEC §125): the person changed the model (`name` = new id, `text` = its label, `mode` = reasoning option). */
         const val MODEL = "model"
+        /** ERI Code (SPEC §137): the agent shared a file (`name`, `size`, `mime`, `session`, `file_id`, `note`): a «Scarica» card. */
+        const val SHARED_FILE = "shared_file"
     }
 }
 

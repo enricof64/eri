@@ -3193,6 +3193,10 @@
         "approve": "Approva",
         "deny": "Nega",
         "model_note": "Modello: {model}",
+        "shared": {
+          "label": "File condiviso: {what}",
+          "download": "Scarica"
+        },
         "model_idle_only": "Il modello si cambia tra un messaggio e l'altro, a sessione ferma.",
         "model_paid_confirm": "Passare questa sessione a {model}, un modello API a pagamento?"
       },

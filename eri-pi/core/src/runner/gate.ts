@@ -281,28 +281,29 @@ export default function (pi: any) {
   // PR of the current branch; omit it unless tracking a different PR.
   // Merge requires explicit phone approval — the runner never decides on its own.
 
-  async function forgeCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+  async function forgeCall(ctx: any, req: Record<string, unknown>, label = "pr"): Promise<string> {
     let raw: string | undefined;
     try {
       raw = await ctx.ui.input("eri.forge", JSON.stringify(req));
     } catch {
-      return "pr error: no runner response";
+      return `${label} error: no runner response`;
     }
     try {
       const d = JSON.parse(raw ?? "");
-      return d && d.ok ? (d.output ?? "") : `pr error: ${(d && d.error) || "unknown"}`;
+      return d && d.ok ? (d.output ?? "") : `${label} error: ${(d && d.error) || "unknown"}`;
     } catch {
-      return "pr error: unreadable runner response";
+      return `${label} error: unreadable runner response`;
     }
   }
 
-  const forgeTool = (name: string, op: string, description: string, props: Record<string, unknown>, required: string[] = []) =>
+  const forgeTool = (name: string, op: string, description: string, props: Record<string, unknown>, required: string[] = [],
+                     label = "pr") =>
     pi.registerTool({
       name,
       description,
       parameters: { type: "object", properties: props, required },
       async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
-        const text = await forgeCall(ctx, { ...(params || {}), op });   // the tool decides the op, never its params
+        const text = await forgeCall(ctx, { ...(params || {}), op }, label);   // the tool decides the op, never its params
         return { content: [{ type: "text", text }] };
       },
     });
@@ -341,4 +342,13 @@ export default function (pi: any) {
     { removed: { type: "array", items: { type: "string" }, description: "paths that must no longer exist" },
       changed: { type: "array", items: { type: "string" }, description: "paths that must have the session's content" },
       branch: { type: "string", description: "branch of the forge to check (default: the base branch)" } });
+
+  // ── Files for the user (SPEC §137) ────────────────────────────────────
+  // The runner copies one file of /work into the session's shared area and
+  // shows the user a «File condiviso» card with a download button.
+  forgeTool("share_file", "share",
+    "Hand a file you produced to the user: an APK, a PDF, a report, an archive, a log. `path` is the file in /work (absolute /work/... or relative to it). The runner checks it is a regular file inside the workspace (no symlink out, no folder: zip one first) and not a secret (.env, keys, keystores, credentials, .git/ are always refused), copies it as it is now (a later rebuild does not change it: share again for a new version) and the user gets a «File condiviso» card with a Scarica button in the chat (on the phone an APK can be installed from there). Read-only, no approval in any mode. Use it instead of ever asking the user to copy a file out of the workspace or to run a command for it.",
+    { path: { type: "string", description: "the file to share: /work/... or a path relative to /work" },
+      note: { type: "string", description: "optional one-line note shown on the card (e.g. what it is, how to install it)" } },
+    ["path"], "share_file");
 }
