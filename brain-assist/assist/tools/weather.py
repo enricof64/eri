@@ -100,6 +100,13 @@ async def _weather(ctx: ToolContext, args: Dict[str, Any]) -> str:
     raw = " ".join((args.get("location") or "").split())
     key = raw.lower().strip(" ?.!")
     days = _days(args)
+    # SPEC §133 (neutral tools in work spaces): no default to the person's
+    # current/home position in a work turn — that is personal data.
+    if (key in HOME_WORDS or key in HERE_WORDS) and getattr(ctx, "principal", None) is not None \
+            and getattr(ctx.principal, "space", None) is not None:
+        report(results=0)
+        return ("In a work space weather needs an explicit city: the user's current position and "
+                "home are personal data, not available here. Ask which city.")
     if key in HOME_WORDS:
         h = await here_mod.here(ctx, prefer_home=True)
         if h is None:

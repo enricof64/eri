@@ -85,6 +85,14 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
     near = " ".join(str(args.get("near") or "").split())
     turn_cache = ctx.here.setdefault("osm", {})
 
+    # SPEC §133 (neutral tools in work spaces): no default to the person's
+    # current position in a work turn — that is personal data.
+    if ((not near or near.lower() in ("qui", "qua", "me", "io", "vicino a me", "here"))
+            and getattr(ctx.principal, "space", None) is not None):
+        report(results=0)
+        return ("In a work space nearby_places needs an explicit place (near): the user's current "
+                "position is personal data, not available here. Ask around which place.")
+
     country = ""
     if near and near.lower() not in ("qui", "qua", "me", "io", "vicino a me", "here"):
         g = await osm.search(near)
