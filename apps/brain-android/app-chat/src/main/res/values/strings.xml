@@ -584,6 +584,15 @@
     <string name="code_outcome_interrupted">Interrupted by a server restart</string>
     <string name="code_outcome_error">Failed</string>
     <string name="code_terminal_show">Show output</string>
+    <!-- SPEC §148: the session header folded to one line, the live bars to a slim line -->
+    <string name="code_details_show">Details</string>
+    <string name="code_details_hide">Hide details</string>
+    <string name="code_live_open">Show the live activity and the terminal</string>
+    <string name="code_live_fold">Fold to one line</string>
+    <plurals name="code_details_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
     <string name="code_terminal_hide">Hide output</string>
     <string name="code_message_hint">Ask for something else…</string>
     <string name="code_steer_hint">Add an instruction while it works…</string>

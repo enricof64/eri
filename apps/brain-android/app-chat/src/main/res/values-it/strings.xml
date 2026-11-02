@@ -575,6 +575,15 @@
     <string name="code_outcome_interrupted">Interrotta da un riavvio del server</string>
     <string name="code_outcome_error">Non riuscita</string>
     <string name="code_terminal_show">Mostra output</string>
+    <!-- SPEC §148: the session header folded to one line, the live bars to a slim line -->
+    <string name="code_details_show">Dettagli</string>
+    <string name="code_details_hide">Nascondi dettagli</string>
+    <string name="code_live_open">Mostra attività e terminale</string>
+    <string name="code_live_fold">Riduci a una riga</string>
+    <plurals name="code_details_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d file</item>
+    </plurals>
     <string name="code_terminal_hide">Nascondi output</string>
     <string name="code_message_hint">Chiedi qualcos\'altro…</string>
     <string name="code_steer_hint">Aggiungi un\'istruzione mentre lavora…</string>

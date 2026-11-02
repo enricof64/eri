@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -373,6 +374,11 @@ fun ConversationPane(
             OfflineBanner(if (s.phonePick) io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL else s.offlineRoute, model.assistantName,
                 onRetry = actions.onRetry, onUsePhone = usePhone)
         }
+        // Code's header and live bars share the space left by the composer: the
+        // Column measures the unweighted children first, so with these inside
+        // the weighted block the composer is never squeezed off the screen when
+        // the keyboard leaves little room (Fold cover screen, SPEC §148).
+        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         extras?.header?.invoke()
 
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -455,6 +461,7 @@ fun ConversationPane(
         }
         }
         extras?.aboveComposer?.invoke()
+        }
 
         Box(Modifier.fillMaxWidth().onSizeChanged { composerHeight = it.height }, contentAlignment = Alignment.Center) {
         when {

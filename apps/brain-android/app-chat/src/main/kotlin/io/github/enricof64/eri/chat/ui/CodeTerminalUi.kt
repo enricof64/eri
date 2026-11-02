@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +60,7 @@ import io.github.enricof64.eri.shared.history.CodeUsage
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainFonts
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -182,7 +186,7 @@ fun orbModeOf(a: CodeActivity): OrbMode = when (a.phase) {
  * who is ahead in the queue). The seconds tick on the phone: no extra traffic.
  */
 @Composable
-fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Modifier) {
+fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Modifier, onFold: (() -> Unit)? = null) {
     val c = BrainTheme.colors
     var open by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -217,6 +221,7 @@ fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Mod
             }
             Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, stringResource(R.string.code_activity_details),
                 Modifier.size(18.dp), tint = c.t3)
+            onFold?.let { FoldButton(it) }
         }
         if (open) ActivityDetails(a, usage)
     }
@@ -322,5 +327,64 @@ fun phaseNumbers(a: CodeActivity, now: Long): String {
         ).joinToString(" · ")
         CodeActivity.MODEL_ERROR -> l?.errorStatus?.let { "HTTP $it" } ?: ""
         else -> l?.last?.let(::lastCall) ?: ""
+    }
+}
+
+/** Back to the slim line (SPEC §148). */
+@Composable
+internal fun FoldButton(onFold: () -> Unit) {
+    val label = stringResource(R.string.code_live_fold)
+    Box(Modifier.padding(start = Space.sm).size(32.dp).clip(RoundedCornerShape(8.dp))
+        .clickable(role = Role.Button, onClickLabel = label, onClick = onFold)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.UnfoldLess, null, Modifier.size(18.dp), tint = BrainTheme.colors.t3)
+    }
+}
+
+/**
+ * The live bars folded to one slim line (SPEC §148): the orb, the phase, its
+ * time and numbers, then the last command of the terminal. A tap opens the
+ * full activity bar and the terminal.
+ */
+@Composable
+fun CodeLiveSlimLine(a: CodeActivity?, command: String?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (a != null) LaunchedEffect(a) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val live = a?.let { act ->
+        val numbers = phaseNumbers(act, now).takeIf { act.phase !in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL) }
+        listOfNotNull(phaseTitle(act) + " " + ActivityFmt.duration(act.elapsedAt(now)), numbers?.takeIf { it.isNotBlank() })
+            .joinToString(" · ")
+    }
+    val cmd = (a?.args?.takeIf { a.phase in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL) } ?: command)?.let { "$ $it" }
+    val label = stringResource(R.string.code_live_open)
+    Column(modifier.fillMaxWidth().background(c.s1)) {
+        HorizontalDivider(color = c.line)
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = label, onClick = onOpen)
+                .heightIn(min = 32.dp).padding(horizontal = Space.lg)
+                .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = listOfNotNull(live, cmd).joinToString(", ") },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (a != null) {
+                EriOrb(size = 16.dp, mode = orbModeOf(a), style = OrbStyle.Status)
+                Spacer(Modifier.width(Space.sm))
+            }
+            if (live != null) Text(live, style = CodeMonoSmall, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = cmd == null))
+            if (cmd != null) {
+                if (live != null) Text("  ", style = CodeMonoSmall)
+                Icon(Icons.Rounded.Terminal, null, Modifier.size(13.dp), tint = BrainColors.Aqua)
+                Spacer(Modifier.width(4.dp))
+                Text(cmd, style = CodeMonoSmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+            }
+            Icon(Icons.Rounded.ExpandLess, null, Modifier.size(16.dp), tint = c.t3)
+        }
     }
 }
