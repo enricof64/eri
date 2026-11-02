@@ -2742,7 +2742,8 @@
           "activity": "Attività",
           "changes": "Modifiche",
           "changes_n": "Modifiche ({n})",
-          "plan": "Piano"
+          "plan": "Piano",
+          "files": "File"
         },
         "direct_waiting": "Non parte nulla finché la cartella non è approvata sul telefono.",
         "queued_at": "In attesa della GPU: posizione {n}",
@@ -3911,6 +3912,7 @@
         "panoramica": "Panoramica",
         "ticket": "Ticket",
         "codice": "Codice",
+        "file": "File",
         "architettura": "Architettura",
         "note": "Note",
         "documenti": "Documenti",
@@ -4685,6 +4687,32 @@
     "md": {
       "write": "Scrivi",
       "preview": "Anteprima"
+    },
+    "files": {
+      "title": "File",
+      "root": "Cartella",
+      "path": "Percorso",
+      "folders": "Cartelle locali",
+      "loading": "Caricamento…",
+      "refresh": "Aggiorna",
+      "up": "Su di un livello",
+      "empty": "Questa cartella è vuota.",
+      "truncated": "Sono mostrate solo le prime 2000 voci.",
+      "no_folder": "Questo progetto non ha una cartella locale sul server.",
+      "locked": "Sembra una credenziale: mai mostrata né scaricata",
+      "ignored": "Ignorato da .gitignore",
+      "download": "Scarica",
+      "close": "Chiudi",
+      "copy": "Copia",
+      "hint": "Sola lettura. Le credenziali (.env, chiavi, keystore, gradle.properties…) sono bloccate; i file ignorati da git sono attenuati.",
+      "err": {
+        "locked": "Questo file sembra una credenziale: non viene mai mostrato né scaricato.",
+        "too_large": "Troppo grande per l'anteprima: scaricalo.",
+        "binary": "Nessuna anteprima per questo file: scaricalo.",
+        "not_found": "Non trovato, oppure non puoi vederlo.",
+        "not_configured": "ERI Code non è configurato su questo server.",
+        "generic": "Non è stato possibile caricare i file."
+      }
     }
   }
 }

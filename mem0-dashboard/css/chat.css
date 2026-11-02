@@ -749,6 +749,11 @@ button.chat-title:hover { color: var(--accent); }
 .code-sess:not(.code-sess--wide):not([data-pane="activity"]) .code-pane--activity { display: none; }
 .code-sess--wide[data-side="plan"] .code-pane--changes,
 .code-sess--wide:not([data-side="plan"]) .code-pane--plan { display: none; }
+/* SPEC §147: «File», the session's workspace read-only */
+.code-sess:not(.code-sess--wide):not([data-pane="files"]) .code-pane--files,
+.code-sess--wide:not([data-side="files"]) .code-pane--files,
+.code-sess--wide[data-side="files"] .code-pane--changes { display: none; }
+.code-pane--files { overflow-y: auto; padding: var(--s-2) 0 var(--s-4); }
 .code-sess--wide { gap: var(--s-4); }
 .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .code-pane--changes { overflow-y: auto; gap: var(--s-2); padding: var(--s-2) 0 var(--s-4); }
@@ -1159,3 +1164,38 @@ button.chat-title:hover { color: var(--accent); }
   /* a phone: the «ERI Code» mark is its icon, like the agent's tile (the head stays one row) */
   .chat-code-mark { display: none; }
 }
+
+/* ── read-only file browser (SPEC §147): Lavoro → progetto → File, ERI Code → File ── */
+.cf { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.cf-head { display: flex; align-items: center; gap: var(--s-2); }
+.cf-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0;
+  font-family: var(--font-mono); font-size: var(--f-xs); }
+.cf-crumb { background: none; border: 0; padding: 2px 4px; border-radius: var(--radius-s); color: var(--accent);
+  cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.cf-crumb--here { color: var(--text-strong); cursor: default; }
+.cf-sep { color: var(--text-muted); }
+.cf-reload { min-width: 36px; }
+.cf-folders { display: flex; flex-wrap: wrap; gap: 4px; }
+.cf-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-input);
+  max-height: 56vh; overflow-y: auto; }
+.cf-list > li + li { border-top: 1px solid var(--border); }
+.cf-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 12px;
+  background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; }
+.cf-row:hover:not([disabled]), .cf-row:focus-visible { background: var(--surface-2); color: var(--text-strong); }
+.cf-row--ignored { opacity: .55; }
+.cf-row--locked { cursor: not-allowed; color: var(--text-muted); }
+.cf-icon { flex: none; width: 1.4em; text-align: center; }
+.cf-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.cf-size, .cf-date { flex: none; font-family: var(--font-mono); font-size: var(--f-xs); color: var(--text-muted); white-space: nowrap; }
+.cf-date { min-width: 8.5em; text-align: right; }
+@media (max-width: 599.98px) { .cf-date { display: none; } }
+.cf-note { margin: 0; padding: var(--s-2) 0; color: var(--text-muted); font-size: var(--f-s); }
+.cf-note--err { color: var(--red); }
+.cf-hint { font-size: var(--f-xs); }
+.cf-preview { border: 1px solid var(--border); border-radius: var(--r-input); padding: var(--s-3); min-width: 0; }
+.cf-prev-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.cf-prev-name { overflow-wrap: anywhere; }
+.cf-grow { flex: 1 1 auto; }
+.cf-prev-body { max-height: 64vh; overflow: auto; }
+.cf-code { margin: 0; white-space: pre; overflow: auto; font-family: var(--font-mono); font-size: var(--f-xs); }
+.cf-img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }

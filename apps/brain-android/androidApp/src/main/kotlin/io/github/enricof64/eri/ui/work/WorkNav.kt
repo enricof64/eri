@@ -4,7 +4,7 @@ package io.github.enricof64.eri.ui.work
 enum class WorkTab { OGGI, PROGETTI, ERI, TICKET, ALTRO }
 
 /** The tabs of a project page (mockup «Lavoro»): Panoramica · Ticket · Codice · Architettura · Note · Documenti · Chat · Membri. */
-enum class ProjectTab { PANORAMICA, TICKET, CODICE, ARCHITETTURA, NOTE, DOCUMENTI, CHAT, MEMBRI }
+enum class ProjectTab { PANORAMICA, TICKET, CODICE, FILE, ARCHITETTURA, NOTE, DOCUMENTI, CHAT, MEMBRI }
 
 /** Where the Lavoro shell is: a tab, an open project (and its tab), an open ticket, a personal section. */
 data class WorkState(

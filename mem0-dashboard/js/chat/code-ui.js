@@ -18,6 +18,8 @@ import * as F from './forks.js';
 import * as Ring from './context-ring.js';
 import * as NP from './new-project.js';
 import * as A from './artifacts.js';
+import { sourceOf as filesSource } from './code-files.js';
+import { mountCodeFiles } from './code-files-ui.js';
 import { costPerMtok, modelLocation } from './models.js';
 import { spaceHeader } from '../space-state.js';
 import { orb } from '../orb-ui.js';
@@ -381,7 +383,7 @@ export async function startNewOn(project, base) {
 }
 
 /**
- * SPEC §145: «Manda a ERI Code» from an artifact — the form with [task] as the
+ * SPEC §147: «Manda a ERI Code» from an artifact — the form with [task] as the
  * first message, [artifact] sent to the session (its read_artifact may read
  * it) and the folder of [projectId] picked; none found: the person picks it.
  */
@@ -671,7 +673,7 @@ async function create(confirmed = false) {
     check: f.check.trim() || undefined, ...C.modeFields(f, formProject(f), confirmed) };
   if (f.mode === 'new') body.slug = f.slug; else body.path = f.project;
   if (f.base && f.mode === 'worktree') body.base = f.base;
-  if (f.artifact && A.artifactId(f.artifact.id)) body.artifact_id = f.artifact.id;   // SPEC §145
+  if (f.artifact && A.artifactId(f.artifact.id)) body.artifact_id = f.artifact.id;   // SPEC §147
   if (inWork()) {
     // the project of the folder (SPEC §55.2) and who sees the session
     const p = formProject(f);
@@ -860,6 +862,7 @@ export function embedTailHtml() {
 
 /** «Modifiche» / «Piano» in the messages' place. */
 export function embedPanelHtml(tab) {
+  if (tab === 'files') return '<div class="code-pane code-pane--files"></div>';
   return tab === 'plan' ? '<div class="code-pane code-pane--plan"></div>' : '<div class="code-pane code-pane--changes"></div>';
 }
 
@@ -868,13 +871,14 @@ function embedTabsHtml(o) {
   const n = Object.keys(o.live.files).length;
   const btn = (k, label) => `<button type="button" class="code-chip code-chip--tab" data-code-tab="${escHtml(k)}" aria-pressed="${String(o.tab === k)}">${escHtml(label)}</button>`;
   return btn('changes', n ? t('tab.chat.code.tab.changes_n', { n }) : t('tab.chat.code.tab.changes'))
+    + btn('files', t('tab.chat.code.tab.files'))
     + (hasPlanTab(o) ? btn('plan', t('tab.chat.code.tab.plan')) : '');
 }
 
 /** Fills Code's parts the chat just rendered (the permission chip, the panel). */
 export function paint() {
   if (!embed || !alive() || !M.open) return;
-  renderModelChips(); renderChanges(); renderPlan();
+  renderModelChips(); renderChanges(); renderPlan(); renderFiles();
 }
 
 /** The chat's composer: a message (a steer while the agent works), stop, resume. */
@@ -1029,13 +1033,16 @@ function renderSession() {
   const planned = hasPlanTab(o);
   if (!planned && o.tab === 'plan') o.tab = 'activity';
   // wide: the right column shows the plan of a Plan/Task session unless the person picked «Modifiche»
-  if (!planned || !o.sideUser) o.side = planned ? 'plan' : 'changes';
+  if (!o.sideUser) o.side = planned ? 'plan' : 'changes';
+  else if (!planned && o.side === 'plan') o.side = 'changes';
   const tabBtn = (k, label) => `<button type="button" role="tab" data-code-tab="${escHtml(k)}">${escHtml(t(label))}</button>`;
+  // SPEC §147: «File», the session's workspace read-only, next to «Modifiche»
   const tabs = wide
-    ? (planned ? '<div class="code-tabs code-tabs--side" role="tablist">' + tabBtn('plan', 'tab.chat.code.tab.plan')
-      + tabBtn('changes', 'tab.chat.code.tab.changes') + '</div>' : '')
+    ? '<div class="code-tabs code-tabs--side" role="tablist">' + (planned ? tabBtn('plan', 'tab.chat.code.tab.plan') : '')
+      + tabBtn('changes', 'tab.chat.code.tab.changes') + tabBtn('files', 'tab.chat.code.tab.files') + '</div>'
     : '<div class="code-tabs" role="tablist">' + tabBtn('activity', 'tab.chat.code.tab.activity')
-      + (planned ? tabBtn('plan', 'tab.chat.code.tab.plan') : '') + tabBtn('changes', 'tab.chat.code.tab.changes') + '</div>';
+      + (planned ? tabBtn('plan', 'tab.chat.code.tab.plan') : '') + tabBtn('changes', 'tab.chat.code.tab.changes')
+      + tabBtn('files', 'tab.chat.code.tab.files') + '</div>';
   host.innerHTML = cfg.pageHead(s.title || s.path || t('tab.chat.nav.code'),
     `<button type="button" class="btn chat-page-btn" data-code-act="home">${escHtml(t('tab.chat.code.all_sessions'))}</button>`
     // SPEC §85: the session of a ticket leads back to it
@@ -1061,11 +1068,22 @@ function renderSession() {
             <button type="button" class="btn code-stop" data-code-act="abort" hidden>${escHtml(t('tab.chat.code.stop'))}</button>
             <button type="submit" class="btn btn--primary">${escHtml(t('tab.chat.send'))}</button>
           </form></div>
-        <div class="code-pane code-pane--changes"></div><div class="code-pane code-pane--plan"></div></div>`;
+        <div class="code-pane code-pane--changes"></div><div class="code-pane code-pane--plan"></div>
+        <div class="code-pane code-pane--files"></div></div>`;
   const ta = host.querySelector('.code-composer textarea');
   if (ta && draft) ta.value = draft;
   if (wide && !o.diff && o.side === 'changes') loadDiff();
   renderHeadline(); renderCodeModeChip(); renderActivity(); renderComposerState(); renderChanges(); renderPlan(); renderLive();
+  if ((wide ? o.side : o.tab) === 'files') renderFiles();
+}
+
+/** «File»: the session's workspace, read-only (SPEC §147); mounted when shown. */
+function renderFiles() {
+  if (!alive() || !M.open) return;
+  const el = host.querySelector('.code-pane--files');
+  if (!el) return;
+  const s = M.open.session;
+  mountCodeFiles(el, filesSource({ session: s.id, space: s.space_id }), { rootName: s.path || s.title || '' });
 }
 
 // ── code mode chip in the composer (§25.16) ─────────────────────────────────
@@ -1863,6 +1881,7 @@ function onClick(e) {
     renderHeadline();
     if (k === 'changes') loadDiff();
     if (k === 'plan' && !M.open.plan) loadPlan(M.open.session.id);
+    if (k === 'files') renderFiles();
     return;
   }
   const b = x.closest('[data-code-act]');

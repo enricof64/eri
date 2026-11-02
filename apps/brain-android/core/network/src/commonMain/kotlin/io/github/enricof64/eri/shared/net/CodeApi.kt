@@ -14,6 +14,9 @@ import io.github.enricof64.eri.shared.history.CodeForkCleanupRequest
 import io.github.enricof64.eri.shared.history.CodeForkList
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
 import io.github.enricof64.eri.shared.history.CodeFinishResult
+import io.github.enricof64.eri.shared.history.CodeFileList
+import io.github.enricof64.eri.shared.history.CodeFileSource
+import io.github.enricof64.eri.shared.history.CodeFiles
 import io.github.enricof64.eri.shared.history.CodeMessageRequest
 import io.github.enricof64.eri.shared.history.CodeModeRequest
 import io.github.enricof64.eri.shared.history.CodeModeResult
@@ -133,7 +136,7 @@ class CodeApi(
      * every space with their local folders, and the folders of no project. Null when the server
      * does not offer it (older server, not the owner, not the personal space).
      */
-    /** SPEC §145: how ERI Code opens [projectId] («Manda a ERI Code»); 404/409 = none. */
+    /** SPEC §147: how ERI Code opens [projectId] («Manda a ERI Code»); 404/409 = none. */
     suspend fun checkout(projectId: String): CodeCheckout? = try {
         get("/v1/code/projects/${seg(projectId)}/checkout", CodeCheckout.serializer())
     } catch (e: BrainApiException) {
@@ -254,6 +257,66 @@ class CodeApi(
         if (!SHARED_FILE_ID.matches(fileId)) throw BrainApiException(404, "share.missing", "no such shared file")
         val stmt = http.prepareGet("$baseUrl/v1/code/sessions/${seg(id)}/shared/$fileId") {
             auth()
+            timeout { requestTimeoutMillis = 60 * 60_000L; socketTimeoutMillis = 120_000L }
+        }
+        try {
+            return stmt.execute { resp ->
+                check(resp)
+                val ch = resp.bodyAsChannel()
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = ch.readAvailable(buf, 0, buf.size)
+                    if (n < 0) break
+                    if (n > 0) {
+                        sink(buf, n)
+                        total += n
+                    }
+                }
+                total
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BrainApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+    }
+
+    // ── SPEC §147: the read-only file browser ───────────────────────────────
+
+    private fun filesPrefix(src: CodeFileSource): String =
+        "/v1/code/${if (src.kind == CodeFileSource.Kind.PROJECT) "projects" else "sessions"}/${seg(src.id)}"
+
+    private fun HttpRequestBuilder.fileParams(src: CodeFileSource, path: String) {
+        if (path.isNotEmpty()) parameter("path", path)
+        src.folder?.let { parameter("folder", it) }
+        src.space?.let { parameter("space", it) }
+    }
+
+    /** One folder of a project's local folder or of a session's workspace ([path] relative, "" = root). */
+    suspend fun files(src: CodeFileSource, path: String = ""): CodeFileList {
+        val p = CodeFiles.normRel(path)
+        if (path.isNotEmpty() && p.isEmpty()) throw BrainApiException(404, "browse.not_found", "no such folder")
+        return get(filesPrefix(src) + "/files", CodeFileList.serializer()) { fileParams(src, p) }
+    }
+
+    /** A file's preview bytes (the server caps them: 413 `browse.too_large`, 415 `browse.binary`). */
+    suspend fun filePreview(src: CodeFileSource, path: String): ByteArray {
+        val p = CodeFiles.normRel(path)
+        if (p.isEmpty()) throw BrainApiException(404, "browse.not_found", "no such file")
+        return call {
+            http.get("$baseUrl${filesPrefix(src)}/file") { auth(); fileParams(src, p); parameter("mode", "preview") }
+        }.bodyAsBytes()
+    }
+
+    /** A file, streamed in 64 KB chunks into [sink] (never held whole in memory). Returns the bytes written. */
+    suspend fun downloadFile(src: CodeFileSource, path: String, sink: suspend (ByteArray, Int) -> Unit): Long {
+        val p = CodeFiles.normRel(path)
+        if (p.isEmpty()) throw BrainApiException(404, "browse.not_found", "no such file")
+        val stmt = http.prepareGet("$baseUrl${filesPrefix(src)}/file") {
+            auth(); fileParams(src, p); parameter("mode", "download")
             timeout { requestTimeoutMillis = 60 * 60_000L; socketTimeoutMillis = 120_000L }
         }
         try {

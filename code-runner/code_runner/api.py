@@ -15,6 +15,10 @@
     POST /sessions/{id}/merge         {method?, expected_sha?, by?, approval_id?} after the phone approval
     POST /sessions/{id}/extend        {by?} «+1 h»: the session's limits grow (SPEC §97.3)
     GET  /sessions/{id}/diff
+    GET  /sessions/{id}/browse        ?path= one folder of the session's workspace (read-only, SPEC §147)
+    GET  /sessions/{id}/browse/file   ?path=&mode=preview|download one file of it, streamed
+    GET  /browse                      ?folder=&path= one folder of a project folder of the root (SPEC §147)
+    GET  /browse/file                 ?folder=&path=&mode=preview|download one file of it, streamed
     POST /sessions/{id}/check
     POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
     GET  /sessions/{id}/plan          the OpenSpec plan: state, tasks, proposal/design/tasks/specs (§25.16)
@@ -52,12 +56,13 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Literal, Optional
 
 import mimetypes
+import os
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, forkgraph, forks, paths, sandbox, tokens, workspace
+from . import __version__, browse, forkgraph, forks, paths, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
@@ -122,7 +127,8 @@ async def _http(_req, exc: HTTPException):
 
 @app.exception_handler(PathError)
 async def _path(_req, exc: PathError):
-    status = 404 if exc.code in ("path.not_found", "code.file_missing", "share.missing") \
+    status = 404 if exc.code in ("path.not_found", "code.file_missing", "share.missing", "browse.not_found") \
+        else 403 if exc.code == "browse.locked" else 413 if exc.code == "browse.too_large" \
         else 409 if exc.code.endswith("exists") else 422
     return _err(status, exc.code, str(exc))
 
@@ -509,6 +515,62 @@ async def shared_get(sid: str, fid: str):
     path, e = manager().shared_file(sid, fid)
     return FileResponse(path, media_type=e["mime"], filename=e["name"],
                         headers={"X-Content-SHA256": e["sha256"], "X-Content-Type-Options": "nosniff"})
+
+
+# ── read-only file browser (SPEC §147) ────────────────────────────────────
+
+
+def _browse_file(root: str, rel: str, mode: str, hide_uploads: bool):
+    """One file of a tree, streamed: a preview (capped at CODE_BROWSE_PREVIEW_KB,
+    text as text/plain, safe images inline, a binary refused with 415) or a
+    download (capped at CODE_BROWSE_MAX_MB, `attachment`)."""
+    s = settings()
+    preview = mode == "preview"
+    cap = int(s.browse_preview_kb * 1024) if preview else int(s.browse_max_mb * 1024 ** 2)
+    fd, st, name = browse.open_file(root, rel, cap, hide_uploads=hide_uploads)
+    try:
+        ctype = browse.preview_type(name, fd) if preview else browse.mime_of(name)
+    except BaseException:
+        os.close(fd)
+        raise
+    if ctype is None:
+        os.close(fd)
+        return _err(415, "browse.binary", "this file has no preview: download it")
+    headers = {"Content-Length": str(st.st_size), "X-Content-Type-Options": "nosniff",
+               "Content-Security-Policy": "sandbox; default-src 'none'",
+               "Cache-Control": "private, no-store",
+               "Content-Disposition": browse.disposition("inline" if preview else "attachment", name)}
+    return StreamingResponse(browse.chunks(fd, st.st_size), media_type=ctype, headers=headers)
+
+
+@app.get("/sessions/{sid}/browse", dependencies=[Depends(_auth)])
+async def session_browse(sid: str, path: str = Query("", max_length=1000)):
+    """One folder of the session's workspace."""
+    root, hide = manager().browse_root(sid)
+    return await asyncio.to_thread(browse.listing, root, path, hide_uploads=hide)
+
+
+@app.get("/sessions/{sid}/browse/file", dependencies=[Depends(_auth)])
+async def session_browse_file(sid: str, path: str = Query(..., min_length=1, max_length=1000),
+                              mode: Literal["preview", "download"] = "download"):
+    root, hide = manager().browse_root(sid)
+    return _browse_file(root, path, mode, hide)
+
+
+@app.get("/browse", dependencies=[Depends(_auth)])
+async def folder_browse(folder: str = Query(..., min_length=1, max_length=300),
+                        path: str = Query("", max_length=1000)):
+    """One folder inside a project folder of the root (`folder` as the picker
+    lists it; brain-assist checked the person may see that project)."""
+    root = paths.resolve(folder)
+    return await asyncio.to_thread(browse.listing, root, path, hide_uploads=True)
+
+
+@app.get("/browse/file", dependencies=[Depends(_auth)])
+async def folder_browse_file(folder: str = Query(..., min_length=1, max_length=300),
+                             path: str = Query(..., min_length=1, max_length=1000),
+                             mode: Literal["preview", "download"] = "download"):
+    return _browse_file(paths.resolve(folder), path, mode, True)
 
 
 @app.post("/sessions/{sid}/abort", dependencies=[Depends(_auth)])

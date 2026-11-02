@@ -100,6 +100,10 @@ class Settings:
     # session's shared files at most this much in total
     share_max_mb: float = 300.0
     share_total_mb: float = 1024.0
+    # the read-only file browser (SPEC §147): a preview at most this big, a
+    # download at most this big
+    browse_preview_kb: float = 1024.0
+    browse_max_mb: float = 300.0
     check_timeout_s: float = 600.0
     reply_language: str = "Italian"
     # P3 hardening: disk guard, stale-worktree cleanup, orphan reconciliation
@@ -244,6 +248,8 @@ class Settings:
             autocommit_max_mb=max(0.01, _num("CODE_AUTOCOMMIT_MAX_MB", 50)),
             share_max_mb=max(0.01, _num("CODE_SHARE_MAX_MB", 300)),
             share_total_mb=max(0.01, _num("CODE_SHARE_TOTAL_MB", 1024)),
+            browse_preview_kb=max(1.0, _num("CODE_BROWSE_PREVIEW_KB", 1024)),
+            browse_max_mb=max(0.01, _num("CODE_BROWSE_MAX_MB", 300)),
             check_timeout_s=_num("CODE_CHECK_TIMEOUT_S", 600),
             # language of the agent's answers (code stays English); `off` = no instruction
             reply_language=(e.get("CODE_REPLY_LANGUAGE") or e.get("ASSISTANT_LANGUAGE") or "Italian").strip(),

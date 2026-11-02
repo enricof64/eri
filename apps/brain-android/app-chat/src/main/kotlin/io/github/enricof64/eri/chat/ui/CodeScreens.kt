@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -358,7 +359,7 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkPro
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
         .widthIn(max = 720.dp)) {
         f.error?.let { ErrorBox(it) }
-        // SPEC §145: «Manda a ERI Code» — which artifact goes with the session, and pick the project
+        // SPEC §147: «Manda a ERI Code» — which artifact goes with the session, and pick the project
         if (f.artifactId != null) {
             Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId }) +
                 (if (f.pickProject && !onSource) " " + stringResource(R.string.code_artifact_pick_project) else ""),
@@ -832,6 +833,7 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
     val tabPanel: (@Composable (Modifier) -> Unit)? = when (o.tab) {
         CodeTab.CHANGES -> { m -> Box(m) { ChangesPane(o, vm) } }
         CodeTab.PLAN -> if (o.hasPlan) { m -> Box(m) { PlanPane(o, vm) } } else null
+        CodeTab.FILES -> { m -> Box(m) { CodeFilesPane(o, vm) } }
         CodeTab.ACTIVITY -> null
     }
     return ConversationExtras(
@@ -855,7 +857,13 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
         // Foldable inner screen / tablet: the changes (or the plan) next to the conversation
         sidePanel = { m ->
             LaunchedEffect(o.session.id) { if (o.diff == null) vm.loadDiff() }
-            Box(m) { if (o.tab == CodeTab.PLAN && o.hasPlan) PlanPane(o, vm) else ChangesPane(o, vm) }
+            Box(m) {
+                when {
+                    o.tab == CodeTab.PLAN && o.hasPlan -> PlanPane(o, vm)
+                    o.tab == CodeTab.FILES -> CodeFilesPane(o, vm)
+                    else -> ChangesPane(o, vm)
+                }
+            }
         },
         name = name,
         onName = onOpenCode,
@@ -882,6 +890,10 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
             ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
                 onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
                 icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
+            // SPEC §147: the session's workspace, read-only
+            ChatChip(stringResource(R.string.code_tab_files), selected = o.tab == CodeTab.FILES,
+                onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
+                icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
             if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
                 onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
                 icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
@@ -1580,5 +1592,63 @@ private fun NpSwitch(label: Int, checked: Boolean, enabled: Boolean, onChange: (
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Switch(checked, onChange, enabled = enabled)
+    }
+}
+
+/** «File» of a session (SPEC §147): its workspace, read-only, with «Scarica» into the phone's Downloads. */
+@Composable
+private fun CodeFilesPane(o: OpenSession, vm: CodeViewModel) {
+    val src = io.github.enricof64.eri.shared.history.CodeFiles.session(o.session.id, o.session.spaceId) ?: return
+    val context = LocalContext.current
+    val res = context.resources
+    val labels = io.github.enricof64.eri.ui.components.FileBrowserLabels(
+        root = stringResource(R.string.code_files_root),
+        up = stringResource(R.string.code_files_up),
+        empty = stringResource(R.string.code_files_empty),
+        loading = stringResource(R.string.code_chat_loading),
+        noFolder = stringResource(R.string.code_files_empty),
+        truncated = stringResource(R.string.code_files_truncated),
+        locked = stringResource(R.string.code_files_locked),
+        ignored = stringResource(R.string.code_files_ignored),
+        download = stringResource(R.string.code_files_download),
+        downloading = stringResource(R.string.code_files_downloading),
+        close = stringResource(R.string.code_files_close),
+        tooLarge = stringResource(R.string.code_files_too_large),
+        hint = stringResource(R.string.code_files_hint),
+        textCut = stringResource(R.string.code_files_text_cut),
+        markdown = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
+            stringResource(R.string.copy_code), stringResource(R.string.copied), stringResource(R.string.code)),
+    )
+    io.github.enricof64.eri.ui.components.FileBrowser(
+        key = src.id,
+        rootName = o.session.path.orEmpty(),
+        labels = labels,
+        load = { path, _ -> vm.browseFiles(src, path) },
+        preview = { e, _ -> vm.previewFile(src, e.path) },
+        download = { e, _ ->
+            try {
+                val uri = vm.downloadFile(src, e.path) { w ->
+                    io.github.enricof64.eri.ui.components.FileDownloads.save(context, e.name, e.mime, w)
+                }
+                Toast.makeText(context, res.getString(R.string.code_files_saved,
+                    io.github.enricof64.eri.shared.history.CodeFiles.safeName(e.name)), Toast.LENGTH_SHORT).show()
+                io.github.enricof64.eri.ui.components.FileDownloads.open(context, e.name, e.mime, uri)
+            } catch (x: kotlinx.coroutines.CancellationException) {
+                throw x
+            } catch (x: Throwable) {
+                Toast.makeText(context, codeFileError(res, x) ?: vm.describeError(x), Toast.LENGTH_LONG).show()
+            }
+        },
+        errorText = { codeFileError(res, it) ?: vm.describeError(it) },
+    )
+}
+
+private fun codeFileError(res: android.content.res.Resources, e: Throwable): String? {
+    val api = e as? io.github.enricof64.eri.shared.net.BrainApiException ?: return null
+    return when {
+        api.code == "browse.locked" -> res.getString(R.string.code_files_locked)
+        api.code == "browse.too_large" || api.status == 413 -> res.getString(R.string.code_files_too_large)
+        api.code == "browse.binary" || api.status == 415 -> res.getString(R.string.code_files_binary)
+        else -> null
     }
 }

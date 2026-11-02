@@ -2679,7 +2679,8 @@
           "activity": "Activity",
           "changes": "Changes",
           "changes_n": "Changes ({n})",
-          "plan": "Plan"
+          "plan": "Plan",
+          "files": "Files"
         },
         "direct_waiting": "Nothing runs until the folder is approved on the phone.",
         "queued_at": "Waiting for the GPU: position {n}",
@@ -3830,6 +3831,7 @@
         "panoramica": "Overview",
         "ticket": "Tickets",
         "codice": "Code",
+        "file": "Files",
         "architettura": "Architecture",
         "note": "Notes",
         "documenti": "Documents",
@@ -4473,6 +4475,32 @@
     "md": {
       "write": "Write",
       "preview": "Preview"
+    },
+    "files": {
+      "title": "Files",
+      "root": "Folder",
+      "path": "Path",
+      "folders": "Local folders",
+      "loading": "Loading…",
+      "refresh": "Refresh",
+      "up": "Up one level",
+      "empty": "This folder is empty.",
+      "truncated": "Only the first 2000 entries are shown.",
+      "no_folder": "This project has no local folder on the server.",
+      "locked": "Looks like a credential: never shown or downloaded",
+      "ignored": "Ignored by .gitignore",
+      "download": "Download",
+      "close": "Close",
+      "copy": "Copy",
+      "hint": "Read only. Credentials (.env, keys, keystores, gradle.properties…) are locked; files ignored by git are dimmed.",
+      "err": {
+        "locked": "This file looks like a credential: it is never shown or downloaded.",
+        "too_large": "Too large to preview: download it.",
+        "binary": "No preview for this file: download it.",
+        "not_found": "Not found, or you cannot see it.",
+        "not_configured": "ERI Code is not configured on this server.",
+        "generic": "The files could not be loaded."
+      }
     }
   }
 }
