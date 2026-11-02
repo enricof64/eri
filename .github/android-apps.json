@@ -43,7 +43,7 @@
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-tasks"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-notes:testDebugUnitTest"],
+    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-notes:testDebugUnitTest"],
     "lint": [":app-notes:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug"],
     "release": true
   },

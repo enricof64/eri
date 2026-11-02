@@ -93,6 +93,35 @@ class NoteDocTest {
         assertEquals(Triple("ab****", 4, 4), NoteDoc.bold("ab", 2, 2))
     }
 
+    // Ticket #47: headings 1-3 / Normale, and inline code, on the format pill.
+    @Test fun headingLevelsAndNormal() {
+        assertEquals(NoteDoc.Edit("# Groceries", Cursor(0, 2)), NoteDoc.toggleHeading("Groceries", Cursor(0, 0), 1))
+        assertEquals(NoteDoc.Edit("## Groceries", Cursor(0, 3)), NoteDoc.toggleHeading("Groceries", Cursor(0, 0), 2))
+        assertEquals(NoteDoc.Edit("### Groceries", Cursor(0, 4)), NoteDoc.toggleHeading("Groceries", Cursor(0, 0), 3))
+        // tapping the level already applied reverts to plain text
+        assertEquals(NoteDoc.Edit("Groceries", Cursor(0, 0)), NoteDoc.toggleHeading("# Groceries", Cursor(0, 2), 1))
+        // a different level replaces the existing one (not stacked)
+        assertEquals(NoteDoc.Edit("## Groceries", Cursor(0, 3)), NoteDoc.toggleHeading("# Groceries", Cursor(0, 2), 2))
+        // «Normale» (level 0) always strips any heading mark
+        assertEquals(NoteDoc.Edit("Groceries", Cursor(0, 0)), NoteDoc.toggleHeading("### Groceries", Cursor(0, 4), 0))
+        assertEquals(NoteDoc.Edit("Groceries", Cursor(0, 0)), NoteDoc.toggleHeading("Groceries", Cursor(0, 0), 0))
+    }
+
+    @Test fun inlineCodeAroundSelection() {
+        assertEquals(Triple("a `b` c", 3, 4), NoteDoc.code("a b c", 2, 3))
+        assertEquals(Triple("a b c", 2, 3), NoteDoc.code("a `b` c", 3, 4))
+        assertEquals(Triple("ab``", 3, 3), NoteDoc.code("ab", 2, 2))
+    }
+
+    @Test fun codeBlockInsertedWithCursorOnTheEmptyLine() {
+        val e = NoteDoc.insertCodeBlock("a\nb", Cursor(0, 1))
+        assertEquals("a\n```\n\n```\nb", e.body)
+        assertEquals(Cursor(2, 0), e.cursor)
+        val empty = NoteDoc.insertCodeBlock("", null)
+        assertEquals("```\n\n```", empty.body)
+        assertEquals(Cursor(1, 0), empty.cursor)
+    }
+
     @Test fun insertLinesAndLocate() {
         val e = NoteDoc.insertLinesAfter("a\nb", Cursor(0, 1), listOf("![](.attachments.2/p.png)"))
         assertEquals("a\n![](.attachments.2/p.png)\nb", e.body)

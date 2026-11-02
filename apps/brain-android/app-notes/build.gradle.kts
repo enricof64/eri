@@ -74,6 +74,8 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // Ticket #44: the shared live-dictation session (mic, VAD, partials) also used by ERI Chat.
+    implementation(project(":core:assist"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)

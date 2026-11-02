@@ -227,6 +227,16 @@ object NoteDoc {
         return Edit(out.joinToString("\n"), Cursor(at + insert.size - 1, insert.last().length))
     }
 
+    /** Ticket #47: a ```-fenced code block after the line of [cursor]; the cursor goes to its empty line. */
+    fun insertCodeBlock(body: String, cursor: Cursor?): Edit {
+        val fence = listOf("```", "", "```")
+        val ls = lines(body)
+        if (body.isEmpty()) return Edit(fence.joinToString("\n"), Cursor(1, 0))
+        val at = ((cursor?.line ?: (ls.size - 1)) + 1).coerceIn(0, ls.size)
+        val out = ls.toMutableList().apply { addAll(at, fence) }
+        return Edit(out.joinToString("\n"), Cursor(at + 1, 0))
+    }
+
     /** «**bold**» around [start]..[end] of [text]; with no selection the marks go around the cursor. Returns (text, selStart, selEnd). */
     fun bold(text: String, start: Int, end: Int): Triple<String, Int, Int> {
         val a = minOf(start, end).coerceIn(0, text.length)
@@ -236,6 +246,31 @@ object NoteDoc {
             return Triple(text.removeRange(b, b + 2).removeRange(a - 2, a), a - 2, b - 2)
         }
         return Triple(text.substring(0, a) + "**" + text.substring(a, b) + "**" + text.substring(b), a + 2, b + 2)
+    }
+
+    /** Ticket #47: «`code`» around [start]..[end] of [text], the same convention as [bold]. */
+    fun code(text: String, start: Int, end: Int): Triple<String, Int, Int> {
+        val a = minOf(start, end).coerceIn(0, text.length)
+        val b = maxOf(start, end).coerceIn(0, text.length)
+        // already inline code: take the marks away
+        if (a >= 1 && b + 1 <= text.length && text[a - 1] == '`' && text[b] == '`') {
+            return Triple(text.removeRange(b, b + 1).removeRange(a - 1, a), a - 1, b - 1)
+        }
+        return Triple(text.substring(0, a) + "`" + text.substring(a, b) + "`" + text.substring(b), a + 1, b + 1)
+    }
+
+    private val headingLineRe = Regex("""^(#{1,6})\s+""")
+
+    /**
+     * Ticket #47: the format pill's heading levels (1-3) and «Normale» (0) for
+     * the cursor's line. Tapping the level already there reverts to plain text
+     * (the same toggle feel as [toggleBullet] / [toggleChecklist]).
+     */
+    fun toggleHeading(body: String, cursor: Cursor, level: Int): Edit = rewriteLine(body, cursor) { l ->
+        val m = headingLineRe.find(l)
+        val currentLevel = m?.value?.trim()?.length ?: 0
+        val stripped = if (m != null) l.substring(m.value.length) else l
+        if (level <= 0 || currentLevel == level) stripped else "#".repeat(level) + " " + stripped
     }
 
     /** Where [cursor] lands among [blocks]: (block index, offset in its field). Images are skipped for the next field. */
