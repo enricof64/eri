@@ -15101,7 +15101,7 @@ room left and the composer slid under the keyboard. Nothing is removed; it is fo
    `imePadding()`, same as the plain chat); the chat without extras is unchanged.
 5. The web client is unchanged (its header already fits a wide window).
 
-## 145. ERI Code: an image attached to a follow-up reaches the model directly (2026-11-02, branch `fix/code-followup-images`)
+## 149. ERI Code: an image attached to a follow-up reaches the model directly (2026-11-02, branch `fix/code-followup-images`)
 
 **Incident.** While ERI Code (`eri-high`, a vision model) was mid-task on an unrelated PR, the phone sent a
 follow-up with a screenshot of an app error (`"Mi è ricomparso questo errore…"`, `delivery: follow_up`). The agent

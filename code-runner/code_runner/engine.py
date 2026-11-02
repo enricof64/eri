@@ -53,7 +53,7 @@ PI_TOOLS += "," + ",".join(GRAPH_TOOLS)
 # worktree's git dir), asking the owner's phone whenever it discards anything
 # SPEC §137: share_file hands a file of /work to the user (a «Scarica» card);
 # answered by the runner over the same channel, read-only, never asks
-# SPEC §145: the project's artifacts (plans, specs written in ERI Chat), read
+# SPEC §149: the project's artifacts (plans, specs written in ERI Chat), read
 # from brain-assist by the runner as the session's person (no credential in the
 # sandbox); read-only, never ask, a private read for the exfiltration guard
 ARTIFACT_TOOLS = ("project_artifacts", "read_artifact")
@@ -183,7 +183,7 @@ SHARE_NOTE = ("Files for the user: to give the user a file you produced (an APK,
               "Never ask the user to copy files out of the workspace, to run a command, or to approve a copy for that. "
               "One file per call (zip a folder first); secrets (.env, keys, keystores, credentials, .git/) are always refused.")
 
-# SPEC §145: the plans and specs of the project's chats, without a download
+# SPEC §149: the plans and specs of the project's chats, without a download
 ARTIFACTS_NOTE = ("Project artifacts: the project's artifacts (plans, specs, documents written in ERI Chat) are "
                   "available with project_artifacts (the list: id, title, version, chat) and read_artifact(id, "
                   "version?, offset?, limit?) (the text; a long one in pages: continue with the offset it gives). "
