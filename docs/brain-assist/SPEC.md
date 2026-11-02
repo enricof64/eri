@@ -14253,11 +14253,20 @@ image's python3 stays the default); the toolchains are appended. Per tool:
 | npm / pnpm / yarn | Node 20/22/24 under `…/node/<major>/bin` (pnpm, yarn installed with each npm; `node/default/bin` on PATH after the image's node) | `npm_config_cache=~/.cache/npm`, seeded ONCE per session with a copy of the warm cache (npm writes its index in place: a shared read-only cache is not safe), `npm_config_prefer_offline=true`, global prefix and pnpm store under `~/.cache` |
 | Python / uv / pip | python-build-standalone 3.11–3.14 as `python3.X` on PATH (uv and pip find them: no interpreter download); `uv`; wheels via `UV_FIND_LINKS`/`PIP_FIND_LINKS` | `UV_CACHE_DIR`, `PIP_CACHE_DIR` |
 | Go | `GOROOT` on PATH; `GOPROXY=file://…/go/proxy,https://proxy.golang.org,direct` (the module cache's `cache/download` layout, with `sumdb/sum.golang.org/supported` so cached modules verify offline) | `GOPATH`, `GOCACHE`, `GOTMPDIR` (/tmp is noexec) |
-| Rust | the stable toolchain's `bin` on PATH (rustc, cargo, clippy, rustfmt, wasm32 target) | `CARGO_HOME=~/.cache/cargo` |
+| Rust | the stable toolchain's `bin` on PATH (rustc, cargo, clippy, rustfmt, wasm32 target); linking uses the C toolchain already baked into `code-sandbox` below, since rustup's minimal profile ships no linker of its own | `CARGO_HOME=~/.cache/cargo` |
 | CLIs | `bin/` (jq; the image has rg and fd) | — |
 
 No credential is ever mounted: the directory holds only public artifacts. iOS is not possible on this Linux host
 (Xcode and the Apple SDKs run only on macOS): a future macOS runner would carry its own cache.
+
+**135.7 The C toolchain (2026-11-02).** `cargo check`/clippy don't need a linker, but `cargo build`/`cargo test`
+do, and plenty of Python/Node packages compile a native extension on install — none of that worked before: the
+image had no `cc`. `code-sandbox/Dockerfile` now installs `gcc g++ make libc6-dev pkg-config libssl-dev`
+alongside the other apt packages (same `--no-install-recommends`, same "not pinned" rule as the rest of
+`apt-get install`, [`docs/dev/pinning.md`](../dev/pinning.md)). It is part of the image, not the §135 mount: a
+session has it even with `CODE_TOOLCHAINS_DIR` unset. The image smoke test (`code-sandbox` case in
+`.github/scripts/image-smoke.sh`) compiles and runs a one-line C program so a toolchain that installs but
+cannot actually link does not go green.
 
 **135.3 The filler** (`code-runner/scripts/toolchains_fill.py`, manifest `code-runner/toolchains/toolchains.yaml`)
 is run by the operator on the host in a throwaway container with a normal network (the code-sandbox image has

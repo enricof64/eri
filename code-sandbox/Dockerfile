@@ -1,7 +1,10 @@
 # ERI Code sandbox: one container per running prompt (see code-runner/).
 # Build context = repository root (like every image here):
 #   docker build -f code-sandbox/Dockerfile .
-# Toolchain: Python 3.14 + pytest/ruff, Node 22, git, ripgrep, fd, curl, and
+# Toolchain: Python 3.14 + pytest/ruff, Node 22, git, ripgrep, fd, curl, a
+# minimal C toolchain (gcc/g++/make/libc6-dev/pkg-config/libssl-dev — so
+# `cargo build`/`cargo test` link and native Python/Node packages build; the
+# shared Rust toolchain mounted per SPEC §135 has no linker of its own), and
 # Pi pinned (engine upgrades = image rebuild + eval rerun, never in place;
 # version in tools/package.json).
 # OpenSpec CLI pinned (session modes Plan/Task, SPEC §25.16): the agent reads
@@ -24,6 +27,7 @@ RUN --mount=type=cache,target=/root/.npm ln -s ../lib/node_modules/npm/bin/npm-c
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep fd-find procps ca-certificates curl \
+    gcc g++ make libc6-dev pkg-config libssl-dev \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && rm -rf /var/lib/apt/lists/* \
  && cd /opt/eri/tools && npm ci --omit=dev --no-audit --no-fund \

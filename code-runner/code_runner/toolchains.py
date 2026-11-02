@@ -23,7 +23,9 @@ point the tools at the read-only part first:
     Python   python3.X on PATH (uv and pip find them), UV_CACHE_DIR writable,
              UV_FIND_LINKS / PIP_FIND_LINKS = python/wheels
     Go       GOPROXY = file://…/go/proxy first, GOPATH writable
-    Rust     the stable toolchain's bin on PATH, CARGO_HOME writable
+    Rust     the stable toolchain's bin on PATH, CARGO_HOME writable (links
+             with the C toolchain baked into the code-sandbox image itself,
+             not this mount: rustup's minimal profile ships no linker)
 
 Only what exists is wired (the runner looks at the directory, which it sees
 read-only at CODE_TOOLCHAINS_RUNNER_DIR, default = the host path). A missing
