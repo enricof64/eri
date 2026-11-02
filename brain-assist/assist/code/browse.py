@@ -1,5 +1,5 @@
 """Read-only file browser of a project's local folder and of an ERI Code
-session's workspace (SPEC §145).
+session's workspace (SPEC §147).
 
     GET /v1/code/projects/{project_id}/files?path=&folder=   one folder of the project's local folder
     GET /v1/code/projects/{project_id}/file?path=&folder=&mode=preview|download

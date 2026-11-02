@@ -14961,7 +14961,7 @@ PREVIOUS run's answer verbatim: `run_end` kept `last_text` when the turn's text 
    `cap`, `paused`, `aborted`, `interrupted`), `error` (with `sess.error`), `empty` (the turn ended without text).
 3. A run whose compaction failed but whose model answered anyway keeps that answer, with no `no_answer`.
 
-## 145. Read-only file browser of projects and sessions (2026-11-02, branch `feat/work-file-browser`)
+## 147. Read-only file browser of projects and sessions (2026-11-02, branch `feat/work-file-browser`)
 
 **Why.** A project's code lives in a folder of the server (`code_path`, ADR 0008) and an ERI Code session works in
 its own worktree, but nothing let the person look at those files: to read a README, check a build output or pick up
@@ -14969,7 +14969,7 @@ an APK they had to open a session and ask the agent, or use `share_file` (§137)
 the project page and ERI Code a **«File»** pane in the session view, on the web and in the apps: browse, preview,
 download. Nothing writes.
 
-### 145.1 Routes
+### 147.1 Routes
 
 brain-assist (`assist/code/browse.py`), proxied to the runner, which owns the trees:
 
@@ -14991,7 +14991,7 @@ runner (`code_runner/browse.py`, bearer `CODE_RUNNER_TOKEN`): `GET /browse?folde
 `folder` is resolved like every runner folder (`paths.resolve`: relative to `CODE_ROOT`, no hidden or `..`
 segment, realpath inside the root).
 
-### 145.2 Who may look
+### 147.2 Who may look
 
 Exactly who may see the thing; anyone else gets 404 and the runner is never asked.
 
@@ -15006,7 +15006,7 @@ Exactly who may see the thing; anyone else gets 404 and the runner is never aske
   folders of the server, which are the ERI Code owner's: only to a `CODE_OWNERS` person from their own clients
   (`client_patterns`); anyone else 404 `code.project_not_found`. Service credentials never.
 
-### 145.3 What is shown and served
+### 147.3 What is shown and served
 
 Decided by the runner for every listing and every file:
 
@@ -15043,7 +15043,7 @@ through brain-assist too (`runner_stream`, never read whole), with `X-Content-Ty
 The dashboard's nginx adds `code/projects/pr_…/(files|file)` and `code/sessions/<id>/(files|file)` to the
 `/assist/` allowlist (unbuffered, like §137).
 
-### 145.4 Clients (parity)
+### 147.4 Clients (parity)
 
 - **web** (`mem0-dashboard`): `js/chat/code-files.js` (pure: sources, URLs, breadcrumb, entries, preview kind) and
   `js/chat/code-files-ui.js` (DOM). Lavoro → project → **File** (`tab.progetti.tab.file`, after «Codice»): folder
@@ -15060,7 +15060,7 @@ The dashboard's nginx adds `code/projects/pr_…/(files|file)` and `code/session
   streams into the public Downloads through MediaStore (`FileDownloads`, as §137.4: no storage permission, no
   `REQUEST_INSTALL_PACKAGES`, an APK opens the Downloads view, a failed download leaves no half file).
 
-### 145.5 Limits
+### 147.5 Limits
 
 Read-only (no rename, delete, upload). No search inside the tree and no recursive size. Locking follows the deny
 list by name, so a source file named like a secret (`tokens.py`) is locked too. `.gitignore` flags only the entries

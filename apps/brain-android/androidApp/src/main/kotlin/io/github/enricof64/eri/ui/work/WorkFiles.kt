@@ -14,7 +14,7 @@ import io.github.enricof64.eri.ui.components.FileBrowserLabels
 import io.github.enricof64.eri.ui.components.FileDownloads
 
 /**
- * «File» of a project (SPEC §145): its local folder on the server, read-only,
+ * «File» of a project (SPEC §147): its local folder on the server, read-only,
  * as on the web. The server decides who may look (whoever sees the project)
  * and what may be served; «Scarica» streams the file into the phone's
  * Downloads (MediaStore), like a shared file of ERI Code (§137).

@@ -3,7 +3,7 @@ package io.github.enricof64.eri.shared.history
 import kotlinx.serialization.Serializable
 
 /**
- * SPEC §145: the read-only file browser of a project's local folder
+ * SPEC §147: the read-only file browser of a project's local folder
  * (`/v1/code/projects/{id}/files`) and of an ERI Code session's workspace
  * (`/v1/code/sessions/{id}/files`). The server decides what is shown: `.git`
  * never, secrets listed as [CodeFileEntry.locked] and never served,

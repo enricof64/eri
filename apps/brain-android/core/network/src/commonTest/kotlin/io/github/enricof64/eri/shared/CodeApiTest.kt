@@ -132,7 +132,7 @@ class CodeApiTest {
         assertEquals("code.openspec_consent", e.code)
     }
 
-    // SPEC §145: «Manda a ERI Code» — the artifact sent with the session, the project's checkout
+    // SPEC §147: «Manda a ERI Code» — the artifact sent with the session, the project's checkout
     @Test fun createSendsTheArtifactOnlyWhenGiven() = runTest {
         val a = api(body = """{"id":"a4","status":"idle"}""")
         a.create(CodeCreateRequest(mode = "worktree", path = "demo-app", artifactId = "art_0123456789abcdef"))
@@ -363,7 +363,7 @@ class CodeApiTest {
         assertEquals("share.missing", e.code)
     }
 
-    // SPEC §145: the file browser — listing, preview and download, project and session
+    // SPEC §147: the file browser — listing, preview and download, project and session
     @Test fun filesListsAProjectFolderAndASessionWorkspace() = runTest {
         val a = api(body = """{"project":{"id":"pr_01JAAAAAAAAAAAAAAAAAAAAAA1","name":"Acme"},"folders":["app"],"folder":"app",
             "path":"src","entries":[{"name":"main.kt","path":"src/main.kt","kind":"file","size":12,"modified":1,"mime":"",

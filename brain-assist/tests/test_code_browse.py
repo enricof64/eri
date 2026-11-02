@@ -1,4 +1,4 @@
-"""The read-only file browser in brain-assist (SPEC §145): who may look at a
+"""The read-only file browser in brain-assist (SPEC §147): who may look at a
 project's local folder and at a session's workspace, which folder the runner
 is asked for, and the streamed files. The runner (which owns the trees and the
 path rules) is faked; its own rules are tested in code-runner/tests/test_browse.py.

@@ -15,9 +15,9 @@
     POST /sessions/{id}/merge         {method?, expected_sha?, by?, approval_id?} after the phone approval
     POST /sessions/{id}/extend        {by?} «+1 h»: the session's limits grow (SPEC §97.3)
     GET  /sessions/{id}/diff
-    GET  /sessions/{id}/browse        ?path= one folder of the session's workspace (read-only, SPEC §145)
+    GET  /sessions/{id}/browse        ?path= one folder of the session's workspace (read-only, SPEC §147)
     GET  /sessions/{id}/browse/file   ?path=&mode=preview|download one file of it, streamed
-    GET  /browse                      ?folder=&path= one folder of a project folder of the root (SPEC §145)
+    GET  /browse                      ?folder=&path= one folder of a project folder of the root (SPEC §147)
     GET  /browse/file                 ?folder=&path=&mode=preview|download one file of it, streamed
     POST /sessions/{id}/check
     POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
@@ -517,7 +517,7 @@ async def shared_get(sid: str, fid: str):
                         headers={"X-Content-SHA256": e["sha256"], "X-Content-Type-Options": "nosniff"})
 
 
-# ── read-only file browser (SPEC §145) ────────────────────────────────────
+# ── read-only file browser (SPEC §147) ────────────────────────────────────
 
 
 def _browse_file(root: str, rel: str, mode: str, hide_uploads: bool):

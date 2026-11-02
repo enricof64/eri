@@ -4,7 +4,7 @@
  *
  *   Panoramica · Ticket · Codice · File · Architettura · Note · Documenti · Chat · Membri
  *
- * «File» (SPEC §145): the project's local folder, read-only (code-files-ui.js).
+ * «File» (SPEC §147): the project's local folder, read-only (code-files-ui.js).
  *
  * The page reads the project hub (GET /v1/app/spaces/{sid}/projects/{pid}/hub,
  * one call, each section failing alone) and, per tab, what the hub does not
@@ -841,7 +841,7 @@ async function folderPanel(kind) {
 
 const tabNotes = () => folderPanel('note_folder');
 
-// File: the project's local folder on the server, read-only (SPEC §145)
+// File: the project's local folder on the server, read-only (SPEC §147)
 const tabFiles = async () => card('folder_open', t('work.files.title'), '', '<div class="wk-files" data-cf-host></div>');
 
 async function tabDocs() {

@@ -76,7 +76,7 @@ interface CodeSource {
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
     /** The unified catalog (SPEC §28.2): personal space only, ERI Code owner only; default = null (older server). */
     suspend fun catalogAll(): CodeCatalogAll? = null
-    /** SPEC §145: how ERI Code opens a project («Manda a ERI Code»); null = none / older server. */
+    /** SPEC §147: how ERI Code opens a project («Manda a ERI Code»); null = none / older server. */
     suspend fun checkout(projectId: String): io.github.enricof64.eri.shared.history.CodeCheckout? = null
     suspend fun models(): CodeModelList
     suspend fun capabilities(): CodeCapabilities
@@ -91,7 +91,7 @@ interface CodeSource {
     /** SPEC §137: a file the agent shared, streamed into [sink]; the bytes written. */
     suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long =
         throw UnsupportedOperationException()
-    /** SPEC §145: one folder of the session's workspace, read-only. */
+    /** SPEC §147: one folder of the session's workspace, read-only. */
     suspend fun files(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String):
         io.github.enricof64.eri.shared.history.CodeFileList = throw UnsupportedOperationException()
     suspend fun filePreview(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String): ByteArray =
@@ -304,10 +304,10 @@ data class NewSessionForm(
     val forks: Map<String, ForkPanel> = emptyMap(),
     /** Unified catalog (SPEC §28.2): work projects and unlinked folders from catalogAll(); only personal space. */
     val unified: List<CodeUnifiedProject> = emptyList(),
-    /** SPEC §145: «Manda a ERI Code» — the artifact sent to the session (read_artifact may read it). */
+    /** SPEC §147: «Manda a ERI Code» — the artifact sent to the session (read_artifact may read it). */
     val artifactId: String? = null,
     val artifactTitle: String = "",
-    /** SPEC §145: the first message, put in the session's composer once it opens (never sent by itself). */
+    /** SPEC §147: the first message, put in the session's composer once it opens (never sent by itself). */
     val firstDraft: String = "",
     /** The chat had no project (or its folder is not here): the person picks it. */
     val pickProject: Boolean = false,
@@ -645,7 +645,7 @@ class CodeViewModel(
         }
     }
 
-    // ── «File»: the session's workspace, read-only (SPEC §145) ──────────────
+    // ── «File»: the session's workspace, read-only (SPEC §147) ──────────────
 
     /** The open session's tree for the file browser (null: no session, or an id the routes refuse). */
     fun filesSource(): io.github.enricof64.eri.shared.history.CodeFileSource? =
@@ -735,7 +735,7 @@ class CodeViewModel(
     fun newSessionFor(projectId: String) = newSession(preselect = projectId)
 
     /**
-     * SPEC §145: «Manda a ERI Code» on an artifact — the form on the chat's project
+     * SPEC §147: «Manda a ERI Code» on an artifact — the form on the chat's project
      * [projectId] (null: the person picks it) with the artifact sent to the session;
      * [draft], the first message to finish, waits in the session's composer ([drafts]).
      */
@@ -743,7 +743,7 @@ class CodeViewModel(
         newSession(preselect = projectId, draft = draft, artifactId = ArtifactToCode.validId(artifactId), artifactTitle = artifactTitle,
             fallbackCheckout = true)
 
-    /** SPEC §145: (conversation id of a new session, text for its composer); null = none waiting. */
+    /** SPEC §147: (conversation id of a new session, text for its composer); null = none waiting. */
     private val _drafts = MutableStateFlow<Pair<String, String>?>(null)
     val drafts: StateFlow<Pair<String, String>?> = _drafts.asStateFlow()
 
@@ -802,7 +802,7 @@ class CodeViewModel(
                         local != null -> pickProject(local.path)
                         catalog.spaceProjects.any { it.id == preselect && it.clone } -> pickWorkClone(preselect)
                         fallbackCheckout -> {
-                            // SPEC §145: a personal project — its folder from the project's checkout
+                            // SPEC §147: a personal project — its folder from the project's checkout
                             val co = try {
                                 source.checkout(preselect)
                             } catch (e: CancellationException) {

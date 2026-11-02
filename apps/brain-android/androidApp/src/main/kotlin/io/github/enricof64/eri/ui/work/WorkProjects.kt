@@ -155,7 +155,7 @@ fun relative(iso: String): String = runCatching {
     android.text.format.DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 }.getOrDefault(iso.take(10))
 
-/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · File (SPEC §145) · Note · Documenti · Chat · Membri. */
+/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · File (SPEC §147) · Note · Documenti · Chat · Membri. */
 @Composable
 fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
     LaunchedEffect(pid) { vm.openProject(pid) }

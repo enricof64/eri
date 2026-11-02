@@ -136,7 +136,7 @@ class CodeApi(
      * every space with their local folders, and the folders of no project. Null when the server
      * does not offer it (older server, not the owner, not the personal space).
      */
-    /** SPEC §145: how ERI Code opens [projectId] («Manda a ERI Code»); 404/409 = none. */
+    /** SPEC §147: how ERI Code opens [projectId] («Manda a ERI Code»); 404/409 = none. */
     suspend fun checkout(projectId: String): CodeCheckout? = try {
         get("/v1/code/projects/${seg(projectId)}/checkout", CodeCheckout.serializer())
     } catch (e: BrainApiException) {
@@ -284,7 +284,7 @@ class CodeApi(
         }
     }
 
-    // ── SPEC §145: the read-only file browser ───────────────────────────────
+    // ── SPEC §147: the read-only file browser ───────────────────────────────
 
     private fun filesPrefix(src: CodeFileSource): String =
         "/v1/code/${if (src.kind == CodeFileSource.Kind.PROJECT) "projects" else "sessions"}/${seg(src.id)}"

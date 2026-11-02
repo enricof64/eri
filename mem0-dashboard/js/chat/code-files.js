@@ -1,6 +1,6 @@
 /**
  * The read-only file browser of a project's local folder and of an ERI Code
- * session's workspace (docs/brain-assist/SPEC.md §145) — the pure part: the
+ * session's workspace (docs/brain-assist/SPEC.md §147) — the pure part: the
  * URLs, the breadcrumb, the entries as shown, what a file's preview is. No DOM
  * here (tests/code-files.test.mjs); the DOM is code-files-ui.js.
  *

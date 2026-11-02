@@ -68,7 +68,7 @@ data class FileBrowserLabels(
 private const val TEXT_SHOWN = 200_000
 
 /**
- * SPEC §145: the read-only file browser of a project's local folder or of an
+ * SPEC §147: the read-only file browser of a project's local folder or of an
  * ERI Code session's workspace — breadcrumb, the folder's entries (secrets
  * locked, `.gitignore`d dimmed), a preview (text in monospace, markdown
  * rendered, images inline) and «Scarica». Fills its space with its own list:

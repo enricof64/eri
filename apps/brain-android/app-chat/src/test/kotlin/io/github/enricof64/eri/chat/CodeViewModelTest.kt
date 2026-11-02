@@ -102,7 +102,7 @@ class FakeCode : CodeSource {
     override suspend fun capabilities() = CodeCapabilities(forges)
     override suspend fun catalog() = catalog ?: io.github.enricof64.eri.shared.history.CodeCatalog(projects = projects().results)
     override suspend fun catalogAll() = catalogAll
-    /** SPEC §145: the checkouts asked and the answer. */
+    /** SPEC §147: the checkouts asked and the answer. */
     val checkouts = mutableListOf<String>()
     var checkoutAnswer: io.github.enricof64.eri.shared.history.CodeCheckout? = null
     override suspend fun checkout(projectId: String): io.github.enricof64.eri.shared.history.CodeCheckout? {
@@ -614,7 +614,7 @@ class CodeViewModelTest {
         assertTrue(ui.connectionNotLinked)
     }
 
-    // SPEC §145: «File» browses the open session's workspace through the source, read-only
+    // SPEC §147: «File» browses the open session's workspace through the source, read-only
     @Test fun filesTabBrowsesTheSessionWorkspace() = runTest {
         val asked = mutableListOf<Pair<String, String>>()
         val base = FakeCode()

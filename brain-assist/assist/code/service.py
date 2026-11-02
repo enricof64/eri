@@ -250,7 +250,7 @@ STREAM_HEADERS = ("content-type", "content-length", "content-disposition", "x-co
 
 async def runner_stream(path: str, params: Optional[Dict[str, Any]] = None) -> StreamingResponse:
     """A file of the runner (one the agent shared, SPEC §137, or one of the
-    file browser, §145), streamed chunk by chunk: a 300 MB APK never sits in
+    file browser, §147), streamed chunk by chunk: a 300 MB APK never sits in
     memory here."""
     c = cfg()
     client = http.client()
@@ -323,7 +323,7 @@ _COLUMNS = {"summary": "TEXT", "paid": "INTEGER NOT NULL DEFAULT 0", "paid_recor
             "author": "TEXT", "visibility": "TEXT", "driver": "TEXT", "project_slug": "TEXT",
             # PR status cache: compact JSON {number,url,state,draft,merged,mergeable_state,ci:{state,total,passed,failed,pending},merge_ready,checked_at}
             "pr_status": "TEXT",
-            # SPEC §145: artifacts sent to the session with «Manda a ERI Code» (JSON list of ids),
+            # SPEC §147: artifacts sent to the session with «Manda a ERI Code» (JSON list of ids),
             # readable by its read_artifact tool while the person may see them
             "artifacts": "TEXT"}
 

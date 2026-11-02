@@ -383,7 +383,7 @@ export async function startNewOn(project, base) {
 }
 
 /**
- * SPEC §145: «Manda a ERI Code» from an artifact — the form with [task] as the
+ * SPEC §147: «Manda a ERI Code» from an artifact — the form with [task] as the
  * first message, [artifact] sent to the session (its read_artifact may read
  * it) and the folder of [projectId] picked; none found: the person picks it.
  */
@@ -673,7 +673,7 @@ async function create(confirmed = false) {
     check: f.check.trim() || undefined, ...C.modeFields(f, formProject(f), confirmed) };
   if (f.mode === 'new') body.slug = f.slug; else body.path = f.project;
   if (f.base && f.mode === 'worktree') body.base = f.base;
-  if (f.artifact && A.artifactId(f.artifact.id)) body.artifact_id = f.artifact.id;   // SPEC §145
+  if (f.artifact && A.artifactId(f.artifact.id)) body.artifact_id = f.artifact.id;   // SPEC §147
   if (inWork()) {
     // the project of the folder (SPEC §55.2) and who sees the session
     const p = formProject(f);
@@ -1036,7 +1036,7 @@ function renderSession() {
   if (!o.sideUser) o.side = planned ? 'plan' : 'changes';
   else if (!planned && o.side === 'plan') o.side = 'changes';
   const tabBtn = (k, label) => `<button type="button" role="tab" data-code-tab="${escHtml(k)}">${escHtml(t(label))}</button>`;
-  // SPEC §145: «File», the session's workspace read-only, next to «Modifiche»
+  // SPEC §147: «File», the session's workspace read-only, next to «Modifiche»
   const tabs = wide
     ? '<div class="code-tabs code-tabs--side" role="tablist">' + (planned ? tabBtn('plan', 'tab.chat.code.tab.plan') : '')
       + tabBtn('changes', 'tab.chat.code.tab.changes') + tabBtn('files', 'tab.chat.code.tab.files') + '</div>'
@@ -1077,7 +1077,7 @@ function renderSession() {
   if ((wide ? o.side : o.tab) === 'files') renderFiles();
 }
 
-/** «File»: the session's workspace, read-only (SPEC §145); mounted when shown. */
+/** «File»: the session's workspace, read-only (SPEC §147); mounted when shown. */
 function renderFiles() {
   if (!alive() || !M.open) return;
   const el = host.querySelector('.code-pane--files');

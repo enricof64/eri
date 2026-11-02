@@ -1,4 +1,4 @@
-"""Read-only file browser of a project folder or a session workspace (SPEC §145).
+"""Read-only file browser of a project folder or a session workspace (SPEC §147).
 
 brain-assist decides WHO may look (the project's or the session's visibility)
 and names WHAT: a folder of the projects root (`paths.resolve`) or a session.

@@ -1,5 +1,5 @@
 /**
- * The read-only file browser (docs/brain-assist/SPEC.md §145) — the DOM part:
+ * The read-only file browser (docs/brain-assist/SPEC.md §147) — the DOM part:
  * the «File» tab of an ERI Work project and the «File» pane of an ERI Code
  * session. Breadcrumb, the folder's entries (name, size, modified; secrets
  * locked, .gitignored entries dimmed), a preview (code highlighted, markdown

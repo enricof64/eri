@@ -145,7 +145,7 @@ class WorkShellTest {
         assertEquals(ProjectTab.ARCHITETTURA, arch.projectTab)
         // save and restore
         assertEquals(arch, WorkNav.restore(WorkNav.save(arch)))
-        // SPEC §145: «File» is a tab like the others, restored by name
+        // SPEC §147: «File» is a tab like the others, restored by name
         val files = WorkNav.openProject(s0, "pr_1", ProjectTab.FILE)
         assertEquals(files, WorkNav.restore(WorkNav.save(files)))
     }

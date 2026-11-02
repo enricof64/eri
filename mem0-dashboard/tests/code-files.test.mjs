@@ -1,4 +1,4 @@
-// The read-only file browser (SPEC §145): URLs, breadcrumb, entries, previews,
+// The read-only file browser (SPEC §147): URLs, breadcrumb, entries, previews,
 // the UI wiring in Lavoro → progetto and in the ERI Code session, nginx.
 // `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';

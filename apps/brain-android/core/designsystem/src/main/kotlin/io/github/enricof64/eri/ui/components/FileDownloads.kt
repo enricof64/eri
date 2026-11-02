@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import java.io.OutputStream
 
 /**
- * SPEC §145 (as §137's share_file cards): a file of the server saved into the
+ * SPEC §147 (as §137's share_file cards): a file of the server saved into the
  * public Downloads through MediaStore (no storage permission on API 29+),
  * streamed — an APK of hundreds of MB never sits in memory. A failed download
  * leaves no half file.

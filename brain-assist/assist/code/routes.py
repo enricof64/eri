@@ -9,7 +9,7 @@ personal space; in a work space by space role, on the projects' primary repos
                                                   reasoning?, planner_reasoning? (SPEC §125), base?, check?,
                                                   code_mode?: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
                                                   auto_confirmed? (required for semi_auto/full_auto); (or legacy session_mode/permission_mode; ticket #42),
-                                                  artifact_id? (SPEC §145: an artifact the session may read)}
+                                                  artifact_id? (SPEC §147: an artifact the session may read)}
     GET    /v1/code/sessions                     list
     GET    /v1/code/sessions/{id}                state (+ runner state)
     GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`, `?view=1` for screen view), `?wait=0` JSON snapshot
@@ -19,7 +19,7 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/resume         continue after an interruption
     GET    /v1/code/sessions/{id}/shared         files the agent shared with share_file (SPEC §137)
     GET    /v1/code/sessions/{id}/shared/{file_id}  one shared file, streamed (Content-Disposition: attachment)
-    GET    /v1/code/sessions/{id}/files?path=    the workspace, read-only (SPEC §145, `browse.py`; also /file)
+    GET    /v1/code/sessions/{id}/files?path=    the workspace, read-only (SPEC §147, `browse.py`; also /file)
     POST   /v1/code/sessions/{id}/abort
     POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
     GET    /v1/code/sessions/{id}/diff
@@ -224,7 +224,7 @@ class CreateIn(BaseModel):
     # SPEC §144: start WITHOUT the host tools (only ever removes them): the
     # session gets them through its own approval flow (host access, §27.9)
     host_off: bool = False
-    # SPEC §145: «Manda a ERI Code» on an artifact — the session may read it with
+    # SPEC §147: «Manda a ERI Code» on an artifact — the session may read it with
     # read_artifact (the person must see it from the project's space)
     artifact_id: Optional[str] = Field(None, max_length=40, pattern=r"^art_[0-9a-f]{1,32}$")
 

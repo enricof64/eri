@@ -1,4 +1,4 @@
-"""The read-only file browser (SPEC §145): listing and serving the files of a
+"""The read-only file browser (SPEC §147): listing and serving the files of a
 project folder or a session workspace, without leaving the tree, entering
 .git, serving secrets or special files, and within the size caps."""
 import asyncio

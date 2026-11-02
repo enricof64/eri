@@ -648,7 +648,7 @@ def _when(ts: Any) -> str:
 
 
 def artifacts_text(d: Dict[str, Any]) -> str:
-    """project_artifacts' answer (SPEC §145): one line per artifact."""
+    """project_artifacts' answer (SPEC §147): one line per artifact."""
     rows = d.get("artifacts") or []
     if not rows:
         if not d.get("project"):
@@ -665,7 +665,7 @@ def artifacts_text(d: Dict[str, Any]) -> str:
 
 
 def artifact_text(d: Dict[str, Any]) -> str:
-    """read_artifact's answer (SPEC §145): a header, the text, how to go on."""
+    """read_artifact's answer (SPEC §147): a header, the text, how to go on."""
     vs = d.get("versions") or []
     head = (f"{d.get('id')} v{d.get('version')} of {d.get('latest_version')} {d.get('version_type') or d.get('type')} "
             f"«{d.get('version_title') or d.get('title')}» ({d.get('length')} characters"
@@ -2760,7 +2760,7 @@ class Manager:
             # SPEC §137: read-only, inside the workspace: no approval in any mode
             return await self._share_file(sess, req)
         if op in ("artifacts", "artifact"):
-            # SPEC §145: the project's artifacts, read-only: no approval in any mode
+            # SPEC §147: the project's artifacts, read-only: no approval in any mode
             return await self._artifacts(sess, req)
         if op not in ("merge", "open", "publish", "reset"):
             return {"ok": False, "error": f"unknown op {op!r}"}
@@ -3061,7 +3061,7 @@ class Manager:
         lines.append("Next: check `git status`, commit what belongs to the repository with git_publish.")
         return {"ok": True, "output": "\n".join(lines)}
 
-    # ── the project's artifacts (SPEC §145) ─────────────────────────────────
+    # ── the project's artifacts (SPEC §147) ─────────────────────────────────
     async def _artifacts(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
         """project_artifacts / read_artifact: asked to brain-assist as the
         session (it answers as the session's person, with the chat's rules)."""
@@ -3126,7 +3126,7 @@ class Manager:
 
     def browse_root(self, sid: str) -> Tuple[str, bool]:
         """(the session's workspace, hide `.uploads`?) for the read-only file
-        browser (SPEC §145). A direct session works in the project folder
+        browser (SPEC §147). A direct session works in the project folder
         itself, where `.uploads/` may hold other sessions' files: hidden there."""
         sess = self.get(sid)
         return sess.ws.path, sess.ws.mode == "direct"

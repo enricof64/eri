@@ -359,7 +359,7 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkPro
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
         .widthIn(max = 720.dp)) {
         f.error?.let { ErrorBox(it) }
-        // SPEC §145: «Manda a ERI Code» — which artifact goes with the session, and pick the project
+        // SPEC §147: «Manda a ERI Code» — which artifact goes with the session, and pick the project
         if (f.artifactId != null) {
             Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId }) +
                 (if (f.pickProject && !onSource) " " + stringResource(R.string.code_artifact_pick_project) else ""),
@@ -890,7 +890,7 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
             ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
                 onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
                 icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
-            // SPEC §145: the session's workspace, read-only
+            // SPEC §147: the session's workspace, read-only
             ChatChip(stringResource(R.string.code_tab_files), selected = o.tab == CodeTab.FILES,
                 onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
                 icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
@@ -1595,7 +1595,7 @@ private fun NpSwitch(label: Int, checked: Boolean, enabled: Boolean, onChange: (
     }
 }
 
-/** «File» of a session (SPEC §145): its workspace, read-only, with «Scarica» into the phone's Downloads. */
+/** «File» of a session (SPEC §147): its workspace, read-only, with «Scarica» into the phone's Downloads. */
 @Composable
 private fun CodeFilesPane(o: OpenSession, vm: CodeViewModel) {
     val src = io.github.enricof64.eri.shared.history.CodeFiles.session(o.session.id, o.session.spaceId) ?: return

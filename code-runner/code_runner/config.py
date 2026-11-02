@@ -100,7 +100,7 @@ class Settings:
     # session's shared files at most this much in total
     share_max_mb: float = 300.0
     share_total_mb: float = 1024.0
-    # the read-only file browser (SPEC §145): a preview at most this big, a
+    # the read-only file browser (SPEC §147): a preview at most this big, a
     # download at most this big
     browse_preview_kb: float = 1024.0
     browse_max_mb: float = 300.0

@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// SPEC §145: the pure rules of the file browser. Fictional data only.
+// SPEC §147: the pure rules of the file browser. Fictional data only.
 class CodeFilesTest {
     @Test fun sourcesOnlyForIdsTheRoutesAccept() {
         assertEquals("pr_01JAAAAAAAAAAAAAAAAAAAAAA1", CodeFiles.project("pr_01JAAAAAAAAAAAAAAAAAAAAAA1")?.id)

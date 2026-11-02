@@ -749,7 +749,7 @@ button.chat-title:hover { color: var(--accent); }
 .code-sess:not(.code-sess--wide):not([data-pane="activity"]) .code-pane--activity { display: none; }
 .code-sess--wide[data-side="plan"] .code-pane--changes,
 .code-sess--wide:not([data-side="plan"]) .code-pane--plan { display: none; }
-/* SPEC §145: «File», the session's workspace read-only */
+/* SPEC §147: «File», the session's workspace read-only */
 .code-sess:not(.code-sess--wide):not([data-pane="files"]) .code-pane--files,
 .code-sess--wide:not([data-side="files"]) .code-pane--files,
 .code-sess--wide[data-side="files"] .code-pane--changes { display: none; }
@@ -1165,7 +1165,7 @@ button.chat-title:hover { color: var(--accent); }
   .chat-code-mark { display: none; }
 }
 
-/* ── read-only file browser (SPEC §145): Lavoro → progetto → File, ERI Code → File ── */
+/* ── read-only file browser (SPEC §147): Lavoro → progetto → File, ERI Code → File ── */
 .cf { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .cf-head { display: flex; align-items: center; gap: var(--s-2); }
 .cf-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0;
