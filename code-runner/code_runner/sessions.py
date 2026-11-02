@@ -157,12 +157,30 @@ PLAN_TASKS_SHOWN = 200
 # SPEC §27.9: after this many refusals the agent may not ask for server access again
 HOST_ENABLE_MAX_DENIALS = 2
 # Pi's defaults (docs/compaction.md): auto-compaction once the context exceeds
-# window - reserveTokens; the window is the model's `context_window` we write
-# into models.json (engine.PiEngine.config_files, same default)
+# window - reserveTokens; the window is the model's `context_window` minus the
+# safety margin (engine.effective_window, SPEC §141), as written into models.json
+# (engine.PiEngine.config_files, same default)
 DEFAULT_CONTEXT_WINDOW = 122880
 PI_RESERVE_TOKENS = 16384
 # Pi's `compact` errors (rpc response `error`) -> error code for the clients
-COMPACT_ERRORS = (("already compacted", "compact.already"), ("nothing to compact", "compact.empty"))
+COMPACT_ERRORS = (("already compacted", "compact.already"), ("nothing to compact", "compact.empty"),
+                  ("context size", "compact.context"), ("exceeds the available context", "compact.context"))
+# SPEC §141: the model's context is full (the request is larger than it, or the
+# server's shared KV cache is full) -> a clear code and what to do
+CONTEXT_EXCEEDED = re.compile(r"context size has been exceeded|exceeds the available context size|"
+                              r"maximum context length|context.?window.?exceeded|context_length_exceeded", re.I)
+CONTEXT_HINT = ("Il contesto del modello è pieno: compatta la sessione («Compatta ora») "
+                "o aprine una nuova. / The model's context is full: compact the session or start a new one.")
+
+
+MODEL_ERROR_CODES = ("model.error", "context.exceeded")
+
+
+def model_error(err: str) -> tuple:
+    """(error text, error code) of a model error for the clients."""
+    if CONTEXT_EXCEEDED.search(err or ""):
+        return _clip(f"{CONTEXT_HINT} ({err})", 300), "context.exceeded"
+    return _clip(err, 300), "model.error"
 
 
 class ModeError(ValueError):
@@ -2080,8 +2098,7 @@ class Manager:
                     if ev.get("error"):
                         # the provider/model answered with an error; only report it if not caused by abort
                         if abort_sent_at is None and not sess.abort_requested:
-                            sess.error = _clip(ev["error"], 300)
-                            sess.error_code = "model.error"
+                            sess.error, sess.error_code = model_error(ev["error"])
                     await self.emit(sess, {"type": "usage", **sess.usage,
                                            "prompt_llm_calls": calls_this_prompt,
                                            "prompt_elapsed_s": round(sess.elapsed(), 1),
@@ -2139,9 +2156,9 @@ class Manager:
                     last = time.monotonic()
                 elif k == "run_end":
                     sess.last_text = text.strip() or sess.last_text
-                    if outcome is None and sess.error_code == "model.error" and not text.strip():
+                    if outcome is None and sess.error_code in MODEL_ERROR_CODES and not text.strip():
                         return "error"
-                    if sess.error_code == "model.error" and text.strip():
+                    if sess.error_code in MODEL_ERROR_CODES and text.strip():
                         sess.error = sess.error_code = None     # a retry succeeded
                     return outcome or ("aborted" if sess.abort_requested else "ok")
                 elif k == "response" and not ev["ok"] and ev.get("command") == "prompt":
@@ -2155,8 +2172,8 @@ class Manager:
         mid = model or sess.current_model or sess.model
         for m in sess.models:
             if m.get("id") == mid:
-                return int(m.get("context_window") or DEFAULT_CONTEXT_WINDOW)
-        return DEFAULT_CONTEXT_WINDOW
+                return engines.effective_window(int(m.get("context_window") or DEFAULT_CONTEXT_WINDOW))
+        return engines.effective_window(DEFAULT_CONTEXT_WINDOW)
 
     async def _set_context(self, sess: Session, used: int, estimated: bool = False,
                            **extra: Any) -> None:

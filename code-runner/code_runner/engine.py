@@ -33,6 +33,7 @@ REST + SSE; nothing outside this module knows which engine runs.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Dict, List, Optional
 
 # Pi tools exposed in Code sessions. No web/worker tools (the 14/09 3h loop).
@@ -237,6 +238,33 @@ class Engine:
         raise NotImplementedError
 
 
+# SPEC §141: Pi is given the backend's context minus a safety margin (the same
+# rule as eri-pi/core/src/context.ts `effectiveWindow`, ERI_CONTEXT_MARGIN there):
+# the server counts tokens with the real tokenizer, Pi estimates what came after
+# the last answer, and with `--parallel N --kv-unified` the other slots share it.
+DEFAULT_CONTEXT_MARGIN = 0.15
+MAX_CONTEXT_MARGIN = 0.5
+
+
+def context_margin() -> float:
+    """CODE_CONTEXT_MARGIN as a fraction (0.15) or a percentage (15), within [0, 0.5]."""
+    raw = os.environ.get("CODE_CONTEXT_MARGIN", "").strip()
+    try:
+        m = float(raw) if raw else DEFAULT_CONTEXT_MARGIN
+    except ValueError:
+        return DEFAULT_CONTEXT_MARGIN
+    if m > 1:
+        m /= 100
+    return min(MAX_CONTEXT_MARGIN, max(0.0, m))
+
+
+def effective_window(backend_ctx: int, margin: Optional[float] = None) -> int:
+    """The window Pi believes: the backend's context minus the margin, never above it."""
+    ctx = max(0, int(backend_ctx))
+    m = context_margin() if margin is None else min(MAX_CONTEXT_MARGIN, max(0.0, float(margin)))
+    return min(ctx, int(ctx * (1 - m)))
+
+
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
 # layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
@@ -255,7 +283,7 @@ class PiEngine(Engine):
         pm = []
         for m in models:
             input_types = ["text", "image"] if m.get("vision") else ["text"]
-            pm.append({"id": m["id"], "contextWindow": int(m.get("context_window") or 122880),
+            pm.append({"id": m["id"], "contextWindow": effective_window(int(m.get("context_window") or 122880)),
                        "maxTokens": int(m.get("max_tokens") or 16384), "input": input_types,
                        # LiteLLM aliases do the thinking server side (P0)
                        "reasoning": False,

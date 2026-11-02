@@ -2846,6 +2846,7 @@
           "stall": "Nessun progresso: fermata.",
           "loop": "Fermata: l'agente si stava ripetendo.",
           "model_error": "Il modello o il suo fornitore ha restituito un errore.",
+          "context_exceeded": "Il contesto del modello è pieno: compatta la sessione («Compatta ora») o aprine una nuova.",
           "cap_wall": "Limite Auto: tempo esaurito",
           "cap_calls": "Limite Auto: chiamate LLM esaurite",
           "cap_failures": "Limite Auto: troppi errori di fila",

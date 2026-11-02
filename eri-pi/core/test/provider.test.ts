@@ -14,6 +14,7 @@ import {
   pickModel,
   providerConfig,
 } from "../src/provider.ts";
+import { effectiveWindow } from "../src/context.ts";
 import { repoRoot } from "./util.ts";
 
 const EP = { baseUrl: "https://llm.example.test/v1/", token: "ecs1.abc.def" };
@@ -104,12 +105,14 @@ describe("the eri provider", () => {
   it("keeps the limits and label ERI's model list adds (SPEC §93.5)", () => {
     const [m] = parseModelList({ data: [{ id: "eri-high", name: "ERI (ragiona)", context_window: 65536, max_tokens: 32768 }] });
     assert.deepEqual(m, { id: "eri-high", name: "ERI (ragiona)", contextWindow: 65536, maxTokens: 32768 });
-    const c = chatModel(m);
+    // the backend's context minus the margin (SPEC §141); margin 0 = the registry's number
+    assert.equal(chatModel(m).contextWindow, effectiveWindow(65536));
+    const c = chatModel(m, 0);
     assert.equal(c.contextWindow, 65536);
     assert.equal(c.maxTokens, 32768);
     assert.equal(c.name, "ERI (ragiona)");
     const [bad] = parseModelList({ data: [{ id: "x", context_window: -1, max_tokens: 1.5, name: 7 }] });
-    assert.deepEqual(chatModel(bad).contextWindow, DEFAULT_CONTEXT_WINDOW);
+    assert.deepEqual(chatModel(bad, 0).contextWindow, DEFAULT_CONTEXT_WINDOW);
   });
 
   it("starts with the preferred model when offered, else the first one", () => {

@@ -8,7 +8,7 @@ import os
 import pytest
 
 from code_runner import api
-from code_runner.engine import PiEngine, context_tokens
+from code_runner.engine import PiEngine, context_margin, context_tokens, effective_window
 from code_runner.sessions import DEFAULT_CONTEXT_WINDOW, PI_RESERVE_TOKENS, Manager, ModeError
 
 from conftest import requires_git
@@ -136,8 +136,10 @@ def test_run_emits_context_usage_and_auto_compaction(env):
     sess = asyncio.run(go())
     cu = [e for e in sess.events if e["type"] == "context_usage"]
     assert [(c["used"], c["estimated"]) for c in cu] == [(12000, False), (20120, False), (2100, True)]
-    assert cu[0]["window"] == 32768 and cu[0]["percent"] == 36.6
-    assert cu[0]["threshold"] == 32768 - PI_RESERVE_TOKENS
+    # the window Pi was given: the backend's 32768 minus the margin (SPEC §141)
+    win = effective_window(32768)
+    assert cu[0]["window"] == win == 27852 and cu[0]["percent"] == round(12000 * 100 / win, 1)
+    assert cu[0]["threshold"] == win - PI_RESERVE_TOKENS
     assert cu[-1]["compactions"] == 1 and cu[-1]["last_compaction"]["before"] == 20120
     steps = compaction_steps(sess)
     assert [s["status"] for s in steps] == ["running", "ok"] and steps[0]["id"] == steps[1]["id"]
@@ -166,7 +168,34 @@ def test_default_window_and_error_answers_do_not_count(env):
 
     sess = asyncio.run(go())
     cu = [e for e in sess.events if e["type"] == "context_usage"]
-    assert len(cu) == 1 and cu[0]["window"] == DEFAULT_CONTEXT_WINDOW
+    assert len(cu) == 1 and cu[0]["window"] == effective_window(DEFAULT_CONTEXT_WINDOW)
+
+
+# ── SPEC §141: the window Pi believes, the context-exceeded answers ──────────
+def test_effective_window_is_backend_ctx_minus_margin(monkeypatch):
+    monkeypatch.delenv("CODE_CONTEXT_MARGIN", raising=False)
+    assert context_margin() == 0.15
+    assert effective_window(131072) == 111411
+    assert effective_window(131072, 0) == 131072
+    assert effective_window(131072, 0.9) == 65536          # capped at 50%
+    for raw, want in (("20", 0.2), ("0.1", 0.1), ("bad", 0.15), ("-3", 0.0)):
+        monkeypatch.setenv("CODE_CONTEXT_MARGIN", raw)
+        assert context_margin() == want, raw
+    monkeypatch.setenv("CODE_CONTEXT_MARGIN", "0.25")
+    files = PiEngine.config_files([{"id": "m", "context_window": 131072}], "http://egress/v1", "tok", "m")
+    pm = json.loads(files["models.json"])["providers"]["eri"]["models"][0]
+    assert pm["contextWindow"] == 98304 <= 131072
+
+
+def test_context_exceeded_errors_get_a_clear_code():
+    from code_runner.sessions import compact_error_code, model_error
+    for err in ('500: {"message":"litellm.APIConnectionError: OpenAIException - Context size has been exceeded."}',
+                "400 request (198706 tokens) exceeds the available context size (131072 tokens), try increasing it"):
+        text, code = model_error(err)
+        assert code == "context.exceeded" and "compatta" in text and "new one" in text
+        assert compact_error_code(f"Auto-compaction failed: {err}") == "compact.context"
+    assert model_error("429 rate limit") == ("429 rate limit", "model.error")
+    assert compact_error_code("nothing to compact") == "compact.empty"
 
 
 @requires_git

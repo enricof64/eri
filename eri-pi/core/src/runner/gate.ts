@@ -15,6 +15,8 @@
 // payload is simply not sent and the call is blocked fail-closed server-side).
 
 import { createRequire } from "node:module";
+import { installContextFit } from "../context.ts";
+import { detectLang } from "../i18n.ts";
 
 const MAX = 65536;
 
@@ -72,6 +74,8 @@ function query(tool: string, input: any): string {
 }
 
 export default function (pi: any) {
+  // SPEC §141: every request fits the model's context, compaction included
+  installContextFit(pi, { lang: detectLang(process.env) });
   pi.on("tool_call", async (event: any, ctx: any) => {
     let raw: string | undefined;
     try {
