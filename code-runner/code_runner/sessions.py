@@ -176,6 +176,50 @@ CONTEXT_HINT = ("Il contesto del modello è pieno: compatta la sessione («Compa
 MODEL_ERROR_CODES = ("model.error", "context.exceeded")
 
 
+def no_answer_reason(outcome: str, error: Optional[str], error_code: Optional[str],
+                     compaction_error: Optional[str], by_user: bool = False) -> Dict[str, Any]:
+    """SPEC §146: why a run ended without a new assistant answer, as
+    `done.no_answer` {reason, error?}: compaction | context | stopped |
+    <outcome> (timeout, stall, loop, …) | error | empty."""
+    if by_user:
+        return {"reason": "stopped"}
+    if compaction_error:
+        return {"reason": "compaction", "error": compaction_error}
+    if error_code == "context.exceeded" or CONTEXT_EXCEEDED.search(error or ""):
+        return {"reason": "context", **({"error": _clip(error, 300)} if error else {})}
+    if outcome not in ("ok", "error"):
+        return {"reason": outcome, **({"error": _clip(error, 300)} if error else {})}
+    if error:
+        return {"reason": "error", "error": _clip(error, 300)}
+    return {"reason": "empty"}
+
+
+NO_ANSWER_WHY = {
+    "compaction": "compattazione del contesto fallita",
+    "context": "contesto pieno",
+    "stopped": "interrotto da te",
+    "timeout": "tempo massimo raggiunto",
+    "budget": "limite di chiamate raggiunto",
+    "stall": "il modello si è bloccato",
+    "loop": "ciclo ripetuto interrotto",
+    "aborted": "interrotto",
+    "interrupted": "il runner è ripartito",
+    "cap": "limite dell'autonomia raggiunto",
+    "paused": "troppi errori, autonomia in pausa",
+    "error": "errore",
+    "empty": "nessun testo nella risposta",
+}
+
+
+def no_answer_text(why: Dict[str, Any]) -> str:
+    """The `done.text` of a run without a new answer: what happened, in words."""
+    reason = why.get("reason") or "empty"
+    text = "Il modello non ha risposto: " + NO_ANSWER_WHY.get(reason, reason)
+    if why.get("error"):
+        text += f" ({why['error']})"
+    return text + "."
+
+
 def model_error(err: str) -> tuple:
     """(error text, error code) of a model error for the clients."""
     if CONTEXT_EXCEEDED.search(err or ""):
@@ -1613,6 +1657,9 @@ class Manager:
         sess.loop.reset()
         sess.error = None
         sess.error_code = None
+        # SPEC §146: `done.text` is THIS run's answer, never the previous one's
+        sess.meta["run_text"] = ""
+        sess.meta.pop("run_compaction_error", None)
         more = False
         kind = kind or self._next_kind(sess)
         try:
@@ -1719,7 +1766,15 @@ class Manager:
             extra["risky"] = list(sess.meta["risky_run"])[-50:]
         if by_user:
             await self.emit(sess, {"type": "stopped", "by": "user"})
-        await self.emit(sess, {"type": "done", "status": outcome, "text": sess.last_text[:4000],
+        answer = sess.meta.get("run_text") or ""
+        if not answer:
+            # SPEC §146: no new assistant text in this run: say why instead of
+            # replaying the previous run's answer
+            why = no_answer_reason(outcome, sess.error, sess.error_code, sess.meta.get("run_compaction_error"),
+                                   by_user)
+            extra["no_answer"] = why
+            answer = no_answer_text(why)
+        await self.emit(sess, {"type": "done", "status": outcome, "text": answer[:4000],
                                "files": files, "usage": dict(sess.usage),
                                "usage_by_model": {k: dict(v) for k, v in sess.usage_by_model.items()},
                                "elapsed_s": round(elapsed, 1), **({"stopped_by": "user", **extra} if by_user else extra)})
@@ -2209,7 +2264,9 @@ class Manager:
                     await self._on_compaction(sess, ev)
                     last = time.monotonic()
                 elif k == "run_end":
-                    sess.last_text = text.strip() or sess.last_text
+                    if text.strip():
+                        # SPEC §146: only a NEW answer replaces the last one
+                        sess.last_text = sess.meta["run_text"] = text.strip()
                     if outcome is None and sess.error_code in MODEL_ERROR_CODES and not text.strip():
                         return "error"
                     if sess.error_code in MODEL_ERROR_CODES and text.strip():
@@ -2270,6 +2327,7 @@ class Manager:
                                                      "ts": round(time.time(), 3)})
             return
         err = str(ev.get("error") or ("aborted" if ev.get("aborted") else "compaction failed"))
+        sess.meta["run_compaction_error"] = _clip(err, 300)
         step["error"] = _clip(err, 200)
         step["error_code"] = compact_error_code(err, bool(ev.get("aborted")))
         await self.emit(sess, {"type": "step", "step": step})
