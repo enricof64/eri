@@ -10,10 +10,16 @@
  * compatibility flags, so a turn behaves the same in the CLI and in ERI Code.
  */
 
+import { DEFAULT_CONTEXT_MARGIN, effectiveWindow } from "./context.ts";
+
 /** Provider id: the same one the runner uses (`PiEngine.PROVIDER`). */
 export const PROVIDER_ID = "eri";
 
-/** Runner defaults when the registry does not say (engine.py). */
+/**
+ * Runner defaults when the registry does not say (engine.py). The registry's
+ * `context_window` is the backend's context; Pi is given it minus the margin
+ * (SPEC §141, `effectiveWindow`).
+ */
 export const DEFAULT_CONTEXT_WINDOW = 122880;
 export const DEFAULT_MAX_TOKENS = 16384;
 
@@ -44,7 +50,7 @@ export interface ModelInfo {
   maxTokens?: number;
 }
 
-export function chatModel(m: ModelInfo | string): ChatModel {
+export function chatModel(m: ModelInfo | string, margin: number = DEFAULT_CONTEXT_MARGIN): ChatModel {
   const info = typeof m === "string" ? { id: m } : m;
   return {
     id: info.id,
@@ -53,7 +59,7 @@ export function chatModel(m: ModelInfo | string): ChatModel {
     input: ["text"],
     // LiteLLM aliases do the thinking server side (same as the runner)
     reasoning: false,
-    contextWindow: info.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+    contextWindow: effectiveWindow(info.contextWindow ?? DEFAULT_CONTEXT_WINDOW, margin),
     maxTokens: info.maxTokens ?? DEFAULT_MAX_TOKENS,
     // ERI's models are self-hosted or billed by the server: no per-token price on the client
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -150,14 +156,14 @@ export async function fetchModels(
 }
 
 /** The provider registration Pi takes (`pi.registerProvider("eri", …)`). */
-export function providerConfig(ep: EriEndpoint, models: readonly (ModelInfo | string)[]) {
+export function providerConfig(ep: EriEndpoint, models: readonly (ModelInfo | string)[], margin: number = DEFAULT_CONTEXT_MARGIN) {
   return {
     name: "ERI",
     baseUrl: normalizeBaseUrl(ep.baseUrl),
     api: "openai-completions" as const,
     // a validated token68 literal: Pi would expand `$…` or run `!…`, the regex rules both out
     apiKey: ep.token,
-    models: models.map((m) => chatModel(m)),
+    models: models.map((m) => chatModel(m, margin)),
   };
 }
 

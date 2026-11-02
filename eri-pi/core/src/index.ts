@@ -27,6 +27,7 @@ import type { PermissionMode } from "./policy.ts";
 import { detectLang, type Lang } from "./i18n.ts";
 import { PROVIDER_ID, providerConfig, type EriEndpoint, type ModelInfo } from "./provider.ts";
 import { installUi } from "./ui.ts";
+import { contextMargin, installContextFit } from "./context.ts";
 
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
 export { detectLang, t, type Lang } from "./i18n.ts";
@@ -78,6 +79,12 @@ export {
   type SignInOptions,
 } from "./signin.ts";
 export { QUERI_ROWS } from "./queri-pixels.ts";
+export {
+  contextMargin,
+  effectiveWindow,
+  installContextFit,
+  DEFAULT_CONTEXT_MARGIN,
+} from "./context.ts";
 
 /** This package's version (`eri_pi_version`, plan §2). */
 export const ERI_PI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -129,11 +136,12 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const hasModels = !!o.endpoint && !!o.models && o.models.length > 0;
     if (hasModels || o.oauth) {
       pi.registerProvider(PROVIDER_ID, {
-        ...(hasModels ? providerConfig(o.endpoint!, o.models!) : { name: "ERI" }),
+        ...(hasModels ? providerConfig(o.endpoint!, o.models!, contextMargin(env)) : { name: "ERI" }),
         ...(o.oauth ? { oauth: o.oauth } : {}),
         ...(o.refreshModels ? { refreshModels: o.refreshModels } : {}),
       });
     }
+    installContextFit(pi, { env, lang });
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
     const home = env.HOME || homedir();
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");

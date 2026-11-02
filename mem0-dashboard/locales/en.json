@@ -2781,6 +2781,7 @@
           "stall": "No progress: stopped.",
           "loop": "Stopped: the agent was repeating itself.",
           "model_error": "The model or its provider returned an error.",
+          "context_exceeded": "The model's context is full: compact the session («Compact now») or start a new one.",
           "cap_wall": "Auto limit: time is up",
           "cap_calls": "Auto limit: LLM calls used up",
           "cap_failures": "Auto limit: too many errors in a row",

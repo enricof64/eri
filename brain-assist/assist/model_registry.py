@@ -67,6 +67,21 @@ LEVEL_RX = re.compile(r"^[a-z][a-z0-9_-]{0,15}$")
 WIRED = {"chat": ("litellm",), "code": ("litellm",)}
 
 
+# SPEC §141: a local model's context when the registry does not say = the
+# backend's real n_ctx (llama-server --ctx-size), set by the owner; the clients
+# (eri-pi, code-runner) give Pi this minus their safety margin.
+DEFAULT_CONTEXT_WINDOW = 122880
+
+
+def default_context_window() -> int:
+    raw = os.getenv("MODEL_CONTEXT_WINDOW", "").strip()
+    try:
+        n = int(raw) if raw else DEFAULT_CONTEXT_WINDOW
+    except ValueError:
+        return DEFAULT_CONTEXT_WINDOW
+    return n if 1024 <= n <= 10_000_000 else DEFAULT_CONTEXT_WINDOW
+
+
 class RegistryError(ValueError):
     pass
 
@@ -575,7 +590,8 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
         thinking = parse_thinking(raw.get("thinking"), f"model {mid}", mid)
         models[mid] = Model(mid, prov.id, upstream,
                             str(raw.get("label") or mid)[:60], uses, roles,
-                            int(raw.get("context_window") or 122880), int(raw.get("max_tokens") or 16384),
+                            int(raw.get("context_window") or default_context_window()),
+                            int(raw.get("max_tokens") or 16384),
                             paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300],
                             vision=vision, thinking=thinking)
     defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
