@@ -174,6 +174,16 @@ SHARE_NOTE = ("Files for the user: to give the user a file you produced (an APK,
               "Never ask the user to copy files out of the workspace, to run a command, or to approve a copy for that. "
               "One file per call (zip a folder first); secrets (.env, keys, keystores, credentials, .git/) are always refused.")
 
+# SPEC §143: a project's own server work (deploy, containers, files outside
+# /work) is done by asking for the server tools, never by sending the user away
+HOST_REQUEST_NOTE = ("Server work: when the task needs the server itself — deploying or updating this project on the server "
+                     "(`git pull`, `docker build`, `docker compose up -d`), restarting or reading the logs of its container, "
+                     "files outside /work — call enable_host_tools(reason) yourself: the owner approves it on the phone and the "
+                     "session goes on with host_ls, host_read, host_exec and host_write (each write or command that is not read-only "
+                     "still asks the owner). Never tell the user to open another session (for example in the `server` project), "
+                     "to paste a command in a terminal or to run it by hand: ask for the server tools instead. Only if "
+                     "enable_host_tools refuses, explain why and stop.")
+
 SKILLS_SUBDIR = "eri-skills"
 SKILLS_ALWAYS = "ALWAYS.md"       # the always-on skills' text, appended to the system prompt (§42.11)
 
@@ -323,6 +333,8 @@ class PiEngine(Engine):
         argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
         argv += ["--append-system-prompt", GIT_NOTE]
         argv += ["--append-system-prompt", SHARE_NOTE]
+        if host_request and not host_tools:
+            argv += ["--append-system-prompt", HOST_REQUEST_NOTE]
         if toolchains_note:
             # SPEC §135: the shared read-only toolchains and their environment
             argv += ["--append-system-prompt", toolchains_note]

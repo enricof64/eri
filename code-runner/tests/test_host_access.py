@@ -270,9 +270,10 @@ def test_work_space_owner_restriction(env, monkeypatch):
     problem2 = m2.host_request_problem(sess2)
     assert "owner" in problem2.lower()
 
-    # With viewer=alice: allowed to ask
+    # With viewer=alice, an owner/admin of the space (SPEC §143): allowed to ask
     sess3 = _sess("some-repo", space="sp1")
     sess3.meta["viewer"] = "alice"
+    sess3.meta["space_manager"] = True
     problem3 = m2.host_request_problem(sess3)
     assert not problem3
 

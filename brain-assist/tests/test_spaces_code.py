@@ -479,3 +479,34 @@ def test_shared_files_follow_the_session_visibility(client, world, fake):
     assert client.get(purl, headers=H("bob")).status_code == 200
     assert client.get(purl, headers=H("alice")).status_code == 404
     assert client.get(purl + f"?space={WS}", headers=H("alice", False)).status_code == 404
+
+
+def test_server_tools_on_request_in_a_space(client, world, fake):
+    """SPEC §143: the runner learns who drives the session and their role; the
+    host-access request carries the role to the dry run and to the approval."""
+    s = _ok(_new(client, "alice"))
+    sid = s["id"]
+    meta = world["runner"].of("POST", "/sessions")[-1][2]["meta"]
+    assert meta["viewer"] == "alice" and meta["space_manager"] is True
+    _ok(client.post(f"/v1/code/sessions/{sid}/message", headers=H("bob"), json={"text": "go on"}))
+    msg = world["runner"].of("POST", "/message")[-1][2]
+    assert msg["driver"] == "bob" and msg["driver_manager"] is False
+    calls = []
+
+    def host_access(req):
+        body = json.loads(req.content)
+        calls.append(body)
+        if body.get("dry_run") and not body.get("manager"):
+            return httpx.Response(403, json={"error": {"code": "host.forbidden", "message": "owner or admin"}})
+        return httpx.Response(200, json={"host_access": {"state": "on" if body.get("approval_id") else "off"}})
+
+    fake.routes[f"POST runner/sessions/{sid}/host-access"] = host_access
+    r = client.post(f"/v1/code/sessions/{sid}/host-access", headers=H("bob"), json={"enable": True})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "code.host_forbidden"
+    assert calls[-1]["by"] == "bob" and calls[-1]["manager"] is False
+    out = _ok(client.post(f"/v1/code/sessions/{sid}/host-access", headers=H("alice"),
+                          json={"enable": True, "reason": "deploy"}))
+    assert out["status"] == "approval_pending"
+    assert svc.row(sid)["driver"] == "alice"          # the host actions' approvals reach alice
+    ok, _msg, _ = asyncio.run(svc.execute_approved(approvals.get(out["approval_id"])))
+    assert ok and calls[-1]["manager"] is True and calls[-1]["by"] == "alice" and calls[-1]["approval_id"]

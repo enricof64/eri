@@ -7,7 +7,7 @@
     GET  /sessions[?owner=]           list
     GET  /sessions/{id}               state
     GET  /sessions/{id}/events        SSE (`?after=<seq>`; `?wait=0` = JSON snapshot)
-    POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up}
+    POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up, driver?, driver_manager?}
     POST /sessions/{id}/abort
     POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
     POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?, by?} (remember: SPEC §97.5, §138.2)
@@ -26,7 +26,7 @@
                                        next run, between prompts (SPEC §125; 409 while working)
     POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?}: the older endpoint,
                                        mapped onto the modes (§25.22)
-    POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?} (§27.9)
+    POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?, manager?} (§27.9, §143)
     POST /sessions/{id}/net-access    {enable: false, by} «Revoca internet» (§138.2; on = the approval card)
     DELETE /sessions/{id}
     GET  /slots                       the GPU slot (running + queue)
@@ -459,12 +459,17 @@ class MessageIn(BaseModel):
     context_info: Dict[str, Any] = Field(default_factory=dict)
     # SPEC §25.18: the names of already-uploaded files (.uploads/) to attach
     attachments: List[str] = Field(default_factory=list, max_length=10)
+    # SPEC §143: in a work space, the person sending it (they drive the
+    # session now) and whether they are an owner/admin of the space
+    driver: str = Field("", max_length=64)
+    driver_manager: Optional[bool] = None
 
 
 @app.post("/sessions/{sid}/message", dependencies=[Depends(_auth)])
 async def message(sid: str, req: MessageIn):
     return await manager().submit(sid, req.text, req.delivery, context=req.context,
-                                  context_info=req.context_info, attachments=req.attachments)
+                                  context_info=req.context_info, attachments=req.attachments,
+                                  driver=req.driver, driver_manager=req.driver_manager)
 
 
 # ── uploaded files (SPEC §25.18) ───────────────────────────────────────────
@@ -674,6 +679,8 @@ class HostAccessIn(BaseModel):
     approval_id: str = Field("", max_length=64)
     reason: str = Field("", max_length=500)
     dry_run: bool = False
+    # SPEC §143: in a work space, whether `by` is an owner/admin of the space
+    manager: Optional[bool] = None
 
 
 class NetAccessIn(BaseModel):
@@ -688,7 +695,8 @@ async def net_access(sid: str, req: NetAccessIn):
 
 @app.post("/sessions/{sid}/host-access", dependencies=[Depends(_auth)])
 async def host_access(sid: str, req: HostAccessIn):
-    return await manager().host_access(sid, req.enable, req.by, req.approval_id, req.reason, req.dry_run)
+    return await manager().host_access(sid, req.enable, req.by, req.approval_id, req.reason, req.dry_run,
+                                       req.manager)
 
 
 @app.delete("/sessions/{sid}", dependencies=[Depends(_auth)])

@@ -529,7 +529,7 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
                     raise _mapped(e)
     extra = await svc.first_message(r, text)        # SPEC §28.5: {} unless it is the first message
     atts = attachments or []
-    body = {"text": text, "delivery": delivery, **extra}
+    body = {"text": text, "delivery": delivery, **extra, **svc.driver_fields(r, p)}
     if atts:                                    # empty list stays out: identical to main
         body["attachments"] = atts
     try:
@@ -693,6 +693,9 @@ async def host_access(sid: str, req: HostAccessIn, p: Principal = Depends(requir
     if not req.enable:
         return await svc.runner("POST", f"/sessions/{r['id']}/host-access",
                                {"enable": False, "by": spaces.person(p)})
+    # SPEC §143: in a work space the person asking drives the session (the
+    # host actions' approvals then reach their phone, not a previous member's)
+    svc.drive(r, p)
     try:
         return await svc.request_host_access(p, r, req.reason)
     except svc.RunnerError as e:

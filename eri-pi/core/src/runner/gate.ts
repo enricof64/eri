@@ -179,7 +179,7 @@ export default function (pi: any) {
   pi.registerTool({
     name: "enable_host_tools",
     description:
-      "Ask the owner to turn on the server tools (host_ls, host_read, host_exec, host_write) for this session. Use it only when the task needs the server (container logs, compose files, service state) and say why in `reason`. The owner approves on the phone; you cannot approve it yourself. Once on, reads run without asking; every write and every command that is not read-only still needs the owner's approval.",
+      "Ask the owner to turn on the server tools (host_ls, host_read, host_exec, host_write) for this session. Use it when the task needs the server (deploying or updating this project there: git pull, docker build, docker compose up; container logs, compose files, service state, files outside /work) and say why in `reason` — call it yourself instead of telling the user to open another session or to paste commands. The owner approves on the phone; you cannot approve it yourself. Once on, reads run without asking; every write and every command that is not read-only still needs the owner's approval.",
     parameters: {
       type: "object",
       properties: {
