@@ -3621,6 +3621,22 @@
           "manage": "Only its author or a space admin can change this chat.",
           "gone": "You are no longer a member of this space."
         }
+      },
+      "code_task": {
+        "approval": "Waiting for your approval: ERI Code on {project}",
+        "running": "ERI Code session started on {project}",
+        "done": "ERI Code finished on {project}",
+        "failed": "ERI Code stopped on {project}",
+        "denied": "ERI Code not started on {project}: approval denied",
+        "expired": "ERI Code not started on {project}: approval expired",
+        "cancelled": "ERI Code not started on {project}: request withdrawn",
+        "open": "Open session",
+        "open_pr": "Open PR",
+        "mode": {
+          "classic": "Classic",
+          "plan": "Plan",
+          "semi_auto": "Semi-auto"
+        }
       }
     },
     "accessi": {

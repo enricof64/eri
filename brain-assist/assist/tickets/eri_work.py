@@ -223,19 +223,29 @@ def _brief(r: Dict[str, Any], p: Principal) -> Dict[str, Any]:
 async def _plan(p: Principal, t: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]],
                                                        Optional[str]]:
     """(project, how to open its repo, None) — or (…, None, why not)."""
-    from ..code import forges, work
-    from ..code import routes as croutes
-    from ..code import service as csvc
     if t.get("status_category") in CLOSED_CATEGORIES:
         return None, None, "closed"
     if not (t.get("can") or {}).get("edit"):
         return None, None, "read_only"
+    return await checkout(p, _pid(t))
+
+
+async def checkout(p: Principal, pid: str) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]],
+                                                    Optional[str]]:
+    """How ERI Code opens project `pid` of `p`'s work space: (project, the
+    `CreateIn` fields of its checkout, None) — or (…, None, why not, one of
+    REASONS). Every ERI Code rule (SPEC §55) is the routes' own: the person's
+    code permission in the project, its PRIMARY repo only (a local folder
+    holding it, else a clone through one of the space's connections). Shared
+    with the chat's `code_task` (SPEC §144)."""
+    from ..code import forges, work
+    from ..code import routes as croutes
+    from ..code import service as csvc
     try:
         csvc.require_code(p)
     except ApiError as e:
         return None, None, {"code.not_configured": "not_configured",
                             "code.client_forbidden": "client"}.get(e.code, "no_code_permission")
-    pid = _pid(t)
     if not p.space.code_in(pid):
         return None, None, "no_code_permission"
     pr = next((x for x in await work.projects(p) if x["id"] == pid), None)

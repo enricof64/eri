@@ -1297,6 +1297,11 @@ def public_message(m: Dict[str, Any], siblings: Optional[List[str]] = None,
         out["mode"] = meta["mode"]
     if meta.get("steps"):
         out["steps"] = meta["steps"]
+        if any(isinstance(x, dict) and x.get("kind") == "code_task" and x.get("live")
+               for x in meta["steps"]):
+            # SPEC §144: the card of the turn that started an ERI Code session, as it is now
+            from ..tools.code_task import live_steps
+            out["steps"] = live_steps(meta["steps"])
     if meta.get("offline"):             # SPEC §16.9: answered on the phone, without the server
         out["offline"] = True
     if isinstance(meta.get("event"), dict):  # SPEC §26.5: an approval's outcome, a task report

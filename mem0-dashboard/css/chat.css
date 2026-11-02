@@ -960,6 +960,10 @@ button.chat-title:hover { color: var(--accent); }
 .chat-step-shared-text .chat-step-label { overflow-wrap: anywhere; color: var(--text-strong); }
 .chat-step-shared-text small { color: var(--text-muted); font-size: var(--f-xs); overflow-wrap: anywhere; }
 .chat-step-shared-dl { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; text-decoration: none; }
+/* an ERI Code session started from the chat (SPEC §144): the same card, its buttons wrap on a phone */
+.chat-step--codetask { flex-wrap: wrap; }
+.chat-step--codetask-failed .chat-step-mark, .chat-step--codetask-denied .chat-step-mark,
+.chat-step--codetask-expired .chat-step-mark, .chat-step--codetask-cancelled .chat-step-mark { color: var(--amber); }
 @media (prefers-reduced-motion: reduce) { .code-task--current .code-task-mark::before, .chat-step--task-running::before { animation: none; } }
 @media (max-width: 640px) {
   .code-review .code-finish-row .btn { flex: 1 1 30%; }

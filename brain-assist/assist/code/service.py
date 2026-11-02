@@ -982,6 +982,10 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
         maps = json.loads(r.get("approvals") or "{}")
         maps[rid] = res["row"]["id"]
         update(r["id"], approvals=json.dumps(maps))
+        if st == "created":
+            # SPEC §144: the chat that started the session learns it waits
+            from ..tools import code_task
+            await code_task.on_approval(r, reason, args)
         return
     # no phone, too many requests...: deny now instead of letting the agent wait
     await _answer_runner(r["id"], rid, False, f"approval not possible ({st})")
@@ -1046,10 +1050,15 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
         # SPEC §85: ERI replies in its ticket, once per finished run
         from ..tickets import eri_work
         await eri_work.on_run_done(r, ev)
+    # SPEC §144: a session started from the chat reports there (its push replaces this one)
+    reported = False
+    if not ev.get("more"):
+        from ..tools import code_task
+        reported = await code_task.on_run_done(r, ev, _last_check(buf))
     if r.get("space_id"):
-        return await _on_done_work(r, ev, buf, status)
+        return await _on_done_work(r, ev, buf, status, push=not reported)
     # an Auto cap and paused status always reach the phone (the owner let it run unattended)
-    if ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
+    if reported or ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
         return False
     await notify.notify(r["owner"], done_notification(r, ev, _last_check(buf)), category="job",
                         source="eri-code")
@@ -1057,7 +1066,7 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
 
 
 async def _on_done_work(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, Any]],
-                        status: str) -> bool:
+                        status: str, push: bool = True) -> bool:
     """End of a run of a work session: the push goes to the PERSON who drove
     it, with the space (never the work scope, never WhatsApp). A person who
     left gets nothing, and a queued follow-up of theirs does not run.
@@ -1073,7 +1082,7 @@ async def _on_done_work(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[st
             await stop_gone(r, e.code)
             return True
         return False
-    if ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
+    if not push or ev.get("more") or (attached(r["id"]) and status not in ("cap", "paused")):
         return False
     await notify.notify(spaces.person(p), done_notification(r, ev, _last_check(buf)), category="job",
                         source="eri-code", space=spaces.notify_space(p))
@@ -1228,6 +1237,9 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
                 # SPEC §85: the ticket gets the PR and moves to review
                 from ..tickets import eri_work
                 await eri_work.on_pr(row(sid) or r, str(url or ""))
+            # SPEC §144: and the chat that started it
+            from ..tools import code_task
+            await code_task.on_pr(row(sid) or r, str(url or ""))
         await closed(row(sid) or r, out)
         return True, done, str(url or "")
     if action == "gc":
@@ -1433,7 +1445,8 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                  project: Optional[Dict[str, Any]] = None,
                  visibility: Optional[str] = None,
                  reasoning: Optional[str] = None,
-                 planner_reasoning: Optional[str] = None) -> Dict[str, Any]:
+                 planner_reasoning: Optional[str] = None,
+                 host_off: bool = False) -> Dict[str, Any]:
     import uuid
     from .. import spaces
     from . import memory
@@ -1473,6 +1486,10 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
            "context": ctx, "context_info": ctx_info, "code_mode": code_mode, "plan_tasks": bool(plan_tasks),
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}
+    if host_off:
+        # SPEC §144: no host tools at the start (code-runner `meta.host_off`);
+        # a host-access grant turns them on (§27.9)
+        req["meta"] = {**req["meta"], "host_off": True}
     if work_space:
         # the runner keeps a work session off the host tools by default (on
         # request for an owner/admin who owns the server, §143) and on its own

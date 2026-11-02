@@ -3696,6 +3696,22 @@
           "manage": "Solo chi l'ha scritta o un amministratore dello spazio può cambiare questa chat.",
           "gone": "Non sei più membro di questo spazio."
         }
+      },
+      "code_task": {
+        "approval": "In attesa della tua approvazione: ERI Code su {project}",
+        "running": "Sessione ERI Code avviata su {project}",
+        "done": "ERI Code ha finito su {project}",
+        "failed": "ERI Code si è fermato su {project}",
+        "denied": "ERI Code non avviato su {project}: approvazione negata",
+        "expired": "ERI Code non avviato su {project}: approvazione scaduta",
+        "cancelled": "ERI Code non avviato su {project}: richiesta annullata",
+        "open": "Apri sessione",
+        "open_pr": "Apri PR",
+        "mode": {
+          "classic": "Classic",
+          "plan": "Plan",
+          "semi_auto": "Semi-auto"
+        }
       }
     },
     "accessi": {

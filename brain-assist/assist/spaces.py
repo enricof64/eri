@@ -58,6 +58,9 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          "ticket_comment",
                          # ticket #10: code architecture diagram in work spaces
                          "code_architecture",
+                         # SPEC §144: an ERI Code session on a project of the space,
+                         # after the person's phone approval (ERI Code's own rules)
+                         "code_task",
                          # SPEC §133: offline encyclopedia (Kiwix), no personal data at all
                          "cerca_wiki", "leggi_wiki",
                          # SPEC §133: forecast for a NAMED place only (guarded in its tool: no

@@ -219,6 +219,9 @@ class CreateIn(BaseModel):
     # folder / repo) and who sees the session (default: the project)
     project_id: Optional[str] = Field(None, max_length=64)
     visibility: Optional[Literal["project", "private"]] = None
+    # SPEC §144: start WITHOUT the host tools (only ever removes them): the
+    # session gets them through its own approval flow (host access, §27.9)
+    host_off: bool = False
 
 
 async def _work_project(p: Principal, req: CreateIn) -> Dict[str, Any]:
@@ -333,7 +336,7 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
                                openspec_init=req.openspec_init, clone=clone,
                                fetch=req.fetch, fetch_forge=fetch_forge, project=project,
                                visibility=req.visibility, reasoning=reasoning,
-                               planner_reasoning=planner_reasoning)
+                               planner_reasoning=planner_reasoning, host_off=req.host_off)
 
         # If full_auto was requested, ask for full_auto approval
         if code_mode == "full_auto":

@@ -50,6 +50,11 @@ RESULT_CHARS = 6000
 
 # SPEC §120: `estrai_da_documenti`'s background job, same lane as deep/long.
 ORIGIN_EXTRACT = "extract"
+# SPEC §144: an ERI Code session started from the chat (`code_task`). Its row is
+# never run by the worker: it waits for the phone approval (`waiting`), follows
+# the session (`running`, `ref` = the session id) and is closed by the session's
+# first finished run (assist/tools/code_task.py).
+ORIGIN_CODE = "code_task"
 
 BG_INSTRUCTIONS = (
     "[Lavoro in background: l'utente non aspetta in linea. Hai tempo: usa gli strumenti "
@@ -97,7 +102,8 @@ def _db() -> sqlite3.Connection:
     # who asked in a work space (its `user_id` is the work scope).
     cols = {r[1] for r in c.execute("PRAGMA table_info(bg_tasks)")}
     # SPEC §76: `meta` (JSON) — a research's subjects ({"entities": [...]}).
-    for col in ("conversation_id", "space_id", "requested_by", "meta"):
+    # SPEC §144: `ref` — what a row follows outside the worker (a code task's session).
+    for col in ("conversation_id", "space_id", "requested_by", "meta", "ref"):
         if col not in cols:
             c.execute(f"ALTER TABLE bg_tasks ADD COLUMN {col} TEXT")
     return c
@@ -158,8 +164,9 @@ def enqueue(p: Principal, goal: str, origin: str = "assist",
         raise ApiError(503, "bg.disabled", "background tasks are disabled")
     from . import spaces
     who = spaces.person(p)
+    # SPEC §144: code tasks have their own limit (CODE_TASKS_MAX), not this one
     busy = _exec("SELECT COUNT(*) AS n FROM bg_tasks WHERE status IN ('queued','running') AND "
-                 "(user_id=? OR requested_by=?)", (who, who))[0]["n"]
+                 "COALESCE(origin,'')!=? AND (user_id=? OR requested_by=?)", (ORIGIN_CODE, who, who))[0]["n"]
     if busy >= MAX_QUEUED_PER_USER:
         raise ApiError(429, "bg.too_many", f"already {busy} background tasks in progress")
     tid = uuid.uuid4().hex[:12]
@@ -178,6 +185,53 @@ def enqueue(p: Principal, goal: str, origin: str = "assist",
     _WAKE.set()
     start_worker()
     return get(tid)
+
+
+def insert_followed(p: Principal, goal: str, origin: str, status: str,
+                    conversation_id: Optional[str], meta: Dict[str, Any]) -> Dict[str, Any]:
+    """A row the worker never runs (SPEC §144): stored with the same principal,
+    space and conversation as `enqueue`'s, in `status`, for the app's list and
+    the deep link; its owner module moves it on (`update_followed`)."""
+    from . import spaces
+    tid = uuid.uuid4().hex[:12]
+    sid = spaces.space_id(p)
+    _exec("INSERT INTO bg_tasks (id,user_id,token_name,principal,goal,origin,status,created,"
+          "conversation_id,space_id,requested_by,meta) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+          (tid, p.user_id, p.token_name, _principal_json(p), (goal or "")[:2000], origin, status,
+           time.time(), conversation_id, sid, spaces.person(p) if sid is not None else None,
+           json.dumps(meta, ensure_ascii=False)))
+    return get(tid) or {}
+
+
+_FOLLOWED_COLS = ("status", "started", "finished", "result", "error", "meta", "ref", "delivery")
+
+
+def update_followed(tid: str, expect: Optional[str] = None, **fields: Any) -> bool:
+    """Move a followed row on; `expect` = only from that status (one winner).
+    True when the row changed."""
+    cols = [k for k in fields if k in _FOLLOWED_COLS]
+    if not cols:
+        return False
+    vals = [json.dumps(fields[k], ensure_ascii=False) if k in ("meta", "delivery") and
+            not isinstance(fields[k], (str, type(None))) else fields[k] for k in cols]
+    sql = f"UPDATE bg_tasks SET {', '.join(c + '=?' for c in cols)} WHERE id=?"
+    args = (*vals, tid)
+    if expect is not None:
+        sql += " AND status=?"
+        args = (*args, expect)
+    c = _db()
+    try:
+        with c:
+            return c.execute(sql, args).rowcount == 1
+    finally:
+        c.close()
+
+
+def followed_by(origin: str, ref: str) -> List[Dict[str, Any]]:
+    """The rows of `origin` following `ref` (a code task's session), newest first."""
+    if not ref:
+        return []
+    return _exec("SELECT * FROM bg_tasks WHERE origin=? AND ref=? ORDER BY created DESC", (origin, ref))
 
 
 def save_meta(tid: str, meta: Dict[str, Any], steps: int) -> None:
@@ -208,6 +262,8 @@ def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
     if r.get("origin") == ORIGIN_EXTRACT:   # SPEC §120: documents done so far
         m = _meta(r)
         out["progress"] = {"done": int(m.get("done") or 0), "total": int(m.get("max_docs") or 0)}
+    if r.get("origin") == ORIGIN_CODE and r.get("ref"):   # SPEC §144: the session it follows
+        out["session_id"] = r["ref"]
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
     return out
@@ -231,7 +287,9 @@ def counts() -> Dict[str, int]:
 def recover() -> int:
     """All'avvio: i lavori rimasti `running` (processo morto a meta') tornano in
     coda una volta; al secondo giro si dichiarano falliti (e si notificano)."""
-    rows = _exec("SELECT id, attempts FROM bg_tasks WHERE status='running'")
+    # SPEC §144: a code task follows its session, it is never re-run here
+    rows = _exec("SELECT id, attempts FROM bg_tasks WHERE status='running' AND COALESCE(origin,'')!=?",
+                 (ORIGIN_CODE,))
     for r in rows:
         if (r["attempts"] or 0) < 2:
             _exec("UPDATE bg_tasks SET status='queued' WHERE id=?", (r["id"],))
@@ -509,7 +567,12 @@ async def cancel_task(tid: str, p: Principal = Depends(require_principal)):
     r = get(tid)
     if not visible_to(r, p):
         raise ApiError(404, "bg.not_found", "task not found")
-    if r["status"] == "queued":
+    if r.get("origin") == ORIGIN_CODE:
+        # SPEC §144: withdraw the phone request; a started session stops in ERI Code
+        from .tools import code_task
+        if not await code_task.cancel(r):
+            raise ApiError(409, "bg.not_cancellable", "the ERI Code session runs: stop it from the session")
+    elif r["status"] == "queued":
         _exec("UPDATE bg_tasks SET status='failed', error='cancelled', finished=? "
               "WHERE id=? AND status='queued'", (time.time(), tid))
     elif r["status"] == "running" and r.get("origin") == longjob.ORIGIN:

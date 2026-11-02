@@ -434,7 +434,7 @@ data class AskAnswer(
 
 /**
  * One step of an answer (SPEC §23). [kind] is `reasoning` | `tool` | `text` |
- * `loop_detected` (ERI Code also: `task` | `auto_approved` | `shared_file`); a step with a known [id] replaces the earlier one (a tool
+ * `loop_detected` (ERI Code also: `task` | `auto_approved` | `shared_file`; ERI Chat `code_task`); a step with a known [id] replaces the earlier one (a tool
  * goes `running` → `ok`/`error`). Tool results are never sent, only [results] counts.
  */
 @Serializable
@@ -480,8 +480,14 @@ data class ChatStep(
     val mime: String? = null,
     /** `shared_file` (SPEC §137): the agent's one-line note. */
     val note: String? = null,
-    /** `net_access` (SPEC §138): `on` (internet allowed for the session) | `off` (revoked). */
+    /** `net_access` (SPEC §138): `on` (internet allowed for the session) | `off` (revoked); `code_task` (§144): its state. */
     val state: String? = null,
+    /** `code_task` (SPEC §144): the PR of the session (https). */
+    val url: String? = null,
+    /** `code_task` (SPEC §144): the chat task's id (12 hex chars). */
+    @SerialName("task_id") val taskId: String? = null,
+    /** `code_task` (SPEC §144): the space of the project (`ws_…`); empty = personal. */
+    val space: String? = null,
 ) {
     companion object {
         const val REASONING = "reasoning"
@@ -502,6 +508,11 @@ data class ChatStep(
         const val SHARED_FILE = "shared_file"
         /** ERI Code (SPEC §138): internet allowed for the session after a private read (`state` on), or revoked (off). */
         const val NET_ACCESS = "net_access"
+        /**
+         * ERI Chat (SPEC §144): an ERI Code session started from the chat (`name` = project, `text` = task,
+         * `mode`, `state`, `session`, `url` = its PR): a card under the answer.
+         */
+        const val CODE_TASK = "code_task"
     }
 }
 

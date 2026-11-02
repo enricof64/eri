@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -114,6 +115,8 @@ class MessageActions(
     val showThinking: Boolean = true,
     /** «Scarica» on a file ERI Code's agent shared (SPEC §137); null = the card shows no button. */
     val onDownloadShared: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)? = null,
+    /** «Apri sessione» on an ERI Code session started from the chat (SPEC §144); null = no button. */
+    val onOpenCodeSession: ((String) -> Unit)? = null,
 )
 
 @Composable
@@ -251,6 +254,8 @@ private fun AssistantMessage(
         }
         // SPEC §137: the files ERI Code's agent shared, as cards (not hidden in the steps pill)
         StepTimeline.sharedFiles(m.steps).forEach { f -> SharedFileCard(f, actions.onDownloadShared) }
+        // SPEC §144: an ERI Code session started from the chat — its state, «Apri sessione», the PR
+        StepTimeline.codeTasks(m.steps).forEach { t -> CodeTaskCard(t, actions.onOpenCodeSession) }
         footer?.invoke()
         if (!m.isError) SourcesRow(m.sources, actions.onSource)
         if (m.connectionLost) actions.onReconnect?.let { reconnect ->
@@ -365,6 +370,65 @@ fun SharedFileCard(f: io.github.enricof64.eri.chat.conversation.SharedFile,
                 icon = Icons.Rounded.SaveAlt, height = 34.dp)
         }
     }
+}
+
+/** «Sessione ERI Code avviata su Acme» with the task, the mode, «Apri sessione» and «Apri PR» (SPEC §144). */
+@Composable
+fun CodeTaskCard(t: io.github.enricof64.eri.chat.conversation.CodeTask, onOpen: ((String) -> Unit)?) {
+    val c = BrainTheme.colors
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val head = stringResource(codeTaskTitle(t.state), t.project)
+    val mode = codeTaskMode(t.mode)?.let { stringResource(it) }
+    val sub = listOfNotNull(t.task.takeIf { it.isNotBlank() }, mode).joinToString(" · ")
+    val warn = t.state in setOf("failed", "denied", "expired", "cancelled")
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .border(1.dp, c.s2, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = head },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (warn) Icons.Rounded.WarningAmber else Icons.Rounded.Code, null, Modifier.size(18.dp),
+                tint = if (warn) c.amber else c.t2)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(head, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val open = onOpen?.takeIf { t.canOpen }
+        if (open != null || t.url.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                open?.let { o ->
+                    BrainButton(stringResource(R.string.code_task_open), onClick = { o(t.session) }, filled = false,
+                        icon = Icons.Rounded.Code, height = 34.dp)
+                }
+                if (t.url.isNotEmpty()) {
+                    BrainButton(stringResource(R.string.code_task_open_pr), onClick = { runCatching { uri.openUri(t.url) } },
+                        filled = false, icon = Icons.AutoMirrored.Rounded.ArrowForward, height = 34.dp)
+                }
+            }
+        }
+    }
+}
+
+/** The card's title for a state (SPEC §144). */
+internal fun codeTaskTitle(state: String): Int = when (state) {
+    "approval" -> R.string.code_task_approval
+    "running" -> R.string.code_task_running
+    "done" -> R.string.code_task_done
+    "denied" -> R.string.code_task_denied
+    "expired" -> R.string.code_task_expired
+    "cancelled" -> R.string.code_task_cancelled
+    else -> R.string.code_task_failed
+}
+
+internal fun codeTaskMode(mode: String): Int? = when (mode) {
+    "classic" -> R.string.code_task_mode_classic
+    "plan" -> R.string.code_task_mode_plan
+    "semi_auto" -> R.string.code_task_mode_semi_auto
+    else -> null
 }
 
 @Composable
