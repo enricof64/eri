@@ -167,6 +167,12 @@ case "$SVC" in
     ;;
   code-sandbox)
     cmd sh -c 'pi --version && openspec --version && codegraph --version && node --version && python3 --version && git --version && rg --version && fd --version && test -f /opt/eri/eri-pi/package.json'
+    # The C toolchain (gcc/g++/make/libc6-dev): without it `cargo build`/
+    # `cargo test` fail at link time once the shared Rust toolchain (SPEC
+    # §135) is mounted, since rustup ships no linker of its own. Compile and
+    # run a tiny program for real; a bare `cc --version` would pass even with
+    # a compiler that cannot actually link.
+    cmd sh -c 'echo "int main(void){return 0;}" > /tmp/t.c && cc /tmp/t.c -o /tmp/t && /tmp/t && echo "cc link ok"'
     ;;
   agentmemory)
     cmd sh -c 'iii --version && agentmemory --version'
