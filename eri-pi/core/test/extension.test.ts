@@ -119,7 +119,8 @@ describe("createEriExtension", () => {
     let renders = 0;
     const header = ctx.ui.header!({ requestRender: () => renders++ }, THEME);
     const text = () => header.render(100).map(stripAnsi).join("\n");
-    assert.match(text(), /ERI Code · eri 9\.9\.9 \(Pi \d+\.\d+\.\d+\)/);
+    assert.match(text(), /ERI Code · eri 9\.9\.9/);
+    assert.ok(!text().includes("Pi"), "the splash header names only ERI, not Pi (internal ticket #48)");
     assert.match(text(), /model {4}eri-high/);
     pi.emit("model_select", { model: { id: "eri-tastiera" } }, ctx);
     assert.equal(renders, 1);

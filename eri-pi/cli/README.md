@@ -16,7 +16,9 @@ eri logout                                     # revokes the token on the server
 
 `eri login` offers «Accedi con <provider>» first when the server has one (device
 grant, SPEC §94.6); `--provider <id>` picks one, `--no-provider` goes straight to
-pasting the «Collega l'app» QR text or code.
+pasting the «Collega l'app» QR text or code. `/login` inside a running session
+offers the same ERI sign-in instead of Pi's own AI-model providers, even before
+a first `eri login` (SPEC §140).
 
 `eri --help` lists eri's own options above Pi's help. Contract: SPEC §93 and
 §94.6 of the ERI repository; design: ADR 0006.

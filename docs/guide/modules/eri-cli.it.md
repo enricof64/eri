@@ -32,6 +32,10 @@ Il pacchetto non è ancora pubblicato sul registro npm pubblico: installa il tar
 
 Per avere un codice di associazione apri la pagina «Collega l'app» della dashboard.
 
+Se accedi da dentro la sessione con `/login` invece che da `eri login` nel terminale, `eri` propone
+l'accesso di ERI (Pocket ID o il provider del server, altrimenti incollare un token), non i provider dei
+modelli AI di Pi — e funziona anche prima di un primo `eri login` (ticket interno #48).
+
 ## Come provarlo
 
 Esegui `eri --help` per le opzioni. Poi esegui `eri -p "ciao"`: dovresti ricevere una risposta dal tuo server.

@@ -17,7 +17,7 @@
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -109,6 +109,15 @@ export interface EriExtensionOptions {
   /** The agent dir to protect (where the token is); default Pi's, from the environment. */
   agentDir?: string;
   env?: NodeJS.ProcessEnv;
+  /**
+   * The `eri` provider's own sign-in for Pi's `/login` (ticket #48): without
+   * it, `/login` only ever shows Pi's own AI-model providers, which mean
+   * nothing to someone running `eri`. The caller (the CLI) builds this from
+   * the same device-grant/paste flow `eri login` uses.
+   */
+  oauth?: ProviderConfig["oauth"];
+  /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
+  refreshModels?: ProviderConfig["refreshModels"];
 }
 
 export function createEriExtension(o: EriExtensionOptions = {}) {
@@ -117,8 +126,13 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
   const eriVersion = o.eriVersion ?? ERI_PI_VERSION;
   return function eri(pi: ExtensionAPI): void {
     pi.on("resources_discover", () => ({ themePaths: [THEMES_DIR] }));
-    if (o.endpoint && o.models && o.models.length > 0) {
-      pi.registerProvider(PROVIDER_ID, providerConfig(o.endpoint, o.models));
+    const hasModels = !!o.endpoint && !!o.models && o.models.length > 0;
+    if (hasModels || o.oauth) {
+      pi.registerProvider(PROVIDER_ID, {
+        ...(hasModels ? providerConfig(o.endpoint!, o.models!) : { name: "ERI" }),
+        ...(o.oauth ? { oauth: o.oauth } : {}),
+        ...(o.refreshModels ? { refreshModels: o.refreshModels } : {}),
+      });
     }
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
     const home = env.HOME || homedir();
