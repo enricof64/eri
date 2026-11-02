@@ -68,7 +68,7 @@ import time
 import types
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, Optional
+from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -491,7 +491,7 @@ class Session:
         # the pre-#42 fields, for older clients
         d["permission_mode"] = modes.CODE_TO_PERMISSION[cm]
         d["permission_modes"] = [modes.CODE_TO_PERMISSION[m] for m in offered]
-        grant = host_grant(self)
+        grant = host_grant_applies(self)
         d["host_tools"] = self.host_tools or self.host_always or grant is not None
         d["host_access"] = host_access_public(self, grant)
         d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
@@ -568,11 +568,22 @@ def host_grant(sess: Any) -> Optional[Dict[str, Any]]:
         return None
 
 
+def host_grant_applies(sess: Any) -> Optional[Dict[str, Any]]:
+    """The valid grant that applies NOW: in a work space (SPEC §143) only while
+    the person who got it drives the session (root on the owner's server is
+    never handed to another member)."""
+    g = host_grant(sess)
+    if g is None or not (getattr(sess, "meta", None) or {}).get("space_id"):
+        return g
+    who = Manager.host_person(sess)
+    return g if who and str(g.get("by") or "").strip().lower() == who else None
+
+
 def host_access_public(sess: Any, grant: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """`host_access` of a session for the clients: always | on | off | unavailable."""
     if getattr(sess, "host_always", False):
         return {"state": "always"}
-    grant = grant if grant is not None else host_grant(sess)
+    grant = grant if grant is not None else host_grant_applies(sess)
     if grant is not None:
         return {"state": "on", "until": grant.get("until"), "by": grant.get("by")}
     if getattr(sess, "host_tools", False):
@@ -1336,10 +1347,13 @@ class Manager:
     # ── messages ────────────────────────────────────────────────────────────
     async def submit(self, sid: str, text: str, delivery: str = "prompt", context: str = "",
                      context_info: Optional[Dict[str, Any]] = None,
-                     attachments: Optional[List[str]] = None) -> Dict[str, Any]:
+                     attachments: Optional[List[str]] = None, driver: str = "",
+                     driver_manager: Optional[bool] = None) -> Dict[str, Any]:
         sess = self.get(sid)
         if sess.status in ("finished", "discarded"):
             raise RuntimeError("session is closed")
+        if driver:
+            self.set_driver(sess, driver, driver_manager)
         atts = self._attachment_info(sess, attachments or [])
         note = self._attachment_note(atts, vision=self._model_sees(sess))
         full = f"{text}\n{note}" if note else text
@@ -3586,9 +3600,13 @@ class Manager:
         every mode — from the start in every personal session of a person who
         may use them (each action then follows the mode's ask list)."""
         meta = getattr(sess, "meta", None) or {}
-        return (self.host_always(sess) or host_grant(sess) is not None
+        return (self.host_always(sess) or self._grant_applies(sess)
                 or (self.s.host_default_on and not meta.get("space_id") and not meta.get("host_off")
                     and not self.host_request_problem(sess)))
+
+    @staticmethod
+    def _grant_applies(sess: Any) -> bool:
+        return host_grant_applies(sess) is not None
 
     def host_always(self, sess: Any) -> bool:
         """Host tools by project: only the projects of CODE_HOST_PROJECTS
@@ -3597,7 +3615,7 @@ class Manager:
         a prompt), so a root command there needs the owner to turn the tools
         on first (§27.9). Fail closed: no workspace = no host tools."""
         if (getattr(sess, "meta", None) or {}).get("space_id"):
-            return False      # a work space's session never touches the host (SPEC §55)
+            return False      # never «always» in a work space (SPEC §55); on request only (§143)
         allowed = self.s.host_projects
         if "*" in allowed:
             return True
@@ -3610,11 +3628,26 @@ class Manager:
         """The PERSON the session acts for: in a work space the viewer who
         drives it (the row's owner is the work scope), else its owner."""
         meta = getattr(sess, "meta", None) or {}
-        who = meta.get("viewer") if meta.get("space_id") else getattr(sess, "owner", "")
+        who = ((meta.get("viewer") or getattr(sess, "actor", "")) if meta.get("space_id")
+               else getattr(sess, "owner", ""))
         return str(who or "").strip().lower()
 
-    def host_request_problem(self, sess: Any, person: Optional[str] = None) -> str:
-        """Why the host tools cannot be turned on in this session ('' = they can)."""
+    def host_space_owners(self) -> Tuple[str, ...]:
+        """Who may get the server tools in a work space (SPEC §143): the
+        server's owners (CODE_HOST_OWNERS), else the full-access profile
+        (CODE_FULL_ACCESS_OWNER, when full access is on), else nobody."""
+        if self.s.host_owners:
+            return tuple(self.s.host_owners)
+        if self.s.full_access and self.s.full_access_owner:
+            return (self.s.full_access_owner.strip().lower(),)
+        return ()
+
+    def host_request_problem(self, sess: Any, person: Optional[str] = None,
+                             manager: Optional[bool] = None) -> str:
+        """Why the host tools cannot be turned on in this session ('' = they can).
+        `manager`: in a work space, whether `person` is an owner/admin of the
+        space (brain-assist says so; None = the session's driver's, as last
+        reported in `meta.space_manager`)."""
         if self.host_always(sess):
             return ""
         if not self.s.host_on_request:
@@ -3625,9 +3658,16 @@ class Manager:
             return "the session is closed"
         who = (person if person is not None else self.host_person(sess)).strip().lower()
         owners = self.s.host_owners
-        if (getattr(sess, "meta", None) or {}).get("space_id"):
-            if not who or who not in owners:
-                return "in a work space only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
+        meta = getattr(sess, "meta", None) or {}
+        if meta.get("space_id"):
+            # SPEC §143: an owner/admin of the space who is also the server's owner
+            if not who or who not in self.host_space_owners():
+                return ("in a work space only the server's owner (CODE_HOST_OWNERS) may turn the "
+                        "server tools on")
+            if manager is None:
+                manager = bool(meta.get("space_manager")) and who == self.host_person(sess)
+            if not manager:
+                return "in a work space only an owner or admin of the space may turn the server tools on"
         elif owners and who not in owners:
             return "only the server's owner (CODE_HOST_OWNERS) may turn the server tools on"
         return ""
@@ -3651,15 +3691,20 @@ class Manager:
             os.fsync(f.fileno())
 
     async def grant_host(self, sess: Session, by: str, via: str, request_id: str,
-                         reason: str = "") -> Dict[str, Any]:
+                         reason: str = "", manager: Optional[bool] = None) -> Dict[str, Any]:
         """Turn the host tools on for this session, AFTER the owner approved it
         on the phone (`request_id`: the approval). Never called on the
         model's word alone."""
         if not request_id:
             raise ModeError("host.approval", "turning the server tools on needs a phone approval", 403)
-        why = self.host_request_problem(sess, by)
+        why = self.host_request_problem(sess, by, manager)
         if why:
             raise ModeError("host.forbidden", why, 403)
+        if sess.meta.get("space_id"):
+            # SPEC §143: the grant is the person's; they now drive the server work
+            sess.meta["viewer"] = by.strip().lower()
+            if manager is not None:
+                sess.meta["space_manager"] = bool(manager)
         until = time.time() + self.s.host_grant_hours * 3600
         g = {"until": round(until, 3), "by": by.strip().lower(), "via": via, "request_id": request_id,
              "at": round(time.time(), 3)}
@@ -3687,7 +3732,8 @@ class Manager:
         return host_access_public(sess)
 
     async def host_access(self, sid: str, enable: bool, by: str, approval_id: str = "",
-                          reason: str = "", dry_run: bool = False) -> Dict[str, Any]:
+                          reason: str = "", dry_run: bool = False,
+                          manager: Optional[bool] = None) -> Dict[str, Any]:
         """`POST /sessions/{id}/host-access`: brain-assist after the owner's
         phone approval (enable), the app's «Revoca» (disable), or a check
         before asking the phone (`dry_run`)."""
@@ -3697,11 +3743,29 @@ class Manager:
         if self.host_allowed(sess):
             return {"host_access": host_access_public(sess)}
         if dry_run:
-            why = self.host_request_problem(sess, by)
+            why = self.host_request_problem(sess, by, manager)
             if why:
                 raise ModeError("host.forbidden", why, 403)
             return {"host_access": host_access_public(sess), "ok": True}
-        return {"host_access": await self.grant_host(sess, by, "app", approval_id, reason)}
+        return {"host_access": await self.grant_host(sess, by, "app", approval_id, reason, manager)}
+
+    def set_driver(self, sess: Session, person: str, manager: Optional[bool]) -> None:
+        """A work-space member sent a message (brain-assist SPEC §55): they
+        drive the session now, with their role in the space. A server grant
+        of another person stops applying (`_grant_applies`)."""
+        if not (sess.meta or {}).get("space_id"):
+            return
+        who = (person or "").strip().lower()
+        if not who:
+            return
+        changed = who != sess.meta.get("viewer") or (manager is not None
+                                                     and bool(manager) != bool(sess.meta.get("space_manager")))
+        if not changed:
+            return
+        sess.meta["viewer"] = who
+        sess.meta["space_manager"] = bool(manager)
+        self._refresh_host(sess)
+        self.save(sess)
 
     async def _host_enable(self, sess: Session, reason: str) -> Dict[str, Any]:
         """The agent's `enable_host_tools`: a phone approval, never automatic
@@ -3821,8 +3885,9 @@ class Manager:
         if op == "enable":
             return await self._host_enable(sess, str(req.get("reason") or ""))
         if not self.host_allowed(sess):
-            hint = ("ask the owner with enable_host_tools" if not self.host_request_problem(sess)
-                    else "server work happens in the `server` project "
+            why = self.host_request_problem(sess)
+            hint = ("ask the owner with enable_host_tools" if not why
+                    else f"{why}; server work happens in the `server` project "
                          f"(allowed: {', '.join(self.s.host_projects) or 'none'})")
             return {"ok": False, "error": f"host tools are off in this session (project {project or '?'!r}): "
                                           f"{hint}. Do not retry them; tell the owner."}

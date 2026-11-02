@@ -409,6 +409,16 @@ def drive(r: Dict[str, Any], p: Principal) -> None:
             r["driver"] = who
 
 
+def driver_fields(r: Dict[str, Any], p: Optional[Principal]) -> Dict[str, Any]:
+    """SPEC §143: the runner's view of who drives a work session and whether
+    they are an owner/admin of the space (the server tools on request)."""
+    from .. import spaces
+    if p is None or not r.get("space_id") or getattr(p, "space", None) is None:
+        return {}
+    who = spaces.person(p)
+    return {"driver": who, "driver_manager": spaces.manager(p)} if who else {}
+
+
 def payer(r: Dict[str, Any]) -> str:
     """Whose paid-model spend a session is (the person, in a work space)."""
     return r.get("author") or r["owner"]
@@ -1242,7 +1252,8 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         try:
             out = await runner("POST", f"/sessions/{sid}/host-access",
                               {"enable": True, "by": payload.get("by"), "approval_id": ar.get("id") or "",
-                               "reason": payload.get("reason") or ""})
+                               "reason": payload.get("reason") or "",
+                               **({"manager": bool(payload["manager"])} if "manager" in payload else {})})
         except RunnerError as e:
             return False, t("failed", label=label), e.message
         history_add(r.get("conversation_id"), "assistant", t("host_access_on"),
@@ -1463,9 +1474,12 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}
     if work_space:
-        # the runner keeps a work session off the host tools and on its own
+        # the runner keeps a work session off the host tools by default (on
+        # request for an owner/admin who owns the server, §143) and on its own
         # repo's graph (code-runner `meta.space_id`, SPEC §55)
-        req["meta"] = {**req["meta"], "space_id": work_space, "project_id": (project or {}).get("id")}
+        req["meta"] = {**req["meta"], "space_id": work_space, "project_id": (project or {}).get("id"),
+                       # SPEC §143: who drives it and their role (server tools on request)
+                       "viewer": spaces.person(p), "space_manager": spaces.manager(p)}
         req["actor"] = spaces.person(p)
     shown = path or slug or ""
     cid = history_start(p, sid, title, task, {"mode": mode, "path": shown, "session_mode": meta_session_mode, "code_mode": code_mode},
@@ -1663,8 +1677,9 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
     from .. import spaces
     person = spaces.person(p)
     # the runner decides who may (SPEC §27.9): a refusal never reaches the phone
+    work = {"manager": spaces.manager(p)} if r.get("space_id") else {}
     out = await runner("POST", f"/sessions/{r['id']}/host-access",
-                       {"enable": True, "by": person, "dry_run": True, "reason": reason})
+                       {"enable": True, "by": person, "dry_run": True, "reason": reason, **work})
     # If already on, return immediately
     state = out.get("host_access", {}).get("state")
     if state in ("on", "always"):
@@ -1674,7 +1689,7 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
     res = await approvals.create_custom(
         p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "host_access",
         project, t("label_host_access", title=r.get("title") or ""),
-        {"session_id": r["id"], "action": "host_access", "by": person, "reason": reason},
+        {"session_id": r["id"], "action": "host_access", "by": person, "reason": reason, **work},
         t("approval_host_access_title", assistant=assistant()),
         t("approval_host_access_body", title=r.get("title") or "",
           reason=reason or t("host_access_default_reason")),

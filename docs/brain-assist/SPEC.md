@@ -3827,7 +3827,8 @@ files), `hostd.py`, `sessions.py` (`set_mode`, `set_legacy_mode`, `_initial_mode
 `core:network`, `app-chat`.
 
 **One capability set** (every mode but Plan's read-only phase): the server tools are on from the start in every personal
-session of a person who may use them (§27.9's on-request rules; never in a work space, §55) — no «turn server access on»
+session of a person who may use them (§27.9's on-request rules; never from the start in a work space, §55 —
+there only on request, §143) — no «turn server access on»
 step; network, installs, MCP tools, child agents; push of any branch, PR and merge (performed by the runner with its
 credential, §83.3).
 
@@ -4465,7 +4466,8 @@ in the `server` project, but OFF until the owner turns them on for that session.
   provably read-only commands auto-run, every write and every other command asks on the phone **in
   every mode, Auto included**.
 - **Who**: personal space — the session's owner (restricted to `CODE_HOST_OWNERS` when it is set);
-  work space — only a person in `CODE_HOST_OWNERS` (empty = nobody). Otherwise
+  work space — the person driving the session, only when they are an owner/admin of the space AND in
+  `CODE_HOST_OWNERS` (empty: `CODE_FULL_ACCESS_OWNER` with full access on, else nobody), §143. Otherwise
   `host_access.state: unavailable` with `why`, and the runner answers 403 `host.forbidden`.
   `CODE_HOST_ON_REQUEST=0` turns the feature off.
 - **Audit, fail closed**: every grant and revoke is one JSON line in
@@ -8166,7 +8168,8 @@ PR 6 refused them with `403 space.project_scoped`. Now they chat **inside their 
 Modules: `assist/code/work.py` (new), `assist/code/service.py`, `assist/code/routes.py`,
 `assist/code/forges.py`, `assist/code/memory.py`, `assist/spaces.py`, `assist/skills/`. In mem0-api: the
 member's `code` flag and `code`/`code_project_ids` in the space context. In code-runner: a work session
-never gets the host tools and reads one code graph.
+never gets the host tools by default (since §143 only on request, for an owner/admin of the space who is the
+server's owner) and reads one code graph.
 
 In the personal space ERI Code is the owner's, exactly as before (§25, §28). This PR opens it in a work
 space, by space role, on the projects' primary repositories.
@@ -8241,7 +8244,8 @@ for the clone and for the approved push: no token is ever copied or stored with 
 ### 55.4 What the session reads and where its work goes
 
 - **To code-runner**: `owner` = the work scope; `meta.space_id` and `meta.project_id`. code-runner then
-  never offers the host tools (§27) to the session, whatever `CODE_HOST_PROJECTS` says, and its
+  never offers the host tools (§27) to the session from the start, whatever `CODE_HOST_PROJECTS` says (since
+  §143 they can be turned on by request, §27.9, by an owner/admin of the space who is the server's owner), and its
   `graph_*` tools read only the graph of the session's own repository.
 - **Skills**: the person's skills of scope `work`/`everywhere` (§53).
 - **Models and paid spend**: the person's (`model_registry.visible`, `resolve_code`, `paid_models`).
@@ -14740,3 +14744,42 @@ prompt, a failed condensation backs off). Before this, nothing in the production
 Tests: `brain-assist/tests/test_context_exceeded.py` (margin, recognition, mid-stream error, `shrink_turn`, retry
 after cutting, after condensing, KV-full pause, no loop on a second refusal, the message). `tests/conftest.py` sets
 `CONTEXT_MARGIN=0` so the existing window arithmetic stays as written.
+
+## 143. Server tools on request in work spaces (branch `feat/code-host-spaces`)
+
+Since ADR 0008 / §126 every project lives in a work space, so every ERI Code session on a project was a work-space
+session — and those never touched the host (§55). A session on a self-hosted app (deploy = `git pull && docker build
+&& docker compose up -d` on the server) could not update its own deployment and sent the owner to open a `server`
+session and paste a command. Same class as Full-auto in spaces (§134). Now:
+
+- **On request, in a work space too.** The §27.9 flow (agent `enable_host_tools(reason)` or the app's «Accesso al
+  server…» → phone approval → per-session grant) works in a work-space session when the PERSON driving it is an
+  **owner/admin of the space** AND the **server's owner**: in `CODE_HOST_OWNERS`, or — when that is empty —
+  `CODE_FULL_ACCESS_OWNER` with `CODE_FULL_ACCESS` on; otherwise nobody. Host tools are root on the owner's server:
+  never for another member, whatever their role.
+- **Default stays off** in a work space (no §25.22 «on from the start»); `host_always` keeps its rule: the
+  `CODE_HOST_PROJECTS` projects (`server`) in the personal space only. Inside an enabled session every host action
+  still follows the mode's ask list (§27.4–§27.8, §97).
+- **Who drives, as code-runner sees it.** brain-assist sends `meta.viewer` and `meta.space_manager` (the role)
+  when it opens a work session, `driver` + `driver_manager` with every message a member sends (`POST
+  /sessions/{id}/message`), and `manager` with the host-access dry run and the approved grant (`POST
+  /sessions/{id}/host-access`; kept in the approval's payload). The app's request also makes the asker the session's
+  driver (`drive`), so the following host actions ask THEIR phone.
+- **The grant is the person's.** `meta.host_grant.by` must be the current driver for the grant to apply
+  (`host_grant_applies`): when another member drives the session the server tools are off for them
+  (`host_access.state: unavailable`, every host call refused), and back on if the owner drives again while the
+  grant is valid. A grant in a space also records the asker as `viewer`.
+- **Agent guidance.** When it may ask (`host_request`), the session's system prompt carries `HOST_REQUEST_NOTE`:
+  deploys/updates of the project on the server, its containers, files outside /work → call `enable_host_tools`
+  itself; never tell the user to open another session (e.g. `server`), paste a command or run it by hand. The tool's
+  description (eri-pi `gate.ts`) says the same. A refusal names the reason (`host_request_problem`).
+
+Not in this section (follow-up): an ERI Chat tool that opens an ERI Code session on a project with a task
+(«subagent style», `code_task(project, task)`), asks the phone to start it and returns the result to the chat.
+
+Tests: `code-runner/tests/test_host_spaces.py` (default off in a space, owner/admin + server owner may ask, member
+and non-owner admin refused without a card, the full-access fallback, agent request → approval → grant → host read,
+grant stops when another member drives, the role given by the app, `server` unchanged, the prompt note, the API
+`manager` field), `code-runner/tests/test_host_access.py` (work-space case now with the role),
+`brain-assist/tests/test_spaces_code.py::test_server_tools_on_request_in_a_space` (meta, `driver` on messages,
+role to the dry run and to the approved grant, the asker becomes the driver).
