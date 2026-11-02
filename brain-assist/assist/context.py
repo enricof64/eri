@@ -52,6 +52,15 @@ Off the first-token path (harness review 2026-10-13, #7):
 - **Context windows** from LiteLLM `/model/info` are read at startup and
   refreshed by a worker every `CONTEXT_WINDOW_REFRESH_S`: `window_for` never
   does network I/O in a turn.
+- **Safety margin** (SPEC §142): the window used is the configured one (the
+  backend's real n_ctx) minus `CONTEXT_MARGIN` (15%): the estimate is
+  calibrated but still an estimate, and with `--parallel N --kv-unified` the
+  other slots share the same KV cache.
+- **Context-exceeded answers** (SPEC §142): a step the server refuses as too
+  big is retried ONCE after shrinking this turn's tool results and images
+  (`shrink_turn`), the real token count in the error calibrates the
+  estimate; a second refusal ends the turn with a clear message
+  (`CONTEXT_FULL_TEXT`). Never a retry of the same request.
 
 The old `CONTEXT_MODE=turns` path (cut at `HISTORY_TURNS`, rolling summary
 every 12 messages) was removed on 2026-10-13: the budget is the only mode.
@@ -86,6 +95,18 @@ SUMMARY_OPEN = ("[Riassunto della parte precedente di questa conversazione (cond
 SUMMARY_ACK = "Ok, ho presente il riassunto della conversazione fin qui."
 MAIL_HIDDEN = "(ha consultato la posta: contenuto non riportato)"
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
+
+
+DEFAULT_MARGIN = 0.15
+MAX_MARGIN = 0.5
+SHRUNK_TOOL_CHARS = 2000    # a tool result of this turn after a context-exceeded answer
+CONTEXT_FULL_TEXT = ("Il contesto della conversazione è pieno anche dopo averlo ridotto: scrivi "
+                     "/compatta per condensarla, oppure apri una nuova conversazione.")
+_CTX_EXCEEDED = re.compile(r"context size has been exceeded|exceeds the available context size|"
+                           r"maximum context length|context.?window.?exceeded|context_length_exceeded|"
+                           r"prompt is too long", re.I)
+_KV_FULL = re.compile(r"context size has been exceeded", re.I)
+_REQ_TOKENS = re.compile(r"request \((\d+) tokens\)", re.I)
 
 
 # ── configuration ────────────────────────────────────────────────────────────
@@ -141,6 +162,61 @@ def cfg() -> Dict[str, Any]:
         "backoff_max_s": max(1.0, _num("CONTEXT_CONDENSE_BACKOFF_MAX_S", 3600)),
         "window_refresh_s": max(30.0, _num("CONTEXT_WINDOW_REFRESH_S", LOOKUP_TTL_S)),
     }
+
+
+def margin() -> float:
+    """`CONTEXT_MARGIN` as a fraction (0.15) or a percentage (15), within [0, 0.5]."""
+    raw = (os.environ.get("CONTEXT_MARGIN", "") or "").strip()
+    try:
+        m = float(raw) if raw else DEFAULT_MARGIN
+    except ValueError:
+        return DEFAULT_MARGIN
+    if m > 1:
+        m /= 100
+    return min(MAX_MARGIN, max(0.0, m))
+
+
+def is_context_exceeded(text: str) -> bool:
+    """The server says the request does not fit (llama.cpp, LiteLLM, OpenAI-style)."""
+    return bool(_CTX_EXCEEDED.search(text or ""))
+
+
+def is_kv_full(text: str) -> bool:
+    """llama.cpp's «Context size has been exceeded.»: the shared KV cache is full
+    (another slot may hold most of it)."""
+    return bool(_KV_FULL.search(text or ""))
+
+
+def exceeded_tokens(text: str) -> int:
+    """The real prompt size a «request (N tokens) exceeds …» answer reports (0 = none)."""
+    m = _REQ_TOKENS.search(text or "")
+    return int(m.group(1)) if m else 0
+
+
+def _cut(text: str, n: int) -> str:
+    if len(text) <= n:
+        return text
+    note = f"\n[… {len(text) - n} caratteri tolti per stare nel contesto …]\n"
+    keep = max(0, n - len(note))
+    head = keep * 2 // 3
+    return text[:head] + note + text[len(text) - (keep - head):]
+
+
+def shrink_turn(messages: List[Dict[str, Any]], start: int, tool_chars: int = SHRUNK_TOOL_CHARS) -> bool:
+    """After a context-exceeded answer: this turn's tool results (from index
+    `start`, the user message) cut to `tool_chars`, images in the prompt
+    replaced by a placeholder. In place; True when something got smaller."""
+    changed = False
+    for i, m in enumerate(messages):
+        c = m.get("content")
+        if isinstance(c, list) and any(isinstance(p, dict) and p.get("type") == "image_url" for p in c):
+            text = " ".join(str(p.get("text") or "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+            messages[i] = dict(m, content=(text + " [immagine tolta per stare nel contesto]").strip())
+            changed = True
+        elif i >= start and m.get("role") == "tool" and isinstance(c, str) and len(c) > tool_chars:
+            messages[i] = dict(m, content=_cut(c, tool_chars))
+            changed = True
+    return changed
 
 
 def is_manual(text: str) -> bool:
@@ -230,6 +306,9 @@ async def window_for(model: str) -> Tuple[int, str]:
         w, src = c["default_window"], "default"
     if c["max_tokens"] and w > c["max_tokens"]:
         w, src = c["max_tokens"], src + "+cap"
+    m = margin()
+    if m:
+        w, src = int(w * (1 - m)), src + "+margin"
     return int(w), src
 
 

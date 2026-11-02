@@ -102,6 +102,8 @@ os.environ.update({
     "MODEL_REGISTRY_FILE": "",
     # Context budget (SPEC §34): no LiteLLM /model/info lookup in tests
     "CONTEXT_WINDOW_LOOKUP": "0",
+    # ... and the window as configured (SPEC §142: the safety margin is tested on its own)
+    "CONTEXT_MARGIN": "0",
     # ... and condensation in the turn (deterministic); the background pass
     # (harness review #7) is enabled by the tests that exercise it
     "CONTEXT_BG_CONDENSE": "0",
