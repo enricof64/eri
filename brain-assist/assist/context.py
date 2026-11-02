@@ -295,7 +295,9 @@ def _registry_window(model: str) -> int:
 
 async def window_for(model: str) -> Tuple[int, str]:
     """(tokens, source) of the context window used for `model`. No I/O: the
-    LiteLLM figures come from the cache filled at startup (`start`)."""
+    LiteLLM figures come from the cache filled at startup (`start`). The
+    configured figure is the backend's real context; the window used is that
+    minus `CONTEXT_MARGIN` (SPEC §142, source `…+margin`)."""
     c = cfg()
     w, src = c["windows"].get(model or "", 0), "env"
     if not w and c["lookup"] and model:
