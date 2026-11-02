@@ -131,6 +131,9 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
 
     private suspend fun api(): WorkApi = app.repository.workApi(spaceId)
 
+    /** SPEC §145: the profile's ERI Code API, for the project's read-only «File» tab. */
+    suspend fun codeApi(): io.github.enricof64.eri.shared.net.CodeApi = app.repository.code()
+
     private fun launchSafe(onError: (Throwable) -> Unit = { e -> say(e) }, block: suspend () -> Unit) {
         viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e) }

@@ -19,6 +19,7 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/resume         continue after an interruption
     GET    /v1/code/sessions/{id}/shared         files the agent shared with share_file (SPEC §137)
     GET    /v1/code/sessions/{id}/shared/{file_id}  one shared file, streamed (Content-Disposition: attachment)
+    GET    /v1/code/sessions/{id}/files?path=    the workspace, read-only (SPEC §145, `browse.py`; also /file)
     POST   /v1/code/sessions/{id}/abort
     POST   /v1/code/sessions/{id}/compact        condense the agent's context now (idle sessions; 409 otherwise)
     GET    /v1/code/sessions/{id}/diff

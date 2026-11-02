@@ -245,16 +245,17 @@ async def runner_file(path: str) -> Response:
 
 # headers of a shared file passed through to the client (SPEC §137)
 STREAM_HEADERS = ("content-type", "content-length", "content-disposition", "x-content-sha256",
-                  "x-content-type-options")
+                  "x-content-type-options", "content-security-policy", "cache-control")
 
 
-async def runner_stream(path: str) -> StreamingResponse:
-    """A file the agent shared (SPEC §137), streamed from the runner chunk by
-    chunk: a 300 MB APK never sits in memory here."""
+async def runner_stream(path: str, params: Optional[Dict[str, Any]] = None) -> StreamingResponse:
+    """A file of the runner (one the agent shared, SPEC §137, or one of the
+    file browser, §145), streamed chunk by chunk: a 300 MB APK never sits in
+    memory here."""
     c = cfg()
     client = http.client()
     try:
-        req = client.build_request("GET", f"{c['url']}{path}",
+        req = client.build_request("GET", f"{c['url']}{path}", params=params,
                                    headers={"Authorization": f"Bearer {c['token']}"})
         r = await client.send(req, stream=True)
     except Exception as e:  # noqa: BLE001
@@ -268,7 +269,7 @@ async def runner_stream(path: str) -> StreamingResponse:
             pass
         finally:
             await r.aclose()
-        status = r.status_code if r.status_code in (404, 503) else 502
+        status = r.status_code if r.status_code in (403, 404, 413, 415, 422, 503) else 502
         raise RunnerError(status, err.get("code") or "code.runner_error",
                           err.get("message") or f"runner HTTP {r.status_code}")
     headers = {k: r.headers[k] for k in STREAM_HEADERS if k in r.headers and k != "content-type"}

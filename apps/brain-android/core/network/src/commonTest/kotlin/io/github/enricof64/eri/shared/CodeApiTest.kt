@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeFiles
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.nav.BrainRoute
 import io.github.enricof64.eri.shared.nav.ChatLink
@@ -360,5 +361,54 @@ class CodeApiTest {
         val e = assertFailsWith<BrainApiException> { a.downloadShared("s1", "0123456789ab") { _, _ -> } }
         assertEquals(404, e.status)
         assertEquals("share.missing", e.code)
+    }
+
+    // SPEC §145: the file browser — listing, preview and download, project and session
+    @Test fun filesListsAProjectFolderAndASessionWorkspace() = runTest {
+        val a = api(body = """{"project":{"id":"pr_01JAAAAAAAAAAAAAAAAAAAAAA1","name":"Acme"},"folders":["app"],"folder":"app",
+            "path":"src","entries":[{"name":"main.kt","path":"src/main.kt","kind":"file","size":12,"modified":1,"mime":"",
+            "locked":false,"ignored":false,"link":false},{"name":".env","path":"src/.env","kind":"file","locked":true}],
+            "truncated":false,"extra":1}""")
+        val src = CodeFiles.project("pr_01JAAAAAAAAAAAAAAAAAAAAAA1", folder = "app")!!
+        val l = a.files(src, "src")
+        assertEquals(2, l.entries.size)
+        assertTrue(l.entries[1].locked)
+        assertEquals("/v1/code/projects/pr_01JAAAAAAAAAAAAAAAAAAAAAA1/files", seen.last().url.encodedPath)
+        assertEquals("src", seen.last().url.parameters["path"])
+        assertEquals("app", seen.last().url.parameters["folder"])
+        val ses = CodeFiles.session("c0ffee00c0ffee00", space = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0")!!
+        a.files(ses)
+        assertEquals("/v1/code/sessions/c0ffee00c0ffee00/files", seen.last().url.encodedPath)
+        assertEquals("ws_01JABCDEFGHJKMNPQRSTVWXYZ0", seen.last().url.parameters["space"])
+        assertNull(seen.last().url.parameters["path"])
+        val before = seen.size
+        assertFailsWith<BrainApiException> { a.files(ses, "../etc") }
+        assertEquals(before, seen.size)                       // never sent
+    }
+
+    @Test fun downloadFileStreamsAndPreviewReportsTheCap() = runTest {
+        val payload = ByteArray(150_000) { (it % 13).toByte() }
+        val a = CodeApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req ->
+            seen += req
+            if (req.url.parameters["mode"] == "preview") {
+                respond("""{"error":{"code":"browse.too_large","message":"too big"}}""", HttpStatusCode.PayloadTooLarge, json)
+            } else {
+                respond(payload, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/vnd.android.package-archive"))
+            }
+        }))
+        val src = CodeFiles.session("c0ffee00c0ffee00")!!
+        var got = ByteArray(0)
+        val n = a.downloadFile(src, "out/app.apk") { b, len -> got += b.copyOf(len) }
+        assertEquals(payload.size.toLong(), n)
+        assertTrue(payload.contentEquals(got))
+        assertEquals("/v1/code/sessions/c0ffee00c0ffee00/file", seen.last().url.encodedPath)
+        assertEquals("download", seen.last().url.parameters["mode"])
+        assertEquals("out/app.apk", seen.last().url.parameters["path"])
+        val e = assertFailsWith<BrainApiException> { a.filePreview(src, "big.log") }
+        assertEquals(413, e.status)
+        assertEquals("browse.too_large", e.code)
+        val before = seen.size
+        assertFailsWith<BrainApiException> { a.downloadFile(src, "") { _, _ -> } }
+        assertEquals(before, seen.size)
     }
 }

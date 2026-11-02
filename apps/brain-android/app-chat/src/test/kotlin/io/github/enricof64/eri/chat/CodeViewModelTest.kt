@@ -613,4 +613,28 @@ class CodeViewModelTest {
         assertEquals(io.github.enricof64.eri.shared.history.NewProjectPhase.FORM, ui.phase)
         assertTrue(ui.connectionNotLinked)
     }
+
+    // SPEC §145: «File» browses the open session's workspace through the source, read-only
+    @Test fun filesTabBrowsesTheSessionWorkspace() = runTest {
+        val asked = mutableListOf<Pair<String, String>>()
+        val base = FakeCode()
+        base.session = base.session.copy(id = "c0ffee00", spaceId = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0")
+        val f = object : CodeSource by base {
+            override suspend fun files(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String):
+                io.github.enricof64.eri.shared.history.CodeFileList {
+                asked += src.id to path
+                return io.github.enricof64.eri.shared.history.CodeFileList(path = path, entries = listOf(
+                    io.github.enricof64.eri.shared.history.CodeFileEntry(name = "README.md", path = "README.md")))
+            }
+        }
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("c0ffee00")
+        assertTrue(CodeTab.FILES in vm.state.value.open!!.tabs)
+        vm.selectTab(CodeTab.FILES)
+        assertEquals(CodeTab.FILES, vm.state.value.open!!.tab)
+        val src = vm.filesSource()!!
+        assertEquals("ws_01JABCDEFGHJKMNPQRSTVWXYZ0", src.space)
+        assertEquals("README.md", vm.browseFiles(src, "").entries.single().name)
+        assertEquals(listOf("c0ffee00" to ""), asked)
+    }
 }

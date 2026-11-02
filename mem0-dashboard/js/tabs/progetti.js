@@ -2,7 +2,9 @@
  * Progetti — the work space's projects, and the project page with its tabs
  * (approved Lavoro shell; design work-phase2 §9; SPEC §61–§63, §68).
  *
- *   Panoramica · Ticket · Codice · Architettura · Note · Documenti · Chat · Membri
+ *   Panoramica · Ticket · Codice · File · Architettura · Note · Documenti · Chat · Membri
+ *
+ * «File» (SPEC §145): the project's local folder, read-only (code-files-ui.js).
  *
  * The page reads the project hub (GET /v1/app/spaces/{sid}/projects/{pid}/hub,
  * one call, each section failing alone) and, per tab, what the hub does not
@@ -26,9 +28,11 @@ import { openTicket, newTicket } from '../work/ticket-ui.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as F from '../chat/forks.js';
 import * as FG from '../chat/fork-graph.js';
+import { sourceOf } from '../chat/code-files.js';
+import { mountCodeFiles } from '../chat/code-files-ui.js';
 
 const KEY = 'sb-work-project';
-const TABS = ['panoramica', 'ticket', 'codice', 'architettura', 'note', 'documenti', 'chat', 'membri'];
+const TABS = ['panoramica', 'ticket', 'codice', 'file', 'architettura', 'note', 'documenti', 'chat', 'membri'];
 
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
@@ -208,12 +212,17 @@ async function renderTab() {
   let contentHtml;
   try {
     contentHtml = await ({
-      panoramica: tabOverview, ticket: tabTickets, codice: tabCode, architettura: tabArchitecture, note: tabNotes,
+      panoramica: tabOverview, ticket: tabTickets, codice: tabCode, file: tabFiles, architettura: tabArchitecture, note: tabNotes,
       documenti: tabDocs, chat: tabChats, membri: tabMembers,
     }[tab])();
   } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
   if (S.tab === tab && S.pid === pid) {
     panel(contentHtml);
+    if (tab === 'file') {
+      const p = project();
+      mountCodeFiles(root.querySelector('[data-cf-host]'), sourceOf({ project: pid, space: S.sid }),
+        { rootName: p ? p.name || p.slug : '' });
+    }
     if (tab === 'architettura') {
       // Setup iframe and panel rendering
       setTimeout(() => {
@@ -831,6 +840,9 @@ async function folderPanel(kind) {
 }
 
 const tabNotes = () => folderPanel('note_folder');
+
+// File: the project's local folder on the server, read-only (SPEC §145)
+const tabFiles = async () => card('folder_open', t('work.files.title'), '', '<div class="wk-files" data-cf-host></div>');
 
 async function tabDocs() {
   const folderHtml = await folderPanel('nextcloud_folder');

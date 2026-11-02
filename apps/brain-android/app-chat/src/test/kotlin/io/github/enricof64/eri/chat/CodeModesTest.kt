@@ -494,7 +494,7 @@ class CodeModesViewModelTest {
         vm.open("s1")
         var o = vm.state.value.open!!
         assertTrue(o.hasPlan)
-        assertEquals(listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES), o.tabs)
+        assertEquals(listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES, CodeTab.FILES), o.tabs)
         assertEquals("## Why\nSlugs.", o.planDocs!!.docs!!.proposal)
         assertTrue(o.canReview)
         assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), o.codeModes)

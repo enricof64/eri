@@ -3124,6 +3124,13 @@ class Manager:
         p, e = shared.get(self._dir(sid), fid)
         return p, shared.public(e)
 
+    def browse_root(self, sid: str) -> Tuple[str, bool]:
+        """(the session's workspace, hide `.uploads`?) for the read-only file
+        browser (SPEC §145). A direct session works in the project folder
+        itself, where `.uploads/` may hold other sessions' files: hidden there."""
+        sess = self.get(sid)
+        return sess.ws.path, sess.ws.mode == "direct"
+
     async def _pr_verify(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
         """The pr_verify tool (SPEC §124.5): fetch a branch of the forge (by
         default the base, after a merge) and check the intended result is

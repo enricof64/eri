@@ -134,7 +134,7 @@ class WorkShellTest {
 
     @Test fun projectPageHasEveryDashboardSection() {
         assertEquals(
-            listOf(ProjectTab.PANORAMICA, ProjectTab.TICKET, ProjectTab.CODICE, ProjectTab.ARCHITETTURA, ProjectTab.NOTE, ProjectTab.DOCUMENTI, ProjectTab.CHAT, ProjectTab.MEMBRI),
+            listOf(ProjectTab.PANORAMICA, ProjectTab.TICKET, ProjectTab.CODICE, ProjectTab.FILE, ProjectTab.ARCHITETTURA, ProjectTab.NOTE, ProjectTab.DOCUMENTI, ProjectTab.CHAT, ProjectTab.MEMBRI),
             ProjectTab.entries
         )
     }
@@ -145,6 +145,9 @@ class WorkShellTest {
         assertEquals(ProjectTab.ARCHITETTURA, arch.projectTab)
         // save and restore
         assertEquals(arch, WorkNav.restore(WorkNav.save(arch)))
+        // SPEC §145: «File» is a tab like the others, restored by name
+        val files = WorkNav.openProject(s0, "pr_1", ProjectTab.FILE)
+        assertEquals(files, WorkNav.restore(WorkNav.save(files)))
     }
 
     @Test fun launcherIconDecidesTheLens() {

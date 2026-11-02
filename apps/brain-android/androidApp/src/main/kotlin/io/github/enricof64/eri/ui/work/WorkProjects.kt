@@ -155,7 +155,7 @@ fun relative(iso: String): String = runCatching {
     android.text.format.DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 }.getOrDefault(iso.take(10))
 
-/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · Note · Documenti · Chat · Membri. */
+/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · File (SPEC §145) · Note · Documenti · Chat · Membri. */
 @Composable
 fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
     LaunchedEffect(pid) { vm.openProject(pid) }
@@ -173,6 +173,7 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
                 ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
                 ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
+                ProjectTab.FILE -> ProjectFilesTab(vm, pid, ui.projects.data?.firstOrNull { it.id == pid }?.name.orEmpty())
                 ProjectTab.ARCHITETTURA -> ProjectArchitectureTab(vm, ui, pid)
                 ProjectTab.NOTE -> ProjectFolderTab(vm, ui, space, pid, "note_folder")
                 ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
@@ -189,6 +190,7 @@ private fun projectTabLabel(t: ProjectTab): String = stringResource(
         ProjectTab.PANORAMICA -> R.string.work_ptab_overview
         ProjectTab.TICKET -> R.string.work_ptab_tickets
         ProjectTab.CODICE -> R.string.work_ptab_code
+        ProjectTab.FILE -> R.string.work_ptab_files
         ProjectTab.ARCHITETTURA -> R.string.work_ptab_architecture
         ProjectTab.NOTE -> R.string.work_ptab_notes
         ProjectTab.DOCUMENTI -> R.string.work_ptab_docs

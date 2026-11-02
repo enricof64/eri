@@ -91,6 +91,13 @@ interface CodeSource {
     /** SPEC §137: a file the agent shared, streamed into [sink]; the bytes written. */
     suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long =
         throw UnsupportedOperationException()
+    /** SPEC §145: one folder of the session's workspace, read-only. */
+    suspend fun files(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String):
+        io.github.enricof64.eri.shared.history.CodeFileList = throw UnsupportedOperationException()
+    suspend fun filePreview(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String): ByteArray =
+        throw UnsupportedOperationException()
+    suspend fun downloadFile(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String,
+                             sink: suspend (ByteArray, Int) -> Unit): Long = throw UnsupportedOperationException()
     suspend fun resume(id: String)
     suspend fun abort(id: String)
     /** «Compatta ora»: the agent condenses its context (the result arrives on the event stream). */
@@ -167,6 +174,10 @@ class ApiCodeSource(
     override suspend fun fileBytes(id: String, name: String): ByteArray = api().fileBytes(id, name)
     override suspend fun downloadShared(id: String, fileId: String, sink: suspend (ByteArray, Int) -> Unit): Long =
         api().downloadShared(id, fileId, sink)
+    override suspend fun files(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String) = api().files(src, path)
+    override suspend fun filePreview(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String) = api().filePreview(src, path)
+    override suspend fun downloadFile(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String,
+                                      sink: suspend (ByteArray, Int) -> Unit) = api().downloadFile(src, path, sink)
     override suspend fun resume(id: String) { api().resume(id) }
     override suspend fun abort(id: String) { api().abort(id) }
     override suspend fun compact(id: String) { api().compact(id) }
@@ -205,7 +216,7 @@ enum class CodePage { HOME, NEW, SESSION }
 /** Whether this profile may use Code: the server says (403 `code.forbidden`, 503 `code.not_configured`). */
 enum class CodeAccess { UNKNOWN, OK, FORBIDDEN, NOT_CONFIGURED }
 
-enum class CodeTab { ACTIVITY, PLAN, CHANGES }
+enum class CodeTab { ACTIVITY, PLAN, CHANGES, FILES }
 
 object CodeSessionSource {
     const val WORKTREE = "worktree"
@@ -449,7 +460,8 @@ data class OpenSession(
     val autoView: CodeAutoView? get() =
         CodeAutoView.of(codeMode, session, live)
     /** The tabs of a phone-sized screen, in order. */
-    val tabs: List<CodeTab> get() = if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES) else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES)
+    val tabs: List<CodeTab> get() = if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES, CodeTab.FILES)
+        else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES, CodeTab.FILES)
 
     /** brain-assist's status wins where the runner knows nothing (start approval, denied, closed). */
     val status: String get() = when {
@@ -632,6 +644,24 @@ class CodeViewModel(
             onDone(r.first, r.second)
         }
     }
+
+    // ── «File»: the session's workspace, read-only (SPEC §145) ──────────────
+
+    /** The open session's tree for the file browser (null: no session, or an id the routes refuse). */
+    fun filesSource(): io.github.enricof64.eri.shared.history.CodeFileSource? =
+        _state.value.open?.session?.let { io.github.enricof64.eri.shared.history.CodeFiles.session(it.id, it.spaceId) }
+
+    suspend fun browseFiles(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String) = source.files(src, path)
+
+    suspend fun previewFile(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String) = source.filePreview(src, path)
+
+    /** «Scarica» on a workspace file: [save] creates the destination and streams into it. */
+    suspend fun downloadFile(
+        src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String,
+        save: suspend (suspend (java.io.OutputStream) -> Unit) -> android.net.Uri,
+    ): android.net.Uri = save { out -> source.downloadFile(src, path) { b, n -> out.write(b, 0, n) } }
+
+    fun describeError(e: Throwable): String = describe(e)
 
     /** Load one uploaded image for the bubble (SPEC §25.18), downsampled. */
     fun loadAttachmentImage(sid: String, name: String, onResult: (Bitmap?) -> Unit) {
