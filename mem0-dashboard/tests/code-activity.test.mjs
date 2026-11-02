@@ -60,3 +60,15 @@ test('the banner facts and QuERI', () => {
   assert.match(svg, /^<svg class="code-queri" viewBox="0 0 25 25"/);
   assert.match(svg, /fill="#000000"/);
 });
+
+test('internet after a private read in the banner (SPEC §138)', () => {
+  assert.equal(C.bannerFacts({ full_access: true }).net, null);
+  assert.equal(C.bannerFacts({ net_access: { state: 'guarded' } }).net, 'guarded');
+  let live = C.reduce(C.newLive(), { type: 'net_access', state: 'on', by: 'phone', at: 5 });
+  assert.deepEqual(live.netAccess, { state: 'on', by: 'phone', at: 5 });
+  assert.equal(C.bannerFacts({ net_access: { state: 'guarded' } }, null, live).net, 'on');
+  live = C.reduce(live, { type: 'net_access', state: 'off' });
+  assert.equal(C.netState({}, live), 'guarded');
+  live = C.reduce(live, { type: 'approval_pending', request_id: 'r', reason: 'x', net_session: true });
+  assert.equal(live.pending[0].net_session, true);
+});

@@ -829,7 +829,7 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
     }
     return ConversationExtras(
         header = { CodeHeader(o, vm) },
-        listHead = { codeListHead(o) },
+        listHead = { codeListHead(o, vm) },
         listTail = { codeListTail(o, vm) },
         messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { t ->
             Column {
@@ -953,13 +953,18 @@ private fun bannerInfo(o: OpenSession): BannerInfo {
         planner = codeModelText(s.plannerModelInfo, s.plannerModel),
         workflow = codeModeLabel(o.codeMode), permission = "",
         fullAccess = s.fullAccess, hostTools = s.hostTools,
+        net = s.netAccess?.state?.takeIf { it == "on" || it == "guarded" },
     )
 }
 
 /** Before the messages: QuERI's banner (SPEC §90.3), then what a session waits for before its first turn. */
-private fun LazyListScope.codeListHead(o: OpenSession) {
+private fun LazyListScope.codeListHead(o: OpenSession, vm: CodeViewModel) {
     if (o.loading) return
     item(key = "code-banner") { QueriBanner(bannerInfo(o)) }
+    // SPEC §138.2: «Revoca internet» while internet is allowed for the session (no approval)
+    if (o.session.netAccess?.state == "on") item(key = "code-net-revoke") {
+        TextButton(onClick = { vm.revokeNet() }, enabled = o.busy == null) { Text(stringResource(R.string.code_net_revoke)) }
+    }
     if (o.live.turns.isEmpty() && o.session.status == CodeStatus.PENDING_APPROVAL) item(key = "code-direct") {
         Text(stringResource(R.string.code_direct_waiting), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
     }
@@ -1132,6 +1137,9 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             if (key == CodeApprovals.FULL_AUTO) Text(stringResource(R.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
+            // SPEC §138.2: the exfiltration guard's request — only this one, or internet for the session
+            if (p?.netSession == true) Text(stringResource(R.string.code_net_help), style = MaterialTheme.typography.bodySmall,
+                color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             Spacer(Modifier.height(Space.sm))
             when (ui) {
                 CodeApprovalUi.Preparing -> Text(stringResource(R.string.code_approval_preparing), style = MaterialTheme.typography.bodySmall,
@@ -1146,7 +1154,9 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                             unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
                                 vm.decide(key, approve = true)
                             }
-                        }, enabled = o.busy == null) { Text(stringResource(R.string.code_approve)) }
+                        }, enabled = o.busy == null) {
+                            Text(stringResource(if (p?.netSession == true) R.string.code_net_only_this else R.string.code_approve))
+                        }
                         OutlinedButton(onClick = { vm.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(R.string.code_deny)) }
                     }
                     if (p?.remember == true) {
@@ -1155,7 +1165,7 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                                 vm.approveForSession(key)
                             }
                         }, enabled = o.busy == null, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.code_approve_session))
+                            Text(stringResource(if (p?.netSession == true) R.string.code_net_session else R.string.code_approve_session))
                         }
                     }
                 }

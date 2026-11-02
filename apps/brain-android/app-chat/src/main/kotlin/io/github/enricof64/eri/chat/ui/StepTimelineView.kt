@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -154,6 +155,9 @@ private fun StepRow(r: TimelineRow) {
             StepLine(Icons.Rounded.Bolt, stringResource(R.string.steps_auto_approved, detail), tint = c.amber)
         }
         is TimelineRow.Compaction -> CompactionDivider(r)
+        // SPEC §138: internet for the session after a private read
+        is TimelineRow.NetAccess -> StepLine(Icons.Rounded.Public,
+            stringResource(if (r.on) R.string.steps_net_on else R.string.steps_net_off), tint = if (r.on) c.amber else c.t2)
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
             // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
             stringResource(R.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)

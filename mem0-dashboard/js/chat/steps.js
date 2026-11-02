@@ -10,11 +10,12 @@
  * command that needed none), compaction (the engine condensed its context: a
  * divider in the transcript), permission_mode (the person switched it, §25.17),
  * model (the person changed the session's model between prompts, §125),
- * shared_file (ERI Code's agent handed the person a file: a «Scarica» card, §137).
+ * shared_file (ERI Code's agent handed the person a file: a «Scarica» card, §137),
+ * net_access (internet allowed for the session after a private read, or revoked, §138).
  */
 
 const KINDS = new Set(['reasoning', 'tool', 'text', 'loop_detected', 'task', 'auto_approved', 'compaction',
-  'permission_mode', 'model', 'shared_file']);
+  'permission_mode', 'model', 'shared_file', 'net_access']);
 
 /** `list` with `step` added, or replacing the step with the same id. */
 export function applyStep(list, step) {
@@ -52,6 +53,7 @@ export function applyReasoningDelta(list, id, delta) {
  *   {type:'model', key, model, text, mode}             (the model was changed, §125; mode = reasoning option)
  *   {type:'compaction', key, reason, status, before, after, error, errorCode}
  *   {type:'shared', key, name, size, mime, note, session, fileId}   (a file to download, §137)
+ *   {type:'net', key, state}                           (internet for the session: on | off, §138)
  */
 export function groupSteps(steps) {
   const rows = [];
@@ -98,6 +100,8 @@ export function groupSteps(steps) {
                   size: Number.isFinite(Number(s.size)) && s.size !== null ? Number(s.size) : null,
                   mime: String(s.mime || ''), note: String(s.note || ''), session: String(s.session || ''),
                   fileId: String(s.file_id) });
+    } else if (s.kind === 'net_access') {
+      rows.push({ type: 'net', key, state: s.state === 'on' ? 'on' : 'off' });
     } else if (s.kind === 'text') {
       if (String(s.text || '').trim()) rows.push({ type: 'text', key, text: String(s.text) });
     } else {

@@ -1231,6 +1231,16 @@ function ctxRingHtml(o, st) {
     + pop + '</span>';
 }
 
+/** «Revoca internet» (SPEC §138.2): the exfiltration guard is back at once. */
+function revokeNet() {
+  act('net', async id => {
+    const r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/net-access`, { body: { enable: false } });
+    if (M.open && r && r.net_access) M.open.session = { ...M.open.session, net_access: r.net_access };
+    if (M.open) M.open.live = { ...M.open.live, netAccess: null };
+    cfg.toast(t('tab.chat.ctx.net_revoked'));
+  }).then(() => { if (M.open) renderActivity(); });
+}
+
 function compactNow() {
   act('compact', async id => {
     renderHeadline();
@@ -1333,20 +1343,25 @@ function tailHtml(o) {
 
 /** The welcome banner at the top of every session, like a CLI splash. */
 function bannerHtml(o) {
-  const f = C.bannerFacts(o.session, t);
+  const f = C.bannerFacts(o.session, t, o.live);
   const line = (k, v, dot) => `<div class="code-banner-row"><span class="code-banner-k">${escHtml(t(`tab.chat.code.banner.${k}`))}</span>`
     + (dot ? `<span class="code-banner-dot code-banner-dot--${escHtml(dot)}" aria-hidden="true"></span>` : '')
     + `<span class="code-banner-v">${escHtml(v)}</span></div>`;
   const sm = C.sessionModeOf(o.session, o.live);
   const perm = C.permOf(o.session, o.live);
   const access = [t(f.fullAccess ? 'tab.chat.code.banner.access_full' : 'tab.chat.code.banner.access_sandbox')]
-    .concat(f.hostTools ? [t('tab.chat.code.banner.access_server')] : []).join(' ');
+    .concat(f.hostTools ? [t('tab.chat.code.banner.access_server')] : [])
+    .concat(f.net === 'on' ? [t('tab.chat.code.banner.net_on')] : f.net === 'guarded' ? [t('tab.chat.code.banner.net_guarded')] : [])
+    .join(' ');
+  // SPEC §138.2: «Revoca internet» — no approval, it only takes power away
+  const revoke = f.net === 'on' ? `<div class="code-banner-row"><button type="button" class="btn btn-sm" data-code-act="net-revoke">`
+    + `${escHtml(t('tab.chat.code.banner.net_revoke'))}</button></div>` : '';
   return '<section class="code-banner" aria-label="ERI Code">' + queriSvg()
     + `<div class="code-banner-body"><div class="code-banner-head"><strong>ERI Code</strong><span>${escHtml(t('tab.chat.code.banner.hello'))}</span></div>`
     + line('project', f.project)
     + line('model', [f.model, f.planner ? t('tab.chat.code.banner.planner', { model: f.planner }) : null].filter(Boolean).join(' · '))
     + line('mode', t(CODE_MODE_TITLE[sm]))
-    + line('access', access, f.fullAccess || f.hostTools ? 'warn' : 'ok')
+    + line('access', access, f.fullAccess || f.hostTools ? 'warn' : 'ok') + revoke
     + '</div></section>';
 }
 
@@ -1421,6 +1436,7 @@ function approvalHtml(k) {
   return `<div class="code-approval" role="status"><strong>${escHtml(title)}</strong>`
     + (p && p.args ? `<code class="code-mono">${escHtml(p.args)}</code>` : '')
     + (k === C.START ? `<small>${escHtml(t('tab.chat.code.approval.start_why'))}</small>` : '')
+    + (p && p.net_session ? `<small>${escHtml(t('tab.chat.code.approval.net_hint'))}</small>` : '')
     + `<span class="code-approval-state${v.state === 'waiting' ? ' code-pulse' : ''}">${escHtml(state)}</span></div>`;
 }
 
@@ -1842,6 +1858,7 @@ function onClick(e) {
       host.querySelector('.ctx-pop-btn')?.focus();
       break;
     case 'compact': compactNow(); break;
+    case 'net-revoke': revokeNet(); break;
     case 'plan-approve': review('approve'); break;
     case 'plan-reject': review('reject'); break;
     case 'plan-revise':

@@ -143,7 +143,11 @@ NEW_PROJECT_NOTE = ("New projects: when the user asks to start from someone else
 FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clear conventional subject such as `fix(api): ...`, plus `-m \"<body>\"` when the why is not obvious), optionally preceded by `git add <paths> &&`, or with git_publish: the runner performs the commit on the session branch. "
                     "Publish with git_publish (or `git push`) and open the pull request with open_pr(title, body): the runner asks the owner's approval when needed. "
                     "PR body: what changed / why / how tested / risks, in English unless the repository uses another language. "
-                    "Never look for credentials and never hand-craft patches to work around a missing token.")
+                    "Never look for credentials and never hand-craft patches to work around a missing token. "
+                    "Internet after reading private data (the Brain, the coding journal, the server): every outbound request then waits for the owner's approval on the phone; "
+                    "a refusal that says «not approved yet» or «no answer in time» means the owner has not answered, NOT that the network is down — ask the user to approve it or to allow internet for the session. "
+                    "Plain public downloads still pass as before: `curl -q …` (-q first) or `wget --no-config …` of an https URL on GitHub, Hugging Face, PyPI, npm, Maven, Go, crates.io or Google Drive, "
+                    "GET only, no -d/-F/-T/-H/-X POST, output to a file or piped into tar/sha256sum, and `git clone https://github.com/<owner>/<repo>`.")
 
 # SPEC §124.3: the session's git and PR work goes through the runner's tools,
 # in every regime (the 2026-10-29 session improvised it through host_exec)

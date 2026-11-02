@@ -116,6 +116,8 @@ interface CodeSource {
     suspend fun setModel(id: String, body: CodeModelChangeRequest): CodeSession = throw UnsupportedOperationException()
     /** Request or revoke server access (SPEC §27.9). */
     suspend fun hostAccess(id: String, enable: Boolean, reason: String = ""): JsonObject = throw UnsupportedOperationException()
+    /** «Revoca internet» (SPEC §138.2). */
+    suspend fun revokeNet(id: String): JsonObject = throw UnsupportedOperationException()
     /** SPEC §86: the local forks of a main project folder. */
     suspend fun forks(project: String, fresh: Boolean = false): CodeForkList = CodeForkList()
     /** SPEC §86: remove the merged, clean forks ([paths] empty = all of them). */
@@ -180,6 +182,7 @@ class ApiCodeSource(
     override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
     override suspend fun setModel(id: String, body: CodeModelChangeRequest) = api().setModel(id, body)
     override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
+    override suspend fun revokeNet(id: String) = api().revokeNet(id)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
     override suspend fun cleanForks(project: String, paths: List<String>) = api().cleanForks(project, paths)
     override suspend fun newProject(body: NewProjectRequest) = api().newProject(body)
@@ -1095,6 +1098,7 @@ class CodeViewModel(
             // SPEC §125: the header names the new model from the session's `model_info`
             "model" -> refreshSession(id)
             "host_access" -> refreshSession(id)
+            "net_access" -> refreshSession(id)
             "budget_warning" -> {
                 // SPEC §97: «mancano 5 min» before a limit stops the run
                 val remaining = (ev["remaining"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
@@ -1447,6 +1451,12 @@ class CodeViewModel(
                 updateOpen(id) { it.copy(busy = null) }
             }
         }
+    }
+
+    /** «Revoca internet» (SPEC §138.2): no approval, it only takes power away. */
+    fun revokeNet() {
+        val o = _state.value.open ?: return
+        act(o.session.id, "net_access") { source.revokeNet(o.session.id); refreshSession(o.session.id) }
     }
 
     fun resume() {

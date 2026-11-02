@@ -17,6 +17,8 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
   `name`, `size` (bytes), `mime`, `session` + `file_id` (download at
   `/v1/code/sessions/{session}/shared/{file_id}`), `note`, `text` («name · size»).
   Kept even past MAX_STEPS: the card is how the person gets the file.
+- `net_access` — internet allowed for the ERI Code session after a private read
+  (`state` on), or revoked (`state` off; SPEC §138).
 - `model` — the owner changed the ERI Code model between prompts (`text` = the model's
   name, `mode` = the reasoning option, `name` = the session's id; §125).
 
@@ -302,7 +304,7 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
     if not isinstance(steps, list):
         return []
     keep = ("id", "kind", "name", "args", "results", "status", "ms", "error", "text", "tool", "count",
-            "reason", "before", "after", "error_code", "readonly", "note", "mode")
+            "reason", "before", "after", "error_code", "readonly", "note", "mode", "state")
     caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS}
     out = []
     shared = 0
@@ -320,7 +322,7 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
             continue
         if s.get("kind") not in (
                 "reasoning", "tool", "text", "loop_detected", "task", "auto_approved", "compaction",
-                "permission_mode", "model"):
+                "permission_mode", "model", "net_access"):
             continue
         d = {k: s[k] for k in keep if s.get(k) is not None}
         for k, n in caps.items():

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Optional, Tuple
 
-from . import hostplatform
+from . import hostplatform, netguard
 
 
 def _num(name: str, default: float) -> float:
@@ -171,6 +171,9 @@ class Settings:
     # there without a tap; containers ERI Code depends on (never stopped,
     # recreated or deleted by Full-auto; asked in the other modes)
     known_hosts: Tuple[str, ...] = ()
+    # SPEC §138.1: public artifact hosts a plain download may reach after a
+    # private read with its normal decision (`netguard`; `none` = no host)
+    exfil_download_hosts: Tuple[str, ...] = netguard.DEFAULT_DOWNLOAD_HOSTS
     # SPEC §25.22: the server tools are on from the start in every personal
     # session of a person who may turn them on (0 = the §27.9 on-request flow)
     host_default_on: bool = True
@@ -284,6 +287,7 @@ class Settings:
             host_owners=tuple(x.strip().lower() for x in e.get("CODE_HOST_OWNERS", "").split(",") if x.strip()),
             host_default_on=e.get("CODE_HOST_DEFAULT_ON", "1") not in ("0", "false", "no"),
             known_hosts=tuple(x.strip().lower() for x in e.get("CODE_KNOWN_HOSTS", "").split(",") if x.strip()),
+            exfil_download_hosts=netguard.parse_hosts(e.get("CODE_EXFIL_DOWNLOAD_HOSTS")),
             protected_containers=tuple(x.strip() for x in e.get(
                 "CODE_PROTECTED_CONTAINERS", "code-runner,code-hostd,code-egress,code-docker-proxy,brain-assist,"
                 "llama-swap,litellm").split(",") if x.strip()),

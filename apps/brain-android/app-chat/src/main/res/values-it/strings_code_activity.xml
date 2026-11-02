@@ -47,4 +47,6 @@
         <item quantity="one">%1$d turno di chat in corso</item>
         <item quantity="other">%1$d turni di chat in corso</item>
     </plurals>
+    <string name="code_banner_net_on">· internet consentito per questa sessione</string>
+    <string name="code_banner_net_guarded">· internet su approvazione (letti dati privati)</string>
 </resources>

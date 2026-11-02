@@ -72,7 +72,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Deque, Dict, List, O
 
 import httpx
 
-from . import asklist, autorules, merging
+from . import asklist, autorules, merging, netguard
 from . import engine as engines
 from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, shared, tokens, toolchains, workspace
 from . import graph as graph_mod
@@ -477,6 +477,7 @@ class Session:
         d["host_tools"] = self.host_tools or self.host_always or grant is not None
         d["host_access"] = host_access_public(self, grant)
         d["full_access"] = self.full_access        # the welcome banner says which regime (SPEC §90)
+        d["net_access"] = Manager.net_access_public(self)   # SPEC §138: internet after a private read
         d["pr"] = self.meta.get("pr")              # SPEC §97: last known PR status (compact)
         d["session_rules"] = [{k: r.get(k) for k in ("tool", "reason", "path")}
                               for r in self.meta.get("session_rules") or []]
@@ -1379,14 +1380,16 @@ class Manager:
         return {"aborting": True}
 
     async def resolve_approval(self, sid: str, rid: str, approved: bool, reason: str = "",
-                               remember: bool = False) -> bool:
+                               remember: bool = False, by: str = "") -> bool:
         """`remember`: approve also the later requests of the same rule + path
-        in this session (only when the request offered it, SPEC §97.5)."""
+        in this session (only when the request offered it, SPEC §97.5) — or,
+        on a request of the exfiltration guard, internet for the rest of the
+        session (SPEC §138.2). `by`: who decided (recorded with the grant)."""
         sess = self.get(sid)
         fut = sess.pending.get(rid)
         if fut is None or fut.done():
             return False
-        fut.set_result({"approved": bool(approved), "reason": reason,
+        fut.set_result({"approved": bool(approved), "reason": reason, "by": str(by or "")[:100],
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
@@ -3086,7 +3089,7 @@ class Manager:
         perm = modes.perm_of(sess)
         if phase == "plan" and not planned and tool in ("write", "edit"):
             return {"allow": False, "reason": "Planning phase: do not modify files yet."}
-        d = self.policy.decide(tool, args, private_read=bool(sess.meta.get("private_read")))
+        d = self.policy.decide(tool, args, private_read=self._guard_on(sess, tool, args))
         # `git add` / `git commit` of a worktree session: performed by the runner
         # (the sandbox cannot write the main repository's git dir). The command
         # never runs, so the deny patterns, which guard what runs, do not apply
@@ -3166,11 +3169,100 @@ class Manager:
         if key is not None and self._rule_hit(sess, key) is not None:
             await self._auto_approved(sess, tool, summary, d.reason, note="approved for this session")
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="rule")
-        approved, _rid, _why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
+        guard = d.no_auto and netguard.guarded(d.reason)
+        if guard:
+            # SPEC §138.2: the card offers «Consenti per la sessione» (internet
+            # for the rest of the session) besides «Consenti solo questo»; the
+            # session rule of the request's own kind comes with it
+            base = d.reason[:-len(": " + netguard.GUARD_WHY)] if d.reason.endswith(netguard.GUARD_WHY) else ""
+            key = self._rule_key(tool, base, "") if tool == "bash" and base else None
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key,
+                                                        net_offer=True)
+        else:
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
-        return {"allow": False, "reason": f"Not approved by the owner ({d.reason}). Do not retry; "
-                                          "find another way or stop and explain."}
+        return {"allow": False, "reason": netguard.refusal(d.reason, why, guard)}
+
+    # ── internet after a private read (SPEC §83.2, §138) ───────────────────
+    @staticmethod
+    def net_ok(sess: Any) -> Optional[Dict[str, Any]]:
+        """The owner's «Consenti internet per questa sessione», while it holds."""
+        g = (getattr(sess, "meta", None) or {}).get("net_ok")
+        return g if isinstance(g, dict) else None
+
+    def _guard_on(self, sess: Session, tool: str, args: Dict[str, Any]) -> bool:
+        """Does the exfiltration guard apply to this call? Not before a private
+        read, not once the owner allowed internet for the session, and not for
+        a plain download from a public artifact host (SPEC §138.1)."""
+        if not sess.meta.get("private_read") or self.net_ok(sess) is not None:
+            return False
+        if not netguard.public_download(tool, args, self.s.exfil_download_hosts):
+            return True
+        if tool == "bash" and netguard.uses_git(str(args.get("command") or "")):
+            # the session's global git config must still be the runner's own
+            try:
+                with open(os.path.join(self._dir(sess.id), "agent", "gitconfig"), encoding="utf-8") as f:
+                    text: Optional[str] = f.read()
+            except FileNotFoundError:
+                text = None
+            except OSError:
+                return True
+            if not netguard.gitconfig_clean(text):
+                return True
+        log.info("session %s: public download after a private read, normal decision: %s", sess.id,
+                 _clip(summarize_args(tool, args), 160))
+        return False
+
+    @staticmethod
+    def net_access_public(sess: Any) -> Optional[Dict[str, Any]]:
+        """`net_access` for the clients (full access only): `open` (no private
+        read yet), `guarded` (every outbound request asks), `on` (allowed for
+        the session, with who/when)."""
+        if not getattr(sess, "full_access", False):
+            return None
+        g = Manager.net_ok(sess)
+        if g is not None:
+            return {"state": "on", "by": g.get("by") or None, "at": g.get("at")}
+        return {"state": "guarded" if (getattr(sess, "meta", None) or {}).get("private_read") else "open"}
+
+    async def grant_net(self, sess: Session, by: str, request_id: str) -> Dict[str, Any]:
+        """Lift the exfiltration guard for the rest of the session, AFTER the
+        owner approved it on the phone (`request_id`): never on the model's word."""
+        if not request_id:
+            raise ModeError("net.approval", "internet for the session needs a phone approval", 403)
+        g = {"by": (by or "").strip().lower()[:100], "at": round(time.time()), "approval": request_id[:64]}
+        sess.meta["net_ok"] = g
+        self.save(sess)
+        log.info("session %s: internet allowed for the session (by %s, approval %s)", sess.id, g["by"] or "?",
+                 g["approval"])
+        await self.emit(sess, {"type": "net_access", **(self.net_access_public(sess) or {"state": "on"})})
+        await self.emit(sess, {"type": "step", "step": {
+            "id": f"net-{uuid.uuid4().hex[:8]}", "kind": "net_access", "state": "on", "name": g["by"],
+            "text": "Internet allowed for this session", "status": "ok"}})
+        return self.net_access_public(sess) or {"state": "on"}
+
+    async def revoke_net(self, sess: Session, by: str) -> Dict[str, Any]:
+        """«Revoca internet»: the guard is back at once (no approval: it only
+        takes power away). A request already approved still runs."""
+        had = sess.meta.pop("net_ok", None)
+        self.save(sess)
+        if had is not None:
+            log.info("session %s: internet for the session revoked (by %s)", sess.id, (by or "?")[:100])
+            await self.emit(sess, {"type": "net_access", **(self.net_access_public(sess) or {"state": "off"})})
+            await self.emit(sess, {"type": "step", "step": {
+                "id": f"net-{uuid.uuid4().hex[:8]}", "kind": "net_access", "state": "off",
+                "name": (by or "").strip().lower()[:100], "text": "Internet revoked", "status": "ok"}})
+        return self.net_access_public(sess) or {"state": "off"}
+
+    async def net_access(self, sid: str, enable: bool, by: str) -> Dict[str, Any]:
+        """`POST /sessions/{id}/net-access`: «Revoca internet» from the app or
+        the web. Turning it on goes only through the approval card."""
+        sess = self.get(sid)
+        if enable:
+            raise ModeError("net.approval", "internet for the session is allowed from the approval card "
+                                            "(«Consenti per la sessione»)", 403)
+        return {"net_access": await self.revoke_net(sess, by)}
 
     def _known_hosts(self, sess: Session) -> List[str]:
         """The owner's destinations: CODE_KNOWN_HOSTS + the hosts of the
@@ -3422,15 +3514,17 @@ class Manager:
         await self.emit(sess, {"type": "step", "step": step})
 
     async def _ask_owner(self, sess: Any, tool: str, reason: str, args: str,
-                         remember_key: Optional[Dict[str, str]] = None) -> tuple:
+                         remember_key: Optional[Dict[str, str]] = None, net_offer: bool = False) -> tuple:
         """A phone approval through brain-assist (`approval_pending` →
         `approval_resolved`). Returns (approved, request id, reason).
         `remember_key`: the owner may approve this rule + path for the rest of
         the session (SPEC §97.5)."""
         rid = uuid.uuid4().hex
         info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
-        if remember_key is not None:
+        if remember_key is not None or net_offer:
             info["remember"] = True
+        if net_offer:
+            info["net_session"] = True     # «approva per la sessione» = internet for the session (§138.2)
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         sess.pending[rid] = fut
         sess.pending_info[rid] = info
@@ -3445,9 +3539,11 @@ class Manager:
         finally:
             sess.pending.pop(rid, None)
             sess.pending_info.pop(rid, None)
-        remembered = bool(res.get("approved") and res.get("remember") and remember_key is not None)
-        if remembered:
+        remembered = bool(res.get("approved") and res.get("remember") and (remember_key is not None or net_offer))
+        if remembered and remember_key is not None:
             self._add_rule(sess, remember_key, rid)
+        if remembered and net_offer:
+            await self.grant_net(sess, str(res.get("by") or ""), rid)
         await self.emit(sess, {"type": "approval_resolved", "request_id": rid,
                                "approved": bool(res.get("approved")), "reason": res.get("reason") or "",
                                **({"remembered": True} if remembered else {})})

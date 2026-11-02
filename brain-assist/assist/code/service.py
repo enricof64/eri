@@ -536,7 +536,9 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
                   "parked", "resumable", "memory", "usage_by_model", "session_mode", "code_mode", "code_modes",
                   "plan_tasks", "plan", "auto", "context_usage", "permission_mode", "permission_modes", "host_tools",
                   # SPEC §90: the live activity line and the access regime of the banner
-                  "activity", "full_access", "session_rules"):
+                  "activity", "full_access", "session_rules",
+                  # SPEC §138: internet after a private read (open | guarded | on)
+                  "net_access"):
             if k in live:
                 out[k] = live[k]
         if r["status"] in CLOSED:
@@ -949,13 +951,18 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     life = min(approvals.ttl_s(), TOOL_APPROVAL_S)
     mins = max(1, round(life / 60))
     label = t("label_tool", reason=reason)
+    body = t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins)
+    if ev.get("net_session"):
+        # SPEC §138.2: the exfiltration guard's request; the Code screen also
+        # offers «Consenti internet per questa sessione»
+        body += " " + t("approval_net_hint")
     try:
         res = await approvals.create_custom(
             p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "tool",
             reason, f"{label}: {args.splitlines()[0] if args else ''}",
             {"session_id": r["id"], "request_id": rid, "action": "tool"},
             t("approval_tool_title", assistant=assistant(), reason=reason),
-            t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins), "eri-code",
+            body, "eri-code",
             open_link=f"brain://code/{r['id']}", expires_in=life)
     except Exception as e:  # noqa: BLE001
         log.exception("code: approval not created")
@@ -970,11 +977,14 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     await _answer_runner(r["id"], rid, False, f"approval not possible ({st})")
 
 
-async def _answer_runner(sid: str, rid: str, approved: bool, reason: str = "", remember: bool = False) -> bool:
+async def _answer_runner(sid: str, rid: str, approved: bool, reason: str = "", remember: bool = False,
+                         by: str = "") -> bool:
     try:
-        body = {"approved": approved, "reason": reason}
+        body: Dict[str, Any] = {"approved": approved, "reason": reason}
         if remember:
             body["remember"] = True
+        if by:
+            body["by"] = by[:100]           # SPEC §138.2: who allowed internet for the session
         await runner("POST", f"/sessions/{sid}/approvals/{rid}", body)
         return True
     except ApiError as e:
@@ -1165,7 +1175,8 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         return False, t("failed", label=label), "session gone"
     if action == "tool":
         remember = REMEMBER.pop(str(ar.get("id") or ""), False)
-        ok = await _answer_runner(sid, str(payload.get("request_id")), True, "approved on the phone", remember=remember)
+        ok = await _answer_runner(sid, str(payload.get("request_id")), True, "approved on the phone", remember=remember,
+                                  by=str(ar.get("decided_by") or r.get("owner") or ""))
         return ok, t("approved", label=label), "" if ok else "the request had already expired"
     if action == "direct":
         try:

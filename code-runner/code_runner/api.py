@@ -10,7 +10,7 @@
     POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up}
     POST /sessions/{id}/abort
     POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
-    POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?} (remember: SPEC §97.5)
+    POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?, by?} (remember: SPEC §97.5, §138.2)
     GET  /sessions/{id}/pr            the PR of the session branch: CI, mergeability (SPEC §97.4)
     POST /sessions/{id}/merge         {method?, expected_sha?, by?, approval_id?} after the phone approval
     POST /sessions/{id}/extend        {by?} «+1 h»: the session's limits grow (SPEC §97.3)
@@ -27,6 +27,7 @@
     POST /sessions/{id}/permission    {permission_mode: ask|auto|plan|bypass, confirmed?}: the older endpoint,
                                        mapped onto the modes (§25.22)
     POST /sessions/{id}/host-access   {enable, by, approval_id?, reason?, dry_run?} (§27.9)
+    POST /sessions/{id}/net-access    {enable: false, by} «Revoca internet» (§138.2; on = the approval card)
     DELETE /sessions/{id}
     GET  /slots                       the GPU slot (running + queue)
     POST /selftest/egress             sandbox egress check (internet blocked, LLM reachable)
@@ -519,11 +520,12 @@ class ApprovalIn(BaseModel):
     approved: bool
     reason: str = Field("", max_length=300)
     remember: bool = False
+    by: str = Field("", max_length=100)
 
 
 @app.post("/sessions/{sid}/approvals/{rid}", dependencies=[Depends(_auth)])
 async def approval(sid: str, rid: str, req: ApprovalIn):
-    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason, req.remember)
+    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason, req.remember, req.by)
     if not ok:
         raise HTTPException(404, {"code": "approval.not_pending", "message": "no such pending request"})
     return {"ok": True}
@@ -672,6 +674,16 @@ class HostAccessIn(BaseModel):
     approval_id: str = Field("", max_length=64)
     reason: str = Field("", max_length=500)
     dry_run: bool = False
+
+
+class NetAccessIn(BaseModel):
+    enable: bool = False
+    by: str = Field("", max_length=100)
+
+
+@app.post("/sessions/{sid}/net-access", dependencies=[Depends(_auth)])
+async def net_access(sid: str, req: NetAccessIn):
+    return await manager().net_access(sid, req.enable, req.by)
 
 
 @app.post("/sessions/{sid}/host-access", dependencies=[Depends(_auth)])
