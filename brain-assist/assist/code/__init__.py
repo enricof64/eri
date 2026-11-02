@@ -9,3 +9,4 @@ from . import forks  # noqa: F401
 from . import local_llm  # noqa: F401
 from . import project_catalog  # noqa: F401
 from . import new_project  # noqa: F401
+from . import project_artifacts  # noqa: F401

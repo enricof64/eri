@@ -592,6 +592,46 @@ def host_access_public(sess: Any, grant: Optional[Dict[str, Any]] = None) -> Dic
     return {"state": "unavailable", "why": why} if why else {"state": "off"}
 
 
+
+ARTIFACT_ID_RX = re.compile(r"^art_[0-9a-f]{1,32}$")
+
+
+def _when(ts: Any) -> str:
+    try:
+        return time.strftime("%Y-%m-%d %H:%M", time.gmtime(float(ts)))
+    except (TypeError, ValueError, OverflowError):
+        return "?"
+
+
+def artifacts_text(d: Dict[str, Any]) -> str:
+    """project_artifacts' answer (SPEC §145): one line per artifact."""
+    rows = d.get("artifacts") or []
+    if not rows:
+        if not d.get("project"):
+            return ("This session is not on a project of the Second Brain, so it has no project artifacts "
+                    "(only an artifact sent to it with «Manda a ERI Code» would be listed).")
+        return "No artifacts in this project's chats yet."
+    lines = [f"{len(rows)} artifact(s) of this project, newest first (read one with read_artifact(id)):"]
+    for a in rows:
+        kind = str(a.get("type") or "") + (f"/{a['language']}" if a.get("language") else "")
+        chat = f" — chat «{_clip(str(a.get('conversation_title') or ''), 80)}»" if a.get("conversation_title") else ""
+        lines.append(f"- {a.get('id')} v{a.get('latest_version')} {kind} «{_clip(str(a.get('title') or ''), 120)}»"
+                     f", updated {_when(a.get('updated_at'))} UTC{chat}" + (" (sent to this session)" if a.get("attached") else ""))
+    return "\n".join(lines)
+
+
+def artifact_text(d: Dict[str, Any]) -> str:
+    """read_artifact's answer (SPEC §145): a header, the text, how to go on."""
+    vs = d.get("versions") or []
+    head = (f"{d.get('id')} v{d.get('version')} of {d.get('latest_version')} {d.get('version_type') or d.get('type')} "
+            f"«{d.get('version_title') or d.get('title')}» ({d.get('length')} characters"
+            + (f", from {d.get('offset')}" if d.get("offset") else "") + ")"
+            + (f"; versions: {', '.join(str(v) for v in vs)}" if len(vs) > 1 else "")
+            + (". A binary file: this is its text summary" if d.get("binary") else "") + ":\n")
+    tail = (f"\n[continues: call read_artifact again with offset={d['next_offset']}]"
+            if d.get("next_offset") is not None else "")
+    return head + str(d.get("content") or "") + tail
+
 class Manager:
     def __init__(self, s: Optional[Settings] = None, engine_factory: Optional[Callable] = None,
                  policy: Optional[Policy] = None):
@@ -2661,6 +2701,9 @@ class Manager:
         if op == "share":
             # SPEC §137: read-only, inside the workspace: no approval in any mode
             return await self._share_file(sess, req)
+        if op in ("artifacts", "artifact"):
+            # SPEC §145: the project's artifacts, read-only: no approval in any mode
+            return await self._artifacts(sess, req)
         if op not in ("merge", "open", "publish", "reset"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":
@@ -2959,6 +3002,30 @@ class Manager:
             lines.append("Untracked files were kept (files only the dropped commits tracked are now untracked).")
         lines.append("Next: check `git status`, commit what belongs to the repository with git_publish.")
         return {"ok": True, "output": "\n".join(lines)}
+
+    # ── the project's artifacts (SPEC §145) ─────────────────────────────────
+    async def _artifacts(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:
+        """project_artifacts / read_artifact: asked to brain-assist as the
+        session (it answers as the session's person, with the chat's rules)."""
+        listing = str(req.get("op") or "") == "artifacts"
+        q: Dict[str, Any] = {"op": "list" if listing else "read"}
+        if not listing:
+            aid = str(req.get("id") or "").strip()
+            if not ARTIFACT_ID_RX.match(aid):
+                return {"ok": False, "error": "id must be an artifact id such as art_0123abcd (see project_artifacts)"}
+            q["id"] = aid
+            for k in ("version", "offset", "limit"):
+                v = req.get(k)
+                if v in (None, ""):
+                    continue
+                try:
+                    q[k] = int(v)
+                except (TypeError, ValueError):
+                    return {"ok": False, "error": f"{k} must be a number"}
+        ok, data = await forges.assist_artifacts(self.s.assist_url, self.s.token, sess.id, q)
+        if not ok:
+            return {"ok": False, "error": str(data)}
+        return {"ok": True, "output": artifacts_text(data) if listing else artifact_text(data)}
 
     # ── files handed to the user (SPEC §137) ────────────────────────────────
     async def _share_file(self, sess: Session, req: Dict[str, Any]) -> Dict[str, Any]:

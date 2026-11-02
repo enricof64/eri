@@ -52,7 +52,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import autorules
 from .config import settings
-from .engine import FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
+from .engine import ARTIFACT_TOOLS, FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
 from .sandbox import AGENT_DIR
 
 WORKSPACE = "/work"
@@ -344,9 +344,13 @@ class Policy:
 
     def reads_private(self, tool: str, args: Optional[Dict[str, Any]]) -> bool:
         """The call returns the owner's PRIVATE data: the brain / coding /
-        agentmemory MCP servers (an unknown server counts: fail closed) and
-        the host tools. Workspace files, context7 and codegraph do not."""
+        agentmemory MCP servers (an unknown server counts: fail closed), the
+        host tools and the project's artifacts (SPEC §145). Workspace files,
+        context7 and codegraph do not."""
         if tool.startswith("host_"):
+            return True
+        if tool in ARTIFACT_TOOLS:
+            # SPEC §145: the person's own documents, private for the guard
             return True
         if not self._is_mcp(tool):
             return False

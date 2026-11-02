@@ -47,6 +47,8 @@ describe("runner gate", () => {
     assert.ok(pi.tools.includes("pr_verify"));
     assert.ok(pi.tools.includes("git_reset_session"));
     assert.ok(pi.tools.includes("share_file"));
+    assert.ok(pi.tools.includes("project_artifacts"));
+    assert.ok(pi.tools.includes("read_artifact"));
   });
 
   it("asks the runner with the exact command and obeys its answer, fail-closed", async () => {
@@ -364,6 +366,28 @@ describe("pr_status and merge_pr", () => {
       ctxAnswering('{"ok":false,"error":"never shared"}', []));
     assert.equal(no.content[0].text, "share_file error: never shared");
     assert.deepEqual(tools.get("share_file").parameters.required, ["path"]);
+  });
+
+  it("project_artifacts / read_artifact ask the runner (op fixed by the tool) and report its refusals", async () => {
+    const tools = new Map<string, any>();
+    const mockPi = { on: () => undefined, registerTool: (t: any) => tools.set(t.name, t) };
+    gate(mockPi);
+    const asked: [string, string][] = [];
+    const list = await tools.get("project_artifacts").execute("", { op: "merge" }, undefined, undefined,
+      ctxAnswering('{"ok":true,"output":"2 artifact(s)"}', asked));
+    assert.equal(list.content[0].text, "2 artifact(s)");
+    assert.equal(asked[0][0], "eri.forge");
+    assert.deepEqual(JSON.parse(asked[0][1]), { op: "artifacts" });
+    const read = await tools.get("read_artifact").execute("", { id: "art_0a1b", offset: 12000, op: "share" },
+      undefined, undefined, ctxAnswering('{"ok":true,"output":"art_0a1b v2"}', asked));
+    assert.equal(read.content[0].text, "art_0a1b v2");
+    assert.deepEqual(JSON.parse(asked[1][1]), { id: "art_0a1b", offset: 12000, op: "artifact" });
+    assert.deepEqual(tools.get("read_artifact").parameters.required, ["id"]);
+    const no = await tools.get("read_artifact").execute("", { id: "art_x" }, undefined, undefined,
+      ctxAnswering('{"ok":false,"error":"no such artifact"}', []));
+    assert.equal(no.content[0].text, "artifact error: no such artifact");
+    const none = await tools.get("project_artifacts").execute("", {}, undefined, undefined, ctxAnswering(undefined, []));
+    assert.match(none.content[0].text, /^artifacts error: /);
   });
 
   it("a refused git_publish reaches the agent as a pr error with the runner's reason", async () => {

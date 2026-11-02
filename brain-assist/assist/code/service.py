@@ -321,7 +321,10 @@ _COLUMNS = {"summary": "TEXT", "paid": "INTEGER NOT NULL DEFAULT 0", "paid_recor
             # pushes go there) and the project's slug (its coding journal)
             "author": "TEXT", "visibility": "TEXT", "driver": "TEXT", "project_slug": "TEXT",
             # PR status cache: compact JSON {number,url,state,draft,merged,mergeable_state,ci:{state,total,passed,failed,pending},merge_ready,checked_at}
-            "pr_status": "TEXT"}
+            "pr_status": "TEXT",
+            # SPEC §145: artifacts sent to the session with «Manda a ERI Code» (JSON list of ids),
+            # readable by its read_artifact tool while the person may see them
+            "artifacts": "TEXT"}
 
 
 def _db() -> sqlite3.Connection:

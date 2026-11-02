@@ -675,6 +675,26 @@ data class CodeCreateRequest(
     @SerialName("project_id") val projectId: String? = null,
     /** Work spaces: `project` (default) | `private`. Refused in the personal space (`code.work_only`). */
     val visibility: String? = null,
+    /** SPEC §145: «Manda a ERI Code» — an artifact the session may read with read_artifact. */
+    @SerialName("artifact_id") val artifactId: String? = null,
+)
+
+/**
+ * SPEC §145: how ERI Code opens a project (`GET /v1/code/projects/{id}/checkout`):
+ * a local folder ([mode] `worktree` / `direct` + [path]) or a clone of its primary.
+ */
+@Serializable
+data class CodeCheckout(
+    @SerialName("project_id") val projectId: String = "",
+    val name: String = "",
+    val slug: String = "",
+    /** null = the personal space. */
+    @SerialName("space_id") val spaceId: String? = null,
+    val mode: String = "",
+    val path: String? = null,
+    @SerialName("connection_id") val connectionId: String? = null,
+    @SerialName("repo_owner") val repoOwner: String? = null,
+    @SerialName("repo_name") val repoName: String? = null,
 )
 
 /**

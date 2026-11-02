@@ -762,6 +762,43 @@ async def forge_token(assist_url: str, runner_token: str, session_id: str,
     return None
 
 
+async def assist_artifacts(assist_url: str, runner_token: str, session_id: str,
+                           req: Dict[str, Any]) -> Tuple[bool, Any]:
+    """SPEC §145: the project's artifacts from brain-assist, asked AS the
+    session (brain-assist answers as its person): (True, json) or (False, a
+    short reason for the agent). The runner's own bearer; nothing of it, and
+    no credential at all, reaches the sandbox."""
+    if not (assist_url and runner_token):
+        return False, "the project's artifacts are not available on this server"
+    import httpx
+    body = {k: req[k] for k in ("op", "id", "version", "offset", "limit") if req.get(k) not in (None, "")}
+    try:
+        async with httpx.AsyncClient(transport=ASSIST_TRANSPORT, timeout=30, follow_redirects=False) as c:
+            r = await c.post(f"{assist_url}/v1/code/internal/artifacts",
+                             headers={"Authorization": f"Bearer {runner_token}"},
+                             json={"session_id": session_id, **body})
+    except Exception as e:  # noqa: BLE001
+        log.warning("artifacts: brain-assist unreachable (%s)", type(e).__name__)
+        return False, "the Second Brain cannot be reached right now; try again later"
+    try:
+        data = r.json() or {}
+    except ValueError:
+        data = {}
+    if r.status_code != 200:
+        err = (data.get("error") or {}) if isinstance(data, dict) else {}
+        code = str(err.get("code") or "")
+        log.info("artifacts: HTTP %s %s", r.status_code, code)
+        if code in ("artifact.not_found", "artifact.version_not_found"):
+            return False, ("no such artifact in this project (or no such version): call project_artifacts "
+                           "for the list")
+        if code in ("space.member_gone", "code.permission_gone"):
+            return False, "the person of this session can no longer read this project"
+        if r.status_code == 422:
+            return False, str(err.get("message") or "invalid arguments")[:200]
+        return False, f"the artifacts could not be read (HTTP {r.status_code})"
+    return True, data
+
+
 # ── the commit author of a session (SPEC §124.4) ────────────────────────────
 # brain-assist sends, next to a token, the identity of the person the session
 # works for ({name, email}: their forge connection's, e.g. a GitHub noreply

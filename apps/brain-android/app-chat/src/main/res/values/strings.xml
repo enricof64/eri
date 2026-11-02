@@ -210,6 +210,10 @@
     <string name="artifact_copy">Copy</string>
     <string name="artifact_share">Share</string>
     <string name="artifact_save">Download</string>
+    <string name="artifact_to_code">Send to ERI Code</string>
+    <string name="artifact_to_code_task">"Read the project's artifact «%1$s» (id %2$s) and "</string>
+    <string name="code_artifact_sent">The artifact «%1$s» is sent to the session: ERI Code reads it with read_artifact.</string>
+    <string name="code_artifact_pick_project">The chat is not in a project: pick the project.</string>
     <string name="artifact_close">Close</string>
     <string name="artifact_saved">Saved</string>
     <string name="artifact_save_failed">Could not save the file.</string>

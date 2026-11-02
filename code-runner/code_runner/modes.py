@@ -252,6 +252,8 @@ def plan_decide(tool: str, args: Dict[str, Any], change: str) -> Tuple[bool, str
         return True, ""
     if tool == "share_file":              # a copy of a /work file for the user (SPEC §137)
         return True, ""
+    if tool in ("project_artifacts", "read_artifact"):   # the project's artifacts, read-only (SPEC §145)
+        return True, ""
     if tool in ("write", "edit"):
         p = str(args.get("path") or args.get("file_path") or "")
         return (True, "") if p and plan_writable(p, change) else (False, reason)

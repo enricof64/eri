@@ -102,6 +102,12 @@ class FakeCode : CodeSource {
     override suspend fun capabilities() = CodeCapabilities(forges)
     override suspend fun catalog() = catalog ?: io.github.enricof64.eri.shared.history.CodeCatalog(projects = projects().results)
     override suspend fun catalogAll() = catalogAll
+    /** SPEC §145: the checkouts asked and the answer. */
+    val checkouts = mutableListOf<String>()
+    var checkoutAnswer: io.github.enricof64.eri.shared.history.CodeCheckout? = null
+    override suspend fun checkout(projectId: String): io.github.enricof64.eri.shared.history.CodeCheckout? {
+        checkouts += projectId; return checkoutAnswer
+    }
     override suspend fun create(body: CodeCreateRequest): CodeSession { created += body; return session }
     override suspend fun snapshot(id: String, after: Int) = CodeEventsSnapshot(snapshot.size, snapshot)
     override fun events(id: String, after: Int): Flow<JsonObject?> { streamFrom += after; val ch = live; return ch.consumeAsFlow() }

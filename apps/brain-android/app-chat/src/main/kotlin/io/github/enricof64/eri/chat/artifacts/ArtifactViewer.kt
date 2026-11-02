@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -72,6 +73,8 @@ class ArtifactViewerActions(
     val fileBytes: suspend (ArtifactContent) -> ByteArray,
     /** #354: a validated message of an OpenUI card (a tapped follow-up). */
     val onCardMessage: ((ArtifactCardChannel.Message) -> Unit)? = null,
+    /** SPEC §145: «Manda a ERI Code» (a new session on the chat's project that reads it); null = not offered. */
+    val onSendToCode: (() -> Unit)? = null,
 )
 
 /**
@@ -141,6 +144,9 @@ private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions
             IconButton(onClick = onCopy, enabled = state.canExport) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.artifact_copy)) }
             IconButton(onClick = onShare, enabled = state.canExport) { Icon(Icons.Rounded.Share, stringResource(R.string.artifact_share)) }
             IconButton(onClick = onSave, enabled = state.canExport) { Icon(Icons.Rounded.Download, stringResource(R.string.artifact_save)) }
+            actions.onSendToCode?.let { send ->
+                IconButton(onClick = send, enabled = state.ref != null) { Icon(Icons.Rounded.Terminal, stringResource(R.string.artifact_to_code)) }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.sm, end = Space.sm, bottom = Space.xs)) {
             VersionSwitcher(state, actions.onVersion)

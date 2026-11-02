@@ -37,6 +37,9 @@ const WIDTH_KEY = 'sb-chat-art-w';
  *   card (#354), already validated by card-channel.js: sent as the user's message
  * @param {(a: {id: string, version: number, action: string, form: object}) => void} [o.onCardAction]
  *   a tapped action of a card: only ever a request to the server (an approval)
+ * @param {() => boolean} [o.canSendToCode]  ERI Code is offered to this person (SPEC §145)
+ * @param {(a: {id: string, version: number, title: string}) => void} [o.onSendToCode]
+ *   «Manda a ERI Code»: a new ERI Code session on the chat's project that reads this artifact
  *
  * `ui` cards (#354) are drawn INSIDE their message (`cardsHtml` gives the
  * slots, `mountInline` fills the visible ones with a frame, lazily); every
@@ -175,6 +178,9 @@ export function createArtifactPanel(o) {
         if (c) content(c.id, c.version).then(d => copyText(d.content || ''))
           .catch(() => toast(t('tab.chat.artifacts.load_error')));
         break;
+      case 'to-code':
+        if (c && o.onSendToCode) o.onSendToCode({ id: c.id, version: c.version, title: c.title || '' });
+        break;
       case 'download':
         if (c) {
           const link = document.createElement('a');
@@ -231,7 +237,9 @@ export function createArtifactPanel(o) {
       + (binary ? '' : '<div class="chat-seg art-mode" role="group">' + seg('preview', t('tab.chat.artifacts.preview'))
       + seg('code', t('tab.chat.artifacts.code')) + '</div>')
       + '<div class="art-actions">' + (binary ? '' : btn('copy', '⧉', t('common.copy')))
-      + btn('download', '⇩', t('tab.chat.artifacts.download')) + '</div></div>'
+      + btn('download', '⇩', t('tab.chat.artifacts.download'))
+      + (o.onSendToCode && (!o.canSendToCode || o.canSendToCode()) ? btn('to-code', '⌨', t('tab.chat.artifacts.to_code')) : '')
+      + '</div></div>'
       + '<div class="art-body"></div>';
     const body = host.querySelector('.art-body');
     if (state.mode === 'preview' || binary) mountFrame(body, c);

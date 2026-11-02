@@ -17,6 +17,7 @@ import * as C from './code.js';
 import * as F from './forks.js';
 import * as Ring from './context-ring.js';
 import * as NP from './new-project.js';
+import * as A from './artifacts.js';
 import { costPerMtok, modelLocation } from './models.js';
 import { spaceHeader } from '../space-state.js';
 import { orb } from '../orb-ui.js';
@@ -379,6 +380,34 @@ export async function startNewOn(project, base) {
   if (alive() && M.page === 'new') render();
 }
 
+/**
+ * SPEC §145: «Manda a ERI Code» from an artifact — the form with [task] as the
+ * first message, [artifact] sent to the session (its read_artifact may read
+ * it) and the folder of [projectId] picked; none found: the person picks it.
+ */
+export async function startNewFor({ projectId = '', task = '', artifact = null } = {}) {
+  await startNew();
+  const f = M.form;
+  if (!f || f.error) return;
+  f.task = String(task || '');
+  const id = A.artifactId(artifact && artifact.id);
+  f.artifact = id ? { id, title: String((artifact && artifact.title) || '') } : null;
+  let path = A.folderFor(f.projects, projectId, null);
+  if (!path && projectId) {
+    try {
+      path = A.folderFor(f.projects, projectId,
+        await cfg.assist(`/v1/code/projects/${encodeURIComponent(projectId)}/checkout`));
+    } catch { path = null; }
+  }
+  f.project = path;
+  f.pickProject = !path;
+  if (path) {
+    const p = f.projects.find(x => x.path === path);
+    f.mode = p && !p.git && !inWork() ? 'direct' : 'worktree';
+  }
+  if (alive() && M.page === 'new') render();
+}
+
 async function startNew() {
   M.page = 'new'; M.form = newForm(); render();
   try {
@@ -552,6 +581,8 @@ function renderNew() {
     .map(m => `<p class="code-warn">${escHtml(m.cost_note || t('tab.chat.code.paid_note'))}</p>`).join('');
   host.innerHTML = head + `<form class="code-form" data-code-form="new">`
     + (f.error ? `<p class="code-err">${escHtml(f.error)}</p>` : '')
+    + (f.artifact ? `<p class="code-callout" role="note">${escHtml(t('tab.chat.code.artifact_sent', { title: f.artifact.title || f.artifact.id }))}`
+      + (f.pickProject ? ' ' + escHtml(t('tab.chat.code.artifact_pick_project')) : '') + '</p>' : '')
     + codeModeHtml(f)
     + `<fieldset class="code-fs"><legend>${escHtml(t('tab.chat.code.workspace.label'))}</legend>`
     + modes.map(([v, k, h]) => radio('workspace', v, f.mode === v, t(k), t(h))).join('') + '</fieldset>'
@@ -640,6 +671,7 @@ async function create(confirmed = false) {
     check: f.check.trim() || undefined, ...C.modeFields(f, formProject(f), confirmed) };
   if (f.mode === 'new') body.slug = f.slug; else body.path = f.project;
   if (f.base && f.mode === 'worktree') body.base = f.base;
+  if (f.artifact && A.artifactId(f.artifact.id)) body.artifact_id = f.artifact.id;   // SPEC §145
   if (inWork()) {
     // the project of the folder (SPEC §55.2) and who sees the session
     const p = formProject(f);
@@ -1985,6 +2017,7 @@ function onChange(e) {
   else if (el.name === 'workspace') f.mode = el.value;
   else if (el.name === 'project') {
     f.project = el.value;
+    f.pickProject = false;
     const p = f.projects.find(x => x.path === el.value);
     if (p && !p.git && f.mode === 'worktree' && !inWork()) f.mode = 'direct';
     if (p && p.git && f.mode === 'direct') f.mode = 'worktree';
