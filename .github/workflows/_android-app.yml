@@ -63,6 +63,12 @@
 #     app files as main, its pr.yml run succeeded, the artifact is still there
 #     and its versionCode does not make the sequence go down, DOWNLOAD that APK
 #     and republish it as `<artifact>` (no SDK, no Gradle). Otherwise build.
+#     The downloaded APK's FILE NAME is checked against the versionCode this
+#     job's own checkout computes («♻️ Verifica l'APK promosso»): a mismatch
+#     (e.g. the PR run's checkout undercounted `git rev-list --count HEAD`,
+#     seen 2026-11-02 on PR #94, 1 instead of 222) falls back to a normal
+#     build instead of failing main — promotion is an optimization, it must
+#     never be the reason main goes red.
 #   - workflow_dispatch: always build.
 # Shared logic in .github/scripts/build-una-volta.sh.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -229,8 +235,59 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "versionCode=$codice versionName=1.0.$codice promuovi=$promuovi"
 
+      # ── Promotion: main's APK is the one already built on the PR ──────────
+      # Tried BEFORE the build steps, which have an `|| steps.verifica.outputs.ok
+      # == 'false'` escape hatch: a promotion that turns out to be wrong does
+      # NOT fail main, it builds instead (fail-safe, same contract as
+      # build-una-volta.sh). `continue-on-error` on the download: a transient
+      # download failure must reach the same fallback, not fail the job here.
+      - name: ♻️ Scarica l'APK costruito sulla PR
+        if: steps.versione.outputs.promuovi == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ steps.piano.outputs.artifact }}-pr${{ steps.promo.outputs.pr_numero }}
+          run-id: ${{ steps.promo.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/apk/${{ steps.piano.outputs.apps }}
+
+      # The name carries the version: if it is not the one computed above from
+      # the head, the artifact is not what we think. Seen 2026-11-02 on PR #94:
+      # the PR run's OWN checkout counted `git rev-list --count HEAD` as 1
+      # instead of 222 (shallow-clone corruption on a reused self-hosted
+      # workspace — see the «FULL history» note on the Checkout step above),
+      # so its APK carried versionCode 1001 instead of the 1222 main expected.
+      # `promuovibile=true` in build-una-volta.sh only checks that the PR's
+      # files match main and its CI run succeeded, not that its versionCode
+      # landed where main's own (correct) checkout says it should — so a
+      # drift like this is a real possibility, not just a theoretical one.
+      # `ok=false` here does not fail the job: it falls back to a normal
+      # build, with the version computed by THIS job's own, uncorrupted,
+      # checkout.
+      - name: ♻️ Verifica l'APK promosso
+        id: verifica
+        if: steps.versione.outputs.promuovi == 'true'
+        env:
+          PR: ${{ steps.promo.outputs.pr_numero }}
+          RUN: ${{ steps.promo.outputs.run_id }}
+          TESTA: ${{ steps.promo.outputs.pr_head_sha }}
+          APP: ${{ steps.piano.outputs.apps }}
+          NOME: ${{ steps.versione.outputs.nome }}
+        run: |
+          FILE="${APP}-${NOME}-debug.apk"
+          if [ -s "$APK_DIR/$APP/$FILE" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "♻️ APK **not rebuilt**: it is PR #${PR}'s (head \`${TESTA:0:7}\`, run [${RUN}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN})), whose app files match main. Tests and lint ran there." >> "$GITHUB_STEP_SUMMARY"
+          else
+            ls -la "$APK_DIR/$APP" 2>/dev/null >&2 || true
+            rm -rf "$APK_DIR/$APP"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::$FILE missing from PR #$PR's artifact (run $RUN): building on main instead of promoting."
+            echo "⚠️ PR #${PR}'s promoted APK did not contain \`$FILE\`: building on main instead (see the run's warnings for what was there)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Setup JDK 17
-        if: steps.versione.outputs.costruisci == 'true'
+        if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
@@ -242,7 +299,7 @@ jobs:
       # GitHub's runners and on a runner without the mounts.
       - name: SDK e cache dell'host
         id: host
-        if: steps.versione.outputs.costruisci == 'true'
+        if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         run: |
           set -euo pipefail
           SDK=/opt/android-sdk
@@ -282,7 +339,7 @@ jobs:
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Setup Gradle
-        if: steps.versione.outputs.costruisci == 'true'
+        if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
           # Self-hosted: ~/.gradle is a host directory that persists between
@@ -290,7 +347,7 @@ jobs:
           cache-disabled: ${{ runner.environment == 'self-hosted' }}
 
       - name: Chiave di firma
-        if: steps.versione.outputs.costruisci == 'true'
+        if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         env:
           KEYSTORE_B64: ${{ secrets.BRAIN_DEBUG_KEYSTORE_B64 }}
         run: |
@@ -313,7 +370,7 @@ jobs:
       # concurrency group, flock queues ALL Android builds instead of cancelling
       # a second pending job. It also coordinates manual builds on ERI.
       - name: Shared ERI Android build lock
-        if: steps.versione.outputs.costruisci == 'true' && runner.environment == 'self-hosted'
+        if: (steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false') && runner.environment == 'self-hosted'
         run: |
           test -f /apk-drop/emulator.lock || { echo '::error::Missing shared ERI emulator.lock'; exit 1; }
           echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV"
@@ -326,7 +383,7 @@ jobs:
       # apps with `"release": true` build one anyway (unsigned) so a shrinker
       # break shows up here, not on release day.
       - name: Test, lint, APK
-        if: steps.versione.outputs.costruisci == 'true'
+        if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         working-directory: apps/brain-android
         env:
           TASKS: ${{ steps.piano.outputs.tasks }}
@@ -354,31 +411,6 @@ jobs:
             mkdir -p "$APK_DIR/$a"
             cp "${mod}/build/outputs/apk/debug/${mod}-debug.apk" "$APK_DIR/$a/${a}-${NOME}-debug.apk"
           done
-
-      # ── Promotion: main's APK is the one already built on the PR ──────────
-      - name: ♻️ Scarica l'APK costruito sulla PR
-        if: steps.versione.outputs.promuovi == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: ${{ steps.piano.outputs.artifact }}-pr${{ steps.promo.outputs.pr_numero }}
-          run-id: ${{ steps.promo.outputs.run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/apk/${{ steps.piano.outputs.apps }}
-
-      - name: ♻️ Verifica l'APK promosso
-        if: steps.versione.outputs.promuovi == 'true'
-        env:
-          PR: ${{ steps.promo.outputs.pr_numero }}
-          RUN: ${{ steps.promo.outputs.run_id }}
-          TESTA: ${{ steps.promo.outputs.pr_head_sha }}
-          APP: ${{ steps.piano.outputs.apps }}
-          NOME: ${{ steps.versione.outputs.nome }}
-        run: |
-          # The name carries the version: if it is not the one computed from the
-          # head, the artifact is not what we think and is not published.
-          FILE="${APP}-${NOME}-debug.apk"
-          test -s "$APK_DIR/$APP/$FILE" || { ls -la "$APK_DIR/$APP"; echo "::error::$FILE missing from the artifact of PR #$PR"; exit 1; }
-          echo "♻️ APK **not rebuilt**: it is PR #${PR}'s (head \`${TESTA:0:7}\`, run [${RUN}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN})), whose app files match main. Tests and lint ran there." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Riepilogo
         if: always() && steps.piano.outputs.n != '0'
