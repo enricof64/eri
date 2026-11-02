@@ -12,6 +12,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -836,8 +838,9 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
         CodeTab.FILES -> { m -> Box(m) { CodeFilesPane(o, vm) } }
         CodeTab.ACTIVITY -> null
     }
+    val fold = rememberCodeFold(o.session.id)
     return ConversationExtras(
-        header = { CodeHeader(o, vm) },
+        header = { CodeHeader(o, vm, fold) },
         listHead = { codeListHead(o, vm) },
         listTail = { codeListTail(o, vm) },
         messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { t ->
@@ -846,7 +849,7 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
                 RiskySummary(t.risky)
             }
         } } },
-        aboveComposer = { CodeAboveComposer(o, vm) },
+        aboveComposer = { CodeAboveComposer(o, vm, fold) },
         canSend = io.github.enricof64.eri.chat.code.CodeChat.canSend(o),
         closedBar = { NoticeBar(closedText, action = if (o.loadFailed) retry else null, onAction = onRetry) },
         composerChips = { CodeModeChip(o, vm); CodeModelChips(o, vm) },
@@ -871,90 +874,70 @@ internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Un
 }
 
 /**
- * Under the chat's top bar: status, mode (Classico ▾), project · branch ·
- * model in the terminal's mono, then «Modifiche (n)» / «Piano» (the panel
- * replaces the messages on a phone) and the session's numbers (budget, cost).
+ * What the header and the bars above the composer show folded (SPEC §148):
+ * [details] = the header's chips, path and session lines; [live] = the full
+ * activity bar and terminal instead of their one slim line.
+ */
+internal class CodeFoldUi(
+    val details: Boolean,
+    val live: Boolean,
+    val onDetails: () -> Unit,
+    val onLive: () -> Unit,
+)
+
+/** The fold of one session: narrow window or keyboard open = folded (rules in [CodeFold]). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun rememberCodeFold(sessionId: String): CodeFoldUi {
+    val narrow = io.github.enricof64.eri.chat.code.CodeFold.narrow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+    val ime = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    var details by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
+    var live by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
+    LaunchedEffect(ime) {
+        if (!ime) {
+            details = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(details)
+            live = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(live)
+        }
+    }
+    return CodeFoldUi(
+        details = details.open(narrow, ime),
+        live = live.open(narrow, ime),
+        onDetails = { details = io.github.enricof64.eri.chat.code.CodeFold.toggle(details, narrow, ime) },
+        onLive = { live = io.github.enricof64.eri.chat.code.CodeFold.toggle(live, narrow, ime) },
+    )
+}
+
+/**
+ * Under the chat's top bar, one line: status, mode, model · reasoning and the
+ * «dettagli» toggle (SPEC §148). The details hold the rest, nothing removed:
+ * «Modifiche (n)» / «Piano» (the panel replaces the messages on a phone), the
+ * PR, visibility and ticket chips, project · branch with «Unisci» / «+1 h»,
+ * and the session's numbers (autonomy, budget, cost). Folded by default on a
+ * narrow window and always while the keyboard is open.
  */
 @Composable
-private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
+private fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
     val s = o.session
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 4.dp).animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val toggleLabel = stringResource(if (fold.details) R.string.code_details_hide else R.string.code_details_show)
+        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = fold.onDetails),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(o.status)
             ModeBadge(o, vm)
-            val n = o.live.files.size
-            val changes = if (n > 0) stringResource(R.string.code_tab_changes_n, n) else stringResource(R.string.code_tab_changes)
-            ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
-                onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
-                icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
-            // SPEC §147: the session's workspace, read-only
-            ChatChip(stringResource(R.string.code_tab_files), selected = o.tab == CodeTab.FILES,
-                onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
-                icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
-            if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
-                onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
-                icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
-            // PR chip when available
-            s.pr?.let { pr ->
-                val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"
-                val stateText = stringResource(when {
-                    pr.merged -> R.string.code_pr_merged
-                    pr.mergeReady -> R.string.code_pr_ready
-                    pr.ci.state == "failure" -> R.string.code_pr_ci_red
-                    else -> R.string.code_pr_pending
-                })
-                ChatChip("PR #${pr.number} · $ciText · $stateText", selected = false,
-                    onClick = { runCatching { uri.openUri(pr.url) } },
-                    height = 30.dp, fontSize = 12.sp)
-            }
-            if (s.paid) PaidBadge()
-            // SPEC §55.3: a work session is shared with its project or private; its author or an owner/admin switches
-            if (s.spaceId != null) {
-                val priv = s.visibility == "private"
-                io.github.enricof64.eri.ui.components.BrainChip(
-                    stringResource(if (priv) R.string.code_work_private_short else R.string.code_work_shared_short), selected = false,
-                    onClick = { if (s.canManage == true && o.busy == null) vm.setVisibility(if (priv) "project" else "private") },
-                    icon = if (priv) Icons.Rounded.Lock else Icons.Rounded.Groups,
-                )
-            }
-            // SPEC §85: a session working on a ticket leads back to it (the Second Brain app opens brain://work/…)
-            s.ticketLink?.takeIf { it.startsWith("brain://work/") }?.let { link ->
-                val ctx = LocalContext.current
-                io.github.enricof64.eri.ui.components.BrainChip(
-                    stringResource(R.string.code_ticket_open), selected = false,
-                    onClick = {
-                        runCatching {
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    },
-                    icon = Icons.Rounded.ConfirmationNumber,
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val bits = listOfNotNull(s.repo ?: s.path, s.branch, codeModelText(s.modelInfo, s.model))
-            Text(bits.joinToString(" · "), style = CodeMonoSmall, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f))
+            Text(codeModelText(s.modelInfo, s.model) ?: (s.repo ?: s.path).orEmpty(), style = CodeMonoSmall, color = c.t3, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (o.active && !o.connected && !o.loading) {
-                Text(stringResource(R.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
+                Text(stringResource(R.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1)
             }
-            // Merge button when PR is ready
-            if (s.pr?.mergeReady == true && !s.pr!!.merged && o.busy == null) {
-                TextButton(onClick = vm::mergePr, modifier = Modifier.height(30.dp)) {
-                    Text(stringResource(R.string.code_merge), fontSize = 12.sp)
-                }
-            }
-            // Extend button when in Auto mode (semi_auto or full_auto)
-            if (o.codeMode in io.github.enricof64.eri.chat.code.CodeMode.AUTO && o.busy == null) {
-                TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
-                    Text(stringResource(R.string.code_extend), fontSize = 12.sp)
-                }
-            }
+            // what waits behind the fold, in one glance: the changed files
+            val n = o.live.files.size
+            if (!fold.details && n > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_details_files, n, n), style = CodeMonoSmall, color = c.t2, maxLines = 1)
+            Icon(if (fold.details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, toggleLabel, Modifier.size(18.dp), tint = c.t3)
         }
-        SessionInfo(o)
+        if (fold.details) CodeHeaderDetails(o, vm, uri)
     }
     ModeConsentDialog(o, vm)
     // SPEC §125: a switch to a paid model goes through the chat's paid confirmation
@@ -962,6 +945,83 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel) {
         PaidConfirmDialog(io.github.enricof64.eri.chat.conversation.PaidConfirm(m),
             onConfirm = vm::confirmPaidSwitch, onDismiss = vm::cancelPaidSwitch)
     }
+}
+
+/** The header's details (SPEC §148): everything the one-line header folds away. */
+@Composable
+private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.compose.ui.platform.UriHandler) {
+    val s = o.session
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val n = o.live.files.size
+        val changes = if (n > 0) stringResource(R.string.code_tab_changes_n, n) else stringResource(R.string.code_tab_changes)
+        ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
+            onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
+            icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
+        // SPEC §147: the session's workspace, read-only
+        ChatChip(stringResource(R.string.code_tab_files), selected = o.tab == CodeTab.FILES,
+            onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
+            icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
+        if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
+            onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
+            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
+        // PR chip when available
+        s.pr?.let { pr ->
+            val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"
+            val stateText = stringResource(when {
+                pr.merged -> R.string.code_pr_merged
+                pr.mergeReady -> R.string.code_pr_ready
+                pr.ci.state == "failure" -> R.string.code_pr_ci_red
+                else -> R.string.code_pr_pending
+            })
+            ChatChip("PR #${pr.number} · $ciText · $stateText", selected = false,
+                onClick = { runCatching { uri.openUri(pr.url) } },
+                height = 30.dp, fontSize = 12.sp)
+        }
+        if (s.paid) PaidBadge()
+        // SPEC §55.3: a work session is shared with its project or private; its author or an owner/admin switches
+        if (s.spaceId != null) {
+            val priv = s.visibility == "private"
+            io.github.enricof64.eri.ui.components.BrainChip(
+                stringResource(if (priv) R.string.code_work_private_short else R.string.code_work_shared_short), selected = false,
+                onClick = { if (s.canManage == true && o.busy == null) vm.setVisibility(if (priv) "project" else "private") },
+                icon = if (priv) Icons.Rounded.Lock else Icons.Rounded.Groups,
+            )
+        }
+        // SPEC §85: a session working on a ticket leads back to it (the Second Brain app opens brain://work/…)
+        s.ticketLink?.takeIf { it.startsWith("brain://work/") }?.let { link ->
+            val ctx = LocalContext.current
+            io.github.enricof64.eri.ui.components.BrainChip(
+                stringResource(R.string.code_ticket_open), selected = false,
+                onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                },
+                icon = Icons.Rounded.ConfirmationNumber,
+            )
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // the model is on the header's line; here where the work happens
+        val bits = listOfNotNull(s.repo ?: s.path, s.branch, codeModelText(s.modelInfo, s.model))
+        Text(bits.joinToString(" · "), style = CodeMonoSmall, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f))
+        // Merge button when PR is ready
+        if (s.pr?.mergeReady == true && !s.pr!!.merged && o.busy == null) {
+            TextButton(onClick = vm::mergePr, modifier = Modifier.height(30.dp)) {
+                Text(stringResource(R.string.code_merge), fontSize = 12.sp)
+            }
+        }
+        // Extend button when in Auto mode (semi_auto or full_auto)
+        if (o.codeMode in io.github.enricof64.eri.chat.code.CodeMode.AUTO && o.busy == null) {
+            TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
+                Text(stringResource(R.string.code_extend), fontSize = 12.sp)
+            }
+        }
+    }
+    SessionInfo(o)
 }
 
 @Composable
@@ -1020,11 +1080,23 @@ private fun LazyListScope.codeListTail(o: OpenSession, vm: CodeViewModel) {
     }
 }
 
-/** Between the messages and the composer: the live status line (SPEC §90), the terminal, «Riprendi». */
+/**
+ * Between the messages and the composer: the live status line (SPEC §90) and
+ * the terminal — one slim line when folded (narrow window, keyboard open:
+ * SPEC §148), a tap opens both in full — then «Riprendi».
+ */
 @Composable
-private fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel) {
-    if (o.active) o.live.activity?.let { CodeActivityBar(it, o.live.usage ?: o.session.usage) }
-    if (o.live.terminals.isNotEmpty()) TerminalPane(o.live.terminals)
+private fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
+    val activity = o.live.activity?.takeIf { o.active }
+    val terms = o.live.terminals
+    if (activity != null || terms.isNotEmpty()) {
+        if (fold.live) {
+            activity?.let { CodeActivityBar(it, o.live.usage ?: o.session.usage, onFold = fold.onLive) }
+            if (terms.isNotEmpty()) TerminalPane(terms, onFold = fold.onLive.takeIf { activity == null })
+        } else {
+            CodeLiveSlimLine(activity, terms.lastOrNull()?.command, onOpen = fold.onLive)
+        }
+    }
     if (io.github.enricof64.eri.chat.code.CodeChat.canResume(o) && !o.loading) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.code_chat_resume_hint), style = BrainType.meta, color = BrainTheme.colors.t2, modifier = Modifier.weight(1f))
@@ -1061,7 +1133,7 @@ private fun OutcomeLine(t: CodeTurn) {
 
 /** The last bash outputs (terminal accent of SPEC §90.3), folded to one line by default. */
 @Composable
-private fun TerminalPane(terms: List<TerminalOut>) {
+private fun TerminalPane(terms: List<TerminalOut>, onFold: (() -> Unit)? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     val last = terms.last()
     Column(Modifier.fillMaxWidth().background(Color(0xFF0A0C0F))) {
@@ -1075,6 +1147,7 @@ private fun TerminalPane(terms: List<TerminalOut>) {
             Text(stringResource(if (open) R.string.code_terminal_hide else R.string.code_terminal_show),
                 style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.t3)
             Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = BrainTheme.colors.t3)
+            onFold?.let { FoldButton(it) }
         }
         if (open) {
             val scroll = rememberScrollState()
