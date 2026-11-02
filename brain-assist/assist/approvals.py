@@ -583,6 +583,16 @@ def register_deny_handler(kind: str, fn) -> None:
     DENY_HANDLERS[kind] = fn
 
 
+# Optional: kind -> async fn(row) called once a request of that kind is settled
+# (executed, failed, denied, expired), after the cards update: the requester
+# learns any outcome, the expiry included (SPEC §144, `code_task`).
+OUTCOME_HANDLERS: Dict[str, Any] = {}
+
+
+def register_outcome_handler(kind: str, fn) -> None:
+    OUTCOME_HANDLERS[kind] = fn
+
+
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
                         verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
                         body: str, source: str, open_link: Optional[str] = None,
@@ -914,8 +924,9 @@ def _session_note(r: Dict[str, Any], text: str) -> None:
 
 
 # Kinds whose outcome goes into the conversation and may continue it (§26.5).
-# ERI Code follows its own session: its approvals never start a chat turn.
-NO_RESUME_KINDS = ("code",)
+# ERI Code follows its own session: its approvals never start a chat turn; a
+# code task started from the chat writes its own notes there (SPEC §144).
+NO_RESUME_KINDS = ("code", "code_task")
 SETTLE_WINDOW_S = 1800.0      # an expiry found later than this is just recorded
 
 
@@ -961,6 +972,12 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
                                 app=_approver_app(target(r), r.get("app") or "brain"), **_sp_kw(r))
         except Exception:  # noqa: BLE001 - a lost push must not lose the outcome below
             log.exception("APPROVAZIONE %s: outcome push failed", r["id"])
+    handler = OUTCOME_HANDLERS.get(r.get("kind") or "ops")
+    if handler is not None:
+        try:
+            await handler(r)
+        except Exception:  # noqa: BLE001 - the outcome below still reaches the model
+            log.exception("APPROVAZIONE %s: outcome handler %s", r["id"], r.get("kind"))
     if (r.get("kind") or "ops") in NO_RESUME_KINDS:
         _session_note(r, f"{title}. {summary or body}".strip())
         return

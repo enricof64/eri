@@ -874,6 +874,19 @@
     <string name="code_shared_saved">%1$s saved in Downloads</string>
     <string name="code_shared_saved_apk">%1$s saved in Downloads: tap it there to install</string>
     <string name="code_shared_failed">Download failed: %1$s</string>
+    <!-- SPEC §144: an ERI Code session started from the chat -->
+    <string name="code_task_approval">Waiting for your approval: ERI Code on %1$s</string>
+    <string name="code_task_running">ERI Code session started on %1$s</string>
+    <string name="code_task_done">ERI Code finished on %1$s</string>
+    <string name="code_task_failed">ERI Code stopped on %1$s</string>
+    <string name="code_task_denied">ERI Code not started on %1$s: approval denied</string>
+    <string name="code_task_expired">ERI Code not started on %1$s: approval expired</string>
+    <string name="code_task_cancelled">ERI Code not started on %1$s: request withdrawn</string>
+    <string name="code_task_open">Open session</string>
+    <string name="code_task_open_pr">Open PR</string>
+    <string name="code_task_mode_classic">Classic</string>
+    <string name="code_task_mode_plan">Plan</string>
+    <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
     <string name="code_full_auto_approval_pending">Approval needed to switch to Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto not available: %1$s</string>

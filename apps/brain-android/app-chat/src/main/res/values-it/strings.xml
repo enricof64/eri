@@ -863,6 +863,19 @@
     <string name="code_shared_saved">%1$s salvato in Download</string>
     <string name="code_shared_saved_apk">%1$s salvato in Download: toccalo lì per installarlo</string>
     <string name="code_shared_failed">Download non riuscito: %1$s</string>
+    <!-- SPEC §144: an ERI Code session started from the chat -->
+    <string name="code_task_approval">In attesa della tua approvazione: ERI Code su %1$s</string>
+    <string name="code_task_running">Sessione ERI Code avviata su %1$s</string>
+    <string name="code_task_done">ERI Code ha finito su %1$s</string>
+    <string name="code_task_failed">ERI Code si è fermato su %1$s</string>
+    <string name="code_task_denied">ERI Code non avviato su %1$s: approvazione negata</string>
+    <string name="code_task_expired">ERI Code non avviato su %1$s: approvazione scaduta</string>
+    <string name="code_task_cancelled">ERI Code non avviato su %1$s: richiesta annullata</string>
+    <string name="code_task_open">Apri sessione</string>
+    <string name="code_task_open_pr">Apri PR</string>
+    <string name="code_task_mode_classic">Classic</string>
+    <string name="code_task_mode_plan">Plan</string>
+    <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->
     <string name="code_full_auto_approval_pending">Serve un\'approvazione per passare a Full-auto</string>
     <string name="code_full_auto_unavailable">Full-auto non disponibile: %1$s</string>

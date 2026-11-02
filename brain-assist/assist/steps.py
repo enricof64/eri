@@ -21,6 +21,11 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
   (`state` on), or revoked (`state` off; SPEC §138).
 - `model` — the owner changed the ERI Code model between prompts (`text` = the model's
   name, `mode` = the reasoning option, `name` = the session's id; §125).
+- `code_task` — an ERI Code session started from the chat (SPEC §144): `name` = the
+  project, `text` = the task, `mode` = the code mode, `state` approval | running | done |
+  failed | denied | expired | cancelled, `session` once it exists, `url` = its PR,
+  `space` = the project's space; `live: true` on the turn that asked (its state is read
+  again from the task when the conversation is loaded). Kept past MAX_STEPS: a card.
 
 A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
 agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
@@ -318,6 +323,13 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 shared += 1
                 out.append(d)
             continue
+        if s.get("kind") == "code_task":
+            # SPEC §144: the session card survives the cap too (same budget)
+            d = code_task_step(s)
+            if d and shared < SHARED_MAX:
+                shared += 1
+                out.append(d)
+            continue
         if len(out) - shared >= MAX_STEPS:
             continue
         if s.get("kind") not in (
@@ -358,6 +370,30 @@ def _shared_step(s: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     for k, n in (("mime", 100), ("note", 300), ("text", 200)):
         if isinstance(s.get(k), str) and s[k]:
             d[k] = s[k][:n]
+    return d
+
+
+CODE_TASK_STATES = ("approval", "running", "done", "failed", "denied", "expired", "cancelled")
+_TASK_ID = re.compile(r"^[0-9a-f]{12}$")
+
+
+def code_task_step(s: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A «Sessione ERI Code» card (SPEC §144), or None when it is malformed."""
+    tid = str(s.get("task_id") or "")
+    if not _TASK_ID.match(tid) or s.get("state") not in CODE_TASK_STATES:
+        return None
+    d: Dict[str, Any] = {"id": f"codetask-{tid}", "kind": "code_task", "task_id": tid,
+                         "state": s["state"], "status": "ok"}
+    for k, n in (("name", 120), ("text", 300), ("mode", 20), ("space", 80)):
+        if isinstance(s.get(k), str) and s[k]:
+            d[k] = s[k][:n]
+    if isinstance(s.get("session"), str) and _SESSION_ID.match(s["session"]):
+        d["session"] = s["session"]
+    url = s.get("url")
+    if isinstance(url, str) and url.startswith("https://") and len(url) <= 300 and not any(c.isspace() for c in url):
+        d["url"] = url
+    if s.get("live") is True:
+        d["live"] = True
     return d
 
 

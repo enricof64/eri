@@ -31,6 +31,7 @@ from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
 from .tickets import tools as ticket_tools
+from .tools import code_task as code_task_tool
 from .tools import code_arch
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
@@ -68,7 +69,8 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "cerca_wiki": "Cerco nella biblioteca offline…", "leggi_wiki": "Leggo l'articolo…",
                "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
                "github_repo": "Leggo il repository…",
-               "consult_agent": "Chiedo a un agente…"}
+               "consult_agent": "Chiedo a un agente…",
+               "code_task": "Preparo la sessione di codice…"}
 
 
 @dataclass
@@ -658,6 +660,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # ticket #10: the code architecture diagram, in a work space with ERI Code
         # only, last: every other prefix is unchanged
         ticket_names += [n for n in code_arch.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §144: ERI Code sessions from the chat, for who may use ERI Code
+        # here, last: every other prefix is unchanged
+        ticket_names += [n for n in code_task_tool.offer(p, allowed_tools, history.channel_of(sess, channel))
                          if n not in r.server_tools and (agent is None or agent.allows(n))]
         tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
                  + schemas(ticket_names)

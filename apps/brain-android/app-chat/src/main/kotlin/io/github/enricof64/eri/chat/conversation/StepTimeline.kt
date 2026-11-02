@@ -52,6 +52,15 @@ data class SharedFile(val session: String, val fileId: String, val name: String,
     }
 }
 
+/**
+ * An ERI Code session started from the chat (SPEC §144): [state] is `approval` | `running` | `done` |
+ * `failed` | `denied` | `expired` | `cancelled`; [session] empty until it exists, [url] its PR (https) or empty.
+ */
+data class CodeTask(val taskId: String, val state: String, val project: String, val task: String, val mode: String,
+                    val session: String, val url: String) {
+    val canOpen: Boolean get() = session.isNotEmpty()
+}
+
 /** What the steps pill says (redesign v1): see [StepTimeline.summary]. */
 data class StepsSummary(val count: Int, val ms: Double, val running: Boolean, val reasoned: Boolean, val asked: Boolean) {
     /** "24 s" / "350 ms"; empty when no step has a duration. */
@@ -78,7 +87,8 @@ object StepTimeline {
     }
 
     private val KINDS = setOf(ChatStep.REASONING, ChatStep.TOOL, ChatStep.TEXT, ChatStep.LOOP, ChatStep.TASK, ChatStep.AUTO_APPROVED,
-        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL, ChatStep.SHARED_FILE, ChatStep.NET_ACCESS)
+        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL, ChatStep.SHARED_FILE, ChatStep.NET_ACCESS,
+        ChatStep.CODE_TASK)
 
     private val FILE_ID = Regex("^[0-9a-f]{12}$")
     private val SESSION_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
@@ -97,6 +107,26 @@ object StepTimeline {
             else SharedFile(sid, fid, s.name.orEmpty().ifBlank { fid }, s.size, s.mime.orEmpty(), s.note.orEmpty())
         }
         .distinctBy { it.fileId }
+
+    private val TASK_ID = Regex("^[0-9a-f]{12}$")
+    val CODE_TASK_STATES = setOf("approval", "running", "done", "failed", "denied", "expired", "cancelled")
+
+    /**
+     * SPEC §144: the ERI Code sessions started from the chat in these steps, one per task, as cards
+     * under the answer (not rows of the timeline). A malformed step is dropped; a session id or a PR
+     * link that is not well-formed is left out (same rules as the web).
+     */
+    fun codeTasks(steps: List<ChatStep>): List<CodeTask> = steps
+        .filter { it.kind == ChatStep.CODE_TASK }
+        .mapNotNull { s ->
+            val tid = s.taskId.orEmpty()
+            val st = s.state.orEmpty()
+            if (!TASK_ID.matches(tid) || st !in CODE_TASK_STATES) null
+            else CodeTask(tid, st, s.name.orEmpty(), s.text.orEmpty(), s.mode.orEmpty(),
+                s.session.orEmpty().takeIf { SESSION_ID.matches(it) }.orEmpty(),
+                s.url.orEmpty().takeIf { it.startsWith("https://") && it.none(Char::isWhitespace) }.orEmpty())
+        }
+        .distinctBy { it.taskId }
 
     /** "512 B", "84 KB", "12.3 MB", "1.20 GB"; empty when unknown (same as the web, SPEC §137). */
     fun bytes(n: Long?): String = when {
@@ -188,7 +218,8 @@ object StepTimeline {
      */
     fun summary(steps: List<ChatStep>, reasoning: Boolean = true): StepsSummary {
         val shown = steps.filter { s ->
-            s.kind != ChatStep.COMPACTION && s.kind != ChatStep.SHARED_FILE && (reasoning || s.kind != ChatStep.REASONING) &&
+            s.kind != ChatStep.COMPACTION && s.kind != ChatStep.SHARED_FILE && s.kind != ChatStep.CODE_TASK &&
+                (reasoning || s.kind != ChatStep.REASONING) &&
                 (s.kind != ChatStep.TEXT || !s.text.isNullOrBlank())
         }
         return StepsSummary(

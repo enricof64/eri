@@ -331,6 +331,7 @@ from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
 from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)
 from . import extract_tool  # noqa: E402,F401  (estrai_da_documenti, SPEC §120)
 from ..agents import consult as _consult  # noqa: E402,F401  (consult_agent, SPEC §117)
+from . import code_task  # noqa: E402,F401  (ERI Code from the chat, SPEC §144)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.

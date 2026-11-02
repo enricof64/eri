@@ -11,11 +11,12 @@
  * divider in the transcript), permission_mode (the person switched it, §25.17),
  * model (the person changed the session's model between prompts, §125),
  * shared_file (ERI Code's agent handed the person a file: a «Scarica» card, §137),
- * net_access (internet allowed for the session after a private read, or revoked, §138).
+ * net_access (internet allowed for the session after a private read, or revoked, §138),
+ * code_task (an ERI Code session started from the chat: a card with its state, §144).
  */
 
 const KINDS = new Set(['reasoning', 'tool', 'text', 'loop_detected', 'task', 'auto_approved', 'compaction',
-  'permission_mode', 'model', 'shared_file', 'net_access']);
+  'permission_mode', 'model', 'shared_file', 'net_access', 'code_task']);
 
 /** `list` with `step` added, or replacing the step with the same id. */
 export function applyStep(list, step) {
@@ -54,6 +55,7 @@ export function applyReasoningDelta(list, id, delta) {
  *   {type:'compaction', key, reason, status, before, after, error, errorCode}
  *   {type:'shared', key, name, size, mime, note, session, fileId}   (a file to download, §137)
  *   {type:'net', key, state}                           (internet for the session: on | off, §138)
+ *   {type:'codetask', key, state, project, task, mode, session, space, url}   (an ERI Code session, §144)
  */
 export function groupSteps(steps) {
   const rows = [];
@@ -100,6 +102,9 @@ export function groupSteps(steps) {
                   size: Number.isFinite(Number(s.size)) && s.size !== null ? Number(s.size) : null,
                   mime: String(s.mime || ''), note: String(s.note || ''), session: String(s.session || ''),
                   fileId: String(s.file_id) });
+    } else if (s.kind === 'code_task') {
+      const ct = codeTaskRow(s);
+      if (ct) rows.push({ ...ct, key });
     } else if (s.kind === 'net_access') {
       rows.push({ type: 'net', key, state: s.state === 'on' ? 'on' : 'off' });
     } else if (s.kind === 'text') {
@@ -150,4 +155,20 @@ export function fmtBytes(n) {
   if (b < 1024 ** 2) return `${Math.round(b / 1024)} KB`;
   if (b < 1024 ** 3) return `${(b / 1024 ** 2).toFixed(1)} MB`;
   return `${(b / 1024 ** 3).toFixed(2)} GB`;
+}
+
+export const CODE_TASK_STATES = ['approval', 'running', 'done', 'failed', 'denied', 'expired', 'cancelled'];
+
+/**
+ * An ERI Code session started from the chat (SPEC §144), as the card shows it;
+ * null when the step is malformed. `session` only when it is a session id,
+ * `url` only an https link (its PR).
+ */
+export function codeTaskRow(s) {
+  if (!s || s.kind !== 'code_task' || !CODE_TASK_STATES.includes(s.state)) return null;
+  const session = /^[A-Za-z0-9_-]{1,64}$/.test(String(s.session || '')) ? String(s.session) : '';
+  const url = /^https:\/\/\S+$/.test(String(s.url || '')) ? String(s.url) : '';
+  const space = /^ws_[0-9A-Za-z]{26}$/.test(String(s.space || '')) ? String(s.space) : '';
+  return { type: 'codetask', state: s.state, project: String(s.name || ''), task: String(s.text || ''),
+           mode: String(s.mode || ''), session, space, url };
 }

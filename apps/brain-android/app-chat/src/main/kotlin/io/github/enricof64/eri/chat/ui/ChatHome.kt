@@ -465,6 +465,8 @@ fun ChatHome(
         onSaveToProject = if (projectFolders != null && folders.map { it.folder }.hasNextcloud() && !cs.offlineCopy) { m: UiMessage ->
             cs.conversation?.id?.let { cid -> projectFolders.prepareSave(cid, m.id) }
         } else null,
+        // SPEC §144: «Apri sessione» on the card of an ERI Code session started from this chat
+        onOpenCodeSession = code?.let { vm -> { id: String -> vm.open(id) } },
     )
 
     // SPEC §78: no switcher. A new chat is personal; inside a work project it is that

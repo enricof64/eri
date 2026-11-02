@@ -1979,6 +1979,20 @@ function stepsHtml(steps, scope) {
       const model = [r.text, r.mode ? reasoningText(r.mode, t) : ''].filter(Boolean).join(' · ');
       return `<div class="chat-step chat-step--perm chat-step--model" role="note">${escHtml(t('tab.chat.code.model_note', { model }))}</div>`;
     }
+    if (r.type === 'codetask') {
+      // SPEC §144: an ERI Code session started from the chat — state, task, «Apri sessione», the PR
+      const head = t(`tab.chat.code_task.${r.state}`, { project: r.project });
+      const mode = r.mode ? t(`tab.chat.code_task.mode.${r.mode}`) : '';
+      return `<div class="chat-step chat-step--shared chat-step--codetask chat-step--codetask-${escHtml(r.state)}" role="group" aria-label="${escHtml(head)}">`
+        + `<span class="chat-step-mark" aria-hidden="true">${icon('code', { size: 17 })}</span>`
+        + `<span class="chat-step-shared-text"><span class="chat-step-label">${escHtml(head)}</span>`
+        + (r.task || mode ? `<small>${escHtml([r.task, mode].filter(Boolean).join(' · '))}</small>` : '') + '</span>'
+        + (r.url ? `<a class="btn btn-sm chat-step-shared-dl" href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer">`
+          + `${escHtml(t('tab.chat.code_task.open_pr'))}</a>` : '')
+        + (r.session ? `<button type="button" class="btn btn-sm chat-step-shared-dl" data-code-open="${escHtml(r.session)}"`
+          + ` data-code-space="${escHtml(r.space)}">${escHtml(t('tab.chat.code_task.open'))}</button>` : '')
+        + '</div>';
+    }
     if (r.type === 'shared') {
       // SPEC §137: a file ERI Code's agent handed over — «File condiviso: name · size» + Scarica
       const what = [r.name, fmtBytes(r.size)].filter(Boolean).join(' · ');
@@ -2750,6 +2764,8 @@ function bind() {
     if (x.closest('[data-gal-new]')) { openStudio(null); return; }
     const ap = x.closest('[data-approval]');
     if (ap) { decideApproval(ap.dataset.id, ap.dataset.approval); return; }
+    const co = x.closest('[data-code-open]');
+    if (co && /^[A-Za-z0-9_-]{1,64}$/.test(co.dataset.codeOpen || '')) { codeUi.openInChat(co.dataset.codeOpen); return; }
     const opt = x.closest('[data-ask-opt]');
     if (opt && S.askDraft) {
       const q = S.askDraft.question;
