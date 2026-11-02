@@ -123,6 +123,7 @@ class TurnState:
     max_tokens_floor: int = 0
     # A step that only reasoned until max_tokens is retried once (B1 bis).
     length_retried: bool = False
+    context_retried: bool = False   # SPEC §142: one shrink-and-retry per turn
     length_retry_done: bool = False
     # Transient last line of the next LLM step (LAST_STEP_NOTE...), never stored.
     step_note: Optional[str] = None
@@ -1367,6 +1368,58 @@ async def _summary_step(st: TurnState, on_delta: DeltaCb) -> str:
     return content
 
 
+async def _context_retry(st: TurnState, e: ApiError) -> bool:
+    """SPEC §142: the server refused a step as larger than its context. Once
+    per turn: learn the real size from the error (calibration for the next
+    turns' budget), then make the prompt smaller — this turn's tool results
+    and images cut, else the earlier turns condensed now — and say whether
+    the step may run again. A full shared KV cache (another slot) with
+    nothing to cut gets one retry after a pause. Never the same request twice."""
+    if st.context_retried:
+        return False
+    st.context_retried = True
+    real = budget.exceeded_tokens(e.message)
+    if real:
+        budget.calibrate(st.model, budget.estimate(st.messages, st.tools), real)
+    shrunk = budget.shrink_turn(st.messages, st.user_index)
+    condensed = False if shrunk else await _condense_now(st)
+    st.timings["context_retry"] = {"real_tokens": real or None, "shrunk": shrunk, "condensed": condensed}
+    if not (shrunk or condensed):
+        if not budget.is_kv_full(e.message):
+            log.warning("llm: contesto superato al passo %d (modello %s), niente da ridurre", st.step, st.model)
+            return False
+        await asyncio.sleep(CONTEXT_KV_WAIT_S)
+    log.warning("llm: contesto superato al passo %d (modello %s, %s token reali): riprovo %s", st.step,
+                st.model, real or "?", "ridotto" if shrunk or condensed else "dopo una pausa")
+    return True
+
+
+async def _condense_now(st: TurnState) -> bool:
+    """The earlier turns of this session condensed in the turn (forced), the
+    prompt rebuilt around this turn's messages. False when there is nothing
+    to condense or the condensation failed."""
+    sess = st.ctx.session
+    if sess is None or not sess.history or not st.ctx_window:
+        return False
+    cid = st.binding.conversation_id if st.binding is not None else None
+    try:
+        info = await budget.fit(sess, st.model, sess.ctx_fixed or budget.FIXED_GUESS, st.ctx_window,
+                                force=True, cid=cid)
+    except Exception:  # noqa: BLE001 - the turn reports the context error instead
+        log.exception("llm: condensazione dopo il contesto superato")
+        return False
+    if not info.get("condensed"):
+        return False
+    tail = st.messages[st.user_index:]
+    st.messages[:] = ([st.messages[0]] + budget.summary_messages(sess.summary) + list(sess.history) + tail)
+    st.user_index = len(st.messages) - len(tail)
+    st.ctx_condensed = info
+    return True
+
+
+CONTEXT_KV_WAIT_S = 3.0
+
+
 async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: StatusCb) -> TurnResult:
     s = settings()
     text = ""
@@ -1382,7 +1435,23 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                             else None)
             if st.step_note == LENGTH_RETRY_NOTE:
                 st.length_retry_done = True
-            info = await _llm_step(st, None if last else st.tools, on_delta)
+            streamed = [0]
+
+            async def step_delta(d: str, _n: List[int] = streamed) -> None:
+                _n[0] += 1
+                await on_delta(d)
+
+            try:
+                info = await _llm_step(st, None if last else st.tools,
+                                       step_delta if on_delta is not None else None)
+            except ApiError as e:
+                if e.code != "llm.context":
+                    raise
+                # text already shown cannot be taken back: no retry then
+                if streamed[0] or not await _context_retry(st, e):
+                    raise ApiError(502, "llm.context", budget.CONTEXT_FULL_TEXT) from e
+                st.step -= 1        # the same step again, smaller: not one more of the budget
+                continue
             msg = info["message"]
             u = info.get("usage") or {}
             entry = {"step": st.step, "ms": info["ms"],

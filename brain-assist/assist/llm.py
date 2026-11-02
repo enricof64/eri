@@ -63,6 +63,12 @@ def _with_system_line(messages: List[dict], line: str) -> List[dict]:
     return msgs
 
 
+def _error_code(body: str) -> str:
+    """`llm.context` when the server says the request does not fit (SPEC §142), else `llm.error`."""
+    from .context import is_context_exceeded
+    return "llm.context" if is_context_exceeded(body) else "llm.error"
+
+
 async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                max_tokens: Optional[int] = None, timeout: Optional[float] = None,
                template_kwargs: Optional[Dict[str, Any]] = None,
@@ -89,7 +95,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
             raise ApiError(502, "llm.unreachable", type(e).__name__)
         ms = round((time.perf_counter() - t0) * 1000)
         if r.status_code >= 400:
-            raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {_scrub(r.text)[:200]}")
+            body = _scrub(r.text)
+            raise ApiError(502, _error_code(body), f"LiteLLM HTTP {r.status_code}: {body[:200]}")
         d = r.json()
         choice = (d.get("choices") or [{}])[0] or {}
         msg = choice.get("message") or {}
@@ -138,8 +145,8 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                                  template_kwargs=template_kwargs),
                     timeout=max(s.llm_timeout_s, 120)) as r:
                 if r.status_code >= 400:
-                    body = _scrub((await r.aread()).decode(errors="replace"))[:200]
-                    raise ApiError(502, "llm.error", f"LiteLLM HTTP {r.status_code}: {body}")
+                    body = _scrub((await r.aread()).decode(errors="replace"))
+                    raise ApiError(502, _error_code(body), f"LiteLLM HTTP {r.status_code}: {body[:200]}")
                 async for line in r.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -150,6 +157,13 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                         ev = json.loads(data)
                     except ValueError:
                         continue
+                    if ev.get("error"):
+                        # SPEC §142: an error after the stream started (llama.cpp's
+                        # «Context size has been exceeded.» arrives this way): never
+                        # an empty answer that looks like a model that said nothing
+                        err = ev["error"]
+                        text = _scrub(str(err.get("message") if isinstance(err, dict) else err))
+                        raise ApiError(502, _error_code(text), f"LiteLLM stream error: {text[:200]}")
                     if ev.get("usage"):
                         usage = ev["usage"]
                     for ch in ev.get("choices") or []:
