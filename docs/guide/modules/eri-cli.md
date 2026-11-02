@@ -32,6 +32,10 @@ The package is not published on the public npm registry yet: install the tarball
 
 To get a pairing code, open the dashboard's «Collega l'app» page.
 
+Signing in from inside a session with `/login` instead of `eri login` on the command line offers ERI's own
+sign-in (Pocket ID or the server's provider, else pasting a token), not Pi's AI-model providers — and works
+even before a first `eri login` (internal ticket #48).
+
 ## How to test
 
 Run `eri --help` for the options. Then run `eri -p "ciao"`: you should get one answer from your server.

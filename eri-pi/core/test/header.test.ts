@@ -49,7 +49,8 @@ describe("header", () => {
     const lines = headerLines({ ...FACTS, model: null }, 120, { level: "none", appearance: "dark", lang: "it", style: TAGS });
     const text = lines.join("\n");
     assert.match(text, /<m>modello {3}<\/m><d>nessuno: eri login<\/d>/);
-    assert.match(text, /<b><a>ERI Code<\/a><\/b><d> · eri 0\.1\.0 \(Pi 1\.3\.0\)<\/d>/);
+    assert.match(text, /<b><a>ERI Code<\/a><\/b><d> · eri 0\.1\.0<\/d>/);
+    assert.ok(!text.includes("Pi"), "the splash header names only ERI (internal ticket #48)");
   });
 
   it("cuts long facts with an ellipsis instead of wrapping", () => {

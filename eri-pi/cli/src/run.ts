@@ -26,6 +26,7 @@ import { isHeadless, mayChooseModel, parseEriArgs } from "./args.ts";
 import { llmBase } from "./invite.ts";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.ts";
 import { msg } from "./messages.ts";
+import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
 import { CREDENTIALS_FILE, credentialsTooOpen, piHasDefaultProvider, readConfig, readToken } from "./store.ts";
 
@@ -200,6 +201,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           agentDir: dir,
           env: io.env,
           doctor: () => doctorLines(dir, io.envToken !== null),
+          oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
+          refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),
         }),
       },
     ],

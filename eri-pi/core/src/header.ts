@@ -57,7 +57,10 @@ export function factLines(f: HeaderFacts, lang: Lang, style: Styler = PLAIN): st
   const pad = Math.max(...labels.map((l) => l.length)) + 2;
   const row = (label: string, value: string) => style.muted(label.padEnd(pad)) + value;
   return [
-    `${style.bold(style.accent("ERI Code"))}${style.dim(` · eri ${f.eriVersion} (Pi ${f.piVersion})`)}`,
+    // Built on Pi (earendil-works/pi, MIT): `eri --version` and `/doctor` carry
+    // that credit (`f.piVersion` stays part of `HeaderFacts` for them); the
+    // splash a person sees every session names only ERI (internal ticket #48).
+    `${style.bold(style.accent("ERI Code"))}${style.dim(` · eri ${f.eriVersion}`)}`,
     style.muted(t(lang, "hello")),
     "",
     row(labels[0], f.project),
