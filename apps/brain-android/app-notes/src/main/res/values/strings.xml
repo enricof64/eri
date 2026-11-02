@@ -67,8 +67,10 @@
     <string name="dictate_stop">Stop dictation</string>
     <string name="dictating">Listening… tap the mic again to stop</string>
     <string name="transcribing">Transcribing…</string>
-    <string name="dictation_failed">Dictation failed: %1$s</string>
+    <string name="dictation_failed">Dictation failed, try again</string>
     <string name="mic_denied">Without the microphone permission there is no dictation.</string>
+    <string name="mic_unavailable">Microphone not available</string>
+    <string name="dictation_no_speech">I didn\'t hear anything</string>
     <string name="dictation_offline">Dictation uses the server: not available offline.</string>
 
     <!-- settings / sync -->
@@ -110,6 +112,13 @@
     <string name="fmt_bold">Bold</string>
     <string name="fmt_bullet">Bulleted list</string>
     <string name="fmt_image">Add an image</string>
+    <string name="fmt_heading">Heading</string>
+    <string name="fmt_heading_1">Heading</string>
+    <string name="fmt_heading_2">Heading 2</string>
+    <string name="fmt_heading_3">Heading 3</string>
+    <string name="fmt_heading_normal">Normal</string>
+    <string name="fmt_code_inline">Inline code</string>
+    <string name="fmt_code_block">Code block</string>
     <string name="image">Image</string>
     <string name="image_remove">Remove image</string>
     <string name="image_unreadable">This image cannot be read.</string>

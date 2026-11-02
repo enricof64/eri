@@ -63,8 +63,10 @@
     <string name="dictate_stop">Ferma la dettatura</string>
     <string name="dictating">Ascolto… tocca di nuovo il microfono per fermare</string>
     <string name="transcribing">Trascrizione…</string>
-    <string name="dictation_failed">Dettatura non riuscita: %1$s</string>
+    <string name="dictation_failed">Dettatura non riuscita, riprova</string>
     <string name="mic_denied">Senza il permesso del microfono non si può dettare.</string>
+    <string name="mic_unavailable">Microfono non disponibile</string>
+    <string name="dictation_no_speech">Non ho sentito nulla</string>
     <string name="dictation_offline">La dettatura usa il server: offline non è disponibile.</string>
 
     <string name="sync">Sincronizzazione</string>
@@ -105,6 +107,13 @@
     <string name="fmt_bold">Grassetto</string>
     <string name="fmt_bullet">Elenco puntato</string>
     <string name="fmt_image">Aggiungi un\'immagine</string>
+    <string name="fmt_heading">Titolo</string>
+    <string name="fmt_heading_1">Titolo</string>
+    <string name="fmt_heading_2">Titolo 2</string>
+    <string name="fmt_heading_3">Titolo 3</string>
+    <string name="fmt_heading_normal">Normale</string>
+    <string name="fmt_code_inline">Codice in linea</string>
+    <string name="fmt_code_block">Blocco di codice</string>
     <string name="image">Immagine</string>
     <string name="image_remove">Togli l\'immagine</string>
     <string name="image_unreadable">Questa immagine non si può leggere.</string>

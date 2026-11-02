@@ -1,8 +1,6 @@
 package io.github.enricof64.eri.notes.ui
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,8 +44,14 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.FormatBold
+import androidx.compose.material.icons.rounded.FormatClear
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LooksOne
+import androidx.compose.material.icons.rounded.LooksTwo
+import androidx.compose.material.icons.rounded.Looks3
+import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
@@ -80,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,7 +92,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -101,6 +105,9 @@ import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.eri.NoteEri
 import io.github.enricof64.eri.notes.eri.RepositoryEriBackend
 import io.github.enricof64.eri.notes.sync.SyncStatus
+import io.github.enricof64.eri.shared.assist.voice.DictationError
+import io.github.enricof64.eri.shared.assist.voice.DictationPhase
+import io.github.enricof64.eri.shared.assist.voice.DictationState
 import io.github.enricof64.eri.shared.nav.ChatLink
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.profile.Profile
@@ -129,8 +136,25 @@ data class EditorChrome(
     val recording: Boolean = false,
     val transcribing: Boolean = false,
     val uploading: Boolean = false,
+    /** Ticket #44: what was understood so far while recording (tentative, shown muted). */
+    val partial: String = "",
     /** «Chiedi a ERI» may send the note to the server (Settings → ERI). */
     val eriEnabled: Boolean = true,
+)
+
+/**
+ * Ticket #44: the dictation session's state as the editor's chrome shows it.
+ * Pure (no Compose) so it is unit-testable: [EditorChrome.recording] is what
+ * drives both the pill's stop icon and `View.keepScreenOn` (the screen must
+ * not turn off while [recording] is true), and [EditorChrome.partial] is the
+ * tentative text shown live instead of the static "listening" label.
+ */
+fun editorChromeForDictation(state: DictationState, uploading: Boolean, eriEnabled: Boolean): EditorChrome = EditorChrome(
+    recording = state.phase == DictationPhase.RECORDING,
+    transcribing = state.phase == DictationPhase.TRANSCRIBING,
+    uploading = uploading,
+    partial = state.partial,
+    eriEnabled = eriEnabled,
 )
 
 @Composable
@@ -172,39 +196,26 @@ fun NoteEditorPane(
     val scope = rememberCoroutineScope()
     val eriOn by NotesPrefs.eriReadsNotes(context).collectAsStateWithLifecycle()
 
-    // ── dictation (server STT, online only) ─────────────────────────────────
-    val recorder = remember { DictationRecorder(context.applicationContext) }
-    var recording by remember { mutableStateOf(false) }
-    var transcribing by remember { mutableStateOf(false) }
-    DisposableEffect(recorder) { onDispose { recorder.stopAndDiscard() } }
-    fun startRecording() {
-        runCatching { recorder.start() }
-            .onSuccess { recording = true }
-            .onFailure { Toast.makeText(context, localRes.getString(R.string.dictation_failed, it.message ?: "?"), Toast.LENGTH_LONG).show() }
-    }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startRecording() else Toast.makeText(context, R.string.mic_denied, Toast.LENGTH_LONG).show()
+    // ── dictation (server STT, online only; SPEC §91 live partials, ticket #44) ─
+    val dictation = rememberNoteDictation(app) { said -> if (said.isNotBlank()) text.insertLines(listOf(said)) }
+    val dictationState by dictation.state.collectAsStateWithLifecycle()
+    val withMic = rememberWithMic { Toast.makeText(context, R.string.mic_denied, Toast.LENGTH_LONG).show() }
+    LaunchedEffect(dictationState.error) {
+        val msg = when (dictationState.error) {
+            null -> return@LaunchedEffect
+            DictationError.NO_SPEECH -> localRes.getString(R.string.dictation_no_speech)
+            DictationError.MIC -> localRes.getString(R.string.mic_unavailable)
+            DictationError.OFFLINE -> localRes.getString(R.string.dictation_offline)
+            DictationError.FAILED -> localRes.getString(R.string.dictation_failed)
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        dictation.clearError()
     }
     fun toggleDictation() {
-        if (recording) {
-            recording = false
-            val audio = recorder.stop() ?: return
-            transcribing = true
-            scope.launch {
-                try {
-                    val said = app.repository.notes().transcribe(audio, "audio/mp4", Locale.getDefault().language).trim()
-                    if (said.isNotEmpty()) text.insertLines(listOf(said))
-                } catch (e: BrainApiException) {
-                    Toast.makeText(context, localRes.getString(R.string.dictation_failed, e.message), Toast.LENGTH_LONG).show()
-                } finally {
-                    transcribing = false
-                }
-            }
-        } else if (!online) {
-            Toast.makeText(context, R.string.dictation_offline, Toast.LENGTH_SHORT).show()
-        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startRecording()
-        } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        val recording = dictationState.phase == DictationPhase.RECORDING
+        if (recording) dictation.toggle()
+        else if (!online) Toast.makeText(context, R.string.dictation_offline, Toast.LENGTH_SHORT).show()
+        else withMic { dictation.toggle() }
     }
 
     // ── images (stored next to the note on Nextcloud, SPEC §24.6) ──────────
@@ -351,7 +362,7 @@ fun NoteEditorPane(
         save = st.save,
         status = status,
         preview = st.preview,
-        chrome = EditorChrome(recording, transcribing, uploading, eriOn != false),
+        chrome = editorChromeForDictation(dictationState, uploading, eriOn != false),
         eri = eriState,
         assistantName = assistantName,
         showBack = showBack,
@@ -498,6 +509,11 @@ internal fun NoteEditorContent(
     var menu by remember { mutableStateOf(false) }
     BackHandler(enabled = eri.open) { eriActions.close() }
 
+    // Ticket #44: the screen must not turn off while dictating.
+    val view = LocalView.current
+    LaunchedEffect(view, chrome.recording) { view.keepScreenOn = chrome.recording }
+    DisposableEffect(view) { onDispose { view.keepScreenOn = false } }
+
     // The orb: thinks while ERI works, speaks for a moment when an answer arrives.
     var speaking by remember { mutableStateOf(false) }
     LaunchedEffect(eri.answers) {
@@ -578,16 +594,18 @@ internal fun NoteEditorContent(
                     Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
             }
             val hint = when {
-                chrome.recording -> stringResource(R.string.dictating)
+                // Ticket #44: what was understood so far, live, instead of the static "listening" label.
+                chrome.recording -> chrome.partial.ifBlank { stringResource(R.string.dictating) }
                 chrome.transcribing -> stringResource(R.string.transcribing)
                 chrome.uploading -> stringResource(R.string.image_uploading)
                 else -> null
             }
             if (hint != null) {
-                Row(Modifier.padding(start = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                Row(Modifier.padding(start = 26.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!chrome.recording) CircularProgressIndicator(Modifier.size(12.dp), color = c.t3, strokeWidth = 1.5.dp)
-                    Text(hint, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3)
+                    Text(hint, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3,
+                        maxLines = if (chrome.recording) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             FormatPill(
@@ -602,6 +620,9 @@ internal fun NoteEditorContent(
                 onDraw = onDraw,
                 onMic = onMic,
                 onOrb = onOrb,
+                onHeading = text::heading,
+                onCodeInline = text::code,
+                onCodeBlock = text::codeBlock,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
             )
         }
@@ -658,8 +679,14 @@ internal fun FormatPill(
     onOrb: () -> Unit,
     modifier: Modifier = Modifier,
     onDraw: () -> Unit = {},
+    // Ticket #47: headings (1-3, 0 = Normale) and code, behind one "text format" menu (the pill has no
+    // room for six more icons).
+    onHeading: (Int) -> Unit = {},
+    onCodeInline: () -> Unit = {},
+    onCodeBlock: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
+    var formatMenu by remember { mutableStateOf(false) }
     Row(
         modifier.fillMaxWidth().height(56.dp)
             .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -670,6 +697,30 @@ internal fun FormatPill(
     ) {
         if (tools) {
             PillTool(Icons.Rounded.FormatBold, stringResource(R.string.fmt_bold), onClick = onBold)
+            Box {
+                PillTool(Icons.Rounded.Title, stringResource(R.string.fmt_heading), onClick = { formatMenu = true })
+                DropdownMenu(expanded = formatMenu, onDismissRequest = { formatMenu = false }, containerColor = c.s1) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_heading_1)) },
+                        leadingIcon = { Icon(Icons.Rounded.LooksOne, null) },
+                        onClick = { formatMenu = false; onHeading(1) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_heading_2)) },
+                        leadingIcon = { Icon(Icons.Rounded.LooksTwo, null) },
+                        onClick = { formatMenu = false; onHeading(2) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_heading_3)) },
+                        leadingIcon = { Icon(Icons.Rounded.Looks3, null) },
+                        onClick = { formatMenu = false; onHeading(3) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_heading_normal)) },
+                        leadingIcon = { Icon(Icons.Rounded.FormatClear, null) },
+                        onClick = { formatMenu = false; onHeading(0) })
+                    HorizontalDivider(color = c.line2)
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_code_inline)) },
+                        leadingIcon = { Icon(Icons.Rounded.Code, null) },
+                        onClick = { formatMenu = false; onCodeInline() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.fmt_code_block)) },
+                        leadingIcon = { Icon(Icons.Rounded.Code, null) },
+                        onClick = { formatMenu = false; onCodeBlock() })
+                }
+            }
             PillTool(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(R.string.fmt_bullet), onClick = onBullet)
             PillTool(Icons.Rounded.CheckBox, stringResource(R.string.add_checklist), onClick = onCheck)
             PillTool(Icons.Rounded.Image, stringResource(R.string.fmt_image), enabled = !busy, onClick = onImage)

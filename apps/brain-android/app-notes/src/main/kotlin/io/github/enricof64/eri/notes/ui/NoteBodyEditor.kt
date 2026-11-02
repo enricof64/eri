@@ -52,6 +52,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
@@ -225,6 +226,26 @@ class NoteTextState(initial: String, private val onChange: (String) -> Unit) {
         onBlock(a.index, TextFieldValue(text, TextRange(s, e)))
     }
 
+    /** Ticket #47: inline code around the selection, the same convention as [bold]. */
+    fun code() {
+        val a = active
+        if (a == null || a.index < 0) {
+            val last = blocks.indexOfLast { it !is NoteDoc.Image }
+            if (last < 0) return
+            val t = blocks[last].text
+            val (text, s, e) = NoteDoc.code(t, t.length, t.length)
+            onBlock(last, TextFieldValue(text, TextRange(s, e)))
+            focus(last)
+            return
+        }
+        val v = a.value
+        val (text, s, e) = NoteDoc.code(v.text, v.selection.start, v.selection.end)
+        onBlock(a.index, TextFieldValue(text, TextRange(s, e)))
+    }
+
+    /** Ticket #47: Titolo/Titolo 2/Titolo 3 ([level] 1-3) or Normale ([level] 0) for the cursor's line. */
+    fun heading(level: Int) = commit(NoteDoc.toggleHeading(parts.body, cursor() ?: endCursor(), level), from = null, typed = null)
+
     fun bullet() = commit(NoteDoc.toggleBullet(parts.body, cursor() ?: endCursor()), from = null, typed = null)
 
     fun checklist() {
@@ -233,6 +254,13 @@ class NoteTextState(initial: String, private val onChange: (String) -> Unit) {
             // nothing focused: a new item at the end
             commit(NoteDoc.insertLinesAfter(parts.body.trimEnd('\n'), null, listOf("- [ ] ")), from = null, typed = null)
         } else commit(NoteDoc.toggleChecklist(parts.body, c), from = null, typed = null)
+    }
+
+    /** Ticket #47: a fenced code block after the cursor's line (or at the end with nothing focused). */
+    fun codeBlock() {
+        val c = cursor()
+        if (c == null) commit(NoteDoc.insertCodeBlock(parts.body.trimEnd('\n'), null), from = null, typed = null)
+        else commit(NoteDoc.insertCodeBlock(parts.body, c), from = null, typed = null)
     }
 
     /** [lines] after the cursor's line (or at the end): an image, a dictation. */
@@ -416,6 +444,10 @@ class MarkdownLite(private val c: BrainPalette) : VisualTransformation {
     private val boldRe = Regex("""\*\*(?=\S)(.+?)(?<=\S)\*\*""")
     private val headRe = Regex("""^(#{1,6})\s.*$""", RegexOption.MULTILINE)
     private val bulletRe = Regex("""^(\s*)[-*+](\s)""", RegexOption.MULTILINE)
+    // Ticket #47: inline code and fenced code blocks, styled monospace with a dim background.
+    private val codeInlineRe = Regex("""`([^`\n]+)`""")
+    private val codeFenceRe = Regex("""(?m)^```[^\n]*\n(?:.*\n)*?```$""")
+    private val codeFenceMarkRe = Regex("""^```[^\n]*$""", RegexOption.MULTILINE)
 
     override fun filter(text: AnnotatedString): TransformedText = TransformedText(style(text.text), OffsetMapping.Identity)
 
@@ -432,6 +464,15 @@ class MarkdownLite(private val c: BrainPalette) : VisualTransformation {
                 addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
                 addStyle(SpanStyle(color = c.t3), m.range.first, m.range.first + 2)
                 addStyle(SpanStyle(color = c.t3), m.range.last - 1, m.range.last + 1)
+            }
+            for (m in codeFenceRe.findAll(raw)) {
+                addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.s3), m.range.first, m.range.last + 1)
+            }
+            for (m in codeFenceMarkRe.findAll(raw)) addStyle(SpanStyle(color = c.t3), m.range.first, m.range.last + 1)
+            for (m in codeInlineRe.findAll(raw)) {
+                addStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.s3), m.range.first, m.range.last + 1)
+                addStyle(SpanStyle(color = c.t3), m.range.first, m.range.first + 1)
+                addStyle(SpanStyle(color = c.t3), m.range.last, m.range.last + 1)
             }
         }
     }
