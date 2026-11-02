@@ -131,6 +131,26 @@ class CodeApiTest {
         assertEquals("code.openspec_consent", e.code)
     }
 
+    // SPEC §145: «Manda a ERI Code» — the artifact sent with the session, the project's checkout
+    @Test fun createSendsTheArtifactOnlyWhenGiven() = runTest {
+        val a = api(body = """{"id":"a4","status":"idle"}""")
+        a.create(CodeCreateRequest(mode = "worktree", path = "demo-app", artifactId = "art_0123456789abcdef"))
+        assertEquals("art_0123456789abcdef", Json.parseToJsonElement(bodies.last()).jsonObject["artifact_id"]!!.jsonPrimitive.content)
+        a.create(CodeCreateRequest(mode = "worktree", path = "demo-app"))
+        assertNull(Json.parseToJsonElement(bodies.last()).jsonObject["artifact_id"])
+    }
+
+    @Test fun checkoutReadsHowTheProjectOpens() = runTest {
+        val a = api(body = """{"project_id":"pr_01JAAAAAAAAAAAAAAAAAAAAAA1","name":"Acme","slug":"acme","space_id":null,
+            "mode":"worktree","path":"app"}""")
+        val c = a.checkout("pr_01JAAAAAAAAAAAAAAAAAAAAAA1")!!
+        assertEquals("/v1/code/projects/pr_01JAAAAAAAAAAAAAAAAAAAAAA1/checkout", seen.last().url.encodedPath)
+        assertEquals("app", c.path)
+        assertEquals("worktree", c.mode)
+        assertNull(c.spaceId)
+        assertNull(api(HttpStatusCode.Conflict, """{"error":{"code":"code.checkout_no_checkout","message":"x"}}""").checkout("pr_x"))
+    }
+
     @Test fun projectsAskForDetails() = runTest {
         val l = api(body = """{"root":"/p","results":[{"path":"demo-app","git":true,"kind":"repo","branch":"main","dirty":false},
             {"path":"notes","git":false,"kind":"folder"}]}""").projects()

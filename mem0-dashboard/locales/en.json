@@ -2279,7 +2279,9 @@
           "ui": "Card",
           "other": "Artifact"
         },
-        "none": "No artifacts yet: ask for a page, a chart or a document in a chat."
+        "none": "No artifacts yet: ask for a page, a chart or a document in a chat.",
+        "to_code": "Send to ERI Code",
+        "to_code_task": "Read the project's artifact «{title}» (id {id}) and "
       },
       "mcp": {
         "disabled": "MCP servers are disabled on this server.",
@@ -3129,7 +3131,9 @@
           "download": "Download"
         },
         "model_idle_only": "You can change the model between prompts, when the session is idle.",
-        "model_paid_confirm": "Switch this session to {model}, a paid API model?"
+        "model_paid_confirm": "Switch this session to {model}, a paid API model?",
+        "artifact_sent": "The artifact «{title}» is sent to the session: ERI Code reads it with read_artifact.",
+        "artifact_pick_project": "The chat is not in a project: pick the project below."
       },
       "ask": {
         "label": "Questions from the assistant",

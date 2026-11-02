@@ -8,7 +8,8 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions                     {mode, path|slug, task? (empty = ready, waits for the first message), model?, planner_model?,
                                                   reasoning?, planner_reasoning? (SPEC §125), base?, check?,
                                                   code_mode?: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
-                                                  auto_confirmed? (required for semi_auto/full_auto); (or legacy session_mode/permission_mode; ticket #42)}
+                                                  auto_confirmed? (required for semi_auto/full_auto); (or legacy session_mode/permission_mode; ticket #42),
+                                                  artifact_id? (SPEC §145: an artifact the session may read)}
     GET    /v1/code/sessions                     list
     GET    /v1/code/sessions/{id}                state (+ runner state)
     GET    /v1/code/sessions/{id}/events         SSE (`?after=<seq>`, `?view=1` for screen view), `?wait=0` JSON snapshot
@@ -222,6 +223,9 @@ class CreateIn(BaseModel):
     # SPEC §144: start WITHOUT the host tools (only ever removes them): the
     # session gets them through its own approval flow (host access, §27.9)
     host_off: bool = False
+    # SPEC §145: «Manda a ERI Code» on an artifact — the session may read it with
+    # read_artifact (the person must see it from the project's space)
+    artifact_id: Optional[str] = Field(None, max_length=40, pattern=r"^art_[0-9a-f]{1,32}$")
 
 
 async def _work_project(p: Principal, req: CreateIn) -> Dict[str, Any]:
@@ -299,6 +303,14 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
         raise ApiError(422, "code.mode_workspace", "Plan and Task modes need a git workspace (worktree or new)")
 
     project = await _work_project(p, req) if in_space else None
+    if req.artifact_id:
+        from ..artifacts import routes as artifact_routes
+        try:
+            await artifact_routes.visible(req.artifact_id, p)
+        except ApiError:
+            raise ApiError(422, "code.artifact_space",
+                           "this artifact cannot be read from the project's space: its chat is in another "
+                           "space or not visible to you (file the chat in the project first)")
     try:
         person, scope = model_registry.caller(p)
         executor, planner = model_registry.resolve_code(person, req.model, req.planner_model, scope=scope)
@@ -350,6 +362,8 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
                 except ApiError as e:
                     out["full_auto"] = {"status": "unavailable", "reason": e.message}
 
+        if req.artifact_id and out.get("id"):
+            svc.update(out["id"], artifacts=json.dumps([req.artifact_id]))
         if in_space:
             out["can_manage"] = True          # its author
         return out

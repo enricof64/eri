@@ -360,6 +360,19 @@ fun ChatHome(
             else -> actionFailed
         }
     }
+    // SPEC §145: «Manda a ERI Code» — the new-session form on the chat's project, with the artifact
+    val toCodeTask = stringResource(R.string.artifact_to_code_task)
+    val sendToCode: (() -> Unit)? = if (code != null && codeOffered) ({
+        viewer.ref?.let { ref ->
+            val projectId = io.github.enricof64.eri.chat.code.ArtifactToCode.brainProject(cs.conversation, hs.projects)
+            val task = io.github.enricof64.eri.chat.code.ArtifactToCode.task(toCodeTask, viewer.title, ref.id)
+            artifacts.close()
+            settings = SettingsPage.CODE
+            code.newSessionFromArtifact(projectId, task, ref.id, viewer.title)
+            scope.launch { drawer.close() }
+        }
+        Unit
+    }) else null
     val viewerActions = ArtifactViewerActions(
         onClose = artifacts::close,
         onVersion = artifacts::selectVersion,
@@ -368,6 +381,7 @@ fun ChatHome(
         onRetry = artifacts::retry,
         onPreviewCrashed = { artifacts.previewCrashed(crashedText) },
         fileBytes = artifacts::fileBytes,
+        onSendToCode = sendToCode,
         // #354: a follow-up tapped in an OpenUI card is sent as if typed
         onCardMessage = { m ->
             when (m) {
@@ -528,6 +542,14 @@ fun ChatHome(
         history.setProject(id)
         settings = SettingsPage.PROJECTS
         spaces?.onPendingFolderHandled()
+    }
+    // SPEC §145: the first message of a session sent from an artifact, in its composer once it is open
+    val codeDraft = code?.drafts?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(codeDraft, cs.conversation?.id) {
+        val (cid, text) = codeDraft ?: return@LaunchedEffect
+        if (cs.conversation?.id != cid) return@LaunchedEffect
+        conversation.setDraft(text)
+        code?.draftHandled()
     }
     // a draft handed over with a new work chat: in the composer once that chat is open
     LaunchedEffect(spaces?.pendingDraft, cs.conversation?.id) {

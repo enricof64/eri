@@ -358,6 +358,13 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkPro
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
         .widthIn(max = 720.dp)) {
         f.error?.let { ErrorBox(it) }
+        // SPEC §145: «Manda a ERI Code» — which artifact goes with the session, and pick the project
+        if (f.artifactId != null) {
+            Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId }) +
+                (if (f.pickProject && !onSource) " " + stringResource(R.string.code_artifact_pick_project) else ""),
+                style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = BrainTheme.colors.t2,
+                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        }
         if (!onSource) ProjectStep(f, vm, onOpenWorkProject) else {
             SourceStep(f, vm)
             if (f.work) WorkVisibilityRow(f.private) { p -> vm.editForm { it.copy(private = p) } }

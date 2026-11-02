@@ -4,6 +4,7 @@ import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeCheckResult
+import io.github.enricof64.eri.shared.history.CodeCheckout
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
@@ -132,6 +133,13 @@ class CodeApi(
      * every space with their local folders, and the folders of no project. Null when the server
      * does not offer it (older server, not the owner, not the personal space).
      */
+    /** SPEC §145: how ERI Code opens [projectId] («Manda a ERI Code»); 404/409 = none. */
+    suspend fun checkout(projectId: String): CodeCheckout? = try {
+        get("/v1/code/projects/${seg(projectId)}/checkout", CodeCheckout.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status in setOf(403, 404, 409)) null else throw e
+    }
+
     suspend fun catalogAll(): CodeCatalogAll? = try {
         get("/v1/code/catalog/all", CodeCatalogAll.serializer())
     } catch (e: BrainApiException) {

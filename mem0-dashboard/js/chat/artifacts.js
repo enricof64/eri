@@ -89,6 +89,49 @@ export function contentPath(id, version) {
   return `/v1/artifacts/${enc(id)}?version=${Number(version)}`;
 }
 
+// ── «Manda a ERI Code» (SPEC §145) ──────────────────────────────────────────
+const ART_ID_RX = /^art_[0-9a-f]{1,32}$/;
+const PROJECT_ID_RX = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A well-formed artifact id, else ''. */
+export function artifactId(x) {
+  const s = String(x || '');
+  return ART_ID_RX.test(s) ? s : '';
+}
+
+/**
+ * The Brain project of a conversation ('' = the chat is in no project): its
+ * work fields (`conv.project.brain_project_id`), else its chat folder's link.
+ */
+export function chatBrainProject(conv, folders) {
+  if (!conv) return '';
+  const own = conv.project && conv.project.brain_project_id;
+  const folder = conv.project_id ? (folders || []).find(f => f && f.id === conv.project_id) : null;
+  const pid = String(own || (folder && folder.brain_project_id) || '');
+  return PROJECT_ID_RX.test(pid) ? pid : '';
+}
+
+/** The first message of the new ERI Code session: the person finishes it. */
+export function codeTaskText(t, a) {
+  const title = String((a && a.title) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return t('tab.chat.artifacts.to_code_task', { title: title || artifactId(a && a.id), id: artifactId(a && a.id) });
+}
+
+/**
+ * The folder of the new-session form for that project: a work row names its
+ * project; a personal one is found from the project's checkout (`GET
+ * /v1/code/projects/{id}/checkout`). null = the person picks it.
+ */
+export function folderFor(rows, projectId, checkout) {
+  const list = rows || [];
+  if (!projectId) return null;
+  const byProject = list.find(r => r && r.project_id === projectId);
+  if (byProject) return byProject.path;
+  const path = checkout && (checkout.mode === 'worktree' || checkout.mode === 'direct') ? checkout.path : '';
+  const byPath = path ? list.find(r => r && r.path === path) : null;
+  return byPath ? byPath.path : null;
+}
+
 /**
  * Panel state of ONE conversation: the artifacts known so far (tabs, in
  * creation order), the active one, the version shown of each, preview/code.

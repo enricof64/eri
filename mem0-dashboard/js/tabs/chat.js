@@ -50,7 +50,7 @@ import {
   TurnState, newTurnId, fileMessages, checkFiles, fmtSize,
   safeSnippet, siblingTarget, editParent, exportName, adoptsResearchTurn,
 } from '../chat/stream.js';
-import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel } from '../chat/artifacts.js';
+import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../chat/artifacts.js';
 import { createArtifactPanel } from '../chat/artifacts-panel.js';
 import { cardPending, patchLive, renderKeeping, sig as htmlSig } from '../chat/inline-cards.js';
 import * as pf from '../chat/project-folders-ui.js';
@@ -242,6 +242,9 @@ export async function init(el) {
           : r.status === 'created' ? 'tab.chat.artifacts.action_asked' : 'tab.chat.artifacts.action_failed')))
         .catch(e => toast(errorText(e)));
     },
+    // SPEC §145: «Manda a ERI Code» — a new session on the chat's project that reads it
+    canSendToCode: () => codeUi.access() !== 'forbidden',
+    onSendToCode: a => sendArtifactToCode(a),
   });
   // Project folders (SPEC §21): logic and DOM in js/chat/project-folders*.js
   pf.configure({ assist, base: BASE, t, escHtml, toast, modal, errorText });
@@ -1671,6 +1674,18 @@ async function loadAllArtifacts(more = false) {
     S.artNext = d.next_before || null;
   } catch (e) { S.allArtifacts = S.allArtifacts || []; toast(errorText(e)); }
   if (alive() && S.view === 'artifacts') renderPage();
+}
+
+/**
+ * SPEC §145: «Manda a ERI Code» on an artifact — the new-session form of ERI
+ * Code, on the chat's project (none: the person picks it in the form), with the
+ * artifact sent to the session and a first message to finish.
+ */
+function sendArtifactToCode(a) {
+  const projectId = chatBrainProject(S.current?.conv, S.projects);
+  const task = codeTaskText(t, a);
+  showView('code');
+  codeUi.startNewFor({ projectId, task, artifact: { id: a.id, title: a.title } });
 }
 
 /** Opens an artifact of any conversation: its conversation, then the panel. */

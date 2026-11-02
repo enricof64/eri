@@ -76,6 +76,8 @@ interface CodeSource {
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
     /** The unified catalog (SPEC §28.2): personal space only, ERI Code owner only; default = null (older server). */
     suspend fun catalogAll(): CodeCatalogAll? = null
+    /** SPEC §145: how ERI Code opens a project («Manda a ERI Code»); null = none / older server. */
+    suspend fun checkout(projectId: String): io.github.enricof64.eri.shared.history.CodeCheckout? = null
     suspend fun models(): CodeModelList
     suspend fun capabilities(): CodeCapabilities
     suspend fun create(body: CodeCreateRequest): CodeSession
@@ -149,6 +151,7 @@ class ApiCodeSource(
     override suspend fun projects() = api().projects()
     override suspend fun catalog() = api().catalog()
     override suspend fun catalogAll() = api().catalogAll()
+    override suspend fun checkout(projectId: String) = api().checkout(projectId)
     override suspend fun models() = api().models()
     override suspend fun capabilities() = api().capabilities()
     override suspend fun create(body: CodeCreateRequest) = api().create(body)
@@ -290,6 +293,13 @@ data class NewSessionForm(
     val forks: Map<String, ForkPanel> = emptyMap(),
     /** Unified catalog (SPEC §28.2): work projects and unlinked folders from catalogAll(); only personal space. */
     val unified: List<CodeUnifiedProject> = emptyList(),
+    /** SPEC §145: «Manda a ERI Code» — the artifact sent to the session (read_artifact may read it). */
+    val artifactId: String? = null,
+    val artifactTitle: String = "",
+    /** SPEC §145: the first message, put in the session's composer once it opens (never sent by itself). */
+    val firstDraft: String = "",
+    /** The chat had no project (or its folder is not here): the person picks it. */
+    val pickProject: Boolean = false,
 ) {
     /** The catalog is a work space's: sessions belong to a project, `direct`/`new` are refused. */
     val work: Boolean get() = spaceProjects.isNotEmpty() || projects.any { it.projectId != null }
@@ -358,6 +368,7 @@ data class NewSessionForm(
         openspecInit = if (needsOpenspecConsent && openspecConsent) true else null,
         autoConfirmed = if (codeMode in CodeMode.AUTO && autoConfirmed) true else null,
         projectId = if (!work) null else if (mode == CodeSessionSource.CLONE) workProject else selectedProject?.projectId,
+        artifactId = ArtifactToCode.validId(artifactId),
         visibility = if (!work) null else if (private) "private" else "project",
     )
     /** Paid models chosen: the note to show (cost is billed by the provider). */
@@ -693,8 +704,28 @@ class CodeViewModel(
      */
     fun newSessionFor(projectId: String) = newSession(preselect = projectId)
 
-    fun newSession(preselect: String? = null) {
-        _state.update { it.copy(page = CodePage.NEW, form = NewSessionForm()) }
+    /**
+     * SPEC §145: «Manda a ERI Code» on an artifact — the form on the chat's project
+     * [projectId] (null: the person picks it) with the artifact sent to the session;
+     * [draft], the first message to finish, waits in the session's composer ([drafts]).
+     */
+    fun newSessionFromArtifact(projectId: String?, draft: String, artifactId: String, artifactTitle: String) =
+        newSession(preselect = projectId, draft = draft, artifactId = ArtifactToCode.validId(artifactId), artifactTitle = artifactTitle,
+            fallbackCheckout = true)
+
+    /** SPEC §145: (conversation id of a new session, text for its composer); null = none waiting. */
+    private val _drafts = MutableStateFlow<Pair<String, String>?>(null)
+    val drafts: StateFlow<Pair<String, String>?> = _drafts.asStateFlow()
+
+    /** The chat put the draft in the composer. */
+    fun draftHandled() { _drafts.value = null }
+
+    fun newSession(preselect: String? = null, draft: String = "", artifactId: String? = null, artifactTitle: String = "",
+                   fallbackCheckout: Boolean = false) {
+        _state.update {
+            it.copy(page = CodePage.NEW, form = NewSessionForm(firstDraft = draft, artifactId = artifactId, artifactTitle = artifactTitle,
+                pickProject = artifactId != null && preselect == null))
+        }
         viewModelScope.launch {
             try {
                 val catalog = source.catalog()
@@ -740,6 +771,18 @@ class CodeViewModel(
                     when {
                         local != null -> pickProject(local.path)
                         catalog.spaceProjects.any { it.id == preselect && it.clone } -> pickWorkClone(preselect)
+                        fallbackCheckout -> {
+                            // SPEC §145: a personal project — its folder from the project's checkout
+                            val co = try {
+                                source.checkout(preselect)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                            val path = ArtifactToCode.folderFor(projects, preselect, co)
+                            if (path != null) pickProject(path) else editForm { it.copy(pickProject = true) }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -917,7 +960,7 @@ class CodeViewModel(
     fun pickProject(path: String) = editForm { f ->
         val p = f.projects.firstOrNull { it.path == path }
         val direct = p != null && !p.git
-        f.copy(project = path, step = NewSessionStep.SOURCE,
+        f.copy(project = path, step = NewSessionStep.SOURCE, pickProject = false,
             mode = if (direct) CodeSessionSource.DIRECT else CodeSessionSource.WORKTREE,
             source = if (direct) CodeSourceKind.DIRECT else CodeSourceKind.LOCAL, remoteConnection = null)
     }
@@ -984,6 +1027,8 @@ class CodeViewModel(
             try {
                 val s = source.create(f.request(autoConfirmed))
                 _state.update { it.copy(form = null, sessions = listOf(s) + it.sessions.filterNot { x -> x.id == s.id }) }
+                val cid = s.conversationId
+                if (f.firstDraft.isNotBlank() && cid != null) _drafts.value = cid to f.firstDraft
                 when (s.fullAuto?.status) {
                     "approval_pending" -> _notices.tryEmit(CodeNotice.FullAutoApprovalPending)
                     "unavailable" -> _notices.tryEmit(CodeNotice.FullAutoUnavailable(s.fullAuto?.reason.orEmpty()))
