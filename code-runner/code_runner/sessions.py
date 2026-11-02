@@ -58,6 +58,7 @@ Pull request, limits, session approvals (SPEC §97):
 from __future__ import annotations
 
 import asyncio
+import base64
 import collections
 import json
 import logging
@@ -464,6 +465,9 @@ class Session:
     pending: Dict[str, asyncio.Future] = field(default_factory=dict, repr=False)
     pending_info: Dict[str, Dict[str, Any]] = field(default_factory=dict, repr=False)
     queued_texts: List[str] = field(default_factory=list, repr=False)
+    # kept index-aligned with queued_texts: the base64 images (SPEC: a follow-up's
+    # or steer's images reach the model the same way a fresh message's do)
+    queued_images: List[List[Dict[str, Any]]] = field(default_factory=list, repr=False)
     abort_requested: bool = False
     loop: LoopGuard = field(default_factory=LoopGuard, repr=False)
     cond: Optional[asyncio.Condition] = field(default=None, repr=False)
@@ -1329,6 +1333,8 @@ class Manager:
     # ── uploaded files (SPEC §25.18) ────────────────────────────────────────
     UPLOAD_NAME_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,190}$")
     IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+    IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                 ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp"}
     MAX_FILE_BYTES = 25 * 1024 * 1024
     MAX_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
     MAX_ATTACHMENTS = 10
@@ -1425,8 +1431,44 @@ class Manager:
             return (f"[Files uploaded with this message, in the workspace: {names}. "
                     f"The current model cannot see images: do not try OCR or install packages to read them; "
                     f"tell the user to switch to a model that sees images, or ask them to paste the text.]")
+        non_images = [a for a in atts if not a.get("image")]
+        if vision and has_images:
+            # the image bytes themselves travel alongside this note (see
+            # `_attachment_images` / the engine's `images` field) — no tool call
+            # needed, and that is true whether this is the first message of the
+            # task or a follow-up sent while the agent is mid-task.
+            img_names = ", ".join(a["name"] for a in atts if a.get("image"))
+            note = f"[Image(s) attached with this message, sent directly to you: {img_names}.]"
+            if non_images:
+                other_names = ", ".join(f"{workspace.UPLOAD_DIR}/{a['name']}" for a in non_images)
+                note += (f" [Other files uploaded with this message, in the workspace: {other_names}. "
+                        f"Read them with your read tool.]")
+            return note
         return (f"[Files uploaded with this message, in the workspace: {names}. "
                 f"Read them with your read tool — images reach the model.]")
+
+    def _attachment_images(self, sess: Session, atts: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+        """Base64 + mimeType for every image attachment, in the shape the engine's
+        `images` RPC field expects — read once here instead of leaving it to the
+        model to call its own read tool, which a busy mid-task model unreliably
+        does (SPEC: a follow-up's images reach the model exactly like a fresh
+        message's)."""
+        out: List[Dict[str, str]] = []
+        d = self._uploads(sess)
+        for a in atts:
+            if not a.get("image"):
+                continue
+            mime = self.IMAGE_MIME.get(os.path.splitext(a["name"])[1].lower())
+            if not mime:
+                continue
+            p = self._upload_file(d, a["name"])
+            try:
+                with open(p, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            out.append({"data": base64.b64encode(data).decode("ascii"), "mimeType": mime})
+        return out
 
     # ── messages ────────────────────────────────────────────────────────────
     async def submit(self, sid: str, text: str, delivery: str = "prompt", context: str = "",
@@ -1439,8 +1481,13 @@ class Manager:
         if driver:
             self.set_driver(sess, driver, driver_manager)
         atts = self._attachment_info(sess, attachments or [])
-        note = self._attachment_note(atts, vision=self._model_sees(sess))
+        vision = self._model_sees(sess)
+        note = self._attachment_note(atts, vision=vision)
         full = f"{text}\n{note}" if note else text
+        # the images reach the model directly (SPEC), the same way whether this is
+        # the first message of the task, a queued one, or a follow-up/steer sent
+        # while the agent is already mid-task
+        images = self._attachment_images(sess, atts) if vision else []
         if not sess.task:
             await self._first_message(sess, text, context, context_info)
         ev: Dict[str, Any] = {"type": "user_message", "text": text, "delivery": delivery}
@@ -1450,16 +1497,17 @@ class Manager:
         running = sess.task_handle is not None and not sess.task_handle.done()
         if running and sess.eng is not None and sess.status == "running":
             if delivery == "steer":
-                await sess.eng.steer(full)
+                await sess.eng.steer(full, images=images)
             else:
-                await sess.eng.follow_up(full)
+                await sess.eng.follow_up(full, images=images)
             return {"queued": False, "delivered": delivery}
         if running:
             sess.queued_texts.append(full)
+            sess.queued_images.append(images)
             return {"queued": True}
         sess.abort_requested = False
         kind = self._next_kind(sess)
-        sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, full, kind))
+        sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, full, kind, images))
         return {"queued": False, "started": True, **({"kind": kind} if kind != "prompt" else {})}
 
     async def _first_message(self, sess: Session, text: str, context: str,
@@ -1483,6 +1531,7 @@ class Manager:
         sess = self.get(sid)
         sess.abort_requested = True
         sess.queued_texts.clear()
+        sess.queued_images.clear()
         for rid, fut in list(sess.pending.items()):
             if not fut.done():
                 fut.set_result({"approved": False, "reason": "session aborted"})
@@ -1652,7 +1701,8 @@ class Manager:
             raise RuntimeError("the session folder no longer exists")
         await asyncio.to_thread(workspace.exclude_uploads, sess.ws, self.s)    # SPEC §124.2, every run
 
-    async def _run(self, sess: Session, text: str, kind: Optional[str] = None) -> None:
+    async def _run(self, sess: Session, text: str, kind: Optional[str] = None,
+                   images: Optional[List[Dict[str, str]]] = None) -> None:
         outcome = "error"
         sess.loop.reset()
         sess.error = None
@@ -1681,10 +1731,13 @@ class Manager:
                 phases: List[tuple] = []
                 if kind == "prompt":
                     text = self._perm_note(sess) + wrap(text)
-                    phases = [(sess.model, text, "execute")]
+                    # the submitted images belong to whichever phase actually carries
+                    # the user's own text (the plan phase, when there is a planner —
+                    # EXECUTE_TEXT is a fixed instruction, not the user's message)
+                    phases = [(sess.model, text, "execute", images)]
                     if sess.planner_model and first:
-                        phases = [(sess.planner_model, PLAN_PREFIX + text, "plan"),
-                                  (sess.model, EXECUTE_TEXT, "execute")]
+                        phases = [(sess.planner_model, PLAN_PREFIX + text, "plan", images),
+                                  (sess.model, EXECUTE_TEXT, "execute", None)]
                     first_model = phases[0][0]
                 else:
                     first_model = await self._plan_prepare(sess, kind, text)
@@ -1701,15 +1754,17 @@ class Manager:
                 sess.current_model = first_model
                 try:
                     if kind == "prompt":
-                        for model, prompt, phase in phases:
-                            outcome = await self._phase(sess, model, prompt, phase)
+                        for model, prompt, phase, phase_images in phases:
+                            outcome = await self._phase(sess, model, prompt, phase, phase_images)
                             if outcome != "ok":
                                 break
                             # queued follow-ups run in this container, unless another
                             # session waits for the slot: then they queue again (fairness)
                             while sess.queued_texts and outcome == "ok" and not self.slot.length():
+                                qtext = sess.queued_texts.pop(0)
+                                qimages = sess.queued_images.pop(0) if sess.queued_images else None
                                 outcome = await self._phase(sess, sess.current_model or sess.model,
-                                                            sess.queued_texts.pop(0), "execute")
+                                                            qtext, "execute", qimages)
                     else:
                         outcome = await self._drive_plan(sess, text, kind, wrap)
                 finally:
@@ -1783,11 +1838,15 @@ class Manager:
         if more:
             # the follow-ups that yielded the slot: one new run, back in the queue
             nxt = "\n\n".join(sess.queued_texts)
+            nxt_images = [img for imgs in sess.queued_images for img in imgs]
             sess.queued_texts.clear()
+            sess.queued_images.clear()
             sess.status = "queued"
-            sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, nxt))
+            sess.task_handle = asyncio.get_running_loop().create_task(
+                self._run(sess, nxt, images=nxt_images or None))
 
-    async def _phase(self, sess: Session, model: str, text: str, phase: str) -> str:
+    async def _phase(self, sess: Session, model: str, text: str, phase: str,
+                     images: Optional[List[Dict[str, str]]] = None) -> str:
         """One prompt to the running engine: `phase` = execute (the mode's
         normal policy), plan (planning: read-only + the plan files) or verify
         (read-only)."""
@@ -1796,7 +1855,7 @@ class Manager:
         sess.current_model = model
         sess.meta["phase"] = phase
         sess.prompt_t0, sess.prompt_paused, sess.prompt_calls = time.monotonic(), 0.0, 0
-        await sess.eng.prompt(text)
+        await sess.eng.prompt(text, images=images)
         await self.set_activity(sess, "requesting")
         try:
             return await self._pump(sess)
@@ -2402,9 +2461,12 @@ class Manager:
         await self.set_activity(sess, "idle")
         if sess.queued_texts and not sess.abort_requested:
             nxt = "\n\n".join(sess.queued_texts)
+            nxt_images = [img for imgs in sess.queued_images for img in imgs]
             sess.queued_texts.clear()
+            sess.queued_images.clear()
             sess.status = "queued"
-            sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, nxt))
+            sess.task_handle = asyncio.get_running_loop().create_task(
+                self._run(sess, nxt, images=nxt_images or None))
 
     async def _pump_compact(self, sess: Session) -> None:
         """Engine events of a manual compaction, until Pi answers `compact`."""

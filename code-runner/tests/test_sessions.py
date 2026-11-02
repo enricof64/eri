@@ -1,6 +1,7 @@
 """The session run loop with a fake engine pipe speaking Pi's RPC protocol
 (the real PiEngine adapter is exercised; no Docker)."""
 import asyncio
+import base64
 import pathlib
 import json
 import os
@@ -459,6 +460,37 @@ def test_gpu_slot_queues_second_session(env):
     s2 = asyncio.run(go())
     assert [e for e in s2.events if e["type"] == "done"][0]["status"] == "ok"
     assert m.slot.state() == {"size": 1, "active": [], "waiting": []}
+
+
+def test_follow_up_image_reaches_engine_directly(env):
+    """SPEC: a follow-up's attached image reaches the model the same way a
+    fresh message's does, via the engine's own `images` field — not only
+    through a note asking the model to call its own read tool (2026-11-02
+    incident: a busy mid-task model skipped that call and hallucinated
+    unrelated content instead of looking at the screenshot)."""
+    models = [{"id": "eri-nothink"}, {"id": "eri-high", "vision": True}]
+    pipe = ScriptPipe([[text("a")]])
+    m = manager_with([pipe])
+    png = b"\x89PNG-fake-bytes-for-test"
+
+    async def go():
+        sess = await m.create("owner", "new", "x", "eri-high", models, slug="demo")
+        await until(sess, "text_delta")
+        m.store_file(sess.id, "shot.png", png)
+        await m.submit(sess.id, "Mi e ri", delivery="follow_up", attachments=["shot.png"])
+        # end the run: the fake pipe only auto-advances on "prompt"/answers,
+        # not on "follow_up" (Pi would keep streaming the turn in progress)
+        pipe.q.put_nowait(json.dumps(SETTLED).encode() + b"\n")
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    follow_ups = [s for s in pipe.sent if s.get("type") == "follow_up"]
+    assert len(follow_ups) == 1
+    fu = follow_ups[0]
+    assert "shot.png" in fu["message"] and "sent directly to you" in fu["message"]
+    assert "read tool" not in fu["message"]
+    assert fu.get("images") == [{"data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}]
 
 
 def test_follow_up_message_starts_new_run_and_finish_keep(env):

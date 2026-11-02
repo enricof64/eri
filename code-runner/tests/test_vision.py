@@ -137,12 +137,28 @@ class TestAttachmentNote:
     """Test attachment notes with vision awareness."""
 
     def test_attachment_note_vision_true(self):
-        """With vision: true and images, note should mention reading."""
+        """With vision: true and images, the note says the image was sent
+        directly — not that the model must call its own read tool for it
+        (2026-11-02 incident: a busy mid-task model skipped that call and
+        hallucinated instead)."""
         atts = [{"name": "screenshot.png", "image": True, "size": 100}]
         note = sessions.Manager._attachment_note(atts, vision=True)
 
+        assert "screenshot.png" in note
+        assert "sent directly to you" in note
+        assert "read tool" not in note
+
+    def test_attachment_note_vision_true_mixed(self):
+        """A non-image attachment alongside an image still gets the read-tool
+        note; the image does not."""
+        atts = [{"name": "screenshot.png", "image": True, "size": 100},
+               {"name": "report.txt", "image": False, "size": 50}]
+        note = sessions.Manager._attachment_note(atts, vision=True)
+
+        assert "sent directly to you" in note
+        assert "screenshot.png" in note
+        assert "report.txt" in note
         assert "Read them with your read tool" in note
-        assert "images reach the model" in note
 
     def test_attachment_note_vision_false_with_images(self):
         """With vision: false and images, note should warn about image support."""
