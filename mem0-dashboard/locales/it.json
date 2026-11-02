@@ -4604,7 +4604,10 @@
       "delete": "Elimina ticket",
       "delete_confirm": "Eliminare {key}? Non si può annullare.",
       "deleted": "{key} eliminato",
-      "export": "Pubblica su GitHub"
+      "export": "Pubblica su GitHub",
+      "draft_found": "Hai una bozza non salvata di questo ticket.",
+      "draft_resume": "Riprendi la bozza",
+      "draft_discard": "Nuovo (scarta la bozza)"
     },
     "comment": {
       "title": "Commenti",

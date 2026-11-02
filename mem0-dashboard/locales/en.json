@@ -4392,7 +4392,10 @@
       "delete": "Delete ticket",
       "delete_confirm": "Delete {key}? This cannot be undone.",
       "deleted": "{key} deleted",
-      "export": "Publish on GitHub"
+      "export": "Publish on GitHub",
+      "draft_found": "You have an unsaved draft of this ticket.",
+      "draft_resume": "Resume draft",
+      "draft_discard": "New (discard draft)"
     },
     "comment": {
       "title": "Comments",

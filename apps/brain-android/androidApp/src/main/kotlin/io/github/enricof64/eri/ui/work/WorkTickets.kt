@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -54,6 +56,8 @@ import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketDraft
+import io.github.enricof64.eri.shared.work.TicketDraftRules
+import io.github.enricof64.eri.shared.work.TicketDraftSnapshot
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainCard
@@ -65,6 +69,7 @@ import io.github.enricof64.eri.ui.components.SkeletonLine
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import kotlinx.coroutines.delay
 
 /** The default name of a status (the server's custom names win when known). */
 @Composable
@@ -248,7 +253,58 @@ fun TicketEditor(
     val saved = stringResource(R.string.work_ticket_saved)
     val savedAt by rememberUpdatedState(ui.saved)
     val opened = remember { ui.saved }
-    LaunchedEffect(savedAt) { if (savedAt != opened) onDismiss() }
+
+    // ticket #46: a draft of the create form, kept on the device across an
+    // accidental dismiss (back, outside tap, ✕) and offered back on reopen.
+    // Not for the editor (an existing ticket is already saved server-side).
+    val ctx = LocalContext.current
+    val draftKey = remember(space.id, projectId) { TicketDraftRules.key(space.id, projectId) }
+    val draftStore = remember(vm) { TicketDraftStore(ctx, vm.profileId) }
+    val existingDraft = remember(draftKey) { if (ticket == null) draftStore.load(draftKey) else null }
+    var draftPending by remember(draftKey) { mutableStateOf(existingDraft != null) }
+    // true once the draft should no longer be written: created, or «Nuovo» explicitly discarded it
+    var draftSettled by remember(draftKey) { mutableStateOf(false) }
+    if (draftPending && existingDraft != null) {
+        AlertDialog(
+            onDismissRequest = { draftPending = false },
+            title = { Text(stringResource(R.string.work_draft_found)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val d = existingDraft
+                    title = d.title
+                    body = d.body
+                    if (d.type in WorkRules.TYPES) type = d.type
+                    if (d.priority in WorkRules.PRIORITIES) prio = d.priority
+                    toMe = d.assignToMe
+                    due = d.due
+                    if (projectId == null) d.projectId?.takeIf { p -> projects.any { it.id == p } }?.let { pid = it }
+                    draftPending = false
+                }) { Text(stringResource(R.string.work_draft_resume)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { draftStore.clear(draftKey); draftSettled = true; draftPending = false }) { Text(stringResource(R.string.work_draft_discard)) }
+            },
+        )
+    }
+    LaunchedEffect(savedAt) {
+        if (savedAt != opened) {
+            if (ticket == null) { draftStore.clear(draftKey); draftSettled = true }
+            onDismiss()
+        }
+    }
+    // persisted once the resume/new choice is made (or there was nothing to choose)
+    LaunchedEffect(title, body, type, prio, toMe, due, pid, draftPending, draftSettled) {
+        if (ticket == null && !draftPending && !draftSettled) {
+            delay(300)
+            draftStore.save(draftKey, TicketDraftSnapshot(pid, title, body, type, prio, toMe, due))
+        }
+    }
+    // a dismiss (back, outside tap, ✕) can land inside the debounce window above: flush immediately
+    val flushSnapshot by rememberUpdatedState(TicketDraftSnapshot(pid, title, body, type, prio, toMe, due))
+    val flushGuard by rememberUpdatedState(ticket == null && !draftPending && !draftSettled)
+    DisposableEffect(draftKey) {
+        onDispose { if (flushGuard) draftStore.save(draftKey, flushSnapshot) }
+    }
     val dueOk = due.isBlank() || Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(due)
     // SPEC §84: files chosen while creating go up right after the ticket exists
     val files = remember { mutableStateListOf<PickedFile>() }

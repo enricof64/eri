@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.shared.work
 
 import kotlin.math.roundToLong
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -172,4 +173,30 @@ object WorkRules {
             else -> "?"
         }
     }
+}
+
+/**
+ * The «Nuovo ticket» form the person was filling (ticket #46), kept on the
+ * device only: survives an accidental dismiss (back, outside tap, ✕) and is
+ * offered back («Riprendi la bozza» / «Nuovo») the next time the same sheet
+ * opens. Only the fields the create form has — never sent to the server.
+ */
+@Serializable
+data class TicketDraftSnapshot(
+    val projectId: String? = null,
+    val title: String = "",
+    val body: String = "",
+    val type: String = "task",
+    val priority: String = "none",
+    val assignToMe: Boolean = true,
+    val due: String = "",
+)
+
+/** Pure rules of [TicketDraftSnapshot]: no I/O, unit-tested in commonTest. */
+object TicketDraftRules {
+    /** Nothing worth keeping: an empty title and body (the rest are just picker defaults). */
+    fun isBlank(d: TicketDraftSnapshot): Boolean = d.title.isBlank() && d.body.isBlank()
+
+    /** One slot per where the sheet was opened: a project fixed by the caller, or the picker. */
+    fun key(spaceId: String, fixedProjectId: String?): String = "draft:$spaceId:${fixedProjectId ?: "picker"}"
 }

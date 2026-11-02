@@ -488,3 +488,39 @@ test('ticketsNotice: no work space at all — a notice with nothing to move to',
   assert.equal(n.target, null);
   assert.deepEqual(M.ticketsNotice(null, null), n);
 });
+
+// ── «Nuovo ticket» draft (ticket #46) ────────────────────────────────────────
+
+test('draftKey: one slot per person × space × project, a fixed project or the picker', () => {
+  assert.equal(M.draftKey('enrico', 'ws_a', 'pr_1'), 'work-ticket-draft:enrico:ws_a:pr_1');
+  assert.equal(M.draftKey('enrico', 'ws_a', null), 'work-ticket-draft:enrico:ws_a:picker');
+  assert.notEqual(M.draftKey('enrico', 'ws_a', 'pr_1'), M.draftKey('chiara', 'ws_a', 'pr_1'));
+  assert.notEqual(M.draftKey('enrico', 'ws_a', 'pr_1'), M.draftKey('enrico', 'ws_b', 'pr_1'));
+  // never blank/undefined pieces: a safe key either way
+  assert.equal(M.draftKey('', '', undefined), 'work-ticket-draft:-:-:picker');
+});
+
+test('draftIsBlank: only an empty title and body count as nothing worth keeping', () => {
+  assert.equal(M.draftIsBlank(null), true);
+  assert.equal(M.draftIsBlank({ title: '', body: '' }), true);
+  assert.equal(M.draftIsBlank({ title: '  ', body: '\n' }), true);
+  // picker defaults alone (type/priority set, nothing typed) are still blank
+  assert.equal(M.draftIsBlank({ title: '', body: '', type: 'bug', priority: 'high' }), true);
+  assert.equal(M.draftIsBlank({ title: 'Fix the thing', body: '' }), false);
+  assert.equal(M.draftIsBlank({ title: '', body: 'Steps to repro…' }), false);
+});
+
+test('parseDraft: a known shape with safe defaults, never throws on garbage', () => {
+  assert.equal(M.parseDraft(null), null);
+  assert.equal(M.parseDraft(''), null);
+  assert.equal(M.parseDraft('not json'), null);
+  assert.equal(M.parseDraft('42'), null);
+  assert.equal(M.parseDraft('[]'), null);
+  // a blank draft (nothing worth resuming) parses to null too
+  assert.equal(M.parseDraft(JSON.stringify({ title: '', body: '' })), null);
+  const full = { project: 'pr_1', title: 'Fix the thing', body: 'Steps…', type: 'bug', priority: 'high', assignee: 'me', due: '2026-11-03', labels: 'app, bug' };
+  assert.deepEqual(M.parseDraft(JSON.stringify(full)), full);
+  // an unknown type/priority falls back rather than carrying a bad value forward
+  const bad = JSON.stringify({ title: 'x', body: '', type: 'nope', priority: 'nope', project: 1, assignee: 2, due: 3, labels: 4 });
+  assert.deepEqual(M.parseDraft(bad), { project: '', title: 'x', body: '', type: 'task', priority: 'none', assignee: '', due: '', labels: '' });
+});

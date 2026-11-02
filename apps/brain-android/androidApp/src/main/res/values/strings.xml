@@ -228,6 +228,9 @@
     <string name="work_unassigned">nobody</string>
     <string name="work_edit">Edit</string>
     <string name="work_edit_ticket">Edit ticket</string>
+    <string name="work_draft_found">You have an unsaved draft of this ticket.</string>
+    <string name="work_draft_resume">Resume draft</string>
+    <string name="work_draft_discard">New (discard draft)</string>
     <string name="work_comments">Comments</string>
     <string name="work_comments_none">No comments yet.</string>
     <string name="work_comment_hint">Write a comment</string>
