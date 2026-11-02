@@ -594,3 +594,38 @@ export function projectLink(search) {
   if (!project.startsWith('pr_') || !base32Re.test(project.slice(3))) return null;
   return { sid: space, pid: project };
 }
+
+// ── «Nuovo ticket»: the draft kept on dismiss (ticket #46) ───────────────────
+// Closing the create dialog by mistake (back, outside tap, ✕) used to lose
+// everything typed. Instead of a confirm-on-close prompt, the draft is kept
+// on every change and offered back («Riprendi la bozza» / «Nuovo») the next
+// time the dialog opens for the same person, space and project slot.
+
+/** One slot per where the dialog was opened: the project it was fixed to, or the picker. */
+export function draftKey(user, sid, projectId) {
+  return `work-ticket-draft:${user || '-'}:${sid || '-'}:${projectId || 'picker'}`;
+}
+
+/** Nothing worth keeping: an empty title and body (the rest are just picker defaults). */
+export function draftIsBlank(d) {
+  return !d || (!String(d.title || '').trim() && !String(d.body || '').trim());
+}
+
+/** A draft read back from storage: a known shape with safe defaults, never throws on garbage JSON. */
+export function parseDraft(json) {
+  if (!json) return null;
+  let d;
+  try { d = JSON.parse(json); } catch { return null; }
+  if (!d || typeof d !== 'object') return null;
+  const draft = {
+    project: typeof d.project === 'string' ? d.project : '',
+    title: typeof d.title === 'string' ? d.title : '',
+    body: typeof d.body === 'string' ? d.body : '',
+    type: TYPES.includes(d.type) ? d.type : 'task',
+    priority: PRIORITIES.includes(d.priority) ? d.priority : 'none',
+    assignee: typeof d.assignee === 'string' ? d.assignee : '',
+    due: typeof d.due === 'string' ? d.due : '',
+    labels: typeof d.labels === 'string' ? d.labels : '',
+  };
+  return draftIsBlank(draft) ? null : draft;
+}

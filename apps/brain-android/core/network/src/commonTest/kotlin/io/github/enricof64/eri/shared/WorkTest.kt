@@ -10,6 +10,8 @@ import io.github.enricof64.eri.shared.work.ProjectLink
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
 import io.github.enricof64.eri.shared.work.TicketDraft
+import io.github.enricof64.eri.shared.work.TicketDraftRules
+import io.github.enricof64.eri.shared.work.TicketDraftSnapshot
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.shared.work.ActivityItem
 import io.github.enricof64.eri.shared.work.FolderBrowse
@@ -561,5 +563,32 @@ class WorkTest {
         val refreshed = api.refreshProjectStatus("pr_1")
         assertEquals("Updated", refreshed.text)
         assertTrue(seen.all { it.second == ws })
+    }
+
+    // ── ticket draft (SPEC ticket #46) ───────────────────────────────────────
+
+    @Test
+    fun ticketDraftKeyIsOnePerSpaceAndFixedProjectOrThePicker() {
+        assertEquals("draft:$ws:pr_1", TicketDraftRules.key(ws, "pr_1"))
+        assertEquals("draft:$ws:picker", TicketDraftRules.key(ws, null))
+        assertFalse(TicketDraftRules.key(ws, "pr_1") == TicketDraftRules.key(ws, "pr_2"))
+        assertFalse(TicketDraftRules.key(ws, "pr_1") == TicketDraftRules.key("ws_other", "pr_1"))
+    }
+
+    @Test
+    fun ticketDraftIsBlankOnlyWithNoTitleAndNoBody() {
+        assertTrue(TicketDraftRules.isBlank(TicketDraftSnapshot()))
+        assertTrue(TicketDraftRules.isBlank(TicketDraftSnapshot(title = "  ", body = "")))
+        // picker defaults alone (type/priority set, nothing typed) are still blank
+        assertTrue(TicketDraftRules.isBlank(TicketDraftSnapshot(type = "bug", priority = "high")))
+        assertFalse(TicketDraftRules.isBlank(TicketDraftSnapshot(title = "Fix the thing")))
+        assertFalse(TicketDraftRules.isBlank(TicketDraftSnapshot(body = "Steps to repro…")))
+    }
+
+    @Test
+    fun ticketDraftSnapshotRoundTripsThroughJson() {
+        val d = TicketDraftSnapshot(projectId = "pr_1", title = "Fix", body = "Steps", type = "bug", priority = "high", assignToMe = false, due = "2026-11-03")
+        val json = BrainJson.encodeToString(TicketDraftSnapshot.serializer(), d)
+        assertEquals(d, BrainJson.decodeFromString(TicketDraftSnapshot.serializer(), json))
     }
 }

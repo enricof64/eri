@@ -126,6 +126,9 @@ class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewMo
     /** Turns an error into words (set by the screen: strings live in resources). */
     var describe: (Throwable) -> String = { it.message ?: "Errore" }
 
+    /** The active profile on this device (ticket #46: drafts are kept per profile). */
+    val profileId: String get() = app.profiles.state.value.active?.id ?: "default"
+
     private suspend fun api(): WorkApi = app.repository.workApi(spaceId)
 
     private fun launchSafe(onError: (Throwable) -> Unit = { e -> say(e) }, block: suspend () -> Unit) {

@@ -79,6 +79,14 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding-top: 4px; }
 .wk-actions--danger { justify-content: flex-start; padding-top: 12px; border-top: 1px solid var(--line); }
 
+.wk-draft-banner {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: var(--r-input); background: var(--s2); border: 1px solid var(--line);
+  font-size: 13px; color: var(--t1);
+}
+.wk-draft-banner span { flex: 1; min-width: 160px; }
+.wk-draft-banner-actions { display: flex; gap: 6px; }
+
 .wk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .wk-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--r-pill);

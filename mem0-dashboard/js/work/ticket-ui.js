@@ -522,16 +522,47 @@ function bind(box, ctx, tk, wf, eri) {
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
+// ── the draft (ticket #46): closing the dialog by mistake loses nothing ─────
+// Kept on every change under `M.draftKey(user, sid, projectId)`, wrapped in
+// try/catch (private mode, a full quota): losing the draft is never worse
+// than today, it just stops being better.
+
+function currentUser() {
+  try { return localStorage.getItem('sb-user') || ''; } catch { return ''; }
+}
+
+function loadDraft(key) {
+  try { return M.parseDraft(localStorage.getItem(key)); } catch { return null; }
+}
+
+function saveDraft(key, draft) {
+  try {
+    if (M.draftIsBlank(draft)) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(draft));
+  } catch { /* private mode or full quota: the draft just doesn't survive */ }
+}
+
+function clearDraft(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
 /**
  * The create dialog. `ctx`: {sid, projects, projectId?, members, onCreated}.
  * «Pubblica su GitHub» appears for a project with a tracker (SPEC §69.3:
  * `export: true`, which the server honours when the tracker is set to «ask»).
+ *
+ * Ticket #46: the form is saved as a draft on every change (not just on a
+ * clean «Crea»), so the system back, an outside tap or the ✕ never lose what
+ * was typed; reopening the same slot (person × space × project) offers
+ * «Riprendi la bozza» or «Nuovo» instead of silently discarding or restoring.
  */
 export function newTicket(ctx) {
   close();
   lastFocus = document.activeElement;
   const usable = (ctx.projects || []).filter(p => p.status !== 'archived');
   const fixed = ctx.projectId && usable.find(p => p.id === ctx.projectId);
+  const dkey = M.draftKey(currentUser(), ctx.sid, fixed ? fixed.id : null);
+  const draft = loadDraft(dkey);
   const key = uuid();
   drawer = document.createElement('div');
   drawer.className = 'wk-drawer-backdrop';
@@ -539,6 +570,12 @@ export function newTicket(ctx) {
     <header class="wk-drawer-head"><h2 id="wk-new-title" class="wk-drawer-title">${escHtml(t('work.ticket.new'))}</h2>
       <button type="button" class="icon-btn" data-act="close" aria-label="${escHtml(t('work.close'))}">${icon('close', { size: 18 })}</button></header>
     <form class="wk-ticket-form" data-form="new">
+      ${draft ? `<div class="wk-draft-banner" data-draft-banner>
+        <span>${escHtml(t('work.ticket.draft_found'))}</span>
+        <div class="wk-draft-banner-actions">
+          <button type="button" data-act="draft-resume" class="wk-btn wk-btn--primary">${escHtml(t('work.ticket.draft_resume'))}</button>
+          <button type="button" data-act="draft-discard" class="wk-btn wk-btn--ghost">${escHtml(t('work.ticket.draft_discard'))}</button>
+        </div></div>` : ''}
       ${fixed ? `<p class="wk-meta">${escHtml(fixed.name)}</p><input type="hidden" name="project" value="${escHtml(fixed.id)}">`
         : field(t('work.ticket.project'), '<select name="project" required>' + usable.map(p => opt(p.id, p.name, false)).join('') + '</select>')}
       ${field(t('work.ticket.title'), '<input name="title" maxlength="200" required>')}
@@ -568,6 +605,30 @@ export function newTicket(ctx) {
   };
   syncExport();
   form.elements.project.addEventListener('change', syncExport);
+  // the draft: persisted on every change, offered back (never auto-applied) on open
+  const persistDraft = () => saveDraft(dkey, {
+    project: form.elements.project.value,
+    title: form.elements.title.value,
+    body: form.elements.body.value,
+    type: form.elements.type.value,
+    priority: form.elements.priority.value,
+    assignee: form.elements.assignee.value,
+    due: form.elements.due.value,
+    labels: form.elements.labels.value,
+  });
+  form.addEventListener('input', persistDraft);
+  form.addEventListener('change', persistDraft);
+  const applyDraft = d => {
+    if (!fixed && d.project && usable.some(p => p.id === d.project)) form.elements.project.value = d.project;
+    form.elements.title.value = d.title;
+    form.elements.body.value = d.body;
+    if (M.TYPES.includes(d.type)) form.elements.type.value = d.type;
+    if (M.PRIORITIES.includes(d.priority)) form.elements.priority.value = d.priority;
+    if (d.assignee) form.elements.assignee.value = d.assignee;
+    if (d.due) form.elements.due.value = d.due;
+    form.elements.labels.value = d.labels;
+    syncExport();
+  };
   const files = [];
   const showFiles = () => {
     drawer.querySelector('[data-pending="new"]').innerHTML = files.map((f, i) => `<span class="wk-chip">${icon('attach_file', { size: 14 })}${escHtml(f.name)}
@@ -607,6 +668,16 @@ export function newTicket(ctx) {
   drawer.addEventListener('click', e => {
     const un = e.target.closest('[data-act="unpend"]');
     if (un) { files.splice(Number(un.dataset.i), 1); showFiles(); return; }
+    if (e.target.closest('[data-act="draft-resume"]')) {
+      applyDraft(draft);
+      drawer.querySelector('[data-draft-banner]')?.remove();
+      return;
+    }
+    if (e.target.closest('[data-act="draft-discard"]')) {
+      clearDraft(dkey);
+      drawer.querySelector('[data-draft-banner]')?.remove();
+      return;
+    }
     if (e.target === drawer || e.target.closest('[data-act="close"]')) close();
   });
   form.addEventListener('submit', async e => {
@@ -621,6 +692,7 @@ export function newTicket(ctx) {
     try {
       const tk = await W.createTicket(ctx.sid, form.elements.project.value, body, `web-${key}`);
       toast(t('work.ticket.created', { key: tk.key }));
+      clearDraft(dkey);
       // the ticket exists: its files follow (a refused one is said, the ticket stays)
       if (files.length) await sendFiles(ctx.sid, tk.id, files.splice(0));
       close();

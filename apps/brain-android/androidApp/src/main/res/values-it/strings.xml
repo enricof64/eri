@@ -224,6 +224,9 @@
     <string name="work_unassigned">nessuno</string>
     <string name="work_edit">Modifica</string>
     <string name="work_edit_ticket">Modifica ticket</string>
+    <string name="work_draft_found">Hai una bozza non salvata di questo ticket.</string>
+    <string name="work_draft_resume">Riprendi la bozza</string>
+    <string name="work_draft_discard">Nuovo (scarta la bozza)</string>
     <string name="work_comments">Commenti</string>
     <string name="work_comments_none">Ancora nessun commento.</string>
     <string name="work_comment_hint">Scrivi un commento</string>
