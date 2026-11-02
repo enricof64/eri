@@ -158,7 +158,13 @@ check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.ap
   keystore, and never rotate the published key.
 - **Build once.** A PR's APK is uploaded as `<artifact>-pr<N>`. On merge, if
   the app files are identical to the PR head, that APK is promoted instead of
-  rebuilt (`.github/scripts/build-una-volta.sh`).
+  rebuilt (`.github/scripts/build-una-volta.sh`). The promoted file's name
+  carries the versionCode, and main checks it against the versionCode its own
+  checkout computes; a mismatch falls back to a normal build rather than
+  failing main. Not theoretical: on 2026-11-02 (PR #94) the PR run's own
+  checkout undercounted `git rev-list --count HEAD` as 1 instead of 222
+  (shallow-clone state left over on a reused self-hosted runner workspace),
+  so its APK carried versionCode 1001 instead of the 1222 main expected.
 - **Distribution.** The debug APKs are fetched from the CI artifacts or the
   runner's drop folder, and installed with Obtainium, which matches the
   `<apk_prefix>-([0-9.]+)` file name.
