@@ -132,7 +132,12 @@ def language_note(language: str) -> str:
             "and commit messages in English.")
 
 
-VISION_NOTE = "Images: when the user shares a screenshot or a photo (files under .uploads/), open it with your read tool and look at it; the image reaches you when this model sees images. Never install OCR packages (tesseract, rapidocr...) or other tools to read an image: if you cannot see it, say so and ask the user to switch to a model that sees images or to paste the text."
+VISION_NOTE = ("Images: when the user shares a screenshot or a photo (files under .uploads/), it reaches you "
+              "directly with the message itself (first message or a later follow-up/steer, no difference) "
+              "when this model sees images — no need to call your read tool for it. Your read tool is for "
+              "text/document attachments and files already in the workspace. Never install OCR packages "
+              "(tesseract, rapidocr...) or other tools to read an image: if this model does not see images, "
+              "say so and ask the user to switch to a model that does, or to paste the text.")
 
 # SPEC §112: starting a project (a fork of someone else's repository, a new
 # repository, a new local folder) is the «Nuovo progetto» flow of ERI Code,
@@ -238,13 +243,13 @@ class Engine:
     def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
         raise NotImplementedError
 
-    async def prompt(self, text: str) -> None:
+    async def prompt(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
         raise NotImplementedError
 
-    async def steer(self, text: str) -> None:
+    async def steer(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
         raise NotImplementedError
 
-    async def follow_up(self, text: str) -> None:
+    async def follow_up(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
         raise NotImplementedError
 
     async def abort(self) -> None:
@@ -441,14 +446,29 @@ class PiEngine(Engine):
                      "error": ev.get("error")}]
         return [{"kind": "raw", "event": t}]
 
-    async def prompt(self, text: str) -> None:
-        await self.pipe.send({"id": "prompt", "type": "prompt", "message": text})
+    async def prompt(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
+        msg: Dict[str, Any] = {"id": "prompt", "type": "prompt", "message": text}
+        if images:
+            msg["images"] = images
+        await self.pipe.send(msg)
 
-    async def steer(self, text: str) -> None:
-        await self.pipe.send({"type": "steer", "message": text})
+    async def steer(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
+        msg: Dict[str, Any] = {"type": "steer", "message": text}
+        if images:
+            msg["images"] = images
+        await self.pipe.send(msg)
 
-    async def follow_up(self, text: str) -> None:
-        await self.pipe.send({"type": "follow_up", "message": text})
+    async def follow_up(self, text: str, images: Optional[List[Dict[str, str]]] = None) -> None:
+        # The Pi RPC protocol's own `images` field (base64 + mimeType): the same
+        # mechanism the first message of a session uses, so an image attached to a
+        # follow-up reaches the model directly instead of depending on the model
+        # choosing to call its own read tool mid-task (it mostly doesn't — see the
+        # 2026-11-02 incident where a follow-up screenshot was never looked at and
+        # the model hallucinated unrelated content instead).
+        msg: Dict[str, Any] = {"type": "follow_up", "message": text}
+        if images:
+            msg["images"] = images
+        await self.pipe.send(msg)
 
     async def abort(self) -> None:
         await self.pipe.send({"id": "abort", "type": "abort"})
