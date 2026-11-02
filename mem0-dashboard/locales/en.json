@@ -2702,6 +2702,7 @@
           "tool": "The agent asks: {reason}",
           "start": "Work directly in the folder {path}",
           "start_why": "The folder itself is changed (a snapshot is taken first).",
+          "net_hint": "It reaches the internet after the session read private data: on the phone you can allow only this one or internet for the whole session.",
           "pr": "Push the branch {branch} and open a draft PR",
           "preparing": "Sending the request to the phone…",
           "waiting": "Waiting for approval on the phone",
@@ -3017,7 +3018,10 @@
           "access": "access",
           "access_full": "full (internet, GitHub, MCP)",
           "access_sandbox": "sandbox (the model only)",
-          "access_server": "+ server"
+          "access_server": "+ server",
+          "net_on": "· internet allowed for this session",
+          "net_guarded": "· internet on approval (private data read)",
+          "net_revoke": "Revoke internet"
         },
         "activity": {
           "queued": "Queued",
@@ -3175,7 +3179,9 @@
         "auto_approved": "Auto-approved: {what}",
         "auto_readonly": "auto (read-only): {what}",
         "permission": "Mode: {mode}",
-        "mode": "Mode: {mode}"
+        "mode": "Mode: {mode}",
+        "net_on": "Internet allowed for this session",
+        "net_off": "Internet revoked: requests ask again"
       },
       "models": {
         "label": "Model",
@@ -3256,6 +3262,7 @@
         "compact_now": "Compact now",
         "compacting": "Compacting…",
         "compact_started": "Compaction started",
+        "net_revoked": "Internet revoked for this session",
         "div_running": "Compacting the context…",
         "div_manual": "Context compacted · {before} → {after} tokens",
         "div_auto": "Context compacted automatically · {before} → {after} tokens",

@@ -27,6 +27,9 @@ sealed class TimelineRow {
     data class AutoApproved(override val key: String, val tool: String, val args: String, val reason: String,
                             val readonly: Boolean = false) : TimelineRow()
 
+    /** ERI Code (SPEC §138): «Internet consentito per questa sessione» ([on]) or revoked. */
+    data class NetAccess(override val key: String, val on: Boolean) : TimelineRow()
+
     /** ERI Code: the person switched the permission mode («Modalità: Auto»). */
     data class PermissionMode(override val key: String, val mode: String) : TimelineRow()
 
@@ -75,7 +78,7 @@ object StepTimeline {
     }
 
     private val KINDS = setOf(ChatStep.REASONING, ChatStep.TOOL, ChatStep.TEXT, ChatStep.LOOP, ChatStep.TASK, ChatStep.AUTO_APPROVED,
-        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL, ChatStep.SHARED_FILE)
+        ChatStep.COMPACTION, ChatStep.PERMISSION_MODE, ChatStep.MODEL, ChatStep.SHARED_FILE, ChatStep.NET_ACCESS)
 
     private val FILE_ID = Regex("^[0-9a-f]{12}$")
     private val SESSION_ID = Regex("^[A-Za-z0-9_-]{1,64}$")
@@ -167,6 +170,7 @@ object StepTimeline {
                 ChatStep.AUTO_APPROVED -> out += TimelineRow.AutoApproved(key, s.name ?: s.tool.orEmpty(), s.args.orEmpty(), s.text.orEmpty(),
                     s.readonly == true)
                 ChatStep.PERMISSION_MODE -> out += TimelineRow.PermissionMode(key, s.mode.orEmpty())
+                ChatStep.NET_ACCESS -> out += TimelineRow.NetAccess(key, s.state == "on")
                 ChatStep.MODEL -> out += TimelineRow.ModelChange(key, s.text?.takeIf { it.isNotBlank() } ?: s.name.orEmpty(),
                     s.mode?.takeIf { it.isNotBlank() })
                 ChatStep.COMPACTION -> out += TimelineRow.Compaction(key, s.status ?: "running", s.reason ?: "threshold",

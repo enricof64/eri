@@ -159,7 +159,8 @@ object CodeReducer {
         }
         "file_changed" -> fileStat(ev)?.let { f -> s.copy(files = s.files + (f.path to f)) } ?: s
         "approval_pending" -> {
-            val p = CodePendingApproval(ev.str("request_id").orEmpty(), ev.str("reason").orEmpty(), ev.str("tool").orEmpty(), ev.str("args").orEmpty())
+            val p = CodePendingApproval(ev.str("request_id").orEmpty(), ev.str("reason").orEmpty(), ev.str("tool").orEmpty(), ev.str("args").orEmpty(),
+                remember = ev.bool("remember") == true, netSession = ev.bool("net_session") == true)
             s.copy(pending = s.pending.filterNot { it.requestId == p.requestId } + p, status = "waiting_approval")
         }
         "approval_resolved" -> {

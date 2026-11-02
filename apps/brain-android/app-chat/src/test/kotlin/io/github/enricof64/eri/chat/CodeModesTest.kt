@@ -718,3 +718,32 @@ class CodeModesViewModelTest {
         vm.home()
     }
 }
+
+/** SPEC §138: internet after a private read — the session state, the card and the timeline. Fictional data only. */
+class CodeNetSessionTest {
+    @Test fun netAccessAndNetSessionDecode() {
+        val s = BrainJson.decodeFromString(CodeSession.serializer(), """{"id":"s1","full_access":true,
+            "net_access":{"state":"on","by":"app-phone","at":5},
+            "pending_approvals":[{"request_id":"r1","reason":"network tool: guard","remember":true,"net_session":true}]}""")
+        assertEquals("on", s.netAccess?.state)
+        assertTrue(s.pendingApprovals.first().netSession)
+        val old = BrainJson.decodeFromString(CodeSession.serializer(), """{"id":"s2","pending_approvals":[{"request_id":"r2"}]}""")
+        assertNull(old.netAccess)
+        assertFalse(old.pendingApprovals.first().netSession)
+    }
+
+    @Test fun liveApprovalKeepsRememberAndNetSession() {
+        val live = CodeReducer.apply(CodeLive(), ev("""{"seq":1,"type":"approval_pending","request_id":"r1","reason":"x",
+            "tool":"bash","args":"curl -q https://x.test","remember":true,"net_session":true}"""))
+        assertTrue(live.pending.first().remember)
+        assertTrue(live.pending.first().netSession)
+    }
+
+    @Test fun netAccessStepsHaveTheirRows() {
+        val steps = listOf(
+            ChatStep(id = "net-1", kind = "net_access", state = "on", text = "Internet allowed", status = "ok"),
+            ChatStep(id = "net-2", kind = "net_access", state = "off", status = "ok"),
+        ).fold(emptyList<ChatStep>()) { acc, st -> StepTimeline.apply(acc, st) }
+        assertEquals(listOf(TimelineRow.NetAccess("net-1", true), TimelineRow.NetAccess("net-2", false)), StepTimeline.rows(steps))
+    }
+}

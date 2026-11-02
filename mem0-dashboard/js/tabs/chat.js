@@ -1970,6 +1970,10 @@ function stepsHtml(steps, scope) {
       const mode = ['ask', 'auto', 'plan', 'bypass'].includes(r.mode) ? t(`tab.chat.code.mode.${codeMode}`) : r.mode;
       return `<div class="chat-step chat-step--perm" role="note">${escHtml(t('tab.chat.steps.mode', { mode }))}</div>`;
     }
+    if (r.type === 'net') {
+      // SPEC §138: «Internet consentito per questa sessione» / revoked
+      return `<div class="chat-step chat-step--perm" role="note">${escHtml(t(r.state === 'on' ? 'tab.chat.steps.net_on' : 'tab.chat.steps.net_off'))}</div>`;
+    }
     if (r.type === 'model') {
       // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», same family as the mode note
       const model = [r.text, r.mode ? reasoningText(r.mode, t) : ''].filter(Boolean).join(' · ');

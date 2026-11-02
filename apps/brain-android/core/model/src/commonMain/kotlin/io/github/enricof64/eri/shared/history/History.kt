@@ -480,6 +480,8 @@ data class ChatStep(
     val mime: String? = null,
     /** `shared_file` (SPEC §137): the agent's one-line note. */
     val note: String? = null,
+    /** `net_access` (SPEC §138): `on` (internet allowed for the session) | `off` (revoked). */
+    val state: String? = null,
 ) {
     companion object {
         const val REASONING = "reasoning"
@@ -498,6 +500,8 @@ data class ChatStep(
         const val MODEL = "model"
         /** ERI Code (SPEC §137): the agent shared a file (`name`, `size`, `mime`, `session`, `file_id`, `note`): a «Scarica» card. */
         const val SHARED_FILE = "shared_file"
+        /** ERI Code (SPEC §138): internet allowed for the session after a private read (`state` on), or revoked (off). */
+        const val NET_ACCESS = "net_access"
     }
 }
 

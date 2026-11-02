@@ -73,4 +73,10 @@
     <string name="code_pr_ready">verde, pronta per il merge</string>
     <string name="code_pr_ci_red">rossa</string>
     <string name="code_pr_pending">in attesa</string>
+    <string name="code_net_only_this">Consenti solo questo</string>
+    <string name="code_net_session">Consenti internet per questa sessione</string>
+    <string name="code_net_revoke">Revoca internet</string>
+    <string name="code_net_help">Va su internet dopo che la sessione ha letto dati privati. «Consenti internet per questa sessione» toglie il controllo finché non lo revochi o la sessione finisce.</string>
+    <string name="steps_net_on">Internet consentito per questa sessione</string>
+    <string name="steps_net_off">Internet revocato: le richieste tornano a chiedere</string>
 </resources>

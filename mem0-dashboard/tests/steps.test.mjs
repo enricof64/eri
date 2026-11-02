@@ -60,3 +60,8 @@ test('TurnState: steps arrive live; an interim text leaves the bubble unless rep
   assert.equal(s.text, 'Done.');
   assert.equal(s.apply({ type: 'step', turn_id: 'other', step: tool('z', 'x') }), false);
 });
+
+test('net_access steps (SPEC §138)', () => {
+  const rows = groupSteps([{ id: 'n1', kind: 'net_access', state: 'on' }, { id: 'n2', kind: 'net_access', state: 'off' }]);
+  assert.deepEqual(rows, [{ type: 'net', key: 'n1', state: 'on' }, { type: 'net', key: 'n2', state: 'off' }]);
+});

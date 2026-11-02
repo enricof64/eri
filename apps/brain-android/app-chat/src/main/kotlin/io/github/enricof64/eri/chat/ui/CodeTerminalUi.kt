@@ -98,6 +98,8 @@ data class BannerInfo(
     val permission: String,
     val fullAccess: Boolean,
     val hostTools: Boolean,
+    /** SPEC §138: internet after a private read — `on` | `guarded` | null (nothing to say). */
+    val net: String? = null,
 )
 
 /**
@@ -130,6 +132,10 @@ fun QueriBanner(info: BannerInfo, modifier: Modifier = Modifier) {
             val access = buildList {
                 add(stringResource(if (info.fullAccess) R.string.code_banner_access_full else R.string.code_banner_access_sandbox))
                 if (info.hostTools) add(stringResource(R.string.code_banner_access_server))
+                when (info.net) {
+                    "on" -> add(stringResource(R.string.code_banner_net_on))
+                    "guarded" -> add(stringResource(R.string.code_banner_net_guarded))
+                }
             }.joinToString(" ")
             BannerLine(stringResource(R.string.code_banner_access), access,
                 dot = if (info.fullAccess || info.hostTools) c.amber else c.aqua)

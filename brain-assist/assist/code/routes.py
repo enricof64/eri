@@ -24,6 +24,7 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/check          run the session's check command (422 code.check_none)
     POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce, remember?} (same rules as §15)
     POST   /v1/code/sessions/{id}/host-access    {enable, reason?} server access for this session; revoke needs no approval
+    POST   /v1/code/sessions/{id}/net-access     {enable: false} «Revoca internet» (SPEC §138.2; on = the approval card)
     GET    /v1/code/sessions/{id}/pr             fetch and cache PR status
     POST   /v1/code/sessions/{id}/merge          {method?: squash|merge|rebase} request merge approval
     POST   /v1/code/sessions/{id}/extend         extend session budget
@@ -659,6 +660,25 @@ async def compact(sid: str, p: Principal = Depends(require_principal)):
     if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "denied", "error"):
         raise ApiError(409, "code.state", f"session is {r['status']}")
     return await svc.runner("POST", f"/sessions/{r['id']}/compact")
+
+
+class NetAccessIn(BaseModel):
+    enable: bool = False
+
+
+@router.post("/v1/code/sessions/{sid}/net-access")
+async def net_access(sid: str, req: NetAccessIn, p: Principal = Depends(require_principal)):
+    """«Revoca internet» (SPEC §138.2): the exfiltration guard is back at once,
+    no approval (it only takes power away). Allowing internet for the session
+    happens only on the approval card («Consenti per la sessione»)."""
+    from .. import spaces
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    if req.enable:
+        raise ApiError(403, "code.net_approval", "allow internet for the session from the approval card")
+    if r["status"] in svc.CLOSED:
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    return await svc.runner("POST", f"/sessions/{r['id']}/net-access", {"enable": False, "by": spaces.person(p)})
 
 
 @router.post("/v1/code/sessions/{sid}/host-access")

@@ -51,7 +51,7 @@ MATRIX = [
 
 
 def _wire(m, calls):
-    async def ask(sess, tool, reason, args, remember_key=None):
+    async def ask(sess, tool, reason, args, remember_key=None, **_kw):
         calls.append(("phone", tool, reason))
         return False, "rid", "no"
 
@@ -262,7 +262,7 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     m = Manager()
     asked, ran = [], []
 
-    async def ask(sess, tool, reason, args, remember_key=None):
+    async def ask(sess, tool, reason, args, remember_key=None, **_kw):
         asked.append((sess.code_mode, args))
         return False, "rid", "no"
 
@@ -489,7 +489,7 @@ def test_merge_follows_the_ask_list(full_env, monkeypatch):  # noqa: F811
     m = manager_with([ScriptPipe([])])
     asked, merged = [], []
 
-    async def ask(sess, tool, reason, args, remember_key=None):
+    async def ask(sess, tool, reason, args, remember_key=None, **_kw):
         asked.append(sess.code_mode)
         return True, "rid-phone", ""
 

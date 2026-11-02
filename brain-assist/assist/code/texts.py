@@ -32,6 +32,13 @@ TEXTS = {
                                  "If you did not ask for it, deny.",
                            "fr": "La session «{title}» veut exécuter : {args}. Expire dans {mins} min. "
                                  "Si ce n'est pas vous, refusez."},
+    "approval_net_hint": {"it": "È una richiesta verso internet dopo che la sessione ha letto dati privati: "
+                                "dalla schermata Code puoi consentire solo questa o internet per tutta la sessione.",
+                          "en": "It reaches the internet after the session read private data: from the Code "
+                                "screen you can allow only this one or internet for the whole session.",
+                          "fr": "Elle accède à internet après que la session a lu des données privées : depuis "
+                                "l'écran Code vous pouvez autoriser seulement celle-ci ou internet pour toute la "
+                                "session."},
     "approval_direct_title": {"it": "{assistant} Code: modificare «{path}» direttamente?",
                               "en": "{assistant} Code: edit «{path}» in place?",
                               "fr": "{assistant} Code : modifier «{path}» directement ?"},

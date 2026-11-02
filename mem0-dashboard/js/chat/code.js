@@ -29,6 +29,8 @@ export function newLive() {
     seq: 0, status: '', position: null, queueLength: null, turns: [], terminals: [], files: {},
     pending: [], resolved: {}, usage: null, check: null, finished: null, engineStatus: null,
     context: null, workspace: null,
+    // SPEC §138: internet after a private read (`net_access` event): {state, by, at} | null
+    netAccess: null,
     // SPEC §125: the last model change of the session (`model` event)
     modelChange: null,
     // the engine's context window in use (`context_usage`, the ring in the headline)
@@ -117,7 +119,8 @@ function apply(s, ev) {
       return f ? { ...s, files: { ...s.files, [f.path]: f } } : s;
     }
     case 'approval_pending': {
-      const p = { request_id: String(ev.request_id || ''), reason: str(ev.reason) || '', tool: str(ev.tool) || '', args: str(ev.args) || '' };
+      const p = { request_id: String(ev.request_id || ''), reason: str(ev.reason) || '', tool: str(ev.tool) || '', args: str(ev.args) || '',
+        ...(ev.net_session === true ? { net_session: true } : {}) };
       return { ...s, status: 'waiting_approval', pending: s.pending.filter(x => x.request_id !== p.request_id).concat([p]) };
     }
     case 'approval_resolved': {
@@ -177,6 +180,9 @@ function apply(s, ev) {
       const cm = ev.code_mode || ev.to;
       return CODE_MODES.includes(cm) ? { ...s, codeMode: cm } : s;
     }
+    case 'net_access':
+      return ['on', 'guarded', 'open', 'off'].includes(ev.state)
+        ? { ...s, netAccess: { state: ev.state === 'off' ? 'guarded' : ev.state, by: str(ev.by), at: num(ev.at) } } : s;
     case 'plan_review':
       return { ...s, review: { action: str(ev.action), feedback: str(ev.feedback) } };
     case 'auto':
@@ -912,10 +918,21 @@ export function activityView(a, nowMs) {
   return { orb: activityOrb(a), title, elapsed: fmtElapsed(elapsed), numbers: nums.filter(Boolean) };
 }
 
+/**
+ * Internet after a private read (SPEC §138): 'on' (allowed for the session),
+ * 'guarded' (every outbound request asks), 'open' or null (nothing to say).
+ * The live event wins over the session's last state.
+ */
+export function netState(session, live) {
+  const n = (live && live.netAccess) || (session && session.net_access) || null;
+  return n && ['on', 'guarded', 'open'].includes(n.state) ? n.state : null;
+}
+
 /** The welcome banner's facts (SPEC §90.3): what QuERI says at the top of a session. */
-export function bannerFacts(session, t) {
+export function bannerFacts(session, t, live) {
   const s = session || {};
   return {
+    net: netState(s, live),
     project: [s.repo || s.path, s.branch].filter(Boolean).join(' · ') || '—',
     model: sessionModelText(s, 'executor', t) || '—',
     planner: sessionModelText(s, 'planner', t) || null,

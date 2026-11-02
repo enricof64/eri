@@ -105,6 +105,11 @@ data class CodeSession(
     /** The runner's full-access regime (internet, GitHub, MCP, gated by approval; SPEC §83, §90.3 banner). */
     @SerialName("full_access") val fullAccess: Boolean = false,
     /**
+     * Internet after a private read (SPEC §138): `open` | `guarded` (every outbound request asks) |
+     * `on` (allowed for the session, with who/when); null outside full access or on an older server.
+     */
+    @SerialName("net_access") val netAccess: CodeNetAccess? = null,
+    /**
      * Created without a task (SPEC §28.5): the workspace is ready and nothing ran yet —
      * the first message the owner writes becomes the task.
      */
@@ -257,6 +262,16 @@ data class CodePendingApproval(
     val tool: String = "",
     val args: String = "",
     val remember: Boolean = false,
+    /** SPEC §138.2: the exfiltration guard's request — «approva per la sessione» = internet for the session. */
+    @SerialName("net_session") val netSession: Boolean = false,
+)
+
+/** `net_access` of a session (SPEC §138). */
+@Serializable
+data class CodeNetAccess(
+    val state: String = "open",
+    val by: String? = null,
+    val at: Double? = null,
 )
 
 @Serializable

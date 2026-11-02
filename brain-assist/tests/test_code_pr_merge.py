@@ -368,6 +368,34 @@ def test_remember_approval_reaches_runner(client, code_env, monkeypatch):  # noq
     assert calls[-1]["body"].get("remember") is True
 
 
+def test_net_session_by_reaches_runner_and_revoke(client, code_env, monkeypatch):  # noqa: F811
+    """SPEC §138.2: who allowed internet for the session reaches the runner;
+    «Revoca internet» is relayed with no approval, turning it on is refused."""
+    sid = _create(client).json()["id"]
+    calls = []
+
+    def handle(req: httpx.Request):
+        calls.append({"path": req.url.path, "body": json.loads(req.content or "{}")})
+        return httpx.Response(200, json={"net_access": {"state": "guarded"}})
+
+    for path in (f"/sessions/{sid}/approvals/r1", f"/sessions/{sid}/net-access"):
+        code_env["runner"].route("POST", path)
+        monkeypatch.setitem(code_env["runner"].fake.routes, f"POST runner{path}", handle)
+    assert asyncio.run(svc._answer_runner(sid, "r1", True, "approved", remember=True, by="app-phone"))
+    assert calls[-1]["body"] == {"approved": True, "reason": "approved", "remember": True, "by": "app-phone"}
+    r = client.post(f"/v1/code/sessions/{sid}/net-access", json={"enable": False}, headers=APP)
+    assert r.status_code == 200 and r.json()["net_access"]["state"] == "guarded"
+    assert calls[-1]["path"].endswith("/net-access") and calls[-1]["body"]["enable"] is False
+    r = client.post(f"/v1/code/sessions/{sid}/net-access", json={"enable": True}, headers=APP)
+    assert r.status_code == 403
+
+
+def test_net_session_card_text():
+    from assist.code.texts import TEXTS
+    assert set(TEXTS["approval_net_hint"]) >= {"it", "en"}
+    assert "sessione" in TEXTS["approval_net_hint"]["it"]
+
+
 def test_remember_flag_stored_on_decide(client, code_env, monkeypatch):  # noqa: F811
     """DecisionIn.remember sets REMEMBER dict on approve."""
     d = _create(client).json()
@@ -506,3 +534,15 @@ def test_pr_status_event_keeps_ci_and_readiness(client, code_env):  # noqa: F811
     cached = json.loads(svc.row(sid)["pr_status"])
     assert cached["merge_ready"] is True and cached["ci"]["passed"] == 3
     assert svc.public(svc.row(sid))["pr"]["ci"]["state"] == "success"
+
+
+def test_net_access_passes_through(client, code_env):  # noqa: F811
+    """SPEC §138: the session's internet state reaches the clients, and the
+    timeline step survives the stored history."""
+    from assist import steps
+    sid = _create(client).json()["id"]
+    r = svc.row(sid)
+    out = svc.public(r, live={"net_access": {"state": "on", "by": "app-phone", "at": 5}})
+    assert out["net_access"]["state"] == "on"
+    kept = steps.sanitize([{"id": "net-1", "kind": "net_access", "state": "on", "text": "Internet allowed"}])
+    assert kept == [{"id": "net-1", "kind": "net_access", "state": "on", "text": "Internet allowed"}]

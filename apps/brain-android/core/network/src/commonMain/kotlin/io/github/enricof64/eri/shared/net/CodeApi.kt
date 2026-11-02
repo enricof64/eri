@@ -352,6 +352,10 @@ class CodeApi(
         return post("/v1/code/sessions/${seg(id)}/host-access", jsonBody, JsonObject.serializer())
     }
 
+    /** «Revoca internet» (SPEC §138.2): the exfiltration guard is back at once (no approval). */
+    suspend fun revokeNet(id: String): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/net-access", buildJsonObject { put("enable", false) }.toString(), JsonObject.serializer())
+
     private fun seg(s: String) = s.encodeURLPathPart()
 
     private fun HttpRequestBuilder.auth() = bearerAuth(token)

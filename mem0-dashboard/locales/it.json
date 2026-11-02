@@ -2765,6 +2765,7 @@
           "tool": "L'agente chiede: {reason}",
           "start": "Lavorare direttamente nella cartella {path}",
           "start_why": "Viene modificata la cartella stessa (prima si fa un'istantanea).",
+          "net_hint": "Va su internet dopo che la sessione ha letto dati privati: sul telefono puoi consentire solo questa o internet per tutta la sessione.",
           "pr": "Push del ramo {branch} e PR in bozza",
           "preparing": "Invio la richiesta al telefono…",
           "waiting": "In attesa di approvazione sul telefono",
@@ -3089,7 +3090,10 @@
           "access": "accesso",
           "access_full": "completo (internet, GitHub, MCP)",
           "access_sandbox": "sandbox (solo il modello)",
-          "access_server": "+ server"
+          "access_server": "+ server",
+          "net_on": "· internet consentito per questa sessione",
+          "net_guarded": "· internet su approvazione (letti dati privati)",
+          "net_revoke": "Revoca internet"
         },
         "activity": {
           "queued": "In coda",
@@ -3250,7 +3254,9 @@
         "auto_approved": "Approvato in automatico: {what}",
         "auto_readonly": "auto (sola lettura): {what}",
         "permission": "Modalità: {mode}",
-        "mode": "Modalità: {mode}"
+        "mode": "Modalità: {mode}",
+        "net_on": "Internet consentito per questa sessione",
+        "net_off": "Internet revocato: le richieste tornano a chiedere"
       },
       "models": {
         "label": "Modello",
@@ -3331,6 +3337,7 @@
         "compact_now": "Compatta ora",
         "compacting": "Compattazione in corso…",
         "compact_started": "Compattazione avviata",
+        "net_revoked": "Internet revocato per questa sessione",
         "div_running": "Compattazione del contesto…",
         "div_manual": "Contesto compattato · {before} → {after} token",
         "div_auto": "Contesto compattato automaticamente · {before} → {after} token",

@@ -47,4 +47,6 @@
         <item quantity="one">%1$d chat turn in progress</item>
         <item quantity="other">%1$d chat turns in progress</item>
     </plurals>
+    <string name="code_banner_net_on">· internet allowed for this session</string>
+    <string name="code_banner_net_guarded">· internet on approval (private data read)</string>
 </resources>

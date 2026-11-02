@@ -53,7 +53,7 @@ def _manager(f, approve=True):
     m = manager_with([ScriptPipe([])])
     asked = []
 
-    async def ask(sess, tool, reason, args, remember_key=None):
+    async def ask(sess, tool, reason, args, remember_key=None, **_kw):
         asked.append((tool, reason, args))
         return approve, "rid-phone", ""
 
