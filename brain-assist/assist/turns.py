@@ -39,6 +39,8 @@ log = logging.getLogger("brain-assist.turns")
 # Clients whose turns survive a disconnect. `assist` (and the other voice
 # surfaces) are NOT here: for them a disconnect is a barge-in.
 BACKGROUND_CLIENTS = frozenset({"chat", "api"})
+# Turns started by the server, not by the person (autoresume): not a «user turn»
+AUTO_TURN_PREFIXES = ("approval-", "job-")
 STATUSES = ("streaming", "done", "error")
 # Events replayed to a client that attaches mid-turn, besides the text.
 _REPLAYED = ("artifact", "device_action")
@@ -156,7 +158,8 @@ class TurnRun:
         _RUNS[cid] = self
         history.set_turn_status(cid, self.user_id, self.turn_id, "streaming")
         # Track last user turn for chain limit (2026-10-25): skip approval turns
-        if not self.turn_id.startswith("approval-"):
+        # (and the continuation after a background job, SPEC §151)
+        if not self.turn_id.startswith(AUTO_TURN_PREFIXES):
             _USER_AT[cid] = time.time()
 
 

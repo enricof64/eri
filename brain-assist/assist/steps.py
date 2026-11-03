@@ -68,6 +68,10 @@ SAME_TOOL_LIMIT = 5
 # Tools whose identical repeat is never useful: a second identical `artifact`
 # create is a duplicate, a second identical conversion the same failure.
 PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2}
+# SPEC §151: tools that wait by themselves (a long poll) and tell the model not
+# to call again: a repeat costs a short instant answer, not a stuck turn, so the
+# guard allows many more before it ends the turn.
+WAIT_TOOLS = {"background_task_status": 10}
 # Actions whose repeats are counted per (arguments, result): reading again after
 # a change, or an edit that produced a new version, is not a loop (SPEC §113).
 RESULT_KEYED = ("read", "list", "get", "update")
@@ -184,12 +188,16 @@ class LoopGuard:
         # create is a duplicate). Reading the same artifact twice to check it is
         # normal and must not block the update that follows (2026-10-28).
         strict = action not in ("read", "list", "get")
-        limit = min(self.same_args, PER_TOOL_SAME_ARGS.get(name.rsplit("__", 1)[-1],
-                                                           self.same_args) if strict else self.same_args)
+        short = name.rsplit("__", 1)[-1]
+        limit = min(self.same_args, PER_TOOL_SAME_ARGS.get(short, self.same_args)
+                    if strict else self.same_args)
+        same_tool = self.same_tool
+        if short in WAIT_TOOLS:
+            limit = same_tool = WAIT_TOOLS[short]
         if same >= limit:
             self.flagged[name] = same
             return same
-        if n >= self.same_tool and stale and self.stale_hits.get(name, 0) >= 2:
+        if n >= same_tool and stale and self.stale_hits.get(name, 0) >= 2:
             self.flagged[name] = n
             return n
         if self.fails.get(name, 0) >= self.same_tool:

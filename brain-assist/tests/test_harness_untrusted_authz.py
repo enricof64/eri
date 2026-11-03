@@ -100,12 +100,17 @@ def test_tools_that_bring_external_content_declare_or_wrap_it():
     """Every built-in tool returning external content is covered: either it
     declares `untrusted` (wrapped by the orchestrator) or it wraps its own
     content (web_search, read_url, ask_brain, mail_read, MCP/OpenAPI)."""
-    declared = {"calendar_list", "agenda_brief", "research_status", "background_task_status",
+    declared = {"calendar_list", "agenda_brief", "research_status",
                 "mail_search", "mail_triage"}
     for name in declared:
         if name in REGISTRY:
             assert REGISTRY[name].untrusted, name
     assert REGISTRY["web_search"].untrusted == ""          # wraps itself: hint outside
+    # SPEC §151: wraps the job report itself, its "do not poll again" stays outside
+    from assist.tools import background
+    assert REGISTRY["background_task_status"].untrusted == ""
+    out = background.final_text({"id": "x", "status": "done", "result": "report"})
+    assert out.index("Answer the user") < out.index("<dati_esterni") and "report" in out
 
 
 def test_history_keeps_a_short_closed_block():

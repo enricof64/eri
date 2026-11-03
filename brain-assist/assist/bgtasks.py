@@ -27,7 +27,7 @@ import os
 import sqlite3
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
@@ -103,7 +103,9 @@ def _db() -> sqlite3.Connection:
     cols = {r[1] for r in c.execute("PRAGMA table_info(bg_tasks)")}
     # SPEC §76: `meta` (JSON) — a research's subjects ({"entities": [...]}).
     # SPEC §144: `ref` — what a row follows outside the worker (a code task's session).
-    for col in ("conversation_id", "space_id", "requested_by", "meta", "ref"):
+    # SPEC §151: `followup` — the follow-through of a finished job in its chat
+    # (NULL, `pending`, `seen` = a turn already read the result, `resumed`, `skipped`).
+    for col in ("conversation_id", "space_id", "requested_by", "meta", "ref", "followup"):
         if col not in cols:
             c.execute(f"ALTER TABLE bg_tasks ADD COLUMN {col} TEXT")
     return c
@@ -154,14 +156,37 @@ def _mine_sql(p: Principal) -> tuple:
     return "user_id=? AND space_id=? AND requested_by=?", (p.user_id, sid, spaces.person(p))
 
 
+def active(p: Principal, origin: str, conversation_id: Optional[str]) -> List[Dict[str, Any]]:
+    """The queued/running jobs of `origin` that `p` started in this conversation
+    (SPEC §151), oldest first."""
+    if not conversation_id:
+        return []
+    w, a = _mine_sql(p)
+    return _exec(f"SELECT * FROM bg_tasks WHERE {w} AND origin=? AND conversation_id=? AND "
+                 "status IN ('queued','running') ORDER BY created", (*a, origin, conversation_id))
+
+
 def enqueue(p: Principal, goal: str, origin: str = "assist",
             conversation_id: Optional[str] = None,
-            meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+            meta: Optional[Dict[str, Any]] = None,
+            same: Optional[Callable[[Dict[str, Any]], bool]] = None) -> Dict[str, Any]:
+    """Queue a job. `same(row)` (SPEC §151): a queued/running job of the same
+    origin in the same conversation for which it is true is returned instead
+    of a new one, marked `duplicate: True` (no await in between: two parallel
+    calls of one turn cannot both insert)."""
     goal = (goal or "").strip()
     if not goal:
         raise ApiError(422, "bg.empty", "empty goal")
     if not _cfg()["enabled"]:
         raise ApiError(503, "bg.disabled", "background tasks are disabled")
+    if same is not None:
+        for r in active(p, origin, conversation_id):
+            try:
+                hit = same(r)
+            except Exception:  # noqa: BLE001 - a bad matcher never blocks a job
+                hit = False
+            if hit:
+                return {**r, "duplicate": True}
     from . import spaces
     who = spaces.person(p)
     # SPEC §144: code tasks have their own limit (CODE_TASKS_MAX), not this one
@@ -243,6 +268,122 @@ def save_meta(tid: str, meta: Dict[str, Any], steps: int) -> None:
 def get(tid: str) -> Optional[Dict[str, Any]]:
     rows = _exec("SELECT * FROM bg_tasks WHERE id=?", (tid,))
     return rows[0] if rows else None
+
+
+FINAL = ("done", "failed")
+# SPEC §151: the job kinds whose result ERI itself carries on with in the chat
+# that started them (a deep research's report and a long job's synthesis are
+# already the answer; a code task follows its session).
+FOLLOW_THROUGH = ("assist", ORIGIN_EXTRACT)
+
+
+def _num_env(name: str, default: float) -> float:
+    try:
+        return max(0.0, float(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
+
+def follow_through_on() -> bool:
+    """BG_FOLLOW_THROUGH (default on): ERI carries on in the chat after a job."""
+    return os.getenv("BG_FOLLOW_THROUGH", "1") not in ("0", "false", "no")
+
+
+def wait_in_turn_s() -> float:
+    """BG_WAIT_IN_TURN_S (default 180): how long a tool may wait INSIDE the
+    turn for a job it just started (SPEC §151); 0 = never wait."""
+    return _num_env("BG_WAIT_IN_TURN_S", 180.0)
+
+
+def status_wait_s() -> float:
+    """BG_STATUS_WAIT_S (default 20): background_task_status's long poll."""
+    return _num_env("BG_STATUS_WAIT_S", 20.0)
+
+
+def _poll_s() -> float:
+    return max(0.05, _num_env("BG_WAIT_POLL_S", 1.0))
+
+
+def _progress_key(r: Dict[str, Any]) -> tuple:
+    m = _meta(r)
+    return (r.get("status"), r.get("steps"), m.get("done"))
+
+
+async def wait(tid: str, timeout: float, change: bool = False,
+               on_progress: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
+               ) -> Optional[Dict[str, Any]]:
+    """Wait up to `timeout` s for job `tid` to finish (`change`: or to move on:
+    status, steps or documents done). Returns the latest row. `on_progress(row)`
+    after every observed change (the live status line of the turn)."""
+    row = get(tid)
+    if row is None or row.get("status") in FINAL:
+        return row
+    first = last = _progress_key(row)
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return row
+        await asyncio.sleep(min(_poll_s(), left))
+        row = get(tid)
+        if row is None or row.get("status") in FINAL:
+            return row
+        key = _progress_key(row)
+        if key != last:
+            last = key
+            if on_progress is not None:
+                try:
+                    await on_progress(row)
+                except Exception:  # noqa: BLE001 - a status line never fails the wait
+                    pass
+            if change and key != first:
+                return row
+
+
+def ahead(row: Dict[str, Any]) -> int:
+    """Jobs the worker runs before `row` (one at a time): running ones and
+    those queued earlier. A code task never runs here (SPEC §144)."""
+    return _exec("SELECT COUNT(*) AS n FROM bg_tasks WHERE id!=? AND COALESCE(origin,'')!=? AND "
+                 "(status='running' OR (status='queued' AND created<?))",
+                 (row["id"], ORIGIN_CODE, float(row.get("created") or 0)))[0]["n"]
+
+
+def mark_seen(tid: str) -> bool:
+    """A turn read the job's final result (SPEC §151): no automatic follow-through."""
+    return _exec_count("UPDATE bg_tasks SET followup='seen' WHERE id=? AND "
+                       "(followup IS NULL OR followup='pending')", (tid,)) == 1
+
+
+def set_followup(tid: str, value: str, expect: Optional[str] = None) -> bool:
+    """Move the follow-through state; `expect` = only from that state (None = from NULL)."""
+    if expect is None:
+        return _exec_count("UPDATE bg_tasks SET followup=? WHERE id=? AND followup IS NULL",
+                           (value, tid)) == 1
+    return _exec_count("UPDATE bg_tasks SET followup=? WHERE id=? AND followup=?",
+                       (value, tid, expect)) == 1
+
+
+def _exec_count(sql: str, args: tuple) -> int:
+    c = _db()
+    try:
+        with c:
+            return c.execute(sql, args).rowcount
+    finally:
+        c.close()
+
+
+def next_step(r: Dict[str, Any]) -> str:
+    """What happens when this unfinished job ends, for the model (SPEC §151):
+    only what the system will really do."""
+    if r.get("origin") in FOLLOW_THROUGH and r.get("conversation_id") and follow_through_on():
+        return ("When it finishes you are resumed automatically in this chat with its result "
+                "and finish the answer then. Do not poll again in this turn: tell the user in one "
+                "sentence that you will continue here when it is done.")
+    if r.get("conversation_id"):
+        return ("When it finishes its report is posted in this chat and the user gets a "
+                "notification; you are NOT resumed: do not promise to continue by yourself.")
+    return ("When it finishes the user gets a notification; you are NOT resumed: do not promise "
+            "to continue by yourself.")
 
 
 def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
@@ -416,6 +557,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
     # the per-user limit).
     _exec("UPDATE bg_tasks SET status=?, finished=?, result=?, error=?, steps=? WHERE id=?",
           (status, time.time(), result, error, steps, tid))
+    follow = False                       # SPEC §151: ERI carries on in the chat
     if row.get("conversation_id") and not long:
         # The report also lands in the conversation that asked for it.
         # (A long job's synthesis is a chat turn there already, SPEC §109.)
@@ -432,6 +574,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
                 note.update(research_live.note_extra(live))
             mid = history.append_note(row["conversation_id"], p.user_id, body, "background_task", note)
             # (a work task: p.user_id is the work scope, the conversation's owner)
+            if mid and not stopped and row.get("origin") in FOLLOW_THROUGH and follow_through_on():
+                follow = True
             if live is not None:
                 await live.finish(body, mid, status, note.get("sources"), error)
         except Exception:  # noqa: BLE001 - the push below still tells the user
@@ -448,6 +592,27 @@ async def run_task(tid: str) -> Dict[str, Any]:
     if deep or long or extracting:
         # Keep the complete evidence report in history, a short preview in the push.
         payload["body"] = payload["body"][:300]
+
+    async def deliver() -> None:
+        await _deliver(tid, row, p, payload)
+
+    if follow:
+        # SPEC §151: ERI finishes the answer in the chat (its own push when
+        # nobody looks); `deliver` only when that continuation does not happen.
+        try:
+            from . import autoresume
+            if await autoresume.after_job(get(tid) or row, deliver) == "queued":
+                _exec("UPDATE bg_tasks SET delivery=? WHERE id=? AND delivery IS NULL",
+                      (json.dumps({"delivered": False, "reason": "follow_through"}), tid))
+                return get(tid) or {}
+        except Exception:  # noqa: BLE001 - the plain notification still goes
+            log.exception("lavoro in background %s: continuazione non avviata", tid)
+    await deliver()
+    return get(tid) or {}
+
+
+async def _deliver(tid: str, row: Dict[str, Any], p: Principal, payload: Dict[str, Any]) -> None:
+    """The push of a finished job, its outcome saved in `delivery`."""
     try:
         # SPEC §54.5: a work task tells the PERSON who asked, with its space
         # (never the work scope, which has no phone)
@@ -463,7 +628,6 @@ async def run_task(tid: str) -> Dict[str, Any]:
         log.exception("lavoro in background %s: notifica fallita", tid)
         delivery = {"delivered": False, "error": type(e).__name__}
     _exec("UPDATE bg_tasks SET delivery=? WHERE id=?", (json.dumps(delivery), tid))
-    return get(tid) or {}
 
 
 async def _live(tid: str, row: Dict[str, Any], p: Principal) -> Any:

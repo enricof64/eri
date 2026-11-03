@@ -97,6 +97,8 @@ class ToolContext:
     # its own step) and how many agents the turn consulted.
     steps: Any = None
     consults: int = 0
+    # SPEC §151: background_task_status calls of this turn, per job id
+    bg_polls: Dict[str, int] = field(default_factory=dict)
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
