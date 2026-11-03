@@ -53,6 +53,11 @@ MAX_PARTS_PER_DOC = 4
 CHARS_PER_TOKEN = 4
 RESULT_PREVIEW_ROWS = 20
 MAX_RESULT_CHARS = 24_000
+# One part is up to `max_tokens_doc` tokens (24k by default): at the measured
+# prefill rate that alone is ~25 s, more when the GPU is shared. The chat
+# default for the base model is `LLM_TIMEOUT_S` (30 s), sized for chat turns,
+# which timed out every part of a long contract and left the job all «not found».
+PART_TIMEOUT_S = 600.0
 
 NOT_FOUND = "not found"
 
@@ -165,11 +170,16 @@ async def extract_part(part_text: str, fields: List[Dict[str, str]], model: str)
             (wrap_untrusted("Brain document", part_text) or "(empty document)"))
     messages = [{"role": "system", "content": EXTRACT_SYSTEM}, {"role": "user", "content": user}]
     try:
-        r = await llm.chat(messages, None, model, max_tokens=600, response_format=json_schema(fields))
-    except ApiError:
+        r = await llm.chat(messages, None, model, max_tokens=600, timeout=PART_TIMEOUT_S,
+                           response_format=json_schema(fields))
+    except ApiError as e:
+        log.warning("extract: part of %d chars failed (%s)", len(part_text), e.code)
         return {f["name"]: None for f in fields}, True
     content = (r.get("message") or {}).get("content") or ""
-    return _parse_json(content, fields)
+    values, had_error = _parse_json(content, fields)
+    if had_error:
+        log.warning("extract: part of %d chars returned invalid JSON (%d chars)", len(part_text), len(content))
+    return values, had_error
 
 
 def _split(text: str, chunk_chars: int, max_parts: int) -> Tuple[List[str], bool]:

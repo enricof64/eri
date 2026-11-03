@@ -162,6 +162,19 @@ def test_extract_part_sends_response_format(fake):
     assert body["model"] == "eri-nothink"
 
 
+def test_extract_part_uses_a_long_timeout(monkeypatch):
+    """A 24k-token part needs more than the 30 s chat default (SPEC §150)."""
+    seen = {}
+
+    async def chat(messages, tools, model, **kw):
+        seen.update(kw)
+        return {"message": {"content": json.dumps({"amount": "1"})}}
+    monkeypatch.setattr("assist.llm.chat", chat)
+    fields = [{"name": "amount", "type": "string", "description": ""}]
+    asyncio.run(extract.extract_part("x", fields, "eri-nothink"))
+    assert seen["timeout"] == extract.PART_TIMEOUT_S >= 300
+
+
 def test_extract_part_wraps_the_document_as_untrusted(fake):
     fields = [{"name": "amount", "type": "string", "description": ""}]
     fake.llm_reply(json.dumps({"amount": None}))
