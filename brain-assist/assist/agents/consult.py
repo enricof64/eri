@@ -1,15 +1,23 @@
-"""Consulting a specialist agent from ERI's own turn (SPEC §117).
+"""Consulting a specialist agent from ERI's own turn (SPEC §117, §154).
 
 Main ERI does not carry every agent's tools. It knows which agents the person
 can use (the roster, one line each, in the system prompt) and, when a request
 belongs to one of them, calls `consult_agent`: ONE sub-turn of that agent runs
 in-process, with its instructions, its allowlist and its own tool servers,
 exactly as when the person talks to it, for the same principal and with the
-same approvals. Its final answer (and its sources) go back to ERI, which
-answers the person.
+same approvals. Its final answer (and its sources) go back to ERI.
 
 - Roster: generated from the agents (`consultable`), deterministic, constant
   while the agents do not change (prompt cache, SPEC §114).
+- Hint (§154): the agents whose `keywords` the person's words contain are
+  named in THIS turn's user message (never the system prompt).
+- Brief (§154): the question, ERI's `context` and the person's last messages,
+  bounded (`CONSULT_CONTEXT_CHARS`): never the whole history.
+- Relay (§154): by default the agent's answer IS the reply, under its name:
+  the turn ends without a rewrite by ERI (no telephone game, one model round
+  less). `relay: false` gives it back to ERI to merge.
+- Background (§154): `background: true` queues the consult as a job (§151
+  follow-through); its answer lands in the chat when it is ready.
 - Offer: `consult_agent` is offered right after the built-in tools, only to
   a turn with an open tool profile (`allowed_tools` None) and only when the
   person has at least one agent: without agents the block is unchanged.
@@ -30,7 +38,7 @@ import re
 import time
 import uuid
 from contextvars import ContextVar
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..errors import ApiError
 from ..tools import ServerTool, ToolContext, current_call_id, register, report
@@ -64,8 +72,15 @@ def cfg() -> Dict[str, Any]:
         "timeout_s": max(1.0, _num("CONSULT_TIMEOUT_S", 240)),
         "per_turn": max(0, int(_num("CONSULT_MAX_PER_TURN", 3))),
         "result_chars": max(500, int(_num("CONSULT_RESULT_CHARS", 4000))),
-        "context_chars": max(0, int(_num("CONSULT_CONTEXT_CHARS", 1500))),
+        "context_chars": max(0, int(_num("CONSULT_CONTEXT_CHARS", 2000))),
         "roster_max": max(1, int(_num("CONSULT_ROSTER_MAX", 20))),
+        # SPEC §154
+        "relay_chars": max(500, int(_num("CONSULT_RELAY_CHARS", 12000))),
+        "recent_turns": max(0, int(_num("CONSULT_RECENT_TURNS", 3))),
+        "hint": os.environ.get("CONSULT_HINT", "1").strip().lower() not in ("0", "false", "off", "no"),
+        "hint_max": max(1, int(_num("CONSULT_HINT_MAX", 2))),
+        "bg_max_steps": max(1, int(_num("CONSULT_BG_MAX_STEPS", 12))),
+        "bg_timeout_s": max(30.0, _num("CONSULT_BG_TIMEOUT_S", 540)),
     }
 
 
@@ -121,11 +136,20 @@ def consultable(p: Any) -> List[Dict[str, Any]]:
     return out[:cfg()["roster_max"]]
 
 
-ROSTER_HEAD = ("Specialist agents (consult_agent): each one has its own instructions, tools and "
-               "data. When a request belongs to an agent's domain (for example personal finances "
-               "or health), call consult_agent with that agent instead of guessing or answering "
-               "from general knowledge; then quote its answer faithfully and say which agent "
-               "answered. The person can also open a chat with an agent directly.")
+ROSTER_HEAD = (
+    "Specialist agents (consult_agent): each has its own data, tools and method that you do not "
+    "have (one line each below: what it is for, and what not). When a request needs an agent's "
+    "data or tools (the server's state and logs, the user's finances, health data, the "
+    "recipe book…) you have no other way to know it: call consult_agent, never answer from "
+    "memory or general knowledge. When the request is in an agent's domain, prefer the agent "
+    "over your own general tools. Answer yourself when your own tools cover it (timers, home, "
+    "weather, a quick look at mail or calendar) or it is small talk. A request touching two "
+    "domains: one consult_agent call per agent in the same step (they run in parallel). Put "
+    "the facts, constraints and what you already know or tried in `context`. By default the "
+    "agent's answer is shown to the user under its name and ends your turn; use relay=false "
+    "only when you must combine it with your own tools or other data, then keep its figures "
+    "and quotes exactly and say which agent said what. Long work (many documents, a full "
+    "review): background=true.")
 
 
 def roster_block(p: Any) -> str:
@@ -140,6 +164,62 @@ def roster_block(p: Any) -> str:
         name = _clip(a.get("name"), 80)
         lines.append(f"- {name}: {s}" if s else f"- {name}")
     return ROSTER_HEAD + "\n" + "\n".join(lines)
+
+
+# ── the per-turn hint (SPEC §154) ───────────────────────────────────────────
+
+def keywords_of(a: Dict[str, Any]) -> List[str]:
+    meta = a.get("meta") or {}
+    kw = meta.get("keywords") if isinstance(meta, dict) else None
+    return [str(k) for k in kw if str(k).strip()] if isinstance(kw, list) else []
+
+
+def _kw_rx(words: Sequence[str]) -> Optional["re.Pattern[str]"]:
+    """Whole words or phrases; a trailing `*` makes a prefix («spes*» matches
+    «spese»). Case and accents as written."""
+    alts = []
+    for w in sorted({str(w).strip().lower() for w in words if str(w).strip()}, key=len, reverse=True):
+        stem = w[:-1].strip() if w.endswith("*") else w
+        if len(stem) < 2:
+            continue
+        alts.append(re.escape(stem) + (r"\w*" if w.endswith("*") else r"(?!\w)"))
+    return re.compile(r"(?<!\w)(?:" + "|".join(alts) + ")", re.I) if alts else None
+
+
+def matches(rows: Sequence[Dict[str, Any]], text: str, limit: int = 2) -> List[Tuple[str, List[str]]]:
+    """The agents whose keywords the text contains, most hits first (then
+    roster order), at most `limit`: `[(name, [keywords hit])]`. Pure."""
+    t = " ".join(str(text or "").split())
+    if not t:
+        return []
+    found = []
+    for i, a in enumerate(rows):
+        rx = _kw_rx(keywords_of(a))
+        if rx is None:
+            continue
+        hit = list(dict.fromkeys(m.group(0).lower() for m in rx.finditer(t)))
+        if hit:
+            found.append((-len(hit), i, str(a.get("name") or ""), hit))
+    found.sort()
+    return [(name, hit) for _, _, name, hit in found[:limit]]
+
+
+HINT = ("[Routing hint (from the agents' keywords, may be wrong): this request may belong to {who}. "
+        "That agent has data, tools and a method you lack: if the request is really in its "
+        "domain, call consult_agent instead of answering from general knowledge or asking first; "
+        "if it is not, or your own tools fully cover it, answer yourself.]")
+
+
+def hint_block(p: Any, text: str) -> str:
+    """The hint line for THIS turn's user message, or ''."""
+    c = cfg()
+    if not c["hint"]:
+        return ""
+    hits = matches(consultable(p), text, c["hint_max"])
+    if not hits:
+        return ""
+    who = " and ".join(f"{name} (matched: {', '.join(h[:3])})" for name, h in hits)
+    return HINT.format(who=who)
 
 
 def offer(names: List[str], p: Any) -> List[str]:
@@ -175,13 +255,43 @@ def resolve(p: Any, ref: str) -> Optional[Dict[str, Any]]:
     return hits[0] if len(hits) == 1 else None
 
 
-def _question(question: str, context: str, n: int) -> str:
+def _recent(session: Any, n: int, each: int = 300) -> List[str]:
+    """The person's last `n` messages of ERI's conversation (this turn's
+    excluded: it is not in the history yet), oldest first, clipped."""
+    if session is None or n <= 0:
+        return []
+    out: List[str] = []
+    for m in reversed(list(getattr(session, "history", None) or [])):
+        if m.get("role") != "user":
+            continue
+        c = m.get("content")
+        if isinstance(c, list):          # multimodal: the text parts
+            c = " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+        c = _clip(c, each)
+        if c:
+            out.append(c)
+        if len(out) >= n:
+            break
+    return list(reversed(out))
+
+
+def brief(question: str, context: str, recent: Sequence[str], n: int) -> str:
+    """What the agent reads (SPEC §154): the question, then ERI's context and
+    the person's recent messages, together at most `n` characters."""
     q = str(question or "").strip()
-    c = str(context or "").strip()
-    if c and n:
-        c = c if len(c) <= n else c[:n - 1] + "…"
-        return f"{q}\n\n[Context from the conversation with ERI: {c}]"
-    return q
+    parts: List[str] = []
+    c = " ".join(str(context or "").split())
+    if c:
+        parts.append("What ERI knows or already tried: " + c)
+    if recent:
+        parts.append("The user's previous messages in the chat (oldest first): "
+                     + " | ".join(f"«{r}»" for r in recent))
+    extra = "\n".join(parts)
+    if not extra or not n:
+        return q
+    if len(extra) > n:
+        extra = extra[:n - 1] + "…"
+    return f"{q}\n\n[Context from the conversation with ERI. {extra}]"
 
 
 # ── the consult's step (SPEC §23): nested tool calls on ERI's own step ──────
@@ -258,8 +368,115 @@ def _err(text: str, code: str) -> str:
     return f"{NAME}: {text}"
 
 
+def _flag(v: Any, default: bool) -> bool:
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str) and v.strip():
+        return v.strip().lower() not in ("0", "false", "no", "off")
+    return default
+
+
+# Clients where the reply is plain text (read aloud, WhatsApp): no markdown.
+def _relay_text(name: str, answer: str, client: str) -> str:
+    from .. import prompt
+    if prompt.style_for(client) == "chat":
+        return f"**{name}:**\n\n{answer}"
+    return f"{name}: {answer}"
+
+
+def relayed(entries: Sequence[Dict[str, Any]], client: str) -> str:
+    """The reply made of the relayed answers (SPEC §154), in call order."""
+    return "\n\n".join(_relay_text(e["agent"], e["text"], client) for e in entries)
+
+
+RELAY_SHOWN = "It is shown to the user as it is, under its name."
+RELAY_NOT_SHOWN = ("It was NOT shown to the user: use it in your answer, keep its figures and quotes "
+                   "exactly and say which agent said what.")
+
+
+def unrelay(messages: List[Dict[str, Any]], n: int) -> None:
+    """A step whose calls did not all relay goes on: the last `n` tool
+    results no longer say the answer was shown (SPEC §154)."""
+    for m in messages[-n:] if n else []:
+        if m.get("role") == "tool" and RELAY_SHOWN in str(m.get("content") or ""):
+            m["content"] = str(m["content"]).replace(RELAY_SHOWN, RELAY_NOT_SHOWN, 1)
+
+
+# Background consults (SPEC §154 + §151): a job of this origin runs the sub-turn.
+ORIGIN = "consult"
+NO_BACKGROUND = ("whatsapp",)       # the job's answer reaches the app, not that channel
+
+
+async def _sub_turn(p: Any, a: Dict[str, Any], text: str, *, main: Any, channel: Dict[str, Any],
+                    turn_id: str, on_event: Any = None, image: Any = None,
+                    max_steps: Optional[int] = None, timeout: Optional[float] = None) -> Any:
+    from .. import orchestrator
+    c = cfg()
+    # the main session's id (SPEC §154): a draft the agent prepares (mail,
+    # calendar) is confirmed by the person's «sì» in ERI's own session
+    sid = getattr(main, "id", "") or ("consult-" + uuid.uuid4().hex[:12])
+    sub = orchestrator.Session(id=sid, user_id=p.user_id,
+                               token_name=getattr(main, "token_name", "") or "")
+    sub.client = getattr(main, "client", "") or ""
+    # the same phone tools in the block (same cached prefix as ERI's turn);
+    # every phone call of the agent is refused (`AgentTurn.allows`)
+    sub.device_tools = dict(getattr(main, "device_tools", None) or {})
+    # the files the person attached to ERI's chat are the agent's too
+    sub.attachments = list(getattr(main, "attachments", None) or [])
+    sub.attachments_at = getattr(main, "attachments_at", 0.0) or 0.0
+    ch = {k: v for k, v in (channel or {}).items() if k not in _CHANNEL_DROP}
+    ch["max_steps"] = max_steps or c["max_steps"]
+    ch["consult"] = True
+    conv = ch.get("conversation_id") or getattr(main, "conversation_id", None)
+    if conv:
+        ch["conversation_id"] = conv          # an approval card goes to ERI's conversation
+        sub.conversation_id = conv            # (never recorded there: no binding, SPEC §117)
+    tok = DEPTH.set(1)
+    try:
+        return await asyncio.wait_for(orchestrator.start_turn(
+            p, sub, text, turn_id=turn_id, t0=time.perf_counter(), agent_id=a["id"], channel=ch,
+            client=sub.client, on_event=on_event, consult=True, image=image),
+            timeout=timeout or c["timeout_s"])
+    finally:
+        DEPTH.reset(tok)
+
+
+def _confirmable(conf: Dict[str, Any], ctx: ToolContext) -> bool:
+    """ERI itself can finish the agent's two-step write (it has the tool)."""
+    may = getattr(ctx, "may_call", None)
+    return bool(conf.get("tool")) and callable(may) and bool(may(str(conf["tool"])))
+
+
+def _confirm_note(name: str, conf: Dict[str, Any]) -> str:
+    return (f"{name} prepared a draft that needs the user's yes ({conf.get('text') or conf.get('tool')}): "
+            f"the user sees a Sì/No card. Only if their NEXT message says yes, call {conf.get('tool')} "
+            f"with confirm_id=\"{conf.get('id')}\".")
+
+
+async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: str) -> str:
+    from .. import bgtasks
+    name = str(a.get("name") or "")
+    conv = (ctx.conversation or {}).get("id")
+    try:
+        row = bgtasks.enqueue(ctx.principal, f"{name}: {_clip(question, 300)}", origin=ORIGIN,
+                              conversation_id=conv,
+                              meta={"agent_id": a["id"], "agent": name, "text": text,
+                                    "client": getattr(ctx.session, "client", "") or ""},
+                              same=lambda r: (r.get("meta") or "").find(a["id"]) >= 0
+                              and _clip(question, 300) in (r.get("goal") or ""))
+    except ApiError as e:
+        return _err(f"could not queue {name} in the background ({e.code}: {e.message}). Consult it "
+                    "now instead (background=false).", e.code)
+    report(source=f"agent:{a['id'][:8]}:bg", results=0)
+    if row.get("duplicate"):
+        return (f"{name} is ALREADY working on this in the background (job {row['id']}): NOT started "
+                "again. " + bgtasks.next_step(row))
+    return (f"{name} is working on it in the background (job {row['id']}). Tell the user in one "
+            "short sentence. " + bgtasks.next_step(row))
+
+
 async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
-    from .. import orchestrator, untrusted
+    from .. import untrusted
     c = cfg()
     if DEPTH.get() > 0 or ctx.agent_id or ctx.agent_name:
         return _err("an agent cannot consult other agents. Answer with your own tools.",
@@ -279,23 +496,20 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return _err(f"unknown agent {str(args.get('agent') or '')[:60]!r}. Agents you can consult: "
                     f"{names}.", "consult.unknown_agent")
     name = str(a.get("name") or "")
+    main = ctx.session
+    client = getattr(main, "client", "") or ""
+    text = brief(question, str(args.get("context") or ""),
+                 _recent(main, c["recent_turns"]), c["context_chars"])
+    channel = dict(ctx.channel or {})
+    conv = (ctx.conversation or {}).get("id") or getattr(main, "conversation_id", None)
+    if conv:
+        channel["conversation_id"] = conv
+    if (_flag(args.get("background"), False) and conv and not (ctx.channel or {}).get("long_job")
+            and str((ctx.channel or {}).get("channel") or client).lower() not in NO_BACKGROUND):
+        return await _background(ctx, a, question, text)
     call_id = current_call_id()
     report(source=f"agent:{a['id'][:8]}")
     await _status(ctx, f"Chiedo a {name}…")
-    main = ctx.session
-    sub = orchestrator.Session(id="consult-" + uuid.uuid4().hex[:12], user_id=p.user_id,
-                               token_name=getattr(main, "token_name", "") or "")
-    sub.client = getattr(main, "client", "") or ""
-    # the same phone tools in the block (same cached prefix as ERI's turn);
-    # every phone call of the agent is refused (`AgentTurn.allows`)
-    sub.device_tools = dict(getattr(main, "device_tools", None) or {})
-    channel = {k: v for k, v in (ctx.channel or {}).items() if k not in _CHANNEL_DROP}
-    channel["max_steps"] = c["max_steps"]
-    channel["consult"] = True
-    conv = (ctx.conversation or {}).get("id") or getattr(main, "conversation_id", None)
-    if conv:
-        channel["conversation_id"] = conv     # an approval card goes to ERI's conversation
-        sub.conversation_id = conv            # (never recorded there: no binding, SPEC §117)
     nested: List[Dict[str, Any]] = []
 
     async def on_event(ev: Dict[str, Any]) -> None:
@@ -314,16 +528,13 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
         await _update_parent(ctx, call_id, name, nested)
 
     await _update_parent(ctx, call_id, name, nested)
-    tok = DEPTH.set(1)
-    t0 = time.perf_counter()
     try:
-        res = await asyncio.wait_for(orchestrator.start_turn(
-            p, sub, _question(question, str(args.get("context") or ""), c["context_chars"]),
-            turn_id=f"{ctx.turn_id}-c{used + 1}", t0=t0, agent_id=a["id"], channel=channel,
-            client=sub.client, on_event=on_event, consult=True), timeout=c["timeout_s"])
+        res = await _sub_turn(p, a, text, main=main, channel=channel,
+                              turn_id=f"{ctx.turn_id}-c{used + 1}", on_event=on_event,
+                              image=getattr(ctx, "user_image", None))
     except asyncio.TimeoutError:
-        return _err(f"{name} did not answer within {int(c['timeout_s'])} s. Tell the user and offer "
-                    "to open a chat with it.", "consult.timeout")
+        return _err(f"{name} did not answer within {int(c['timeout_s'])} s. Tell the user; for long "
+                    "work call consult_agent again with background=true.", "consult.timeout")
     except ApiError as e:
         return _err(f"{name} could not answer ({e.code}: {e.message}).", e.code)
     except asyncio.CancelledError:
@@ -331,43 +542,99 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     except Exception as e:  # noqa: BLE001 - a failed consult never fails ERI's turn
         log.exception("consult: %s failed", a["id"])
         return _err(f"{name} could not answer ({type(e).__name__}).", "consult.failed")
-    finally:
-        DEPTH.reset(tok)
     answer = (res.text or "").strip()
     if not answer:
         return _err(f"{name} gave no answer.", "consult.empty")
     answer = _merge_sources(answer, res.sources or [], ctx.sources)
-    notes = []
-    if res.confirm or res.awaiting:
+    lead = ""
+    notes: List[str] = []
+    if res.confirm and ctx.confirm is None and _confirmable(res.confirm, ctx):
+        ctx.confirm = dict(res.confirm)      # the Sì/No card reaches the person (SPEC §154)
+        lead = _confirm_note(name, res.confirm)
+    elif res.confirm or res.awaiting:
         notes.append(f"{name} needs a confirmation from the user to go on: tell them to open a chat "
                      f"with {name}.")
     report(results=len(res.sources or []))
+    stopped = (getattr(res, "timings", None) or {}).get("loop_stopped")
+    if stopped:
+        # the agent stopped on its loop guard: never relay that as the answer
+        notes.append(f"{name} stopped before finishing (it repeated {stopped}). Say so, give what "
+                     "it found, and offer to retry in the background or to open a chat with it.")
+    # a note ERI must act on (a stop, a confirmation it cannot finish) → no relay
+    relay = _flag(args.get("relay"), True) and not notes
+    if relay:
+        # SPEC §154: the answer IS the reply (the orchestrator ends the turn
+        # when every call of the step relays), kept whole up to relay_chars
+        full = answer if len(answer) <= c["relay_chars"] else answer[:c["relay_chars"] - 1] + "…"
+        ctx.relays.append({"agent": name, "text": full})
+        head = f"[Answer of the agent «{name}» (it used its own tools). {RELAY_SHOWN}]"
+    else:
+        head = (f"[Answer of the agent «{name}» (it used its own tools). Keep its figures and "
+                f"quotes exactly and say that they come from {name}.]")
+        if res.sources and ctx.sources is not None:
+            from ..sources import TOOL_HINT
+            notes.insert(0, TOOL_HINT)
     body = answer if len(answer) <= c["result_chars"] else answer[:c["result_chars"] - 1] + "…"
-    head = (f"[Answer of the agent «{name}» (it used its own tools). Quote it faithfully and say "
-            f"that {name} answered.]")
-    out = head + "\n" + (untrusted.wrap_untrusted(f"agent {name}", body) or body)
-    if res.sources and ctx.sources is not None:
-        from ..sources import TOOL_HINT
-        notes.insert(0, TOOL_HINT)
+    # the confirmation first: the history keeps only a tool result's head
+    out = (lead + "\n" if lead else "") + head + "\n" + (
+        untrusted.wrap_untrusted(f"agent {name}", body) or body)
     if notes:
         out += "\n" + " ".join(notes)
     return out
 
 
+async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
+    """A background consult (bgtasks origin `consult`, SPEC §154): the
+    agent's sub-turn on the background lane; its answer, under its name, is
+    the job's report (then §151's follow-through in the chat)."""
+    meta = row.get("meta")
+    if isinstance(meta, str):
+        import json
+        try:
+            meta = json.loads(meta)
+        except ValueError:
+            meta = {}
+    meta = meta or {}
+    a = resolve(p, str(meta.get("agent_id") or "")) or resolve(p, str(meta.get("agent") or ""))
+    if a is None:
+        raise ApiError(404, "agents.not_found", "agent not found")
+    from .. import orchestrator
+    c = cfg()
+    main = orchestrator.Session(id="consult-" + tid, user_id=p.user_id,
+                                token_name=getattr(p, "token_name", "") or "")
+    main.client = str(meta.get("client") or "")
+    main.conversation_id = row.get("conversation_id")
+    channel = {"conversation_id": row.get("conversation_id")} if row.get("conversation_id") else {}
+    res = await _sub_turn(p, a, str(meta.get("text") or row.get("goal") or ""), main=main,
+                          channel=channel, turn_id=f"job-{tid}", max_steps=c["bg_max_steps"],
+                          timeout=c["bg_timeout_s"])
+    answer = (res.text or "").strip()
+    if res.sources:
+        answer = _merge_sources(answer, res.sources, None)
+    steps = sum(1 for s in (res.steps or []) if s.get("kind") == "tool")
+    return (_relay_text(str(a.get("name") or ""), answer, main.client) if answer else ""), steps
+
+
 TOOL = register(ServerTool(
     NAME,
-    "Ask one of the person's specialist agents (listed under «Specialist agents» in the system "
-    "prompt) and get its answer. The agent runs with its own instructions and tools (for "
-    "example the person's finances or health data), does the research and answers you; you then "
-    "answer the user. Use it when the request belongs to an agent's domain instead of guessing. "
-    "It does not see this conversation: put in `question` everything it needs, and only a short "
-    "`context` if useful. One agent per call; it can take a minute.",
+    "Hand a request to one of the person's specialist agents (listed under «Specialist agents» "
+    "in the system prompt): it runs with its own data, tools and method and answers. Use it "
+    "when the request needs an agent's data or tools you lack, instead of guessing or using "
+    "ask_brain/web_search for it. The agent sees only what you pass: a self-contained "
+    "`question`, plus `context` with the facts, constraints and what you know or tried (the "
+    "user's last messages are added for you). By default its answer is shown to the user under "
+    "its name and ends your turn (relay); relay=false returns it to you to combine with other "
+    "data. Two domains: one call per agent in the same step. background=true for long work.",
     {"type": "object", "properties": {
         "agent": {"type": "string", "description": "The agent's name, as in the list."},
-        "question": {"type": "string", "description": "The full question for the agent, "
+        "question": {"type": "string", "description": "The full request for the agent, "
                      "self-contained, in the user's language."},
-        "context": {"type": "string", "description": "Optional: a short summary of what the "
-                    "conversation already established that the agent needs."},
+        "context": {"type": "string", "description": "Optional: facts from the conversation, "
+                    "constraints, what you already know or tried (short)."},
+        "relay": {"type": "boolean", "description": "Default true: the agent's answer is the "
+                  "reply. false: you get it back to combine with other data."},
+        "background": {"type": "boolean", "description": "Default false. true: long work, the "
+                       "agent answers later in this chat."},
     }, "required": ["agent", "question"]},
     run, timeout_s=cfg()["timeout_s"] + 15, source="agents",
     ability="ask the person's specialist agents (consult_agent)",

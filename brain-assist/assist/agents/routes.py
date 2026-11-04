@@ -25,6 +25,8 @@ class AgentIn(BaseModel):
     description: Optional[str] = Field(None, max_length=2000)
     # SPEC §117: one short line for ERI's roster of agents (else the description's first sentence)
     summary: Optional[str] = Field(None, max_length=400)
+    # SPEC §154: words that suggest this agent to ERI (a per-turn hint)
+    keywords: Optional[List[str]] = Field(None, max_length=60)
     emoji: Optional[str] = Field(None, max_length=32)
     color: Optional[str] = Field(None, max_length=16)
     instructions: Optional[str] = Field(None, max_length=20000)
@@ -208,9 +210,12 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
     summary = data.pop("summary", None)
+    keywords = data.pop("keywords", None)
     fields = svc.validate(data, p)
     if summary:
         fields["meta"] = svc.with_summary(fields.get("meta"), summary)
+    if keywords:
+        fields["meta"] = svc.with_keywords(fields.get("meta"), keywords)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return svc.public(a, acc)
@@ -232,9 +237,12 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
     has_summary, summary = "summary" in data, data.pop("summary", None)
+    has_kw, keywords = "keywords" in data, data.pop("keywords", None)
     fields: Dict[str, Any] = svc.validate(data, p, partial=True)
     if has_summary:
         fields["meta"] = svc.with_summary(before.get("meta"), summary)
+    if has_kw:
+        fields["meta"] = svc.with_keywords(fields.get("meta", before.get("meta")), keywords)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)
@@ -268,6 +276,7 @@ async def restore_version(aid: str, n: int, p: Principal = Depends(require_princ
         raise ApiError(404, "agents.version_not_found", "version not found")
     fields, dropped = studio.portable(v["snapshot"], p, keep_visibility=True)
     meta = svc.with_summary(before.get("meta"), v["snapshot"].get("summary"))
+    meta = svc.with_keywords(meta, v["snapshot"].get("keywords"))
     lg = studio.norm_lang(v["snapshot"].get("lang"))
     if lg and lg in (meta.get("i18n") or {}):
         meta["lang"] = lg

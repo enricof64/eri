@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toolsMode, agentForm, agentBody, parseKnowledge, knowledgeText, agentGlyph, pickerAgents,
+  toolsMode, agentForm, agentBody, parseKnowledge, parseKeywords, knowledgeText, agentGlyph, pickerAgents,
   findAgent, checklist, cssColor, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM,
 } from '../js/chat/agents.js';
 
@@ -34,14 +34,22 @@ test('agent -> form -> body round trip', () => {
   const a = { name: 'Garden', emoji: '🌱', color: '#228833', instructions: 'Be brief.',
               model: 'fast-model', tools: ['web_*', 'device:*'], starters: ['When?'],
               knowledge: [{ type: 'nextcloud', path: '/Garden' }, { type: 'document', id: 'd1' }],
-              visibility: 'everyone', description: 'Plants', summary: 'Garden care' };
+              visibility: 'everyone', description: 'Plants', summary: 'Garden care',
+              keywords: ['garden', 'plant*'] };
   const f = agentForm(a);
   assert.equal(f.toolsMode, TOOLS_CUSTOM);
   assert.equal(f.knowledge, '/Garden\nd1');
   const b = agentBody(f);
   for (const k of ['name', 'emoji', 'color', 'instructions', 'model', 'tools', 'starters', 'knowledge',
-                   'visibility', 'description', 'summary']) assert.deepEqual(b[k], a[k], k);
+                   'visibility', 'description', 'summary', 'keywords']) assert.deepEqual(b[k], a[k], k);
+  assert.equal(f.keywords, 'garden, plant*');
   assert.equal(agentForm(null).toolsMode, TOOLS_ALL);
+});
+
+test('keywords parsing (SPEC §154)', () => {
+  assert.deepEqual(parseKeywords(' Garden ,garden\nplant*, x,  big   tree '), ['garden', 'plant*', 'big tree']);
+  assert.deepEqual(parseKeywords(''), []);
+  assert.equal(parseKeywords(Array.from({ length: 40 }, (_, i) => `k${i}`).join(',')).length, 30);
 });
 
 test('knowledge parsing and text', () => {

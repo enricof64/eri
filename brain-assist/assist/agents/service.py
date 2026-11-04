@@ -90,7 +90,10 @@ ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer
 CONSULT_TOOL = "consult_agent"
 CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "ask_user", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui"})
-SUMMARY_CHARS = 160
+SUMMARY_CHARS = 240
+# SPEC §154: words that make ERI think of the agent (a per-turn hint)
+MAX_KEYWORDS = 30
+KEYWORD_CHARS = 40
 
 
 def known_tools(p: Any) -> set:
@@ -259,6 +262,8 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["last_conversation_id"] = mine.get("last_conversation_id")
     if meta.get("summary"):
         out["summary"] = meta["summary"]        # SPEC §117: its line in ERI's roster
+    if meta.get("keywords"):
+        out["keywords"] = list(meta["keywords"])   # SPEC §154: ERI's routing hint
     if meta.get("unmapped_tools"):
         out["unmapped_tools"] = meta["unmapped_tools"]
     # §17.8: the language it is in and the ones it can switch to
@@ -284,6 +289,34 @@ def with_summary(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
         out["summary"] = s
     else:
         out.pop("summary", None)
+    return out
+
+
+def clean_keywords(raw: Any) -> List[str]:
+    """SPEC §154: the agent's routing keywords, lowercase, one space between
+    words, no duplicates, at most MAX_KEYWORDS of KEYWORD_CHARS. A string is
+    split on commas."""
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    for k in raw:
+        w = " ".join(str(k or "").split()).lower()[:KEYWORD_CHARS].strip()
+        if len(w) >= 2 and w not in out:
+            out.append(w)
+    return out[:MAX_KEYWORDS]
+
+
+def with_keywords(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
+    """`meta` with the agent's routing `keywords` (SPEC §154) set, or removed
+    when empty."""
+    out = dict(meta or {})
+    kw = clean_keywords(raw)
+    if kw:
+        out["keywords"] = kw
+    else:
+        out.pop("keywords", None)
     return out
 
 

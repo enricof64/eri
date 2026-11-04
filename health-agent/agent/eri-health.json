@@ -45,5 +45,38 @@
         "How has my cholesterol changed over the past few years?"
       ]
     }
-  }
+  },
+  "summary": "Health: sleep, HRV, recovery (wearable), blood tests, medicines, supplements and interactions, symptoms and red flags. Not a doctor; not for recipes.",
+  "keywords": [
+    "sonno",
+    "dormito",
+    "dormire",
+    "hrv",
+    "recupero",
+    "battito",
+    "esami del sangue",
+    "analisi del sangue",
+    "emocromo",
+    "colesterolo",
+    "farmaco",
+    "farmaci",
+    "medicin*",
+    "integrator*",
+    "sintom*",
+    "dolore",
+    "dolori",
+    "mal di",
+    "febbre",
+    "pressione arteriosa",
+    "terapi*",
+    "prescrizion*",
+    "ricetta medica",
+    "salute",
+    "allergi*",
+    "dermatolog*",
+    "capelli",
+    "sleep",
+    "symptom*",
+    "medication*"
+  ]
 }

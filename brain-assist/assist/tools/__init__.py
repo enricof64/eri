@@ -97,6 +97,9 @@ class ToolContext:
     # its own step) and how many agents the turn consulted.
     steps: Any = None
     consults: int = 0
+    # SPEC §154: answers of consulted agents that ARE the reply (`relay`):
+    # `{agent, text}`; when every call of a step relayed, the turn ends with them
+    relays: List[Dict[str, Any]] = field(default_factory=list)
     # SPEC §151: background_task_status calls of this turn, per job id
     bg_polls: Dict[str, int] = field(default_factory=dict)
 

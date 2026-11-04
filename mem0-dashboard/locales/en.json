@@ -3369,6 +3369,8 @@
           "approval_hint": "Server-wide: applies to every agent and to ERI.",
           "summary": "What it is for (for ERI)",
           "summary_hint": "One short line: ERI reads it to know when to ask this agent. Empty: the first sentence of the description.",
+          "keywords": "Keywords (for ERI)",
+          "keywords_hint": "Comma-separated words or phrases: when a message contains one, ERI is reminded of this agent. A final * matches the start of a word (recip* → recipes).",
           "lang": "Agent language",
           "lang_hint": "Installed with several languages: switches name, description, instructions and starters (a new version; unsaved changes are lost).",
           "lang_confirm": "Switch the agent to {lang}? Name, description, instructions and starters are replaced (you can go back from the versions).",

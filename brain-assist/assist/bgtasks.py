@@ -50,6 +50,7 @@ RESULT_CHARS = 6000
 
 # SPEC §120: `estrai_da_documenti`'s background job, same lane as deep/long.
 ORIGIN_EXTRACT = "extract"
+ORIGIN_CONSULT = "consult"          # SPEC §154: a specialist agent's long work
 # SPEC §144: an ERI Code session started from the chat (`code_task`). Its row is
 # never run by the worker: it waits for the phone approval (`waiting`), follows
 # the session (`running`, `ref` = the session id) and is closed by the session's
@@ -274,7 +275,7 @@ FINAL = ("done", "failed")
 # SPEC §151: the job kinds whose result ERI itself carries on with in the chat
 # that started them (a deep research's report and a long job's synthesis are
 # already the answer; a code task follows its session).
-FOLLOW_THROUGH = ("assist", ORIGIN_EXTRACT)
+FOLLOW_THROUGH = ("assist", ORIGIN_EXTRACT, ORIGIN_CONSULT)
 
 
 def _num_env(name: str, default: float) -> float:
@@ -476,6 +477,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
     deep = row.get("origin") == "deep_research"
     long = row.get("origin") == longjob.ORIGIN
     extracting = row.get("origin") == ORIGIN_EXTRACT
+    consulting = row.get("origin") == ORIGIN_CONSULT
     budget = (cfg["research_budget"] if deep else cfg["long_budget"] if long else
              cfg["extract_budget"] if extracting else cfg["budget"])
     live = None                          # SPEC §76.5: the research shown live in its chat
@@ -495,6 +497,10 @@ async def run_task(tid: str) -> Dict[str, Any]:
         elif extracting:
             # SPEC §120: no chat turns, straight document reads + LLM calls
             work = extract.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
+        elif row.get("origin") == ORIGIN_CONSULT:
+            # SPEC §154: the agent's own sub-turn; its answer is the report
+            from .agents import consult
+            work = consult.run_job(tid, row, p)
         else:
             work = _loop(p, row["goal"], cfg)
         # 2026-10-25: background work takes the background LLM lane (§26.9);
@@ -538,7 +544,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         steps = steps or int(extra.get("steps") or 0)
         log.info("research %s outcome=%s steps=%d empty=%s error=%s", tid, status, steps,
                  bool(extra.get("empty")), (error or "").split(":", 1)[0] or "-")
-    result = result[:24_000 if deep or long or extracting else RESULT_CHARS]
+    result = result[:24_000 if deep or long or extracting or consulting else RESULT_CHARS]
     short_goal = row["goal"][:80]
     if status == "done" and extra.get("empty"):
         head = "Fonti insufficienti" if extra.get("insufficient") else "Nessuna fonte trovata"
@@ -589,7 +595,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
         _exec("UPDATE bg_tasks SET delivery=? WHERE id=?",
               (json.dumps({"delivered": False, "reason": "cancelled"}), tid))
         return get(tid) or {}
-    if deep or long or extracting:
+    if deep or long or extracting or consulting:
         # Keep the complete evidence report in history, a short preview in the push.
         payload["body"] = payload["body"][:300]
 
