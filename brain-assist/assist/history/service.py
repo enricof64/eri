@@ -914,6 +914,10 @@ def append_note(cid: Optional[str], owner: str, content: str, kind: str,
         m = st.add_message(cid, "user" if role == "user" else "assistant", content,
                            conv.get("current_leaf_id"),
                            channel=conv["channel"], meta={"kind": kind, **(extra or {})})
+        # SPEC §153.1: a chat on screen shows it now, not on the next open
+        from .. import turns
+        for who in {conv["owner"], owner}:
+            turns.announce(who, cid, kind, message_id=m["id"], seq=m.get("seq"))
         return m["id"]
     except Exception:  # noqa: BLE001
         log.exception("history: note not added to %s", cid)

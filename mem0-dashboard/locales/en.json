@@ -3302,7 +3302,10 @@
       "sources": {
         "label": "Sources",
         "open_original": "Open the original",
-        "empty": "No indexed text for this document."
+        "empty": "No indexed text for this document.",
+        "at_passage": "Opened at the passage the answer used",
+        "at_quote": "Opened at the quoted sentence",
+        "page": "p. {n}"
       },
       "studio": {
         "title": "Agent Studio",
@@ -3683,6 +3686,50 @@
           "medium": "medium",
           "high": "high"
         }
+      },
+      "bg_done": {
+        "label": "Background job finished",
+        "title": "Background job finished: {title}"
+      },
+      "now": {
+        "tool": {
+          "ask_brain": "Searching the documents…",
+          "elenca_documenti": "Listing the documents…",
+          "conta_documenti": "Counting the documents…",
+          "estrai_da_documenti": "Extracting from the documents…",
+          "background_task_status": "Checking the background job…",
+          "delegate_task": "Handing the work to the background…",
+          "web_search": "Searching the web…",
+          "read_url": "Reading the page…",
+          "project_files": "Reading the project files…",
+          "weather": "Checking the weather…",
+          "calendar_list": "Looking at the calendar…",
+          "task_list": "Looking at the tasks…",
+          "contact_info": "Looking up the contacts…",
+          "home_state": "Looking at the house…",
+          "home_control": "Running the command…",
+          "remember": "Saving to memory…",
+          "artifact": "Preparing the artifact…",
+          "deep_research": "Starting the deep research…",
+          "code_task": "Preparing the coding session…",
+          "consult_agent": "Asking an agent…",
+          "convert_file": "Converting the file…",
+          "percorso": "Working out the route…",
+          "isocrona": "Working out how far you can get…",
+          "github_repo": "Reading the repository…",
+          "mail_search": "Searching the mail…",
+          "mail_read": "Reading the email…",
+          "cerca_wiki": "Searching the offline library…",
+          "leggi_wiki": "Reading the article…",
+          "piano_lavoro": "Preparing the work plan…"
+        },
+        "tool_generic": "Using {tool}…",
+        "think": "Reasoning…",
+        "wait": "Thinking…",
+        "steps_one": "{count} step",
+        "steps_other": "{count} steps",
+        "steps_so_far_one": "{count} step so far",
+        "steps_so_far_other": "{count} steps so far"
       }
     },
     "accessi": {

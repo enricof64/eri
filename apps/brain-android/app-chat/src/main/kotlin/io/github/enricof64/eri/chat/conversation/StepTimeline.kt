@@ -67,6 +67,15 @@ data class StepsSummary(val count: Int, val ms: Double, val running: Boolean, va
     val duration: String get() = if (ms >= 1000) "${kotlin.math.round(ms / 1000.0).toInt()} s" else StepTimeline.duration(ms)
 }
 
+/**
+ * SPEC §153.2: what ERI is doing right now, under the steps pill of a running
+ * turn. [Kind.TOOL]: [tool] is the tool's name (the screen translates it),
+ * [detail] its own words («parte 2/3») or the gist of its arguments.
+ */
+data class NowLine(val kind: Kind, val text: String = "", val tool: String = "", val detail: String = "") {
+    enum class Kind { STATUS, TOOL, THINK, WRITE, WAIT }
+}
+
 /** What the line before the first word says (SPEC §123). */
 enum class Waiting { THINKING, WORKING, WRITING }
 
@@ -242,6 +251,68 @@ object StepTimeline {
         ms == null || ms <= 0 -> ""
         ms < 1000 -> "${ms.toInt()} ms"
         else -> "${(ms / 100).toInt() / 10.0} s"
+    }
+
+    // ── SPEC §153.2: what ERI is doing right now ────────────────────────────
+
+    private val KV = Regex("""(\w+)=(.*?)(?=\s\w+=|$)""")
+    private val HINT_KEYS = listOf("query", "q", "question", "goal", "title", "name", "path", "url", "fields")
+
+    /** The few words of a tool's arguments a person reads (the server's `k=v` summary, §23): query, file name, domain. */
+    fun argsHint(args: String?): String {
+        val kv = KV.findAll(args.orEmpty()).associate { it.groupValues[1] to it.groupValues[2].trim().trim('\'', '"') }
+        for (k in HINT_KEYS) {
+            val v = kv[k]?.takeIf { it.isNotEmpty() } ?: continue
+            return when (k) {
+                "path" -> v.trimEnd('/').substringAfterLast('/').ifEmpty { v }
+                "url" -> v.substringAfter("://").substringBefore('/').substringBefore('?').removePrefix("www.")
+                else -> if (v.length > 60) v.take(59) + "…" else v
+            }
+        }
+        return ""
+    }
+
+    /**
+     * The live line of a turn (same rules as the web): a [statusFresh] status
+     * first (the extraction's «Estrazione in corso: 3/7…»), then the running
+     * tool, the running thought (its last line), the answer being written, the
+     * status, waiting for the model.
+     */
+    fun nowLine(steps: List<ChatStep>, status: String?, statusFresh: Boolean, writing: Boolean): NowLine {
+        val st = status.orEmpty()
+        if (st.isNotBlank() && statusFresh) return NowLine(NowLine.Kind.STATUS, text = st)
+        val run = steps.lastOrNull { it.status == RUNNING && (it.kind == ChatStep.TOOL || it.kind == ChatStep.REASONING) }
+        if (run != null && run.kind == ChatStep.TOOL) {
+            return NowLine(NowLine.Kind.TOOL, tool = run.name.orEmpty(),
+                detail = run.detail?.takeIf { it.isNotBlank() } ?: argsHint(run.args))
+        }
+        if (run != null) {
+            val last = lastLine(run.text.orEmpty())
+            return NowLine(NowLine.Kind.THINK, detail = if (last.length > 90) "…" + last.takeLast(89) else last)
+        }
+        if (writing) return NowLine(NowLine.Kind.WRITE)
+        if (st.isNotBlank()) return NowLine(NowLine.Kind.STATUS, text = st)
+        return NowLine(NowLine.Kind.WAIT)
+    }
+
+    /** A turn's length: "8 s", "2m 10s", "1h 02m"; empty when unknown. */
+    fun fmtTurn(ms: Double?): String {
+        if (ms == null || ms <= 0) return ""
+        val s = maxOf(1L, kotlin.math.round(ms / 1000.0).toLong())
+        return when {
+            s < 60 -> "$s s"
+            s < 3600 -> "${s / 60}m ${(s % 60).toString().padStart(2, '0')}s"
+            else -> "${s / 3600}h ${((s % 3600) / 60).toString().padStart(2, '0')}m"
+        }
+    }
+
+    /** "0:07", "2:10", "1:02:05": the elapsed time of a running turn. */
+    fun fmtElapsed(ms: Long): String {
+        val s = maxOf(0L, ms / 1000)
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = (s % 60).toString().padStart(2, '0')
+        return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$sec" else "$m:$sec"
     }
 
     /** A tool name people can read when no translation exists: `update_task` → "update task". */

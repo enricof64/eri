@@ -423,6 +423,8 @@ fun ConversationPane(
                                 onAnswerAsk = actions.onAnswerAsk?.let { send -> { d -> m.ask?.let { send(it, d) } } },
                                 askAnswer = if (m.ask != null) s.messages.getOrNull(i + 1)?.takeIf { it.role == Role.USER }?.text else null,
                                 footer = extras?.messageFooter?.let { f -> { f(m) } },
+                                statusFresh = s.statusFresh || s.reattaching,
+                                turnStartedAt = s.turnStartedAt,
                             )
                         }
                         // SPEC §34.3: the older turns above are summarised from here on

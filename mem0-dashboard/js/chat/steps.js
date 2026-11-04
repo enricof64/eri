@@ -172,3 +172,77 @@ export function codeTaskRow(s) {
   return { type: 'codetask', state: s.state, project: String(s.name || ''), task: String(s.text || ''),
            mode: String(s.mode || ''), session, space, url };
 }
+
+// ── what ERI is doing right now (SPEC §153.2) ───────────────────────────────
+
+/** Rows that stay visible as cards: never folded into «N passaggi». */
+const CARD_ROWS = new Set(['shared', 'codetask']);
+
+/** True for a row that is a card under the answer (a shared file, an ERI Code session). */
+export function isCardRow(r) { return !!r && CARD_ROWS.has(r.type); }
+
+/**
+ * The few words of a tool's arguments a person reads: the query, the file's
+ * name, the page's domain. `args` is the server's summary (`k=v k2=v2`, §23).
+ */
+export function argsHint(args) {
+  const s = String(args || '');
+  const kv = {};
+  for (const m of s.matchAll(/(\w+)=(.*?)(?=\s\w+=|$)/g)) kv[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
+  for (const k of ['query', 'q', 'question', 'goal', 'title', 'name', 'path', 'url', 'fields']) {
+    const v = kv[k];
+    if (!v) continue;
+    if (k === 'path') return v.replace(/\/+$/, '').split('/').pop() || v;
+    if (k === 'url') { try { return new URL(v).hostname.replace(/^www\./, ''); } catch { return v; } }
+    return v.length > 60 ? v.slice(0, 59) + '…' : v;
+  }
+  return '';
+}
+
+/**
+ * The live line of a turn: what ERI is doing now. `statusFresh` = the
+ * server's `status` text arrived after the last step (the extraction's
+ * «Estrazione in corso: 3/7…»), so it says more than the running step.
+ *   {kind:'status', text} | {kind:'tool', tool, detail} | {kind:'think', detail}
+ *   | {kind:'write'} | {kind:'wait'}
+ * `tool` is the tool's name: the page translates `tab.chat.now.tool.<name>`.
+ */
+export function nowLine(steps, { status = '', statusFresh = false, writing = false } = {}) {
+  const list = Array.isArray(steps) ? steps : [];
+  if (status && statusFresh) return { kind: 'status', text: String(status) };
+  const run = [...list].reverse().find(s => s && s.status === 'running' && (s.kind === 'tool' || s.kind === 'reasoning'));
+  if (run && run.kind === 'tool') {
+    return { kind: 'tool', tool: String(run.name || ''), detail: run.detail ? String(run.detail) : argsHint(run.args) };
+  }
+  if (run) {
+    const lines = String(run.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const last = lines.length ? lines[lines.length - 1] : '';
+    return { kind: 'think', detail: last.length > 90 ? '…' + last.slice(last.length - 89) : last };
+  }
+  if (writing) return { kind: 'write' };
+  if (status) return { kind: 'status', text: String(status) };
+  return { kind: 'wait' };
+}
+
+/**
+ * The «N passaggi · 2m 10s» line (redesign v1, as the phone's pill): every
+ * call counts, cards and condensation dividers do not. `totalMs` = the turn's
+ * own time (`timings.total`, or the live elapsed); else the steps' sum.
+ */
+export function stepsSummary(steps, totalMs = null) {
+  const shown = (Array.isArray(steps) ? steps : []).filter(s => s && KINDS.has(s.kind)
+    && !['compaction', 'shared_file', 'code_task', 'permission_mode', 'model', 'net_access'].includes(s.kind)
+    && (s.kind !== 'text' || String(s.text || '').trim()));
+  const ms = Number(totalMs) > 0 ? Number(totalMs) : shown.reduce((a, s) => a + (Number(s.ms) || 0), 0);
+  return { count: shown.length, ms, running: shown.some(s => s.status === 'running') };
+}
+
+/** A turn's length: `8 s`, `59 s`, `2m 10s`, `1h 05m`; '' when unknown. */
+export function fmtTurn(ms) {
+  const v = Number(ms);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  const s = Math.max(1, Math.round(v / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+}

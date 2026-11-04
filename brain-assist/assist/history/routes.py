@@ -492,6 +492,12 @@ async def get_turn(cid: str, p: Principal = Depends(require_principal)):
         await svc.readable(cid, p)
     out = turns.state(cid)
     out.pop("type", None)
+    # SPEC §153.1: what a chat on screen polls — the newest message's seq
+    # (anything above what it shows = reload) and the background work still
+    # to deliver here (0 = no need to keep polling)
+    from .. import bgtasks
+    out["last_seq"] = svc.store().max_seq(cid)
+    out["bg_pending"] = bgtasks.pending_in(cid)
     return out
 
 

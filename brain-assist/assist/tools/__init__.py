@@ -213,12 +213,15 @@ _REPORT: ContextVar[Optional[Dict[str, Any]]] = ContextVar("tool_report", defaul
 
 
 def report(source: Optional[str] = None, results: Optional[int] = None,
-           err: Optional[str] = None) -> None:
+           err: Optional[str] = None, detail: Optional[str] = None) -> None:
     """Annota fonte, numero di risultati ed eventuale errore "morbido" (lo
-    strumento ha risposto al modello, ma la fonte ha fallito)."""
+    strumento ha risposto al modello, ma la fonte ha fallito). `detail`
+    (SPEC §153.2): a few words for the person on the step, e.g. «parte 2/3»."""
     d = _REPORT.get()
     if d is None:
         return
+    if detail:
+        d["detail"] = " ".join(str(detail).split())[:60]
     if source is not None:
         d["source"] = source
     if results is not None:

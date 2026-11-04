@@ -51,6 +51,7 @@ import { canReport } from '../chat/feedback.js';
 import {
   TurnState, newTurnId, fileMessages, checkFiles, fmtSize,
   safeSnippet, siblingTarget, editParent, exportName, adoptsResearchTurn,
+  isServerTurn, liveCheck, shownSeq,
 } from '../chat/stream.js';
 import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../chat/artifacts.js';
 import { createArtifactPanel } from '../chat/artifacts-panel.js';
@@ -68,8 +69,11 @@ import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/
 import * as appr from '../chat/approvals.js';
 import * as tmr from '../chat/timers.js';
 import * as cctx from '../chat/chat-context.js';
-import { groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes } from '../chat/steps.js';
-import { linkCitations, sourceList, lastLine } from '../chat/citations.js';
+import {
+  groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes,
+  nowLine, stepsSummary, fmtTurn, isCardRow,
+} from '../chat/steps.js';
+import { linkCitations, sourceList, lastLine, sourceDocHtml } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
 import * as RS from '../chat/reasoning.js';
 import {
@@ -229,6 +233,7 @@ export async function init(el) {
   root = el;
   root.classList.add('chat-host');
   root.innerHTML = skeleton();
+  hookVisibility();
   studioLink = readStudioLink() || studioLink;
   art = createArtifactPanel({
     state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
@@ -692,25 +697,117 @@ async function openConversation(id, { quiet = false } = {}) {
   }
 }
 
+// ── a chat on screen stays live (SPEC §153.1) ──────────────────────────────
+// `GET …/turn` says whether background work is still to come here
+// (`bg_pending`). While it is, the socket is opened even with no message sent
+// (the server then pushes `conversation_updated` — the job's report,
+// «[Lavoro in background finito]» — and streams the continuation turn it
+// starts here) and the same cheap call is repeated as a backup; also after a
+// reconnect and when the tab is visible again.
+let livePoll = null;
+let liveReconnect = null;
+let liveReconnectTries = 0;
+let liveVisibilityHooked = false;
+let liveWanted = '';
+let lastEndedTurn = '';       // `…/turn` may still call the turn that just ended streaming          // the chat whose background work is still to come
+const LIVE_POLL_MS = 12000;
+
+async function watchLive(id) {
+  if (!id || codeView()) return;
+  try { await ensureSocket().connect(); } catch { return; }   // the poll still works
+  if (S.current?.conv?.id === id && !codeView()) socket?.send({ type: 'view', conversation_id: id, visible: true });
+}
+
+function scheduleLivePoll(id) {
+  clearTimeout(livePoll);
+  livePoll = setTimeout(() => {
+    livePoll = null;
+    if (!alive() || S.current?.conv?.id !== id) return;
+    // a hidden tab does not poll: `visibilitychange` checks again on return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    resumeIfRunning(id);
+  }, LIVE_POLL_MS);
+}
+
+/** The socket closed with no turn of ours running: reconnect while a chat is on screen. */
+function reconnectLive() {
+  clearTimeout(liveReconnect);
+  const delay = Math.min(3000 * 2 ** liveReconnectTries, 60000);
+  liveReconnectTries += 1;
+  liveReconnect = setTimeout(() => {
+    liveReconnect = null;
+    const id = S.current?.conv?.id;
+    if (!alive() || !id || codeView() || (S.turn && !S.turn.done)) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    watchLive(id);
+  }, delay);
+}
+
+function onSocketState(st) {
+  if (st === 'auth') { toast(t('tab.chat.err.auth')); return; }
+  const id = S.current?.conv?.id;
+  if (st === 'ready') {
+    liveReconnectTries = 0;
+    // after a reconnect: say again what is on screen and catch up on what was missed
+    if (id && !codeView() && (!S.turn || S.turn.done)) {
+      socket?.send({ type: 'view', conversation_id: id, visible: true });
+      resumeIfRunning(id);
+    }
+  } else if (st === 'closed' && id && liveWanted === id && !codeView() && (!S.turn || S.turn.done)) {
+    reconnectLive();
+  }
+}
+
+function hookVisibility() {
+  if (liveVisibilityHooked || typeof document === 'undefined') return;
+  liveVisibilityHooked = true;
+  document.addEventListener('visibilitychange', () => {
+    const id = S.current?.conv?.id;
+    if (document.visibilityState !== 'visible' || !alive() || !id || codeView()) return;
+    if (!S.turn || S.turn.done) resumeIfRunning(id);
+  });
+}
+
+/** The server says the conversation changed outside our stream (SPEC §153.1). */
+function onConversationUpdated(msg) {
+  const id = S.current?.conv?.id;
+  if (!id || msg.conversation_id !== id) return;
+  if (S.turn && !S.turn.done) return;          // finishTurn reloads it anyway
+  resumeIfRunning(id);
+}
+
 /**
  * The conversation may have a turn still running on the server (the page was
  * reloaded or closed mid-answer, SPEC §16.8): show it and re-attach.
  */
 async function resumeIfRunning(id) {
-  if (S.turn) return;
-  let st;
+  clearTimeout(livePoll); livePoll = null;
+  let st = null;
   try { st = await assist(`/v1/history/conversations/${encodeURIComponent(id)}/turn`); }
-  catch { return; }
-  if (!st || st.status !== 'streaming' || S.turn || S.current?.conv?.id !== id) return;
-  S.turn = new TurnState(st.turn_id);
-  S.turnKind = 'send';
-  S.turn.conversationId = id;
-  S.turn.text = st.text || '';
-  S.turn.status = t('tab.chat.still_answering', { name: speakerName() });
-  if (st.user_text) S.current.messages.push({ id: 'local-' + st.turn_id, role: 'user', content: st.user_text, local: true });
-  if (alive()) renderMain(true);
-  reattachTries = 0;
-  scheduleReattach(id);
+  catch { /* the next poll retries */ }
+  if (!alive() || S.current?.conv?.id !== id) return;
+  const go = liveCheck(st, shownSeq(S.current.messages), !!S.turn);
+  if (go.attach && !S.turn && st.turn_id !== lastEndedTurn) {
+    S.turn = new TurnState(st.turn_id);
+    S.turnKind = 'send';
+    S.turn.conversationId = id;
+    S.turn.text = st.text || '';
+    if (Number(st.age_ms) > 0) S.turn.startedAt = Date.now() - Number(st.age_ms);
+    S.turn.status = t('tab.chat.still_answering', { name: speakerName() });
+    S.turn.statusFresh = true;
+    // a turn the server started answers an entry already in the history (SPEC §153.1)
+    if (isServerTurn(st.turn_id)) await reloadCurrent();
+    else if (st.user_text) S.current.messages.push({ id: 'local-' + st.turn_id, role: 'user', content: st.user_text, local: true });
+    if (alive()) renderMain(true);
+    reattachTries = 0;
+    scheduleReattach(id);
+  } else if (go.reload) {
+    await reloadCurrent();
+    if (alive() && S.current?.conv?.id === id && !S.turn) { renderMain(true); loadConversations(); }
+  }
+  liveWanted = go.poll ? id : '';
+  if (go.poll) watchLive(id);
+  if (go.poll || !st) scheduleLivePoll(id);
 }
 
 /** The socket closed mid-turn: the server keeps answering (§16.8), so reconnect and `attach`. */
@@ -838,7 +935,7 @@ function ensureSocket() {
       lang,
       space: viewSpaceId,
       onMessage: onSocketMessage,
-      onState: st => { if (st === 'auth') toast(t('tab.chat.err.auth')); },
+      onState: onSocketState,
     });
   }
   return socket;
@@ -856,17 +953,23 @@ function onSocketMessage(msg) {
     return;
   }
   if (msg.type === 'turn_state') { onTurnState(msg); return; }
+  if (msg.type === 'conversation_updated') { onConversationUpdated(msg); return; }
   if (msg.type === 'approval_request' || msg.type === 'approval_update') { onApproval(msg); return; }
   if (msg.type === 'artifact' && msg.artifact && (!S.turn || msg.turn_id === S.turn.turnId)) {
     art?.onEvent(msg.artifact);
     renderHead();
   }
   if (adoptsResearchTurn(msg, S.turn, S.current?.conv?.id)) {
-    // SPEC §76.5: the Deep Research streams its steps here; «Stop» cancels it
+    // SPEC §76.5: the Deep Research streams its steps here; «Stop» cancels it.
+    // SPEC §153.1: so does the continuation after a background job or an approval
     S.turn = new TurnState(msg.turn_id);
     S.turnKind = 'send';
     S.turn.conversationId = msg.conversation_id;
     if (alive()) renderMain(true);
+    if (!msg.turn_id.startsWith('research-')) {
+      // the entry it answers («[Lavoro in background finito]») is in the history already
+      reloadCurrent().then(() => { if (alive()) renderMain(true); });
+    }
     return;
   }
   if (!S.turn) return;
@@ -1036,6 +1139,9 @@ async function finishTurn() {
   if (S.current && err) S.current.lastError = err;
   if (alive()) renderMain(true);
   loadConversations(); loadCounts();
+  // SPEC §153.1: the turn may have started background work: keep watching for it
+  lastEndedTurn = turn?.turnId || '';
+  if (convId && S.current?.conv?.id === convId && !codeView()) resumeIfRunning(convId);
   // The automatic title arrives a moment after the first exchange (§16.3).
   if (convId && S.current?.conv?.title_source !== 'user')
     setTimeout(async () => {
@@ -1818,7 +1924,23 @@ function branchHtml(m) {
 
 function mdLabels() { return { copy: t('common.copy') }; }
 
+/**
+ * SPEC §153.1: the entry the server writes when a background job finished
+ * («[Lavoro in background finito] …», answered by the continuation turn) is
+ * a compact system chip, not a bubble of the person.
+ */
+function backgroundChipHtml(m) {
+  const title = String(m.event?.title || '').trim();
+  const label = title ? t('tab.chat.bg_done.title', { title }) : t('tab.chat.bg_done.label');
+  return `<div class="chat-sys-chip" role="note" data-id="${escHtml(m.id)}">`
+    + `<span class="chat-sys-chip-ico" aria-hidden="true">${icon('task_alt', { size: 15 })}</span>`
+    + `<span class="chat-sys-chip-text">${escHtml(label)}</span>`
+    + (m.created_at ? `<time>${escHtml(fmtDate(new Date(m.created_at * 1000), { timeStyle: 'short' }))}</time>` : '')
+    + '</div>';
+}
+
 function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = '' }) {
+  if (m.role === 'user' && m.kind === 'background_result') return backgroundChipHtml(m);
   const who = m.role === 'user'
     ? (m.sender || (S.me && S.me.display_name) || t('tab.chat.you'))
     : speakerName();
@@ -1853,7 +1975,7 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
     body = `<div class="chat-plain">${escHtml(displayContent(m))}</div>`;
   }
   const tools = (m.tools || []).map(x => x && (x.tool || x.name)).filter(Boolean);
-  const timeline = m.role === 'assistant' ? stepsHtml(m.steps, m.id) : '';
+  const timeline = m.role === 'assistant' ? stepsHtml(m.steps, m.id, { fold: !codeView(), totalMs: m.timings?.total }) : '';
   const toolsHtml = tools.length && !timeline
     ? `<span class="chat-tools" title="${escHtml(tools.join(', '))}">⚙ ${escHtml(tools.slice(0, 3).join(', ') + (tools.length > 3 ? '…' : ''))}</span>` : '';
   const html = `
@@ -1949,10 +2071,11 @@ function stepCallHtml(c) {
  * Condensed timeline above an answer: collapsed rows, one tap opens them.
  * `scope` keeps the open rows of THIS message open across re-renders.
  */
-function stepsHtml(steps, scope) {
+function stepsHtml(steps, scope, { fold = false, totalMs = null, live = false } = {}) {
   // SPEC §37.3: the person may hide the reasoning entirely
-  const rows = groupSteps(S.showThinking ? steps
-    : (Array.isArray(steps) ? steps : []).filter(s => s?.kind !== 'reasoning'));
+  const shown = S.showThinking ? steps
+    : (Array.isArray(steps) ? steps : []).filter(s => s?.kind !== 'reasoning');
+  const rows = groupSteps(shown);
   if (!rows.length) return '';
   const row = (key, cls, label, body) => {
     const k = `${scope}:${key}`;
@@ -1961,7 +2084,7 @@ function stepsHtml(steps, scope) {
       <summary aria-label="${escHtml(label)}"><span class="chat-step-label">${escHtml(label)}</span><span class="chat-step-chev" aria-hidden="true">›</span></summary>
       <div class="chat-step-body">${body}</div></details>`;
   };
-  const html = rows.map(r => {
+  const one = r => {
     if (r.type === 'text') return `<div class="chat-step-text">${escHtml(r.text)}</div>`;
     if (r.type === 'loop') {
       return `<div class="chat-step chat-step--loop" role="status"><span aria-hidden="true">${icon('warning', { size: 15 })}</span> ${escHtml(
@@ -2044,8 +2167,23 @@ function stepsHtml(steps, scope) {
         : t('tab.chat.steps.used', { tool: name });
     const cls = 'chat-step--tool' + (r.error ? ' chat-step--error' : '') + (r.running ? ' chat-step--running' : '');
     return row(r.key, cls, label, `<ul class="chat-step-calls">${r.calls.map(stepCallHtml).join('')}</ul>`);
-  }).join('');
-  return `<div class="chat-steps" role="group" aria-label="${escHtml(t('tab.chat.steps.label'))}">${html}</div>`;
+  };
+  const box = inner => `<div class="chat-steps" role="group" aria-label="${escHtml(t('tab.chat.steps.label'))}">${inner}</div>`;
+  if (!fold) return box(rows.map(one).join(''));
+  // SPEC §153.2: the steps fold into one line «N passaggi · 2m 10s» (live:
+  // «N passaggi finora»); the cards (a shared file, an ERI Code session) stay out
+  const cards = rows.filter(isCardRow).map(one).join('');
+  const rest = rows.filter(r => !isCardRow(r));
+  if (!rest.length) return box(cards);
+  const sum = stepsSummary(shown, totalMs);
+  const n = Math.max(1, sum.count);
+  const head = [t(live ? 'tab.chat.now.steps_so_far' : 'tab.chat.now.steps', { count: n, n }),
+    live ? '' : fmtTurn(sum.ms)].filter(Boolean).join(' · ');
+  const k = `${scope}:fold`;
+  return box(`<details class="chat-steps-fold" data-step-key="${escHtml(k)}"${S.openSteps.has(k) ? ' open' : ''}>`
+    + `<summary aria-label="${escHtml(head)}"><span class="chat-step-label">${escHtml(head)}</span>`
+    + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
+    + `<div class="chat-steps-fold-body">${rest.map(one).join('')}</div></details>` + cards);
 }
 
 /**
@@ -2106,8 +2244,22 @@ async function openSource(messageId, n) {
     const q = new URLSearchParams({ doc_id: s.docId });
     if (s.userId) q.set('user_id', s.userId);
     const d = await assist('/v1/app/document?' + q.toString());
-    const text = (Array.isArray(d?.chunks) ? d.chunks : []).map(c => String(c?.text || '')).join('\n\n').trim();
-    box.textContent = text || t('tab.chat.sources.empty');
+    const chunks = Array.isArray(d?.chunks) ? d.chunks : [];
+    if (!chunks.some(c => String(c?.text || '').trim())) box.textContent = t('tab.chat.sources.empty');
+    else {
+      // SPEC §153.3: open at the passage the answer used (its chunk, the quote marked)
+      const doc = sourceDocHtml(chunks, s);
+      box.innerHTML = doc.html;
+      if (doc.hit >= 0 || s.page) {
+        const where = document.createElement('p');
+        where.className = 'chat-muted chat-muted--s chat-src-where';
+        where.textContent = [doc.hit >= 0 ? t(s.quote ? 'tab.chat.sources.at_quote' : 'tab.chat.sources.at_passage') : '',
+          s.page ? t('tab.chat.sources.page', { n: s.page }) : ''].filter(Boolean).join(' · ');
+        box.before(where);
+      }
+      const hit = box.querySelector('mark') || box.querySelector('.chat-src-chunk--hit');
+      if (hit) requestAnimationFrame(() => hit.scrollIntoView({ block: 'center' }));
+    }
   } catch (e) {
     box.textContent = errorText(e);
   }
@@ -2123,12 +2275,57 @@ function streamHtml() {
   return `
     <article class="chat-msg chat-msg--assistant chat-msg--live" data-live="1">
       <div class="chat-msg-who"><span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62, mode: 'speaking' })}</span>${escHtml(speakerName())}</div>`
-    + stepsHtml(tr.steps, 'live') + `
+    + stepsHtml(tr.steps, 'live', { fold: true, live: true }) + nowLineHtml(tr) + `
       <div class="chat-bubble">` + content + `</div>`
     // OpenUI: a card being written is a skeleton; once stored it is drawn here
     + (art ? art.cardsHtml(tr.artifacts, { pending: cardPending(tr.steps, tr.artifacts) }) : '') + `
       <div class="chat-status" aria-live="polite">${escHtml(tr.status || '')}</div>
     </article>`;
+}
+
+/**
+ * SPEC §153.2: what ERI is doing right now, under the folded steps — the
+ * step in words («Cerco nei documenti… · offerta luce»), the time since the
+ * turn started (ticking: proof it is alive) and how many steps so far.
+ */
+function nowLineHtml(tr) {
+  if (!tr || tr.done) return '';
+  const v = nowLine(tr.steps, { status: tr.status, statusFresh: tr.statusFresh, writing: !!tr.text });
+  if (v.kind === 'write') return '';           // the text itself streams below
+  let label, detail = '';
+  if (v.kind === 'status') label = v.text;
+  else if (v.kind === 'tool') {
+    label = v.tool === 'consult_agent' ? t('tab.chat.now.tool.consult_agent')
+      : t(`tab.chat.now.tool.${v.tool}`, undefined, t('tab.chat.now.tool_generic', { tool: toolLabel(v.tool) }));
+    detail = v.detail || '';
+  } else if (v.kind === 'think') { label = t('tab.chat.now.think'); detail = v.detail || ''; }
+  else label = t('tab.chat.now.wait');
+  return '<div class="chat-now" role="status" aria-live="polite">'
+    + '<span class="chat-now-dot" aria-hidden="true"></span>'
+    + `<span class="chat-now-label">${escHtml(label)}</span>`
+    + (detail ? `<span class="chat-now-detail">${escHtml(detail)}</span>` : '')
+    + `<span class="chat-now-time" data-now-since="${escHtml(String(tr.startedAt))}">${escHtml(fmtElapsed(tr.elapsed()))}</span>`
+    + '</div>';
+}
+
+/** `0:07`, `2:10`, `1:02:05`: the elapsed time of a running turn. */
+function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const h = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return (h ? `${h}:${String(mm).padStart(2, '0')}` : String(mm)) + ':' + String(ss).padStart(2, '0');
+}
+
+let nowTicker = null;
+/** Ticks the elapsed time of the live line once a second (text only, no re-render). */
+function syncNowTicker() {
+  const running = !!(S.turn && !S.turn.done);
+  if (running && !nowTicker) {
+    nowTicker = setInterval(() => {
+      if (!alive() || !S.turn || S.turn.done) { clearInterval(nowTicker); nowTicker = null; return; }
+      for (const el of root.querySelectorAll('.chat-now-time[data-now-since]'))
+        el.textContent = fmtElapsed(Date.now() - Number(el.dataset.nowSince));
+    }, 1000);
+  } else if (!running && nowTicker) { clearInterval(nowTicker); nowTicker = null; }
 }
 
 function emptyConversationHtml() {
@@ -2627,6 +2824,7 @@ function renderMain(scrollToEnd) {
     art?.mountInline(log);
   }
   syncTimers();
+  syncNowTicker();
   renderComposer();
   if (scrollToEnd) log.scrollTop = log.scrollHeight;
   const ed = log.querySelector('.chat-edit-input');

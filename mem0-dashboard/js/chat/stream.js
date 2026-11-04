@@ -33,7 +33,15 @@ export class TurnState {
     this.steps = [];            // step timeline (SPEC §23)
     this.context = null;        // context usage after the turn (SPEC §34)
     this.condensed = false;     // the server condensed the conversation in this turn
+    // SPEC §153.2: when the turn started (this browser's clock; an attached
+    // turn moves it back by the server's age of the turn) and whether the
+    // latest `status` came after the latest step (it then says more)
+    this.startedAt = Date.now();
+    this.statusFresh = false;
   }
+
+  /** Milliseconds since the turn started, at `nowMs`. */
+  elapsed(nowMs = Date.now()) { return Math.max(0, nowMs - this.startedAt); }
 
   apply(msg) {
     if (!msg || typeof msg !== 'object') return false;
@@ -53,12 +61,14 @@ export class TurnState {
       case 'status':
         if (this.done) return false;
         this.status = String(msg.text ?? '');
+        this.statusFresh = !!this.status;
         return true;
       case 'step': {
         const s = msg.step;
         const next = applyStep(this.steps, s);
         if (next === this.steps) return false;
         this.steps = next;
+        this.statusFresh = false;
         // An interim text moves from the bubble into the timeline — except
         // when replayed on attach: the snapshot text is already without it.
         if (s.kind === 'text' && !msg.replay) this.text = '';
@@ -108,6 +118,8 @@ export class TurnState {
         if (msg.status === 'streaming') {
           if (typeof msg.text === 'string' && msg.text.length >= this.text.length) this.text = msg.text;
           this.status = String(msg.status_text || '');
+          this.statusFresh = !!this.status;
+          if (Number(msg.age_ms) > 0) this.startedAt = Math.min(this.startedAt, Date.now() - Number(msg.age_ms));
           return true;
         }
         this.done = true;
@@ -136,8 +148,41 @@ export class TurnState {
  */
 export function adoptsResearchTurn(msg, turn, convId) {
   return !!msg && msg.type === 'turn_started' && typeof msg.turn_id === 'string'
-    && msg.turn_id.startsWith('research-') && !!convId && msg.conversation_id === convId
+    && isServerTurn(msg.turn_id) && !!convId && msg.conversation_id === convId
     && (!turn || turn.done);
+}
+
+/**
+ * Turns the SERVER starts in a chat (SPEC §153.1): a live Deep Research
+ * (§76.5), the continuation after a background job (`job-`, §151) or after an
+ * approval (`approval-`, §26.5). Shown live like our own turn.
+ */
+export const SERVER_TURN_PREFIXES = ['research-', 'job-', 'approval-'];
+export function isServerTurn(turnId) {
+  return typeof turnId === 'string' && SERVER_TURN_PREFIXES.some(p => turnId.startsWith(p));
+}
+
+/**
+ * What a chat on screen does with `GET …/turn` (SPEC §153.1), given the
+ * newest seq it shows and whether a turn of its own is running:
+ *   {attach, reload, poll}: attach to a turn streaming there, reload the page
+ *   (a message it does not show yet), keep polling (work still to deliver).
+ */
+export function liveCheck(st, shownSeq, busy) {
+  const out = { attach: false, reload: false, poll: false };
+  if (!st || typeof st !== 'object') return out;
+  const streaming = st.status === 'streaming';
+  out.attach = streaming && !busy;
+  out.reload = !busy && !streaming && Number(st.last_seq) > Number(shownSeq || 0);
+  out.poll = streaming || Number(st.bg_pending) > 0;
+  return out;
+}
+
+/** The newest `seq` of the messages shown (local bubbles have none). */
+export function shownSeq(messages) {
+  let n = 0;
+  for (const m of Array.isArray(messages) ? messages : []) if (Number(m?.seq) > n) n = Number(m.seq);
+  return n;
 }
 
 /** A short random id for turns (not a secret). */

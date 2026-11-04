@@ -26,7 +26,7 @@ import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import brain
+from . import brain, sources
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -296,11 +296,52 @@ async def _page_documents(filters: Dict[str, Any], scopes: List[str], max_docs: 
     return out[:max_docs]
 
 
+def _norm(s: Any) -> str:
+    return " ".join(str(s or "").split()).casefold()
+
+
+def quote_chunk(chunks: List[Dict[str, Any]], quote: Any) -> Optional[int]:
+    """SPEC §153.3: the index (as `GET /v1/document` numbers it) of the first
+    chunk that holds `quote`, whitespace and case aside; None when no chunk
+    holds it whole (a quote across two chunks, or not verbatim)."""
+    q = _norm(quote)
+    if len(q) < 4:
+        return None
+    for i, c in enumerate(chunks):
+        if q in _norm(c.get("text")):
+            try:
+                return int(c.get("index", i))
+            except (TypeError, ValueError):
+                return i
+    return None
+
+
+def evidence_sources(fields: List[Dict[str, str]], rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """SPEC §153.3: the documents whose values came with a quote, as «Fonti»
+    of the job's report: each opens at the passage of its first quote."""
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        quotes = r.get("quotes") or {}
+        q = next((quotes.get(f["name"]) for f in fields if quotes.get(f["name"])), None)
+        if not q or not r.get("doc_id"):
+            continue
+        s = {"n": len(out) + 1, "kind": "brain", "doc_id": r["doc_id"], "title": r.get("title") or "",
+             "source": r.get("source") or "", "user_id": r.get("user_id") or "", "quote": q}
+        if r.get("chunk") is not None:
+            s["chunk"] = r["chunk"]
+        out.append(s)
+        if len(out) >= sources.MAX_SOURCES:
+            break
+    return sources.sanitize(out)
+
+
 async def run(tid: str, row: Dict[str, Any], p: Any,
-              progress: Optional[Callable[[Dict[str, Any], int], None]] = None) -> Tuple[str, int]:
+              progress: Optional[Callable[[Dict[str, Any], int], None]] = None,
+              extra: Optional[Dict[str, Any]] = None) -> Tuple[str, int]:
     """Run the extraction job `tid`. Returns (text for the user, documents
     processed). `progress(meta, done)` persists progress after every document
-    (`bgtasks.save_meta`), so `GET /v1/app/tasks-bg/{id}` shows it live."""
+    (`bgtasks.save_meta`), so `GET /v1/app/tasks-bg/{id}` shows it live.
+    `extra["sources"]` (SPEC §153.3): the documents read, with their quotes."""
     from . import bgtasks, extract_limits, spaces
 
     meta = bgtasks._meta(row)
@@ -329,7 +370,8 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
             break
         doc_id = str(doc.get("doc_id") or "")
         user_id = str(doc.get("user_id") or (scopes[0] if scopes else ""))
-        row_out = {"doc_id": doc_id, "title": doc.get("title") or ""}
+        row_out = {"doc_id": doc_id, "title": doc.get("title") or "",
+                   "source": str(doc.get("source") or ""), "user_id": user_id}
         try:
             full = await brain.document(doc_id, user_id, doc.get("source") or None)
             row_out["title"] = full.get("title") or row_out["title"]
@@ -345,6 +387,9 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
                 parts_quotes.append(quotes)
                 had_error = had_error or part_error
             row_out["values"], row_out["quotes"] = _merge(parts_values, fields, parts_quotes)
+            row_out["source"] = full.get("source") or row_out["source"]
+            first = next((q for q in row_out["quotes"].values() if q), None)
+            row_out["chunk"] = quote_chunk(chunks, first) if first else None
             if had_error:
                 errors += 1
         except ApiError as e:
@@ -407,6 +452,10 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
     ev = evidence(fields, table_rows)
     if ev:
         body += "\n\n" + ev
+    if extra is not None:
+        src = evidence_sources(fields, table_rows)
+        if src:
+            extra["sources"] = src
     return body[:MAX_RESULT_CHARS], done
 
 

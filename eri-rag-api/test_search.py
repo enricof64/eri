@@ -563,5 +563,17 @@ class TestRerank(_SearchCase):
         self.assertEqual(REQUESTS.calls, [])
 
 
+class TestHitPosition(unittest.TestCase):
+    """SPEC §153.3: a hit says where it is in its document, so a cited source
+    opens at that chunk (additive keys; old rows have none)."""
+
+    def test_posizione_del_risultato(self):
+        self.assertEqual(srv._hit_position({"chunk_index": 12, "part_index": "1", "part_total": 3}),
+                         {"chunk_index": 12, "part_index": 1, "part_total": 3})
+        self.assertEqual(srv._hit_position({"text": "x"}), {})
+        self.assertEqual(srv._hit_position({"chunk_index": True, "page": "boh"}), {})
+        self.assertEqual(srv._hit_position({"page": 4}), {"page": 4})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

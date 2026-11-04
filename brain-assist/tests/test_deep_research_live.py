@@ -206,4 +206,5 @@ def test_live_view_can_be_turned_off(client, fake, pushes, monkeypatch):
     fake.llm_reply("[]")
     fake.llm_reply("Rapporto [1].")
     asyncio.run(bgtasks.run_task(row["id"]))
-    assert conn.ws.sent == []
+    # no live research stream; only the report's «conversation changed» (SPEC §153.1)
+    assert all(m.get("type") == "conversation_updated" for m in conn.ws.sent), conn.ws.sent

@@ -62,6 +62,34 @@ def _title(s: Any) -> str:
     return t if len(t) <= TITLE_CHARS else t[:TITLE_CHARS - 1] + "…"
 
 
+QUOTE_CHARS = 300
+
+
+def _int(v: Any) -> Optional[int]:
+    if isinstance(v, bool):
+        return None
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return n if 0 <= n < 10_000_000 else None
+
+
+def _position(chunk: Any, page: Any, quote: Any) -> Dict[str, Any]:
+    """The checked `chunk`, `page` (≥ 1) and `quote` (one line) of a source."""
+    out: Dict[str, Any] = {}
+    c = _int(chunk)
+    if c is not None:
+        out["chunk"] = c
+    pg = _int(page)
+    if pg:
+        out["page"] = pg
+    q = " ".join(str(quote or "").split())
+    if q:
+        out["quote"] = q[:QUOTE_CHARS]
+    return out
+
+
 @dataclass
 class TurnSources:
     """The sources of one turn, numbered from 1 in order of arrival."""
@@ -95,7 +123,12 @@ class TurnSources:
                           "title": _title(title) or domain_of(u)}, read)
 
     def add_brain(self, doc_id: str, title: str = "", source: str = "",
-                  user_id: str = "", link: Optional[str] = None) -> Optional[int]:
+                  user_id: str = "", link: Optional[str] = None,
+                  chunk: Any = None, page: Any = None, quote: Any = None) -> Optional[int]:
+        """`chunk` / `page` / `quote` (SPEC §153.3): where in the document the
+        answer read — the chunk index of the hit (as `GET /v1/document`
+        numbers its chunks), a page when known, the words to highlight. The
+        first one seen for a document is kept (the most relevant hit)."""
         did = str(doc_id or "").strip()
         if not did:
             return None
@@ -105,7 +138,13 @@ class TurnSources:
         lk = clean_url(link or "")
         if lk:
             s["link"] = lk
-        return self._add(s, True)
+        s.update(_position(chunk, page, quote))
+        n = self._add(s, True)
+        if n is not None:
+            x = self.items[n - 1]
+            for k, v in _position(chunk, page, quote).items():
+                x.setdefault(k, v)
+        return n
 
     def get(self, n: int) -> Optional[Dict[str, Any]]:
         return self.items[n - 1] if 1 <= n <= len(self.items) else None
@@ -207,6 +246,7 @@ def sanitize(sources: Any) -> List[Dict[str, Any]]:
             lk = clean_url(s.get("link") or "")
             if lk:
                 d["link"] = lk
+            d.update(_position(s.get("chunk"), s.get("page"), s.get("quote")))
         if isinstance(s.get("read"), bool):
             d["read"] = s["read"]
         out.append(d)

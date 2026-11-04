@@ -140,11 +140,16 @@ fun MessageItem(
     askAnswer: String? = null,
     /** Under an answer's text (ERI Code: how the turn ended, SPEC §91); null = nothing. */
     footer: (@Composable () -> Unit)? = null,
+    /** SPEC §153.2: [status] came after the latest step (the live line shows it instead of the step). */
+    statusFresh: Boolean = false,
+    /** SPEC §153.2: when the running turn started (ms, this phone's clock); 0 = unknown. */
+    turnStartedAt: Long = 0,
 ) {
-    when (m.role) {
-        Role.USER -> UserMessage(m, actions)
-        Role.ASSISTANT -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
-            askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink)
+    when {
+        m.backgroundResult -> BackgroundResultChip(m)
+        m.role == Role.USER -> UserMessage(m, actions)
+        else -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
+            askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt)
     }
 }
 
@@ -216,6 +221,8 @@ private fun AssistantMessage(
     askAnswer: String?,
     footer: (@Composable () -> Unit)? = null,
     orbLink: ChatOrbLink = ChatOrbLink.SERVER,
+    statusFresh: Boolean = false,
+    turnStartedAt: Long = 0,
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -232,13 +239,17 @@ private fun AssistantMessage(
             }
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
         }
-        if (m.steps.isNotEmpty()) StepsPill(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), reasoning = actions.showThinking)
+        if (m.steps.isNotEmpty()) StepsPill(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), reasoning = actions.showThinking,
+            totalMs = m.totalMs)
         when {
             m.isError -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.WarningAmber, null, tint = c.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Space.sm))
                 Text(m.text, style = BrainType.bodySmall, color = c.rose)
             }
+            // SPEC §153.2: once a step exists, the live line says which one and for how long
+            m.text.isEmpty() && m.streaming && (m.steps.isNotEmpty() || (statusFresh && status != null)) ->
+                NowLineView(m.steps, status, statusFresh, turnStartedAt)
             m.text.isEmpty() && m.streaming -> Typing(status ?: stringResource(when (StepTimeline.waiting(m.steps, m.reasoning)) {
                 Waiting.THINKING -> R.string.steps_thinking
                 Waiting.WORKING -> R.string.steps_working

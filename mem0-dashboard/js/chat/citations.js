@@ -46,9 +46,14 @@ export function sourceList(sources) {
       if (!docId) continue;
       const link = safeUrl(s.link);
       const source = String(s.source || '');
+      const at = {};
+      // SPEC §153.3: where in the document the answer read
+      if (Number.isInteger(s.chunk) && s.chunk >= 0) at.chunk = s.chunk;
+      if (Number.isInteger(s.page) && s.page > 0) at.page = s.page;
+      if (typeof s.quote === 'string' && s.quote.trim()) at.quote = s.quote.trim().slice(0, 300);
       out.push({ n, kind: 'brain', url: '', domain: source || 'Brain', title: String(s.title || docId),
                  docId, userId: String(s.user_id || ''), source, link,
-                 badge: (source[0] || 'B').toUpperCase() });
+                 badge: (source[0] || 'B').toUpperCase(), ...at });
     } else continue;
     seen.add(n);
   }
@@ -90,4 +95,42 @@ export function lastLine(text, max = 120) {
   const lines = String(text || '').split('\n').map(x => x.trim()).filter(Boolean);
   const l = lines.length ? lines[lines.length - 1] : '';
   return l.length > max ? '…' + l.slice(l.length - max + 1) : l;
+}
+
+// ── a source opened at the right spot (SPEC §153.3) ────────────────────────
+
+const RX_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
+/** A regexp that finds `quote` in a text, whitespace and case aside; null when too short. */
+export function quoteRegExp(quote) {
+  const words = String(quote || '').split(/\s+/).filter(Boolean);
+  if (words.join(' ').length < 4) return null;
+  return new RegExp(words.map(w => w.replace(RX_SPECIAL, '\\$&')).join('\\s+'), 'i');
+}
+
+/**
+ * The document's chunks as HTML, the passage the answer used marked:
+ * `{html, hit}` — `hit` = the position of that chunk (-1: none). The chunk is
+ * the one whose index is `at.chunk`, else the first holding `at.quote`; inside
+ * it the quote is a <mark>. Everything else is escaped text.
+ */
+export function sourceDocHtml(chunks, at = {}) {
+  const list = (Array.isArray(chunks) ? chunks : []).map((c, i) => ({
+    index: Number.isInteger(c?.index) ? c.index : i, text: String(c?.text || '') }));
+  const rx = quoteRegExp(at.quote);
+  let hit = Number.isInteger(at.chunk) ? list.findIndex(c => c.index === at.chunk) : -1;
+  if (rx && (hit < 0 || !rx.test(list[hit].text))) {
+    const q = list.findIndex(c => rx.test(c.text));
+    if (q >= 0) hit = q;
+  }
+  const html = list.map((c, i) => {
+    let body = esc(c.text);
+    if (i === hit && rx) {
+      const m = rx.exec(c.text);
+      if (m) body = esc(c.text.slice(0, m.index)) + '<mark>' + esc(m[0]) + '</mark>' + esc(c.text.slice(m.index + m[0].length));
+    }
+    return '<span class="chat-src-chunk' + (i === hit ? ' chat-src-chunk--hit' : '') + '" data-chunk="'
+      + esc(String(c.index)) + '">' + body + '</span>';
+  }).join('\n\n');
+  return { html, hit };
 }

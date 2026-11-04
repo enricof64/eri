@@ -285,6 +285,8 @@ data class HistoryMessage(
     val timers: List<ChatTimer> = emptyList(),
     /** Numbered sources the answer cites with `[n]` (SPEC §37.1); old messages have none. */
     val sources: List<ChatSource> = emptyList(),
+    /** SPEC §26.5 / §151: the event a server-written entry stands for (a job's `title`, an approval…). */
+    val event: JsonObject? = null,
 ) {
     val isUser: Boolean get() = role == "user"
 }
@@ -392,12 +394,26 @@ data class TurnStatus(
     @SerialName("status_text") val statusText: String = "",
     @SerialName("user_text") val userText: String = "",
     val error: String? = null,
+    /** SPEC §153.1: the newest message's seq: above what the chat shows = reload it. */
+    @SerialName("last_seq") val lastSeq: Int = 0,
+    /** SPEC §153.1: background work whose result is still to come in this chat (0 = stop polling). */
+    @SerialName("bg_pending") val bgPending: Int = 0,
+    /** SPEC §153.2: how long the streaming turn has run, in ms (no clock comparison). */
+    @SerialName("age_ms") val ageMs: Long = 0,
 ) {
     val streaming: Boolean get() = status == STREAMING
+
+    /** SPEC §153.1: a turn the SERVER started here (Deep Research, a job's or an approval's continuation). */
+    val serverTurn: Boolean get() = isServerTurn(turnId)
 
     companion object {
         const val STREAMING = "streaming"
         const val NONE = "none"
+
+        /** Turn ids the server gives the turns it starts in a chat (SPEC §76.5, §151, §26.5). */
+        val SERVER_TURN_PREFIXES = listOf("research-", "job-", "approval-")
+
+        fun isServerTurn(turnId: String?): Boolean = turnId != null && SERVER_TURN_PREFIXES.any { turnId.startsWith(it) }
     }
 }
 
@@ -457,6 +473,8 @@ data class ChatStep(
     val count: Int? = null,
     /** `compaction`: `manual` | `threshold` | `overflow`. */
     val reason: String? = null,
+    /** `tool` (SPEC §153.2): the tool's own words about this call, e.g. «parte 2/3». */
+    val detail: String? = null,
     /** `compaction`: context tokens before / estimated after. */
     val before: Long? = null,
     val after: Long? = null,

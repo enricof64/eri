@@ -3377,7 +3377,10 @@
       "sources": {
         "label": "Fonti",
         "open_original": "Apri l'originale",
-        "empty": "Documento senza testo indicizzato."
+        "empty": "Documento senza testo indicizzato.",
+        "at_passage": "Aperto al passaggio usato nella risposta",
+        "at_quote": "Aperto alla frase citata",
+        "page": "pag. {n}"
       },
       "studio": {
         "title": "Studio agenti",
@@ -3758,6 +3761,52 @@
           "medium": "media",
           "high": "alta"
         }
+      },
+      "bg_done": {
+        "label": "Lavoro in background finito",
+        "title": "Lavoro in background finito: {title}"
+      },
+      "now": {
+        "tool": {
+          "ask_brain": "Cerco nei documenti…",
+          "elenca_documenti": "Elenco i documenti…",
+          "conta_documenti": "Conto i documenti…",
+          "estrai_da_documenti": "Estrazione dai documenti…",
+          "background_task_status": "Controllo il lavoro in background…",
+          "delegate_task": "Affido il lavoro in background…",
+          "web_search": "Cerco sul web…",
+          "read_url": "Leggo la pagina…",
+          "project_files": "Leggo i file del progetto…",
+          "weather": "Controllo il meteo…",
+          "calendar_list": "Guardo l'agenda…",
+          "task_list": "Guardo i task…",
+          "contact_info": "Cerco in rubrica…",
+          "home_state": "Guardo la casa…",
+          "home_control": "Eseguo il comando…",
+          "remember": "Salvo in memoria…",
+          "artifact": "Preparo l'artifact…",
+          "deep_research": "Avvio la ricerca approfondita…",
+          "code_task": "Preparo la sessione di codice…",
+          "consult_agent": "Chiedo a un agente…",
+          "convert_file": "Converto il file…",
+          "percorso": "Calcolo il percorso…",
+          "isocrona": "Calcolo fin dove si arriva…",
+          "github_repo": "Leggo il repository…",
+          "mail_search": "Cerco nella posta…",
+          "mail_read": "Leggo la mail…",
+          "cerca_wiki": "Cerco nella biblioteca offline…",
+          "leggi_wiki": "Leggo l'articolo…",
+          "piano_lavoro": "Preparo il piano di lavoro…"
+        },
+        "tool_generic": "Uso {tool}…",
+        "think": "Ragiono…",
+        "wait": "Penso…",
+        "steps_one": "{count} passaggio",
+        "steps_many": "{count} passaggi",
+        "steps_other": "{count} passaggi",
+        "steps_so_far_one": "{count} passaggio finora",
+        "steps_so_far_many": "{count} passaggi finora",
+        "steps_so_far_other": "{count} passaggi finora"
       }
     },
     "accessi": {
