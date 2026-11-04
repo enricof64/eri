@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { createEriExtension, ERI_PI_VERSION } from "../src/index.ts";
+import { createEriExtension, ERI_PI_VERSION, WORKING_PROMPT, withWorkingPrompt } from "../src/index.ts";
 import { t } from "../src/i18n.ts";
 import { eriPiRoot, repoRoot, stripAnsi } from "./util.ts";
 
@@ -86,6 +86,17 @@ const THEME = { fg: (_c: string, s: string) => s, bold: (s: string) => s, appear
 const EP = { baseUrl: "https://llm.example.test/v1", token: "ecs1.abc.def" };
 
 describe("createEriExtension", () => {
+  it("appends the working principles to the system prompt, once (SPEC §152.2)", async () => {
+    const pi = fakePi();
+    createEriExtension({ env: {} })(pi.api as never);
+    const r = (await pi.call("before_agent_start", { systemPrompt: "You are Pi." }, fakeCtx("tui"))) as { systemPrompt: string };
+    assert.ok(r.systemPrompt.startsWith("You are Pi.\n\nHow you work:"));
+    assert.match(r.systemPrompt, /success criterion/);
+    assert.equal(withWorkingPrompt(r.systemPrompt), r.systemPrompt);
+    // the runner appends the very same file
+    assert.equal(WORKING_PROMPT, readFileSync(join(eriPiRoot(), "core", "prompts", "working.md"), "utf8").trim());
+  });
+
   it("registers the eri provider only with an endpoint and at least one model", () => {
     for (const [opts, want] of [
       [{}, 0],

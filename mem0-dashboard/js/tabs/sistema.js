@@ -27,6 +27,8 @@ import { renderSpazi } from './spazi.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices } from './chat-prefs-model.js';
+import { feedbackProjectChoices } from '../chat/feedback.js';
+import { projects as workProjects } from '../work/api.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
 // L'API serve `label`/`summary`/`fields[].label`/`fields[].help` in inglese
@@ -1870,6 +1872,10 @@ async function renderChatPrefs(body) {
   // SPEC §126: where «Nuovo progetto» creates a project (only with a work space to choose)
   let spaceRows = [];
   try { spaceRows = (await assist('/v1/spaces', { space: false })).spaces || []; } catch { /* no menu */ }
+  // SPEC §152: the work projects a «Non va» report can become a ticket in
+  const spaceProjects = await Promise.all(spaceRows
+    .filter(sp => sp && sp.kind === 'work' && (sp.status || 'active') === 'active')
+    .map(async sp => ({ space: sp, projects: await workProjects(sp.id).catch(() => []) })));
 
   const check = (field, label, on) => `
     <div class="settings-row settings-row--center"><label class="set-inline-label">
@@ -1888,6 +1894,10 @@ async function renderChatPrefs(body) {
     c.id === '' ? t('tab.sistema.chatprefs.projects_space_auto')
       : c.id === 'personal' ? t('tab.sistema.chatprefs.projects_space_personal') : c.label,
     prefs.projectsSpace === c.id)).join('');
+  const fbChoices = feedbackProjectChoices(spaceProjects);
+  const fbOpts = fbChoices.length > 1 || prefs.feedbackProject
+    ? fbChoices.map(c => option(c.id, c.id === '' ? t('tab.sistema.chatprefs.feedback_project_none') : c.label,
+      prefs.feedbackProject === c.id)).join('') : '';
   const checks = check('show_thinking', t('tab.sistema.chatprefs.thinking_label'), prefs.showThinking)
     + check('ironic_tone', t('tab.sistema.chatprefs.ironic_label'), prefs.ironicTone)
     + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault)
@@ -1904,6 +1914,8 @@ async function renderChatPrefs(body) {
     + select('chat-level', 'reasoning_level', t('tab.sistema.chatprefs.reasoning_level_label'), levelOpts)
     + select('chat-model', 'default_model', t('tab.sistema.chatprefs.default_model_label'), modelOpts)
     + (spaceOpts ? select('chat-projects-space', 'projects_space', t('tab.sistema.chatprefs.projects_space_label'), spaceOpts) : '')
+    + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
+      + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.feedback_project_note'))}</div>` : '')
     + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.note'))}</div>`;
   body.innerHTML = sect(t('tab.sistema.chatprefs.title'), inner);
 

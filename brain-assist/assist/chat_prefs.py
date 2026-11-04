@@ -5,9 +5,10 @@ Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_
 None means the model's default), `default_model` (str|None, None — default chat model, None means
 automatic/server default), `projects_space` (str|None, None — where «Nuovo progetto» creates a
 project: `personal`, a work space id, or None = automatic, SPEC §126), `work_mode` (bool, no —
-«Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131). GET returns all seven; PUT
-accepts any subset, omitted/null leaves it unchanged, empty string "" clears reasoning_level,
-default_model and projects_space. The server stores all;
+«Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131), `feedback_project`
+(str|None, None — the work project where a «Non va» report becomes a ticket, `ws_…/<project id>`,
+SPEC §152). GET returns all eight; PUT accepts any subset, omitted/null leaves it unchanged, empty
+string "" clears reasoning_level, default_model, projects_space and feedback_project. The server stores all;
 the clients decide how to apply them. A JSON file in /data, like the notification preferences.
 """
 from __future__ import annotations
@@ -33,6 +34,7 @@ DEFAULTS: Dict[str, Any] = {
     "default_model": None,
     "projects_space": None,
     "work_mode": False,
+    "feedback_project": None,
 }
 
 _LOCK = asyncio.Lock()
@@ -81,6 +83,8 @@ def get(user_id: str) -> Dict[str, Any]:
         out["work_mode"] = raw["work_mode"]
     if isinstance(raw.get("projects_space"), str) and raw["projects_space"]:
         out["projects_space"] = raw["projects_space"]
+    if isinstance(raw.get("feedback_project"), str) and raw["feedback_project"]:
+        out["feedback_project"] = raw["feedback_project"]
     return out
 
 
@@ -93,6 +97,7 @@ async def put(
     default_model: Optional[str] = None,
     projects_space: Optional[str] = None,
     work_mode: Optional[bool] = None,
+    feedback_project: Optional[str] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -121,6 +126,11 @@ async def put(
                 mine.pop("projects_space", None)
             else:
                 mine["projects_space"] = projects_space
+        if feedback_project is not None:
+            if feedback_project == "":
+                mine.pop("feedback_project", None)
+            else:
+                mine["feedback_project"] = feedback_project
         _save(data)
     return get(user_id)
 
@@ -136,6 +146,9 @@ class PrefsIn(BaseModel):
     default_model: Optional[str] = Field(None, max_length=128, pattern=r"^[A-Za-z0-9._:/@-]*$")
     projects_space: Optional[str] = Field(None, max_length=40, pattern=r"^(|personal|ws_[0-9A-HJKMNP-TV-Z]{26})$")
     work_mode: Optional[bool] = None
+    # SPEC §152: `ws_…/<project id>`; mem0-api decides at ticket time whether the person may write there
+    feedback_project: Optional[str] = Field(None, max_length=120,
+                                            pattern=r"^(|ws_[0-9A-HJKMNP-TV-Z]{26}/[A-Za-z0-9_.:-]{1,80})$")
 
 
 @router.get("/prefs")
@@ -154,4 +167,5 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.default_model,
         req.projects_space,
         req.work_mode,
+        req.feedback_project,
     )

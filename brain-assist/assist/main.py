@@ -33,6 +33,8 @@ from . import approvals, auth_exchange, auth_providers, bgtasks, calls, inbox, i
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
+from .feedback.routes import router as feedback_router
+from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
 from .maptiles import router as maptiles_router
@@ -120,6 +122,11 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("ripristino della memoria di fine conversazione")
     memory_end.start_worker()
+    # SPEC §152: «Non va» reports left queued or running by a restart run again
+    try:
+        feedback_svc.recover()
+    except Exception:  # noqa: BLE001
+        logging.getLogger("brain-assist").exception("«Non va»: recovery at startup")
     # SPEC §34 / harness review #7: context windows read once here and
     # refreshed by a worker, never looked up in a turn
     from . import context as ctx_budget
@@ -185,6 +192,7 @@ async def _lifespan(_app):
         await http.aclose()
 
 
+feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan)
 app.include_router(app_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
@@ -227,6 +235,7 @@ app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
 app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
 app.include_router(work_merge_router)    # «Unisci a un progetto»: merge personal folder into work project (SPEC §98.9)
+app.include_router(feedback_router)     # «Non va» on an answer → diagnosis → ticket (SPEC §152)
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)

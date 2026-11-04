@@ -32,6 +32,7 @@ try {
   cpSync(join(root, "core/dist"), join(bundled, "dist"), { recursive: true });
   cpSync(join(root, "core/themes"), join(bundled, "themes"), { recursive: true });
   cpSync(join(root, "core/policy"), join(bundled, "policy"), { recursive: true, filter: (p) => !/\.(py|jsonl)$/.test(p) });
+  cpSync(join(root, "core/prompts"), join(bundled, "prompts"), { recursive: true });
   // No peerDependencies on the bundled copy: npm counts a bundled package's
   // dependencies as bundled too, and would leave Pi's folders empty. The CLI
   // depends on Pi itself, with the same pins.

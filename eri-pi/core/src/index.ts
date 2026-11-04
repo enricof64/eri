@@ -28,6 +28,7 @@ import { detectLang, type Lang } from "./i18n.ts";
 import { PROVIDER_ID, providerConfig, type EriEndpoint, type ModelInfo } from "./provider.ts";
 import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
+import { withWorkingPrompt } from "./working.ts";
 
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
 export { detectLang, t, type Lang } from "./i18n.ts";
@@ -55,6 +56,7 @@ export {
   type Appearance,
   type ColorLevel,
 } from "./queri.ts";
+export { WORKING_PROMPT, withWorkingPrompt } from "./working.ts";
 export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, IDLE as ACTIVITY_IDLE, type Activity } from "./activity.ts";
 export { doctor, whoami } from "./commands.ts";
 export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
@@ -142,6 +144,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       });
     }
     installContextFit(pi, { env, lang });
+    // SPEC §152.2: the same working principles as the runner's sessions
+    pi.on("before_agent_start", (e) => ({ systemPrompt: withWorkingPrompt(e.systemPrompt) }));
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
     const home = env.HOME || homedir();
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");

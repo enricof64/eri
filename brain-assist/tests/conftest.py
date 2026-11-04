@@ -83,6 +83,8 @@ os.environ.update({
     # tests (tests/test_history.py turns them on explicitly).
     "CHAT_HISTORY_STORE": os.path.join(_P9_DIR, "history.sqlite"),
     "CHAT_HISTORY_AUTO_TITLE": "0",
+    # «Non va» (SPEC §152): temporary store, diagnosis run by the tests themselves
+    "CHAT_FEEDBACK_STORE": os.path.join(_P9_DIR, "chat_feedback.sqlite"), "CHAT_FEEDBACK_AUTORUN": "0",
     # Custom agents (SPEC §17) in a temporary store
     "AGENTS_STORE": os.path.join(_P9_DIR, "agents.sqlite"),
     # MCP servers and scheduled tasks (SPEC §19-20): temporary stores, the

@@ -15,10 +15,20 @@ def users(fake, monkeypatch, tmp_path):
     yield fake
 
 
-def test_defaults_have_all_seven(client, users):
+def test_defaults_have_all_eight(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
-        "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False}
+        "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
+        "feedback_project": None}
+
+
+def test_feedback_project_set_and_clear(client, users):
+    """SPEC §152: the work project where «Non va» files its tickets."""
+    target = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0/prj_1"
+    assert client.put(URL, json={"feedback_project": target}, headers=A).json()["feedback_project"] == target
+    assert client.get(URL, headers=B).json()["feedback_project"] is None
+    assert client.put(URL, json={"feedback_project": ""}, headers=A).json()["feedback_project"] is None
+    assert client.put(URL, json={"feedback_project": "personal/x"}, headers=A).status_code == 422
 
 
 def test_work_mode_default(client, users):

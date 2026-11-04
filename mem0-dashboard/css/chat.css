@@ -394,6 +394,11 @@ button.chat-title:hover { color: var(--accent); }
 .chat-auto-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-width: 0; }
 .chat-auto-mono { font-family: var(--font-mono); font-size: var(--f-xs); overflow-wrap: anywhere; }
 .chat-auto-dim { color: var(--text-muted); font-size: var(--f-xs); overflow-wrap: anywhere; }
+/* «Non va» (SPEC §152): the diagnosis of an answer */
+.chat-fb-verdict { margin: 0 0 var(--s-3); overflow-wrap: anywhere; }
+.chat-fb-verdict dt { font-weight: 600; margin-top: var(--s-2); }
+.chat-fb-verdict dd { margin: 2px 0 0; }
+.chat-fb-verdict ul { margin: 0; padding-left: var(--s-4); }
 .chat-auto-err { color: var(--red); font-size: var(--f-xs); overflow-wrap: anywhere; }
 .chat-auto-prompt { font-size: var(--f-s); white-space: pre-wrap; overflow-wrap: anywhere;
   max-height: 6.5em; overflow: hidden; }

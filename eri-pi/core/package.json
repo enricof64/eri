@@ -25,6 +25,7 @@
   "files": [
     "dist",
     "policy",
+    "prompts",
     "themes"
   ],
   "pi": {

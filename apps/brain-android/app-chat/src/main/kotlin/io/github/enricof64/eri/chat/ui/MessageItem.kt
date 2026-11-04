@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
@@ -117,6 +118,8 @@ class MessageActions(
     val onDownloadShared: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)? = null,
     /** «Apri sessione» on an ERI Code session started from the chat (SPEC §144); null = no button. */
     val onOpenCodeSession: ((String) -> Unit)? = null,
+    /** «Non va» on an answer → automatic diagnosis (SPEC §152); null = not the conversation's owner. */
+    val onFeedback: ((UiMessage) -> Unit)? = null,
 )
 
 @Composable
@@ -292,6 +295,7 @@ private fun AssistantMessage(
                 if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(R.string.action_regenerate), { r(m) }) }
                 if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_promote), { p(m) }) }
                 if (!m.local) actions.onSaveToProject?.let { sv -> MessageAction(Icons.Rounded.SaveAlt, stringResource(R.string.pf_save_action), { sv(m) }) }
+                if (!m.local) actions.onFeedback?.let { fb -> MessageAction(Icons.Rounded.ThumbDown, stringResource(R.string.feedback_action), { fb(m) }) }
             }
         }
     }

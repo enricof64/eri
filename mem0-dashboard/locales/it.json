@@ -624,7 +624,10 @@
         "projects_space_auto": "Automatico (dove sono i tuoi progetti)",
         "projects_space_personal": "Personale",
         "work_mode_label": "Modalità Lavoro all'avvio",
-        "work_mode_note": "Vale sui dispositivi dove non l'hai ancora accesa o spenta a mano: lì resta la scelta del dispositivo."
+        "work_mode_note": "Vale sui dispositivi dove non l'hai ancora accesa o spenta a mano: lì resta la scelta del dispositivo.",
+        "feedback_project_label": "Progetto per le segnalazioni «Non va»",
+        "feedback_project_none": "Nessuno (solo diagnosi)",
+        "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome."
       },
       "asp": {
         "title": "Aspetto",
@@ -3716,6 +3719,42 @@
           "classic": "Classic",
           "plan": "Plan",
           "semi_auto": "Semi-auto"
+        }
+      },
+      "feedback": {
+        "action": "Non va",
+        "title": "Cosa non va in questa risposta?",
+        "loading": "Caricamento…",
+        "note_label": "Cosa non va? (facoltativo, una riga)",
+        "note_placeholder": "Es.: il valore non è quello del documento",
+        "intro": "ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat, apre anche un ticket. Ti avviso quando è pronta.",
+        "send": "Invia",
+        "pending": "Analisi in corso: ti avviso quando la diagnosi è pronta.",
+        "failed": "La diagnosi non è riuscita.",
+        "retry": "Riprova",
+        "what": "Cosa non va",
+        "cause": "Causa probabile",
+        "evidence": "Evidenze",
+        "fix": "Correzione proposta",
+        "kind": "Tipo",
+        "severity_label": "gravità {level}",
+        "confidence_label": "affidabilità {level}",
+        "ticket": "Ticket aperto: {key}.",
+        "no_project": "Nessun ticket: scegli un progetto per le segnalazioni in Impostazioni → Chat.",
+        "no_ticket": "Ticket non creato: controlla di poter scrivere nel progetto scelto.",
+        "category": {
+          "retrieval": "Recupero",
+          "tool_error": "Errore di strumento",
+          "timeout": "Tempo scaduto",
+          "reasoning": "Ragionamento",
+          "prompt": "Istruzioni",
+          "ux": "Interfaccia",
+          "data": "Dati"
+        },
+        "level": {
+          "low": "bassa",
+          "medium": "media",
+          "high": "alta"
         }
       }
     },
