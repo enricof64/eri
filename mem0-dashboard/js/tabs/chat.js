@@ -46,6 +46,8 @@ import { headActions } from '../chat/head-actions.js';
 import { renderMarkdown } from '../chat/markdown.js';
 import { openAgendaPanel, openSchedulesPanel } from '../chat/automation-ui.js';
 import { openTrashPanel } from '../chat/trash-ui.js';
+import { openFeedback } from '../chat/feedback-ui.js';
+import { canReport } from '../chat/feedback.js';
 import {
   TurnState, newTurnId, fileMessages, checkFiles, fmtSize,
   safeSnippet, siblingTarget, editParent, exportName, adoptsResearchTurn,
@@ -1833,6 +1835,9 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
     if (m.role === 'assistant' && !busy
         && firstNextcloud(chatFolders()) >= 0)
       actions.push(btn('save-file', 'upload', t('tab.chat.pf.save_action')));
+    // SPEC §152: «Non va» → automatic diagnosis of this answer (the owner only)
+    if (m.role === 'assistant' && !busy && canReport(S.current?.conv, S.me))
+      actions.push(btn('feedback', 'thumb_down', t('tab.chat.feedback.action')));
   }
   let body;
   if (S.editing === m.id) {
@@ -2852,6 +2857,7 @@ function bind() {
       else if (a === 'regen') regenerate();
       else if (a === 'promote') promote(m);
       else if (a === 'save-file' && S.current?.conv) pf.saveAnswer(S.current.conv, m);
+      else if (a === 'feedback' && S.current?.conv) openFeedback({ conv: S.current.conv, message: m, assist, errorText });
       return;
     }
     const act = x.closest('[data-act]')?.dataset.act;

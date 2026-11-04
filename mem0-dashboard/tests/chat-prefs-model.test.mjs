@@ -17,13 +17,13 @@ const REGISTRY = {
 
 test('normalizePrefs: defaults and tolerance', () => {
   const p1 = PM.normalizePrefs(null);
-  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false });
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '' });
 
   const p2 = PM.normalizePrefs({});
-  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false });
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '' });
 
   const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high', work_mode: true });
-  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true });
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '' });
   // «Modalità Lavoro» at start (SPEC §131): only a real true turns it on
   assert.equal(PM.normalizePrefs({ work_mode: 'yes' }).workMode, false);
 
@@ -109,6 +109,7 @@ test('prefsPatch: each field', () => {
   assert.deepEqual(PM.prefsPatch('default_model', 'eri-high'), { default_model: 'eri-high' });
   assert.deepEqual(PM.prefsPatch('default_model', ''), { default_model: '' });
   assert.deepEqual(PM.prefsPatch('work_mode', true), { work_mode: true });
+  assert.deepEqual(PM.prefsPatch('feedback_project', ''), { feedback_project: '' });
   assert.deepEqual(PM.prefsPatch('unknown', 'value'), {});
 });
 

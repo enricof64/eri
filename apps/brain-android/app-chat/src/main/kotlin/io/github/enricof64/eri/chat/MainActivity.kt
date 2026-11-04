@@ -476,6 +476,7 @@ private fun ChatApp(
         library = library,
         userName = userName,
         userDisplayName = userDisplayName,
+        personId = active.userId,
         reachability = app.reachability,
         draftRequests = draftRequests,
         onDraftRequestHandled = { draftRequests.value = null },

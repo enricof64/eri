@@ -1544,6 +1544,36 @@ class ConversationViewModel(
         }
     }
 
+    // ── «Non va» (SPEC §152) ────────────────────────────────────────────────
+
+    /** The report on answer [messageId] (null = none yet), or the error text. */
+    fun loadFeedback(messageId: String, onResult: (io.github.enricof64.eri.shared.history.ChatFeedback?, String?) -> Unit) {
+        val cid = _state.value.conversation?.id ?: return
+        viewModelScope.launch {
+            try {
+                onResult(source.feedback(cid, messageId), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(null, describe(e))
+            }
+        }
+    }
+
+    /** «Non va» with an optional one-line note: the server diagnoses the turn in the background. */
+    fun sendFeedback(messageId: String, note: String, onResult: (io.github.enricof64.eri.shared.history.ChatFeedback?, String?) -> Unit) {
+        val cid = _state.value.conversation?.id ?: return
+        viewModelScope.launch {
+            try {
+                onResult(source.sendFeedback(cid, messageId, io.github.enricof64.eri.shared.history.ChatFeedbacks.note(note)), null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(null, describe(e))
+            }
+        }
+    }
+
     // ── conversation actions (top bar) ──────────────────────────────────────
 
     fun rename(title: String) {

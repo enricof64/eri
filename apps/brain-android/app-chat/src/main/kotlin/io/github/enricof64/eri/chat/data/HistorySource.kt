@@ -55,6 +55,11 @@ interface HistorySource {
     suspend fun appendOfflineTurns(id: String, body: OfflineTurnsRequest): OfflineTurnsResponse
     /** Pending approval cards of the conversation (SPEC §47.2), for a chat opened without a socket. */
     suspend fun pendingApprovals(id: String): List<io.github.enricof64.eri.shared.model.ApprovalCard> = emptyList()
+    /** «Non va» (SPEC §152): the report on an answer and its diagnosis. */
+    suspend fun feedback(id: String, messageId: String): io.github.enricof64.eri.shared.history.ChatFeedback? =
+        throw UnsupportedOperationException("feedback")
+    suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedback? =
+        throw UnsupportedOperationException("feedback")
     /** «Annulla» on a timer card (SPEC §33): `POST /v1/timers/{id}/{action}`. */
     suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =
         throw UnsupportedOperationException("timers")
@@ -116,6 +121,8 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun pendingApprovals(id: String) = api().pendingApprovals(id)
     override suspend fun appendOfflineTurns(id: String, body: OfflineTurnsRequest) = api().appendOfflineTurns(id, body)
     override suspend fun timerAction(id: String, action: String) = api().timerAction(id, action)
+    override suspend fun feedback(id: String, messageId: String) = api().feedback(id, messageId).feedback
+    override suspend fun sendFeedback(id: String, messageId: String, note: String) = api().sendFeedback(id, messageId, note).feedback
     override suspend fun timerPhone(id: String, state: String) = api().timerPhone(id, state)
     override suspend fun condense(id: String) = api().condense(id)
     override suspend fun document(docId: String, userId: String?) = api().document(docId, userId)

@@ -242,6 +242,19 @@ class HistoryApi(
         send("/v1/history/conversations/${seg(id)}/promote", Verb.POST,
             BrainJson.encodeToString(PromoteRequest.serializer(), body), PromoteResponse.serializer())
 
+    // ── «Non va» (SPEC §152) ─────────────────────────────────────────────────
+    /** The person's report on answer [messageId] and its diagnosis; `feedback` null = none yet. */
+    suspend fun feedback(id: String, messageId: String): io.github.enricof64.eri.shared.history.ChatFeedbackResponse =
+        getJson("/v1/history/conversations/${seg(id)}/messages/${seg(messageId)}/feedback",
+            io.github.enricof64.eri.shared.history.ChatFeedbackResponse.serializer())
+
+    /** «Non va»: queue the diagnosis (a second call returns the same report). 403 `feedback.forbidden`. */
+    suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedbackResponse =
+        send("/v1/history/conversations/${seg(id)}/messages/${seg(messageId)}/feedback", Verb.POST,
+            BrainJson.encodeToString(io.github.enricof64.eri.shared.history.ChatFeedbackRequest.serializer(),
+                io.github.enricof64.eri.shared.history.ChatFeedbackRequest(note)),
+            io.github.enricof64.eri.shared.history.ChatFeedbackResponse.serializer())
+
     /** The active branch as Markdown (to share). */
     suspend fun exportMarkdown(id: String): String =
         call { http.get("$baseUrl/v1/history/conversations/${seg(id)}/export") { auth(); parameter("format", "markdown") } }.bodyAsText()

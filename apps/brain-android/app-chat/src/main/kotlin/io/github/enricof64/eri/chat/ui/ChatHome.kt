@@ -144,6 +144,8 @@ fun ChatHome(
     studio: io.github.enricof64.eri.chat.studio.StudioViewModel? = null,
     /** The person's spaces and the active one (SPEC §56); null or not [ChatSpaces.visible] = as before. */
     spaces: ChatSpaces? = null,
+    /** The person using the app (`/v1/me` user id): «Non va» only on their own chats (SPEC §152). */
+    personId: String? = null,
 ) {
     val context = LocalContext.current
     val localRes = LocalResources.current
@@ -302,6 +304,8 @@ fun ChatHome(
     val codeTexts = codeNoticeTexts()
     LaunchedEffect(code) { code?.notices?.collect { n -> toast(codeTexts(n)) } }
     var codeDelete by remember { mutableStateOf<HistoryConversation?>(null) }
+    // SPEC §152: the answer whose «Non va» dialog is open
+    var feedbackFor by remember { mutableStateOf<String?>(null) }
     // Deep link (brain://chat/<id>) or notification tap.
     LaunchedEffect(openRequest) {
         val id = openRequest ?: return@LaunchedEffect
@@ -481,6 +485,9 @@ fun ChatHome(
         } else null,
         // SPEC §144: «Apri sessione» on the card of an ERI Code session started from this chat
         onOpenCodeSession = code?.let { vm -> { id: String -> vm.open(id) } },
+        onFeedback = if (!cs.offlineCopy && io.github.enricof64.eri.shared.history.ChatFeedbacks.canReport(cs.conversation, personId)) {
+            m: UiMessage -> feedbackFor = m.id
+        } else null,
     )
 
     // SPEC §78: no switcher. A new chat is personal; inside a work project it is that
@@ -1187,6 +1194,14 @@ fun ChatHome(
         )
     }
 
+    feedbackFor?.let { mid ->
+        FeedbackDialog(
+            load = { done -> conversation.loadFeedback(mid, done) },
+            send = { note, done -> conversation.sendFeedback(mid, note, done) },
+            onNotice = ::toast,
+            onDismiss = { feedbackFor = null },
+        )
+    }
     codeDelete?.let { conv ->
         // a Code conversation: the session (and its workspace) goes, and the chat to the bin
         ConfirmDialog(

@@ -617,7 +617,10 @@
         "projects_space_auto": "Automatic (where your projects are)",
         "projects_space_personal": "Personal",
         "work_mode_label": "Work mode at start",
-        "work_mode_note": "Applies on devices where you have not turned it on or off yourself yet: there the device's choice stays."
+        "work_mode_note": "Applies on devices where you have not turned it on or off yourself yet: there the device's choice stays.",
+        "feedback_project_label": "Project for «Not right» reports",
+        "feedback_project_none": "None (diagnosis only)",
+        "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name."
       },
       "asp": {
         "title": "Appearance",
@@ -3641,6 +3644,42 @@
           "classic": "Classic",
           "plan": "Plan",
           "semi_auto": "Semi-auto"
+        }
+      },
+      "feedback": {
+        "action": "Not right",
+        "title": "What is wrong with this answer?",
+        "loading": "Loading…",
+        "note_label": "What is wrong? (optional, one line)",
+        "note_placeholder": "E.g.: the value is not the document's",
+        "intro": "ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat, it also opens a ticket. You get a notification when it is ready.",
+        "send": "Send",
+        "pending": "Analysing: you get a notification when the diagnosis is ready.",
+        "failed": "The diagnosis failed.",
+        "retry": "Try again",
+        "what": "What went wrong",
+        "cause": "Most likely cause",
+        "evidence": "Evidence",
+        "fix": "Suggested fix",
+        "kind": "Kind",
+        "severity_label": "severity {level}",
+        "confidence_label": "confidence {level}",
+        "ticket": "Ticket opened: {key}.",
+        "no_project": "No ticket: choose a project for reports in Settings → Chat.",
+        "no_ticket": "Ticket not created: check that you can write in the chosen project.",
+        "category": {
+          "retrieval": "Retrieval",
+          "tool_error": "Tool error",
+          "timeout": "Timeout",
+          "reasoning": "Reasoning",
+          "prompt": "Instructions",
+          "ux": "Interface",
+          "data": "Data"
+        },
+        "level": {
+          "low": "low",
+          "medium": "medium",
+          "high": "high"
         }
       }
     },

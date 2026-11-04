@@ -124,6 +124,7 @@ sync
 table_chart
 task_alt
 terminal
+thumb_down
 timeline
 translate
 travel_explore

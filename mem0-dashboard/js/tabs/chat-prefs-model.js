@@ -19,7 +19,8 @@
  *   reasoningLevel: string ('' when null),
  *   defaultModel: string ('' when null),
  *   projectsSpace: string ('' when null = automatic),
- *   workMode: bool (default false)
+ *   workMode: bool (default false),
+ *   feedbackProject: string ('' when null = no ticket; `ws_…/<project id>`, SPEC §152)
  * }
  */
 export function normalizePrefs(raw) {
@@ -32,6 +33,7 @@ export function normalizePrefs(raw) {
     defaultModel: raw.default_model || '',
     projectsSpace: raw.projects_space || '',
     workMode: raw.work_mode === true,
+    feedbackProject: raw.feedback_project || '',
   };
 }
 
@@ -126,6 +128,7 @@ export function prefsPatch(field, value) {
     'default_model': 'default_model',
     'projects_space': 'projects_space',
     'work_mode': 'work_mode',
+    'feedback_project': 'feedback_project',
   };
   const key = map[field];
   if (!key) return {};

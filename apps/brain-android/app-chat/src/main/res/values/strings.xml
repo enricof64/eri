@@ -1013,4 +1013,32 @@
     <string name="gallery_delete">Delete</string>
     <string name="new_project_denied">Project creation denied</string>
     <string name="new_project_close">Close</string>
+    <!-- «Non va» on an answer (SPEC §152) -->
+    <string name="feedback_action">Not right</string>
+    <string name="feedback_title">What is wrong with this answer?</string>
+    <string name="feedback_note_label">What is wrong? (optional)</string>
+    <string name="feedback_note_placeholder">E.g.: the value is not the document\'s</string>
+    <string name="feedback_intro">ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket. You get a notification when it is ready.</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_pending">Analysing: you get a notification when the diagnosis is ready.</string>
+    <string name="feedback_failed">The diagnosis failed: send it again.</string>
+    <string name="feedback_what">What went wrong</string>
+    <string name="feedback_cause">Most likely cause</string>
+    <string name="feedback_evidence">Evidence</string>
+    <string name="feedback_fix">Suggested fix</string>
+    <string name="feedback_severity">severity %1$s</string>
+    <string name="feedback_confidence">confidence %1$s</string>
+    <string name="feedback_ticket">Ticket opened: %1$s.</string>
+    <string name="feedback_no_project">No ticket: choose a project for reports in Settings → Chat on the web.</string>
+    <string name="feedback_no_ticket">Ticket not created: check that you can write in the chosen project.</string>
+    <string name="feedback_cat_retrieval">Retrieval</string>
+    <string name="feedback_cat_tool_error">Tool error</string>
+    <string name="feedback_cat_timeout">Timeout</string>
+    <string name="feedback_cat_reasoning">Reasoning</string>
+    <string name="feedback_cat_prompt">Instructions</string>
+    <string name="feedback_cat_ux">Interface</string>
+    <string name="feedback_cat_data">Data</string>
+    <string name="feedback_level_low">low</string>
+    <string name="feedback_level_medium">medium</string>
+    <string name="feedback_level_high">high</string>
 </resources>

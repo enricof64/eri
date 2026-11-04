@@ -852,6 +852,10 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
     t = {k: timings.get(k) for k in ("total", "llm_total", "steps", "paid") if timings.get(k) is not None}
     if t:
         meta["timings"] = t
+    from ..feedback import trace as _trace
+    tr = _trace.capture(timings, turn_messages, turn_id)
+    if tr:              # SPEC §152: internal, read by «Non va» (never in public_message)
+        meta["trace"] = tr
     am = st.add_message(conv["id"], "assistant", answer, um["id"], channel=b.channel,
                         model=model, meta=meta)
     if model and model != conv.get("model"):

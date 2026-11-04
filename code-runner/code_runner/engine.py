@@ -159,6 +159,14 @@ FULL_ACCESS_NOTE = ("Commit your work with `git commit -m \"<subject>\"` (a clea
                     "Plain public downloads still pass as before: `curl -q …` (-q first) or `wget --no-config …` of an https URL on GitHub, Hugging Face, PyPI, npm, Maven, Go, crates.io or Google Drive, "
                     "GET only, no -d/-F/-T/-H/-X POST, output to a file or piped into tar/sha256sum, and `git clone https://github.com/<owner>/<repo>`.")
 
+def working_note() -> str:
+    """SPEC §152.2: the working principles (think first, simplest change,
+    surgical edits, verify before done), shared with the `eri` CLI in
+    eri-pi/core/prompts/working.md."""
+    from . import modes
+    return modes.prompt("working")
+
+
 # SPEC §124.3: the session's git and PR work goes through the runner's tools,
 # in every regime (the 2026-10-29 session improvised it through host_exec)
 GIT_NOTE = ("Git and pull requests: the sandbox holds no forge credential and cannot write git objects; the runner does it for you. "
@@ -346,6 +354,7 @@ class PiEngine(Engine):
         note = language_note(reply_language)
         if note:
             argv += ["--append-system-prompt", note]
+        argv += ["--append-system-prompt", working_note()]
         argv += ["--append-system-prompt", VISION_NOTE]
         argv += ["--append-system-prompt", NEW_PROJECT_NOTE]
         argv += ["--append-system-prompt", GIT_NOTE]

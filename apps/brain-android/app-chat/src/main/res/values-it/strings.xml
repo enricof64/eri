@@ -1002,4 +1002,32 @@
     <string name="gallery_delete">Elimina</string>
     <string name="new_project_denied">Creazione del progetto negata</string>
     <string name="new_project_close">Chiudi</string>
+    <!-- «Non va» su una risposta (SPEC §152) -->
+    <string name="feedback_action">Non va</string>
+    <string name="feedback_title">Cosa non va in questa risposta?</string>
+    <string name="feedback_note_label">Cosa non va? (facoltativo)</string>
+    <string name="feedback_note_placeholder">Es.: il valore non è quello del documento</string>
+    <string name="feedback_intro">ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket. Ti avviso quando è pronta.</string>
+    <string name="feedback_send">Invia</string>
+    <string name="feedback_pending">Analisi in corso: ti avviso quando la diagnosi è pronta.</string>
+    <string name="feedback_failed">La diagnosi non è riuscita: invia di nuovo.</string>
+    <string name="feedback_what">Cosa non va</string>
+    <string name="feedback_cause">Causa probabile</string>
+    <string name="feedback_evidence">Evidenze</string>
+    <string name="feedback_fix">Correzione proposta</string>
+    <string name="feedback_severity">gravità %1$s</string>
+    <string name="feedback_confidence">affidabilità %1$s</string>
+    <string name="feedback_ticket">Ticket aperto: %1$s.</string>
+    <string name="feedback_no_project">Nessun ticket: scegli un progetto per le segnalazioni in Impostazioni → Chat sul web.</string>
+    <string name="feedback_no_ticket">Ticket non creato: controlla di poter scrivere nel progetto scelto.</string>
+    <string name="feedback_cat_retrieval">Recupero</string>
+    <string name="feedback_cat_tool_error">Errore di strumento</string>
+    <string name="feedback_cat_timeout">Tempo scaduto</string>
+    <string name="feedback_cat_reasoning">Ragionamento</string>
+    <string name="feedback_cat_prompt">Istruzioni</string>
+    <string name="feedback_cat_ux">Interfaccia</string>
+    <string name="feedback_cat_data">Dati</string>
+    <string name="feedback_level_low">bassa</string>
+    <string name="feedback_level_medium">media</string>
+    <string name="feedback_level_high">alta</string>
 </resources>
