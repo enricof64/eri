@@ -36,13 +36,17 @@ a step with an `id` already seen replaces it (a tool goes running → ok). The
 final list is stored, compact and capped, on the assistant message (`steps`).
 
 The loop guard: the same tool with the same (normalized) arguments 3 times in
-one turn (2 for the tools that CREATE something, `PER_TOOL_SAME_ARGS`), or the
-same tool 5 times with a successful result already seen twice, or 5 failures
-of it in a row, is a loop (different arguments failing alike are not). The model gets a note
-in the tool result; if it calls that tool again the call is not executed and
-the turn ends with an honest message that says what went wrong (SPEC §81:
-the last result, failed or not, and a hint for the tool), in the person's
-language (`user_texts`).
+one turn (2 for the tools that CREATE something, `PER_TOOL_SAME_ARGS`) — which
+also catches an A/B/A/B alternation —, or the same tool 5 times whose last
+`STALE_STREAK` calls in a row brought nothing new (arguments already used, or a
+successful result already seen), or 5 failures of it in a row, is a loop.
+Different arguments that return new data are progress, however many: a stale
+result now and then between them does not add up (SPEC §155). The model gets a
+note in the tool result; if it calls that tool again the call is not executed
+and the model gets one last step WITHOUT tools to answer with what it found
+(SPEC §155); only when that step says nothing the turn ends with the honest
+message that says what went wrong (SPEC §81: the last result, failed or not,
+and a hint for the tool), in the person's language (`user_texts`).
 """
 from __future__ import annotations
 
@@ -66,6 +70,12 @@ REASONING_EVERY_S = 0.15        # coalescing of `reasoning_delta`
 
 SAME_ARGS_LIMIT = 3
 SAME_TOOL_LIMIT = 5
+# SPEC §155: consecutive calls of a tool with nothing new (arguments already
+# used, or a successful result already seen) that, from SAME_TOOL_LIMIT calls
+# on, make a loop. Before, two stale results ANYWHERE in the turn were enough:
+# 13 different `ls` of an investigation, two of them printing the same thing,
+# stopped a specialist agent that was making progress (2026-11-04).
+STALE_STREAK = 3
 # Tools whose identical repeat is never useful: a second identical `artifact`
 # create is a duplicate, a second identical conversion the same failure.
 PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2}
@@ -149,6 +159,7 @@ class LoopGuard:
     last: Dict[str, Any] = field(default_factory=dict)      # tool -> (result, failed)
     stale_hits: Dict[str, int] = field(default_factory=dict)  # tool -> successful results already seen
     fails: Dict[str, int] = field(default_factory=dict)       # tool -> consecutive failures
+    streak: Dict[str, int] = field(default_factory=dict)      # tool -> consecutive calls with nothing new
 
     def blocked(self, name: str) -> bool:
         """The tool was flagged as looping in this turn: do not run it again."""
@@ -181,6 +192,8 @@ class LoopGuard:
         known.add(d)
         if stale:
             self.stale_hits[name] = self.stale_hits.get(name, 0) + 1
+        # nothing new: the same call again, or a result already seen
+        self.streak[name] = self.streak.get(name, 0) + 1 if (same > 1 or stale) else 0
         self.fails[name] = self.fails.get(name, 0) + 1 if failed else 0
         self.last[name] = (result, failed)
         if name in self.flagged:
@@ -198,7 +211,7 @@ class LoopGuard:
         if same >= limit:
             self.flagged[name] = same
             return same
-        if n >= same_tool and stale and self.stale_hits.get(name, 0) >= 2:
+        if n >= same_tool and self.streak[name] >= min(STALE_STREAK, same_tool):
             self.flagged[name] = n
             return n
         if self.fails.get(name, 0) >= self.same_tool:
