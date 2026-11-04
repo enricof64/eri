@@ -38,7 +38,9 @@ def _searx(fake):
         {"title": "Treni Parigi-Torino", "url": "https://example.org/t", "content": "Frecciarossa 6h50"}]})
 
 
-def test_delegate_then_worker_notifies_with_deep_link(client, fake):
+def test_delegate_then_worker_notifies_with_deep_link(client, fake, monkeypatch):
+    # the plain push path (the follow-through turn is tested in test_bg_followthrough.py)
+    monkeypatch.setenv("BG_FOLLOW_THROUGH", "0")
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"], name="app-erin")
     seen = _ntfy(fake)
     _searx(fake)

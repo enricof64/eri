@@ -1,4 +1,5 @@
-"""Continue a chat once an approval made in it has a final outcome (§26.5)."""
+"""Continue a chat once an approval made in it has a final outcome (§26.5),
+or once a background job a turn started there has finished (SPEC §151)."""
 from __future__ import annotations
 
 import asyncio
@@ -20,6 +21,12 @@ _PENDING: Dict[str, List[Tuple[Dict[str, Any], str, str]]] = {}
 _CHAIN: Dict[str, Tuple[int, float]] = {}
 # Pending flush tasks per cid: Dict[cid, Task] to avoid scheduling duplicates
 _FLUSH_TASKS: Dict[str, asyncio.Task] = {}
+# SPEC §151: finished background jobs waiting for their continuation:
+# Dict[cid, List[(job row, fallback push)]], and their scheduled flush
+_JOBS: Dict[str, List[Tuple[Dict[str, Any], Any]]] = {}
+_JOB_TASKS: Dict[str, asyncio.Task] = {}
+JOB_NOTE = "[Lavoro in background finito]"
+JOB_PREFIX = "job-"
 # Global semaphore per event loop: (loop, semaphore)
 _SEMAPHORE: Optional[Tuple[Any, asyncio.Semaphore]] = None
 
@@ -184,13 +191,14 @@ async def _flush(cid: str, owner: str) -> None:
             pass
 
 
-def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str) -> "turns.TurnRun":
+def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str,
+           prefix: str = "approval-") -> "turns.TurnRun":
     """One detached chat turn continuing `cid` with the approval outcome
     (already in the timeline as the user-side note `note_id`, which the turn
     answers). Runs in background LLM lane (2026-10-25)."""
     # A minimal owner principal is enough: history verifies it against the
     # conversation owner.  It intentionally grants no shared scopes.
-    p = Principal(owner, (owner,), "approval-auto", owner, display_name=owner)
+    p = Principal(owner, (owner,), prefix + "auto", owner, display_name=owner)
     space = None
     if row.get("space_id"):
         # SPEC §54.5: a work space's request continues as the member who asked,
@@ -203,7 +211,7 @@ def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str)
     sess = orchestrator.get_session(p, None)
     sess.conversation_id = cid
     sess.client = "chat"
-    turn_id = "approval-" + uuid.uuid4().hex[:16]
+    turn_id = prefix + uuid.uuid4().hex[:16]
     run = turns.TurnRun(turn_id, owner, "chat", prompt,
                         person=str(row.get("requested_by") or "") if space else "", space=space)
     run.sess = sess
@@ -243,7 +251,7 @@ def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str)
                             "timings": res.timings})
         except Exception as exc:  # turn status + detached push still matter
             status, err = "error", type(exc).__name__
-            log.exception("approval %s automatic continuation failed", row["id"])
+            log.exception("%s %s automatic continuation failed", prefix.rstrip("-"), row["id"])
             await run.emit({"type": "error", "turn_id": turn_id, "code": "approval.resume_failed",
                             "message": "automatic continuation failed"})
         finally:
@@ -257,6 +265,117 @@ def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str)
     return run
 
 
+# ── finished background jobs (SPEC §151) ───────────────────────────────────
+
+async def after_job(row: Dict[str, Any], fallback: Any = None) -> str:
+    """A background job a turn started in a conversation has finished: queue
+    ONE continuation there that finishes answering with its result.
+
+    "queued" = the continuation (or `fallback()`, the job's plain push, when it
+    turns out not to run) will follow; "skipped" = nothing queued, the caller
+    pushes. Not continued: no conversation the owner may write to, a turn that
+    already read the result (`followup='seen'`), and — checked when it would
+    start — the person wrote again after the job was queued (they moved on:
+    the report is in the chat), or the chain limit of §26.7."""
+    from . import bgtasks
+    cid = row.get("conversation_id")
+    owner = row.get("user_id")
+    if not cid or not owner or not history.can_note(cid, owner):
+        return "skipped"
+    if not bgtasks.set_followup(row["id"], "pending"):
+        return "skipped"                       # already read in a turn
+    _JOBS.setdefault(cid, []).append((row, fallback))
+    if turns.running(cid) is not None:
+        turns.after_turn(cid, lambda: _job_respawn(cid, owner))
+        return "queued"
+    t = _JOB_TASKS.get(cid)
+    if t is None or t.done():
+        delay = debounce_seconds()
+
+        async def later() -> None:
+            await asyncio.sleep(delay)
+            _JOB_TASKS.pop(cid, None)
+            await _flush_jobs(cid, owner)
+        _JOB_TASKS[cid] = asyncio.get_running_loop().create_task(later())
+    return "queued"
+
+
+async def _job_respawn(cid: str, owner: str) -> None:
+    if cid in _JOB_TASKS and not _JOB_TASKS[cid].done():
+        return
+    _JOB_TASKS[cid] = asyncio.get_running_loop().create_task(_flush_jobs(cid, owner))
+
+
+def _job_line(row: Dict[str, Any]) -> str:
+    goal = " ".join(str(row.get("goal") or "").split())[:200]
+    state = "done" if row.get("status") == "done" else f"failed ({row.get('error') or 'error'})"
+    return f"«{goal}» (job {row['id']}): {state}."
+
+
+JOB_ASK = ("Its report is the background-job message earlier in this chat. Now finish answering the "
+           "user's request that started it, with that result: use and quote the values it found, do "
+           "any calculation the request needs, and say plainly what is still missing. Do not start "
+           "the same job again.")
+
+
+async def _fallback(items: List[Tuple[Dict[str, Any], Any]]) -> None:
+    for _row, fb in items:
+        if fb is not None:
+            try:
+                await fb()
+            except Exception:  # noqa: BLE001
+                log.exception("autoresume: job push failed")
+
+
+async def _flush_jobs(cid: str, owner: str) -> None:
+    from . import bgtasks
+    if turns.running(cid) is not None:
+        turns.after_turn(cid, lambda: _job_respawn(cid, owner))
+        return
+    async with _get_semaphore():
+        if turns.running(cid) is not None:
+            turns.after_turn(cid, lambda: _job_respawn(cid, owner))
+            return
+        items = _JOBS.pop(cid, [])
+        go: List[Tuple[Dict[str, Any], Any]] = []
+        moved_on: List[Tuple[Dict[str, Any], Any]] = []
+        for row, fb in items:
+            if turns.last_user_turn(cid) > float(row.get("created") or 0):
+                if bgtasks.set_followup(row["id"], "skipped", expect="pending"):
+                    moved_on.append((row, fb))
+            elif bgtasks.set_followup(row["id"], "resumed", expect="pending"):
+                go.append((row, fb))
+            # else: a turn read the result meanwhile ('seen'): nothing to do
+        await _fallback(moved_on)
+        if not go or not history.can_note(cid, owner):
+            await _fallback(go)
+            return
+        count, since = _CHAIN.get(cid, (0, 0.0))
+        if turns.last_user_turn(cid) > since:
+            count = 0
+        if count >= max_chain():
+            log.warning("autoresume: conversation %s, %d automatic continuations in a row: "
+                        "job result left in the chat, no turn", cid, count)
+            await _fallback(go)
+            return
+        _CHAIN[cid] = (count + 1, time.time())
+        lines = [_job_line(r) for r, _fb in go]
+        prompt = JOB_NOTE + " " + " ".join(lines) + " " + JOB_ASK
+        events = [{"type": "background_task", "task_id": r["id"], "status": r.get("status"),
+                   "title": str(r.get("goal") or "")[:200]} for r, _fb in go]
+        noted = history.append_note(cid, owner, prompt, "background_result", role="user",
+                                    extra={"event": events[0], "jobs": events})
+        if noted is None:
+            await _fallback(go)
+            return
+        run = _start(go[-1][0], cid, owner, prompt, noted, prefix=JOB_PREFIX)
+        try:
+            if run is not None and run.task is not None:
+                await run.task
+        except Exception:  # noqa: BLE001 - logged by the turn itself
+            pass
+
+
 def reset() -> None:
     """Tests only: clear pending outcomes and chain state."""
     global _SEMAPHORE
@@ -266,4 +385,9 @@ def reset() -> None:
         if not t.done():
             t.cancel()
     _FLUSH_TASKS.clear()
+    _JOBS.clear()
+    for t in list(_JOB_TASKS.values()):
+        if not t.done():
+            t.cancel()
+    _JOB_TASKS.clear()
     _SEMAPHORE = None

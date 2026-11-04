@@ -10,7 +10,7 @@ from typing import Any, Dict
 
 from .. import bgtasks, brain, extract, extract_limits
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register
+from . import ServerTool, ToolContext, background, register
 from .brain_tools import _DOC_FILTER_PROPS, _doc_filters, _doc_scopes, _doc_error, _fmt_doc_filters
 
 # SPEC §120: below this estimate the job just runs; above it, the model must
@@ -71,7 +71,8 @@ async def _estrai(ctx: ToolContext, args: Dict[str, Any]) -> str:
            f"{_fmt_doc_filters(body)}")
     try:
         t = bgtasks.enqueue(ctx.principal, goal, origin=bgtasks.ORIGIN_EXTRACT,
-                            conversation_id=getattr(ctx.session, "conversation_id", None), meta=meta)
+                            conversation_id=getattr(ctx.session, "conversation_id", None), meta=meta,
+                            same=lambda r: same_extraction(meta, bgtasks._meta(r)))
     except ApiError as e:
         if e.code == "bg.too_many":
             return "Too many jobs are already running: try again when one finishes."
@@ -79,10 +80,41 @@ async def _estrai(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return "Background jobs are turned off: this cannot run right now."
         raise
     minutes = max(1, round(est_s / 60))
-    return (f"Extraction job queued (id {t['id']}, {n} document(s), about {minutes} minute(s)). "
-            "Tell the user it runs in the background and the result arrives as a notification and "
-            "as a table (and CSV) artifact in this chat; check progress with background_task_status, "
-            "it can be cancelled from there too.")
+    if t.get("duplicate"):
+        head = (f"The same extraction is already {t['status']} (id {t['id']}): NOT started again, "
+                "this is that job.")
+    else:
+        head = f"Extraction job queued (id {t['id']}, {n} document(s), about {minutes} minute(s))."
+    # SPEC §151: a short job is waited for here, so the answer has the data
+    wait_s = min(background.IN_TURN_WAIT_CAP_S, bgtasks.wait_in_turn_s())
+    # (not when other jobs run first: the worker takes one at a time)
+    if background.waits_here(ctx) and est_s <= wait_s and \
+            (t["status"] == "running" or not bgtasks.ahead(t)):
+        done = await background.wait_for_job(ctx, t, wait_s)
+        if done is not None:
+            return f"{head} It finished while you waited.\n{done}"
+        head += f" Still running after {round(wait_s)} s of waiting."
+    return (f"{head} The table (and CSV) will be saved as artifacts in this chat. "
+            f"{bgtasks.next_step(t)}")
+
+
+def _norm(v: Any) -> str:
+    from ..steps import args_key
+    return args_key(v if isinstance(v, dict) else {})
+
+
+def same_extraction(new: Dict[str, Any], old: Dict[str, Any]) -> bool:
+    """SPEC §151: `old` (a queued/running job) already covers `new`: the same
+    documents (filters and scopes, case and spacing aside), at least as many,
+    and every field asked for now (by name)."""
+    if _norm(new.get("filters")) != _norm(old.get("filters")):
+        return False
+    if sorted(new.get("scopes") or []) != sorted(old.get("scopes") or []):
+        return False
+    if int(new.get("max_docs") or 0) > int(old.get("max_docs") or 0):
+        return False
+    names = {f.get("name") for f in old.get("fields") or []}
+    return all(f.get("name") in names for f in new.get("fields") or [])
 
 
 register(ServerTool(
@@ -90,9 +122,11 @@ register(ServerTool(
     "Pull the SAME fields (date, amount, supplier, status…) out of MANY indexed Brain documents "
     "at once: exact filters select the documents (source, category, tag, correspondent, date "
     "ranges — same filters as elenca_documenti, no semantic search), then a background job reads "
-    "each one and returns a table plus a CSV artifact. Never use ask_brain for this: it finds by "
-    "relevance, not a value from every document. If the estimate says the job takes more than a "
-    "few minutes, ask the user to confirm with ask_user, then call again with confirmed=true.",
+    "each one and returns a table plus a CSV artifact, with the document's words for every value. "
+    "Never use ask_brain for this: it finds by relevance, not a value from every document. A short "
+    "job is waited for in this call; call it ONCE per request, never again with the same "
+    "arguments. If the estimate says the job takes more than a few minutes, ask the user to "
+    "confirm with ask_user, then call again with confirmed=true.",
     {"type": "object", "properties": {
         **_DOC_FILTER_PROPS,
         "fields": _FIELD_SCHEMA,
@@ -101,7 +135,8 @@ register(ServerTool(
         "confirmed": {"type": "boolean",
                      "description": "set true only after the user agreed to the estimated wait"}},
      "required": ["fields"]},
-    _estrai, source="rag",
+    # SPEC §151: the call may wait for a short job (BG_WAIT_IN_TURN_S, capped)
+    _estrai, source="rag", timeout_s=background.IN_TURN_WAIT_CAP_S + 60,
     ability="extracting fields from many documents",
     hint="To pull the same fields (date, amount, supplier…) out of many documents use "
          "estrai_da_documenti: it reads each document in the background and returns a table."))

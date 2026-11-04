@@ -91,34 +91,40 @@ def test_json_schema_shape():
     assert s["json_schema"]["strict"] is True
     assert schema["additionalProperties"] is False
     assert set(schema["required"]) == {"amount", "paid_on"}
-    assert schema["properties"]["amount"]["type"] == ["number", "null"]
-    assert schema["properties"]["paid_on"]["type"] == ["string", "null"]
-    assert "YYYY-MM-DD" in schema["properties"]["paid_on"]["description"]
+    # SPEC §151: every field is {value, quote}
+    amount = schema["properties"]["amount"]
+    assert amount["type"] == "object" and amount["additionalProperties"] is False
+    assert set(amount["required"]) == {"value", "quote"}
+    assert amount["properties"]["value"]["type"] == ["number", "null"]
+    assert amount["properties"]["quote"]["type"] == ["string", "null"]
+    paid = schema["properties"]["paid_on"]["properties"]["value"]
+    assert paid["type"] == ["string", "null"]
+    assert "YYYY-MM-DD" in paid["description"]
 
 
 # ── _parse_json ──────────────────────────────────────────────────────────────
 
 def test_parse_json_valid():
     fields = [{"name": "amount", "type": "string", "description": ""}]
-    values, had_error = extract._parse_json('{"amount": "42"}', fields)
+    values, _quotes, had_error = extract._parse_json('{"amount": "42"}', fields)
     assert values == {"amount": "42"} and had_error is False
 
 
 def test_parse_json_strips_code_fence():
     fields = [{"name": "amount", "type": "string", "description": ""}]
-    values, had_error = extract._parse_json('```json\n{"amount": "42"}\n```', fields)
+    values, _quotes, had_error = extract._parse_json('```json\n{"amount": "42"}\n```', fields)
     assert values == {"amount": "42"} and had_error is False
 
 
 def test_parse_json_invalid_returns_null_and_error():
     fields = [{"name": "amount", "type": "string", "description": ""}]
-    values, had_error = extract._parse_json("not json at all", fields)
+    values, _quotes, had_error = extract._parse_json("not json at all", fields)
     assert values == {"amount": None} and had_error is True
 
 
 def test_parse_json_non_object_is_an_error():
     fields = [{"name": "amount", "type": "string", "description": ""}]
-    values, had_error = extract._parse_json("[1, 2, 3]", fields)
+    values, _quotes, had_error = extract._parse_json("[1, 2, 3]", fields)
     assert values == {"amount": None} and had_error is True
 
 
@@ -155,7 +161,7 @@ def test_build_table_formats_booleans():
 def test_extract_part_sends_response_format(fake):
     fields = [{"name": "amount", "type": "string", "description": ""}]
     fake.llm_reply(json.dumps({"amount": "42"}))
-    values, had_error = asyncio.run(extract.extract_part("some document text", fields, "eri-nothink"))
+    values, _quotes, had_error = asyncio.run(extract.extract_part("some document text", fields, "eri-nothink"))
     assert values == {"amount": "42"} and had_error is False
     body = fake.llm_requests[-1]
     assert body["response_format"] == extract.json_schema(fields)
@@ -191,7 +197,7 @@ def test_extract_part_http_error_is_null_plus_error(fake, monkeypatch):
         raise ApiError(502, "llm.error", "down")
     monkeypatch.setattr("assist.llm.chat", boom)
     fields = [{"name": "amount", "type": "string", "description": ""}]
-    values, had_error = asyncio.run(extract.extract_part("x", fields, "eri-nothink"))
+    values, _quotes, had_error = asyncio.run(extract.extract_part("x", fields, "eri-nothink"))
     assert values == {"amount": None} and had_error is True
 
 
@@ -230,7 +236,7 @@ def test_run_pages_documents_with_offsets(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": "10"}, False
+        return {"amount": "10"}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
 
     fields = [{"name": "amount", "type": "string", "description": ""}]
@@ -249,7 +255,7 @@ def test_run_honours_max_docs(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": "10"}, False
+        return {"amount": "10"}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
 
     fields = [{"name": "amount", "type": "string", "description": ""}]
@@ -275,8 +281,8 @@ def test_run_splits_long_documents_and_merges_first_non_null(fake, monkeypatch):
     async def fake_extract_part(part_text, fields, model):
         seen_parts.append(part_text)
         if len(seen_parts) == 1:
-            return {"amount": None}, False       # first part: not found
-        return {"amount": "42"}, False            # a later part: found
+            return {"amount": None}, {}, False       # first part: not found
+        return {"amount": "42"}, {}, False           # a later part: found
 
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
     fields = [{"name": "amount", "type": "string", "description": ""}]
@@ -298,7 +304,7 @@ def test_run_marks_truncated_documents_past_the_part_cap(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": None}, False
+        return {"amount": None}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
     fields = [{"name": "amount", "type": "string", "description": ""}]
     text, done = asyncio.run(extract.run("tid-trunc", _row(fields, 5), P))
@@ -313,7 +319,7 @@ def test_run_invalid_json_counts_as_error(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": None}, True             # invalid-JSON branch
+        return {"amount": None}, {}, True             # invalid-JSON branch
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
     fields = [{"name": "amount", "type": "string", "description": ""}]
     text, done = asyncio.run(extract.run("tid-err", _row(fields, 5), P))
@@ -333,7 +339,7 @@ def test_run_cancellation_stops_between_documents(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": None}, False
+        return {"amount": None}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
 
     fake.routes["POST rag/v1/documents/query"] = lambda req: httpx.Response(200, json={
@@ -357,7 +363,7 @@ def test_run_creates_markdown_and_csv_artifacts_with_conversation_id(fake, monke
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": "10"}, False
+        return {"amount": "10"}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
 
     fields = [{"name": "amount", "type": "string", "description": ""}]
@@ -382,7 +388,7 @@ def test_run_no_conversation_id_no_artifacts(fake, monkeypatch):
     monkeypatch.setattr(brain, "document", fake_document)
 
     async def fake_extract_part(part_text, fields, model):
-        return {"amount": "10"}, False
+        return {"amount": "10"}, {}, False
     monkeypatch.setattr(extract, "extract_part", fake_extract_part)
 
     fields = [{"name": "amount", "type": "string", "description": ""}]
