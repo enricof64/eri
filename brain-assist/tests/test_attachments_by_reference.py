@@ -300,6 +300,7 @@ def test_converter_failure_is_reported_and_the_loop_ends_with_the_reason(client,
     gotenberg.fail = True
     for _ in range(3):
         users.llm_reply("", tool_calls=[("convert_file", {"attachment_id": "Cv3.html"})])
+    users.llm_reply("")             # SPEC §155: the wrap-up step says nothing → the guard's text
     r = _post(client, "pdf", files=[("Cv3.html", _resume(), "text/html")])
     assert r.status_code == 200, r.text
     d = r.json()
@@ -317,6 +318,7 @@ def test_repeated_failing_artifact_stops_with_what_went_wrong(client, users):
     bad = {"action": "create", "type": "svg", "title": "Logo", "content": "<div>no</div>"}
     for _ in range(3):
         users.llm_reply("", tool_calls=[("artifact", bad)])
+    users.llm_reply("")             # SPEC §155: empty wrap-up → the guard's text
     r = client.post("/v1/assist", json={"text": "a logo"}, headers=A)
     assert r.status_code == 200, r.text
     d = r.json()
@@ -324,7 +326,7 @@ def test_repeated_failing_artifact_stops_with_what_went_wrong(client, users):
     assert "svg content must start with an <svg> element" in d["text"]
     assert "attached" in d["text"] and "riformula" not in d["text"]
     # the model was warned after the 2nd identical call
-    assert any("stai ripetendo artifact" in m for m in _tool_results(users, -1))
+    assert any("stai ripetendo artifact" in m for m in _tool_results(users, -2))
 
 
 def test_loop_end_texts_are_translated(monkeypatch):

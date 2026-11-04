@@ -129,6 +129,9 @@ class TurnState:
     length_retry_done: bool = False
     # Transient last line of the next LLM step (LAST_STEP_NOTE...), never stored.
     step_note: Optional[str] = None
+    # SPEC §155: the tool the loop guard stopped; the next step is the last,
+    # without tools, to answer with what was found.
+    loop_wrapup: Optional[str] = None
 
 
 @dataclass
@@ -1065,6 +1068,14 @@ def _timer_outcome(st: TurnState, call: Dict[str, Any], res: Dict[str, Any]) -> 
 # A transient last line for one step (never stored in the history).
 LAST_STEP_NOTE = ("[Step limit of this turn reached: call no more tools. Answer now with what "
                   "you have; if something is left to do, say so and ask whether to go on.]")
+# SPEC §155: one tool step left before LAST_STEP_NOTE.
+NEAR_LAST_STEP_NOTE = ("[One step with tools is left in this turn: use it only for what is "
+                       "essential, then you will have to answer with what you have.]")
+# SPEC §155: the loop guard stopped a tool; one last step without tools.
+LOOP_WRAPUP_NOTE = ("[{tool} was stopped: the last calls repeated earlier ones without anything "
+                    "new. Call no more tools. Answer now with what you found so far, say what "
+                    "you could not check, and offer to go on if something is left.]")
+LOOP_SKIPPED = "Not executed: this call repeats earlier ones; the tool is stopped for this turn."
 LENGTH_RETRY_NOTE = ("[The previous step ran out of room reasoning without answering: reason "
                      "briefly and answer.]")
 # The last step's answer still held a tool call (not executable any more).
@@ -1441,12 +1452,17 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     try:
         while True:
             # SPEC §109: a long job's subtask brings its own step budget
-            last = st.step >= int((st.ctx.channel or {}).get("max_steps") or s.max_steps)
+            max_steps = int((st.ctx.channel or {}).get("max_steps") or s.max_steps)
+            last = st.step >= max_steps or st.loop_wrapup is not None
             st.step += 1
             # The last step offers no tools: say so, or the model still writes
             # a call — as text, since nothing can parse it (2026-10-14).
-            st.step_note = (LAST_STEP_NOTE if last and st.step > 1 else
+            # SPEC §155: one step before, a warning to keep what is essential.
+            st.step_note = (LOOP_WRAPUP_NOTE.format(tool=st.loop_wrapup.rsplit("__", 1)[-1])
+                            if st.loop_wrapup else
+                            LAST_STEP_NOTE if last and st.step > 1 else
                             LENGTH_RETRY_NOTE if st.length_retried and not st.length_retry_done
+                            else NEAR_LAST_STEP_NOTE if max_steps >= 3 and st.step == max_steps
                             else None)
             if st.step_note == LENGTH_RETRY_NOTE:
                 st.length_retry_done = True
@@ -1558,16 +1574,18 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             # (es. home_control per il segretario) riceve un rifiuto, non
             # un'esecuzione. REGISTRY contiene tutto, il profilo no.
             offered = {(t.get("function") or {}).get("name") for t in st.tools}
-            # SPEC §23: a tool flagged as looping is not run again; the turn ends.
+            # SPEC §23: a tool flagged as looping is not run again. SPEC §155:
+            # one last step without tools answers with what was found; the
+            # guard's message only when that step says nothing (after the loop).
             looping = next((c["function"]["name"] for c in calls
                             if st.guard.blocked(c["function"]["name"])), None)
             if looping:
                 for c in calls:
                     st.messages.append({"role": "tool", "tool_call_id": c["id"],
-                                        "content": "Non eseguito: ripetizione interrotta."})
+                                        "content": LOOP_SKIPPED})
                 st.timings["loop_stopped"] = looping
-                text = st.guard.end_text(looping)
-                break
+                st.loop_wrapup = looping
+                continue
             args_of = {c["id"]: _call_args(c) for c in calls}
             relays_before = len(st.ctx.relays)
             for c in server:
@@ -1640,6 +1658,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                                   conversation_id=sess.conversation_id)
     finally:
         _keep_background(st.ctx)
+    if st.loop_wrapup:
+        st.timings["loop_wrapup"] = "ok" if text else "empty"
+        if not text:
+            text = st.guard.end_text(st.loop_wrapup)
     if not text and st.ctx.ask is None:
         text = (_truncated_text(st) if st.timings.get("truncated")
                 else "Scusa, non sono riuscito a formulare una risposta.")

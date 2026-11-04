@@ -81,6 +81,7 @@ def test_sanitize_caps_and_drops_unknown_kinds():
 def test_looping_model_is_warned_then_stopped(client, alice):
     for _ in range(4):
         _reply(alice, "", [("task_list", {})])
+    _reply(alice, "")               # SPEC §155: the wrap-up step says nothing → the guard's text
     r = client.post("/v1/assist", json={"text": "hello there"}, headers=H)
     assert r.status_code == 200, r.text
     d = r.json()
@@ -284,3 +285,65 @@ def test_identical_update_with_identical_result_still_stops_at_two():
     u = {"action": "update", "id": "art_x", "old_text": "a", "new_text": "b"}
     g.observe("artifact", u, "old_text was not found")
     assert g.observe("artifact", u, "old_text was not found") == 2
+
+
+# ── SPEC §155: progress is new arguments with new data ──────────────────────
+
+def test_exploring_with_different_arguments_is_not_a_loop():
+    """2026-11-04: an agent listed 13 different folders with the same tool and
+    was stopped, because two outputs anywhere in the turn were alike."""
+    g = steps.LoopGuard()
+    for i in range(13):
+        res = "total 0" if i in (3, 7, 11) else f"listing of /data/dir{i}"
+        assert g.observe("srv__run_readonly", {"command": f"ls -lt /data/dir{i}"}, res) is None
+    # the same command twice in a row is not yet a loop either
+    assert g.observe("srv__run_readonly", {"command": "ls /data/dir5"}, "x5") is None
+    assert g.observe("srv__run_readonly", {"command": "ls /data/dir5"}, "x5") is None
+    assert not g.blocked("srv__run_readonly")
+
+
+def test_identical_repeats_still_stop():
+    g = steps.LoopGuard()
+    out = [g.observe("srv__run_readonly", {"command": "ls /data"}, "a b c") for _ in range(3)]
+    assert out == [None, None, 3] and g.blocked("srv__run_readonly")
+
+
+def test_alternating_identical_calls_stop():
+    g = steps.LoopGuard()
+    a, b = {"command": "cat /data/a"}, {"command": "cat /data/b"}
+    out = [g.observe("srv__read", x, "content of " + x["command"]) for x in (a, b, a, b, a)]
+    assert out == [None, None, None, None, 3]
+
+
+def test_new_arguments_with_only_old_results_stop():
+    g = steps.LoopGuard()
+    out = [g.observe("web_search", {"q": f"q{i}"}, "new" if i == 0 else "page 1") for i in range(6)]
+    assert out[:4] == [None] * 4 and out[4] == 5
+
+
+def test_stopped_loop_gets_a_wrap_up_answer(client, alice):
+    for _ in range(4):
+        _reply(alice, "", [("task_list", {})])
+    _reply(alice, "So far: one open task, water the plants.")
+    d = client.post("/v1/assist", json={"text": "tasks?"}, headers=H).json()
+    assert d["text"] == "So far: one open task, water the plants."
+    assert d["timings"]["loop_stopped"] == "task_list" and d["timings"]["loop_wrapup"] == "ok"
+    assert [s["kind"] for s in d["steps"]].count("tool") == 3     # the 4th call was not run
+    wrap = alice.llm_requests[-1]
+    assert not wrap.get("tools")
+    assert "task_list was stopped" in wrap["messages"][-1]["content"]
+
+
+def test_step_budget_warns_then_wraps_up(client, alice, monkeypatch):
+    monkeypatch.setenv("MAX_STEPS", "3")
+    config.reset()
+    for i in range(3):
+        _reply(alice, "", [("task_list", {"keywords": f"k{i}"})])
+    _reply(alice, "Here is what I found: one task.")
+    d = client.post("/v1/assist", json={"text": "tasks?"}, headers=H).json()
+    assert d["text"] == "Here is what I found: one task."
+    reqs = alice.llm_requests[-4:]
+    last_line = [r["messages"][-1]["content"] for r in reqs]
+    assert "One step with tools is left" in last_line[2] and reqs[2].get("tools")
+    assert "Step limit of this turn reached" in last_line[3] and not reqs[3].get("tools")
+    assert "loop_stopped" not in d["timings"]
