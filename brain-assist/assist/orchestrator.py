@@ -1220,6 +1220,8 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
                          rep.get("source") or (tool.source if tool else "") or name,
                          args, rep.get("results"), ms, ok, err)
+    if rep.get("detail"):
+        entry["detail"] = rep["detail"]         # SPEC §153.2: «parte 2/3» on the step
     return call.get("id") or "", name, out, ok, ms, entry
 
 
@@ -1578,7 +1580,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     else _refuse(st.ctx, c) for c in server)):
                 st.timings["tools"].append(entry)
                 await st.steps.tool_end(f"s{st.step}-{cid}", name, args_of.get(cid), ok, ms,
-                                        entry.get("results"), entry.get("err"))
+                                        entry.get("results"), entry.get("err"),
+                                        detail=entry.get("detail"))
                 if ok or entry.get("source") != "refused":
                     n = st.guard.observe(name, args_of.get(cid), out,
                                          failed=not ok or bool(entry.get("err")))

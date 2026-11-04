@@ -409,7 +409,7 @@ def test_extraction_job_in_a_chat_is_followed_through(client, fake, monkeypatch)
         return "queued"
     monkeypatch.setattr(autoresume, "after_job", after_job)
 
-    async def run(tid, row, p, progress=None):
+    async def run(tid, row, p, progress=None, extra=None):
         return "1 document(s), 1 field(s) extracted.", 1
     monkeypatch.setattr(extract, "run", run)
     bgtasks._exec("DELETE FROM bg_tasks")

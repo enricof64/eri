@@ -402,6 +402,20 @@ sealed class ServerMessage {
         val approval: ApprovalCard,
     ) : ServerMessage()
 
+    /**
+     * The conversation on screen changed outside this client's stream (SPEC
+     * §153.1): a background job's report, the «[Lavoro in background finito]»
+     * entry, an approval outcome, a turn another device streamed. Reload it
+     * (or attach to the turn that is running there).
+     */
+    @Serializable @SerialName("conversation_updated")
+    data class ConversationUpdated(
+        @SerialName("conversation_id") val conversationId: String,
+        val reason: String = "",
+        @SerialName("message_id") val messageId: String? = null,
+        @SerialName("turn_id") val turnId: String? = null,
+    ) : ServerMessage()
+
     @Serializable @SerialName("session_ended")
     data class SessionEnded(@SerialName("memory_queued") val memoryQueued: Boolean = false) : ServerMessage()
 

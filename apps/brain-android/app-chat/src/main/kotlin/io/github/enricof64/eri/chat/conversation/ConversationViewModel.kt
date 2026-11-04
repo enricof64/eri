@@ -327,6 +327,8 @@ class ConversationViewModel(
             // opened after the app was killed: a message it never got is sent again (SPEC §16.8.1)
             if (!_state.value.busy) settleOutbox(id)
             refreshPendingApprovals(id)
+            // SPEC §153.1: what happens here from now on reaches this screen live
+            watchLive(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -606,12 +608,17 @@ class ConversationViewModel(
                 previewJob = viewModelScope.launch {
                     try {
                         val d = source.document(a.docId, a.userId)
+                        // SPEC §153.3: open at the passage the answer used
+                        val at = ChatSources.locate(d, s)
                         _sourcePreview.update { cur ->
                             if (cur?.source != s) cur else cur.copy(
                                 loading = false,
                                 title = d.title?.ifBlank { null } ?: s.title,
-                                text = d.text,
+                                text = at.text,
                                 link = cur.link ?: d.link?.takeIf { ChatSources.isWebUrl(it) },
+                                hitStart = at.hitStart,
+                                hitEnd = at.hitEnd,
+                                atQuote = at.atQuote,
                             )
                         }
                     } catch (e: CancellationException) {
@@ -1129,6 +1136,7 @@ class ConversationViewModel(
         val s = _state.value
         val cid = s.conversation?.id ?: return
         sendView(cid, visible = true)
+        if (!s.loading && !s.offlineCopy) watchLive(cid)
         // no socket: nothing replays the cards asked meanwhile (SPEC §47.2)
         if (connection == null && !s.loading && !s.offlineCopy) viewModelScope.launch { refreshPendingApprovals(cid) }
         when {
@@ -1138,6 +1146,77 @@ class ConversationViewModel(
             staleTurn(s) -> viewModelScope.launch { checkRunningTurn(cid) }
             !s.busy && !s.loading && !s.offlineCopy -> viewModelScope.launch { checkRunningTurn(cid) }
         }
+    }
+
+    // ── a chat on screen stays live (SPEC §153.1) ───────────────────────────
+
+    /** The «since seq» check of the chat on screen; re-armed while background work is pending. */
+    private var liveJob: Job? = null
+
+    /** The last turn this screen saw end: `GET …/turn` may still call it streaming for a moment. */
+    private var endedTurnId: String? = null
+
+    /**
+     * Checks `GET …/turn` for the chat on screen — and keeps checking while
+     * background work is still to come there. Only then is the socket opened
+     * (opening a chat opens none): the server pushes `conversation_updated` and
+     * streams the turn it starts here when the job is done.
+     */
+    private fun watchLive(cid: String) {
+        if (!inForeground) return
+        scheduleLiveCheck(cid, 0)
+    }
+
+    private fun scheduleLiveCheck(cid: String, delayMs: Long) {
+        liveJob?.cancel()
+        liveJob = viewModelScope.launch {
+            if (delayMs > 0) delay(delayMs)
+            liveCheck(cid)
+        }
+    }
+
+    private suspend fun liveCheck(cid: String) {
+        val st = try {
+            source.turnState(cid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val s = _state.value
+        if (s.conversation?.id != cid || s.offlineCopy) return
+        if (st != null) {
+            val newer = st.lastSeq > ConversationReducer.shownSeq(s)
+            when {
+                // a turn the server started here (a job's continuation): show it live
+                st.streaming && !s.busy && st.turnId != endedTurnId -> {
+                    if (st.serverTurn) reloadKeepingLive(cid)
+                    _state.update { ConversationReducer.attached(it, st, stillReconnecting = true) }
+                    scheduleReattach()
+                }
+                // the entry that turn answers arrived while it already streams here
+                s.busy && TurnStatus.isServerTurn(s.turnId) && newer -> reloadKeepingLive(cid)
+                !st.streaming && !s.busy && newer -> refreshAfterTurn(cid)
+            }
+            if (st.bgPending > 0 && connection == null && inForeground && networkUp) {
+                try {
+                    connected().send(ClientMessage.View(cid, visible = true))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // no socket: the poll still finds what changed
+                }
+            }
+        }
+        // again only while work is still to come here, or a turn streams that no socket of ours follows
+        val again = st != null && (st.bgPending > 0 || (st.streaming && connection == null))
+        if (again && inForeground) scheduleLiveCheck(cid, LIVE_POLL_MS)
+    }
+
+    private suspend fun reloadKeepingLive(cid: String) {
+        val keep = maxOf(HistorySource.PAGE_SIZE, _state.value.messages.size + 2).coerceAtMost(200)
+        val page = runCatching { source.conversation(cid, limit = keep) }.getOrNull() ?: return
+        if (_state.value.conversation?.id == cid) _state.update { ConversationReducer.loadedKeepingLive(it, page) }
     }
 
     /** The app left the screen: a socket that closes from now on waits for [onForeground]. */
@@ -1712,6 +1791,11 @@ class ConversationViewModel(
                 _approvals.update { InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation?.id) }
                 return
             }
+            // SPEC §153.1: the chat on screen changed outside our stream: check what is new
+            is ServerMessage.ConversationUpdated -> {
+                if (m.conversationId == _state.value.conversation?.id) scheduleLiveCheck(m.conversationId, 0)
+                return
+            }
             else -> Unit
         }
         val before = _state.value
@@ -1728,6 +1812,9 @@ class ConversationViewModel(
             val cid = m.conversationId ?: _state.value.conversation?.id ?: return
             if (m.timings?.paid != null) refreshPaidTotal(cid)
             refreshAfterTurn(cid)
+            // SPEC §153.1: the turn may have started background work: keep watching for its result
+            endedTurnId = m.turnId
+            if (!m.cancelled) scheduleLiveCheck(cid, 0)
         }
     }
 
@@ -1816,6 +1903,9 @@ class ConversationViewModel(
 
         /** Brain-cache snippets asked for an offline turn (the prompt budget trims them further). */
         private const val CACHE_SNIPPETS = 8
+
+        /** SPEC §153.1: how often a chat with background work pending checks `GET …/turn`. */
+        private const val LIVE_POLL_MS = 12_000L
 
         /** Re-attach attempts after the socket closed mid-turn: immediately, then 1 and 2 s. */
         const val REATTACH_TRIES = 3

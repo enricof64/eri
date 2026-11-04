@@ -29,6 +29,12 @@ data class ChatSource(
     @SerialName("user_id") val userId: String? = null,
     /** Web: the page was actually read (`read_url`), not only found by a search. */
     val read: Boolean? = null,
+    /** Brain (SPEC §153.3): the chunk the answer read (the `index` of `GET /v1/app/document`'s chunks). */
+    val chunk: Int? = null,
+    /** Brain (SPEC §153.3): its page, when ingestion stored one. */
+    val page: Int? = null,
+    /** Brain (SPEC §153.3): the document's own words to highlight (an extraction's evidence). */
+    val quote: String? = null,
 ) {
     val isBrain: Boolean get() = kind == KIND_BRAIN
 
@@ -40,7 +46,11 @@ data class ChatSource(
 
 /** A chunk of a Brain document. */
 @Serializable
-data class BrainDocumentChunk(val text: String = "")
+data class BrainDocumentChunk(
+    val text: String = "",
+    /** The chunk's index in the document (SPEC §153.3: a source's `chunk` points at it). */
+    val index: Int? = null,
+)
 
 /** `GET /v1/app/document?doc_id=&user_id=` (SPEC §37.1): what the app shows of a cited Brain document. */
 @Serializable

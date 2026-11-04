@@ -36,7 +36,15 @@ data class SourcePreview(
     val text: String = "",
     /** «Apri»: the document in its own app. */
     val link: String? = source.link?.takeIf { ChatSources.isWebUrl(it) },
+    /** SPEC §153.3: the passage the answer used, as a range of [text] (-1 = none): highlighted, scrolled to. */
+    val hitStart: Int = -1,
+    val hitEnd: Int = -1,
+    /** The range is the source's quote (not just its chunk). */
+    val atQuote: Boolean = false,
 )
+
+/** SPEC §153.3: a document's text with the passage the answer used located in it. */
+data class LocatedText(val text: String, val hitStart: Int = -1, val hitEnd: Int = -1, val atQuote: Boolean = false)
 
 /** Pure helpers of the citations (SPEC §37.1): unit-tested without Android. */
 object ChatSources {
@@ -71,6 +79,40 @@ object ChatSources {
     fun shortTitle(title: String, max: Int = 48): String {
         val t = title.trim()
         return if (t.length <= max) t else t.take(max - 1).trimEnd() + "…"
+    }
+
+    /** A regex finding [quote] in a text, whitespace and case aside; null when too short. */
+    fun quoteRegex(quote: String?): Regex? {
+        val words = quote.orEmpty().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.joinToString(" ").length < 4) return null
+        return Regex(words.joinToString("\\s+") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+    }
+
+    /**
+     * SPEC §153.3: the document's text (its chunks, as [io.github.enricof64.eri.shared.history.BrainDocument.text])
+     * with the passage the answer used: the chunk whose index is the source's `chunk`, else the first holding its
+     * `quote`; inside it the quote when it is there, else the whole chunk.
+     */
+    fun locate(doc: io.github.enricof64.eri.shared.history.BrainDocument, s: ChatSource): LocatedText {
+        val parts = doc.chunks.mapIndexedNotNull { i, c -> c.text.trim().takeIf { it.isNotEmpty() }?.let { (c.index ?: i) to it } }
+        val sb = StringBuilder()
+        val starts = IntArray(parts.size)
+        parts.forEachIndexed { i, (_, t) ->
+            if (i > 0) sb.append("\n\n")
+            starts[i] = sb.length
+            sb.append(t)
+        }
+        val text = sb.toString()
+        val rx = quoteRegex(s.quote)
+        var hit = s.chunk?.let { want -> parts.indexOfFirst { it.first == want } } ?: -1
+        if (rx != null && (hit < 0 || rx.find(parts[hit].second) == null)) {
+            val q = parts.indexOfFirst { rx.find(it.second) != null }
+            if (q >= 0) hit = q
+        }
+        if (hit < 0) return LocatedText(text)
+        val m = rx?.find(parts[hit].second)
+        return if (m != null) LocatedText(text, starts[hit] + m.range.first, starts[hit] + m.range.last + 1, atQuote = true)
+        else LocatedText(text, starts[hit], starts[hit] + parts[hit].second.length)
     }
 
     /** The numbers a marker may point to: the sources' `n`. */

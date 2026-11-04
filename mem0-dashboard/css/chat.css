@@ -1204,3 +1204,38 @@ button.chat-title:hover { color: var(--accent); }
 .cf-prev-body { max-height: 64vh; overflow: auto; }
 .cf-code { margin: 0; white-space: pre; overflow: auto; font-family: var(--font-mono); font-size: var(--f-xs); }
 .cf-img { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; }
+
+/* SPEC §153.2: the steps folded into «N passaggi · 2m 10s»; the live line under them */
+.chat-steps-fold > summary {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+  min-height: 24px; padding: 2px 0; border-radius: var(--r-s, 6px);
+}
+.chat-steps-fold > summary::-webkit-details-marker { display: none; }
+.chat-steps-fold > summary:hover .chat-step-label, .chat-steps-fold > summary:focus-visible .chat-step-label { color: var(--text-2); }
+.chat-steps-fold > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.chat-steps-fold[open] > summary .chat-step-chev { transform: rotate(90deg); }
+.chat-steps-fold-body { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px 2px; padding-left: 10px;
+  border-left: 2px solid var(--border-2); }
+.chat-now { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0 0 6px; font-size: var(--f-xs);
+  color: var(--text-2); }
+.chat-now-dot { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan);
+  animation: code-pulse 1.4s ease-in-out infinite; }
+.chat-now-label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-now-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-dim); }
+.chat-now-time { flex: none; margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
+@media (prefers-reduced-motion: reduce) { .chat-now-dot { animation: none; } }
+
+/* SPEC §153.1: «Lavoro in background finito» — a system chip, not the person's bubble */
+.chat-sys-chip { display: flex; align-items: center; gap: 6px; align-self: center; max-width: 100%; margin: 4px auto;
+  padding: 3px 10px; border: 1px solid var(--border-2); border-radius: 999px; font-size: var(--f-xs);
+  color: var(--text-muted); }
+.chat-sys-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-sys-chip time { flex: none; color: var(--text-dim); }
+
+/* SPEC §153.3: a source opened at the passage the answer used */
+.chat-src-chunk { display: block; padding: 2px 0; border-radius: var(--r-s, 6px); }
+.chat-src-chunk--hit { padding: 6px 8px; margin: 2px -8px; background: var(--surface-2);
+  box-shadow: inset 2px 0 0 var(--cyan); }
+.chat-src-doc mark { background: var(--glow); color: var(--text-strong); border-radius: 2px; }
+.chat-src-where { margin: -4px 0 8px; }

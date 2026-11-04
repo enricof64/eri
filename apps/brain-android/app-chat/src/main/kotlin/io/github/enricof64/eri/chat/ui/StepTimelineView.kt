@@ -89,14 +89,20 @@ fun StepTimelineView(steps: List<ChatStep>, reasoning: Boolean = true) {
  * so and spins.
  */
 @Composable
-fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true, modifier: Modifier = Modifier) {
+fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true, modifier: Modifier = Modifier,
+              /** SPEC §153.2: the turn's own length (`timings.total`): «N passaggi · 2m 10s». */
+              totalMs: Double? = null) {
     val rows = StepTimeline.rows(steps, reasoning)
     if (rows.isEmpty()) return
     val sum = StepTimeline.summary(steps, reasoning)
     var open by rememberSaveable(stateKey) { mutableStateOf(false) }
-    val count = pluralStringResource(R.plurals.steps_pill_count, sum.count.coerceAtLeast(1), sum.count.coerceAtLeast(1))
+    val n = sum.count.coerceAtLeast(1)
+    val count = pluralStringResource(R.plurals.steps_pill_count, n, n)
+    val total = StepTimeline.fmtTurn(totalMs)
     val label = when {
-        sum.running -> count + " · " + stringResource(R.string.steps_running)
+        // SPEC §153.2: while it runs, the live line under the pill says what and for how long
+        sum.running -> pluralStringResource(R.plurals.steps_so_far, n, n)
+        total.isNotEmpty() -> "$count · $total"
         sum.duration.isNotEmpty() -> count + " · " + sum.duration
         else -> count
     }
@@ -311,7 +317,7 @@ private fun Expandable(
 
 /** Friendly tool name: a translation when there is one, else `update_task` → "update task". */
 @Composable
-private fun toolLabel(name: String): String = when (name) {
+internal fun toolLabel(name: String): String = when (name) {
     "ask_brain" -> stringResource(R.string.step_tool_ask_brain)
     "web_search" -> stringResource(R.string.step_tool_web_search)
     "read_url" -> stringResource(R.string.step_tool_read_url)

@@ -349,6 +349,21 @@ def ahead(row: Dict[str, Any]) -> int:
                  (row["id"], ORIGIN_CODE, float(row.get("created") or 0)))[0]["n"]
 
 
+def pending_in(conversation_id: Optional[str]) -> int:
+    """Background work of a conversation whose result is still to come there
+    (SPEC §153.1): a job queued, running or waiting for its approval, or one
+    finished whose follow-through has not started yet. The chat on screen
+    keeps checking for news while this is above 0."""
+    if not conversation_id:
+        return 0
+    try:
+        return int(_exec("SELECT COUNT(*) AS n FROM bg_tasks WHERE conversation_id=? AND "
+                         "(status IN ('queued','running','waiting') OR followup='pending')",
+                         (conversation_id,))[0]["n"])
+    except Exception:  # noqa: BLE001 — a hint for the client, never an error
+        return 0
+
+
 def mark_seen(tid: str) -> bool:
     """A turn read the job's final result (SPEC §151): no automatic follow-through."""
     return _exec_count("UPDATE bg_tasks SET followup='seen' WHERE id=? AND "
@@ -496,7 +511,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
             work = longjob.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
         elif extracting:
             # SPEC §120: no chat turns, straight document reads + LLM calls
-            work = extract.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
+            work = extract.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n), extra)
         elif row.get("origin") == ORIGIN_CONSULT:
             # SPEC §154: the agent's own sub-turn; its answer is the report
             from .agents import consult

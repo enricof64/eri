@@ -968,6 +968,18 @@ async def _tool_list(tf: TurnFolders, f: Dict[str, str], path: str) -> str:
             if rows else f"La cartella {path} è vuota.")
 
 
+def part_label(offset: int, length: int, more: bool) -> str:
+    """SPEC §153.2: which part of a long file this read is, for the step the
+    person sees («parte 2/3»; «parte 2» when the total is not known: the text
+    was fetched only up to this part). '' for a file read in one go."""
+    k = offset // READ_CHARS + 1
+    known = not more or length > offset + READ_CHARS + 1
+    total = max(k, -(-length // READ_CHARS)) if known else 0
+    if total == 1 and k == 1:
+        return ""
+    return f"parte {k}/{total}" if total else f"parte {k}"
+
+
 async def _tool_read(tf: TurnFolders, f: Dict[str, str], path: str, offset: int) -> str:
     if f.get("provider") == LOCAL:
         try:
@@ -1002,7 +1014,7 @@ async def _tool_read(tf: TurnFolders, f: Dict[str, str], path: str, offset: int)
     more = len(text) > offset + READ_CHARS
     if not any(c["path"] == path for c in tf.read):
         tf.read.append(_citation(tf, path, e.name, provider))
-    report(source=provider, results=1)
+    report(source=provider, results=1, detail=part_label(offset, len(text), more))
     tail = (f"\n[continua: richiama con offset={offset + READ_CHARS}]" if more else "")
     # SPEC §39: the file's text is data, in one block; the header is ours
     return (f"«{e.name}» ({mime}; {info}) — contenuto del file:\n"

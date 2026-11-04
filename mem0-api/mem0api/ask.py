@@ -205,7 +205,10 @@ async def ask_brain(req: AskRequest):
                 # ordina per `_norm` e `score` qui non è una scala sola
                 "_norm": 1.0 / (1 + pos),
                 "meta": {"title": h.get("title"), "source": h.get("source"),
-                         "doc_id": h.get("doc_id")},
+                         "doc_id": h.get("doc_id"),
+                         # SPEC §153.3: where the hit is, so a cited source opens there
+                         **{k: h[k] for k in ("chunk_index", "page")
+                            if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}},
             })
 
     async def _collect_knowledge() -> None:

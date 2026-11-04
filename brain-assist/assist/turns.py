@@ -147,7 +147,10 @@ class TurnRun:
         return {"type": "turn_state", "conversation_id": self.conversation_id,
                 "status": "streaming", "turn_id": self.turn_id, "text": self.text,
                 "status_text": self.status_text, "user_text": self.user_text,
-                "started_at": self.started_at, "awaiting_device": self.pending is not None}
+                "started_at": self.started_at, "awaiting_device": self.pending is not None,
+                # SPEC §153.2: how long it has run, so a client counts the elapsed
+                # time without comparing its clock with the server's
+                "age_ms": max(0, round((time.time() - self.started_at) * 1000))}
 
     def _register(self, cid: str) -> None:
         if not cid or self.conversation_id == cid:
@@ -201,6 +204,40 @@ def viewers(user_id: str, conversation_id: Optional[str] = None,
                 (not cid or not conversation_id or cid == conversation_id):
             out.append(c)
     return out
+
+
+# Live updates of a conversation on screen (SPEC §153.1): sends in flight are
+# kept here (a bare task may be collected before it runs).
+_ANNOUNCING: "set[asyncio.Task]" = set()
+
+
+def announce(user_id: str, cid: Optional[str], reason: str, exclude: Any = None,
+             **extra: Any) -> int:
+    """Tell every live client showing `cid` that the conversation changed
+    outside its own stream (SPEC §153.1): a background job's report, the
+    «[Lavoro in background finito]» entry, an approval outcome, a turn another
+    client streamed. The client reloads the page (or attaches to the running
+    turn). Fire-and-forget, never raises; returns how many clients were told.
+    `exclude`: the connection that already streams it."""
+    if not cid or not user_id:
+        return 0
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return 0
+    msg = {"type": "conversation_updated", "conversation_id": cid, "reason": reason, **extra}
+    conns = [c for c in viewers(user_id, cid) if c is not exclude]
+
+    async def send(c: Any) -> None:
+        try:
+            await c.send(msg)
+        except Exception:  # noqa: BLE001 — a dead socket is just not a viewer
+            pass
+    for c in conns:
+        t = loop.create_task(send(c))
+        _ANNOUNCING.add(t)
+        t.add_done_callback(_ANNOUNCING.discard)
+    return len(conns)
 
 
 def running(cid: Optional[str]) -> Optional[TurnRun]:
@@ -366,6 +403,9 @@ async def finish(run: TurnRun, status: str, error: Optional[str] = None) -> None
     if _RUNS.get(cid) is run:
         _RUNS.pop(cid, None)
     history.set_turn_status(cid, run.user_id, run.turn_id, status, error)
+    # SPEC §153.1: the other clients showing this chat (the phone while the web
+    # streamed it, or the reverse) reload it now instead of on the next open
+    announce(run.user_id, cid, "turn_done", exclude=run.conn, turn_id=run.turn_id)
     if run.conn is None and error != "cancelled" and run.notify_detached:
         grace = notify_grace_seconds()
         if grace <= 0:
@@ -431,5 +471,6 @@ def reset() -> None:
     _RUNS.clear()
     _AFTER.clear()
     _PENDING_NOTIFY.clear()
+    _ANNOUNCING.clear()
     _CONNS.clear()
     _USER_AT.clear()

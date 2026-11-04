@@ -60,6 +60,7 @@ MAX_STEPS = 40
 ARGS_CHARS = 160
 TEXT_CHARS = 600
 REASONING_CHARS = 8000          # SPEC §37.2: the «Ragionamento» block
+DETAIL_CHARS = 60               # SPEC §153.2: a tool's own words on its step («parte 2/3»)
 
 REASONING_EVERY_S = 0.15        # coalescing of `reasoning_delta`
 
@@ -280,9 +281,11 @@ class StepLog:
 
     async def tool_end(self, cid: str, name: str, args: Optional[Dict[str, Any]], ok: bool,
                        ms: Optional[float], results: Optional[int] = None,
-                       error: Optional[str] = None) -> None:
+                       error: Optional[str] = None, detail: Optional[str] = None) -> None:
         st: Dict[str, Any] = {"id": cid, "kind": "tool", "name": name,
                               "args": args_summary(name, args), "status": "ok" if ok else "error"}
+        if detail:
+            st["detail"] = _one_line(detail, DETAIL_CHARS)
         if ms is not None:
             st["ms"] = round(ms)
         if isinstance(results, int):
@@ -317,8 +320,8 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
     if not isinstance(steps, list):
         return []
     keep = ("id", "kind", "name", "args", "results", "status", "ms", "error", "text", "tool", "count",
-            "reason", "before", "after", "error_code", "readonly", "note", "mode", "state")
-    caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS}
+            "reason", "before", "after", "error_code", "readonly", "note", "mode", "state", "detail")
+    caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS, "detail": DETAIL_CHARS}
     out = []
     shared = 0
     for s in steps[:MAX_STEPS * 4]:

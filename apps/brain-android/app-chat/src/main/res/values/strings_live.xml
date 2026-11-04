@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEC §153: ERI Chat live (results in an open chat, visible progress, sources at the passage). -->
+<resources>
+    <string name="now_tool_ask_brain">Searching the documents…</string>
+    <string name="now_tool_elenca_documenti">Listing the documents…</string>
+    <string name="now_tool_conta_documenti">Counting the documents…</string>
+    <string name="now_tool_estrai_da_documenti">Extracting from the documents…</string>
+    <string name="now_tool_background_task_status">Checking the background job…</string>
+    <string name="now_tool_delegate_task">Handing the work to the background…</string>
+    <string name="now_tool_web_search">Searching the web…</string>
+    <string name="now_tool_read_url">Reading the page…</string>
+    <string name="now_tool_project_files">Reading the project files…</string>
+    <string name="now_tool_weather">Checking the weather…</string>
+    <string name="now_tool_calendar_list">Looking at the calendar…</string>
+    <string name="now_tool_task_list">Looking at the tasks…</string>
+    <string name="now_tool_contact_info">Looking up the contacts…</string>
+    <string name="now_tool_home_state">Looking at the house…</string>
+    <string name="now_tool_home_control">Running the command…</string>
+    <string name="now_tool_remember">Saving to memory…</string>
+    <string name="now_tool_artifact">Preparing the artifact…</string>
+    <string name="now_tool_deep_research">Starting the deep research…</string>
+    <string name="now_tool_code_task">Preparing the coding session…</string>
+    <string name="now_tool_consult_agent">Asking an agent…</string>
+    <string name="now_tool_convert_file">Converting the file…</string>
+    <string name="now_tool_percorso">Working out the route…</string>
+    <string name="now_tool_isocrona">Working out how far you can get…</string>
+    <string name="now_tool_github_repo">Reading the repository…</string>
+    <string name="now_tool_mail_search">Searching the mail…</string>
+    <string name="now_tool_mail_read">Reading the email…</string>
+    <string name="now_tool_cerca_wiki">Searching the offline library…</string>
+    <string name="now_tool_leggi_wiki">Reading the article…</string>
+    <string name="now_tool_piano_lavoro">Preparing the work plan…</string>
+    <string name="now_tool_generic">Using %1$s…</string>
+    <string name="now_think">Reasoning…</string>
+    <string name="now_wait">Thinking…</string>
+    <string name="bg_done_label">Background job finished</string>
+    <string name="bg_done_title">Background job finished: %1$s</string>
+    <string name="source_at_passage">Opened at the passage the answer used</string>
+    <string name="source_at_quote">Opened at the quoted sentence</string>
+    <string name="source_page">p. %1$d</string>
+    <plurals name="steps_so_far">
+        <item quantity="one">%d step so far</item>
+        <item quantity="other">%d steps so far</item>
+    </plurals>
+</resources>

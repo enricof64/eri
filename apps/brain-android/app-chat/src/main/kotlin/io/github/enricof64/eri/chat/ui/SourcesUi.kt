@@ -26,6 +26,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,16 +104,45 @@ private fun SourceChip(s: ChatSource, onOpen: ((ChatSource) -> Unit)?) {
 /** A cited Brain document (SPEC §37.1): its title and text, with «Apri» when it has its own app. */
 @Composable
 fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismiss: () -> Unit) {
+    val scroll = rememberScrollState()
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var textTop by remember { mutableStateOf(0) }
+    val hit = p.hitStart in 0 until p.text.length && p.hitEnd > p.hitStart
+    // SPEC §153.3: scrolled to the passage the answer used, a few lines above it
+    LaunchedEffect(layout, p.hitStart) {
+        val l = layout ?: return@LaunchedEffect
+        if (!hit) return@LaunchedEffect
+        val line = l.getLineForOffset(p.hitStart.coerceAtMost(p.text.length))
+        scroll.scrollTo((textTop + l.getLineTop(line) - 48f).toInt().coerceAtLeast(0))
+    }
+    val mark = MaterialTheme.colorScheme.tertiaryContainer
+    val shown = remember(p.text, p.hitStart, p.hitEnd, mark) {
+        buildAnnotatedString {
+            append(p.text)
+            if (hit) addStyle(SpanStyle(background = mark), p.hitStart, p.hitEnd.coerceAtMost(p.text.length))
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(p.title.ifBlank { ChatSources.domain(p.source) }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(scroll)) {
                 Text(ChatSources.domain(p.source), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.sm))
+                if (hit || p.source.page != null) {
+                    val where = listOfNotNull(
+                        if (hit) stringResource(if (p.atQuote) R.string.source_at_quote else R.string.source_at_passage) else null,
+                        p.source.page?.let { stringResource(R.string.source_page, it) },
+                    ).joinToString(" · ")
+                    Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = Space.sm))
+                }
                 when {
                     p.loading -> CircularProgressIndicator(Modifier.padding(Space.lg))
-                    p.text.isNotBlank() -> SelectionContainer { Text(p.text, style = MaterialTheme.typography.bodySmall) }
+                    p.text.isNotBlank() -> SelectionContainer {
+                        Text(shown, style = MaterialTheme.typography.bodySmall, onTextLayout = { layout = it },
+                            modifier = Modifier.onGloballyPositioned { textTop = it.positionInParent().y.toInt() })
+                    }
                     else -> Text(stringResource(R.string.source_no_text), style = MaterialTheme.typography.bodyMedium)
                 }
             }

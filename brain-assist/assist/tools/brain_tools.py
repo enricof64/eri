@@ -55,7 +55,9 @@ def _cite_brain(ts: Any, r: dict) -> Any:
         link = source_link(src, did)
     except Exception:  # noqa: BLE001 — a link is optional
         link = None
-    return ts.add_brain(did, meta.get("title") or "", src, r.get("user_id") or "", link)
+    # SPEC §153.3: the hit's chunk, so the source opens where the answer read
+    return ts.add_brain(did, meta.get("title") or "", src, r.get("user_id") or "", link,
+                        chunk=meta.get("chunk_index"), page=meta.get("page"))
 
 
 def _as_data(text: str) -> str:

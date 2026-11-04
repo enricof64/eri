@@ -18,6 +18,9 @@ import io.github.enricof64.eri.shared.history.HistoryMessage
 import io.github.enricof64.eri.shared.history.MessagePage
 import io.github.enricof64.eri.shared.history.MessageSiblings
 import io.github.enricof64.eri.shared.history.TurnStatus
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.PaidTurn
 import io.github.enricof64.eri.shared.model.ServerMessage
@@ -73,11 +76,21 @@ data class UiMessage(
     val timers: List<ChatTimer> = emptyList(),
     /** Numbered sources of the answer (SPEC §37.1): `[n]` chips and the «Fonti» row. From the archive or `done`. */
     val sources: List<ChatSource> = emptyList(),
+    /** Its place in the conversation (archive); 0 for a bubble of this session not reloaded yet. */
+    val seq: Int = 0,
+    /** SPEC §153.1: the job a `background_result` entry stands for (its `event.title`). */
+    val eventTitle: String? = null,
+    /** SPEC §153.2: the turn's own length (`timings.total`, ms), for «N passaggi · 2m 10s». */
+    val totalMs: Double? = null,
 ) {
     val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
 
+    /** SPEC §153.1: «[Lavoro in background finito]», written by the server: a system chip, not a bubble. */
+    val backgroundResult: Boolean get() = role == Role.USER && kind == KIND_BACKGROUND_RESULT
+
     companion object {
         const val LOCAL_PREFIX = "local-"
+        const val KIND_BACKGROUND_RESULT = "background_result"
     }
 }
 
@@ -136,6 +149,10 @@ data class ConversationState(
     val condensedAfterId: String? = null,
     /** «Condensa ora» is running. */
     val condensing: Boolean = false,
+    /** SPEC §153.2: the latest `status` came after the latest step (it says more than the step). */
+    val statusFresh: Boolean = false,
+    /** SPEC §153.2: when the running turn started (this phone's clock, ms); 0 = none. */
+    val turnStartedAt: Long = 0,
 ) {
     /** Turns go to the phone's model: offline, or picked in the selector. */
     val local: Boolean get() = offlineRoute == ChatRoute.LOCAL || phonePick
@@ -188,7 +205,13 @@ object ConversationReducer {
         deepResearch = m.isUser && m.mode == ClientMessage.Text.MODE_DEEP_RESEARCH,
         timers = m.timers,
         sources = m.sources,
+        seq = m.seq,
+        eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+        totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
     )
+
+    /** The newest seq shown (SPEC §153.1): `GET …/turn`'s `last_seq` above it = something new to show. */
+    fun shownSeq(state: ConversationState): Int = state.messages.maxOfOrNull { it.seq } ?: 0
 
     /** A freshly loaded conversation: its active branch replaces whatever was shown. */
     fun loaded(state: ConversationState, page: ConversationPage, offline: Boolean = false): ConversationState {
@@ -219,6 +242,20 @@ object ConversationReducer {
         )
     }
 
+    /**
+     * SPEC §153.1: the page reloaded while a turn streams here (the entry a
+     * server turn answers, «[Lavoro in background finito]», just arrived): the
+     * stored branch replaces the shown one, the bubbles of the running turn stay
+     * at its end.
+     */
+    fun loadedKeepingLive(state: ConversationState, page: ConversationPage): ConversationState {
+        val turn = state.turnId
+        val live = if (state.busy && turn != null) state.messages.filter { it.turnId == turn && it.local } else emptyList()
+        val next = loaded(state, page)
+        val known = next.messages.mapTo(HashSet()) { it.id }
+        return next.copy(messages = next.messages + live.filter { it.id !in known })
+    }
+
     /** An older page, put in front (duplicates dropped). */
     fun older(state: ConversationState, page: MessagePage): ConversationState {
         val known = state.messages.mapTo(HashSet()) { it.id }
@@ -243,6 +280,7 @@ object ConversationReducer {
         editOf: String? = null,
         deepResearch: Boolean = false,
         reasoning: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
     ): ConversationState {
         val base = if (editOf != null) {
             val i = state.messages.indexOfFirst { it.id == editOf }
@@ -257,13 +295,17 @@ object ConversationReducer {
             busy = true,
             turnId = turnId,
             status = null,
+            statusFresh = false,
+            turnStartedAt = nowMs,
             lostTurnId = null,
             error = null,
         )
     }
 
     fun onServer(state: ConversationState, message: ServerMessage): ConversationState = when (message) {
-        is ServerMessage.Status -> if (message.turnId == null || message.turnId == state.turnId) state.copy(status = message.text) else state
+        is ServerMessage.Status -> if (message.turnId == null || message.turnId == state.turnId) {
+            state.copy(status = message.text, statusFresh = message.text.isNotBlank())
+        } else state
         is ServerMessage.TextDelta -> state.updateTurn(message.turnId) { it.copy(text = it.text + message.delta) }
         is ServerMessage.TextDone -> state.updateTurn(message.turnId) { it.copy(text = message.text.ifEmpty { it.text }) }
         is ServerMessage.Step -> {
@@ -272,7 +314,7 @@ object ConversationReducer {
                 // An interim text leaves the bubble for the timeline (not when replayed on attach).
                 val text = if (message.step.kind == ChatStep.TEXT && !message.replay) "" else m.text
                 m.copy(steps = StepTimeline.apply(m.steps, message.step), text = text)
-            }
+            }.copy(statusFresh = false)
         }
         is ServerMessage.ReasoningDelta -> {
             val turn = message.turnId ?: state.turnId
@@ -306,7 +348,8 @@ object ConversationReducer {
         is ServerMessage.ContextCondensed -> condensedLive(state, message)
         // SPEC §76.5: a live Deep Research of the chat on screen streams like our own
         // turn (steps, status, report; «Stop» cancels it) when no turn of ours runs.
-        is ServerMessage.TurnStarted -> if (message.turnId.startsWith(RESEARCH_TURN_PREFIX) && !state.busy &&
+        // SPEC §153.1: so does the continuation the server starts after a background job or an approval.
+        is ServerMessage.TurnStarted -> if (TurnStatus.isServerTurn(message.turnId) && !state.busy &&
             state.conversation?.id == message.conversationId
         ) {
             attached(state, TurnStatus(message.conversationId, TurnStatus.STREAMING, message.turnId))
@@ -347,7 +390,8 @@ object ConversationReducer {
      * [TurnStatus.turnId] continues. Bubbles are added when the conversation
      * was opened from scratch (deep link, app restarted).
      */
-    fun attached(state: ConversationState, st: TurnStatus, stillReconnecting: Boolean = false): ConversationState {
+    fun attached(state: ConversationState, st: TurnStatus, stillReconnecting: Boolean = false,
+                 nowMs: Long = System.currentTimeMillis()): ConversationState {
         val turn = st.turnId ?: return state
         var messages = state.messages
         // our own turn under another id (should not happen): adopt the server's
@@ -355,7 +399,8 @@ object ConversationReducer {
         if (ours != null && ours != turn) {
             messages = messages.map { if (it.turnId == ours) it.copy(turnId = turn) else it }
         }
-        if (messages.none { it.turnId == turn && it.role == Role.USER } && st.userText.isNotBlank()) {
+        // a turn the server started answers an entry already in the history (SPEC §153.1): no bubble for it
+        if (!st.serverTurn && messages.none { it.turnId == turn && it.role == Role.USER } && st.userText.isNotBlank()) {
             messages = messages + UiMessage("${UiMessage.LOCAL_PREFIX}u-$turn", Role.USER, st.userText, turnId = turn)
         }
         messages = if (messages.none { it.turnId == turn && it.role == Role.ASSISTANT }) {
@@ -372,6 +417,12 @@ object ConversationReducer {
             busy = true,
             turnId = turn,
             status = st.statusText.ifBlank { null },
+            statusFresh = st.statusText.isNotBlank(),
+            turnStartedAt = when {
+                st.ageMs > 0 -> nowMs - st.ageMs
+                state.turnId == turn && state.turnStartedAt > 0 -> state.turnStartedAt
+                else -> nowMs
+            },
             reattaching = stillReconnecting,
             lostTurnId = null,
             error = null,

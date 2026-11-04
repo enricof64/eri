@@ -1088,9 +1088,30 @@ def search(req: SearchRequest):
             "title": m["row"]["payload"].get("title"),
             "doc_id": m["row"]["payload"].get("doc_id"),
             "user_id": m["row"]["payload"].get("user_id"),
+            # where in the document the hit is (SPEC §153.3): a cited source
+            # opens at this chunk, not at the top of the document
+            **_hit_position(m["row"]["payload"]),
             "score": m["vec_score"] if m["vec_score"] is not None else round(m["rrf"]*K, 4)}
             for m in merged]}
     finally: conn.close()
+
+def _hit_position(payload: dict) -> dict:
+    """`chunk_index` (the index `GET /v1/document` returns with each chunk),
+    `part_index`/`part_total` and `page` when the payload has them: additive
+    keys of a search hit, absent on old rows. No ingestion stores a page per
+    chunk today, so `page` only appears once one does."""
+    out = {}
+    for k in ("chunk_index", "part_index", "part_total", "page"):
+        v = payload.get(k)
+        if isinstance(v, bool):
+            continue
+        try:
+            if v is not None:
+                out[k] = int(v)
+        except (TypeError, ValueError):
+            pass
+    return out
+
 
 @app.get("/v1/sources")
 def list_sources(user_id: str = "", source: Optional[str] = None,

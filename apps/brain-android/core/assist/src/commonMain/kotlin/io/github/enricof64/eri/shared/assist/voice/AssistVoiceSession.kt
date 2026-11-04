@@ -1325,7 +1325,7 @@ class AssistVoiceSession(
             is ServerMessage.ApprovalRequested -> _events.tryEmit(VoiceEvent.ApprovalRequested(m.approval))
             // the outcome reaches the approval screen / the notification
             is ServerMessage.ApprovalUpdated -> Unit
-            ServerMessage.Pong, is ServerMessage.SessionEnded, is ServerMessage.Unknown,
+            ServerMessage.Pong, is ServerMessage.SessionEnded, is ServerMessage.Unknown, is ServerMessage.ConversationUpdated,
             // artifacts are offered to chat clients only (SPEC §18.1), never to the voice Assist;
             // re-attaching (§16.8) is for chat clients too: a voice turn is cancelled on disconnect
             is ServerMessage.ArtifactStored, is ServerMessage.TimerUpdated, is ServerMessage.ContextCondensed, is ServerMessage.TurnStarted, is ServerMessage.TurnState,
