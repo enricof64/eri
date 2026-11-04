@@ -22,8 +22,9 @@ A, B, C = bearer("sbmcp_alice"), bearer("sbmcp_bob"), bearer("sbmcp_carol")
 REPO = Path(__file__).resolve().parents[2]
 PRESET_KEYS = ["name", "emoji", "color", "description", "visibility", "model", "tools", "starters",
                "instructions"]
-# packaged presets add their language and the other languages' texts (§17.8)
-PACKAGED_KEYS = PRESET_KEYS + ["lang", "i18n"]
+# packaged presets add their language and the other languages' texts (§17.8),
+# their roster line and routing keywords (§117, §154)
+PACKAGED_KEYS = PRESET_KEYS + ["lang", "i18n", "summary", "keywords"]
 PACKAGED = {"eri-agenda": REPO / "brain-assist" / "presets" / "eri-agenda.json",
             "eri-tarot": REPO / "brain-assist" / "presets" / "eri-tarot.json",
             "eri-chef": REPO / "chef-agent" / "agent" / "eri-chef.json",

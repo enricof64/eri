@@ -123,6 +123,7 @@ export function presetFromAgent(a) {
   };
   if (a?.knowledge && a.knowledge.length) out.knowledge = a.knowledge.slice();
   if (a?.summary) out.summary = a.summary;    // SPEC §117: its line in ERI's roster
+  if (a?.keywords && a.keywords.length) out.keywords = a.keywords.slice();  // SPEC §154
   return out;
 }
 

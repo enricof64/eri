@@ -36,7 +36,8 @@ from ..errors import ApiError
 from . import service as svc
 
 PRESET_KEYS = ("name", "emoji", "color", "description", "visibility", "model", "tools",
-               "starters", "instructions", "knowledge", "lang", "i18n", "summary")
+               "starters", "instructions", "knowledge", "lang", "i18n", "summary",
+               "keywords")
 TEXT_KEYS = ("name", "description", "instructions", "starters")
 MAX_LANGS = 12
 _LANG_RX = re.compile(r"^([a-zA-Z]{2})(?:[-_][A-Za-z0-9]{2,8})*$")
@@ -60,6 +61,8 @@ def to_preset(a: Dict[str, Any]) -> Dict[str, Any]:
     meta = a.get("meta") or {}
     if isinstance(meta.get("summary"), str) and meta["summary"].strip():
         out["summary"] = meta["summary"]          # SPEC §117: the roster line
+    if meta.get("keywords"):
+        out["keywords"] = list(meta["keywords"])  # SPEC §154: the routing hint
     lang = norm_lang(meta.get("lang"))
     if lang:
         out["lang"] = lang
@@ -206,6 +209,7 @@ def import_preset(raw: Any, p: Any, owner: str, source_key: Optional[str] = None
     raw, chosen, variants = localize(raw, lang)
     fields, dropped = portable(raw, p)
     meta: Dict[str, Any] = svc.with_summary({"source": "preset"}, raw.get("summary"))
+    meta = svc.with_keywords(meta, raw.get("keywords"))
     if chosen:
         meta["lang"] = chosen
         meta["i18n"] = variants

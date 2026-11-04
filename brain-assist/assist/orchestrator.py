@@ -760,6 +760,13 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             hint = quality.hint_block(text)
             if hint:
                 blocks.append(hint)
+        if agent is None and consult_mod.NAME in r.server_tools and not deep:
+            # SPEC §154: the agents this request may belong to (their keywords),
+            # in the user message: the system prompt stays constant
+            hb = consult_mod.hint_block(p, text)
+            if hb:
+                blocks.append(hb)
+                timings["consult_hint"] = True
         if deep:
             blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
         brain_block = "\n".join(blocks)
@@ -1560,6 +1567,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 text = st.guard.end_text(looping)
                 break
             args_of = {c["id"]: _call_args(c) for c in calls}
+            relays_before = len(st.ctx.relays)
             for c in server:
                 await st.steps.tool_start(f"s{st.step}-{c['id']}", c["function"]["name"], args_of[c["id"]])
             for cid, name, out, ok, ms, entry in await asyncio.gather(*(
@@ -1585,6 +1593,18 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 # SPEC §22: the card ends the turn; the answer is the next turn.
                 text = content
                 break
+            new_relays = st.ctx.relays[relays_before:]
+            if new_relays:
+                # SPEC §154: every call of the step was a consult that relays →
+                # the agents' answers ARE the reply, no rewrite by ERI
+                if (not device and len(new_relays) == len(server)
+                        and all(c["function"]["name"] == consult_mod.NAME for c in server)):
+                    text = consult_mod.relayed(new_relays, history.channel_of(sess, st.ctx.channel))
+                    st.timings["relayed"] = [r["agent"] for r in new_relays]
+                    if on_delta is not None:
+                        await on_delta(text)
+                    break
+                consult_mod.unrelay(st.messages, len(server))
             if st.ctx.images:
                 st.messages.append(_tool_images_message(st.ctx.images))
                 st.timings["tool_images"] = [img.info() for _, img in st.ctx.images]

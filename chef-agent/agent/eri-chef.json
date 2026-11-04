@@ -43,5 +43,25 @@
         "I'll dictate a family recipe: save it in the cookbook"
       ]
     }
-  }
+  },
+  "summary": "Cooking: home recipe book (Mealie), exact times and temperatures, recipes from web or videos, menus, shopping list. Not for: diet as health advice, restaurants.",
+  "keywords": [
+    "ricett*",
+    "cucin*",
+    "cottur*",
+    "cuoc*",
+    "cuoce*",
+    "forno",
+    "menu",
+    "menù",
+    "lista della spesa",
+    "mealie",
+    "ingredient*",
+    "impast*",
+    "marinat*",
+    "sous vide",
+    "recipe*",
+    "cook*",
+    "bake"
+  ]
 }

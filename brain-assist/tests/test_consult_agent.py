@@ -82,7 +82,7 @@ def test_roster_follows_the_agents_and_is_byte_identical(client, fam):
     assert consult.NAME in tool_names(first)
     assert "- Chef: Recipes, cooking times and the pantry.\n- Finance: Personal finances: accounts and budgets." in sp
     assert "Long text" not in sp            # first sentence only
-    assert "quote its answer faithfully" in sp
+    assert "under its name" in sp and "relay=false" in sp
     # deterministic: same agents, same bytes (prompt cache)
     fam.llm_reply("b")
     turn(client, fam, "again")
@@ -127,7 +127,8 @@ def test_summary_is_stored_exported_and_patchable(client, fam):
 def test_happy_path_runs_the_agent_and_returns_its_answer(client, fam):
     mk(client)
     fam.llm_reply("", [("consult_agent", {"agent": "finance", "question": "What is my balance?",
-                                          "context": "The user asked about the main account."})])
+                                          "context": "The user asked about the main account.",
+                                          "relay": False})])
     fam.llm_reply("", [("ask_user", {"questions": [{"question": "Which account?"}]})])  # agent: refused
     fam.llm_reply("The balance is 1234 EUR.")                                          # agent answer
     fam.llm_reply("Finance says: 1234 EUR.")                                           # ERI
@@ -175,7 +176,7 @@ def test_depth_one_an_agent_cannot_consult(client, fam):
     turn(client, fam, conversation_id=r["id"])
     assert "tool not available" in tool_results(fam.llm_requests[-1])[0]
     # and inside a consult: the sub-turn's own consult is refused too
-    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "ask the chef"})])
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "ask the chef", "relay": False})])
     fam.llm_reply("", [("consult_agent", {"agent": "Chef", "question": "?"})])   # agent tries
     fam.llm_reply("I cannot ask others.")
     fam.llm_reply("done")
@@ -212,7 +213,7 @@ def test_max_steps_of_the_consult(client, fam, monkeypatch):
     """CONSULT_MAX_STEPS=1: one step with tools, then the last one without."""
     monkeypatch.setenv("CONSULT_MAX_STEPS", "1")
     mk(client)
-    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a", "relay": False})])
     fam.llm_reply("", [("web_search", {"query": "x"})])
     fam.llm_reply("short answer")
     fam.llm_reply("ok")
@@ -256,7 +257,7 @@ def test_one_llm_slot_does_not_deadlock(client, fam, monkeypatch):
         return await real(priority)
     monkeypatch.setattr(llm, "_admit", admit)
     mk(client)
-    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a"})])
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "a", "relay": False})])
     fam.llm_reply("1234 EUR")
     fam.llm_reply("done")
     r = turn(client, fam)
@@ -306,7 +307,7 @@ def test_approvals_policy_follows_the_consult(fam, client):
                                         handler)
     try:
         mk(client, tools=["acme_write"])
-        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay"})])
+        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay", "relay": False})])
         fam.llm_reply("", [("acme_write", {})])
         fam.llm_reply("Waiting for your approval.")
         fam.llm_reply("ok")
@@ -315,7 +316,7 @@ def test_approvals_policy_follows_the_consult(fam, client):
         assert seen[0]["conversation_id"] == r["conversation_id"] and not seen[0]["auto_resume"]
         p = Principal("alice", ("alice", "family"), "app-alice", "alice")
         sess = orchestrator.get_session(p, None)
-        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay"})])
+        fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay", "relay": False})])
         fam.llm_reply("", [("acme_write", {})])
         fam.llm_reply("Waiting.")
         fam.llm_reply("ok")

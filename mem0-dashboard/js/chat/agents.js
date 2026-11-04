@@ -25,6 +25,16 @@ export function parseLines(text, max = 50) {
   return String(text || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, max);
 }
 
+/** SPEC §154: comma- or line-separated keywords, trimmed, lowercase, no duplicates, at most 30. */
+export function parseKeywords(text) {
+  const out = [];
+  for (const k of String(text || '').split(/[,\n]/)) {
+    const w = k.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (w.length >= 2 && !out.includes(w)) out.push(w);
+  }
+  return out.slice(0, 30);
+}
+
 /** A knowledge line: `/Folder/sub` = a Nextcloud path, anything else a document id. */
 export function parseKnowledge(text) {
   return parseLines(text).map(s => (s.startsWith('/') ? { type: 'nextcloud', path: s }
@@ -43,7 +53,8 @@ export function cssColor(c) {
 export function agentForm(a) {
   const tools = a ? a.tools : null;
   return {
-    name: a?.name || '', description: a?.description || '', summary: a?.summary || '', emoji: a?.emoji || '',
+    name: a?.name || '', description: a?.description || '', summary: a?.summary || '',
+    keywords: (a?.keywords || []).join(', '), emoji: a?.emoji || '',
     color: cssColor(a?.color), instructions: a?.instructions || '', model: a?.model || '',
     toolsMode: toolsMode(tools), tools: Array.isArray(tools) ? tools.slice() : [],
     starters: (a?.starters || []).join('\n'), knowledge: knowledgeText(a?.knowledge),
@@ -59,6 +70,8 @@ export function agentBody(f) {
     description: String(f.description || '').trim(),
     // SPEC §117: the agent's line in ERI's roster ('' = the description's first sentence)
     summary: String(f.summary || '').trim(),
+    // SPEC §154: words that make ERI suggest this agent (comma-separated in the form)
+    keywords: parseKeywords(f.keywords),
     emoji: String(f.emoji || '').trim() || null,
     color: cssColor(f.color) || null,
     instructions: String(f.instructions || '').trim(),

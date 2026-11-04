@@ -41,5 +41,34 @@
         "I bought 10 units of an ETF in my securities account: let's record the transaction"
       ]
     }
-  }
+  },
+  "summary": "Personal finances: net worth, investments (Wealthfolio), bank movements, spending totals, savings, budgets, PAC/FIRE simulations. Not for: tax law.",
+  "keywords": [
+    "speso",
+    "spese",
+    "spendo",
+    "spender*",
+    "budget",
+    "patrimonio",
+    "investiment*",
+    "investit*",
+    "portafoglio",
+    "azioni",
+    "etf",
+    "pac",
+    "fire",
+    "ribilanc*",
+    "risparmi*",
+    "saldo",
+    "conto corrente",
+    "uscite",
+    "entrate",
+    "stipendio",
+    "wealthfolio",
+    "net worth",
+    "spent",
+    "spending",
+    "savings",
+    "portfolio"
+  ]
 }

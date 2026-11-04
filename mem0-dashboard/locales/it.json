@@ -3445,6 +3445,8 @@
           "lang": "Lingua dell’agente",
           "summary": "A cosa serve (per ERI)",
           "summary_hint": "Una riga breve: ERI la legge per sapere quando chiedere a questo agente. Vuota: la prima frase della descrizione.",
+          "keywords": "Parole chiave (per ERI)",
+          "keywords_hint": "Parole o frasi separate da virgole: quando un messaggio ne contiene una, ERI pensa a questo agente. Un * finale vale per l’inizio della parola (ricett* → ricette).",
           "lang_hint": "Installato in più lingue: cambia nome, descrizione, istruzioni e domande di esempio (nuova versione, le modifiche non salvate si perdono).",
           "lang_confirm": "Passare l’agente a {lang}? Nome, descrizione, istruzioni e domande di esempio vengono sostituiti (puoi tornare indietro dalle versioni).",
           "lang_done": "Agente in {lang}"
