@@ -481,6 +481,43 @@ def test_nearby_places_asks_the_phone_when_offered(geo):
     assert geo["overpass"] == []
 
 
+def test_nearby_places_times_from_local_valhalla_and_map_without_origin(geo, fake, monkeypatch):
+    """SPEC §160: no OSRM -> travel times from the local Valhalla matrix;
+    mappa=true stores the places as pins, never the caller's position."""
+    from assist import config, here
+    from assist.tools import valhalla
+    monkeypatch.setenv("VALHALLA_URL", "http://valhalla.test")
+    config.reset()
+    seen, stored = [], []
+
+    def matrix(req):
+        body = json.loads(req.content)
+        seen.append(body)
+        return httpx.Response(200, json={"sources_to_targets": [[
+            {"from_index": 0, "to_index": i, "time": 300 * (i + 1)} for i in range(len(body["targets"]))]]})
+    fake.routes["POST valhalla.test/sources_to_targets"] = matrix
+
+    async def fake_map(ctx, content):
+        stored.append(content)
+        return " [Mappa](/a/map1)"
+    monkeypatch.setattr(valhalla, "_map", fake_map)
+    geo["elements"] = ELEMENTS
+    _at(monkeypatch, 2026, 10, 13, 13, 0)
+    ctx = _ctx()
+    here.accept_phone_answer(ctx, True, _fix(), None)
+    try:
+        out = run(_tool("nearby_places").handler(ctx, {"category": "ristorante", "limit": 2, "mappa": True}))
+    finally:
+        config.reset()
+    assert seen and seen[0]["costing"] == "pedestrian"
+    assert "(~5 min walking)" in out and "estimated" not in out
+    assert "[Mappa](/a/map1)" in out
+    pins = stored[0]["stops"]
+    assert [p["n"] for p in pins] == [1, 2] and stored[0]["kind"] == "places"
+    assert all(abs(p["lat"] - LAT) > 1e-5 or abs(p["lon"] - LON) > 1e-5 for p in pins)
+    assert str(round(LAT, 5)) not in json.dumps(stored)
+
+
 # ── opening_hours ──────────────────────────────────────────────────────────
 
 def _st(spec, y, mo, d, h, mi=0, country="it"):

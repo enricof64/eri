@@ -588,3 +588,18 @@ def test_cerca_wiki_catalog_unreachable(monkeypatch, kiwix_reset):
         assert out.startswith("Kiwix non raggiungibile (ConnectError)")
     finally:
         http.reset(None)
+
+
+def test_timeout_is_configurable_and_the_tool_outlives_it(kiwix_reset, monkeypatch):
+    """SPEC §160: a cold full-text search in a 100+ GB book takes tens of
+    seconds; the tool's own timeout must not cut it at the global 8 s."""
+    from assist.tools import kiwix
+    monkeypatch.delenv("KIWIX_TIMEOUT_S", raising=False)
+    assert kiwix.timeout_s() == 30.0
+    assert REGISTRY["cerca_wiki"].timeout_s == 35.0
+    monkeypatch.setenv("KIWIX_TIMEOUT_S", "60")
+    kiwix.install()
+    assert REGISTRY["cerca_wiki"].timeout_s == 65.0 and REGISTRY["leggi_wiki"].timeout_s == 65.0
+    for bad, want in (("x", 30.0), ("1", 5.0), ("999", 120.0)):
+        monkeypatch.setenv("KIWIX_TIMEOUT_S", bad)
+        assert kiwix.timeout_s() == want

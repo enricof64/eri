@@ -639,3 +639,119 @@ def test_thin_spans_the_whole_line():
     assert len(out) <= 800 and out[0] == [0, 0] and out[-1] == [2105, 2105]
     # evenly spread: no gap larger than the stride
     assert max(b[0] - a[0] for a, b in zip(out, out[1:])) <= 3
+
+
+# ── SPEC §160: «casa» / «qui» as stops, the matrix for nearby_places ───────
+
+HOME_LAT, HOME_LON = "45.1", "7.7"
+
+
+def _home(monkeypatch):
+    monkeypatch.setenv("WEATHER_HOME_LAT", HOME_LAT)
+    monkeypatch.setenv("WEATHER_HOME_LON", HOME_LON)
+    monkeypatch.setenv("WEATHER_HOME_NAME", "Testville")
+
+
+def test_percorso_from_casa_uses_the_configured_home(mock_http, monkeypatch):
+    _home(monkeypatch)
+
+    async def run():
+        mock_http.response = _trip([0, 1])
+        out = await REGISTRY["percorso"].handler(ToolContext(principal=ALICE), {"tappe": ["casa", MI]})
+        body = json.loads(mock_http.requests[-1].content)
+        assert body["locations"][0]["lat"] == 45.1 and body["locations"][0]["lon"] == 7.7
+        assert "Casa → 45.46,9.19" in out
+        assert HOME_LAT + "," not in out          # the home is named, not printed
+        # only Valhalla was asked: no geocoder saw the word «casa»
+        assert all(r.url.host == "valhalla.test" for r in mock_http.requests)
+    asyncio.run(run())
+
+
+def test_percorso_casa_without_home_says_so(mock_http, monkeypatch):
+    monkeypatch.delenv("WEATHER_HOME_LAT", raising=False)
+    monkeypatch.delenv("WEATHER_HOME_LON", raising=False)
+
+    async def run():
+        out = await REGISTRY["percorso"].handler(ToolContext(principal=ALICE), {"tappe": ["Casa", MI]})
+        assert "Casa non configurata" in out and mock_http.requests == []
+    asyncio.run(run())
+
+
+def test_percorso_qui_in_a_work_space_is_refused(mock_http, monkeypatch):
+    import dataclasses
+    _home(monkeypatch)
+    worker = dataclasses.replace(ALICE, space=object())
+
+    async def run():
+        out = await REGISTRY["percorso"].handler(ToolContext(principal=worker), {"tappe": ["qui", MI]})
+        assert "spazio di lavoro" in out and mock_http.requests == []
+    asyncio.run(run())
+
+
+def test_measured_position_never_goes_into_a_stored_map(mock_http, monkeypatch):
+    from assist import here
+    from assist.tools import valhalla
+    stored = []
+
+    async def fake_here(ctx, **kw):
+        return here.Here(41.9, 12.5, "phone", 3.0, 10.0)
+
+    async def fake_map(ctx, content):
+        stored.append(content)
+        return " [mappa](link)"
+    monkeypatch.setattr(valhalla.here_mod, "here", fake_here)
+    monkeypatch.setattr(valhalla, "_map", fake_map)
+
+    async def run():
+        mock_http.response = _trip([0, 1])
+        out = await REGISTRY["percorso"].handler(ToolContext(principal=ALICE),
+                                                 {"tappe": ["qui", MI], "mappa": True})
+        assert "Posizione attuale → 45.46,9.19" in out and "41.9" not in out
+        assert "Mappa non salvata" in out and stored == []
+        # a named place still gets its map
+        await REGISTRY["percorso"].handler(ToolContext(principal=ALICE), {"tappe": [TO, MI], "mappa": True})
+        assert len(stored) == 1
+    asyncio.run(run())
+
+
+def test_isocrona_from_casa(mock_http, monkeypatch):
+    _home(monkeypatch)
+
+    async def run():
+        mock_http.response = {"features": [{"geometry": {"type": "Polygon", "coordinates": [
+            [[7.6, 45.0], [7.8, 45.0], [7.8, 45.2], [7.6, 45.2], [7.6, 45.0]]]}}]}
+        out = await REGISTRY["isocrona"].handler(ToolContext(principal=ALICE), {"luogo": "a casa"})
+        assert "da Casa arrivi" in out
+    asyncio.run(run())
+
+
+def test_matrix_minutes(mock_http):
+    from types import SimpleNamespace
+
+    from assist.tools import valhalla
+    places = [SimpleNamespace(lat=45.08, lon=7.69), SimpleNamespace(lat=45.06, lon=7.66)]
+
+    async def run():
+        mock_http.response = {"sources_to_targets": [[
+            {"from_index": 0, "to_index": 1, "time": 1803}, {"from_index": 0, "to_index": 0, "time": 1053}]]}
+        assert await valhalla.matrix_minutes(45.07, 7.68, places, "walk") == [18, 30]
+        body = json.loads(mock_http.requests[-1].content)
+        assert mock_http.requests[-1].url.path == "/sources_to_targets"
+        assert body["costing"] == "pedestrian" and len(body["targets"]) == 2
+        # a place off the road graph: no number rather than a wrong one
+        mock_http.response = {"sources_to_targets": [[
+            {"from_index": 0, "to_index": 0, "time": None}, {"from_index": 0, "to_index": 1, "time": 5}]]}
+        assert await valhalla.matrix_minutes(45.07, 7.68, places, "drive") is None
+        mock_http.down = True
+        assert await valhalla.matrix_minutes(45.07, 7.68, places, "walk") is None
+    asyncio.run(run())
+
+
+def test_matrix_minutes_off_without_valhalla(monkeypatch):
+    from types import SimpleNamespace
+
+    from assist.tools import valhalla
+    monkeypatch.setenv("VALHALLA_URL", "")
+    config.reset()
+    assert asyncio.run(valhalla.matrix_minutes(1, 2, [SimpleNamespace(lat=1, lon=2)], "walk")) is None
+    config.reset()
