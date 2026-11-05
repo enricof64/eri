@@ -1059,6 +1059,7 @@ button.chat-title:hover { color: var(--accent); }
 .chat-src-badge--brain { background: var(--accent); color: var(--bg, #000); }
 .chat-src-domain { color: var(--text-2); white-space: nowrap; }
 .chat-src-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; color: var(--text-dim); }
+.chat-src-page { color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chat-src-doc { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; font-size: var(--f-s, 13px); }
 .chat-think-icon { color: var(--text-dim); }
 .chat-think--running .chat-think-icon { animation: chat-think-pulse 1.4s ease-in-out infinite; }

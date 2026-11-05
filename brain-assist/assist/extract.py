@@ -316,6 +316,21 @@ def quote_chunk(chunks: List[Dict[str, Any]], quote: Any) -> Optional[int]:
     return None
 
 
+def chunk_page(chunks: List[Dict[str, Any]], index: Optional[int]) -> Optional[int]:
+    """SPEC §156: the first PDF page of the chunk numbered `index`, if stored."""
+    if index is None:
+        return None
+    for i, c in enumerate(chunks):
+        try:
+            if int(c.get("index", i)) != index:
+                continue
+        except (TypeError, ValueError):
+            continue
+        pg = c.get("page_start")
+        return pg if isinstance(pg, int) and not isinstance(pg, bool) and pg >= 1 else None
+    return None
+
+
 def evidence_sources(fields: List[Dict[str, str]], rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """SPEC §153.3: the documents whose values came with a quote, as «Fonti»
     of the job's report: each opens at the passage of its first quote."""
@@ -329,6 +344,8 @@ def evidence_sources(fields: List[Dict[str, str]], rows: List[Dict[str, Any]]) -
              "source": r.get("source") or "", "user_id": r.get("user_id") or "", "quote": q}
         if r.get("chunk") is not None:
             s["chunk"] = r["chunk"]
+        if r.get("page"):
+            s["page"] = r["page"]
         out.append(s)
         if len(out) >= sources.MAX_SOURCES:
             break
@@ -390,6 +407,7 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
             row_out["source"] = full.get("source") or row_out["source"]
             first = next((q for q in row_out["quotes"].values() if q), None)
             row_out["chunk"] = quote_chunk(chunks, first) if first else None
+            row_out["page"] = chunk_page(chunks, row_out["chunk"])
             if had_error:
                 errors += 1
         except ApiError as e:
@@ -475,7 +493,8 @@ def evidence(fields: List[Dict[str, str]], rows: List[Dict[str, Any]]) -> str:
             items.append(f"{f['name']} = {_fmt_value(v)} ← " + (f"«{q}»" if q else "(no quote: verify)"))
         if not items:
             continue
-        line = f"- {r.get('title') or r.get('doc_id') or '?'}: " + "; ".join(items)
+        where = f" (p. {r['page']})" if r.get("page") else ""
+        line = f"- {r.get('title') or r.get('doc_id') or '?'}{where}: " + "; ".join(items)
         if size + len(line) > EVIDENCE_CHARS:
             out.append("- … (more evidence omitted)")
             break

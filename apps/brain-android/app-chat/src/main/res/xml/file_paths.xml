@@ -5,6 +5,8 @@
 <paths>
     <cache-path name="camera" path="camera/" />
     <cache-path name="artifacts" path="artifacts/" />
+    <!-- documents/ the original PDF of a cited Brain document (SPEC §156), granted only to the app chosen in «Apri con…» -->
+    <cache-path name="documents" path="documents/" />
     <!-- shared/    files shared from another app, copied for the chat turn (never granted to anyone) -->
     <cache-path name="shared" path="shared/" />
 </paths>

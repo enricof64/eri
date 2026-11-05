@@ -85,7 +85,7 @@ class _CalendarCase(unittest.TestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append((doc_id, user))
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
             return True
@@ -257,7 +257,7 @@ class TestPaperlessProprietario(unittest.TestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append((doc_id, user))
             return True
 

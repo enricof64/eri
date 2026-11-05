@@ -98,12 +98,17 @@ private fun SourceChip(s: ChatSource, onOpen: ((ChatSource) -> Unit)?) {
             Text(" · $title", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
         }
+        // SPEC §156: the page of the passage, «p. 12»
+        ChatSources.chipPage(s)?.let { pg ->
+            Text(" · " + stringResource(R.string.source_chip_page, pg), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 
 /** A cited Brain document (SPEC §37.1): its title and text, with «Apri» when it has its own app. */
 @Composable
-fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismiss: () -> Unit) {
+fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismiss: () -> Unit, onOpenPdf: (() -> Unit)? = null) {
     val scroll = rememberScrollState()
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var textTop by remember { mutableStateOf(0) }
@@ -129,13 +134,19 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(scroll)) {
                 Text(ChatSources.domain(p.source), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.sm))
-                if (hit || p.source.page != null) {
+                if (hit || p.page != null) {
                     val where = listOfNotNull(
                         if (hit) stringResource(if (p.atQuote) R.string.source_at_quote else R.string.source_at_passage) else null,
-                        p.source.page?.let { stringResource(R.string.source_page, it) },
+                        p.page?.let { stringResource(R.string.source_page, it) },
                     ).joinToString(" · ")
                     Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = Space.sm))
+                }
+                // SPEC §156: the original PDF, opened in the app at the page of the passage
+                if (!p.loading && p.fileUrl != null && onOpenPdf != null) {
+                    TextButton(onClick = onOpenPdf, modifier = Modifier.padding(bottom = Space.sm)) {
+                        Text(p.page?.let { stringResource(R.string.source_open_pdf_at, it) } ?: stringResource(R.string.source_open_pdf))
+                    }
                 }
                 when {
                     p.loading -> CircularProgressIndicator(Modifier.padding(Space.lg))

@@ -354,7 +354,8 @@ def _merge_sources(text: str, found: Sequence[Dict[str, Any]], ts: Any) -> str:
         elif s.get("kind") == "brain" and s.get("doc_id"):
             m = ts.add_brain(s["doc_id"], s.get("title") or "", s.get("source") or "",
                              s.get("user_id") or "", s.get("link"),
-                             chunk=s.get("chunk"), page=s.get("page"), quote=s.get("quote"))
+                             chunk=s.get("chunk"), page=s.get("page"), quote=s.get("quote"),
+                             page_end=s.get("page_end"))
         else:
             m = None
         if m is not None:

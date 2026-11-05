@@ -162,6 +162,7 @@ fun ChatHome(
     val showThinking by conversation.showThinking.collectAsStateWithLifecycle()
     val thinkingUi by conversation.thinkingUi.collectAsStateWithLifecycle()
     val sourcePreview by conversation.sourcePreview.collectAsStateWithLifecycle()
+    val pdfView by conversation.pdfView.collectAsStateWithLifecycle()
     val ags by agents.state.collectAsStateWithLifecycle()
     val openRequest by openRequests.collectAsStateWithLifecycle()
     val viewer by artifacts.state.collectAsStateWithLifecycle()
@@ -771,8 +772,10 @@ fun ChatHome(
     // Settings pages take the whole screen; back returns to the chat.
     val chromeAll = Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
     sourcePreview?.let { p ->
-        SourcePreviewDialog(p, onOpenLink = { link -> runCatching { uriHandler.openUri(link) } }, onDismiss = conversation::closeSourcePreview)
+        SourcePreviewDialog(p, onOpenLink = { link -> runCatching { uriHandler.openUri(link) } }, onDismiss = conversation::closeSourcePreview,
+            onOpenPdf = conversation::openPdf)
     }
+    pdfView?.let { v -> PdfViewerDialog(v, onDismiss = conversation::closePdf) }
     if (projectFolders != null) {
         pfs?.preview?.let { p -> FilePreviewDialog(p, onDismiss = projectFolders::closePreview) }
         pfs?.save?.let { sv ->

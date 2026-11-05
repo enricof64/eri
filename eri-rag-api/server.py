@@ -354,6 +354,11 @@ CHUNK_INDEX_STRIDE = 100_000
 def chunk_text(text: str):
     """Split into ~CHUNK_SIZE chunks, preferring paragraph then sentence
     boundaries so chunks stay semantically coherent for embedding."""
+    return [c for c, _a, _b in chunk_spans(text)]
+
+def chunk_spans(text: str):
+    """`chunk_text` with where each chunk is: [(chunk, start, end), …], with
+    `text[start:end].strip() == chunk` (SPEC §156: the pages of a chunk)."""
     chunks, start, n = [], 0, len(text)
     while start < n:
         end = min(start + CHUNK_SIZE, n)
@@ -364,9 +369,11 @@ def chunk_text(text: str):
                 cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("\n"))
             if cut >= CHUNK_SIZE // 2:
                 end = start + cut + 1
-        c = text[start:end].strip()
+        raw = text[start:end]
+        c = raw.strip()
         if len(c) > CHUNK_MIN:
-            chunks.append(c)
+            lead = len(raw) - len(raw.lstrip())
+            chunks.append((c, start + lead, start + lead + len(c)))
         if end >= n:
             break
         start = max(end - CHUNK_OVER, start + 1)
@@ -552,6 +559,9 @@ class IngestRequest(BaseModel):
     part_total: int = Field(default=1, ge=1, le=1000)
     doc_date: Optional[str] = Field(default=None, max_length=40)
     meta: Optional[dict] = None
+    # SPEC §156: where each PDF page starts in `text`, [[offset, page], …].
+    # Not part of the content: it changes no hash and no job key.
+    page_starts: Optional[List[List[int]]] = Field(default=None, max_length=20_000)
 
     @field_validator("doc_date")
     @classmethod
@@ -562,6 +572,43 @@ class IngestRequest(BaseModel):
     @classmethod
     def _meta(cls, v):
         return normalize_meta(v)
+
+    @field_validator("page_starts")
+    @classmethod
+    def _page_starts(cls, v):
+        return normalize_page_starts(v)
+
+
+def normalize_page_starts(v) -> Optional[List[List[int]]]:
+    """Well-formed pairs only (offset >= 0, page >= 1), offsets increasing;
+    anything else is dropped, never repaired into a page that is not there."""
+    out: List[List[int]] = []
+    for pair in v or []:
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or any(isinstance(x, bool) or not isinstance(x, int) for x in pair)):
+            continue
+        off, page = pair
+        if off < 0 or not 1 <= page <= 100_000 or (out and off <= out[-1][0]):
+            continue
+        out.append([off, page])
+    return out or None
+
+
+def chunk_pages(page_starts: Optional[List[List[int]]], start: int, end: int):
+    """(page_start, page_end) of the chars [start, end), or None."""
+    if not page_starts:
+        return None
+    first = last = None
+    for off, page in page_starts:
+        if off <= start:
+            first = page
+        if off < end:
+            last = page
+        else:
+            break
+    if first is None:
+        return None
+    return first, max(first, last or first)
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=8_000)
@@ -643,6 +690,7 @@ def about():
             "POST /v1/ingest": "add/refresh a document",
             "DELETE /v1/source/{doc_id}": "remove a document (optional user_id query param)",
             "PATCH /v1/documents/meta": "backfill doc_date/meta of indexed documents (service only)",
+            "PATCH /v1/documents/pages": "backfill page_start/page_end of indexed PDF chunks (service only)",
         },
     }
 
@@ -651,7 +699,8 @@ def ingest(req: IngestRequest):
     user = _explicit_user(req.user_id)
     part = f" parte {req.part_index + 1}/{req.part_total}" if req.part_total > 1 else ""
     log.info(f"INGEST: '{req.title}'{part} ({len(req.text)} chars) user={user}")
-    chunks = chunk_text(req.text)
+    spans = chunk_spans(req.text)
+    chunks = [c for c, _a, _b in spans]
     if not chunks:
         return {"stored": 0, "total_chunks": 0, "status": "empty"}
     conn = get_conn()
@@ -726,6 +775,9 @@ def ingest(req: IngestRequest):
                     payload["doc_date"] = req.doc_date
                 if req.meta:
                     payload["meta"] = req.meta
+                pages = chunk_pages(req.page_starts, spans[i0 + j][1], spans[i0 + j][2])
+                if pages:
+                    payload["page_start"], payload["page_end"] = pages
                 cur.execute("INSERT INTO jarvis_rag (id, embedding, payload) VALUES (%s,%s,%s)",
                     (str(uuid.uuid4()), emb, json.dumps(payload)))
                 stored += 1
@@ -1097,11 +1149,12 @@ def search(req: SearchRequest):
 
 def _hit_position(payload: dict) -> dict:
     """`chunk_index` (the index `GET /v1/document` returns with each chunk),
-    `part_index`/`part_total` and `page` when the payload has them: additive
-    keys of a search hit, absent on old rows. No ingestion stores a page per
-    chunk today, so `page` only appears once one does."""
+    `part_index`/`part_total` and the PDF pages when the payload has them:
+    additive keys of a search hit, absent on old rows. `page_start`/`page_end`
+    are stored at ingestion (SPEC §156); `page` is `page_start`, the key the
+    clients of §153.3 already read."""
     out = {}
-    for k in ("chunk_index", "part_index", "part_total", "page"):
+    for k in ("chunk_index", "part_index", "part_total", "page", "page_start", "page_end"):
         v = payload.get(k)
         if isinstance(v, bool):
             continue
@@ -1110,6 +1163,18 @@ def _hit_position(payload: dict) -> dict:
                 out[k] = int(v)
         except (TypeError, ValueError):
             pass
+    if "page" not in out and out.get("page_start", 0) >= 1:
+        out["page"] = out["page_start"]
+    return out
+
+
+def _chunk_out(payload: dict, i: int) -> dict:
+    """A chunk of `GET /v1/document`: its index, text and (SPEC §156) pages."""
+    out = {"index": int(payload.get("chunk_index", i)), "text": payload["text"]}
+    for k in ("page_start", "page_end"):
+        v = payload.get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+            out[k] = v
     return out
 
 
@@ -1210,6 +1275,66 @@ def patch_documents_meta(req: DocMetaRequest, act = Depends(require_service)):
         updated_docs = updated_chunks = 0
         for it, user in zip(req.items, users):
             n = apply_doc_meta(cur, user, it.source, it.doc_id, it.doc_date, it.meta)
+            updated_chunks += n
+            updated_docs += 1 if n else 0
+        conn.commit(); cur.close()
+        return {"items": len(req.items), "updated_documents": updated_docs,
+                "updated_chunks": updated_chunks}
+    except HTTPException:
+        raise
+    except Exception:
+        conn.rollback()
+        log.error(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
+
+
+class ChunkPages(BaseModel):
+    chunk_index: int = Field(ge=0)
+    page_start: int = Field(ge=1, le=100_000)
+    page_end: int = Field(ge=1, le=100_000)
+
+
+class DocPagesItem(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    doc_id: str = Field(min_length=1, max_length=1000)
+    # the version the pages were computed on: a document re-indexed meanwhile
+    # keeps its new chunks untouched
+    content_hash: str = Field(min_length=1, max_length=128)
+    chunks: List[ChunkPages] = Field(min_length=1, max_length=50_000)
+
+
+class DocPagesRequest(BaseModel):
+    items: List[DocPagesItem] = Field(min_length=1, max_length=20)
+
+
+@app.patch("/v1/documents/pages")
+def patch_documents_pages(req: DocPagesRequest, act = Depends(require_service)):
+    """Backfill of `page_start`/`page_end` on chunks already indexed (SPEC
+    §156). No re-embedding: one UPDATE per chunk, only where the value differs
+    and the content_hash is the one the pages were computed on."""
+    users = [_explicit_user(it.user_id) for it in req.items]
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        updated_docs = updated_chunks = 0
+        for it, user in zip(req.items, users):
+            rows = json.dumps([{"chunk_index": ch.chunk_index, "page_start": ch.page_start,
+                                "page_end": max(ch.page_start, ch.page_end)} for ch in it.chunks])
+            # one statement per document: the chunks of a doc_id through its index
+            cur.execute("""UPDATE jarvis_rag AS r
+                SET payload = r.payload || jsonb_build_object('page_start', v.page_start,
+                                                              'page_end', v.page_end)
+                FROM jsonb_to_recordset(%s::jsonb) AS v(chunk_index int, page_start int, page_end int)
+                WHERE r.payload->>'user_id' = %s AND r.payload->>'source' = %s
+                  AND r.payload->>'doc_id' = %s AND r.payload->>'content_hash' = %s
+                  AND (r.payload->>'chunk_index')::int = v.chunk_index
+                  AND (r.payload->'page_start' IS DISTINCT FROM to_jsonb(v.page_start)
+                       OR r.payload->'page_end' IS DISTINCT FROM to_jsonb(v.page_end))""",
+                        (rows, user, it.source, it.doc_id, it.content_hash))
+            n = max(int(cur.rowcount or 0), 0)
             updated_chunks += n
             updated_docs += 1 if n else 0
         conn.commit(); cur.close()
@@ -1494,9 +1619,9 @@ def _fetch_document_chunks(doc_id: str, user_id: str, source: Optional[str] = No
             raise HTTPException(409, "doc_id exists in multiple sources; specify source")
         p0 = rows[0]["payload"]
         return {"doc_id": lookup_doc_id, "title": p0.get("title", ""),
-                "source": p0.get("source", ""),
-                "chunks": [{"index": int(r["payload"].get("chunk_index", i)), "text": r["payload"]["text"]}
-                           for i, r in enumerate(rows)]}
+                "source": p0.get("source", ""), "file_type": p0.get("file_type", ""),
+                "content_hash": p0.get("content_hash", ""),
+                "chunks": [_chunk_out(r["payload"], i) for i, r in enumerate(rows)]}
     finally: conn.close()
 
 @app.get("/v1/document")

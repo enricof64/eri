@@ -72,6 +72,8 @@ interface HistorySource {
     /** A cited Brain document (SPEC §37.1): `GET /v1/app/document?doc_id=&user_id=`. */
     suspend fun document(docId: String, userId: String?): io.github.enricof64.eri.shared.history.BrainDocument =
         throw UnsupportedOperationException("documents")
+    /** SPEC §156: the original PDF of a cited document (`file_url` of [document]). */
+    suspend fun documentFile(fileUrl: String): ByteArray = throw UnsupportedOperationException("documents")
     /** The user's chat preferences (SPEC §37.3): `GET /v1/app/chat/prefs`. */
     suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs =
         throw UnsupportedOperationException("chat prefs")
@@ -126,6 +128,7 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun timerPhone(id: String, state: String) = api().timerPhone(id, state)
     override suspend fun condense(id: String) = api().condense(id)
     override suspend fun document(docId: String, userId: String?) = api().document(docId, userId)
+    override suspend fun documentFile(fileUrl: String) = api().documentFile(fileUrl)
     override suspend fun chatPrefs() = api().chatPrefs()
     override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs) = api().setChatPrefs(prefs)
 }

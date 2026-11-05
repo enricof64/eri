@@ -1191,7 +1191,7 @@ class TestNextcloudCycle(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "user": user,
                                   "hash": content_hash, "title": title,
                                   "doc_date": doc_date, "meta": meta})
@@ -1417,7 +1417,7 @@ class TestPaperlessDataEMeta(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "user": user,
                                   "doc_date": doc_date, "meta": meta})
             return True
@@ -1601,7 +1601,7 @@ class TestCalendarioRicorrenze(unittest.TestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "text": text, "user": user,
                                   "doc_date": doc_date})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
@@ -1817,7 +1817,7 @@ class TestCalendarioPerUtente(unittest.TestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "user": user, "text": text,
                                   "doc_date": doc_date})
             self.known.setdefault(doc_id, {})[user] = f"{content_hash}\0v1"
@@ -2404,7 +2404,7 @@ class TestMonicaAttivita(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "user": user, "text": text,
                                   "title": title, "hash": content_hash,
                                   "doc_date": doc_date})
@@ -2650,7 +2650,7 @@ class TestDawarichDocDate(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
             return True
 
@@ -2696,7 +2696,7 @@ class TestImmichDocDate(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
             return True
 
@@ -2747,7 +2747,7 @@ class TestWearablesDocDate(_IngestCase):
 
         async def _ingest(text, source, title, doc_id="", file_type="text",
                           content_hash="", user="", ocr_metadata=None,
-                          doc_date="", meta=None):
+                          doc_date="", meta=None, pages=None):
             self.ingested.append({"doc_id": doc_id, "doc_date": doc_date})
             return True
 

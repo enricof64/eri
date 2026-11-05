@@ -73,7 +73,7 @@ import {
   groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes,
   nowLine, stepsSummary, fmtTurn, isCardRow,
 } from '../chat/steps.js';
-import { linkCitations, sourceList, lastLine, sourceDocHtml } from '../chat/citations.js';
+import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
 import * as RS from '../chat/reasoning.js';
 import {
@@ -2220,7 +2220,10 @@ function sourcesHtml(m) {
       + '<span class="chat-src-n">' + escHtml(String(s.n)) + '</span>'
       + '<span class="chat-src-badge chat-src-badge--' + escHtml(s.kind) + '" aria-hidden="true">' + escHtml(s.badge) + '</span>'
       + '<span class="chat-src-domain">' + escHtml(s.domain) + '</span>'
-      + '<span class="chat-src-title">' + escHtml(s.title) + '</span></button>').join('')
+      + '<span class="chat-src-title">' + escHtml(s.title) + '</span>'
+      // SPEC §156: «p. 12» when the cited passage has a PDF page
+      + (s.page ? '<span class="chat-src-page">' + escHtml(t('tab.chat.sources.page_short', { n: s.page })) + '</span>' : '')
+      + '</button>').join('')
     + '</div>';
 }
 
@@ -2250,12 +2253,21 @@ async function openSource(messageId, n) {
       // SPEC §153.3: open at the passage the answer used (its chunk, the quote marked)
       const doc = sourceDocHtml(chunks, s);
       box.innerHTML = doc.html;
-      if (doc.hit >= 0 || s.page) {
+      if (doc.hit >= 0 || doc.page) {
         const where = document.createElement('p');
         where.className = 'chat-muted chat-muted--s chat-src-where';
         where.textContent = [doc.hit >= 0 ? t(s.quote ? 'tab.chat.sources.at_quote' : 'tab.chat.sources.at_passage') : '',
-          s.page ? t('tab.chat.sources.page', { n: s.page }) : ''].filter(Boolean).join(' · ');
+          doc.page ? t('tab.chat.sources.page', { n: doc.page }) : ''].filter(Boolean).join(' · ');
         box.before(where);
+      }
+      // SPEC §156: the original PDF in the browser's viewer, at the page
+      const pdf = pdfPageUrl(BASE, d?.file_url, doc.page, s.quote);
+      if (pdf) {
+        const a = document.createElement('a');
+        a.className = 'btn';
+        a.href = pdf; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = doc.page ? t('tab.chat.sources.open_pdf_page', { n: doc.page }) : t('tab.chat.sources.open_pdf');
+        bk.querySelector('.chat-form-actions')?.prepend(a);
       }
       const hit = box.querySelector('mark') || box.querySelector('.chat-src-chunk--hit');
       if (hit) requestAnimationFrame(() => hit.scrollIntoView({ block: 'center' }));

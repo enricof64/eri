@@ -41,10 +41,29 @@ data class SourcePreview(
     val hitEnd: Int = -1,
     /** The range is the source's quote (not just its chunk). */
     val atQuote: Boolean = false,
+    /** SPEC §156: the PDF page to open: the source's `page`, else the first page of the chunk found. */
+    val page: Int? = source.page?.takeIf { it > 0 },
+    /** SPEC §156: the original PDF (`file_url` of the document), when the server can serve it. */
+    val fileUrl: String? = null,
 )
 
+/** SPEC §156: the original PDF of a cited document, shown in the app at [page]. */
+class PdfView(
+    val title: String,
+    /** 1-based; null = the first page. */
+    val page: Int?,
+    val loading: Boolean = true,
+    /** The downloaded file; null while [loading]. */
+    val bytes: ByteArray? = null,
+) {
+    /** 0-based page index to open, clamped to [pageCount]. */
+    fun startIndex(pageCount: Int): Int = ChatSources.pageIndex(page, pageCount)
+}
+
 /** SPEC §153.3: a document's text with the passage the answer used located in it. */
-data class LocatedText(val text: String, val hitStart: Int = -1, val hitEnd: Int = -1, val atQuote: Boolean = false)
+data class LocatedText(val text: String, val hitStart: Int = -1, val hitEnd: Int = -1, val atQuote: Boolean = false,
+                       /** SPEC §156: the first PDF page of the chunk found, when ingestion stored it. */
+                       val page: Int? = null)
 
 /** Pure helpers of the citations (SPEC §37.1): unit-tested without Android. */
 object ChatSources {
@@ -94,7 +113,8 @@ object ChatSources {
      * `quote`; inside it the quote when it is there, else the whole chunk.
      */
     fun locate(doc: io.github.enricof64.eri.shared.history.BrainDocument, s: ChatSource): LocatedText {
-        val parts = doc.chunks.mapIndexedNotNull { i, c -> c.text.trim().takeIf { it.isNotEmpty() }?.let { (c.index ?: i) to it } }
+        val kept = doc.chunks.mapIndexedNotNull { i, c -> c.text.trim().takeIf { it.isNotEmpty() }?.let { Triple(c.index ?: i, it, c.pageStart?.takeIf { p -> p > 0 }) } }
+        val parts = kept.map { it.first to it.second }
         val sb = StringBuilder()
         val starts = IntArray(parts.size)
         parts.forEachIndexed { i, (_, t) ->
@@ -111,9 +131,23 @@ object ChatSources {
         }
         if (hit < 0) return LocatedText(text)
         val m = rx?.find(parts[hit].second)
-        return if (m != null) LocatedText(text, starts[hit] + m.range.first, starts[hit] + m.range.last + 1, atQuote = true)
-        else LocatedText(text, starts[hit], starts[hit] + parts[hit].second.length)
+        val page = kept[hit].third
+        return if (m != null) LocatedText(text, starts[hit] + m.range.first, starts[hit] + m.range.last + 1, atQuote = true, page = page)
+        else LocatedText(text, starts[hit], starts[hit] + parts[hit].second.length, page = page)
     }
+
+    /** SPEC §156: the page a source opens at: its own `page`, else the one of the chunk found in the document. */
+    fun effectivePage(s: ChatSource, at: LocatedText?): Int? = s.page?.takeIf { it > 0 } ?: at?.page?.takeIf { it > 0 }
+
+    /** SPEC §156: the page the source chip shows («p. N»), null = none. */
+    fun chipPage(s: ChatSource): Int? = s.page?.takeIf { s.isBrain && it > 0 }
+
+    /** SPEC §156: a document's `file_url` the app may follow (the document-file route only), else null. */
+    fun fileUrl(raw: String?): String? = raw?.trim()?.takeIf { io.github.enricof64.eri.shared.net.isDocumentFilePath(it) }
+
+    /** 0-based index of the 1-based [page] in a PDF of [pageCount] pages (clamped; null or < 1 = the first). */
+    fun pageIndex(page: Int?, pageCount: Int): Int =
+        if (pageCount <= 0) 0 else ((page ?: 1) - 1).coerceIn(0, pageCount - 1)
 
     /** The numbers a marker may point to: the sources' `n`. */
     fun numbers(sources: List<ChatSource>): Set<Int> = sources.mapNotNullTo(HashSet()) { s -> s.n.takeIf { it > 0 } }

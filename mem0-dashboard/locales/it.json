@@ -3380,7 +3380,10 @@
         "empty": "Documento senza testo indicizzato.",
         "at_passage": "Aperto al passaggio usato nella risposta",
         "at_quote": "Aperto alla frase citata",
-        "page": "pag. {n}"
+        "page": "pag. {n}",
+        "page_short": "p. {n}",
+        "open_pdf_page": "Apri il PDF a p. {n}",
+        "open_pdf": "Apri il PDF"
       },
       "studio": {
         "title": "Studio agenti",

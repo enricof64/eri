@@ -275,6 +275,17 @@ class HistoryApi(
             userId?.let { parameter("user_id", it) }
         }
 
+    /**
+     * SPEC §156: the original PDF of a cited document, from the `file_url` of
+     * [document] (a path under the API base, token in the header). Only that
+     * route is followed: a `file_url` pointing anywhere else is refused.
+     */
+    suspend fun documentFile(fileUrl: String): ByteArray {
+        val path = fileUrl.trim()
+        if (!isDocumentFilePath(path)) throw BrainApiException(0, "request.invalid", "unexpected file_url")
+        return call { http.get("$baseUrl$path") { auth() } }.bodyAsBytes()
+    }
+
     suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs =
         getJson("/v1/app/chat/prefs", io.github.enricof64.eri.shared.history.ChatPrefs.serializer())
 
@@ -437,3 +448,7 @@ data class CardActionRequest(val version: Int, val action: String, val form: Map
 /** `status`: created | duplicate | too_many | undelivered. */
 @kotlinx.serialization.Serializable
 data class CardActionResult(val status: String = "")
+
+/** SPEC §156: the only path a document's `file_url` may name (relative, no scheme, no `..`). */
+fun isDocumentFilePath(path: String): Boolean =
+    (path == "/v1/app/document/file" || path.startsWith("/v1/app/document/file?")) && ".." !in path.substringBefore('?')

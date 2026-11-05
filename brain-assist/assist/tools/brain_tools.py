@@ -33,6 +33,11 @@ def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
         head = f"[{r.get('layer', '?')}{date}{' ' + who if who else ''}]"
         if title and r.get("layer") in ("document", "knowledge"):
             head += f" «{title[:60]}»"
+        pg = meta.get("page") or meta.get("page_start")
+        if isinstance(pg, int) and not isinstance(pg, bool) and pg >= 1 and r.get("layer") == "document":
+            # SPEC §156: the model can say where («a pagina 12»), not only what
+            end = meta.get("page_end")
+            head += f" p. {pg}" + (f"-{end}" if isinstance(end, int) and end > pg else "")
         if ts is not None and r.get("layer") in ("document", "knowledge"):
             num = _cite_brain(ts, r)
             if num:
@@ -57,7 +62,8 @@ def _cite_brain(ts: Any, r: dict) -> Any:
         link = None
     # SPEC §153.3: the hit's chunk, so the source opens where the answer read
     return ts.add_brain(did, meta.get("title") or "", src, r.get("user_id") or "", link,
-                        chunk=meta.get("chunk_index"), page=meta.get("page"))
+                        chunk=meta.get("chunk_index"), page=meta.get("page") or meta.get("page_start"),
+                        page_end=meta.get("page_end"))
 
 
 def _as_data(text: str) -> str:
