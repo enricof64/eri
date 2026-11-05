@@ -150,6 +150,10 @@ python:                     # python-build-standalone via uv (~120 MB each)
     - rich
     - sqlalchemy
     - pillow
+    # ERI Chat's `python` tool (SPEC §158): charts, loan maths, spreadsheets
+    - matplotlib
+    - numpy-financial
+    - openpyxl
 
 go:                         # go.dev (~250 MB) + module cache as a file GOPROXY (~0.3-0.6 GB)
   version: latest

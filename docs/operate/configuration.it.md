@@ -334,6 +334,14 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `CODE_TOOLCHAINS_RUNNER_DIR` | no | (= `CODE_TOOLCHAINS_DIR`) | Dove code-runner vede quella cartella (montarla in sola lettura) |
 | `CODE_TOOLCHAINS_NPM_SEED_MB` | no | `2048` | Cache npm calda più grande che si copia nella cache scrivibile di una sessione |
 | `CODE_SANDBOX_PATH` | no | (default Debian) | Il PATH dell'immagine sandbox; i toolchain vengono aggiunti dopo |
+| `CODE_PYTHON` | no | `1` | Lo strumento `python` di ERI Chat sul runner (SPEC §158); `0` = `/python/run` risponde 503 |
+| `CODE_PYTHON_MEM` / `CODE_PYTHON_CPUS` / `CODE_PYTHON_PIDS` | no | `1536m` / `2` / `128` | Limiti di un'esecuzione `python` (memoria = swap, niente rete) |
+| `CODE_PYTHON_TIMEOUT_S` / `CODE_PYTHON_MAX_TIMEOUT_S` | no | `30` / `120` | Tempo predefinito e massimo di un'esecuzione |
+| `CODE_PYTHON_POOL` / `CODE_PYTHON_CONCURRENCY` | no | `1` / `2` | Worker caldi tenuti pronti (0–4); esecuzioni insieme |
+| `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata | Installati offline dalle wheel dei toolchain (solo quelli presenti) |
+| `CODE_PYTHON_SCRATCH_DAYS` | no | `7` | Per quanto si tengono i file `python` di una conversazione |
+| `PYTHON_TOOL` | no | `1` | brain-assist: offre lo strumento `python` quando il runner è configurato; `0` = spento |
+| `PYTHON_TOOL_TIMEOUT_S` | no | `30` | brain-assist: tempo predefinito di un'esecuzione `python` |
 | `LOCATION_SHARE_DEFAULT_USERS` | no | (vuoto) | Utenti la cui posizione attuale è condivisa per default |
 | `HA_ALLOWED_URLS` | no | (vuoto) | URL di Home Assistant ammessi per i connettori personali |
 | `HOME_OWNERS` | no | (vuoto) | Utenti con pieno accesso a Home Assistant (vuoto = MAIL_OWNERS) |

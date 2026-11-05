@@ -1,0 +1,35 @@
+{
+  "ability": "exact calculations in Python",
+  "hint": "Never do non-trivial arithmetic in your head: for loans and mortgages, interest, penalties, dates, percentages and table totals run python, and never ask permission to compute when the inputs are known. When you show figures from a document (payslip, statement, invoice), check with python that the parts add up to the totals; if they do not, say the gap is a line you have not read, never invent an explanation.",
+  "schema": {
+    "function": {
+      "description": "Run Python 3 code in a sandbox (no network, ~30 s, files in the working directory) and get what it prints. Use it for exact numbers: any non-trivial arithmetic, loans and mortgages (instalment, remaining capital, early-repayment penalty), interest, percentages, date differences, totals and cross-checks of a table. Preinstalled: numpy, pandas, dateutil and `ericalc` (payment, schedule, remaining, months_between, add_months, check_total, table). print() the results; a final expression is printed too. Files you write (CSV, PNG, SVG, Markdown) are shown to the user as artifacts and stay available to the next run of this conversation.",
+      "name": "python",
+      "parameters": {
+        "properties": {
+          "code": {
+            "description": "the Python code to run; put small data inline",
+            "type": "string"
+          },
+          "files": {
+            "description": "ids of attached files or of artifacts of this conversation (e.g. an extraction CSV), readable as inputs/<file name>",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "timeout_s": {
+            "description": "time limit in seconds (default 30, max 120)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  }
+}

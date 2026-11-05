@@ -85,7 +85,9 @@ DEVICE_TOOLS = ("set_timer", "set_alarm", "open_app", "navigate", "media_control
 # channels too: agents lacking them could not use them at all.
 # SPEC §159: save_skill too — what an agent learns is the person's procedure.
 ALWAYS = frozenset({"artifact", "convert_file", "ask_user", "load_skill", "timer", "follow_up",
-                    "piano_lavoro", "mostra_ui", "save_skill"})
+                    "piano_lavoro", "mostra_ui", "save_skill",
+                    # SPEC §158: every agent computes instead of guessing
+                    "python"})
 # SPEC §117: ERI's tool to consult an agent, and what a consulted agent may
 # not use (it answers ERI, not the person); never selectable for an agent.
 CONSULT_TOOL = "consult_agent"
@@ -109,7 +111,8 @@ ALWAYS_USE = {"artifact": "content next to the chat", "convert_file": "PDFs to d
               "load_skill": "the person's skills", "save_skill": "saving how a task is done",
               "timer": "countdown timers",
               "follow_up": "checking back later by yourself",
-              "piano_lavoro": "long multi-step jobs in this chat", "mostra_ui": "visual cards"}
+              "piano_lavoro": "long multi-step jobs in this chat", "mostra_ui": "visual cards",
+              "python": "exact calculations in Python"}
 
 
 def store() -> AgentStore:

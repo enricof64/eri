@@ -70,7 +70,8 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
                "github_repo": "Leggo il repository…",
                "consult_agent": "Chiedo a un agente…",
-               "code_task": "Preparo la sessione di codice…"}
+               "code_task": "Preparo la sessione di codice…",
+               "python": "Calcolo…"}
 
 
 @dataclass

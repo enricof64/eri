@@ -214,7 +214,8 @@ def test_owner_dm_full_tools_and_reply_sent(wa, fake):
     req = fake.llm_requests[0]
     from assist.tools import CANONICAL, REGISTRY
     # + the in-chat timer (SPEC §33), last: it ends with a WhatsApp message
-    assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY] + ["timer"]
+    # (python: only with ERI Code's runner configured, SPEC §158)
+    assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY and n != "python"] + ["timer"]
     assert "[Channel: WhatsApp" in req["messages"][-1]["content"]
     assert wa.fake_bridge.read and wa.fake_bridge.typing[0]["on"] is True
 
