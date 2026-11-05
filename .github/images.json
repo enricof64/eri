@@ -13,6 +13,7 @@
   {"name": "wa-bridge",         "percorsi": ["wa-bridge/Dockerfile", "wa-bridge/go.mod", "wa-bridge/go.sum", "wa-bridge/*.go"]},
   {"name": "code-runner",       "percorsi": ["code-runner/Dockerfile", "code-runner/requirements.lock", "code-runner/code_runner", "scripts/privacy-guard/privacy_guard.py", "eri-pi/core/prompts", "eri-pi/core/policy/platforms.json"]},
   {"name": "code-sandbox",      "percorsi": ["code-sandbox", "eri-pi/core/package.json", "eri-pi/core/src", "eri-pi/core/policy/platforms.json"]},
+  {"name": "browser-agent",     "percorsi": ["browser-agent/Dockerfile", "browser-agent/requirements.lock", "browser-agent/browser_agent"]},
   {"name": "code-docker-proxy", "percorsi": ["code-docker-proxy/Dockerfile", "code-docker-proxy/docker_proxy", "eri-pi/core/policy/platforms.json"]},
   {"name": "chef-agent",        "percorsi": ["chef-agent/Dockerfile", "chef-agent/requirements.lock", "chef-agent/chef_agent"]},
   {"name": "noop-bridge",       "percorsi": ["noop-bridge/Dockerfile", "noop-bridge/requirements.lock", "noop-bridge/noop_bridge"]},

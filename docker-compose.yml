@@ -461,6 +461,9 @@ services:
       context: .
       dockerfile: brain-assist/Dockerfile
     restart: unless-stopped
+    # `browser`: the internal network of ERI's browser (SPEC §157, --profile
+    # browser). Listed with `default` (which it was on implicitly before).
+    networks: [default, browser]
     security_opt:
       - no-new-privileges:true
     # Un deploy non tronca le risposte in corso: allo spegnimento brain-assist
@@ -1173,6 +1176,79 @@ services:
       - --libreoffice-max-queue-size=4
       - --log-level=warn
 
+  # ───────────────────────────────────────────────────────────────────────────
+  #  browser-agent + browser-egress — ERI's browser (SPEC §157), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # A headless Chromium that ERI's agents drive with the browser_* tools: open
+  # pages, fill forms, click, download. Off unless you start the profile AND
+  # give brain-assist BROWSER_URL=http://browser-agent:8000 plus the same
+  # BROWSER_TOKEN (brain-assist.env):
+  #
+  #   docker compose --profile browser up -d browser-agent browser-egress
+  #
+  # browser-agent sits ONLY on the internal network `browser`: its one way out
+  # is browser-egress, a forward proxy that connects to public addresses only
+  # (no LAN, no Docker networks, no cloud metadata; BROWSER_ALLOWED_NETWORKS /
+  # BROWSER_ALLOWED_HOSTS to allow something private on purpose). Even a
+  # compromised renderer cannot reach the LAN. No published port.
+  # Saved logins (cookies, encrypted per person) live in the volume; their key
+  # is BROWSER_PROFILE_KEY (openssl rand -hex 32), empty = saved logins off.
+  browser-agent:
+    profiles: ["browser"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/browser-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: browser-agent/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g
+    shm_size: 512m
+    mem_limit: ${SB_BROWSER_MEM_LIMIT:-2g}
+    pids_limit: 512
+    environment:
+      BROWSER_AGENT_TOKEN: ${BROWSER_TOKEN:-}
+      BROWSER_PROXY: http://browser-egress:3128
+      BROWSER_PROFILE_KEY: ${BROWSER_PROFILE_KEY:-}
+      BROWSER_MAX_SESSIONS: ${BROWSER_MAX_SESSIONS:-6}
+      BROWSER_MAX_SESSIONS_PER_OWNER: ${BROWSER_MAX_SESSIONS_PER_OWNER:-2}
+      BROWSER_DOWNLOAD_MAX_MB: ${BROWSER_DOWNLOAD_MAX_MB:-25}
+      BROWSER_LOCALE: ${BROWSER_LOCALE:-it-IT}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - browser-agent-data:/data
+    networks: [browser]
+  browser-egress:
+    profiles: ["browser"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/browser-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: browser-agent/Dockerfile
+    command: ["python", "-m", "browser_agent.proxy"]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: 256m
+    environment:
+      BROWSER_ALLOWED_NETWORKS: ${BROWSER_ALLOWED_NETWORKS:-}
+      BROWSER_ALLOWED_HOSTS: ${BROWSER_ALLOWED_HOSTS:-}
+      BROWSER_ALLOWED_PORTS: ${BROWSER_ALLOWED_PORTS:-80,443}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 3).close()"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    networks: [browser, default]
+
   # Gli agenti (Claude Code, Pi, Hermes, client agentmemory) NON parlano più con
   # agentmemory:3111 ma con questo gateway, con un token «Collega un agente»
   # (Accessi alle memorie). Ognuno scrive e legge solo la propria scope agente;
@@ -1254,3 +1330,10 @@ volumes:
   health-agent-data:  # ERI Health: file cifrati per persona + manuale (solo con --profile health)
   brain-assist-data:  # brain-assist: chat, agenti, schedule, approvazioni, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (solo con --profile chef)
+  browser-agent-data: # ERI's browser: saved logins, encrypted (solo con --profile browser)
+
+networks:
+  # SPEC §157: ERI's browser lives here, with brain-assist; no route out but
+  # browser-egress (also on `default`). Created even without the profile (empty).
+  browser:
+    internal: true

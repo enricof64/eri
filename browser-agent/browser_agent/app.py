@@ -1,0 +1,272 @@
+"""HTTP API of ERI's browser (SPEC §157.1). One client: brain-assist.
+
+Auth: `Authorization: Bearer <BROWSER_AGENT_TOKEN>` (or `_FILE`), compared
+in constant time; without a configured token every route but `/health`
+answers 503. The owner travels in the request: brain-assist is the only
+caller and has already authenticated the person (the same trust as
+code-runner's API); here it only isolates sessions by that owner.
+
+Egress: `BROWSER_PROXY` = the `browser-egress` container (production); empty
+= an in-process proxy on 127.0.0.1 (development, tests, one container).
+"""
+from __future__ import annotations
+
+import base64
+import hmac
+import logging
+import os
+from contextlib import asynccontextmanager
+from typing import Any, Dict, Optional
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from . import profiles
+from .proxy import EgressProxy
+from .sessions import Error, Manager, check_owner
+
+log = logging.getLogger("browser-agent")
+
+
+def _secret(name: str) -> str:
+    path = os.getenv(name + "_FILE", "")
+    if path and os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    return os.getenv(name, "").strip()
+
+
+STATE: Dict[str, Any] = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    proxy_url = os.getenv("BROWSER_PROXY", "").strip()
+    proxy = None
+    if not proxy_url:
+        proxy = await EgressProxy("127.0.0.1", 0).start()
+        proxy_url = proxy.url
+    m = Manager(proxy_url, headless=os.getenv("BROWSER_HEADLESS", "1") != "0")
+    m.proxy = proxy
+    await m.start()
+    STATE.update(manager=m, proxy=proxy, profiles=profiles.Store.from_env())
+    try:
+        yield
+    finally:
+        await m.stop()
+        if proxy is not None:
+            await proxy.close()
+
+
+app = FastAPI(title="ERI browser", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(Error)
+async def _err(_: Request, e: Error):
+    return JSONResponse({"error": {"code": e.code, "message": e.message}}, status_code=e.status)
+
+
+def auth(authorization: Optional[str] = Header(None)) -> None:
+    tok = _secret("BROWSER_AGENT_TOKEN")
+    if not tok:
+        raise Error(503, "not_configured", "BROWSER_AGENT_TOKEN is not set")
+    got = (authorization or "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(got.encode(), tok.encode()):
+        raise Error(401, "auth", "bad token")
+
+
+def mgr() -> Manager:
+    return STATE["manager"]
+
+
+@app.get("/health")
+async def health():
+    m = STATE.get("manager")
+    return {"ok": bool(m and m.ready), "sessions": len(m.sessions) if m else 0}
+
+
+class Owner(BaseModel):
+    owner: str = Field(min_length=1, max_length=64)
+
+
+class Nav(Owner):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class Snap(Owner):
+    find: str = Field("", max_length=60)
+    max_elements: int = Field(60, ge=0, le=200)
+    text_chars: int = Field(2500, ge=0, le=20000)
+    text_offset: int = Field(0, ge=0, le=5_000_000)
+
+
+class Ref(Owner):
+    ref: int = Field(ge=1, le=100000)
+
+
+class Act(Owner):
+    action: str = Field(pattern=r"^(click|type|select|check|scroll|wait|back)$")
+    ref: Optional[int] = Field(None, ge=1, le=100000)
+    text: str = Field("", max_length=4000)
+    option: str = Field("", max_length=200)
+    submit: bool = False
+    direction: str = Field("down", pattern=r"^(up|down|top|bottom)$")
+    seconds: float = Field(0, ge=0, le=30)
+    expect: str = Field("", max_length=64)
+    approved: bool = False
+
+
+class Shot(Owner):
+    ref: Optional[int] = Field(None, ge=1, le=100000)
+    quality: int = Field(70, ge=30, le=90)
+
+
+class Dl(Owner):
+    ref: Optional[int] = Field(None, ge=1, le=100000)
+    url: str = Field("", max_length=2048)
+    expect: str = Field("", max_length=64)
+
+
+class Input(Owner):
+    kind: str = Field(pattern=r"^(click|type|key|scroll|back|navigate)$")
+    x: float = 0
+    y: float = 0
+    text: str = Field("", max_length=2000)
+    key: str = Field("", max_length=20)
+    dy: float = 0
+
+
+class Holder(Owner):
+    holder: str = Field(pattern=r"^(agent|user)$")
+
+
+class Site(Owner):
+    site: str = Field(min_length=1, max_length=253)
+
+
+@app.post("/sessions", dependencies=[Depends(auth)])
+async def create(req: Owner):
+    s = await mgr().create(req.owner)
+    return {"id": s.id, **(await mgr().state(s))}
+
+
+@app.get("/sessions", dependencies=[Depends(auth)])
+async def list_sessions(owner: str):
+    return {"results": mgr().list(owner)}
+
+
+@app.get("/sessions/{sid}", dependencies=[Depends(auth)])
+async def get_session(sid: str, owner: str):
+    s = mgr().get(sid, owner)
+    return {"id": s.id, **(await mgr().state(s))}
+
+
+@app.delete("/sessions/{sid}", dependencies=[Depends(auth)])
+async def close(sid: str, owner: str):
+    await mgr().close(sid, owner)
+    return {"ok": True}
+
+
+@app.post("/sessions/{sid}/navigate", dependencies=[Depends(auth)])
+async def navigate(sid: str, req: Nav):
+    return await mgr().navigate(mgr().get(sid, req.owner), req.url)
+
+
+@app.post("/sessions/{sid}/snapshot", dependencies=[Depends(auth)])
+async def snapshot(sid: str, req: Snap):
+    return await mgr().snapshot(mgr().get(sid, req.owner), find=req.find, max_elements=req.max_elements,
+                                text_chars=req.text_chars, text_offset=req.text_offset)
+
+
+@app.post("/sessions/{sid}/inspect", dependencies=[Depends(auth)])
+async def inspect(sid: str, req: Ref):
+    return await mgr().inspect(mgr().get(sid, req.owner), req.ref)
+
+
+@app.post("/sessions/{sid}/act", dependencies=[Depends(auth)])
+async def act(sid: str, req: Act):
+    return await mgr().act(mgr().get(sid, req.owner), req.action, ref=req.ref, text=req.text,
+                           option=req.option, submit=req.submit, direction=req.direction,
+                           seconds=req.seconds, expect=req.expect, approved=req.approved)
+
+
+@app.post("/sessions/{sid}/screenshot", dependencies=[Depends(auth)])
+async def screenshot(sid: str, req: Shot):
+    raw = await mgr().screenshot(mgr().get(sid, req.owner), req.ref, req.quality)
+    return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/sessions/{sid}/download", dependencies=[Depends(auth)])
+async def download(sid: str, req: Dl):
+    if not req.ref and not req.url:
+        raise Error(422, "download", "pass ref or url")
+    raw, name, mime = await mgr().download(mgr().get(sid, req.owner), ref=req.ref, url=req.url,
+                                           expect=req.expect)
+    return Response(raw, media_type=mime, headers={
+        "X-Filename": base64.urlsafe_b64encode(name.encode()).decode(), "Cache-Control": "no-store"})
+
+
+@app.post("/sessions/{sid}/input", dependencies=[Depends(auth)])
+async def user_input(sid: str, req: Input):
+    s = mgr().get(sid, req.owner)
+    if req.kind == "navigate":
+        return await mgr().navigate(s, req.text, by="user")
+    return await mgr().user_input(s, req.kind, x=req.x, y=req.y, text=req.text, key=req.key, dy=req.dy)
+
+
+@app.post("/sessions/{sid}/holder", dependencies=[Depends(auth)])
+async def holder(sid: str, req: Holder):
+    s = mgr().get(sid, req.owner)
+    s.holder = req.holder
+    return await mgr().state(s)
+
+
+def _store() -> profiles.Store:
+    st: profiles.Store = STATE["profiles"]
+    if not st.enabled:
+        raise Error(503, "profiles_off", "saved logins are not configured (BROWSER_PROFILE_KEY_FILE)")
+    return st
+
+
+@app.post("/sessions/{sid}/login/save", dependencies=[Depends(auth)])
+async def login_save(sid: str, req: Site):
+    s = mgr().get(sid, req.owner)
+    try:
+        n = _store().remember(s.owner, req.site, await mgr().cookies(s))
+    except ValueError:
+        raise Error(422, "site", "invalid site")
+    if not n:
+        raise Error(404, "no_cookies", "no cookies of this site in the session: log in first")
+    return {"site": profiles.site_of(req.site), "cookies": n}
+
+
+@app.post("/sessions/{sid}/login/load", dependencies=[Depends(auth)])
+async def login_load(sid: str, req: Site):
+    s = mgr().get(sid, req.owner)
+    try:
+        data = _store().load(s.owner, req.site)
+    except ValueError:
+        raise Error(422, "site", "invalid site")
+    if not data:
+        raise Error(404, "no_login", "no saved login for this site")
+    return {"site": data["site"], "cookies": await mgr().add_cookies(s, data.get("cookies") or []),
+            "saved_at": data.get("saved_at")}
+
+
+@app.get("/logins", dependencies=[Depends(auth)])
+async def logins(owner: str):
+    st: profiles.Store = STATE["profiles"]
+    if not st.enabled:
+        return {"enabled": False, "results": []}
+    return {"enabled": True, "results": st.sites(check_owner(owner))}
+
+
+@app.delete("/logins/{site}", dependencies=[Depends(auth)])
+async def login_delete(site: str, owner: str):
+    try:
+        ok = _store().delete(check_owner(owner), site)
+    except ValueError:
+        raise Error(422, "site", "invalid site")
+    return {"deleted": ok}

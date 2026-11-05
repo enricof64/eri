@@ -1,0 +1,180 @@
+"""Saved logins (SPEC §157.3): a site's cookies per owner, encrypted at rest.
+
+ERI never sees a password. To log in to a site the person opens the live
+view, logs in THEMSELVES, and presses «Salva accesso»: the cookies of that
+site (the registrable part of the host and its subdomains) are stored here.
+A later session may load them, after a phone approval in brain-assist.
+
+- key: `BROWSER_PROFILE_KEY_FILE` or `BROWSER_PROFILE_KEY` (32 random bytes,
+  hex; e.g. `openssl rand -hex 32`). Without it saved logins are off (503).
+- per owner: AES-256-GCM with a key derived by HKDF(master, owner); the
+  associated data binds the file to owner and site, so a file copied to
+  another owner's folder or renamed does not decrypt.
+- file names are an HMAC of the site: the folder does not list the sites.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+SITE_RX = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$|^[a-z0-9-]{1,63}$")
+MAX_COOKIES = 300
+
+
+class NotConfigured(RuntimeError):
+    pass
+
+
+def site_of(host: str) -> str:
+    """The cookie site of a host: without a leading `www.` (good enough for
+    the login of one site; a public-suffix list is not worth a dependency)."""
+    h = (host or "").strip().lower().rstrip(".")
+    if h.startswith("www."):
+        h = h[4:]
+    if not SITE_RX.match(h):
+        raise ValueError("invalid site")
+    return h
+
+
+def cookie_matches(cookie_domain: str, site: str) -> bool:
+    d = (cookie_domain or "").lstrip(".").lower()
+    # the site itself, its subdomains, and a parent domain it logs in through
+    # (`.example.com` for `shop.example.com`), never a bare suffix (`com`)
+    return d == site or d.endswith("." + site) or (site.endswith("." + d) and "." in d)
+
+
+class Store:
+    def __init__(self, root: str, key: Optional[bytes]):
+        self.root = Path(root)
+        self.key = key
+
+    @classmethod
+    def from_env(cls) -> "Store":
+        root = os.getenv("BROWSER_PROFILES_DIR", "/data/profiles")
+        path = os.getenv("BROWSER_PROFILE_KEY_FILE", "")
+        key = None
+        raw = b""
+        if path and os.path.isfile(path):
+            raw = Path(path).read_bytes().strip()
+        elif os.getenv("BROWSER_PROFILE_KEY"):
+            raw = os.environ["BROWSER_PROFILE_KEY"].strip().encode()
+        if raw:
+            try:
+                key = bytes.fromhex(raw.decode("ascii"))
+            except (UnicodeDecodeError, ValueError):
+                key = raw
+            if len(key) < 32:
+                key = None
+        return cls(root, key)
+
+    @property
+    def enabled(self) -> bool:
+        return self.key is not None
+
+    def _owner_key(self, owner: str) -> bytes:
+        if self.key is None:
+            raise NotConfigured("saved logins are not configured (BROWSER_PROFILE_KEY_FILE)")
+        return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"eri-browser-profiles-v1",
+                    info=owner.encode()).derive(self.key[:64])
+
+    def _dir(self, owner: str) -> Path:
+        return self.root / hashlib.sha256(b"owner:" + owner.encode()).hexdigest()[:24]
+
+    def _file(self, owner: str, site: str) -> Path:
+        name = hmac.new(self._owner_key(owner), b"site:" + site.encode(), hashlib.sha256).hexdigest()[:32]
+        return self._dir(owner) / f"{name}.bin"
+
+    def save(self, owner: str, site: str, cookies: List[Dict[str, Any]]) -> int:
+        site = site_of(site)
+        mine = [c for c in cookies if cookie_matches(str(c.get("domain") or ""), site)][:MAX_COOKIES]
+        if not mine:
+            return 0
+        body = json.dumps({"site": site, "saved_at": int(time.time()), "cookies": mine}).encode()
+        nonce = secrets.token_bytes(12)
+        ct = AESGCM(self._owner_key(owner)).encrypt(nonce, body, f"{owner}|{site}".encode())
+        d = self._dir(owner)
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        f = self._file(owner, site)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_bytes(b"EB1" + nonce + ct)
+        os.chmod(tmp, 0o600)
+        tmp.replace(f)
+        return len(mine)
+
+    def _read(self, owner: str, f: Path, site: str) -> Optional[Dict[str, Any]]:
+        raw = f.read_bytes()
+        if raw[:3] != b"EB1":
+            return None
+        try:
+            body = AESGCM(self._owner_key(owner)).decrypt(raw[3:15], raw[15:], f"{owner}|{site}".encode())
+        except Exception:  # noqa: BLE001 - tampered, or another owner's file
+            return None
+        return json.loads(body)
+
+    def load(self, owner: str, site: str) -> Optional[Dict[str, Any]]:
+        site = site_of(site)
+        f = self._file(owner, site)
+        if not f.is_file():
+            return None
+        return self._read(owner, f, site)
+
+    def delete(self, owner: str, site: str) -> bool:
+        site = site_of(site)
+        f = self._file(owner, site)
+        if f.is_file():
+            f.unlink()
+            self._index(owner, remove=site)
+            return True
+        return False
+
+    # The list of an owner's sites is itself one encrypted file (the file
+    # names do not say which site they hold).
+    def _index_file(self, owner: str) -> Path:
+        return self._dir(owner) / "index.bin"
+
+    def _index(self, owner: str, add: Optional[str] = None, remove: Optional[str] = None) -> List[Dict[str, Any]]:
+        key = self._owner_key(owner)
+        f = self._index_file(owner)
+        items: Dict[str, int] = {}
+        if f.is_file():
+            raw = f.read_bytes()
+            try:
+                items = json.loads(AESGCM(key).decrypt(raw[3:15], raw[15:], f"{owner}|index".encode()))
+            except Exception:  # noqa: BLE001
+                items = {}
+        if add:
+            items[add] = int(time.time())
+        if remove:
+            items.pop(remove, None)
+        if add or remove:
+            nonce = secrets.token_bytes(12)
+            ct = AESGCM(key).encrypt(nonce, json.dumps(items).encode(), f"{owner}|index".encode())
+            self._dir(owner).mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_bytes(b"EB1" + nonce + ct)
+            os.chmod(tmp, 0o600)
+            tmp.replace(f)
+        return [{"site": s, "saved_at": t} for s, t in sorted(items.items())
+                if self._file(owner, s).is_file()]
+
+    def remember(self, owner: str, site: str, cookies: List[Dict[str, Any]]) -> int:
+        n = self.save(owner, site, cookies)
+        if n:
+            self._index(owner, add=site_of(site))
+        return n
+
+    def sites(self, owner: str) -> List[Dict[str, Any]]:
+        if not self._dir(owner).is_dir():
+            return []
+        return self._index(owner)

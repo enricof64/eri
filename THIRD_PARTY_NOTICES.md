@@ -213,7 +213,7 @@ this scan should be repeated before each release.
 | `olefile` | BSD-2-Clause | `uvicorn` | BSD-3-Clause |
 | `ollama` | MIT | `xlrd` | BSD-3-Clause |
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
-| `openpyxl` | MIT |  | |
+| `openpyxl` | MIT | `playwright` | Apache-2.0 |
 
 `pypdfium2` wheels contain a PDFium binary (BSD-3-Clause / Apache-2.0) built
 with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0
@@ -225,6 +225,13 @@ as installed.
 Also installed by Dockerfiles: `vdirsyncer` (BSD-3-Clause), `ruff` (MIT), and
 [himalaya](https://github.com/pimalaya/himalaya) (Apache-2.0 / MIT) in
 brain-assist.
+
+`playwright` (browser-agent, SPEC §157) downloads, at image build time, the
+Chromium headless shell build its version pins (`playwright install
+--only-shell chromium`): Chromium is BSD-3-Clause with the notices of its
+third-party components in the image (`/ms-playwright/chromium_headless_shell-*/`);
+the Playwright driver bundles Node.js (MIT). The Debian libraries Chromium needs
+come from the distribution, under their own licences.
 
 ### 2.3 Go (`wa-bridge`)
 
