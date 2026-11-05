@@ -3479,7 +3479,8 @@
             "always": "in every answer",
             "on_request": "read when needed",
             "demoted": "too long: read when needed",
-            "catalog": "in the catalog: when you ask"
+            "catalog": "in the catalog: when you ask",
+            "tomorrow": "learned today: listed from tomorrow"
           },
           "f": {
             "name": "Name",
@@ -3577,6 +3578,53 @@
             "both": "ERI and ERI Code",
             "show": "Show",
             "all": "All"
+          },
+          "learn": {
+            "title": "Procedures ERI learned",
+            "lead": "ERI saves on its own how to do a task that comes back: after a multi-step job that worked, when you correct it («no, do it like this»), when a «Not right» diagnosis finds a better way of working, or when you ask it to («remember how to do it»). They are short procedures, not facts: facts stay in the memories. ERI sees only the name and description (from the next day) and reads the text when needed. You can read, edit or turn them off, or undo ERI's last change.",
+            "toggle": "ERI saves procedures on its own",
+            "empty": "ERI has not learned any procedure yet.",
+            "why": {
+              "task": "from a job that worked",
+              "correction": "from your correction",
+              "diagnosis": "from a «Not right» diagnosis",
+              "explicit": "at your request",
+              "import": "imported: to review"
+            },
+            "new": "new",
+            "unused": "not used for a while",
+            "contested": "to review: answers marked «Not right»",
+            "never_used": "Not used yet",
+            "used": "Used {n} times, last on {date}",
+            "undo": "Undo ERI's last change",
+            "undo_confirm": "Put «{name}» back to the text before ERI's change?",
+            "undo_confirm_delete": "ERI just created «{name}»: undoing deletes it. Go ahead?",
+            "undone": "Undone",
+            "export_mine": "Export my skills",
+            "export_learned": "Export the procedures",
+            "versions": "Versions",
+            "version_line": "v{n} · {who} · {reason} · {date}",
+            "current": "current",
+            "by_eri": "ERI",
+            "by_you": "you",
+            "revert": "Restore",
+            "revert_confirm": "Restore version {n}? The current text stays among the versions.",
+            "reason": {
+              "created": "created",
+              "edit": "edited",
+              "revert": "restored",
+              "undo": "undone",
+              "task": "from a job that worked",
+              "correction": "from a correction",
+              "diagnosis": "from a «Not right» diagnosis",
+              "explicit": "on request",
+              "import": "imported"
+            },
+            "note": {
+              "hermes_tools": "It names another assistant's tools (e.g. skill_view, terminal): ERI has different ones. Fix the steps before turning it on.",
+              "unused": "The other assistant never used it.",
+              "long": "Longer than an ERI procedure (4000 characters): consider shortening it."
+            }
           }
         },
         "update_available": "Update available",

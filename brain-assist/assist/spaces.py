@@ -49,7 +49,7 @@ CACHE_TTL = 60.0
 #: PR 7 (SPEC §54) also the work that runs later, whose stores now keep the
 #: space: background tasks, Deep Search and follow-ups.
 SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", "read_url",
-                         "artifact", "convert_file", "ask_user", "load_skill", "timer",
+                         "artifact", "convert_file", "ask_user", "load_skill", "save_skill", "timer",
                          "delegate_task", "background_task_status", "deep_research",
                          "research_status", "follow_up",
                          # SPEC §59: tickets; mem0-api applies the person's

@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { skillGroups, promptState, fitsAlways, skillBody, MODES, fold, matches, byCollection,
-  collectionBody, tickedTokens, agentNeeds, reaches, TARGETS } from '../js/chat/skills.js';
+  collectionBody, tickedTokens, agentNeeds, reaches, TARGETS, splitLearned, learnedBadges, usageLine,
+  undoConfirmKey, LEARN_WHY } from '../js/chat/skills.js';
+import { readFileSync } from 'node:fs';
 
 test('groups by origin, server order kept, unknown origins dropped', () => {
   const g = skillGroups([
@@ -89,4 +91,35 @@ test('target (§42.11): which side a skill reaches; the form sends a valid one o
   assert.equal(reaches({ target: 'chat' }, ''), true);
   assert.equal(skillBody({ name: 'p', body: 'b', target: 'code' }).target, 'code');
   assert.equal(skillBody({ name: 'p', body: 'b', target: 'x' }).target, undefined);
+});
+
+// ── procedural memory (SPEC §159) ───────────────────────────────────────────
+
+test('learned procedures: own group, badges, usage line, undo text', () => {
+  const g = splitLearned([{ id: 'a' }, { id: 'b', learned: { why: 'task' } }, null, { id: 'c' }]);
+  assert.deepEqual(g.learned.map(s => s.id), ['b']);
+  assert.deepEqual(g.others.map(s => s.id), ['a', 'c']);
+  assert.deepEqual(learnedBadges({ id: 'x' }), []);
+  const b = learnedBadges({ learned: { why: 'correction', new: true }, stale: 'contested' });
+  assert.deepEqual(b.map(x => x.key), ['tab.chat.studio.sk.learn.why.correction', 'tab.chat.studio.sk.learn.new',
+    'tab.chat.studio.sk.learn.contested']);
+  assert.equal(learnedBadges({ learned: { why: 'weird' }, stale: 'unused' })[0].key, 'tab.chat.studio.sk.learn.why.task');
+  assert.equal(learnedBadges({ learned: { why: 'task' }, stale: 'unused' })[1].tone, 'warn');
+  assert.ok(LEARN_WHY.includes('diagnosis') && LEARN_WHY.includes('import'));
+  assert.equal(usageLine({ usage: { uses: 0 } }).key, 'tab.chat.studio.sk.learn.never_used');
+  const u = usageLine({ usage: { uses: 3, last_used_at: 1767225600 } });
+  assert.deepEqual(u, { key: 'tab.chat.studio.sk.learn.used', vars: { n: 3, date: '2026-01-01' } });
+  assert.equal(undoConfirmKey({ learned: { undo: true, versions: 1 } }), 'tab.chat.studio.sk.learn.undo_confirm_delete');
+  assert.equal(undoConfirmKey({ learned: { undo: true, versions: 3 } }), 'tab.chat.studio.sk.learn.undo_confirm');
+  assert.equal(promptState({ enabled: true, mode: 'on_request', in_prompt: 'tomorrow' }).key, 'tomorrow');
+});
+
+test('nginx forwards the versions, undo, revert and export routes, nothing more', () => {
+  const conf = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+  const loc = conf.split('\n').find(l => l.includes('location ~ "^/assist/v1/(chat/completions'));
+  const rx = new RegExp(loc.match(/"(\^[^"]+)"/)[1]);
+  for (const p of ['skills/export', 'skills/ab-12/versions', 'skills/ab-12/versions/3', 'skills/ab-12/undo',
+    'skills/ab-12/revert', 'skills/settings']) assert.ok(rx.test(`/assist/v1/${p}`), p);
+  for (const p of ['skills/learned/candidates', 'skills/ab/versions/x', 'skills/ab/undo/x'])
+    assert.ok(!rx.test(`/assist/v1/${p}`), p);
 });

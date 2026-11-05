@@ -3554,7 +3554,8 @@
             "always": "in ogni risposta",
             "on_request": "letta quando serve",
             "demoted": "troppo lunga: letta quando serve",
-            "catalog": "nel catalogo: su tua richiesta"
+            "catalog": "nel catalogo: su tua richiesta",
+            "tomorrow": "imparata oggi: in elenco da domani"
           },
           "f": {
             "name": "Nome",
@@ -3652,6 +3653,53 @@
             "both": "ERI e ERI Code",
             "show": "Mostra",
             "all": "Tutte"
+          },
+          "learn": {
+            "title": "Procedure imparate da ERI",
+            "lead": "ERI salva da solo come si fa un compito che ritorna: dopo un lavoro in più passi riuscito, quando lo correggi («no, si fa così»), quando una diagnosi «Non va» trova un modo di lavorare migliore o quando glielo chiedi («ricordati come si fa»). Sono procedure brevi, non fatti: i fatti restano nelle memorie. ERI vede solo nome e descrizione (dal giorno dopo) e legge il testo quando serve. Puoi leggerle, modificarle, spegnerle o annullare l'ultima modifica di ERI.",
+            "toggle": "ERI salva da solo le procedure",
+            "empty": "ERI non ha ancora imparato procedure.",
+            "why": {
+              "task": "da un lavoro riuscito",
+              "correction": "da una tua correzione",
+              "diagnosis": "da una diagnosi «Non va»",
+              "explicit": "su tua richiesta",
+              "import": "importata: da rivedere"
+            },
+            "new": "nuova",
+            "unused": "non usata da tempo",
+            "contested": "da rivedere: risposte segnate «Non va»",
+            "never_used": "Non ancora usata",
+            "used": "Usata {n} volte, l'ultima il {date}",
+            "undo": "Annulla ultima modifica di ERI",
+            "undo_confirm": "Riportare «{name}» al testo di prima della modifica di ERI?",
+            "undo_confirm_delete": "ERI ha appena creato «{name}»: annullarla la elimina. Procedere?",
+            "undone": "Annullato",
+            "export_mine": "Esporta le mie skill",
+            "export_learned": "Esporta le procedure",
+            "versions": "Versioni",
+            "version_line": "v{n} · {who} · {reason} · {date}",
+            "current": "attuale",
+            "by_eri": "ERI",
+            "by_you": "tu",
+            "revert": "Ripristina",
+            "revert_confirm": "Ripristinare la versione {n}? Il testo attuale resta fra le versioni.",
+            "reason": {
+              "created": "creata",
+              "edit": "modificata",
+              "revert": "ripristinata",
+              "undo": "annullata",
+              "task": "da un lavoro riuscito",
+              "correction": "da una correzione",
+              "diagnosis": "da una diagnosi «Non va»",
+              "explicit": "su richiesta",
+              "import": "importata"
+            },
+            "note": {
+              "hermes_tools": "Nomina strumenti di un altro assistente (per esempio skill_view, terminal): ERI ne ha altri. Correggi i passi prima di attivarla.",
+              "unused": "L'altro assistente non l'ha mai usata.",
+              "long": "Più lunga di una procedura di ERI (4000 caratteri): valuta di accorciarla."
+            }
           }
         },
         "update_available": "Aggiornamento disponibile",

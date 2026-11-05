@@ -75,7 +75,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from . import brain, llm, workers
+from . import brain, llm, skills, workers
+from .skills import learn
 from .config import settings
 from .errors import ApiError
 from .history import service as history
@@ -211,12 +212,15 @@ def turn_record(user_text: str, answer: str, calls: List[Tuple[str, Dict[str, An
 
 
 def _record_of(user_text: str, answer: str, names: List[str], device: List[str],
-               remembered: List[str]) -> Dict[str, Any]:
+               remembered: List[str], skills_used: Optional[List[str]] = None) -> Dict[str, Any]:
     private = any(PRIVATE_TOOLS.match(n) for n in names)
-    return {"user": _clip(user_text),
-            "answer": "(ha consultato la posta: contenuto non conservato)" if private
-            else _clip(answer),
-            "tools": names, "device": device, "remembered": [_clip(r, 300) for r in remembered]}
+    out = {"user": _clip(user_text),
+           "answer": "(ha consultato la posta: contenuto non conservato)" if private
+           else _clip(answer),
+           "tools": names, "device": device, "remembered": [_clip(r, 300) for r in remembered]}
+    if skills_used:
+        out["skills"] = list(skills_used)       # SPEC §159: the skills the turn loaded
+    return out
 
 
 def _shared_owner(owner: str, p) -> bool:
@@ -299,7 +303,7 @@ def episode_turns(row: Dict[str, Any]) -> List[Dict[str, Any]]:
         meta = (am or {}).get("meta") or {}
         turns.append(_record_of(um.get("content") or "", (am or {}).get("content") or "",
                                 list(meta.get("tools") or []), list(meta.get("device_tools") or []),
-                                list(meta.get("remembered") or [])))
+                                list(meta.get("remembered") or []), list(meta.get("skills") or [])))
     return turns[-MAX_TURNS:]
 
 
@@ -574,15 +578,23 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     if not turns:
         STATS["skipped_trivial"] += 1
         return {**res, "status": "skipped", "reason": "empty"}
-    if not has_substance(turns):
+    # SPEC §159: a conversation may hold a procedure without holding a fact
+    may_learn = learn.worth_review(turns) is not None
+    if not has_substance(turns) and not may_learn:
         STATS["skipped_trivial"] += 1
         return {**res, "status": "skipped", "reason": "trivial"}
     if sensitive_episode(row, turns):
         STATS["skipped_sensitive"] += 1
         return {**res, "status": "skipped", "reason": "sensitive_health"}
+    who = ((reg.get("users", {}).get(uid) or {}).get("display_name") or uid)
+    skill = await _learn(row, uid, turns, who) if may_learn else None
+    if skill is not None:
+        res["skill"] = skill
+    if not has_substance(turns):
+        STATS["skipped_trivial"] += 1
+        return {**res, "status": "skipped", "reason": "trivial"}
 
     remembered = [r for t in turns for r in t.get("remembered", [])]
-    who = ((reg.get("users", {}).get(uid) or {}).get("display_name") or uid)
     conversation = render(turns, who)
     keys = await _fact_keys(uid, conversation)
     prompt = PROMPT.format(
@@ -630,6 +642,26 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     return {**res, "status": "done", "facts": len(written), "facts_would": len(would),
             "duplicates": len(dups), "journal_chars": journal,
             "fact_keys": [f.get("fact_key") for f in written + would if f.get("fact_key")]}
+
+
+async def _learn(row: Dict[str, Any], uid: str, turns: List[Dict[str, Any]], who: str
+                 ) -> Optional[Dict[str, Any]]:
+    """SPEC §159: the procedure review of an ended conversation. The skill is
+    the PERSON's: in a work space the chat's author (scope work), never the
+    space's scope. Dry run (MEMORY_END_SESSION_MODE): nothing reviewed."""
+    if _cfg()["mode"] != "live":
+        return None
+    conv = history.conversation_row(row["conversation_id"]) or {}
+    meta = conv.get("meta") or {}
+    if conv.get("space_id"):
+        person, scope = conv.get("author") or "", skills.SCOPE_WORK
+    else:
+        person, scope = uid, skills.SCOPE_PERSONAL
+    if not person:
+        return None
+    return await learn.review_episode(person, turns, who=who, scope=scope,
+                                      ctx={"conversation_id": row["conversation_id"],
+                                           "agent_id": meta.get("agent_id")})
 
 
 def due(now: Optional[float] = None) -> List[Dict[str, Any]]:

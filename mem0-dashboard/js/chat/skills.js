@@ -34,6 +34,8 @@ export function skillGroups(list) {
  */
 export function promptState(s) {
   if (!s || !s.enabled || !s.in_prompt) return { key: 'off', tone: 'idle' };
+  // SPEC §159: a procedure ERI learned today is listed from tomorrow (prompt cache)
+  if (s.in_prompt === 'tomorrow') return { key: 'tomorrow', tone: 'idle' };
   if (s.mode === 'always' && s.in_prompt === 'on_request') return { key: 'demoted', tone: 'warn' };
   return { key: s.in_prompt, tone: s.in_prompt === 'always' ? 'ok' : 'idle' };
 }
@@ -140,4 +142,42 @@ export function agentNeeds(a) {
   if (rq.device) out.push({ key: 'device', vars: {}, tone: 'idle' });
   if (!out.length) out.push({ key: 'ready', vars: {}, tone: 'ok' });
   return out;
+}
+
+// ── procedural memory (SPEC §159) ───────────────────────────────────────────
+
+/** Why ERI wrote a procedure (the server's `learned.why`). */
+export const LEARN_WHY = ['task', 'correction', 'diagnosis', 'explicit', 'import'];
+
+/** My skills split: the procedures ERI learned, and the rest (in server order). */
+export function splitLearned(list) {
+  const learned = [];
+  const others = [];
+  for (const s of list || []) if (s) (s.learned ? learned : others).push(s);
+  return { learned, others };
+}
+
+/** Badges of a learned procedure, as i18n keys with a tone: why, «nuova», to look at again. */
+export function learnedBadges(s) {
+  if (!s || !s.learned) return [];
+  const why = LEARN_WHY.includes(s.learned.why) ? s.learned.why : 'task';
+  const out = [{ key: `tab.chat.studio.sk.learn.why.${why}`, tone: 'idle' }];
+  if (s.learned.new) out.push({ key: 'tab.chat.studio.sk.learn.new', tone: 'ok' });
+  if (s.stale === 'contested') out.push({ key: 'tab.chat.studio.sk.learn.contested', tone: 'warn' });
+  else if (s.stale === 'unused') out.push({ key: 'tab.chat.studio.sk.learn.unused', tone: 'warn' });
+  return out;
+}
+
+/** The usage line of a learned procedure: an i18n key and its values (`date` formats a ms timestamp). */
+export function usageLine(s, date = d => new Date(d).toISOString().slice(0, 10)) {
+  const u = (s && s.usage) || {};
+  const n = Number(u.uses) || 0;
+  if (!n) return { key: 'tab.chat.studio.sk.learn.never_used', vars: {} };
+  return { key: 'tab.chat.studio.sk.learn.used', vars: { n, date: date((Number(u.last_used_at) || 0) * 1000) } };
+}
+
+/** «Annulla» on a procedure: confirm text key (ERI just created it → deleted). */
+export function undoConfirmKey(s) {
+  return s && s.learned && s.learned.undo && s.learned.versions === 1
+    ? 'tab.chat.studio.sk.learn.undo_confirm_delete' : 'tab.chat.studio.sk.learn.undo_confirm';
 }

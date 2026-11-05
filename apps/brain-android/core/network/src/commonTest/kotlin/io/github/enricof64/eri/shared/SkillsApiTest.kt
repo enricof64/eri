@@ -48,6 +48,17 @@ class SkillsApiTest {
         assertEquals(SkillEntry.MODE_ON_REQUEST, l.skills[1].mode)
     }
 
+    @Test fun learnedProcedureDecodes() = runTest {
+        // SPEC §159: a procedure ERI wrote, listed from tomorrow; unknown learned fields ignored
+        val l = api(body = """{"skills":[{"id":"report-1a2b","name":"Monthly report","enabled":true,
+            "in_prompt":"tomorrow","learned":{"why":"correction","new":true,"undo":true,"versions":1},
+            "usage":{"uses":0},"stale":null},{"id":"x","name":"X"}]}""").list()
+        assertEquals("correction", l.skills[0].learned?.why)
+        assertTrue(l.skills[0].learned?.new == true)
+        assertEquals("tomorrow", l.skills[0].inPrompt)
+        assertNull(l.skills[1].learned)
+    }
+
     @Test fun stateSendsOnlyWhatChanged() = runTest {
         api(body = """{"id":"adhd-focus","name":"A","enabled":false}""").setState("adhd-focus", enabled = false)
         assertEquals(HttpMethod.Put, seen[0].method)

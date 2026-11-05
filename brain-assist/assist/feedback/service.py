@@ -190,6 +190,12 @@ async def run(fid: str) -> Optional[Dict[str, Any]]:
                 raise ApiError(404, "feedback.gone", "the conversation or the answer no longer exists")
             tr = trace.build(st, conv, msg, r.get("note") or "")
             verdict = await diagnose.run(tr)
+            # SPEC §159: the procedures the answer used, and a fix that is a way of working
+            from ..skills import learn
+            sk = learn.after_feedback(r["person"], msg, verdict, space_id=r.get("space_id"),
+                                      ctx={"conversation_id": r["conversation_id"], "report_id": fid})
+            if sk and sk.get("action") in ("created", "updated"):
+                verdict["skill"] = sk
             ticket = await _ticket(r, verdict, tr)
             store.finish(fid, "done", trace=tr, verdict=verdict, ticket=ticket)
         except ApiError as e:

@@ -35,6 +35,7 @@
     <string name="studio_tab_skills">Skills</string>
     <string name="studio_skills_lead">Text-only guidance on how ERI answers you. «Catalog»: ERI uses it only when you ask («use the … skill»). New skills, imports from a URL or a collection: dashboard → Chat → Studio → Skill.</string>
     <string name="studio_skills_title">ERI skills</string>
+    <string name="studio_skills_learned">learned by ERI</string>
     <string name="studio_skills_empty">No skills on this server.</string>
     <string name="studio_skills_error">Skills not available: %1$s</string>
     <string name="studio_skills_always">Always on</string>

@@ -19,7 +19,7 @@ from typing import Any, Dict
 
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, register
-from . import EXACT, TOOL_NAME, entries_for, limits, load_text, search
+from . import EXACT, TOOL_NAME, entries_for, limits, load_text, note_used, search
 
 NAME = TOOL_NAME
 LIST_MAX = 8
@@ -38,6 +38,16 @@ def _line(e) -> str:
     return f"- {e.skill.id} — {e.skill.name}" + (f": {d}" if d else "")
 
 
+def person_of(p: Principal) -> str:
+    """Whose skills a turn uses: the speaker in a work space, else the user."""
+    return p.speaker if getattr(p, "space", None) is not None else p.user_id
+
+
+def _loaded(ctx: ToolContext, s) -> str:
+    note_used(person_of(ctx.principal), s.id)     # SPEC §159: usage of a skill
+    return load_text(s)
+
+
 async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     sid = str(args.get("id") or "").strip()
     query = str(args.get("query") or "").strip()
@@ -45,7 +55,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     mine = [e for e in every if e.enabled]
     exact = next((x for x in mine if x.skill.id == sid.lower()), None) if sid else None
     if exact is not None:
-        return load_text(exact.skill)
+        return _loaded(ctx, exact.skill)
     q = query or sid
     if not q:
         cat = [e for e in mine if e.mode == "catalog"]
@@ -57,7 +67,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     hits = search(mine, q, LIST_MAX)
     if hits and (hits[0][0] >= EXACT or len(hits) == 1
                  or (hits[0][0] >= 3 and hits[0][0] >= 2 * hits[1][0])):
-        return load_text(hits[0][1].skill)
+        return _loaded(ctx, hits[0][1].skill)
     if hits:
         return ("Multiple skills match «" + q[:80] + "»: pick the right one and call "
                 "load_skill with its id (or ask the user which one):\n" + "\n".join(_line(e) for _, e in hits))

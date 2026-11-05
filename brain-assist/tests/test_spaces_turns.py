@@ -179,7 +179,7 @@ def test_skill_scope_api_and_default(client, fake, world):
     v = client.put(f"/v1/skills/{sid}/state", headers=H_ALICE, json={"scope": "work"}).json()
     assert v["scope"] == "work" and v["custom_scope"] is True
     assert client.put("/v1/skills/settings", headers=H_ALICE,
-                      json={"default_scope": "everywhere"}).json() == {"default_scope": "everywhere"}
+                      json={"default_scope": "everywhere"}).json()["default_scope"] == "everywhere"
     new = client.post("/v1/skills", headers=H_ALICE,
                       json={"name": "Nuova", "body": "x", "mode": "on_request"}).json()
     assert new["scope"] == "everywhere"
