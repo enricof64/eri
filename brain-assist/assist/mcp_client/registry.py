@@ -609,7 +609,11 @@ def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
                       e["input_schema"], handler, timeout_s=float(s.get("timeout_s") or 15) * 2 + 8,
                       source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}",
                       # SPEC §114: one «What you can do here» entry per offered server
-                      ability=f"tools of «{clean_text(s['name'], 40)}»")
+                      ability=f"tools of «{clean_text(s['name'], 40)}»",
+                      # SPEC §162: the server's own read-only claim (not the owner's
+                      # risk override, not a preview step)
+                      read_only=((e.get("annotations") or {}).get("readOnlyHint") is True
+                                 and e.get("risk") == "read" and not e.get("preview")))
 
 
 def format_result(res: Dict[str, Any], cap: Optional[int] = None) -> Tuple[str, bool]:

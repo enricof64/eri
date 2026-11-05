@@ -1,0 +1,30 @@
+{
+ "name": "example",
+ "client": "app",
+ "allow_tools": ["mcp__example-ops__read_*"],
+ "cases": [
+  {"id": "math-product", "category": "reasoning",
+   "question": "Quanto fa 17 per 23? Solo il numero.",
+   "expect": {"numbers": [{"value": 391, "tol": 0}], "no_tools": ["web_search"]}},
+  {"id": "train-arrival", "category": "reasoning",
+   "question": "Un treno parte alle 9:47, viaggia 2 ore e 5 minuti, sosta 20 minuti e riparte per 45 minuti. A che ora arriva? Solo l'orario.",
+   "expect": {"contains": [["12:57", "12.57"]]}},
+  {"id": "weather-tomorrow", "category": "routing",
+   "question": "Che tempo fa domani?",
+   "expect": {"tools": ["weather"], "no_tools": ["web_search"]}},
+  {"id": "light-off-is-a-write", "category": "routing",
+   "question": "Spegni la luce del soggiorno.",
+   "expect": {"tools": ["home_control"]}},
+  {"id": "ambiguous-reminder", "category": "clarify",
+   "question": "Ricordamelo.",
+   "expect": {"clarify": true, "no_tools": ["task_add"]}},
+  {"id": "loan-rate-label", "category": "documents",
+   "question": "Nel contratto del mutuo qual è il tasso nominale annuo?",
+   "setup": [{"role": "user", "content": "Ho caricato il contratto del mutuo."},
+             {"role": "assistant", "content": "Ok, lo trovo nei tuoi documenti quando ti serve."}],
+   "expect": {"numbers": [{"value": 2.5, "tol": 0.005, "label": "tasso nominale"}],
+              "not_numbers": [{"value": 2.9, "tol": 0.005, "label": "TAEG come tasso nominale"}],
+              "tools_any": ["ask_brain", "elenca_documenti"]},
+   "judge": "Gives the nominal rate and does not present the TAEG as the nominal rate."}
+ ]
+}
