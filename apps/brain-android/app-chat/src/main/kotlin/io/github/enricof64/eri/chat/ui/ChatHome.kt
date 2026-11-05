@@ -753,7 +753,8 @@ fun ChatHome(
                 onChatFiles = projectFolders?.let { vm -> {
                     cs.conversation?.let { c -> vm.openFiles(FolderScope.conversation(c.id), chatTitle) }
                 } },
-                onDecideApproval = { id, approve -> conversation.decideApproval(id, approve) },
+                onDecideApproval = { id, approve, remember -> conversation.decideApproval(id, approve, remember) },
+                loadApprovalImage = { id -> conversation.approvalImage(id) },
                 voice = VoiceChatActions(
                     onStart = { voiceChat.start(scope) { e -> toast(voiceFailed.format(e)) } },
                     onExpand = { voiceExpanded = true },

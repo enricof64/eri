@@ -100,4 +100,27 @@ class InlineApprovalsTest {
         val s = BrainJson.encodeToString(PushRegistration.serializer(), PushRegistration("https://x/up1", "d1", app = "chat"))
         assertTrue("\"app\":\"chat\"" in s, s)
     }
+
+    @Test
+    fun browserCardCarriesPictureAndRememberWhilePending() {
+        // SPEC §157.3: the page with the element outlined, «Consenti … per questa sessione»
+        val m = WsCodec.decodeServer(
+            """{"type":"approval_request","conversation_id":"c1","approval":{"id":"$id","kind":"browser",
+               "title":"ERI Browser chiede conferma","status":"pending","expires":2000000000,"can_approve":true,
+               "nonce":"$nonce","image":"/v1/app/approvals/$id/image",
+               "remember":"Consenti su shop.example per questa sessione"}}""",
+        )
+        val card = assertIs<ServerMessage.ApprovalRequested>(m).approval
+        assertEquals(id, card.imageId)
+        assertTrue(card.canRemember)
+        // a picture path that is not ours (another id, another host) is never fetched
+        assertNull(card.copy(image = "/v1/app/approvals/${"c".repeat(32)}/image").imageId)
+        assertNull(card.copy(image = "https://evil.example/x.jpg").imageId)
+        val done = card.mergedWith(ApprovalCard(id = id, status = "executed"))
+        assertEquals(card.image, done.image)
+        assertFalse(done.canRemember)
+        val body = BrainJson.encodeToString(io.github.enricof64.eri.shared.model.ApprovalDecision.serializer(),
+            io.github.enricof64.eri.shared.model.ApprovalDecision("approve", nonce, remember = true))
+        assertTrue("\"remember\":true" in body, body)
+    }
 }

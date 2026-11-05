@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
+from . import agents, attachments, brain, egress, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -584,7 +584,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             r.server_tools += [n for n in dict.fromkeys(agent.tools)
                                if n in REGISTRY and n not in CANONICAL and n not in r.server_tools
                                and n != project_folders.TOOL_NAME
-                               and (allowed_tools is None or n in allowed_tools)]
+                               and (allowed_tools is None or n in allowed_tools
+                                    # SPEC §157.3: the continuation after an approved
+                                    # browser step may read the resulting page
+                                    or (agent_servers and n in egress.AUTORESUME_AGENT_TOOLS))]
         # File allegati (ora o al turno prima)
         if files:
             attachments.store(sess, files)

@@ -39,6 +39,7 @@ TARGETS=(
   "health-agent/requirements.lock        3.14.8  gnu  health-agent/requirements.txt"
   "code-runner/requirements.lock         3.14.8  gnu  code-runner/requirements.txt"
   "brain-assist/requirements.lock        3.14.8  gnu  brain-assist/requirements.txt"
+  "browser-agent/requirements.lock       3.14.8  gnu  browser-agent/requirements.txt"
   "vdirsyncer/requirements.lock          3.14.8  musl vdirsyncer/requirements.txt"
   "code-sandbox/requirements.lock        3.14.8  gnu  code-sandbox/requirements.txt brain-assist/requirements.txt code-runner/requirements.txt"
   # CI test runner: one file for every Python of the matrix, hence --universal.

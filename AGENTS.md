@@ -30,6 +30,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
 | `chef-agent/`, `finance-agent/`, `health-agent/` | OpenAPI **tool servers** that brain-assist calls for the specialised agents (ERI Chef, Finance, Health) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
+| `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
 | `eri-pi/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |
 | `agentmemory/`, `agentmemory-gateway/` | Third-party agent memory, plus a per-owner auth gateway in front of it |
@@ -39,7 +40,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |
 | `docs/` | `brain-assist/SPEC.md` (contract, numbered §), `adr/`, `design/` (design docs before big changes), `deploy/`, `identity/`, `i18n.md`, `dev/` (these guides) |
-| `docker-compose.yml`, `.env.example` | The whole stack. Optional services sit behind profiles: `auth`, `code`, `chef`, `finance`, `health`, `agentmemory`. |
+| `docker-compose.yml`, `.env.example` | The whole stack. Optional services sit behind profiles: `auth`, `code`, `chef`, `finance`, `health`, `agentmemory`, `browser`. |
 
 Each service directory has the same name as its compose service and its
 published image (`.github/images.json`); a rename moves all three together.
@@ -68,7 +69,7 @@ node --test mem0-dashboard/tests/*.test.mjs
 (cd mem0-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
 for d in mem0-api brain-assist code-runner code-docker-proxy chef-agent \
-         finance-agent health-agent agentmemory-gateway noop-bridge; do
+         finance-agent health-agent agentmemory-gateway noop-bridge browser-agent; do
   (cd $d && python -m pytest tests -q) || break
 done
 

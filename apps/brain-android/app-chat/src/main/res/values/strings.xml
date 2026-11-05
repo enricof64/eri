@@ -729,6 +729,7 @@
     <string name="approval_card_agent">Asked by %1$s</string>
     <string name="approval_card_expires">Expires in %1$s</string>
     <string name="approval_card_on_phone">Approve on the phone: this profile cannot approve here.</string>
+    <string name="approval_card_image">The page, with the element ERI will use outlined</string>
     <string name="approval_unlock_subtitle">ERI asks to act on your behalf</string>
     <string name="approval_unlock_pin_subtitle">The phone PIN is needed: first approval of this profile, or fingerprints/faces changed</string>
     <string name="approval_details_show">Technical details</string>

@@ -12,6 +12,7 @@
  */
 
 const HEX32 = /^[0-9a-f]{32}$/;
+const IMAGE = /^\/v1\/app\/approvals\/[0-9a-f]{32}\/image$/;
 
 /** Keep only what the card needs, with safe types. */
 export function cleanCard(a) {
@@ -30,6 +31,10 @@ export function cleanCard(a) {
     summary: a.summary ? String(a.summary) : '',
     result: a.result ? String(a.result) : '',
     outcomeTitle: a.outcome_title ? String(a.outcome_title) : '',
+    // SPEC §157.3: the page with the element to click outlined, and the label
+    // of «allow for this session» (only while pending, only when offered)
+    image: IMAGE.test(String(a.image || '')) ? String(a.image) : '',
+    remember: typeof a.remember === 'string' ? a.remember.slice(0, 120) : '',
   };
 }
 
@@ -43,6 +48,7 @@ export function applyCard(cards, incoming) {
   const merged = {
     ...old, ...c,
     title: c.title || old.title, body: c.body || old.body, paramsText: c.paramsText || old.paramsText,
+    image: c.image || old.image, remember: c.status === 'pending' ? (c.remember || old.remember) : '',
     nonce: c.nonce || (c.status === 'pending' ? old.nonce : null),
   };
   merged.canApprove = merged.status === 'pending' && !!merged.nonce && (c.canApprove || old.canApprove);

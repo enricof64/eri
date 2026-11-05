@@ -109,7 +109,9 @@ class ConversationViewModel(
      * «Approva»/«Nega» on an approval card shown in the conversation (SPEC §26.3):
      * `POST /v1/app/approvals/{id}` with the active profile. Null = cards are read-only.
      */
-    private val decideApproval: (suspend (id: String, decision: String, nonce: String) -> ApprovalRequest)? = null,
+    private val decideApproval: (suspend (id: String, decision: String, nonce: String, remember: Boolean) -> ApprovalRequest)? = null,
+    /** SPEC §157.3: the picture of an approval card (ERI's browser page). */
+    private val approvalImageSource: (suspend (id: String) -> ByteArray)? = null,
     /**
      * The phone's Clock timer (SPEC §33): declared in hello as the device tool
      * `set_timer`, so an in-chat timer also rings in the Clock app (one alarm
@@ -1440,8 +1442,17 @@ class ConversationViewModel(
         }
     }
 
-    /** «Approva» (after the unlock, done by the screen) or «Nega» on a card. */
-    fun decideApproval(id: String, approve: Boolean) {
+    /** The picture of an approval card, or null (none, offline, another person's). */
+    suspend fun approvalImage(id: String): ByteArray? {
+        val load = approvalImageSource ?: return null
+        return try { load(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
+    /**
+     * «Approva» (after the unlock, done by the screen) or «Nega» on a card.
+     * `remember` (SPEC §157.3): «Consenti … per questa sessione», only when the card offers it.
+     */
+    fun decideApproval(id: String, approve: Boolean, remember: Boolean = false) {
         val call = decideApproval ?: return
         val card = _approvals.value.cards.firstOrNull { it.id == id } ?: return
         val nonce = card.nonce ?: return
@@ -1449,7 +1460,8 @@ class ConversationViewModel(
         _approvals.update { InlineApprovalsUi.sending(it, id) }
         viewModelScope.launch {
             try {
-                val r = call(id, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, nonce)
+                val r = call(id, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, nonce,
+                    approve && remember && card.canRemember)
                 _approvals.update { InlineApprovalsUi.confirmed(InlineApprovalsUi.decided(it, id, approve), id, r.status) }
             } catch (e: CancellationException) {
                 throw e

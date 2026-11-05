@@ -1595,7 +1595,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             NewProjectPhase.APPROVAL -> {
                 np.approval?.let { card ->
                     InlineApprovalCard(card, np.deciding, null,
-                        if (card.canApprove && card.nonce != null) vm::decideNewProjectApproval else null)
+                        if (card.canApprove && card.nonce != null) { approve: Boolean, _: Boolean -> vm.decideNewProjectApproval(approve) } else null)
                 }
                 Spacer(Modifier.height(Space.xs))
                 Text(stringResource(R.string.new_project_approval_waiting), style = MaterialTheme.typography.bodySmall)

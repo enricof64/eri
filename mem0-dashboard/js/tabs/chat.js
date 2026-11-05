@@ -67,6 +67,7 @@ import {
 import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } from '../chat/gallery.js';
 import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/ask.js';
 import * as appr from '../chat/approvals.js';
+import * as browserUi from '../chat/browser-ui.js';
 import * as tmr from '../chat/timers.js';
 import * as cctx from '../chat/chat-context.js';
 import {
@@ -109,6 +110,9 @@ const S = {
   me: null,
   // in-chat approval cards (SPEC §26.3), by conversation id
   approvals: {},
+  // ERI's browser driven by a conversation (SPEC §157.6), by conversation id
+  browser: {},
+  browserTs: 0,
   // '' = every category: «Recenti» lists all conversations, the category is
   // a secondary filter (inside search, or the chip in the Recent header)
   category: store.get('sb-chat-cat2', ''),
@@ -340,7 +344,7 @@ async function refreshLists() {
 export function spaceChanged() {
   socket?.close(); socket = null;
   S.me = null; S.current = null; S.convs = []; S.projects = []; S.projectId = null;
-  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.counts = {};
+  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.browser = {}; S.counts = {};
   S.view = 'chat'; S.viewProject = null; S.projectConvs = null; S.agents = [];
   store.set('sb-chat-conv', '');
   codeUi.reset();
@@ -683,6 +687,11 @@ async function openConversation(id, { quiet = false } = {}) {
     setCurrent(d);
     S.reason = reasonForConversation(d.conversation, S.reasonPrefs, reasoningModel());
     store.set('sb-chat-conv', id);
+    // SPEC §157.6: the browser this conversation drives, if any (no feature = null)
+    browserUi.forConversation(id).then(b => {
+      if (b) S.browser[id] = b; else delete S.browser[id];
+      if (b && alive() && S.current?.conv?.id === id) renderMain(false);
+    });
   } catch (e) {
     if (!quiet) toast(errorText(e));
     store.set('sb-chat-conv', '');
@@ -955,6 +964,7 @@ function onSocketMessage(msg) {
   if (msg.type === 'turn_state') { onTurnState(msg); return; }
   if (msg.type === 'conversation_updated') { onConversationUpdated(msg); return; }
   if (msg.type === 'approval_request' || msg.type === 'approval_update') { onApproval(msg); return; }
+  if (msg.type === 'browser') { onBrowser(msg); return; }
   if (msg.type === 'artifact' && msg.artifact && (!S.turn || msg.turn_id === S.turn.turnId)) {
     art?.onEvent(msg.artifact);
     renderHead();
@@ -991,6 +1001,15 @@ function onApproval(msg) {
   }
 }
 
+/** SPEC §157.6: ERI's browser moved (a page opened, a step done): the chip shows it. */
+function onBrowser(msg) {
+  const cid = msg.conversation_id || S.turn?.conversationId || S.current?.conv?.id;
+  if (!cid || !msg.session) return;
+  S.browser[cid] = { id: msg.session, url: msg.url, title: msg.title };
+  S.browserTs = Date.now();
+  if (cid === S.current?.conv?.id && alive()) renderMain(false);
+}
+
 let approvalTicker = null;
 /** Keep the countdown of pending cards moving (stops when none is pending). */
 function startApprovalTicker() {
@@ -1014,11 +1033,16 @@ function approvalsHtml() {
     const buttons = appr.actionable(c, now)
       ? `<div class="chat-form-actions">
           <button type="button" class="btn" data-approval="deny" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.deny'))}</button>
+          ${c.remember ? `<button type="button" class="btn" data-approval="approve" data-remember="1" data-id="${escHtml(c.id)}">${escHtml(c.remember)}</button>` : ''}
           <button type="button" class="btn btn--primary" data-approval="approve" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.approve'))}</button>
         </div>` : '';
     const det = appr.details(c.result);
+    // SPEC §157.3: what will be clicked, outlined on the page (also when only the phone can approve)
+    const imgHtml = c.image ? `<img class="chat-approval-img" src="${escHtml(BASE + c.image)}" alt="${escHtml(t('tab.chat.approval.image'))}" loading="lazy">` : '';
     return `<div class="chat-confirm chat-approval" role="group" aria-label="${escHtml(t('tab.chat.approval.label'))}">
       <p><strong>${escHtml(c.outcomeTitle || c.title)}</strong></p>
+      ${imgHtml}
+      ${c.status === 'pending' && c.remember && !appr.actionable(c, now) ? `<small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.approval.remember_phone', { what: c.remember }))}</small>` : ''}
       ${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}
       ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
       ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
@@ -1027,12 +1051,14 @@ function approvalsHtml() {
   }).join('') + '</div>';
 }
 
-async function decideApproval(id, decision) {
+async function decideApproval(id, decision, remember = false) {
   const cid = S.current?.conv?.id;
   const card = (S.approvals[cid] || []).find(c => c.id === id);
   if (!card?.nonce) return;
   try {
-    const r = await assist(`/v1/app/approvals/${encodeURIComponent(id)}`, { body: { decision, nonce: card.nonce } });
+    const body = { decision, nonce: card.nonce };
+    if (remember && decision === 'approve' && card.remember) body.remember = true;
+    const r = await assist(`/v1/app/approvals/${encodeURIComponent(id)}`, { body });
     S.approvals[cid] = appr.applyCard(S.approvals[cid], { ...r, nonce: null, can_approve: false });
   } catch (e) { toast(errorText(e)); }
   renderMain(false);
@@ -2821,6 +2847,7 @@ function renderMain(scrollToEnd) {
     }) + (m.id === divAfter ? divider : '')).join('');
     html += streamHtml();
     html += approvalsHtml();
+    html += browserUi.chipHtml(S.browser[c.conv?.id], S.browserTs);
     if (!S.turn && c.confirm) {
       html += `<div class="chat-confirm" role="group">
         <p>${escHtml(c.confirm.text || '')}</p>
@@ -2993,7 +3020,9 @@ function bind() {
     if (gd) { galleryAction(gd.dataset.galDo, gd.dataset.id); return; }
     if (x.closest('[data-gal-new]')) { openStudio(null); return; }
     const ap = x.closest('[data-approval]');
-    if (ap) { decideApproval(ap.dataset.id, ap.dataset.approval); return; }
+    if (ap) { decideApproval(ap.dataset.id, ap.dataset.approval, ap.dataset.remember === '1'); return; }
+    const bl = x.closest('[data-browser-live]');
+    if (bl) { const b = S.browser[S.current?.conv?.id]; if (b && b.id === bl.dataset.browserLive) browserUi.openLive(b); return; }
     const co = x.closest('[data-code-open]');
     if (co && /^[A-Za-z0-9_-]{1,64}$/.test(co.dataset.codeOpen || '')) { codeUi.openInChat(co.dataset.codeOpen); return; }
     const opt = x.closest('[data-ask-opt]');

@@ -410,9 +410,14 @@ class SectionsApi(
     suspend fun approval(id: String): ApprovalRequest = getJson("/v1/app/approvals/${seg(id)}", ApprovalRequest.serializer())
 
     /** «Approva» / «Nega». Errori: 410 scaduta, 409 già decisa, 403 nonce/token, 404. */
-    suspend fun decideApproval(id: String, decision: String, nonce: String): ApprovalRequest =
-        send("/v1/app/approvals/${seg(id)}", Verb.POST, ApprovalDecision(decision, nonce),
+    suspend fun decideApproval(id: String, decision: String, nonce: String, remember: Boolean = false): ApprovalRequest =
+        send("/v1/app/approvals/${seg(id)}", Verb.POST, ApprovalDecision(decision, nonce, remember),
             ApprovalDecision.serializer(), ApprovalRequest.serializer())
+
+    /** SPEC §157.3: the card's picture (JPEG): ERI's browser with the element to click outlined. */
+    suspend fun approvalImage(id: String): ByteArray = call {
+        http.get("$baseUrl/v1/app/approvals/${seg(id)}/image") { auth() }
+    }.readRawBytes()
 
     // ── meccanica (stessa di BrainApi) ──────────────────────────────────────
     private enum class Verb { POST, PATCH, PUT }

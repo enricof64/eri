@@ -140,6 +140,15 @@ case "$SVC" in
     cmd docker --version
     cmd git --version
     ;;
+  browser-agent)
+    # SPEC §157.9: the real Chromium, offline — a local fixture site, the
+    # in-process egress proxy, a form filled and submitted, a search, a PDF
+    # downloaded, an executable refused, private addresses blocked; then the
+    # API's real CMD and its health check (Chromium launched in the lifespan).
+    imports browser_agent.app browser_agent.proxy browser_agent.selftest
+    cmd python -m browser_agent.selftest
+    start -e BROWSER_AGENT_TOKEN=smoke-not-a-real-token
+    ;;
   code-docker-proxy)
     imports docker_proxy.server
     import_ -- docker_proxy.server

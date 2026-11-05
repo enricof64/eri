@@ -41,6 +41,10 @@ data class ApprovalPush(
      * approval of a Code session. Optional; only `brain://` links are kept.
      */
     @SerialName("open_link") val openLink: String? = null,
+    /** SPEC §157.3: path of the card's picture (`/v1/app/approvals/{id}/image`), if any. */
+    val image: String? = null,
+    /** SPEC §157.3: label of «allow for this session», when the request offers it. */
+    val remember: String? = null,
 ) {
     /** Una richiesta su cui si può agire dalla notifica: id e nonce ben formati. */
     val actionable: Boolean get() = ApprovalLogic.validId(id) && ApprovalLogic.validNonce(nonce)
@@ -69,6 +73,9 @@ data class ApprovalRequest(
     val summary: String? = null,
     @SerialName("decided_at") val decidedAt: Double? = null,
     val finished: Double? = null,
+    /** SPEC §157.3: the card's picture and the «allow for this session» label. */
+    val image: String? = null,
+    val remember: String? = null,
 ) {
     val expiresMillis: Long get() = (expires * 1000).toLong()
 
@@ -102,7 +109,20 @@ data class ApprovalCard(
     val result: String? = null,
     @SerialName("outcome_title") val outcomeTitle: String? = null,
     @SerialName("conversation_id") val conversationId: String? = null,
+    /**
+     * SPEC §157.3: the page with the element to click outlined (ERI's browser):
+     * a path on the server, fetched with this app's token. Only ours are kept.
+     */
+    val image: String? = null,
+    /** SPEC §157.3: the label of «allow for this session» (a second Approve), while pending. */
+    val remember: String? = null,
 ) {
+    /** The picture's request id, when [image] is one of ours (else null: never fetched). */
+    val imageId: String? get() = image?.let { IMAGE_PATH.matchEntire(it)?.groupValues?.get(1) }?.takeIf { it == id }
+
+    /** «Consenti … per questa sessione» is offered (and still possible). */
+    val canRemember: Boolean get() = !remember.isNullOrBlank() && status == "pending"
+
     val expiresMillis: Long get() = (expires * 1000).toLong()
 
     /** This client may answer here: approver token, valid nonce, still pending. */
@@ -114,7 +134,12 @@ data class ApprovalCard(
         newer.copy(nonce = newer.nonce ?: nonce.takeIf { newer.status == "pending" },
             canApprove = newer.canApprove || (canApprove && newer.status == "pending"),
             params = newer.params ?: params, paramsText = newer.paramsText.ifBlank { paramsText },
-            title = newer.title.ifBlank { title }, body = newer.body.ifBlank { body })
+            title = newer.title.ifBlank { title }, body = newer.body.ifBlank { body },
+            image = newer.image ?: image, remember = if (newer.status == "pending") newer.remember ?: remember else null)
+
+    private companion object {
+        val IMAGE_PATH = Regex("^/v1/app/approvals/([0-9a-f]{32})/image$")
+    }
 }
 
 /** `GET /v1/history/conversations/{id}/approvals` (SPEC §47.2): the pending cards of a chat. */
@@ -216,9 +241,12 @@ object ApprovalSummary {
 @Serializable
 data class ApprovalList(val results: List<ApprovalRequest> = emptyList())
 
-/** Corpo di `POST /v1/app/approvals/{id}`. */
+/**
+ * Corpo di `POST /v1/app/approvals/{id}`. `remember` (SPEC §157.3): approve AND
+ * allow the same kind of step for the rest of the session (only when offered).
+ */
 @Serializable
-data class ApprovalDecision(val decision: String, val nonce: String) {
+data class ApprovalDecision(val decision: String, val nonce: String, val remember: Boolean = false) {
     companion object {
         const val APPROVE = "approve"
         const val DENY = "deny"

@@ -1,0 +1,128 @@
+"""Which addresses ERI's browser may reach (SPEC §157.5).
+
+Every request of the browser goes through the egress proxy (`proxy.py`), and
+the proxy connects only to an address that passes `check_ip`:
+
+- public unicast addresses (`ipaddress.is_global`), on the allowed ports
+  (`BROWSER_ALLOWED_PORTS`, default 80,443);
+- never cloud metadata, multicast, unspecified; IPv4-mapped and NAT64
+  addresses are judged by the IPv4 address they carry;
+- a private address (LAN, loopback, Docker networks, CGNAT/Tailscale, ULA)
+  only when the owner allowed it explicitly: `BROWSER_ALLOWED_NETWORKS`
+  (CIDR list) or `BROWSER_ALLOWED_HOSTS` (host names). Then any port.
+
+The name is resolved ONCE and the connection goes to the vetted address
+(DNS rebinding cannot redirect it), and every resolved address must pass (a
+name with one public and one private address is refused).
+"""
+from __future__ import annotations
+
+import ipaddress
+import os
+import socket
+from typing import Callable, List, Tuple
+
+ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200"})  # privacy-guard: allow (cloud metadata endpoints, refused)
+NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+MAX_HOST = 253
+
+
+class Blocked(ValueError):
+    """The destination is not allowed (the message says why, no secrets)."""
+
+
+def _csv(name: str) -> List[str]:
+    return [x.strip() for x in os.getenv(name, "").split(",") if x.strip()]
+
+
+def allowed_networks() -> List[ipaddress._BaseNetwork]:
+    out = []
+    for raw in _csv("BROWSER_ALLOWED_NETWORKS"):
+        try:
+            out.append(ipaddress.ip_network(raw, strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def allowed_hosts() -> List[str]:
+    return [h.lower() for h in _csv("BROWSER_ALLOWED_HOSTS")]
+
+
+def allowed_ports() -> Tuple[int, ...]:
+    out = []
+    for raw in _csv("BROWSER_ALLOWED_PORTS") or ["80", "443"]:
+        try:
+            out.append(int(raw))
+        except ValueError:
+            continue
+    return tuple(out) or (80, 443)
+
+
+def _default_resolver(host: str, port: int) -> List[str]:
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return list(dict.fromkeys(i[4][0] for i in infos))
+
+
+# Tests replace this: (host, port) -> [ip, ...]
+RESOLVER: Callable[[str, int], List[str]] = _default_resolver
+
+
+def is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def clean_host(host: str) -> str:
+    h = (host or "").strip().lower().rstrip(".")
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    if not h or len(h) > MAX_HOST or any(c in h for c in "/\\@ \t\r\n"):
+        raise Blocked("invalid host")
+    return h
+
+
+def check_ip(ip: str, host: str, port: int) -> None:
+    """Raise Blocked unless the browser may connect to `ip`:`port` for `host`."""
+    try:
+        addr = ipaddress.ip_address(ip.split("%", 1)[0])
+    except ValueError:
+        raise Blocked(f"unparseable address for {host}")
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address) and any(addr in n for n in NAT64):
+        addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+    if str(addr) in ALWAYS_BLOCKED:
+        raise Blocked("cloud metadata address")
+    if addr.is_unspecified or addr.is_multicast:
+        raise Blocked(f"{host} is not a unicast host")
+    if addr.is_global:
+        if port not in allowed_ports():
+            raise Blocked(f"port {port} is not allowed (BROWSER_ALLOWED_PORTS)")
+        return
+    if host in allowed_hosts() or any(addr in net for net in allowed_networks()):
+        return
+    raise Blocked(f"{host} is a private/LAN address: not allowed for the browser "
+                  "(BROWSER_ALLOWED_NETWORKS / BROWSER_ALLOWED_HOSTS)")
+
+
+def resolve(host: str, port: int) -> str:
+    """The vetted address to connect to for `host`:`port` (blocking)."""
+    host = clean_host(host)
+    if not 0 < port < 65536:
+        raise Blocked("invalid port")
+    if is_ip(host):
+        ips = [host]
+    else:
+        try:
+            ips = RESOLVER(host, port)
+        except OSError:
+            raise Blocked(f"cannot resolve {host}")
+    if not ips:
+        raise Blocked(f"cannot resolve {host}")
+    for ip in ips:
+        check_ip(ip, host, port)
+    return ips[0]

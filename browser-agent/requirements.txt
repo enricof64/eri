@@ -1,0 +1,6 @@
+# ERI's browser (SPEC §157). Playwright drives Chromium; its version fixes the
+# Chromium build that `playwright install` downloads in the Dockerfile.
+fastapi>=0.111,<1
+uvicorn[standard]>=0.30,<1
+playwright>=1.55,<2
+cryptography>=42

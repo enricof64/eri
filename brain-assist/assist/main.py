@@ -43,6 +43,7 @@ from .notes import router as notes_router
 from .tasks.routes import router as tasks_router
 from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
+from .browser.routes import router as browser_router
 from .importers.owi import router as owi_router
 from . import checkins, followups, mcp_client, schedules, timers, turns
 from . import chat_prefs
@@ -225,6 +226,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(location.router)     # consenso alla condivisione della posizione
 app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
 app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
+app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins
 app.include_router(ops_devices.router)  # phones that may ask for / approve server actions
 app.include_router(pairing.router)      # «Collega l'app»: one-time QR code -> token (audit #21)
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)

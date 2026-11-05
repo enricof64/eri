@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat.ui
 
 import android.widget.Toast
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -44,13 +50,17 @@ import kotlinx.coroutines.delay
  * «Approva» (after the unlock) / «Nega». Otherwise «Approva sul telefono».
  * After the decision: the status, then the outcome in words with the raw
  * result behind «Dettagli tecnici».
+ * SPEC §157.3: a request of ERI's browser also shows the page with the element
+ * to click outlined ([loadImage]) and may offer «Consenti … per questa
+ * sessione» (a second Approve, after the same unlock).
  */
 @Composable
 fun InlineApprovalCard(
     card: ApprovalCard,
     sending: Boolean,
     error: String?,
-    onDecide: ((approve: Boolean) -> Unit)?,
+    onDecide: ((approve: Boolean, remember: Boolean) -> Unit)?,
+    loadImage: (suspend (id: String) -> ByteArray?)? = null,
 ) {
     val context = LocalContext.current
     var now by androidx.compose.runtime.remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -65,6 +75,12 @@ fun InlineApprovalCard(
     val unlockTitle = stringResource(R.string.code_unlock_title, title)
     val unlockSub = stringResource(R.string.approval_unlock_subtitle)
     val noLock = stringResource(R.string.code_unlock_none)
+    var picture by androidx.compose.runtime.remember(card.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(card.imageId) {
+        val id = card.imageId ?: return@LaunchedEffect
+        val bytes = loadImage?.invoke(id) ?: return@LaunchedEffect
+        picture = runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+    }
     Surface(
         shape = MaterialTheme.shapes.large, color = BrainTheme.colors.amberDeep,
         modifier = Modifier.fillMaxWidth().border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large),
@@ -80,6 +96,10 @@ fun InlineApprovalCard(
                 Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = BrainTheme.colors.t1,
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
+            picture?.let { bmp ->
+                Image(bmp, contentDescription = stringResource(R.string.approval_card_image), contentScale = ContentScale.Fit,
+                    modifier = Modifier.padding(top = Space.sm).fillMaxWidth().heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
+            }
             Spacer(Modifier.height(Space.sm))
             when {
                 pending && card.canApprove && onDecide != null -> {
@@ -88,12 +108,20 @@ fun InlineApprovalCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
                         Button(enabled = !sending && card.actionable(now), onClick = {
                             unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
-                                onDecide(true)
+                                onDecide(true, false)
                             }
                         }) { Text(stringResource(R.string.code_approve)) }
-                        OutlinedButton(enabled = !sending && card.actionable(now), onClick = { onDecide(false) }) {
+                        OutlinedButton(enabled = !sending && card.actionable(now), onClick = { onDecide(false, false) }) {
                             Text(stringResource(R.string.code_deny))
                         }
+                    }
+                    if (card.canRemember) {
+                        // «Consenti su example.org per questa sessione»: the server's label, same unlock
+                        TextButton(enabled = !sending && card.actionable(now), onClick = {
+                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                                onDecide(true, true)
+                            }
+                        }) { Text(card.remember.orEmpty()) }
                     }
                 }
                 pending -> Text(stringResource(R.string.approval_card_on_phone), style = MaterialTheme.typography.bodyMedium,

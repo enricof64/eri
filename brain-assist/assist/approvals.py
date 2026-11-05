@@ -593,29 +593,106 @@ def register_outcome_handler(kind: str, fn) -> None:
     OUTCOME_HANDLERS[kind] = fn
 
 
+# SPEC §157.3: kind -> fn(row) recording «allow this for the rest of the
+# session» when a request offering it (`remember`) is approved with it.
+REMEMBER_HANDLERS: Dict[str, Any] = {}
+
+
+def register_remember_handler(kind: str, fn) -> None:
+    REMEMBER_HANDLERS[kind] = fn
+
+
+# ── an image on the card (SPEC §157.3) ──────────────────────────────────────
+# A JPEG next to the store, one per request, readable only by whoever may see
+# the request (`mine`); removed by the sweeper after IMAGE_TTL_S.
+IMAGE_TTL_S = 86400.0
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+
+
+def image_dir() -> str:
+    return os.getenv("OPS_APPROVAL_IMAGES") or os.path.join(os.path.dirname(_store()) or ".",
+                                                            "approval_images")
+
+
+def image_path(aid: str) -> Optional[str]:
+    if not ID_RX.match(aid or ""):
+        return None
+    return os.path.join(image_dir(), f"{aid}.jpg")
+
+
+def _save_image(aid: str, raw: bytes) -> None:
+    path = image_path(aid)
+    if path is None or not raw or len(raw) > IMAGE_MAX_BYTES or raw[:3] != b"\xff\xd8\xff":
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True, mode=0o700)
+    fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(raw)
+    os.replace(path + ".tmp", path)
+
+
+def _prune_images(now: Optional[float] = None) -> int:
+    d = image_dir()
+    if not os.path.isdir(d):
+        return 0
+    now = now if now is not None else time.time()
+    n = 0
+    for name in os.listdir(d):
+        p = os.path.join(d, name)
+        try:
+            if now - os.path.getmtime(p) > IMAGE_TTL_S:
+                os.unlink(p)
+                n += 1
+        except OSError:
+            continue
+    return n
+
+
+def _extras(row: Dict[str, Any], meta: Dict[str, Any]) -> Dict[str, Any]:
+    """`image` (the path of the card's picture) and `remember` (the label of
+    the «allow for this session» choice, while pending) when the request has them."""
+    out: Dict[str, Any] = {}
+    p = image_path(row.get("id") or "")
+    if meta.get("image") and p and os.path.isfile(p):
+        out["image"] = f"/v1/app/approvals/{row['id']}/image"
+    if meta.get("remember") and row.get("status") == "pending":
+        out["remember"] = str(meta["remember"])
+    return out
+
+
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
                         verb: str, arg: str, label: str, payload: Dict[str, Any], title: str,
                         body: str, source: str, open_link: Optional[str] = None,
                         params: Optional[Dict[str, Any]] = None,
-                        expires_in: Optional[float] = None) -> Dict[str, Any]:
+                        expires_in: Optional[float] = None, image: Optional[bytes] = None,
+                        remember: str = "") -> Dict[str, Any]:
     """An approval of another kind (e.g. an MCP write tool): same store,
     nonce, phone flow, limits and endpoint as the server actions; on
     approval `EXECUTORS[kind](row)` runs instead of the broker. `payload` is
     what will be executed, frozen now: approving cannot change it.
     `expires_in` (s), when given, shortens the request's life below `ttl_s()`
-    (a two-step confirm whose preview token expires sooner)."""
+    (a two-step confirm whose preview token expires sooner).
+    SPEC §157.3: `image` (JPEG bytes, e.g. the browser page with the element
+    to click outlined) is shown on the card (`image`, GET …/{id}/image);
+    `remember` (a label such as «Consenti su example.org per questa
+    sessione») offers a second «Approve» that also calls
+    `REMEMBER_HANDLERS[kind](row)` — only for kinds that registered one."""
     if kind == "ops" or kind not in EXECUTORS:
         raise ValueError(f"unknown approval kind {kind!r}")
+    if remember and kind not in REMEMBER_HANDLERS:
+        remember = ""
     return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
                          json.dumps(payload, ensure_ascii=False, sort_keys=True), title, body, source,
-                         open_link=open_link, params=params, expires_in=expires_in)
+                         open_link=open_link, params=params, expires_in=expires_in, image=image,
+                         remember=remember[:120])
 
 
 async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[str], verb: str,
                   arg: str, kind: str, label: Optional[str], payload: Optional[str], title: str,
                   body: str, source: str, open_link: Optional[str] = None,
                   params: Optional[Dict[str, Any]] = None,
-                  expires_in: Optional[float] = None) -> Dict[str, Any]:
+                  expires_in: Optional[float] = None, image: Optional[bytes] = None,
+                  remember: str = "") -> Dict[str, Any]:
     now = time.time()
     expire_old(now)
     from . import spaces
@@ -668,6 +745,10 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
         # asked by a turn that continued by itself (§26.5): its expiry does not
         # start another automatic turn (no loop without a human in it)
         meta["auto"] = True
+    if image:
+        meta["image"] = True
+    if remember:
+        meta["remember"] = remember
     _write("INSERT INTO approvals (id, owner, token_name, requester, channel, session_id, verb, arg,"
            " nonce, created, expires, status, kind, label, payload, app, conversation_id, agent,"
            " params, title, body, settled)"
@@ -679,6 +760,9 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
     if sid is not None:
         _write("UPDATE approvals SET space_id=?, requested_by=? WHERE id=?",
                (sid, spaces.person(p), aid))
+    if image:
+        # written BEFORE the card goes out: a client fetches it at once
+        _save_image(aid, image)
     row = get(aid) or {}
     # In the chat the user is looking at: a card there, and no push if that
     # client can approve (SPEC §26.3).
@@ -746,6 +830,7 @@ async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryRes
         # where «Apri» leads (e.g. the ERI Code session asking): the phone adds
         # it next to Approva/Nega (SPEC §25.14)
         push["approval"]["open_link"] = meta["open_link"]
+    push["approval"].update(_extras(row, meta))
     app = _approver_app(target(row), row.get("app") or "brain")
     res = await notify.notify(target(row), push, channel="push", category="approval",
                               source=source, app=app, **_sp_kw(row))
@@ -776,6 +861,7 @@ def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
               "conversation_id": row.get("conversation_id"), "can_approve": False})
     if meta.get("open_link"):
         d["open_link"] = meta["open_link"]
+    d.update(_extras(row, meta))
     if row["status"] == "pending" and viewer_can_approve(row, p):
         d["can_approve"] = True
         d["nonce"] = row["nonce"]
@@ -1009,6 +1095,10 @@ async def sweep(now: Optional[float] = None) -> int:
     seconds by `start_sweeper`; returns how many were settled."""
     now = now if now is not None else time.time()
     expire_old(now)
+    try:
+        _prune_images(now)
+    except OSError:
+        pass
     rows = _rows("SELECT * FROM approvals WHERE status IN ('expired','cancelled') AND settled=0 "
                  "AND created>?", (now - SETTLE_WINDOW_S,))
     n = 0
@@ -1182,7 +1272,7 @@ def is_approver_token(p: Optional[Principal]) -> bool:
     return p is not None and not p.unrestricted and ops_devices.has(p, "approve")
 
 
-async def decide(p: Principal, aid: str, decision: str, nonce: str) -> Dict[str, Any]:
+async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bool = False) -> Dict[str, Any]:
     _guard(p)
     r = get(aid)
     # Richiesta di un altro proprietario = inesistente (nessun indizio).
@@ -1227,6 +1317,15 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str) -> Dict[str,
         raise ApiError(409, "approvals.decided", f"approval request already {cur['status']}")
     log.info("APPROVAZIONE %s %s da %s", aid, new, p.token_name)
     r = get(aid) or r
+    if new == "approved" and remember and _meta(r).get("remember"):
+        # SPEC §157.3: «allow for this session/site» — recorded BEFORE the
+        # execution, which may lead to the next request of the same kind
+        fn = REMEMBER_HANDLERS.get(r.get("kind") or "ops")
+        if fn is not None:
+            try:
+                fn(r)
+            except Exception:  # noqa: BLE001 - the approval itself stands
+                log.exception("APPROVAZIONE %s: remember handler %s", aid, r.get("kind"))
     if new == "approved":
         t = asyncio.create_task(execute(aid))
         _TASKS.add(t)
@@ -1251,6 +1350,9 @@ router = APIRouter(prefix="/v1/app/approvals")
 class DecisionIn(BaseModel):
     decision: Literal["approve", "deny"]
     nonce: str = Field(min_length=1, max_length=64)
+    # SPEC §157.3: approve AND allow the same kind of step for the rest of the
+    # session (only when the card offers it: `remember`)
+    remember: bool = False
 
 
 def _guard(p: Principal) -> None:
@@ -1279,6 +1381,7 @@ async def list_approvals(status: Optional[str] = Query(None), limit: int = Query
 
 def _public_row(r: Dict[str, Any]) -> Dict[str, Any]:
     out = public(r, with_nonce=True)
+    out.update(_extras(r, _meta(r)))
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
     return out
@@ -1294,9 +1397,21 @@ async def get_approval(aid: str, p: Principal = Depends(require_principal)):
     return _public_row(r)
 
 
+@router.get("/{aid}/image")
+async def approval_image(aid: str, p: Principal = Depends(require_principal)):
+    """The card's picture (SPEC §157.3): to whoever may see the request — the
+    web chat too, whose token cannot approve."""
+    from fastapi.responses import FileResponse
+    r = get(aid)
+    path = image_path(aid)
+    if r is None or not mine(r, p) or path is None or not os.path.isfile(path):
+        raise ApiError(404, "approvals.not_found", "approval image not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/{aid}")
 async def post_decision(aid: str, req: DecisionIn, p: Principal = Depends(require_principal)):
-    return await decide(p, aid, req.decision, req.nonce)
+    return await decide(p, aid, req.decision, req.nonce, remember=req.remember)
 
 
 # The pending requests of one conversation as chat cards (SPEC §47.2): what

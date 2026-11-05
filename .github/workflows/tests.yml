@@ -136,6 +136,14 @@ jobs:
         working-directory: code-docker-proxy
         run: python -m pytest tests -q -ra --tb=short
 
+      # browser-agent (ERI's browser, SPEC §157): egress policy and proxy over
+      # local sockets, encrypted saved logins, download types, the API's auth.
+      # No Chromium here (tests/test_e2e.py is skipped): the same end-to-end
+      # scenario runs inside the built image (image-smoke.sh: selftest).
+      - name: Test di browser-agent
+        working-directory: browser-agent
+        run: python -m pytest tests -q -ra --tb=short
+
       # chef-agent (ERI Chef, SPEC §30): the OpenAPI tool server over Mealie.
       # Mealie is a fake behind httpx.MockTransport (tests/conftest.py): no
       # network. Dependencies: fastapi + httpx, already above.
@@ -190,6 +198,7 @@ jobs:
             echo "| Test di brain-assist | \`cd brain-assist && python -m pytest tests -q\` |"
             echo "| Test di code-runner | \`cd code-runner && python -m pytest tests -q\` |"
             echo "| Test di code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
+            echo "| Test di browser-agent | \`cd browser-agent && python -m pytest tests -q\` |"
             echo "| Test di chef-agent | \`cd chef-agent && python -m pytest tests -q\` |"
             echo "| Test di finance-agent | \`cd finance-agent && python -m pytest tests -q\` |"
             echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"

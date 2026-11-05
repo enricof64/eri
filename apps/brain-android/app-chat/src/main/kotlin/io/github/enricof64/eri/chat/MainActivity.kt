@@ -394,8 +394,11 @@ private fun ChatApp(
             phoneLocation = io.github.enricof64.eri.chat.ui.chatLocationTool(context, active.id),
             // SPEC §16.8.1: a sent message stays on the phone until the server has stored it
             outboxStore = io.github.enricof64.eri.chat.data.PrefsOutboxStore(context, active.id),
-            decideApproval = { id, decision, nonce ->
-                (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).decideApproval(id, decision, nonce)
+            decideApproval = { id, decision, nonce, remember ->
+                (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).decideApproval(id, decision, nonce, remember)
+            },
+            approvalImageSource = { id ->
+                (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).approvalImage(id)
             },
         )
     }

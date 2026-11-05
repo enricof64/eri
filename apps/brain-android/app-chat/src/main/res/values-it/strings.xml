@@ -719,6 +719,7 @@
     <string name="approval_card_agent">Chiesta da %1$s</string>
     <string name="approval_card_expires">Scade fra %1$s</string>
     <string name="approval_card_on_phone">Approva sul telefono: questo profilo non può approvare qui.</string>
+    <string name="approval_card_image">La pagina, con evidenziato l\'elemento che ERI userà</string>
     <string name="approval_unlock_subtitle">ERI chiede di agire per conto tuo</string>
     <string name="approval_unlock_pin_subtitle">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
     <string name="approval_details_show">Dettagli tecnici</string>

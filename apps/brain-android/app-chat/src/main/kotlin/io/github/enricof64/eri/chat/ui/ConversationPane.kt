@@ -221,7 +221,9 @@ class ConversationPaneActions(
     /** The chat's files (its project's folders and its own); null = not offered (a new chat). */
     val onChatFiles: (() -> Unit)? = null,
     /** «Approva» (already unlocked) / «Nega» on an approval card; null = read-only cards. */
-    val onDecideApproval: ((id: String, approve: Boolean) -> Unit)? = null,
+    val onDecideApproval: ((id: String, approve: Boolean, remember: Boolean) -> Unit)? = null,
+    /** SPEC §157.3: the picture of an approval card (ERI's browser page); null = none shown. */
+    val loadApprovalImage: (suspend (id: String) -> ByteArray?)? = null,
     /** The in-chat voice mode: start, and the bar's buttons. */
     val voice: VoiceChatActions = VoiceChatActions(),
     /** «Condensa ora» in the context ring's popover (SPEC §34.2); null = not offered. */
@@ -437,7 +439,8 @@ fun ConversationPane(
                             Box(Modifier.widthIn(max = 820.dp)) {
                                 InlineApprovalCard(card, sending = card.id in model.approvals.sending,
                                     error = model.approvals.errors[card.id],
-                                    onDecide = actions.onDecideApproval?.let { d -> { approve: Boolean -> d(card.id, approve) } })
+                                    onDecide = actions.onDecideApproval?.let { d -> { approve: Boolean, remember: Boolean -> d(card.id, approve, remember) } },
+                                    loadImage = actions.loadApprovalImage)
                             }
                         }
                     }
