@@ -3181,7 +3181,13 @@
           "project_files": "project files",
           "ask_user": "questions",
           "piano_lavoro": "work plan",
-          "consult_agent": "agent"
+          "consult_agent": "agent",
+          "browser_open": "browser",
+          "browser_read": "browser",
+          "browser_look": "browser",
+          "browser_click": "browser click",
+          "browser_type": "browser typing",
+          "browser_download": "download"
         },
         "consulting": "Asking {agent}…",
         "consulted": "Asked {agent}",
@@ -3226,7 +3232,9 @@
           "denied": "Denied: nothing was run",
           "expired": "Expired: nothing was run",
           "cancelled": "Cancelled"
-        }
+        },
+        "image": "The page, with the element ERI will use outlined",
+        "remember_phone": "On the phone you can also choose «{what}»."
       },
       "timer": {
         "label": "Timer",
@@ -3724,7 +3732,19 @@
           "mail_read": "Reading the email…",
           "cerca_wiki": "Searching the offline library…",
           "leggi_wiki": "Reading the article…",
-          "piano_lavoro": "Preparing the work plan…"
+          "piano_lavoro": "Preparing the work plan…",
+          "browser_open": "Opening the page…",
+          "browser_read": "Reading the page…",
+          "browser_look": "Looking at the page…",
+          "browser_click": "Clicking…",
+          "browser_type": "Filling in…",
+          "browser_select": "Choosing an option…",
+          "browser_scroll": "Scrolling…",
+          "browser_wait": "Waiting for the page…",
+          "browser_back": "Going back…",
+          "browser_download": "Downloading…",
+          "browser_login": "Opening the login…",
+          "browser_close": "Closing the browser…"
         },
         "tool_generic": "Using {tool}…",
         "think": "Reasoning…",
@@ -3733,6 +3753,38 @@
         "steps_other": "{count} steps",
         "steps_so_far_one": "{count} step so far",
         "steps_so_far_other": "{count} steps so far"
+      },
+      "browser": {
+        "label": "ERI's browser",
+        "open": "Watch the browser",
+        "address": "Address",
+        "go": "Go",
+        "picture": "The page in ERI's browser: click to interact",
+        "type": "Type into the selected field…",
+        "hide": "Hide (password)",
+        "send": "Type",
+        "up": "Scroll up",
+        "down": "Scroll down",
+        "back": "Back",
+        "state_you": "You are controlling the browser: ERI waits.",
+        "state_eri": "ERI is controlling the browser. Click or type to take over.",
+        "take": "Take control",
+        "give_back": "Hand back to ERI",
+        "save_login": "Save login",
+        "close_browser": "Close browser",
+        "done": "Done",
+        "privacy": "What you type here goes only to the browser: ERI does not see it. «Save login» keeps this site's login (encrypted) for next time; using it again asks your approval.",
+        "login_saved": "Login to {site} saved.",
+        "key": {
+          "Enter": "Enter",
+          "Tab": "Tab",
+          "Escape": "Esc",
+          "Backspace": "⌫",
+          "ArrowUp": "↑",
+          "ArrowDown": "↓",
+          "PageUp": "Page up",
+          "PageDown": "Page down"
+        }
       }
     },
     "accessi": {

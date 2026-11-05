@@ -45,6 +45,7 @@ class ConversationViewModelTest {
     private var reasoningStore: ReasoningStore = MemoryReasoningStore()
 
     private val decisions = mutableListOf<Triple<String, String, String>>()
+    private val remembered = mutableListOf<String>()
 
     private fun vm(reasoningModel: String? = "model-deep") = ConversationViewModel(
         source = history,
@@ -58,8 +59,9 @@ class ConversationViewModelTest {
         texts = ConversationViewModel.Texts("closed", "no actions", "offline"),
         describe = { it.message ?: "error" },
         reasoningStore = reasoningStore,
-        decideApproval = { id, decision, nonce ->
+        decideApproval = { id, decision, nonce, remember ->
             decisions += Triple(id, decision, nonce)
+            if (remember) remembered += id
             io.github.enricof64.eri.shared.model.ApprovalRequest(id = id, status = if (decision == "approve") "approved" else "denied")
         },
     )
@@ -82,6 +84,24 @@ class ConversationViewModelTest {
         v.newChat()
         assertTrue(v.approvals.value.cards.isEmpty())
         assertTrue(sockets.last().sent.any { it is ClientMessage.View && !it.visible })
+    }
+
+    @Test fun allowForTheSessionIsSentOnlyWhenTheCardOffersIt() = runTest {
+        // SPEC §157.3: ERI's browser asks with «Consenti su … per questa sessione»
+        val v = vm()
+        v.send("compila il modulo")
+        val cid = v.state.value.conversation!!.id
+        val offered = "e".repeat(32)
+        val plain = "d".repeat(32)
+        sockets.last().emit(ServerMessage.ApprovalRequested(cid, io.github.enricof64.eri.shared.model.ApprovalCard(
+            id = offered, status = "pending", expires = 4e9, canApprove = true, nonce = "f".repeat(32),
+            remember = "Consenti su shop.example per questa sessione")))
+        sockets.last().emit(ServerMessage.ApprovalRequested(cid, io.github.enricof64.eri.shared.model.ApprovalCard(
+            id = plain, status = "pending", expires = 4e9, canApprove = true, nonce = "c".repeat(32))))
+        v.decideApproval(plain, approve = true, remember = true)
+        v.decideApproval(offered, approve = true, remember = true)
+        assertEquals(listOf(offered), remembered)
+        assertEquals(listOf(plain, offered), decisions.map { it.first })
     }
 
     @Test fun aChatOpenedWithoutASocketShowsItsPendingCards() = runTest {

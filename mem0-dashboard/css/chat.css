@@ -1240,3 +1240,25 @@ button.chat-title:hover { color: var(--accent); }
   box-shadow: inset 2px 0 0 var(--cyan); }
 .chat-src-doc mark { background: var(--glow); color: var(--text-strong); border-radius: 2px; }
 .chat-src-where { margin: -4px 0 8px; }
+
+/* ── ERI's browser (SPEC §157.6) ──────────────────────────────────────────── */
+.chat-approval-img {
+  display: block; max-width: 100%; max-height: 260px; margin: var(--s-2) 0;
+  border: 1px solid var(--border-2); border-radius: var(--radius-m); object-fit: contain;
+}
+.chat-browser {
+  display: flex; gap: var(--s-3); align-items: center; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-2); border-radius: var(--radius-m); background: var(--surface);
+}
+.chat-browser-thumb { padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+.chat-browser-thumb img { display: block; width: 160px; aspect-ratio: 16 / 10; object-fit: cover;
+  border-radius: var(--radius-s, 6px); border: 1px solid var(--border-2); }
+.chat-browser-meta { display: flex; flex-direction: column; gap: var(--s-1, 4px); min-width: 0; }
+.chat-browser-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-browser-live img { display: block; width: 100%; aspect-ratio: 16 / 10; cursor: crosshair;
+  border: 1px solid var(--border-2); border-radius: var(--radius-m); background: var(--s1); }
+.chat-browser-bar { display: flex; gap: var(--s-2); align-items: center; margin: var(--s-2) 0; }
+.chat-browser-bar input[type=url], .chat-browser-bar input[name=text] { flex: 1; min-width: 0; }
+.chat-browser-keys { flex-wrap: wrap; }
+@media (max-width: 600px) { .chat-browser-thumb img { width: 110px; } }
+.modal:has(.chat-browser-live) { width: min(980px, 96vw); max-width: 96vw; }
