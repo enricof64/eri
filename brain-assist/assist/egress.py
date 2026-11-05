@@ -30,8 +30,13 @@ from typing import Iterable, List, Sequence
 
 log = logging.getLogger("brain-assist.egress")
 
-# Tools that send a model-chosen URL to the network.
-EGRESS_TOOLS = frozenset({"read_url"})
+# Tools that send a model-chosen URL (or typed text) to the network. SPEC
+# §157.5: ERI's browser tools too — and, not being PUBLIC_TOOLS (a logged-in
+# page is private data), an unattended run never gets them.
+BROWSER_TOOLS = frozenset({"browser_open", "browser_read", "browser_look", "browser_click", "browser_type",
+                           "browser_select", "browser_scroll", "browser_wait", "browser_back",
+                           "browser_download", "browser_login", "browser_close"})
+EGRESS_TOOLS = frozenset({"read_url"}) | BROWSER_TOOLS
 
 # Tools that never read private data: a run made ONLY of these may keep
 # `read_url` (e.g. a scheduled "news digest" with web_search + read_url).
@@ -45,6 +50,9 @@ PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "le
 # tools are added by `start_turn(agent_servers=True)`.
 AUTORESUME_TOOLS = ("ask_brain", "task_list", "calendar_list", "contact_info", "weather",
                     "web_search", "elenca_documenti", "conta_documenti")
+# SPEC §157.3: an agent that has the browser may READ the page its approved
+# step led to in the continuation (no navigation, no typing, no clicks).
+AUTORESUME_AGENT_TOOLS = ("browser_read", "browser_look")
 
 
 def unattended_tools(names: Sequence[str], others: Iterable[str] = (), *, where: str = "") -> List[str]:
