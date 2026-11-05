@@ -41,7 +41,9 @@ EGRESS_TOOLS = frozenset({"read_url"}) | BROWSER_TOOLS
 # Tools that never read private data: a run made ONLY of these may keep
 # `read_url` (e.g. a scheduled "news digest" with web_search + read_url).
 PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "leggi_wiki",
-                          "percorso", "isocrona"})
+                          "percorso", "isocrona",
+                          # SPEC §158: no network, reads only the files the run is given
+                          "python"})
 # `github_repo` is NOT public: with the person's GitHub connection it reads
 # private repositories (SPEC §110).
 
@@ -49,7 +51,7 @@ PUBLIC_TOOLS = frozenset({"web_search", "read_url", "weather", "cerca_wiki", "le
 # egress. The router still picks among these per turn; the agent's MCP/OpenAPI
 # tools are added by `start_turn(agent_servers=True)`.
 AUTORESUME_TOOLS = ("ask_brain", "task_list", "calendar_list", "contact_info", "weather",
-                    "web_search", "elenca_documenti", "conta_documenti")
+                    "web_search", "elenca_documenti", "conta_documenti", "python")
 # SPEC §157.3: an agent that has the browser may READ the page its approved
 # step led to in the continuation (no navigation, no typing, no clicks).
 AUTORESUME_AGENT_TOOLS = ("browser_read", "browser_look")

@@ -45,6 +45,9 @@
     GET  /forks/log                   the last cleanup steps
     POST /forks/graph                 {project, include?, limit?, days?, prs?} the fork graph, laid out (SPEC §87)
     POST /forks/commit                {project, sha} one commit: message, author, date, files
+    POST /python/run                  {code, scope?, inputs?: [{name, data}], timeout_s?} ERI Chat's
+                                      `python` tool: one network-less run (SPEC §158)
+    GET  /python/status               package environment, warm pool, limits, counters
 """
 from __future__ import annotations
 
@@ -62,7 +65,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, paths, sandbox, tokens, workspace
+from . import __version__, browse, forkgraph, forks, paths, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
@@ -98,9 +101,14 @@ async def _lifespan(_app):
     loop_task = None
     if m.engine_factory == m._docker_engine and settings().reconcile_s > 0:
         loop_task = asyncio.get_running_loop().create_task(m.maintenance_loop())
+    if m.engine_factory == m._docker_engine and settings().py_enabled:
+        # SPEC §158: prepare the package environment and the warm worker now,
+        # so the first `python` call of the day does not pay for them
+        pyexec.pool().refill()
     yield
     if loop_task is not None:
         loop_task.cancel()
+    await pyexec.pool().shutdown()
 
 
 app = FastAPI(title="code-runner", version=__version__, lifespan=_lifespan)
@@ -823,6 +831,29 @@ async def egress_token(req: EgressTokenIn):
     if not models:
         raise HTTPException(422, {"code": "runner.models", "message": "no model"})
     return {"token": tokens.mint(s.egress_key, req.sid, models, req.ttl_s), "expires_in": req.ttl_s}
+
+
+class PythonRunIn(BaseModel):
+    code: str = Field(min_length=1, max_length=pyexec.MAX_CODE_CHARS)
+    # the conversation the run belongs to (its scratch files); "" = none kept
+    scope: str = Field("", max_length=300)
+    inputs: List[Dict[str, Any]] = Field(default_factory=list, max_length=pyexec.MAX_INPUTS)
+    timeout_s: Optional[float] = None
+
+
+@app.post("/python/run", dependencies=[Depends(_auth)])
+async def python_run(req: PythonRunIn):
+    """SPEC §158: ERI Chat's `python` tool. No network, no host path writable."""
+    try:
+        job = pyexec.clean_job(req.model_dump())
+        return await pyexec.pool().run(job, scope=req.scope)
+    except pyexec.PyError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.get("/python/status", dependencies=[Depends(_auth)])
+async def python_status():
+    return pyexec.pool().status()
 
 
 @app.get("/maintenance", dependencies=[Depends(_auth)])

@@ -26,7 +26,8 @@ def test_offers_all_server_and_device_tools():
                         "piano_lavoro", "github_repo",  # long jobs (§109), repository reads (§110)
                         "elenca_documenti", "conta_documenti",  # document listing/count (RAG)
                         "estrai_da_documenti",  # structured extraction (SPEC §120)
-                        "save_skill"]  # procedural memory (SPEC §159)
+                        "save_skill",  # procedural memory (SPEC §159)
+                        "python"]  # exact calculations (SPEC §158)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

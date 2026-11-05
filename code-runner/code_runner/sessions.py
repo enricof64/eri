@@ -75,7 +75,7 @@ import httpx
 
 from . import asklist, autorules, merging, netguard
 from . import engine as engines
-from . import forges, forks, fullauto, hostd, hostops, modes, readonly, sandbox, shared, tokens, toolchains, workspace
+from . import forges, forks, fullauto, hostd, hostops, modes, pyexec, readonly, sandbox, shared, tokens, toolchains, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
@@ -4349,6 +4349,8 @@ class Manager:
             sess = self.sessions.get(sid)
             if sid == "selftest" and self.selftest_running:
                 continue
+            if sid.startswith(pyexec.LABEL_PREFIX) and pyexec.pool().owns(c.get("name") or ""):
+                continue                    # SPEC §158: the python tool's workers
             if sess is not None and self._busy(sess):
                 continue
             log.warning("orphan sandbox %s (session %s): killing", c.get("name"), sid[:12] or "?")

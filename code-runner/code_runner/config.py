@@ -203,6 +203,22 @@ class Settings:
     toolchains_runner_dir: str = ""
     toolchains_npm_seed_mb: int = 2048
     sandbox_base_path: str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    # ERI Chat's `python` tool (SPEC §158): short network-less runs in the
+    # sandbox image. Off = the endpoint answers 503. Per run: memory (= swap),
+    # CPUs, pids, the wall-time cap; warm workers kept ready; runs at once;
+    # the packages installed (offline) from the shared toolchains' wheels;
+    # how long a conversation's scratch files are kept.
+    py_enabled: bool = True
+    py_mem: str = "1536m"
+    py_cpus: str = "2"
+    py_pids: int = 128
+    py_timeout_s: float = 30.0
+    py_max_timeout_s: float = 120.0
+    py_pool: int = 1
+    py_concurrency: int = 2
+    py_packages: Tuple[str, ...] = ("numpy", "pandas", "python-dateutil", "matplotlib",
+                                    "numpy-financial", "openpyxl", "tzdata")
+    py_scratch_days: float = 7.0
 
     @staticmethod
     def from_env() -> "Settings":
@@ -310,6 +326,18 @@ class Settings:
             toolchains_npm_seed_mb=max(0, _int("CODE_TOOLCHAINS_NPM_SEED_MB", 2048)),
             sandbox_base_path=(e.get("CODE_SANDBOX_PATH", "").strip()
                                or "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
+            py_enabled=e.get("CODE_PYTHON", "1").strip().lower() not in ("0", "false", "no", "off"),
+            py_mem=e.get("CODE_PYTHON_MEM", "1536m").strip() or "1536m",
+            py_cpus=e.get("CODE_PYTHON_CPUS", "2").strip() or "2",
+            py_pids=max(16, _int("CODE_PYTHON_PIDS", 128)),
+            py_timeout_s=max(1.0, _num("CODE_PYTHON_TIMEOUT_S", 30)),
+            py_max_timeout_s=max(1.0, _num("CODE_PYTHON_MAX_TIMEOUT_S", 120)),
+            py_pool=max(0, min(4, _int("CODE_PYTHON_POOL", 1))),
+            py_concurrency=max(1, _int("CODE_PYTHON_CONCURRENCY", 2)),
+            py_packages=tuple(x.strip() for x in e.get(
+                "CODE_PYTHON_PACKAGES", "numpy,pandas,python-dateutil,matplotlib,numpy-financial,openpyxl,tzdata"
+            ).split(",") if x.strip()),
+            py_scratch_days=max(0.1, _num("CODE_PYTHON_SCRATCH_DAYS", 7)),
         )
 
     def host_path(self, runner_path: str) -> str:

@@ -44,7 +44,9 @@ BG_TOOLS = ["ask_brain", "task_list", "calendar_list", "contact_info", "home_sta
             # P9 posta: solo lettura (mail_send MAI in background); visibili solo all'owner
             "mail_read", "mail_triage", "mail_accounts",
             # elenco/conteggio documenti (RAG), sola lettura
-            "elenca_documenti", "conta_documenti"]
+            "elenca_documenti", "conta_documenti",
+            # SPEC §158: computation in a network-less sandbox, reads nothing by itself
+            "python"]
 MAX_QUEUED_PER_USER = 3
 RESULT_CHARS = 6000
 

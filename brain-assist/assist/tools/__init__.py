@@ -201,7 +201,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # structured extraction over many documents (SPEC §120): in coda
              "estrai_da_documenti",
              # procedural memory (SPEC §159): ERI saves a procedure, in coda
-             "save_skill"]
+             "save_skill",
+             # exact calculations in a network-less sandbox (SPEC §158): in coda
+             "python"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -297,6 +299,9 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.kiwix_url)
             elif feature == "valhalla":
                 checks[feature] = bool(s.valhalla_url)
+            elif feature == "python":
+                from .python_tool import available
+                checks[feature] = available()
             elif feature == "home":
                 from .home import available
                 checks[feature] = await available(principal)
@@ -344,6 +349,7 @@ from . import extract_tool  # noqa: E402,F401  (estrai_da_documenti, SPEC §120)
 from ..agents import consult as _consult  # noqa: E402,F401  (consult_agent, SPEC §117)
 from . import code_task  # noqa: E402,F401  (ERI Code from the chat, SPEC §144)
 from ..browser import tools as _browser_tools  # noqa: E402,F401  (ERI's browser, agents only, SPEC §157)
+from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.

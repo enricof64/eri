@@ -376,7 +376,7 @@ def test_every_agent_may_use_artifacts():
     assert "This agent has no tools" in block and "artifact stays available" in block
     assert agents.ALWAYS == {"artifact", "convert_file", "ask_user", "load_skill", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui",
-                             "save_skill"}   # SPEC §18, §81, §22, §42, §33, §48, §159
+                             "save_skill", "python"}   # SPEC §18, §81, §22, §42, §33, §48, §159, §158
 
 
 def test_mermaid_bridge_requires_pan():

@@ -41,7 +41,7 @@ def test_non_streaming_completion(client, fake):
     # tutti gli strumenti server, come l'app (whatsapp_trust solo con WhatsApp acceso)
     from assist.tools import CANONICAL, REGISTRY
     assert [t["function"]["name"] for t in req["tools"]] == [n for n in CANONICAL if n in REGISTRY
-                                                             and n != "whatsapp_trust"]
+                                                             and n not in ("whatsapp_trust", "python")]
 
 
 def test_eri_high_forces_deep_model_and_unknown_model_404(client, fake):

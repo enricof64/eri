@@ -88,7 +88,10 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          # SPEC §133: exact listing/count of the SPACE's own documents
                          # (scoped by the principal, like ask_brain) — but see
                          # SELECTED_DENIED: not filtered by project
-                         "elenca_documenti", "conta_documenti"})
+                         "elenca_documenti", "conta_documenti",
+                         # SPEC §158: a network-less sandbox; its inputs are this
+                         # conversation's own attachments and artifacts only
+                         "python"})
 #: What a PROJECT-SCOPED member (project_scope `selected`) may not run: the
 #: space-wide memory (reads and untagged writes) and the space's MCP servers,
 #: which are not filtered by project. Fail-closed until project-filtered

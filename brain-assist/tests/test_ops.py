@@ -77,7 +77,8 @@ def test_in_canonical_last_so_prefix_changes_once():
             + ["nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
                "percorso", "isocrona", "piano_lavoro", "github_repo",
                "elenca_documenti", "conta_documenti", "estrai_da_documenti",
-               "save_skill"])  # procedural memory (SPEC §159)
+               "save_skill",  # procedural memory (SPEC §159)
+               "python"])
     # ERI Agenda (SPEC §35), nearby_places (§40), load_skill (§42), whatsapp_trust (2026-10-22)
     # offline knowledge (Kiwix), offline routing (Valhalla), document listing/count (RAG)
     assert CANONICAL[-len(tail):] == tail
