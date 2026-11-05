@@ -366,7 +366,8 @@ def _mail_status() -> Dict[str, Any]:
 
 def _memory_end_status() -> Dict[str, Any]:
     from . import memory_end
+    from .skills import learn
     try:
-        return memory_end.counts()
+        return {**memory_end.counts(), "skills_learned": learn.counts()}   # SPEC §159
     except Exception as e:  # noqa: BLE001
         return {"error": type(e).__name__}

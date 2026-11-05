@@ -10,7 +10,11 @@
  * everyone. Skills are text only. Each skill also has a scope (SPEC §53:
  * Personal, work spaces or everywhere), and the person picks the scope of
  * the skills they create from now on. And a target (§42.11): ERI's chat,
- * ERI Code or both; the list can show only the skills of one side.
+ * ERI Code or both; the list can show only the skills of one side. SPEC §159:
+ * the procedures ERI learned have their own section (why, use, «nuova», to
+ * look at again, «Annulla» of ERI's last change, the switch that lets ERI
+ * learn), every skill of mine its versions with «Ripristina», and «Esporta»
+ * downloads my skills as SKILL.md files in a zip.
  *
  * Mounted inside studio-ui.js (it owns the root and the listeners and calls
  * the handlers here). Every server string is escaped. Pure part: skills.js.
@@ -21,7 +25,7 @@ import { assist as rawAssist } from './client.js';
 import * as SK from './skills.js';
 
 const enc = encodeURIComponent;
-const K = { data: null, page: 'list', cur: null, busy: false, imp: null, upd: null, q: '', col: null, side: '' };
+const K = { data: null, page: 'list', cur: null, busy: false, imp: null, upd: null, q: '', col: null, side: '', vers: null };
 let redraw = () => {};
 // The Studio's transport: the chat's, so a work conversation's space goes along (SPEC §131).
 let transport = rawAssist;
@@ -38,7 +42,7 @@ export function configure(c) {
   if (c.errorText) errorText = c.errorText;
 }
 
-export function reset() { K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; }
+export function reset() { K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; K.vers = null; }
 
 export async function load() {
   try { K.data = await assist('/v1/skills'); } catch (e) { fail(e); K.data = K.data || { skills: [], can_manage: false }; }
@@ -65,6 +69,7 @@ export function html() {
       <span class="chat-grow"></span>
       <button type="button" class="btn" data-sk="import">${escHtml(t('tab.chat.studio.sk.imp.open'))}</button>
       <button type="button" class="btn" data-sk="collection">${escHtml(t('tab.chat.studio.sk.col.open'))}</button>
+      <button type="button" class="btn" data-sk="export" data-which="mine">${escHtml(t('tab.chat.studio.sk.learn.export_mine'))}</button>
       <button type="button" class="btn btn--primary" data-sk="new">＋ ${escHtml(t('tab.chat.studio.sk.new'))}</button></div>`;
   for (const o of SK.ORIGINS) {
     if (o !== 'personal' && !g[o].length) continue;
@@ -95,10 +100,23 @@ function scopeDefaultHtml() {
     <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.scope.hint'))}</small></div>`;
 }
 
-/** My skills: the loose ones, then one section per imported collection. */
-function personalHtml(list) {
+/** SPEC §159: the procedures ERI learned, with the switch that lets it learn. */
+function learnedHtml(list) {
+  const L = (K.data && K.data.learning) || { enabled: true };
+  return `<section class="chat-gal-sec st-sk-learned"><h3>${escHtml(t('tab.chat.studio.sk.learn.title'))}</h3>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.learn.lead'))}</p>
+    <div class="chat-auto-row"><label class="chat-check"><input type="checkbox" data-sk-c="learn"${L.enabled ? ' checked' : ''}>
+      ${escHtml(t('tab.chat.studio.sk.learn.toggle'))}</label><span class="chat-grow"></span>
+      <button type="button" class="btn" data-sk="export" data-which="learned"${list.length ? '' : ' disabled'}>${escHtml(t('tab.chat.studio.sk.learn.export_learned'))}</button></div>`
+    + (list.length ? '<ul class="st-agents">' + list.map(card).join('') + '</ul>'
+      : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.sk.learn.empty'))}</p>`) + '</section>';
+}
+
+/** My skills: what ERI learned, the loose ones, then one section per imported collection. */
+function personalHtml(all) {
+  const { learned, others: list } = SK.splitLearned(all);
   const { loose, collections } = SK.byCollection(list);
-  let out = `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.origin.personal'))}</h3>`
+  let out = learnedHtml(learned) + `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.origin.personal'))}</h3>`
     + (loose.length ? '<ul class="st-agents">' + loose.map(card).join('') + '</ul>'
       : (collections.length ? '' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.sk.mine_empty'))}</p>`))
     + '</section>';
@@ -119,7 +137,9 @@ function card(s) {
   const modes = SK.MODES.map(m => `<option value="${escHtml(m)}"${s.mode === m ? ' selected' : ''}${m === 'always' && !SK.fitsAlways(s, K.data.limits) ? ' disabled' : ''}>${escHtml(t(`tab.chat.studio.sk.mode.${m}`))}</option>`).join('');
   const acts = [`<button type="button" class="btn" data-sk="view" data-id="${escHtml(s.id)}">${escHtml(t(s.editable ? 'tab.chat.gallery.act_edit' : 'tab.chat.studio.sk.read'))}</button>`];
   if (s.custom) acts.push(`<button type="button" class="btn" data-sk="reset" data-id="${escHtml(s.id)}">${escHtml(t('tab.chat.studio.sk.reset'))}</button>`);
+  if (s.learned && s.learned.undo && s.editable) acts.push(`<button type="button" class="btn" data-sk="undo" data-id="${escHtml(s.id)}">${escHtml(t('tab.chat.studio.sk.learn.undo'))}</button>`);
   if (s.editable) acts.push(`<button type="button" class="btn" data-sk="delete" data-id="${escHtml(s.id)}">${escHtml(t('tab.chat.studio.sk.delete'))}</button>`);
+  const use = s.learned ? SK.usageLine(s, d => new Date(d).toLocaleDateString(lang)) : null;
   const def = s.can_set_default ? `<label class="chat-check"><input type="checkbox" data-sk-c="default" data-id="${escHtml(s.id)}"${s.default_on ? ' checked' : ''}>
       ${escHtml(t('tab.chat.studio.sk.default_on'))}</label>` : '';
   const curScope = s.scope || 'everywhere';
@@ -129,8 +149,10 @@ function card(s) {
   return `<li class="chat-auto-item st-skill" data-q="${escHtml(SK.searchText(s))}"${off ? ' data-side="off"' : ''}${hidden ? ' hidden' : ''}>
     <div class="chat-auto-row"><strong>${escHtml(s.name)}</strong>`
     + badge(t(`tab.chat.studio.sk.state.${ps.key}`), ps.tone)
-    + (s.source && s.source.licence ? badge(t('tab.chat.studio.sk.licence', { licence: s.source.licence.split(' ')[0] }), 'idle') : '') + `</div>
+    + (s.source && s.source.licence ? badge(t('tab.chat.studio.sk.licence', { licence: s.source.licence.split(' ')[0] }), 'idle') : '')
+    + SK.learnedBadges(s).map(b => badge(t(b.key), b.tone)).join('') + `</div>
     ${s.description ? `<div class="chat-auto-dim">${escHtml(s.description)}</div>` : ''}
+    ${use ? `<div class="chat-auto-dim">${escHtml(t(use.key, use.vars))}</div>` : ''}
     <div class="chat-form-actions chat-auto-actions">
       <label class="chat-check"><input type="checkbox" data-sk-c="enabled" data-id="${escHtml(s.id)}"${s.enabled ? ' checked' : ''}>
         ${escHtml(t('tab.chat.studio.sk.enabled'))}</label>
@@ -146,7 +168,7 @@ function card(s) {
 function viewHtml(s) {
   const back = `<div class="chat-auto-row"><button type="button" class="btn" data-sk="back">← ${escHtml(t('tab.chat.studio.sub.skills'))}</button>
     <strong>${escHtml(s.name)}</strong></div>`;
-  if (s.editable) return back + updateHtml(s) + formHtml(s);
+  if (s.editable) return back + learnedNotes(s) + updateHtml(s) + formHtml(s) + versionsHtml(s);
   const src = s.source || {};
   const meta = [src.licence && t('tab.chat.studio.sk.licence', { licence: src.licence }),
     src.version && t('tab.chat.studio.sk.version', { version: src.version })].filter(Boolean);
@@ -154,6 +176,30 @@ function viewHtml(s) {
     ${meta.length ? `<p class="chat-auto-dim">${escHtml(meta.join(' · '))}</p>` : ''}
     ${src.url ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.source'))} <code class="chat-auto-mono">${escHtml(src.url)}</code></p>` : ''}
     <pre class="st-skill-body">${escHtml(s.body || '')}</pre>`;
+}
+
+/** SPEC §159: why ERI wrote it, and what to check in a candidate from another agent. */
+function learnedNotes(s) {
+  if (!s.learned) return '';
+  const notes = (s.learned.notes || []).filter(n => ['hermes_tools', 'unused', 'long'].includes(n));
+  return '<div class="chat-auto-row">' + SK.learnedBadges(s).map(b => badge(t(b.key), b.tone)).join('') + '</div>'
+    + notes.map(n => note(t(`tab.chat.studio.sk.learn.note.${n}`), n === 'hermes_tools' ? 'warn' : 'idle')).join('');
+}
+
+/** SPEC §159: the versions of a skill of mine, newest first, each with «Ripristina». */
+function versionsHtml(s) {
+  const V = K.vers && K.vers.id === s.id ? K.vers.list : null;
+  if (!V || V.length < 2) return '';
+  const who = v => (v.by === 'eri' ? t('tab.chat.studio.sk.learn.by_eri') : t('tab.chat.studio.sk.learn.by_you'));
+  const why = v => t(`tab.chat.studio.sk.learn.reason.${SK.LEARN_WHY.includes(v.reason) || ['created', 'edit', 'revert', 'undo'].includes(v.reason) ? v.reason : 'edit'}`);
+  const line = v => escHtml(t('tab.chat.studio.sk.learn.version_line', {
+    n: v.n, who: who(v), reason: why(v), date: new Date((v.at || 0) * 1000).toLocaleString(lang) }));
+  const act = (v, i) => (i === 0 ? badge(t('tab.chat.studio.sk.learn.current'), 'ok')
+    : `<button type="button" class="btn" data-sk="revert" data-id="${escHtml(s.id)}" data-n="${escHtml(String(v.n))}"${K.busy ? ' disabled' : ''}>${escHtml(t('tab.chat.studio.sk.learn.revert'))}</button>`);
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.learn.versions'))}</h3><ul class="st-agents">`
+    + V.map((v, i) => '<li class="chat-auto-item"><div class="chat-auto-row"><span>' + line(v)
+      + '</span><span class="chat-grow"></span>' + act(v, i) + '</div></li>').join('')
+    + '</ul></section>';
 }
 
 function formHtml(s = null) {
@@ -456,8 +502,54 @@ async function setDefault(id, on) {
 }
 
 async function open(id) {
-  K.upd = null;
-  try { K.cur = await assist(`/v1/skills/${enc(id)}`); K.page = 'view'; redraw(); } catch (e) { fail(e); }
+  K.upd = null; K.vers = null;
+  try { K.cur = await assist(`/v1/skills/${enc(id)}`); K.page = 'view'; redraw(); } catch (e) { fail(e); return; }
+  if (!K.cur.editable) return;
+  try { K.vers = { id, list: (await assist(`/v1/skills/${enc(id)}/versions`)).versions || [] }; redraw(); } catch { /* no history: nothing to show */ }
+}
+
+// ── procedural memory (SPEC §159) ───────────────────────────────────────────
+
+async function undo(id) {
+  const s = (K.data.skills || []).find(x => x.id === id);
+  if (!s || !confirm(t(SK.undoConfirmKey(s), { name: s.name }))) return;
+  K.busy = true; redraw();
+  try {
+    await assist(`/v1/skills/${enc(id)}/undo`, { body: {} });
+    toast(t('tab.chat.studio.sk.learn.undone'));
+    await load();
+  } catch (e) { fail(e); } finally { K.busy = false; redraw(); }
+}
+
+async function revert(id, n) {
+  if (!confirm(t('tab.chat.studio.sk.learn.revert_confirm', { n }))) return;
+  K.busy = true; redraw();
+  try {
+    K.cur = await assist(`/v1/skills/${enc(id)}/revert`, { body: { n: Number(n) } });
+    K.vers = { id, list: (await assist(`/v1/skills/${enc(id)}/versions`)).versions || [] };
+    toast(t('tab.chat.studio.sk.saved', { name: K.cur.name }));
+    await load();
+  } catch (e) { fail(e); } finally { K.busy = false; redraw(); }
+}
+
+async function exportSkills(which) {
+  try {
+    const res = await assist(`/v1/skills/export?which=${enc(which)}`, { raw: true });
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `eri-skills-${which}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { fail(e); }
+}
+
+async function setLearning(on) {
+  try {
+    const r = await assist('/v1/skills/settings', { method: 'PUT', body: { learn: on } });
+    if (K.data) K.data.learning = r.learning;
+    redraw();
+  } catch (e) { fail(e); redraw(); }
 }
 
 async function remove(id) {
@@ -503,10 +595,13 @@ export function onClick(e) {
     case 'import-add': importAdd(); break;
     case 'check-update': checkUpdate(id); break;
     case 'apply-update': checkUpdate(id, true); break;
-    case 'back': K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; redraw(); break;
+    case 'back': K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; K.vers = null; redraw(); break;
     case 'view': open(id); break;
     case 'reset': setState(id, { reset: true }); break;
     case 'delete': remove(id); break;
+    case 'undo': undo(id); break;
+    case 'revert': revert(id, b.dataset.n); break;
+    case 'export': exportSkills(b.dataset.which || 'mine'); break;
     default: return false;
   }
   return true;
@@ -523,6 +618,7 @@ export function onChange(e) {
   else if (c.dataset.skC === 'target') setState(id, { target: c.value });
   else if (c.dataset.skC === 'side') { K.side = c.value; redraw(); }
   else if (c.dataset.skC === 'default-scope') setDefaultScope(c.value);
+  else if (c.dataset.skC === 'learn') setLearning(c.checked);
   else if (c.dataset.skC === 'default') setDefault(id, c.checked);
   else if (c.dataset.skC === 'col-tick' && K.col) {
     const set = new Set(K.col.ticked || []);

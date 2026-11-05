@@ -199,7 +199,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # exact listing/count of Brain documents, no semantic search: in coda
              "elenca_documenti", "conta_documenti",
              # structured extraction over many documents (SPEC §120): in coda
-             "estrai_da_documenti"]
+             "estrai_da_documenti",
+             # procedural memory (SPEC §159): ERI saves a procedure, in coda
+             "save_skill"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -330,6 +332,7 @@ from ..artifacts import tool as _artifact_tool  # noqa: E402,F401  (SPEC §18, s
 from .. import ask_user as _ask_user  # noqa: E402,F401  (SPEC §22, chat clients only)
 from .. import timers as _timers  # noqa: E402,F401  (SPEC §33, chat clients and WhatsApp)
 from ..skills import tool as _skills_tool  # noqa: E402,F401  (load_skill, SPEC §42)
+from ..skills import learn_tool as _learn_tool  # noqa: E402,F401  (save_skill, SPEC §159)
 from .. import openui as _openui  # noqa: E402,F401  (mostra_ui, #354, OPENUI_ENABLED)
 from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces only, SPEC §59)
 from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)

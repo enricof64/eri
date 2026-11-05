@@ -27,6 +27,8 @@ data class SkillEntry(
     val collection: String? = null,
     /** Who uses it (§42.11): `chat` (ERI), `code` (ERI Code) or `both`. */
     val target: String = TARGET_BOTH,
+    /** SPEC §159: set when ERI wrote it (a learned procedure), else null. */
+    val learned: SkillLearned? = null,
 ) {
     companion object {
         const val MODE_ALWAYS = "always"
@@ -37,6 +39,14 @@ data class SkillEntry(
         const val TARGET_BOTH = "both"
     }
 }
+
+/** SPEC §159: why ERI wrote a procedure, and whether the person has looked at it yet. */
+@Serializable
+data class SkillLearned(
+    /** `task`, `correction`, `diagnosis`, `explicit` or `import`. */
+    val why: String = "task",
+    val new: Boolean = false,
+)
 
 /**
  * One row of `GET /v1/skills/catalog` (§42.11): an installed skill ([id] set)

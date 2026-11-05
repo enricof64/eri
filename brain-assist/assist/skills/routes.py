@@ -15,10 +15,11 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import collection as collection_mod
 from . import importer
-from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPES, SHARED, TARGET_BOTH, TARGET_CHAT, TARGET_CODE,
-               TARGETS, Entry, builtins, catalog, count_owned, create, default_scope, delete, entries,
-               find, limits, owned_sources, resolve, set_default, set_default_scope, set_hub, set_state,
-               update, view)
+from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPE_PERSONAL, SCOPES, SHARED, TARGET_BOTH, TARGET_CHAT,
+               TARGET_CODE, TARGETS, Entry, builtins, count_owned, create, default_scope, delete, entries,
+               find, learn_pref, learned_limits, limits, mark_seen, owned_sources, prompt_parts, set_default,
+               set_default_scope, set_hub, set_learn_pref, set_state, update, usage, version, versions, view)
+from . import learn as learn_mod
 
 router = APIRouter(prefix="/v1/skills")
 
@@ -63,16 +64,30 @@ def _switch(e: Entry, where: str, on: bool) -> Dict[str, Any]:
 
 
 class SettingsIn(BaseModel):
-    default_scope: str
+    default_scope: Optional[str] = None
+    learn: Optional[bool] = None          # SPEC §159: may ERI write procedures for me
+    learn_reset: bool = False             # back to the install's default
+
+
+def _learning(user_id: str) -> Dict[str, Any]:
+    return {"enabled": learn_mod.enabled_for(user_id), "default": learn_mod.install_default(),
+            "custom": learn_pref(user_id) is not None, "daily_max": learn_mod.daily_max(),
+            **learned_limits()}
 
 
 @router.put("/settings")
 async def put_settings(req: SettingsIn, p: Principal = Depends(require_principal)):
-    """SPEC §53: the scope the caller's NEW skills get (`skills_default_scope`)."""
+    """SPEC §53: the scope the caller's NEW skills get (`skills_default_scope`);
+    SPEC §159: whether ERI writes procedures for them."""
     _person(p)
     _check_scope(req.default_scope)
-    set_default_scope(p.user_id, req.default_scope)
-    return {"default_scope": default_scope(p.user_id)}
+    if req.default_scope is not None:
+        set_default_scope(p.user_id, req.default_scope)
+    if req.learn_reset:
+        set_learn_pref(p.user_id, None)
+    elif req.learn is not None:
+        set_learn_pref(p.user_id, req.learn)
+    return {"default_scope": default_scope(p.user_id), "learning": _learning(p.user_id)}
 
 
 def _check_text(name: Optional[str], description: Optional[str], body: Optional[str],
@@ -100,19 +115,21 @@ async def _listing(p: Principal) -> Dict[str, Any]:
     admin = await authz.is_admin(p)
     es = entries(p.user_id)
     chat = [e for e in es if e.reaches(TARGET_CHAT)]     # `in_prompt`: ERI's chat prompt (§42.11)
-    always, asked = resolve(p.user_id, chat)
-    where = {e.skill.id: "always" for e in always}
-    where.update({e.skill.id: "on_request" for e in asked})
-    where.update({e.skill.id: "catalog" for e in catalog(p.user_id, chat)})
+    pp = prompt_parts(p.user_id, SCOPE_PERSONAL, es=chat)
+    where = {e.skill.id: "always" for e in pp["always"]}
+    where.update({e.skill.id: "on_request" for e in pp["asked"] + pp["learned"]})
+    where.update({e.skill.id: "catalog" for e in pp["catalog"]})
+    where.update({e.skill.id: "tomorrow" for e in pp["learned_today"]})   # SPEC §159
+    use = usage(p.user_id)
     out = []
     for e in es:
-        v = view(e, p.user_id, admin)
+        v = view(e, p.user_id, admin, use=use)
         v["in_prompt"] = where.get(e.skill.id)          # null = off
         out.append(v)
     return {"skills": out, "can_manage": admin, "limits": {**limits(), "collection": collection_mod.max_skills(),
                                                            "per_person": collection_mod.max_per_person()},
             "modes": list(MODES), "scopes": list(SCOPES), "targets": list(TARGETS),
-            "default_scope": default_scope(p.user_id)}
+            "default_scope": default_scope(p.user_id), "learning": _learning(p.user_id)}
 
 
 @router.get("")
@@ -268,13 +285,161 @@ def install_hub_skill(p: Principal, it: Optional[Dict[str, Any]], h: Dict[str, A
     return next(x for x in entries(p.user_id) if x.skill.id == sid)
 
 
+# ── export (SPEC §159) ──────────────────────────────────────────────────────
+
+def _fm(v: str) -> str:
+    return '"' + " ".join(str(v or "").split()).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def skill_md(e: Entry) -> str:
+    """A skill as an Agent Skills `SKILL.md` (front matter + body)."""
+    from . import with_body
+    s = with_body(e.skill)
+    meta = [f"name: {_fm(s.name)}", f"description: {_fm(s.description)}", f"mode: {e.mode}",
+            f"target: {e.target}", f"scope: {e.scope}"]
+    if s.learned:
+        meta.append(f"learned: {s.learned}")
+    if s.source_url:
+        meta.append(f"source_url: {_fm(s.source_url)}")
+    if s.licence:
+        meta.append(f"license: {_fm(s.licence)}")
+    return "---\n" + "\n".join(meta) + "\n---\n\n" + s.body.strip() + "\n"
+
+
+@router.get("/export")
+async def export_skills(which: str = Query("mine"), p: Principal = Depends(require_principal)):
+    """A zip of the caller's own skills, one `<id>/SKILL.md` each (`which`:
+    `mine` = all of them, `learned` = only those ERI wrote)."""
+    import io
+    import zipfile
+
+    from fastapi.responses import Response
+    _person(p)
+    if which not in ("mine", "learned"):
+        raise ApiError(422, "skills.export_which", "which must be mine or learned")
+    es = [e for e in entries(p.user_id) if e.skill.owner == p.user_id
+          and (which == "mine" or e.skill.learned)]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for e in es:
+            z.writestr(f"{e.skill.id}/SKILL.md", skill_md(e))
+    name = f"eri-skills-{which}-{time.strftime('%Y%m%d')}.zip"
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class CandidateIn(BaseModel):
+    name: str
+    description: str = ""
+    body: str
+    source: str = ""              # where it comes from, e.g. 'hermes:<path>'
+    notes: List[str] = []
+
+
+class CandidatesIn(BaseModel):
+    items: List[CandidateIn]
+
+
+@router.post("/learned/candidates", status_code=201)
+async def import_candidates(req: CandidatesIn, p: Principal = Depends(require_principal)):
+    """SPEC §159: procedures written elsewhere (another agent's SKILL.md
+    folder, e.g. Hermes) become the caller's learned procedures, OFF until
+    they review them. Same gate as ERI's own (no credentials, length); a name
+    the caller already has is skipped. At most 50 per call."""
+    _person(p)
+    if len(req.items) > 50:
+        raise ApiError(422, "skills.too_many_candidates", "at most 50 candidates per call")
+    have = {learn_mod._norm(e.skill.name) for e in entries(p.user_id) if e.skill.owner == p.user_id}
+    done, skipped = [], []
+    for it in req.items:
+        if learn_mod._norm(it.name) in have:
+            skipped.append({"name": it.name, "reason": "skills.exists"})
+            continue
+        desc = it.description.strip() or it.name
+        try:
+            _a, s = learn_mod.save(p.user_id, name=it.name, description=desc, body=it.body, why="import",
+                                   force_new=True, enabled=False,
+                                   ctx={"source": it.source[:200], "notes": [n[:40] for n in it.notes[:8]]})
+        except learn_mod.Refused as e:
+            skipped.append({"name": it.name, "reason": e.code})
+            continue
+        have.add(learn_mod._norm(it.name))
+        done.append({"id": s.id, "name": s.name})
+    return {"imported": done, "skipped": skipped}
+
+
 @router.get("/{sid}")
 async def get_skill(sid: str, p: Principal = Depends(require_principal)):
     _person(p)
     e = next((x for x in entries(p.user_id) if x.skill.id == sid), None)
     if e is None:
         raise ApiError(404, "skills.not_found", "no such skill")
-    return view(e, p.user_id, await authz.is_admin(p), body=True)
+    if e.skill.learned and e.skill.owner == p.user_id and not e.skill.seen_at:
+        mark_seen(sid)                  # SPEC §159: no longer «nuova»
+    out = view(e, p.user_id, await authz.is_admin(p), body=True, use=usage(p.user_id))
+    if out.get("learned"):
+        out["learned"]["new"] = False
+    return out
+
+
+# ── versions and undo (SPEC §159) ───────────────────────────────────────────
+
+@router.get("/{sid}/versions")
+async def get_versions(sid: str, p: Principal = Depends(require_principal)):
+    _person(p)
+    _editable(sid, p, await authz.is_admin(p))
+    return {"versions": versions(sid)}
+
+
+@router.get("/{sid}/versions/{n}")
+async def get_version(sid: str, n: int, p: Principal = Depends(require_principal)):
+    _person(p)
+    _editable(sid, p, await authz.is_admin(p))
+    v = version(sid, n)
+    if v is None:
+        raise ApiError(404, "skills.no_version", "no such version")
+    return v
+
+
+class RevertIn(BaseModel):
+    n: int
+
+
+@router.post("/{sid}/revert")
+async def revert_skill(sid: str, req: RevertIn, p: Principal = Depends(require_principal)):
+    """Back to an earlier text (itself a new version: nothing is lost)."""
+    _person(p)
+    admin = await authz.is_admin(p)
+    _editable(sid, p, admin)
+    v = version(sid, req.n)
+    if v is None:
+        raise ApiError(404, "skills.no_version", "no such version")
+    update(sid, {"name": v["name"], "description": v["description"], "body": v["body"]},
+           by=p.user_id, reason="revert")
+    e = next(x for x in entries(p.user_id) if x.skill.id == sid)
+    return view(e, p.user_id, admin, body=True, use=usage(p.user_id))
+
+
+@router.post("/{sid}/undo")
+async def undo_skill(sid: str, p: Principal = Depends(require_principal)):
+    """Undo what ERI last did to a skill: a procedure it just created is
+    deleted (`{deleted: true}`), a change goes back to the text before."""
+    _person(p)
+    admin = await authz.is_admin(p)
+    s = _editable(sid, p, admin)
+    vs = versions(sid)
+    if not vs or vs[0]["by"] != learn_mod.BY:
+        raise ApiError(409, "skills.nothing_to_undo", "ERI did not change this skill last")
+    if len(vs) == 1 and s.learned:
+        delete(sid)
+        return {"deleted": True, "id": sid}
+    if len(vs) == 1:
+        raise ApiError(409, "skills.nothing_to_undo", "no earlier text")
+    prev = version(sid, vs[1]["n"])
+    update(sid, {"name": prev["name"], "description": prev["description"], "body": prev["body"]},
+           by=p.user_id, reason="undo")
+    e = next(x for x in entries(p.user_id) if x.skill.id == sid)
+    return {"deleted": False, **view(e, p.user_id, admin, body=True, use=usage(p.user_id))}
 
 
 class SkillIn(BaseModel):
@@ -328,7 +493,7 @@ async def edit_skill(sid: str, req: SkillIn, p: Principal = Depends(require_prin
     _always_fits(body, req.mode or s.mode)
     update(sid, {"name": req.name.strip() if req.name is not None else None,
                  "description": req.description.strip() if req.description is not None else None,
-                 "body": req.body, "mode": req.mode, "target": req.target})
+                 "body": req.body, "mode": req.mode, "target": req.target}, by=p.user_id)
     e = next(x for x in entries(p.user_id) if x.skill.id == sid)
     return view(e, p.user_id, admin, body=True)
 

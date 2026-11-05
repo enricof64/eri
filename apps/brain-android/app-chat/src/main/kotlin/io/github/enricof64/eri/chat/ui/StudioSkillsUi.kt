@@ -50,7 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * richiesta» / «Catalogo»; a search box (a catalog can hold hundreds) and,
  * per imported collection, «Attiva tutte» / «Spegni tutte». Writing and
  * importing skills (from a URL, a repository or a hub) stays on the web
- * (dashboard → Chat → Studio → Skill).
+ * (dashboard → Chat → Studio → Skill), and so do the versions and «Annulla»
+ * of the procedures ERI learned (§159): here they carry a tag.
  */
 @Composable
 fun StudioSkills() {
@@ -166,6 +167,8 @@ fun StudioSkills() {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(s.name, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f, fill = false))
                                         KindTag(s.origin)
+                                        // SPEC §159: a procedure ERI learned (read, edit and undo on the web)
+                                        if (s.learned != null) KindTag(stringResource(R.string.studio_skills_learned))
                                     }
                                     if (s.description.isNotBlank()) Text(s.description, style = BrainType.meta, color = c.t3, maxLines = 3)
                                 }
