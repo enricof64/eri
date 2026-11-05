@@ -1,0 +1,137 @@
+"""CLI of the answer-quality eval (SPEC §162). On demand only: no cron.
+
+    python -m assist.eval run [--set NAME] [--case ID ...] [--user ID] [--verify off|on|shadow]
+                              [--judge] [--compare RUN_ID] [--json]
+    python -m assist.eval compare RUN_A RUN_B
+    python -m assist.eval list
+    python -m assist.eval verify-bench RUN_ID
+    python -m assist.eval rescore RUN_ID          # after correcting an expectation, no model call
+    python -m assist.eval check [--set NAME]      # validate a case file, no model call
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import Any, Dict, List, Optional, Sequence
+
+from . import cases, runner
+
+
+def _print_case(r: Dict[str, Any]) -> None:
+    mark = "ok " if r.get("ok") else "NO "
+    toks = f"{r.get('prompt_tokens') or 0}/{r.get('completion_tokens') or 0} tok"
+    v = r.get("verify") or {}
+    vtxt = (f" verify {v.get('ms')} ms {'!' + str(len(v['issues'])) if v.get('issues') else 'ok'}"
+            if v else "")
+    print(f"{mark} {r['id']:<26} {str(r.get('category')):<12} {r.get('ms', 0):>7} ms  {toks}"
+          f"  tools={','.join(r.get('tools') or []) or '-'}{vtxt}", flush=True)
+    for c in r.get("checks") or []:
+        if not c["ok"]:
+            print(f"      x {c['check']}: {c['detail']}", flush=True)
+
+
+def _print_totals(t: Dict[str, Any]) -> None:
+    print(f"\nTOTAL {t['ok']}/{t['n']}  latency p50 {t['ms_p50']} ms  p95 {t['ms_p95']} ms  "
+          f"tokens {t['prompt_tokens']} in / {t['completion_tokens']} out")
+    for name, c in sorted(t["categories"].items()):
+        print(f"  {name:<14} {c['ok']}/{c['n']}")
+    if t.get("verify"):
+        v = t["verify"]
+        print(f"  verify: triggered {v['triggered']}, flagged {v['flagged']}, errors {v['errors']}, "
+              f"p50 {v['ms_p50']} ms, p95 {v['ms_p95']} ms")
+
+
+def _print_compare(d: Dict[str, Any]) -> None:
+    print(f"\nCOMPARE {d['a']} -> {d['b']}")
+    for r in d["rows"]:
+        if r["change"] == "same":
+            continue
+        print(f"  {r['change']:<12} {r['id']:<26} {r['ms_before']} -> {r['ms_after']} ms"
+              + (f"  failed: {', '.join(r['failed_after'])}" if r["failed_after"] else ""))
+    ta, tb = d["totals_a"], d["totals_b"]
+    print(f"  pass {ta['ok']}/{ta['n']} -> {tb['ok']}/{tb['n']}   p50 {ta['ms_p50']} -> {tb['ms_p50']} ms"
+          f"   p95 {ta['ms_p95']} -> {tb['ms_p95']} ms")
+    print(f"  regressions: {d['regressions'] or '-'}   improvements: {d['improvements'] or '-'}")
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m assist.eval", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="run a case set against the live ERI (read-only)")
+    r.add_argument("--set", default="default")
+    r.add_argument("--case", action="append", default=[], help="only these case ids")
+    r.add_argument("--user", default="")
+    r.add_argument("--verify", choices=("off", "on", "shadow"), default="",
+                   help="the pre-answer verification for this run (default: the server's)")
+    r.add_argument("--judge", action="store_true", help="also grade `judge` rubrics with the LLM")
+    r.add_argument("--compare", default="", help="a previous run id to compare with")
+    r.add_argument("--json", action="store_true")
+    c = sub.add_parser("compare")
+    c.add_argument("a")
+    c.add_argument("b")
+    c.add_argument("--json", action="store_true")
+    sub.add_parser("list")
+    b = sub.add_parser("verify-bench", help="verification latency and catch rate on a saved run")
+    b.add_argument("run_id")
+    b.add_argument("--json", action="store_true")
+    rs = sub.add_parser("rescore", help="score a saved run again with the current expectations")
+    rs.add_argument("run_id")
+    rs.add_argument("--set", default="")
+    k = sub.add_parser("check", help="validate a case set (no model call)")
+    k.add_argument("--set", default="default")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "check":
+        data = cases.load(runner.set_path(a.set))
+        cats: Dict[str, int] = {}
+        for x in data["cases"]:
+            cats[x["category"]] = cats.get(x["category"], 0) + 1
+        print(f"{data['name']}: {len(data['cases'])} cases {cats}")
+        return 0
+    if a.cmd == "list":
+        for x in runner.list_runs():
+            print(f"{x['run_id']:<40} {x['ok']}/{x['n']}  {x['model']}")
+        return 0
+    if a.cmd == "compare":
+        d = cases.compare(runner.load_run(a.a), runner.load_run(a.b))
+        print(json.dumps(d, ensure_ascii=False, indent=1)) if a.json else _print_compare(d)
+        return 0
+    if a.cmd == "rescore":
+        run_ = runner.rescore(a.run_id, a.set)
+        for r in run_["results"]:
+            _print_case(r)
+        _print_totals(run_["totals"])
+        return 0
+    if a.cmd == "verify-bench":
+        d = runner.run_sync(runner.verify_bench(a.run_id))
+        if a.json:
+            print(json.dumps(d, ensure_ascii=False, indent=1))
+        else:
+            for x in d["rows"]:
+                print(f"  {x['id']:<26} orig {x['orig_ms']} ms {'FLAG' if x['orig_flagged'] else 'ok'}"
+                      + (f"   mutated {x.get('mut_ms')} ms {'caught' if x.get('mut_caught') else 'MISSED'}"
+                         if "mut_caught" in x else ""))
+            print(f"\nverify p50 {d['ms_p50']} ms p95 {d['ms_p95']} ms; mutated caught {d['caught']}/"
+                  f"{d['mutated']}; flags on originals {d['orig_flagged']}/{d['n']} "
+                  f"(on passing cases {d['false_alarms_on_passing']}/{d['passing']})")
+        return 0
+
+    only: List[str] = a.case
+    run_ = runner.run_sync(runner.run(a.set, user=a.user, only=only or None, verify_mode=a.verify,
+                                      use_judge=a.judge, on_case=None if a.json else _print_case))
+    if a.json:
+        print(json.dumps({k: v for k, v in run_.items() if k != "results"}, ensure_ascii=False, indent=1))
+    else:
+        _print_totals(run_["totals"])
+        pol = run_["pollution"]
+        print(f"\nhistory/memory pollution: {'none' if pol['ok'] else pol['hits']}")
+        print(f"saved: {run_['path']}")
+    if a.compare:
+        d = cases.compare(runner.load_run(a.compare), run_)
+        print(json.dumps(d, ensure_ascii=False, indent=1)) if a.json else _print_compare(d)
+    return 0 if run_["pollution"]["ok"] else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

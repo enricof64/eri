@@ -144,6 +144,9 @@ class ServerTool:
     # SPEC §114: one optional usage sentence for the system prompt, in it only
     # while the tool is offered (several tools may share one: deduplicated).
     hint: str = ""
+    # SPEC §162: an MCP/OpenAPI tool its server marks read-only (`readOnlyHint`):
+    # it may run in a read-only eval turn. Built-in tools are listed in eval.policy.
+    read_only: bool = False
 
     def schema(self) -> Dict[str, Any]:
         return {"type": "function", "function": {

@@ -41,7 +41,7 @@ from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
-from . import ask_user, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted
+from . import ask_user, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
 from . import owner as _owner
 from . import context as budget
@@ -49,6 +49,7 @@ from .turns import BACKGROUND_CLIENTS
 from .tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
 from .mcp_client import is_mcp_selector, tools_for as mcp_tools_for
 from .agents import consult as consult_mod
+from .eval import policy as eval_policy
 
 log = logging.getLogger("brain-assist.orchestrator")
 _BACKGROUND: set = set()
@@ -504,8 +505,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     # continue a conversation of the shared account (SPEC §16.6).
     acc = await history.access(p)
     before = sess.history
-    binding = None if consult else history.prepare_turn(p, sess, channel, conversation_id,
-                                                        parent_id, regenerate_of, acc=acc)
+    # SPEC §162: an eval turn is never recorded (no conversation, so no memory
+    # episode either) and runs read-only tools only (`eval_policy`).
+    binding = None if consult or eval_policy.active(channel) else history.prepare_turn(
+        p, sess, channel, conversation_id, parent_id, regenerate_of, acc=acc)
     # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
     # first prefetch to the last LLM step: the request is recorded no
     # matter which await it hits (st is None until the state exists).
@@ -1196,6 +1199,11 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     args, why = _parse_args(call)
     if why:
         return await _reject_args(ctx, call, why)
+    if eval_policy.active(ctx.channel) and not eval_policy.allowed(name, ctx.channel, tool):
+        # SPEC §162: refused before the handler, so no write, send, approval or job starts
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
+                             None, 0, False, "eval.denied")
+        return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
     rep, token = open_report(call.get("id") or "")
     err = None
     if tool is None:
@@ -1671,6 +1679,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 else "Scusa, non sono riuscito a formulare una risposta.")
     # SPEC §37.1: [n] markers renumbered, only sources a tool returned
     text, cited = sources.finalize(text, st.ctx.sources)
+    text = await _verify(st, text, on_delta)
     turn = _compact_turn(st, text)
     sess.history += turn
     _finish_timings(st)
@@ -1716,6 +1725,27 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                       artifacts=list(st.ctx.artifacts), citations=citations, ask=st.ctx.ask,
                       steps=st.steps.stored(), timers=turn_timers, context=use,
                       sources=cited)
+
+
+async def _verify(st: TurnState, text: str, on_delta: DeltaCb) -> str:
+    """SPEC §162.4: a short check of the numbers and quotes of a typed answer
+    built on tool results; issues become a note after the answer (already
+    streamed). `shadow` only records the outcome in the timings."""
+    m = verify.mode(st.ctx.channel)
+    if m == "off" or st.input_kind != "text" or st.ctx.ask is not None:
+        return text
+    srcs = verify.turn_sources(st.messages, st.user_index)
+    if not st.executed or not verify.triggered(text, srcs):
+        return text
+    res = await verify.check(text, srcs, st.ctx.user_text)
+    res["mode"] = m
+    st.timings["verify"] = res
+    if m == "on" and res.get("issues"):
+        extra = verify.note(res["issues"])
+        if on_delta is not None:
+            await on_delta(extra)
+        return text + extra
+    return text
 
 
 def _device_requests(st: TurnState, sess: Session, calls: List[dict]) -> List[Dict[str, Any]]:

@@ -1,0 +1,373 @@
+"""Runs an eval set against the live ERI, read-only (SPEC §162.3).
+
+Each case is ONE real turn of plain ERI (`orchestrator.start_turn`) for the
+chosen user, as the app would run it — same prompt, tools, model and
+reasoning preference — with `channel["eval"]`: nothing is recorded (no
+conversation, no memory, no episode), only read-only tools run, approvals
+and pushes cannot start (`policy`). The session lives in THIS process only
+(`docker exec … python -m`), never in the server's. After the run every
+store next to the history is scanned for rows that carry a case question:
+the count must be 0 (`pollution`).
+"""
+from __future__ import annotations
+
+import asyncio
+import glob
+import json
+import os
+import re
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from . import cases as cases_mod
+
+SOURCE_CHARS = 20000          # tool results kept per case for `verify-bench`
+
+
+def eval_dir() -> Path:
+    from ..datadir import data_dir
+    return Path(os.getenv("EVAL_DIR", "").strip() or os.path.join(data_dir(), "eval"))
+
+
+def set_path(name: str) -> Path:
+    p = Path(name)
+    if p.suffix and p.exists():
+        return p
+    for ext in (".json", ".yaml", ".yml"):
+        q = eval_dir() / "cases" / f"{name}{ext}"
+        if q.exists():
+            return q
+    raise FileNotFoundError(f"no case set {name!r} in {eval_dir() / 'cases'}")
+
+
+def save_run(run: Dict[str, Any]) -> Path:
+    d = eval_dir() / "runs"
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / f"{run['run_id']}.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+    return p
+
+
+def load_run(run_id: str) -> Dict[str, Any]:
+    p = Path(run_id)
+    if not p.exists():
+        p = eval_dir() / "runs" / f"{run_id}.json"
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def list_runs() -> List[Dict[str, Any]]:
+    out = []
+    for p in sorted((eval_dir() / "runs").glob("*.json")):
+        try:
+            r = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        t = r.get("totals") or {}
+        out.append({"run_id": r.get("run_id"), "set": r.get("set"), "started": r.get("started"),
+                    "ok": t.get("ok"), "n": t.get("n"), "model": (r.get("config") or {}).get("model")})
+    return out
+
+
+# ── pollution ───────────────────────────────────────────────────────────────
+
+def _stores() -> List[str]:
+    hist = os.getenv("CHAT_HISTORY_STORE", "/data/history.sqlite")
+    d = os.path.dirname(hist) or "."
+    return sorted(p for p in glob.glob(os.path.join(d, "*.sqlite")) if ".bak" not in p)
+
+
+def pollution(since: float, needles: List[str]) -> Dict[str, Any]:
+    """Rows written since `since` in every store next to the history that
+    contain one of `needles` (the case questions), plus the memory episodes
+    of the eval token. Read-only connections; never raises."""
+    needles = [n[:48] for n in needles if len(n) >= 8]
+    hits: List[Dict[str, Any]] = []
+    new_rows: Dict[str, int] = {}
+    unread: List[str] = []
+    for path in _stores():
+        c = None
+        for uri in (f"file:{path}?mode=ro", f"file:{path}?mode=ro&immutable=1"):
+            try:
+                c = sqlite3.connect(uri, uri=True, timeout=5)
+                tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+                break
+            except sqlite3.Error:
+                # a read-only mount of a WAL database: no -shm can be created
+                if c is not None:
+                    c.close()
+                c = None
+        if c is None:
+            unread.append(os.path.basename(path))
+            continue
+        try:
+            for t in tables:
+                try:
+                    cols = [r[1] for r in c.execute(f'PRAGMA table_info("{t}")')]
+                except sqlite3.Error:
+                    continue
+                tcol = next((x for x in ("created_at", "created", "ts", "updated_at") if x in cols), None)
+                if tcol is None:
+                    continue
+                try:
+                    rows = c.execute(f'SELECT * FROM "{t}" WHERE "{tcol}" >= ?', (since,)).fetchall()
+                except sqlite3.Error:
+                    continue
+                if rows:
+                    new_rows[f"{os.path.basename(path)}:{t}"] = len(rows)
+                for row in rows:
+                    blob = " ".join(str(v) for v in row if isinstance(v, str))
+                    if "token_name" in cols and row[cols.index("token_name")] == "eval":
+                        hits.append({"store": os.path.basename(path), "table": t, "why": "eval token"})
+                        continue
+                    n = next((n for n in needles if n in blob), None)
+                    if n:
+                        hits.append({"store": os.path.basename(path), "table": t, "why": n})
+        finally:
+            c.close()
+    return {"ok": not hits, "hits": hits, "new_rows": new_rows, "unread": unread}
+
+
+# ── one case ────────────────────────────────────────────────────────────────
+
+async def _principal(user: str):
+    from .. import brain
+    from ..auth import Principal
+    reg = await brain.registry()
+    u = (reg.get("users") or {}).get(user) or {}
+    scopes = tuple(dict.fromkeys([user] + list(u.get("memberships") or [])))
+    return Principal(user, scopes, "eval", user, display_name=u.get("display_name") or "")
+
+
+def _prefs(user: str) -> Dict[str, Any]:
+    try:
+        from .. import chat_prefs
+        return chat_prefs.get(user) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+_CAPTURE: Dict[str, Any] = {}
+
+
+def _install_capture() -> None:
+    """Keep the turn's evidence (tool results) for `verify-bench`: wraps the
+    orchestrator's verification hook, which receives the final state."""
+    from .. import orchestrator as o
+    if getattr(o._verify, "_eval_capture", False):
+        return
+    orig = o._verify
+
+    async def wrapped(st, text, on_delta):
+        from .. import verify
+        _CAPTURE["sources"] = [s[:SOURCE_CHARS] for s in verify.turn_sources(st.messages, st.user_index)]
+        _CAPTURE["executed"] = sorted(st.executed)
+        _CAPTURE["draft"] = text
+        return await orig(st, text, on_delta)
+
+    wrapped._eval_capture = True       # type: ignore[attr-defined]
+    o._verify = wrapped
+
+
+def _steps_tools(steps: List[Dict[str, Any]]) -> tuple:
+    tools, agents = [], []
+    for s in steps or []:
+        if s.get("kind") != "tool":
+            continue
+        n = str(s.get("name") or "")
+        if n:
+            tools.append(n)
+        if n == "consult_agent":
+            # the stored step keeps a summary of the arguments (it names the agent)
+            agents.append(str(s.get("args") or ""))
+    return tools, agents
+
+
+async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
+                   verify_mode: str, prefs: Dict[str, Any]) -> Dict[str, Any]:
+    from .. import orchestrator as o
+    sess = o.Session(id="eval-" + uuid.uuid4().hex[:10], user_id=p.user_id, token_name=p.token_name)
+    sess.client = case.get("client") or client
+    sess.history = [{"role": m["role"], "content": m["content"]} for m in case.get("setup") or []]
+    o.set_device_tools(sess, case.get("device_tools"))
+    channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
+               "verify": verify_mode}
+    thinking = case.get("thinking", prefs.get("reasoning_default") if prefs else None)
+    level = case.get("reasoning_level", prefs.get("reasoning_level"))
+    _CAPTURE.clear()
+    t0 = time.perf_counter()
+    out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
+                           "question": case["question"]}
+
+    async def _delta(_d: str) -> None:       # streamed like the app (first-token timings)
+        return None
+
+    try:
+        res = await o.start_turn(p, sess, case["question"], client=sess.client, channel=channel,
+                                 on_delta=_delta, turn_id="eval-" + uuid.uuid4().hex[:8],
+                                 thinking=thinking, reasoning_level=level if thinking else None)
+        tm = res.timings or {}
+        tools, agents = _steps_tools(res.steps)
+        tools += [a.get("name") for a in res.device_actions or [] if a.get("name")]
+        # the router's prefetch (weather, home state…) counts as the tool used: its
+        # result is already in the prompt, so the model rightly does not call it again
+        pre = [t.get("tool") for t in tm.get("tools") or [] if t.get("prefetch") and t.get("ok")]
+        tools = pre + tools
+        out.update(text=res.text or "", tools=list(dict.fromkeys(tools)), agents=agents, prefetched=pre,
+                   model=tm.get("model"), steps=tm.get("steps"),
+                   denied=[t.get("tool") for t in tm.get("tools") or [] if t.get("source") == "eval-denied"],
+                   first_token_ms=tm.get("llm_first_token"),
+                   prompt_tokens=sum((x.get("prompt_tokens") or 0) for x in tm.get("llm") or []),
+                   completion_tokens=sum((x.get("completion_tokens") or 0) for x in tm.get("llm") or []),
+                   cached_tokens=sum((x.get("cached_tokens") or 0) for x in tm.get("llm") or []),
+                   max_prompt_tokens=max([x.get("prompt_tokens") or 0 for x in tm.get("llm") or []] or [0]),
+                   llm=[{k: x.get(k) for k in ("ms", "prompt_tokens", "cached_tokens", "completion_tokens")}
+                        for x in tm.get("llm") or []])
+        if tm.get("verify"):
+            out["verify"] = tm["verify"]
+        if res.ask:
+            out["ask"] = res.ask
+    except Exception as e:  # noqa: BLE001 — one failed case never stops the run
+        out.update(text="", tools=[], agents=[], error=f"{type(e).__name__}: {str(e)[:200]}")
+    out["ms"] = round((time.perf_counter() - t0) * 1000)
+    if _CAPTURE.get("sources") is not None:
+        out["sources"] = _CAPTURE.get("sources")
+        out["draft"] = _CAPTURE.get("draft")
+    return out
+
+
+async def judge(case: Dict[str, Any], text: str) -> Dict[str, Any]:
+    """Optional LLM judge for a free-text rubric (`--judge`): PASS/FAIL + why."""
+    from .. import llm
+    from ..config import settings
+    msgs = [{"role": "system", "content": (
+        "You grade an assistant's answer against a rubric written by its owner. Be strict and "
+        'literal. Reply with JSON only: {"ok": true|false, "why": "one short sentence"}.')},
+        {"role": "user", "content": f"QUESTION:\n{case['question']}\n\nRUBRIC:\n{case['judge']}\n\n"
+                                    f"ANSWER:\n{text[:8000]}"}]
+    try:
+        res = await llm.chat(msgs, None, settings().model_default, 200)
+        raw = (res.get("message") or {}).get("content") or ""
+        m = re.search(r"\{.*\}", raw, re.S)
+        d = json.loads(m.group(0)) if m else {}
+        return {"ok": bool(d.get("ok")), "why": str(d.get("why") or "")[:300]}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "why": f"judge failed: {type(e).__name__}"}
+
+
+async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None,
+              verify_mode: str = "", use_judge: bool = False,
+              on_case=None) -> Dict[str, Any]:
+    from .. import owner as _owner
+    from ..config import settings
+    from ..verify import mode as vmode
+    path = set_path(set_name)
+    data = cases_mod.load(path)
+    user = (user or data.get("user") or _owner.user_id() or "").strip().lower()
+    if not user:
+        raise ValueError("no user: pass --user")
+    p = await _principal(user)
+    prefs = _prefs(user)
+    todo = [c for c in data["cases"] if not only or c["id"] in only]
+    vm = verify_mode or vmode(None)
+    _install_capture()
+    started = time.time()
+    run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(started)) + "-" + data["name"]
+    results = []
+    for c in todo:
+        r = await run_case(p, c, client=data.get("client") or "app",
+                           allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs)
+        if use_judge and c.get("judge") and not r.get("error"):
+            r["judge"] = await judge(c, r.get("text") or "")
+        sc = cases_mod.score(c, r)
+        r.update(ok=sc["ok"], checks=sc["checks"])
+        results.append(r)
+        if on_case is not None:
+            on_case(r)
+    s = settings()
+    run_ = {"run_id": run_id, "set": data["name"], "user": user, "started": started,
+            "finished": time.time(),
+            "config": {"model": s.model_default, "model_deep": s.model_deep,
+                       "thinking": prefs.get("reasoning_default"), "level": prefs.get("reasoning_level"),
+                       "label": os.getenv("ASSIST_MODEL_LABEL", ""), "verify": vm,
+                       "image": os.getenv("IMAGE_TAG", "") or os.getenv("GIT_SHA", "")},
+            "results": results, "totals": cases_mod.totals(results)}
+    run_["pollution"] = pollution(started, [c["question"] for c in todo])
+    run_["path"] = str(eval_dir() / "runs" / f"{run_id}.json")
+    save_run(run_)
+    return run_
+
+
+def rescore(run_id: str, set_name: str = "") -> Dict[str, Any]:
+    """Score a saved run again with the current expectations of its set (after
+    an expectation was corrected): no model call, the run file is updated."""
+    run_ = load_run(run_id)
+    data = cases_mod.load(set_path(set_name or run_.get("set") or "default"))
+    by_id = {c["id"]: c for c in data["cases"]}
+    for r in run_.get("results") or []:
+        c = by_id.get(r["id"])
+        if c is None:
+            continue
+        sc = cases_mod.score(c, r)
+        r.update(ok=sc["ok"], checks=sc["checks"])
+    run_["totals"] = cases_mod.totals(run_.get("results") or [])
+    run_["rescored"] = time.time()
+    save_run(run_)
+    return run_
+
+
+# ── verification bench ──────────────────────────────────────────────────────
+
+def mutate(draft: str, sources: List[str]) -> Optional[str]:
+    """A plausible wrong answer: one number of the draft that the sources
+    contain, changed in a significant digit. None when there is none."""
+    from .. import verify
+    keys = {re.sub(r"\D", "", m.group(0)) for s in sources for m in verify._NUM.finditer(s)}
+    for n in verify.numbers(draft):
+        k = re.sub(r"\D", "", n)
+        if len(k) < 3 or k not in keys:
+            continue
+        digits = [i for i, ch in enumerate(n) if ch.isdigit()]
+        i = digits[1] if len(digits) > 1 else digits[0]
+        new = n[:i] + str((int(n[i]) + 3) % 10) + n[i + 1:]
+        return draft.replace(n, new, 1)
+    return None
+
+
+async def verify_bench(run_id: str) -> Dict[str, Any]:
+    """The verification on the answers of a saved run: latency, alarms on the
+    original answers, and the catch rate on mutated copies (one number of
+    the draft changed in a significant digit)."""
+    from .. import verify
+    run_ = load_run(run_id)
+    rows = []
+    for r in run_.get("results") or []:
+        srcs, draft = r.get("sources") or [], r.get("draft") or r.get("text") or ""
+        if not verify.triggered(draft, srcs):
+            continue
+        orig = await verify.check(draft, srcs, r.get("question") or "")
+        row = {"id": r["id"], "case_ok": r.get("ok"), "orig_ms": orig.get("ms"),
+               "orig_flagged": bool(orig.get("issues")), "orig_issues": orig.get("issues"),
+               "orig_error": orig.get("error"), "input_chars": orig.get("input_chars")}
+        bad = mutate(draft, srcs)
+        if bad:
+            m = await verify.check(bad, srcs, r.get("question") or "")
+            row.update(mut_ms=m.get("ms"), mut_caught=bool(m.get("issues")), mut_issues=m.get("issues"),
+                       mut_error=m.get("error"))
+        rows.append(row)
+    ms = [x["orig_ms"] for x in rows] + [x["mut_ms"] for x in rows if x.get("mut_ms") is not None]
+    muts = [x for x in rows if "mut_caught" in x]
+    good = [x for x in rows if x.get("case_ok")]
+    return {"run_id": run_.get("run_id"), "rows": rows, "n": len(rows),
+            "ms_p50": cases_mod.percentile(ms, 0.5), "ms_p95": cases_mod.percentile(ms, 0.95),
+            "mutated": len(muts), "caught": sum(1 for x in muts if x["mut_caught"]),
+            "orig_flagged": sum(1 for x in rows if x["orig_flagged"]),
+            "false_alarms_on_passing": sum(1 for x in good if x["orig_flagged"]), "passing": len(good)}
+
+
+def run_sync(coro):
+    return asyncio.run(coro)

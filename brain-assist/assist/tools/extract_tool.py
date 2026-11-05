@@ -10,6 +10,7 @@ from typing import Any, Dict
 
 from .. import bgtasks, brain, extract, extract_limits
 from ..errors import ApiError
+from ..eval import policy as eval_policy
 from . import ServerTool, ToolContext, background, register
 from .brain_tools import _DOC_FILTER_PROPS, _doc_filters, _doc_scopes, _doc_error, _fmt_doc_filters
 
@@ -69,6 +70,13 @@ async def _estrai(ctx: ToolContext, args: Dict[str, Any]) -> str:
     meta = {"filters": body, "scopes": scopes, "fields": fields, "max_docs": n}
     goal = (f"Extract {', '.join(f['name'] for f in fields)} from {n} document(s)"
            f"{_fmt_doc_filters(body)}")
+    if eval_policy.active(ctx.channel):
+        # SPEC §162: an eval turn reads the documents in-process — no job row, no
+        # artifact (no conversation), no notification — with the same extraction
+        import json as _json
+        out, _n = await extract.run("eval-extract", {"goal": goal, "meta": _json.dumps(meta)},
+                                    ctx.principal)
+        return out
     try:
         t = bgtasks.enqueue(ctx.principal, goal, origin=bgtasks.ORIGIN_EXTRACT,
                             conversation_id=getattr(ctx.session, "conversation_id", None), meta=meta,
