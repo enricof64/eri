@@ -6,7 +6,9 @@ Places come from OpenStreetMap (Overpass), around the caller's position
 around a named place (`near`, Nominatim). Sorted by distance, with «open
 now / closes at» from the `opening_hours` tag (assist/opening_hours.py), the
 address, and links for the person's maps app (geo:, OpenStreetMap, OsmAnd,
-Organic Maps). Everything that comes from OSM is external content and goes
+Organic Maps). Travel times come from OSRM when `OSRM_URL` is set, else
+from the local Valhalla (`VALHALLA_URL`, SPEC §160), else an estimate said as
+such; `mappa=true` adds the results as pins on a map artifact. Everything that comes from OSM is external content and goes
 to the model inside one `wrap_untrusted` block; the header (where the
 search was made from, how old that position is) is ours.
 """
@@ -73,6 +75,20 @@ def table(places: List[osm.Place], minutes: List[int], mode: str, estimated: boo
     return "\n".join(rows)
 
 
+async def _places_map(ctx: ToolContext, top: List[osm.Place], what: str) -> str:
+    """The results as numbered pins on a map artifact (local tiles when
+    `MAP_TILES_URL` is set, SPEC §160). Only the places go in: never the
+    caller's position (SPEC §40.5). "" = no conversation to store it in."""
+    from .valhalla import _map
+    content = {"kind": "places", "title": f"{what}: risultati vicini",
+               "summary": f"{len(top)} risultati, dal più vicino",
+               "stops": [{"n": i, "name": (p.name or p.kind or "luogo")[:60],
+                          "lat": round(p.lat, 5), "lon": round(p.lon, 5)}
+                         for i, p in enumerate(top, 1)],
+               "line": [], "polygon": []}
+    return (await _map(ctx, content)).strip()
+
+
 async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
     cat, cuisine = osm.resolve_category(args.get("category") or "", args.get("cuisine") or "")
     if not cat:
@@ -137,6 +153,9 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return (f"{origin}\nNo OpenStreetMap results for {what} within {_dist(radius)}"
                 + (" open now" if open_now else "") + ". Try a larger radius.")
     mins = await osm.osrm_minutes(lat, lon, top, mode)
+    if mins is None:                       # SPEC §160: the local Valhalla, when configured
+        from .valhalla import matrix_minutes
+        mins = await matrix_minutes(lat, lon, top, mode)
     estimated = mins is None
     if mins is None:
         mins = [osm.estimate_minutes(p.distance_m, mode) for p in top]
@@ -146,17 +165,19 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
         notes.append("Times estimated from straight-line distance, not a route.")
     if country and not oh.holidays_known(country):
         notes.append("Holidays in this country unknown: «PH» in hours not evaluated.")
+    if args.get("mappa"):
+        notes.append(await _places_map(ctx, top, what))
     tail = ("\nPer andarci («portami lì»): lo strumento navigate del telefono con destination = nome "
             "e indirizzo e lat/lon del posto (sono nel link geo:), oppure il link della mappa.")
     return (f"{origin}\n{len(top)} results for {what} within {_dist(radius)}, closest first "
             f"(OpenStreetMap data, may be incomplete):\n"
             + wrap_untrusted("openstreetmap", body)
-            + ("\n" + " ".join(notes) if notes else "") + tail)
+            + ("\n" + " ".join(n for n in notes if n) if any(notes) else "") + tail)
 
 
 register(ServerTool(
     "nearby_places",
-    "Nearby places from OpenStreetMap (restaurants, bars, pharmacies, supermarkets, gas stations, ATMs, hospitals, parking, EV charging, bakeries...) around the user's CURRENT position (from phone automatically) or a named place (near). Returns closest with distance, open now/hours, address and map links. Use it for «qui vicino», «vicino a me», «dove posso mangiare», «farmacia aperta».",
+    "Nearby places from OpenStreetMap (restaurants, bars, pharmacies, supermarkets, gas stations, ATMs, hospitals, parking, EV charging, bakeries...) around the user's CURRENT position (from phone automatically) or a named place (near). Returns closest with distance, open now/hours, address and map links; mappa=true shows them on a map. Use it for «qui vicino», «vicino a me», «dove posso mangiare», «farmacia aperta».",
     {"type": "object", "properties": {
         "category": {"type": "string", "description":
                      "restaurant, fast_food, cafe, bar, pub, ice_cream, bakery, pharmacy, supermarket, "
@@ -168,6 +189,7 @@ register(ServerTool(
         "near": {"type": "string", "description": "a place different from where user is; empty = here"},
         "radius_m": {"type": "integer", "description": "radius in meters, default 1000, max 10000"},
         "open_now": {"type": "boolean", "description": "only those open now (or with unknown hours)"},
+        "mappa": {"type": "boolean", "description": "also show the results as numbered pins on a map"},
         "mode": {"type": "string", "enum": ["walk", "drive"], "description": "times walking or driving"},
         "limit": {"type": "integer", "description": "how many, default 5, max 8"}},
      "required": ["category"]},

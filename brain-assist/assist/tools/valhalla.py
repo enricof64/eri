@@ -1,5 +1,10 @@
-"""Offline routing from a local Valhalla server (route, optimized_route, isochrone);
-optional add-on."""
+"""Offline routing from a local Valhalla server (route, optimized_route, isochrone,
+the travel-time matrix for `nearby_places`); optional add-on.
+
+A stop can be the person's own position (SPEC §160): «casa» is the configured
+home, «qui» the position `here()` finds (phone, then Dawarich, then home).
+Those stops are named, never printed as coordinates, and a measured position
+(phone, Dawarich) is never written into a stored map (SPEC §40.5)."""
 from __future__ import annotations
 
 import json
@@ -11,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from .. import here as here_mod
 from .. import http, osm
 from ..config import settings
 from . import REGISTRY, ServerTool, ToolContext, register, report
@@ -49,6 +55,9 @@ LINE_POINTS = 1500
 POLY_POINTS = 800
 
 ROUTE_TIMEOUT = 15
+MATRIX_TIMEOUT = 4
+NO_MAP_MEASURED = ("(Mappa non salvata: il percorso parte dalla posizione misurata della persona, "
+                   "che non viene memorizzata; per una mappa usa un luogo con nome.)")
 OPTIMIZED_TIMEOUT = 15
 ISOCHRONE_TIMEOUT = 20
 
@@ -287,8 +296,73 @@ async def _post(path: str, payload: Dict[str, Any], timeout: float) -> Dict[str,
     return data
 
 
-async def _resolve(tappa: str) -> Optional[Dict[str, Any]]:
-    """Resolve a place name to {name, lat, lon}, trying lat,lon first."""
+HOME_WORDS = frozenset({"casa", "a casa", "da casa", "casa mia", "home", "maison"})
+HERE_WORDS = frozenset({"qui", "qua", "here", "me", "io", "dove sono", "da qui", "da qua",
+                        "la mia posizione", "mia posizione", "posizione attuale", "vicino a me"})
+
+
+class StopError(Exception):
+    """A personal stop that cannot be used: the message is for the model."""
+
+
+async def matrix_minutes(lat: float, lon: float, places: List[Any], mode: str) -> Optional[List[int]]:
+    """Travel minutes from one point to each place (`nearby_places`), from
+    Valhalla's sources_to_targets; None = not configured or failed (the
+    caller then estimates). `places` have .lat/.lon; `mode` walk|drive."""
+    base = settings().valhalla_url
+    if not base or not places:
+        return None
+    payload = {"sources": [{"lat": round(lat, 5), "lon": round(lon, 5)}],
+               "targets": [{"lat": round(p.lat, 5), "lon": round(p.lon, 5)} for p in places],
+               "costing": "auto" if mode == "drive" else "pedestrian"}
+    try:
+        data = await _post("/sources_to_targets", payload, MATRIX_TIMEOUT)
+        row = (data.get("sources_to_targets") or [[]])[0]
+        if len(row) != len(places):
+            return None
+        out: List[int] = [0] * len(places)
+        for cell in row:
+            t = cell.get("time")
+            if t is None:            # a place off the road graph: no honest number
+                return None
+            out[int(cell["to_index"])] = max(1, round(float(t) / 60))
+        return out
+    except (httpx.HTTPError, ValhallaError, KeyError, IndexError, TypeError, ValueError):
+        log.warning("valhalla matrix failed")
+        return None
+
+
+async def _resolve_personal(ctx: Optional[ToolContext], tappa: str) -> Optional[Dict[str, Any]]:
+    """«casa» / «qui» -> {name, lat, lon, measured}; None = not a personal word.
+    May raise here.WaitingForPhone (the orchestrator asks the phone and runs
+    the tool again) or StopError."""
+    w = " ".join((tappa or "").lower().split())
+    home = w in HOME_WORDS
+    if not home and w not in HERE_WORDS:
+        return None
+    if ctx is None:
+        raise StopError(f"«{tappa}»: posizione non disponibile qui, serve un luogo preciso.")
+    # SPEC §133: in a work space the person's position is personal data
+    if getattr(ctx.principal, "space", None) is not None:
+        raise StopError(f"«{tappa}»: in uno spazio di lavoro la posizione personale non è "
+                        "disponibile; chiedi un luogo preciso.")
+    h = await here_mod.here(ctx, prefer_home=home)
+    if h is None:
+        raise StopError("Casa non configurata: chiedi da dove si parte." if home else
+                        "Non so dove si trova la persona: chiedile da dove parte.")
+    if h.source == "home":
+        name = "Casa"
+    else:
+        name = "Posizione attuale" if h.live else (f"Ultima posizione ({h.label})" if h.label
+                                                   else "Ultima posizione nota")
+    return {"name": name, "lat": h.lat, "lon": h.lon, "measured": h.source != "home"}
+
+
+async def _resolve(tappa: str, ctx: Optional[ToolContext] = None) -> Optional[Dict[str, Any]]:
+    """Resolve a stop to {name, lat, lon}: «casa»/«qui», then lat,lon, then a name."""
+    personal = await _resolve_personal(ctx, tappa)
+    if personal:
+        return personal
     coords = parse_latlon(tappa)
     if coords:
         lat, lon = coords
@@ -365,7 +439,11 @@ async def _percorso(ctx: ToolContext, args: Dict[str, Any]) -> str:
     stops = []
     unresolved = []
     for tappa in tappe:
-        resolved = await _resolve(tappa)
+        try:
+            resolved = await _resolve(tappa, ctx)
+        except StopError as e:
+            report(err="personal_stop")
+            return str(e)
         if resolved:
             stops.append(resolved)
         else:
@@ -444,8 +522,10 @@ async def _percorso(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
     lines.append("Tempi stimati senza traffico.")
 
-    # Optionally add map
-    if args.get("mappa"):
+    # Optionally add map (never with a measured position in it: SPEC §40.5)
+    if args.get("mappa") and any(st.get("measured") for st in ordered_stops):
+        lines.append(NO_MAP_MEASURED)
+    elif args.get("mappa"):
         content = {
             "kind": "route",
             "title": f"{ordered_stops[0]['name']} → {ordered_stops[-1]['name']}"
@@ -498,7 +578,11 @@ async def _isocrona(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "Valhalla non è configurato."
 
     # Resolve the place
-    start = await _resolve(luogo)
+    try:
+        start = await _resolve(luogo, ctx)
+    except StopError as e:
+        report(err="personal_stop")
+        return str(e)
     if not start:
         report(err="geocode")
         return f"Non trovo il luogo '{luogo}'. Dammi un nome più preciso o le coordinate \"lat,lon\"."
@@ -578,8 +662,10 @@ async def _isocrona(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if minuti_msg:
         summary = summary.replace(f"In {minuti} min", f"In {minuti} min{minuti_msg}")
 
-    # Optionally add map
-    if args.get("mappa"):
+    # Optionally add map (never with a measured position in it: SPEC §40.5)
+    if args.get("mappa") and start.get("measured"):
+        summary += " " + NO_MAP_MEASURED
+    elif args.get("mappa"):
         content = {
             "kind": "isochrone",
             "title": f"{start['name']}: {minuti} min {mezzo_it}",
@@ -617,7 +703,8 @@ PERCORSO = ServerTool(
             "tappe": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "place names or \"lat,lon\", in order",
+                "description": "place names or \"lat,lon\", in order; "
+                               "\"casa\" = the user's home, \"qui\" = where the user is now",
             },
             "mezzo": {
                 "type": "string",
@@ -653,7 +740,7 @@ ISOCRONA = ServerTool(
         "properties": {
             "luogo": {
                 "type": "string",
-                "description": "place name or \"lat,lon\"",
+                "description": "place name or \"lat,lon\"; \"casa\" = home, \"qui\" = where the user is",
             },
             "minuti": {
                 "type": "integer",

@@ -18,6 +18,16 @@ from ..config import settings
 from . import REGISTRY, ServerTool, ToolContext, register, report
 
 
+def timeout_s() -> float:
+    """Search/read timeout (`KIWIX_TIMEOUT_S`, default 30 s). The first full-text
+    search in a large book on a spinning disk reads its index cold: measured
+    over 30 s on a 115 GB Stack Overflow ZIM, then under 2 s (SPEC §160)."""
+    try:
+        return max(5.0, min(float(os.getenv("KIWIX_TIMEOUT_S") or 30), 120.0))
+    except ValueError:
+        return 30.0
+
+
 # ── Catalog cache ────────────────────────────────────────────────────────────
 _CATALOG: Dict[str, Any] = {}
 _CATALOG_TIME = 0.0
@@ -305,7 +315,7 @@ async def _cerca_wiki(ctx: ToolContext, args: Dict[str, Any]) -> str:
         params.append(("books.name", bid))
 
     try:
-        resp = await http.client().get(f"{base}/search", params=params, timeout=10)
+        resp = await http.client().get(f"{base}/search", params=params, timeout=timeout_s())
     except httpx.HTTPError as e:
         report(err=type(e).__name__)
         return _unreachable(e)
@@ -401,7 +411,7 @@ async def _leggi_wiki(ctx: ToolContext, args: Dict[str, Any]) -> str:
     url = f"{base}/content/{percorso}"
 
     try:
-        resp = await http.client().get(url, follow_redirects=True, timeout=15)
+        resp = await http.client().get(url, follow_redirects=True, timeout=timeout_s())
     except httpx.HTTPError as e:
         report(err=type(e).__name__)
         return _unreachable(e)
@@ -460,6 +470,7 @@ def install() -> bool:
     install without Kiwix never offers them. Idempotent; called at import."""
     on = bool((os.getenv("KIWIX_URL") or "").strip())
     for t in (CERCA, LEGGI):
+        t.timeout_s = timeout_s() + 5      # the tool outlives its HTTP call
         if on:
             register(t)
         else:
