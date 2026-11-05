@@ -42,8 +42,22 @@ class Endpointer(val config: EndpointerConfig = EndpointerConfig()) {
     private var utteranceMs = 0L
     private var timeoutMs: Long? = null
     private var startMs: Int = config.speechStartMs
+    private var endMs: Int = config.endSilenceMs
 
     val speaking: Boolean get() = inSpeech
+
+    /** Silence heard since the last voice frame of the open utterance (0 outside one). */
+    val silenceMs: Int get() = if (inSpeech) silenceRun * config.frameMs else 0
+
+    /**
+     * SPEC §161: the silence that closes THIS utterance (the server's
+     * end-of-utterance hint: shorter when the sentence reads finished, longer
+     * when it clearly is not); null = [EndpointerConfig.endSilenceMs] again.
+     * Reset at every [arm] / [forceSpeech].
+     */
+    fun setEndSilence(ms: Int?) {
+        endMs = ms ?: config.endSilenceMs
+    }
 
     /**
      * Ricomincia ad aspettare l'inizio del parlato; `timeoutMs` null = aspetta per sempre.
@@ -51,6 +65,7 @@ class Endpointer(val config: EndpointerConfig = EndpointerConfig()) {
      */
     fun arm(timeoutMs: Long?, speechStartMs: Int? = null) {
         inSpeech = false; speechRun = 0; silenceRun = 0; elapsedMs = 0; utteranceMs = 0
+        endMs = config.endSilenceMs
         this.timeoutMs = timeoutMs
         startMs = speechStartMs ?: config.speechStartMs
     }
@@ -58,6 +73,7 @@ class Endpointer(val config: EndpointerConfig = EndpointerConfig()) {
     /** Il turno è già aperto (barge-in): si cerca solo la fine. */
     fun forceSpeech() {
         inSpeech = true; silenceRun = 0; utteranceMs = 0; elapsedMs = 0; timeoutMs = null
+        endMs = config.endSilenceMs
     }
 
     fun onFrame(speech: Boolean): EndpointEvent {
@@ -77,7 +93,7 @@ class Endpointer(val config: EndpointerConfig = EndpointerConfig()) {
         }
         utteranceMs += f
         silenceRun = if (speech) 0 else silenceRun + 1
-        if (silenceRun * f >= config.endSilenceMs) {
+        if (silenceRun * f >= endMs) {
             inSpeech = false; speechRun = 0
             return EndpointEvent.SPEECH_END
         }

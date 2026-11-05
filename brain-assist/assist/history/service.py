@@ -413,6 +413,11 @@ def context_messages(cid: str, upto: Optional[str], turns: int,
                 if isinstance(block, str) and block:
                     c = c.replace(block, "[sezione di lavoro omessa]")
             m = {**m, "content": c}
+        cut = (m.get("meta") or {}).get("interrupted") if m["role"] == "assistant" else None
+        if isinstance(cut, dict) and cut.get("not_heard"):
+            # SPEC §161: a spoken answer the user talked over
+            from ..voice_rt import interrupted_text
+            m = {**m, "content": interrupted_text(str(cut.get("heard") or ""), str(cut["not_heard"]))}
         ask = (m.get("meta") or {}).get("ask") if m["role"] == "assistant" else None
         if ask:
             # SPEC §22: the card the user answers next, as text the model can read
@@ -694,6 +699,15 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: turn not recorded (conversation %s)", b.conversation_id)
         return None
+
+
+def mark_interrupted(mid: str, heard: str, rest: str, played_ms: int) -> bool:
+    """SPEC §161: the user talked over this spoken answer after `played_ms`:
+    the stored text stays whole (the app shows it), its `meta.interrupted`
+    keeps what was heard, and the context of later turns reads it as an
+    answer cut short (`context_messages`)."""
+    return store().update_message_meta(mid, {"interrupted": {
+        "heard": heard, "not_heard": rest[:2000], "played_ms": int(played_ms)}})
 
 
 def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,

@@ -603,6 +603,15 @@ class SqliteStore(HistoryStore):
     def get_message(self, mid: str) -> Optional[Dict[str, Any]]:
         return self.one("SELECT * FROM messages WHERE id=?", (mid,))
 
+    def update_message_meta(self, mid: str, patch: Dict[str, Any]) -> bool:
+        """Merge `patch` into a message's `meta` (content untouched)."""
+        m = self.get_message(mid)
+        if m is None:
+            return False
+        meta = dict(m.get("meta") or {})
+        meta.update(patch)
+        return self.changed("UPDATE messages SET meta=? WHERE id=?", (_enc(meta), mid)) > 0
+
     def find_user_message_by_turn(self, cid: str, turn_id: str) -> Optional[Dict[str, Any]]:
         """2026-10-25 (A3): find the user message in this conversation whose
         meta.turn_id matches, to deduplicate retransmissions. Scans the last

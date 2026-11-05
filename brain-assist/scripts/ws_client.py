@@ -19,6 +19,7 @@ import io
 import json
 import time
 import wave
+from typing import Optional
 
 import httpx
 import websockets
@@ -55,25 +56,96 @@ async def synth(text: str, tts_url: str) -> bytes:
     return resample_16k(w.readframes(w.getnframes()), w.getframerate())
 
 
+def speech_end(pcm: bytes, frame: int = 512) -> int:
+    """Byte offset just after the last 32 ms window louder than -42 dBFS."""
+    import math
+    s = array.array("h", pcm[: len(pcm) - len(pcm) % 2])
+    end = 0
+    for i in range(0, len(s), frame):
+        w = s[i:i + frame]
+        rms = math.sqrt(sum(x * x for x in w) / max(1, len(w))) / 32768.0
+        if rms > 0 and 20 * math.log10(rms) > -42:
+            end = (i + len(w)) * 2
+    return end
+
+
+async def _drop(task) -> None:
+    """Cancel a pending `ws.recv()` and wait for it, or the next recv fails."""
+    task.cancel()
+    try:
+        await task
+    except (asyncio.CancelledError, Exception):  # noqa: BLE001
+        pass
+
+
+async def phone_audio(ws, pcm: bytes, turn_id: str, early: bool, res: dict,
+                      end_ms: int = 640, complete_ms: int = 416, incomplete_ms: int = 960,
+                      pause_ms: int = 160) -> float:
+    """Like the phone (SPEC §1.3, §161): 32 ms frames in real time, the VAD
+    endpoint after `end_ms` of silence; with `early`, `audio_pause` after
+    `pause_ms` of silence and the server's `endpoint` hint shortening (or
+    lengthening) the wait. Returns the perf_counter of the end of speech."""
+    frame = 1024                                     # 512 samples
+    voiced = pcm[:speech_end(pcm)]
+    await ws.send(json.dumps({"type": "audio_start", "turn_id": turn_id}))
+    t = time.perf_counter()
+    hint_task = asyncio.ensure_future(ws.recv()) if early else None
+    for i in range(0, len(voiced), frame):
+        await ws.send(voiced[i:i + frame])
+        if hint_task is not None and hint_task.done():      # partials while speaking: dropped
+            hint_task = asyncio.ensure_future(ws.recv())
+        t += 0.032
+        await asyncio.sleep(max(0.0, t - time.perf_counter()))
+    t_end = time.perf_counter()
+    wait, silence, paused = end_ms, 0, False
+    while silence < wait:
+        await ws.send(bytes(frame))
+        silence += 32
+        if early and not paused and silence >= pause_ms:
+            await ws.send(json.dumps({"type": "audio_pause", "turn_id": turn_id}))
+            paused = True
+        if hint_task is not None and hint_task.done():
+            m = json.loads(hint_task.result())
+            hint_task = asyncio.ensure_future(ws.recv())
+            if m.get("type") == "endpoint":
+                await _drop(hint_task)
+                hint_task = None
+                res["hint"] = (m.get("complete"), silence)
+                wait = complete_ms if m.get("complete") else incomplete_ms
+        t += 0.032
+        await asyncio.sleep(max(0.0, t - time.perf_counter()))
+    if hint_task is not None:
+        await _drop(hint_task)
+    res["endpoint_ms"] = round((time.perf_counter() - t_end) * 1000)
+    return t_end
+
+
 async def turn(ws, kind: str, payload, turn_id: str, cancel_after_audio=False,
-               action_ok=True) -> dict:
+               action_ok=True, phone: Optional[str] = None) -> dict:
     t0 = time.perf_counter()
+    res = {"first_delta": None, "first_audio": None, "audio_bytes": 0, "text": "",
+           "transcript": None, "actions": [], "status": []}
+    t_speech = None
     if kind == "text":
         await ws.send(json.dumps({"type": "text", "turn_id": turn_id, "text": payload}))
+    elif phone:
+        t_speech = await phone_audio(ws, payload, turn_id, phone == "early", res)
+        t0 = time.perf_counter()
+        await ws.send(json.dumps({"type": "audio_end", "turn_id": turn_id}))
     else:
         await ws.send(json.dumps({"type": "audio_start", "turn_id": turn_id}))
         for i in range(0, len(payload), 3200):          # frame da 100 ms
             await ws.send(payload[i:i + 3200])
         t0 = time.perf_counter()                         # fine del parlato
         await ws.send(json.dumps({"type": "audio_end", "turn_id": turn_id}))
-    res = {"first_delta": None, "first_audio": None, "audio_bytes": 0, "text": "",
-           "transcript": None, "actions": [], "status": []}
     while True:
         m = await asyncio.wait_for(ws.recv(), timeout=60)
         now = round((time.perf_counter() - t0) * 1000)
         if isinstance(m, bytes):
             if res["first_audio"] is None:
                 res["first_audio"] = now
+                if t_speech is not None:
+                    res["speech_end_to_audio"] = round((time.perf_counter() - t_speech) * 1000)
                 if cancel_after_audio:
                     await ws.send(json.dumps({"type": "cancel", "turn_id": turn_id}))
                     res["cancel_sent"] = now
@@ -120,6 +192,11 @@ async def main():
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--no-tts", action="store_true")
     ap.add_argument("--think-ms", type=int, default=1500)
+    ap.add_argument("--timings", action="store_true", help="print the server's full `timings`")
+    ap.add_argument("--partials", action="store_true", help="hello.partials, like the Assist pill (SPEC §91)")
+    ap.add_argument("--phone", choices=["legacy", "early"], default=None,
+                    help="send --say audio like the phone, in real time with its endpoint: "
+                         "`legacy` = fixed 640 ms silence, `early` = SPEC §161 pause + hint")
     a = ap.parse_args()
     import sys
     token = (sys.stdin.read() if a.token_file == "-" else open(a.token_file).read()).strip()
@@ -128,7 +205,8 @@ async def main():
                                   max_size=None) as ws:
         await ws.send(json.dumps({"type": "hello", "device_id": "ws-client", "app_version": "dev",
                                   "lang": "it", "mode": "app", "device_tools": [TIMER],
-                                  "tts": not a.no_tts, "audio_format": "pcm16_16k"}))
+                                  "tts": not a.no_tts, "audio_format": "pcm16_16k",
+                                  "partials": a.partials}))
         print("ready:", json.loads(await ws.recv()))
         # L'utente apre l'Assist e poi parla: in quel secondo e mezzo il server
         # porta in cache il prefisso del prompt (prewarm). Senza attesa si
@@ -142,8 +220,10 @@ async def main():
                 show(r, "text", t, res)
             for s in a.say:
                 n += 1
-                res = await turn(ws, "audio", audios[s], f"t{n}", a.cancel_after_audio)
+                res = await turn(ws, "audio", audios[s], f"t{n}", a.cancel_after_audio, phone=a.phone)
                 show(r, "voice", s, res)
+                if a.timings:
+                    print("      timings=" + json.dumps(res.get("timings"), ensure_ascii=False))
 
 
 def show(r, kind, q, res):
@@ -153,7 +233,9 @@ def show(r, kind, q, res):
           f"actions={res['actions']} status={res['status']}\n      server: stt={t.get('stt')} "
           f"llm_first_token={t.get('llm_first_token')} llm={[(x['ms'], x.get('cached_tokens')) for x in t.get('llm', [])]} "
           f"to_action={t.get('to_device_action')} device_rt={t.get('device_roundtrip')} "
-          f"tts_first_audio={t.get('tts_first_audio')} total={t.get('total')}\n      text={res['text'][:120]!r}"
+          f"tts_first_piece={t.get('tts_first_piece')} tts_first_audio={t.get('tts_first_audio')} total={t.get('total')}\n      text={res['text'][:120]!r}"
+          + (f"\n      PHONE endpoint_wait={res.get('endpoint_ms')}ms hint={res.get('hint')} "
+             f"SPEECH_END_TO_FIRST_AUDIO={res.get('speech_end_to_audio')}ms" if 'endpoint_ms' in res else "")
           + (f"\n      cancelled={res.get('cancelled')} after_cancel={res.get('after_cancel')}" if 'cancel_sent' in res else "")
           + (f"\n      errors={res['errors']}" if res.get("errors") else ""))
 

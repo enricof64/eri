@@ -23,8 +23,8 @@ class EarconPolicyTest {
     private val policy = EarconPolicy(clock = { now })
 
     private fun state(phase: VoicePhase, turn: String? = null, active: Boolean = false, answer: String = "",
-                      error: String? = null, actions: Int = 0, lastOk: Boolean? = null) = VoiceState(
-        phase = phase, turnId = turn, turnActive = active, answer = answer, error = error, actionsDone = actions,
+                      error: String? = null, actions: Int = 0, lastOk: Boolean? = null, status: String? = null) = VoiceState(
+        phase = phase, turnId = turn, turnActive = active, answer = answer, error = error, actionsDone = actions, status = status,
         lastAction = lastOk?.let { ExecutedAction(DeviceAction(id = "a", name = "set_timer"), it, null) },
     )
 
@@ -67,11 +67,26 @@ class EarconPolicyTest {
     }
 
     @Test fun ackOncePerTurnAndOnlyBeforeTheAnswer() {
-        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t1", active = true)))
-        assertNull(feed(state(VoicePhase.THINKING, "t1", active = true)))
+        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t1", active = true, status = "Cerco sul web…")))
+        assertNull(feed(state(VoicePhase.THINKING, "t1", active = true, status = "Cerco sul web…")))
         // the answer already streams: no "one moment"
-        assertNull(feed(state(VoicePhase.THINKING, "t2", active = true, answer = "Ecco")))
-        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t3", active = true)))
+        assertNull(feed(state(VoicePhase.THINKING, "t2", active = true, answer = "Ecco", status = "x")))
+        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t3", active = true, status = "Leggo la posta…")))
+    }
+
+    @Test fun ackOnlyWhenTheAnswerTakesLong() {
+        // SPEC §161: a quick answer gets no cue on top of its first words
+        assertNull(feed(state(VoicePhase.THINKING, "t1", active = true)))
+        now = 900
+        assertNull(feed(state(VoicePhase.THINKING, "t1", active = true)))
+        assertNull(feed(state(VoicePhase.SPEAKING, "t1", active = true, answer = "Cinquantasei.")))
+        // nothing arrived for 1,5 s: «one moment»
+        now = 2_000
+        assertNull(feed(state(VoicePhase.THINKING, "t2", active = true)))
+        now = 3_500
+        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t2", active = true)))
+        // a tool started (status): at once
+        assertEquals(Earcon.ACK, feed(state(VoicePhase.THINKING, "t3", active = true, status = "Controllo la casa…")))
     }
 
     @Test fun spokenAnswerHasNoDoneButSilentOneHas() {
@@ -93,8 +108,8 @@ class EarconPolicyTest {
         now = 1_000
         assertEquals(Earcon.DONE, policy.next(state(VoicePhase.LISTENING, "t1", actions = 1, lastOk = true)))
         // a failed action is not "done"
-        policy.onState(state(VoicePhase.THINKING, "t2", active = true, actions = 2, lastOk = false))
-        assertEquals(Earcon.ACK, policy.next(state(VoicePhase.THINKING, "t2", active = true, actions = 2, lastOk = false)))
+        policy.onState(state(VoicePhase.THINKING, "t2", active = true, actions = 2, lastOk = false, status = "…"))
+        assertEquals(Earcon.ACK, policy.next(state(VoicePhase.THINKING, "t2", active = true, actions = 2, lastOk = false, status = "…")))
     }
 
     @Test fun errorsOncePerTurnAndCancelIsSilent() {

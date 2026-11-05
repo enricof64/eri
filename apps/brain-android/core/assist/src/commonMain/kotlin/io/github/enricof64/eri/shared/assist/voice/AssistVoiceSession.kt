@@ -109,6 +109,17 @@ data class VoiceConfig(
     /** Turni scartati di fila (solo rumore) prima di chiudere il microfono. */
     val maxDiscardedTurns: Int = 4,
     /**
+     * SPEC §161: silence after the voice at which the phone tells the server
+     * «the user paused» (`audio_pause`): the server transcribes now and says
+     * whether the sentence reads finished. 0 = off. Only with a server that
+     * lists `audio_pause` in `ready.features`.
+     */
+    val pauseHintMs: Int = 160,
+    /** SPEC §161: the server read the sentence as finished: the turn closes after this silence. */
+    val completeEndSilenceMs: Int = 416,
+    /** SPEC §161: the sentence is clearly unfinished («…e», «della…»): wait this long instead. */
+    val incompleteEndSilenceMs: Int = 960,
+    /**
      * The connection to ERI dropped with no turn open (a deploy restarting
      * brain-assist, an idle timeout, a network switch): for this long the
      * session quietly retries the SERVER (`reconnect`) before it accepts the
@@ -375,9 +386,15 @@ class AssistVoiceSession(
         var image: ImageAttachment? = null
         /** P3: turno annullato e rifatto come testo con lo screenshot (niente evento). */
         var retried = false
+        /** SPEC §161: `audio_pause` sent and no voice since. */
+        var paused = false
+        /** SPEC §161: `done` arrived and its voice is still playing (drain). */
+        var draining = false
     }
 
     private var transport: AssistTransport? = null
+    /** SPEC §161: `ready.features` of the server on the other side. */
+    private var serverFeatures: Set<String> = emptySet()
     private var readerJob: Job? = null
     private var micJob: Job? = null
     private var sessionId: String? = null
@@ -943,7 +960,7 @@ class AssistVoiceSession(
                 when (endpointer.onFrame(user)) {
                     EndpointEvent.SPEECH_END, EndpointEvent.MAX_LENGTH ->
                         if (evidence.enough) closeVoiceTurn() else discardVoiceTurn()
-                    else -> Unit
+                    else -> pauseHint(user)
                 }
             }
             Listen.BARGE_WATCH -> {
@@ -1030,6 +1047,44 @@ class AssistVoiceSession(
             for (f in preRoll) { f.copyInto(joined, o); o += f.size }
             preRoll.clear()
             outAudio(Pcm.toBytes(joined))
+        }
+    }
+
+    /**
+     * SPEC §161: the user stopped for [VoiceConfig.pauseHintMs]: `audio_pause`
+     * (the server transcribes now and may answer [ServerMessage.Endpoint]);
+     * voice again: `audio_resume` and the normal end silence again.
+     */
+    private suspend fun pauseHint(user: Boolean) {
+        val t = turn ?: return
+        if (config.pauseHintMs <= 0 || "audio_pause" !in serverFeatures) return
+        if (user) {
+            if (!t.paused) return
+            t.paused = false
+            endpointer.setEndSilence(null)
+            runCatching { out(ClientMessage.AudioResume(t.id)) }
+        } else if (!t.paused && endpointer.silenceMs >= config.pauseHintMs && evidence.enough) {
+            t.paused = true
+            runCatching { out(ClientMessage.AudioPause(t.id)) }
+        }
+    }
+
+    /**
+     * SPEC §161: the server's reading of what the user said up to the pause.
+     * Finished: the turn closes after [VoiceConfig.completeEndSilenceMs] (now,
+     * if that much silence is already there); clearly unfinished: after
+     * [VoiceConfig.incompleteEndSilenceMs]. A hint for an older pause (the user
+     * spoke again since) is ignored.
+     */
+    private suspend fun onEndpoint(m: ServerMessage.Endpoint) {
+        val t = turn ?: return
+        if (t.id != m.turnId || listen != Listen.STREAMING || !t.paused) return
+        val complete = m.complete ?: return
+        val ms = if (complete) config.completeEndSilenceMs else config.incompleteEndSilenceMs
+        endpointer.setEndSilence(ms)
+        log("fine frase ${if (complete) "probabile" else "improbabile"} (stt ${m.sttMs} ms): silenzio di chiusura $ms ms, già ${endpointer.silenceMs} ms")
+        if (endpointer.silenceMs >= ms) {
+            if (evidence.enough) closeVoiceTurn() else discardVoiceTurn()
         }
     }
 
@@ -1236,7 +1291,19 @@ class AssistVoiceSession(
     private suspend fun interruptCurrent() {
         val t = turn ?: return
         speaker?.stop()
-        if (t.finished) return
+        if (t.finished) {
+            // SPEC §161: `done` already arrived but ERI is still speaking (the
+            // voice is made faster than it plays): stop it now, and tell the
+            // server how much was heard, so the answer is stored as cut short.
+            if (t.draining) {
+                val played = playback.playedMs()
+                playback.stop()
+                t.draining = false
+                if (played != null && "played" in serverFeatures) runCatching { out(ClientMessage.Played(t.id, played)) }
+                log("voce interrotta dopo ${played ?: "?"} ms (turno ${t.id} già chiuso dal server)")
+            }
+            return
+        }
         t.audioOpen = false
         playback.stop()
         confirmation?.complete(false)
@@ -1276,6 +1343,7 @@ class AssistVoiceSession(
         when (m) {
             is ServerMessage.Ready -> {
                 sessionId = m.sessionId
+                serverFeatures = m.features.toSet()
                 _state.update { it.copy(connected = true, profileName = m.profile?.displayName ?: m.profile?.userId) }
             }
             is ServerMessage.Transcript -> current(m.turnId)?.let { t ->
@@ -1310,6 +1378,7 @@ class AssistVoiceSession(
             is ServerMessage.AudioEnd -> turn?.takeIf { it.id == m.turnId }?.audioOpen = false
             is ServerMessage.DeviceActionRequest -> current(m.turnId)?.let { t -> scope.launch { runAction(t, m.toDeviceAction()) } }
             is ServerMessage.Done -> current(m.turnId)?.let { t -> onDone(t, m) }
+            is ServerMessage.Endpoint -> onEndpoint(m)
             is ServerMessage.Error -> {
                 val t = current(m.turnId)
                 log("errore dal server: ${m.code} ${m.message}")
@@ -1503,7 +1572,14 @@ class AssistVoiceSession(
         if (d.cancelled) return
         // La riproduzione può durare ancora secondi dopo `done`: si riapre il
         // microfono per il seguito solo quando ERI ha finito di parlare.
-        if (t.hadAudio) playback.drain()
+        if (t.hadAudio) {
+            t.draining = true
+            try {
+                playback.drain()
+            } finally {
+                t.draining = false
+            }
+        }
         if (turn !== t || closed) return // nel frattempo un barge-in ha aperto un altro turno
         afterTurn(d.expectFollowup, t.voice)
     }

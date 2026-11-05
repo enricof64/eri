@@ -92,6 +92,9 @@ class TurnRun:
         # ended detached -> «ERI ha risposto» push; a follow-up (SPEC §48)
         # sends its own and turns this off
         self.notify_detached = True
+        # SPEC §161: the transcript was taken at the user's pause, this many ms
+        # before `audio_end` (None = transcribed after `audio_end` as usual)
+        self.early_stt_ms: Optional[int] = None
 
     # ── messages ────────────────────────────────────────────────────────────
     async def emit(self, obj: dict) -> None:
