@@ -117,6 +117,30 @@ sealed class ClientMessage {
         @SerialName("reasoning_level") val reasoningLevel: String? = null,
     ) : ClientMessage()
 
+    /**
+     * SPEC §161: the user stopped talking for a moment (the VAD's silence
+     * reached `VoiceConfig.pauseHintMs`) but the turn is still open. The
+     * server transcribes what it has now and may answer [ServerMessage.Endpoint].
+     * Sent only when `ready.features` lists `audio_pause`.
+     */
+    @Serializable @SerialName("audio_pause")
+    data class AudioPause(@SerialName("turn_id") val turnId: String) : ClientMessage()
+
+    /** SPEC §161: voice again after an [AudioPause]: the early transcript is stale. */
+    @Serializable @SerialName("audio_resume")
+    data class AudioResume(@SerialName("turn_id") val turnId: String) : ClientMessage()
+
+    /**
+     * SPEC §161: the user talked over the end of a spoken answer the server had
+     * already finished (`done` arrived): only [playedMs] of its voice were heard.
+     * Sent only when `ready.features` lists `played`.
+     */
+    @Serializable @SerialName("played")
+    data class Played(
+        @SerialName("turn_id") val turnId: String,
+        @SerialName("played_ms") val playedMs: Long,
+    ) : ClientMessage()
+
     @Serializable @SerialName("text")
     data class Text(
         @SerialName("turn_id") val turnId: String,
@@ -230,6 +254,20 @@ sealed class ServerMessage {
         val profile: WsProfile? = null,
         @SerialName("server_version") val serverVersion: String? = null,
         @SerialName("conversation_id") val conversationId: String? = null,
+        /** SPEC §161: client messages this server understands beyond §1.3 (`audio_pause`, `played`). */
+        val features: List<String> = emptyList(),
+    ) : ServerMessage()
+
+    /**
+     * SPEC §161: answer to [ClientMessage.AudioPause] — what the user said so far
+     * reads as a finished request ([complete] true: close the turn after a
+     * shorter silence) or clearly not ([complete] false: wait longer).
+     */
+    @Serializable @SerialName("endpoint")
+    data class Endpoint(
+        @SerialName("turn_id") val turnId: String,
+        val complete: Boolean? = null,
+        @SerialName("stt_ms") val sttMs: Long? = null,
     ) : ServerMessage()
 
     @Serializable @SerialName("transcript")

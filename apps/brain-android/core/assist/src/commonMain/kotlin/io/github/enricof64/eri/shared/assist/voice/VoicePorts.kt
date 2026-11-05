@@ -44,6 +44,12 @@ interface AudioPlayback {
     /** Volume di ciò che sta suonando ADESSO, 0..1 (serve al bagliore che «parla»). */
     fun level(): Float = 0f
 
+    /**
+     * SPEC §161: how much of the answer started by the last [start] has really
+     * been played, in ms (read BEFORE [stop]); null = unknown.
+     */
+    fun playedMs(): Long? = null
+
     fun release() {}
 }
 

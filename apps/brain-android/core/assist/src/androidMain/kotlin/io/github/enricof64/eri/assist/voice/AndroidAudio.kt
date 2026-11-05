@@ -236,6 +236,8 @@ class TrackPlayback(
     @Volatile private var rate = 24_000
     @Volatile private var writtenFrames = 0L
     @Volatile private var queuedFrames = 0L
+    /** [queuedFrames] at the last [start]: where the current answer begins in the track. */
+    @Volatile private var answerStart = 0L
     @Volatile private var released = false
     // Riserva anti-scatti (06/10): pocket-tts genera a ~0,6x il tempo reale e con la CPU
     // occupata a tratti rallenta; si suona solo con almeno 450 ms in riserva (300 ms dopo
@@ -251,6 +253,7 @@ class TrackPlayback(
     override fun start(sampleRate: Int) {
         synchronized(lock) {
             ending = false; rebuffering = false
+            answerStart = queuedFrames
             if (track != null && rate == sampleRate) return
             closeTrack()
             rate = sampleRate
@@ -273,7 +276,7 @@ class TrackPlayback(
                 .setBufferSizeInBytes(maxOf(min, sampleRate * 2))   // 1 s: la riserva ci sta tutta
                 .build()
             playing = false
-            writtenFrames = 0; queuedFrames = 0
+            writtenFrames = 0; queuedFrames = 0; answerStart = 0
             levels.clear()
             if (writer == null) writer = Thread(::writeLoop, "brain-tts-out").also { it.isDaemon = true; it.start() }
         }
@@ -386,6 +389,13 @@ class TrackPlayback(
             for ((pos, l) in levels) { if (pos <= head) lv = l else break }
             return if (head >= queuedFrames) 0f else lv
         }
+    }
+
+    override fun playedMs(): Long? {
+        val t = track ?: return null
+        val head = runCatching { t.playbackHeadPosition.toLong() and 0xFFFFFFFFL }.getOrNull() ?: return null
+        val played = (minOf(head, queuedFrames) - answerStart).coerceAtLeast(0L)
+        return played * 1000 / rate
     }
 
     override fun release() {

@@ -27,7 +27,11 @@ enum class Earcon(val key: String) {
  *   it waits while the session is still CONNECTING, so it plays once the
  *   microphone is open (in communication mode the phone's echo canceller then
  *   knows the cue and keeps it out of the microphone);
- * - [Earcon.ACK] once per turn, only while nothing of the answer arrived yet;
+ * - [Earcon.ACK] once per turn, only while nothing of the answer arrived yet,
+ *   and only when the answer is going to take a while (SPEC §161): the server
+ *   reports work in progress (a `status` line: a tool is running) or nothing
+ *   arrived for [ackAfterMs]. A quick answer is its own acknowledgement — a
+ *   cue then would only land on top of ERI's first words;
  * - [Earcon.DONE] after a device action succeeded, or after an answer that was
  *   not spoken (text mode): a spoken answer is its own "done";
  * - [Earcon.ERROR] for a turn ending with an error or the session entering
@@ -40,6 +44,8 @@ class EarconPolicy(
     private val maxWaitMs: Long = 4_000,
     /** A greeting later than this would land on top of the conversation. */
     private val greetWaitMs: Long = 2_500,
+    /** SPEC §161: thinking this long with no status and no answer earns the ACK. */
+    private val ackAfterMs: Long = 1_500,
 ) {
     private class Pending(val cue: Earcon, val at: Long, val turnId: String?)
 
@@ -50,6 +56,8 @@ class EarconPolicy(
     private var lastPhase: VoicePhase? = null
     private var lastError: String? = null
     private var lastActions = 0
+    private var thinkingTurn: String? = null
+    private var thinkingSince = 0L
 
     fun onOpen() {
         pending = Pending(Earcon.GREET, clock(), null)
@@ -62,8 +70,14 @@ class EarconPolicy(
         if (s.phase == VoicePhase.SPEAKING && s.turnId != null) spokenTurn = s.turnId
         val tid = s.turnId
         if (s.phase == VoicePhase.THINKING && s.turnActive && tid != null && tid != ackedTurn && s.answer.isBlank()) {
-            ackedTurn = tid
-            queue(Earcon.ACK, tid)
+            if (thinkingTurn != tid) {
+                thinkingTurn = tid
+                thinkingSince = clock()
+            }
+            if (s.status != null || clock() - thinkingSince >= ackAfterMs) {
+                ackedTurn = tid
+                queue(Earcon.ACK, tid)
+            }
         }
         if (s.actionsDone > lastActions && s.lastAction?.ok == true) queue(Earcon.DONE, tid)
         lastActions = s.actionsDone

@@ -80,6 +80,10 @@ class Settings:
     # trascrizione ogni tanti ms dell'audio arrivato finora. 0 = spento (il
     # telefono mostra il testo solo alla fine, come prima).
     stt_partials_ms: int = 1000
+    # SPEC §161: transcript taken at the user's first pause (`audio_pause`),
+    # reused at `audio_end` when only silence followed; also gives the phone
+    # the end-of-utterance hint (`endpoint`). VOICE_EARLY_STT=0 turns it off.
+    voice_early_stt: bool = True
     tts_model: str = "tts-1"
     tts_voice: str = "alloy"
     # Base dell'API TTS. Vuota = LiteLLM. MISURATO il 2026-10-06: LiteLLM
@@ -153,6 +157,7 @@ class Settings:
             stt_vad_filter=e.get("STT_VAD_FILTER", "1") not in ("0", "false", "no"),
             stt_min_speech_ms=int(e.get("STT_MIN_SPEECH_MS", str(Settings.stt_min_speech_ms)) or 0),
             stt_partials_ms=max(0, int(_f("STT_PARTIALS_MS", Settings.stt_partials_ms))),
+            voice_early_stt=e.get("VOICE_EARLY_STT", "1").strip().lower() not in ("0", "false", "no", "off"),
             tts_model=inst["tts_model"],
             tts_voice=inst["tts_voice"],
             tts_base=e.get("TTS_BASE", "").rstrip("/"),

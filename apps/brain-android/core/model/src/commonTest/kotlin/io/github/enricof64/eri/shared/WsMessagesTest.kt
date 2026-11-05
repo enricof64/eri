@@ -224,4 +224,22 @@ class WsMessagesTest {
         )
         for (m in all) assertEquals(m, WsCodec.decodeServer(WsCodec.encodeServer(m)))
     }
+
+    // ── SPEC §161: real-time voice ──────────────────────────────────────────
+
+    @Test fun realtimeVoiceMessages() {
+        assertEquals("""{"type":"audio_pause","turn_id":"t1"}""", WsCodec.encode(ClientMessage.AudioPause("t1")))
+        assertEquals("""{"type":"audio_resume","turn_id":"t1"}""", WsCodec.encode(ClientMessage.AudioResume("t1")))
+        val played = enc(ClientMessage.Played("t1", 1250))
+        assertEquals("played", played.str("type"))
+        assertEquals("1250", played.str("played_ms"))
+        val hint = assertIs<ServerMessage.Endpoint>(
+            WsCodec.decodeServer("""{"type":"endpoint","turn_id":"t1","complete":true,"stt_ms":212}"""))
+        assertEquals(ServerMessage.Endpoint("t1", complete = true, sttMs = 212), hint)
+        val ready = assertIs<ServerMessage.Ready>(
+            WsCodec.decodeServer("""{"type":"ready","session_id":"s","features":["audio_pause","played"]}"""))
+        assertEquals(listOf("audio_pause", "played"), ready.features)
+        // an older server: no features at all
+        assertTrue(assertIs<ServerMessage.Ready>(WsCodec.decodeServer("""{"type":"ready","session_id":"s"}""")).features.isEmpty())
+    }
 }

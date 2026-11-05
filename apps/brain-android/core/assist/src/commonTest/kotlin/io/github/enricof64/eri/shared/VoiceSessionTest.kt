@@ -100,11 +100,14 @@ private class FakePlayback : AudioPlayback {
     var written = 0
     var stops = 0
     var started = 0
-    val drained = CompletableDeferred<Unit>().also { it.complete(Unit) }
+    var drained = CompletableDeferred<Unit>().also { it.complete(Unit) }
+    /** SPEC §161: what [playedMs] answers (null = unknown, like a device without a position). */
+    var played: Long? = null
     override fun start(sampleRate: Int) { started++ }
     override fun write(pcm: ByteArray) { written += pcm.size }
     override suspend fun drain() = drained.await()
-    override fun stop() { stops++ }
+    override fun stop() { stops++; drained.complete(Unit) }
+    override fun playedMs(): Long? = played
 }
 
 private class Tool(override val name: String, override val risk: Risk, private val missing: DevicePermission? = null) : DeviceTool {
@@ -883,5 +886,98 @@ class VoiceSessionTest {
         r.transport.server(ServerMessage.Transcript(id, "Quali luci sono", final = false))
         runCurrent()
         assertEquals("", r.session.state.value.partialTranscript, "a late partial after the final is ignored")
+    }
+
+    // ── SPEC §161: real-time voice ──────────────────────────────────────────
+
+    private fun features(r: Rig, vararg f: String = arrayOf("audio_pause", "played")) {
+        r.transport.server(ServerMessage.Ready("s1", features = f.toList()))
+    }
+
+    @Test fun pauseHintAndCompleteEndpointCloseTheTurnSooner() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r)
+        // voice until 1,5 s; 160 ms of silence later the phone tells the server
+        advanceTimeBy(1_720)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        assertEquals(id, r.transport.all<ClientMessage.AudioPause>().single().turnId)
+        assertTrue(r.transport.all<ClientMessage.AudioEnd>().isEmpty())
+        // the server read a finished sentence: the turn closes at 416 ms of silence, not 640
+        r.transport.server(ServerMessage.Endpoint(id, complete = true, sttMs = 210))
+        advanceTimeBy(250)
+        assertEquals(id, r.transport.all<ClientMessage.AudioEnd>().single().turnId)
+        assertEquals(VoicePhase.THINKING, r.phase)
+        assertTrue(testScheduler.currentTime < 1_500 + 640, "closed at ${testScheduler.currentTime}")
+    }
+
+    @Test fun unfinishedSentenceWaitsLonger() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r)
+        advanceTimeBy(1_720)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        r.transport.server(ServerMessage.Endpoint(id, complete = false))
+        // the normal 640 ms would have closed it by 2,15 s
+        advanceTimeBy(600)
+        assertTrue(r.transport.all<ClientMessage.AudioEnd>().isEmpty())
+        advanceTimeBy(400)
+        assertEquals(id, r.transport.all<ClientMessage.AudioEnd>().single().turnId)
+    }
+
+    @Test fun talkingAgainAfterThePauseResumes() = runTest {
+        val r = Rig(this, { t -> t in 500..1500 || t in 1800..2600 })
+        r.session.start()
+        features(r)
+        advanceTimeBy(1_720)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        assertEquals(1, r.transport.all<ClientMessage.AudioPause>().size)
+        advanceTimeBy(200)          // voice again at 1,8 s
+        assertEquals(id, r.transport.all<ClientMessage.AudioResume>().single().turnId)
+        // the hint of the old pause arrives late: ignored, the turn stays open
+        r.transport.server(ServerMessage.Endpoint(id, complete = true))
+        advanceTimeBy(400)
+        assertTrue(r.transport.all<ClientMessage.AudioEnd>().isEmpty())
+        // the second pause is announced again, and with no hint the normal 640 ms close it
+        advanceTimeBy(700)
+        assertEquals(2, r.transport.all<ClientMessage.AudioPause>().size)
+        advanceTimeBy(400)
+        assertEquals(id, r.transport.all<ClientMessage.AudioEnd>().single().turnId)
+        assertEquals(1, r.transport.all<ClientMessage.AudioStart>().size)
+    }
+
+    @Test fun noPauseHintForAnOlderServer() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r, *emptyArray())
+        advanceTimeBy(2_400)
+        assertTrue(r.transport.all<ClientMessage.AudioPause>().isEmpty())
+        assertEquals(1, r.transport.all<ClientMessage.AudioEnd>().size)
+    }
+
+    @Test fun bargeInAfterDoneStopsTheVoiceAndSaysHowMuchWasHeard() = runTest {
+        // the server finished (`done`) while the phone still plays the answer
+        val r = Rig(this, { t -> t in 500..1500 || t in 4000..5000 })
+        r.session.start()
+        features(r)
+        advanceTimeBy(2_400)
+        val first = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        r.playback.drained = CompletableDeferred()
+        r.playback.played = 1_250
+        r.transport.server(ServerMessage.AudioStart(first, 24_000))
+        r.transport.audio(96_000)
+        r.transport.server(ServerMessage.TextDone(first, "Domani a Parigi sarà coperto, con sette gradi."))
+        r.transport.server(ServerMessage.AudioEnd(first))
+        r.transport.server(ServerMessage.Done(first, conversationId = "c1", messageId = "m1"))
+        advanceTimeBy(500)
+        assertEquals(0, r.playback.stops)
+        // the user talks over the end of the answer
+        advanceTimeBy(1_900)
+        assertTrue(r.playback.stops >= 1, "the voice keeps playing over the user")
+        assertEquals(listOf(first to 1_250L), r.transport.all<ClientMessage.Played>().map { it.turnId to it.playedMs })
+        // the finished turn is not cancelled again; a new one is open
+        assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty())
+        assertEquals(2, r.transport.all<ClientMessage.AudioStart>().size)
+        assertEquals(VoicePhase.HEARING, r.phase)
     }
 }

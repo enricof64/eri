@@ -22,7 +22,8 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import __version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces, turns, vision
+from . import (__version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces,
+               turns, vision, voice_rt)
 from .history import service as history
 from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
                    verify_token)
@@ -39,6 +40,8 @@ _BOUNDARY = re.compile(r"[.!?…]+[\"'»)]*(?=\s|$)|\n+")
 _SOFT = re.compile(r"[:;](?=\s)")
 MIN_SOFT = 25
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
+# SPEC §161: announced in `ready.features`; a phone sends these only when listed
+FEATURES = ("audio_pause", "played")
 
 
 def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
@@ -117,13 +120,31 @@ class Speaker:
         self.started = False
         self.first_audio_ms: Optional[int] = None
         self.sentences = 0
+        # SPEC §161: (text, audio ms) of each piece sent, in order — what the
+        # user heard when they talk over the end of the answer (`played`)
+        self.pieces: list = []
+        self._first = True
+        # ms from t0 when the first piece went to the TTS (the breakdown of
+        # `tts_first_audio`: text wait vs voice synthesis)
+        self.first_piece_ms: Optional[int] = None
         self.task = asyncio.create_task(self._worker()) if enabled else None
 
     def feed(self, delta: str) -> None:
         if not self.enabled:
             return
         self.buf += delta
+        if self._first:
+            # SPEC §161: the first piece goes as soon as it can stand alone
+            # (the TTS renders a piece whole before its first byte)
+            cut = voice_rt.first_piece(self.buf)
+            m = _BOUNDARY.search(self.buf)
+            if cut is not None and (m is None or m.end() > len(cut[0])):
+                self._first = False
+                self.q.put_nowait(cut[0])
+                self.buf = cut[1]
         parts, self.buf = split_sentences(self.buf)
+        if parts:
+            self._first = False
         for p in parts:
             self.q.put_nowait(p)
 
@@ -144,14 +165,18 @@ class Speaker:
         if self.task and not self.task.done():
             self.task.cancel()
 
-    async def _synth(self, text: str, out: asyncio.Queue, sem: asyncio.Semaphore) -> None:
+    async def _synth(self, text: str, out: asyncio.Queue, sem: asyncio.Semaphore,
+                     piece: Optional[list] = None) -> None:
         """Sintetizza una frase e mette i pezzi PCM in `out` (None = fine,
-        un'eccezione = errore da propagare)."""
+        un'eccezione = errore da propagare). `piece` = [text, ms] grows with
+        the audio made for it."""
         strip = WavStripper()
         try:
             async for chunk in llm.speech_stream(text, fmt="wav"):
                 pcm = strip.feed(chunk)
                 if pcm:
+                    if piece is not None:
+                        piece[1] += voice_rt.pcm_ms(len(pcm), OUT_RATE)
                     out.put_nowait(pcm)
             out.put_nowait(None)
         except Exception as e:  # noqa: BLE001 — la consegna al lettore decide
@@ -177,9 +202,13 @@ class Speaker:
                 if not re.search(r"\w", text):
                     continue
                 self.sentences += 1
+                if self.first_piece_ms is None:
+                    self.first_piece_ms = round((time.perf_counter() - self.t0) * 1000)
                 oq: asyncio.Queue = asyncio.Queue()
                 await sem.acquire()
-                jobs.append(asyncio.create_task(self._synth(text, oq, sem)))
+                piece = [text, 0]
+                self.pieces.append(piece)
+                jobs.append(asyncio.create_task(self._synth(text, oq, sem, piece)))
                 order.put_nowait(oq)
             order.put_nowait(None)
 
@@ -228,6 +257,11 @@ class Conn:
         # SPEC §91: `hello.partials` — tentative `transcript` (final:false) while speaking
         self.partials = False
         self.live: Optional[live_stt.LivePartials] = None
+        # SPEC §161: the early transcript taken at the user's first pause
+        # (`audio_pause`): (turn_id, audio bytes it covers, task -> text)
+        self.early: Optional[tuple] = None
+        # SPEC §161: the last spoken answer, for `played` (barge-in after done)
+        self.spoken: Optional[dict] = None
         self.turn_task: Optional[asyncio.Task] = None
         self.turn_id = ""
         self.speaker: Optional[Speaker] = None
@@ -321,6 +355,72 @@ class Conn:
         one in flight is gone, so the final can be sent after it."""
         live, self.live = self.live, None
         return asyncio.create_task(live.stop()) if live is not None else None
+
+    # ── SPEC §161: early transcript at the first pause ─────────────────────
+    def start_early(self, turn_id: str) -> None:
+        """The phone heard the user pause (`audio_pause`): transcribe what
+        arrived so far, now. If nothing but silence follows, it is the final
+        transcript (no STT wait at `audio_end`); it also says whether the
+        sentence reads as finished (`endpoint`), so the phone can close the
+        turn sooner, or wait longer."""
+        self.drop_early()
+        if self.audio is None or self.audio_turn != turn_id or not config.settings().voice_early_stt:
+            return
+        # the partials (§91) pause with the user: one transcription at a time
+        # on the STT, and this one is the one that matters now
+        self.stop_partials()
+        n = len(self.audio) - len(self.audio) % 2
+        pcm = bytes(self.audio[:n])
+
+        async def run() -> str:
+            ts = time.perf_counter()
+            text = await llm.transcribe_speech(pcm_to_wav(pcm), "turn.wav", "it", "audio/wav")
+            if self.p is not None:
+                text = earcons.strip_cue_echo(self.p, text)
+            ms = round((time.perf_counter() - ts) * 1000)
+            if self.audio is not None and self.audio_turn == turn_id and self.early and self.early[2] is task:
+                if self.partials and text:
+                    await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
+                hint = voice_rt.utterance_complete(text)
+                if hint is not None:
+                    await self.send({"type": "endpoint", "turn_id": turn_id, "complete": hint, "stt_ms": ms})
+            return text
+
+        task = asyncio.create_task(run())
+        # an early transcript nobody waits for (dropped, socket closed) must not
+        # leave «exception never retrieved» behind
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        self.early = (turn_id, n, task, time.perf_counter())
+
+    def drop_early(self, turn_id: str = "") -> None:
+        early = self.early
+        if early is None or (turn_id and early[0] != turn_id):
+            return
+        self.early = None
+        if not early[2].done():
+            early[2].cancel()
+
+    def take_early(self, turn_id: str, audio: bytes) -> Optional[tuple]:
+        """The early transcript task, when it is still valid for this
+        `audio_end`: same turn, and only silence after it (else None)."""
+        early, self.early = self.early, None
+        if early is None:
+            return None
+        if early[0] != turn_id or not voice_rt.quiet_after(audio, early[1]):
+            if not early[2].done():
+                early[2].cancel()
+            return None
+        return early
+
+    def remember_spoken(self, run: "turns.TurnRun", sp: "Speaker", res: Any) -> None:
+        """SPEC §161: what was spoken of this answer, piece by piece, so a
+        `played` after `done` can mark the stored answer as interrupted."""
+        if not sp.pieces or not res.message_id:
+            self.spoken = None
+            return
+        self.spoken = {"turn_id": run.turn_id, "message_id": res.message_id,
+                       "pieces": [(t, ms) for t, ms in sp.pieces], "text": res.text,
+                       "sess": run.sess or self.sess}
 
     def cancel_turn(self) -> bool:
         busy = self.turn_task is not None and not self.turn_task.done()
@@ -416,7 +516,7 @@ class Conn:
             res = await orchestrator.start_turn(
                 self.p, self.sess, text, self.context or None, model=model, on_delta=on_delta,
                 on_status=on_status, turn_id=turn_id, t0=t0,
-                extra_timings={"stt": stt_ms} if stt_ms is not None else None, image=image,
+                extra_timings=_stt_timings(run, stt_ms), image=image,
                 files=files, conversation_id=self.conversation_id, parent_id=parent_id,
                 input_kind="voice" if stt_ms is not None else "text", agent_id=agent_id,
                 client=run.client,
@@ -435,8 +535,10 @@ class Conn:
             return
         await run.emit({"type": "text_done", "turn_id": turn_id, "text": res.text})
         await sp.finish()
+        self.remember_spoken(run, sp, res)
         t = dict(res.timings)
         t["tts_first_audio"] = sp.first_audio_ms
+        t["tts_first_piece"] = sp.first_piece_ms
         t["tts_sentences"] = sp.sentences
         t["total"] = round((time.perf_counter() - sp.t0) * 1000)
         if self.sess:
@@ -484,6 +586,47 @@ class Conn:
             return                                 # mancano altri action_result
         run.pending = None
         await self._after(run, res, sp, on_delta, on_status)
+
+
+def _stt_timings(run: "turns.TurnRun", stt_ms: Optional[int]) -> Optional[dict]:
+    if stt_ms is None:
+        return None
+    out: Dict[str, Any] = {"stt": stt_ms}
+    if run.early_stt_ms is not None:
+        out["stt_early"] = run.early_stt_ms     # SPEC §161: head start of the transcript
+    return out
+
+
+async def _played(conn: Conn, turn_id: str, msg: dict) -> None:
+    """SPEC §161: `played {turn_id, played_ms}` — the user talked over the end
+    of an answer the server had already finished: only the first `played_ms`
+    of its voice were heard. The stored answer and the session keep what was
+    heard and a note that the rest was not, so the next turn does not assume
+    the user knows it. Nothing is sent back."""
+    sp = conn.spoken
+    try:
+        played = int(msg.get("played_ms"))
+    except (TypeError, ValueError):
+        return
+    if sp is None or sp["turn_id"] != turn_id or played < 0:
+        return
+    conn.spoken = None
+    cut = voice_rt.heard_until(sp["pieces"], played)
+    if cut is None:
+        return
+    heard, rest = cut
+    try:
+        history.mark_interrupted(sp["message_id"], heard, rest, played)
+    except Exception:  # noqa: BLE001 — a note, never a failure of the socket
+        log.exception("played: answer not marked as interrupted")
+    sess = sp.get("sess")
+    if sess is not None:
+        for m in reversed(sess.history):
+            if m.get("role") == "assistant" and m.get("_mid") == sp["message_id"]:
+                m["content"] = voice_rt.interrupted_text(heard, rest)
+                break
+    log.info("turn %s: voice interrupted after %d ms (%d of %d chars heard)", turn_id[:40], played,
+             len(heard), len(heard) + len(rest))
 
 
 async def _hello(ws: WebSocket, header_p: Optional[Principal]) -> tuple:
@@ -544,7 +687,9 @@ async def assist_ws(websocket: WebSocket):
                          "profile": {"user_id": conn.p.user_id,
                                      "display_name": conn.p.display_name},
                          **({"space": conn.p.space.as_dict()} if conn.p.space is not None else {}),
-                         "server_version": __version__})
+                         "server_version": __version__,
+                         # SPEC §161: client messages this server understands beyond §1.3
+                         "features": list(FEATURES)})
         turns.add_conn(conn)
         await _replay_approvals(conn)
     except (ApiError, asyncio.TimeoutError, ValueError, WebSocketDisconnect) as e:
@@ -627,15 +772,27 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                    user_text=text)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
+        conn.drop_early()
         conn.audio, conn.audio_turn = bytearray(), turn_id
         conn.start_partials(turn_id)
+    elif t == "audio_pause":
+        # SPEC §161: the user paused; transcribe now (and hint the endpoint)
+        conn.start_early(turn_id)
+    elif t == "audio_resume":
+        conn.drop_early(turn_id)    # they went on talking: that transcript is stale
+        if conn.audio is not None and conn.audio_turn == turn_id and conn.live is None:
+            conn.start_partials(turn_id)
+    elif t == "played":
+        await _played(conn, turn_id, msg)
     elif t == "audio_end":
         audio, conn.audio = conn.audio, None
         stopping = conn.stop_partials()
         if audio is None:
+            conn.drop_early()
             await conn.send({"type": "error", "turn_id": turn_id, "code": "audio.no_start",
                              "message": "audio_end without audio_start"})
             return
+        early = conn.take_early(turn_id, bytes(audio))
         t0 = time.perf_counter()
         img = conn.take_image(turn_id)
         files = conn.take_files(turn_id)
@@ -649,10 +806,21 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             if stopping is not None:
                 await stopping          # no partial after the final (SPEC §91)
             ts = time.perf_counter()
-            text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", "it", "audio/wav")
-            if conn.p is not None:
-                # SPEC §41.3: the phone's own cue heard as the user's words
-                text = earcons.strip_cue_echo(conn.p, text)
+            text = None
+            if early is not None:
+                # SPEC §161: transcribed at the pause, only silence since then
+                try:
+                    text = await early[2]
+                    run.early_stt_ms = round((ts - early[3]) * 1000)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001 — the normal path below decides
+                    log.info("early transcript failed (%s): transcribing again", type(e).__name__)
+            if text is None:
+                text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", "it", "audio/wav")
+                if conn.p is not None:
+                    # SPEC §41.3: the phone's own cue heard as the user's words
+                    text = earcons.strip_cue_echo(conn.p, text)
             stt_ms = round((time.perf_counter() - ts) * 1000)
             run.user_text = text
             await run.emit({"type": "transcript", "turn_id": turn_id, "text": text, "final": True})
@@ -705,6 +873,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             # rumore, vedi SpeechEvidence): l'audio raccolto non serve piu'
             conn.audio = None
             conn.stop_partials()
+            conn.drop_early()
         # SPEC §109: «Ferma» on a long job's subtask stops the whole job (first:
         # the job must know before its turn is cancelled)
         stopped_job = longjob.cancel_from(conn, str(turn_id or ""))
