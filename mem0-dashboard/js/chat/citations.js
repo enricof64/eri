@@ -50,6 +50,8 @@ export function sourceList(sources) {
       // SPEC §153.3: where in the document the answer read
       if (Number.isInteger(s.chunk) && s.chunk >= 0) at.chunk = s.chunk;
       if (Number.isInteger(s.page) && s.page > 0) at.page = s.page;
+      // SPEC §156: the cited chunk spans more than one PDF page
+      if (at.page && Number.isInteger(s.page_end) && s.page_end > at.page) at.pageEnd = s.page_end;
       if (typeof s.quote === 'string' && s.quote.trim()) at.quote = s.quote.trim().slice(0, 300);
       out.push({ n, kind: 'brain', url: '', domain: source || 'Brain', title: String(s.title || docId),
                  docId, userId: String(s.user_id || ''), source, link,
@@ -116,7 +118,8 @@ export function quoteRegExp(quote) {
  */
 export function sourceDocHtml(chunks, at = {}) {
   const list = (Array.isArray(chunks) ? chunks : []).map((c, i) => ({
-    index: Number.isInteger(c?.index) ? c.index : i, text: String(c?.text || '') }));
+    index: Number.isInteger(c?.index) ? c.index : i, text: String(c?.text || ''),
+    page: Number.isInteger(c?.page_start) && c.page_start > 0 ? c.page_start : 0 }));
   const rx = quoteRegExp(at.quote);
   let hit = Number.isInteger(at.chunk) ? list.findIndex(c => c.index === at.chunk) : -1;
   if (rx && (hit < 0 || !rx.test(list[hit].text))) {
@@ -132,5 +135,22 @@ export function sourceDocHtml(chunks, at = {}) {
     return '<span class="chat-src-chunk' + (i === hit ? ' chat-src-chunk--hit' : '') + '" data-chunk="'
       + esc(String(c.index)) + '">' + body + '</span>';
   }).join('\n\n');
-  return { html, hit };
+  // SPEC §156: the page to open — the source's, else the one of the chunk shown
+  const page = Number.isInteger(at.page) && at.page > 0 ? at.page : (hit >= 0 ? list[hit].page : 0);
+  return { html, hit, page };
+}
+
+/**
+ * SPEC §156: the original PDF at a page, for the browser's own viewer
+ * (`#page=N`; pdf.js also takes `search` and marks the quote's first words).
+ * `fileUrl` is the API path `/v1/app/document` returned; '' when there is none.
+ */
+export function pdfPageUrl(base, fileUrl, page, quote) {
+  const path = String(fileUrl || '');
+  if (!path.startsWith('/v1/app/document/file?')) return '';
+  const frag = [];
+  if (Number.isInteger(page) && page > 0) frag.push('page=' + page);
+  const words = String(quote || '').split(/\s+/).filter(Boolean).slice(0, 6).join(' ');
+  if (words.length >= 8) frag.push('search=' + encodeURIComponent(words), 'phrase=true');
+  return String(base || '') + path + (frag.length ? '#' + frag.join('&') : '');
 }

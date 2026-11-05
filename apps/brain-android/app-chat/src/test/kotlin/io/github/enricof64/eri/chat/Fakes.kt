@@ -245,6 +245,15 @@ class FakeHistory : HistorySource {
         return documents[docId] ?: throw BrainApiException(404, "brain.not_found", "not found")
     }
 
+    /** Original PDFs by `file_url` (SPEC §156); absent = 404. */
+    val files = mutableMapOf<String, ByteArray>()
+    val fileCalls = mutableListOf<String>()
+    override suspend fun documentFile(fileUrl: String): ByteArray {
+        net()
+        fileCalls += fileUrl
+        return files[fileUrl] ?: throw BrainApiException(404, "brain.not_found", "not found")
+    }
+
     /** Offline turns stored per conversation (SPEC §16.9), idempotent on client ids like the server. */
     val offlineAppends = mutableListOf<Pair<String, List<String>>>()
     override suspend fun appendOfflineTurns(id: String, body: io.github.enricof64.eri.shared.history.OfflineTurnsRequest):

@@ -207,7 +207,8 @@ async def ask_brain(req: AskRequest):
                 "meta": {"title": h.get("title"), "source": h.get("source"),
                          "doc_id": h.get("doc_id"),
                          # SPEC §153.3: where the hit is, so a cited source opens there
-                         **{k: h[k] for k in ("chunk_index", "page")
+                         # (§156: the PDF pages of the chunk, `page` = page_start)
+                         **{k: h[k] for k in ("chunk_index", "page", "page_start", "page_end")
                             if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}},
             })
 

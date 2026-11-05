@@ -4,6 +4,7 @@ from email import policy as email_policy
 from datetime import datetime, timedelta
 from urllib.parse import urlparse, unquote, quote
 import httpx
+import pages as page_map  # SPEC §156
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 # Catalogo dei connettori, un file per servizio sotto packages/brain_core/.
 # Il ripiego sul modulo storico serve solo finché ogni installazione non ha il
@@ -27,6 +28,13 @@ HC_PING_URL     = os.getenv("HC_PING_URL",           "")
 # OCR via ocr-proxy: single place that owns prompt, bbox/preamble cleanup, temp 0
 OCR_PROXY_URL   = os.getenv("OCR_PROXY_URL",         "http://ocr-proxy:8091")
 OCR_METADATA = contextvars.ContextVar("ocr_metadata", default={})
+# SPEC §156: the pages of the PDF just extracted, [(1-based number, text), …]
+# in the order they were joined. Empty for anything that is not a PDF.
+PDF_PAGES = contextvars.ContextVar("pdf_pages", default=[])
+# SPEC §156: Paperless indexes its own `content`; the pages come from its
+# archived PDF, downloaded once per new or changed document. 0 turns it off.
+PDF_PAGE_NUMBERS = os.getenv("PDF_PAGE_NUMBERS", "1") not in ("0", "false", "no", "")
+PAPERLESS_PDF_MAX_BYTES = int(os.getenv("PAPERLESS_PDF_MAX_MB", "60")) * 1024 * 1024
 # Internal service token for the brain REST APIs (REST_AUTH_MODE)
 _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
            if os.getenv("BRAIN_REST_TOKEN") else {})
@@ -961,6 +969,9 @@ def _enqueue_failure_summary() -> str:
     return f"{len(_enqueue_failures)} documenti non accodati — {head}{extra}"[:500]
 
 def split_for_ingest(text: str, limit: int = 0) -> list[str]:
+    return [text[a:b] for a, b in split_spans(text, limit)]
+
+def split_spans(text: str, limit: int = 0) -> list[tuple[int, int]]:
     """Spezza un testo troppo lungo per una singola richiesta di ingest.
 
     Il taglio cerca un confine di paragrafo, poi di riga, poi di frase, e solo
@@ -974,7 +985,7 @@ def split_for_ingest(text: str, limit: int = 0) -> list[str]:
     """
     limit = limit or RAG_PART_MAX_CHARS
     if len(text) <= limit:
-        return [text]
+        return [(0, len(text))]
     parts, start, n = [], 0, len(text)
     while start < n:
         end = min(start + limit, n)
@@ -987,14 +998,15 @@ def split_for_ingest(text: str, limit: int = 0) -> list[str]:
                 cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "))
             if cut >= limit // 2:
                 end = start + cut + 1
-        parts.append(text[start:end])
+        parts.append((start, end))
         start = end
-    return [p for p in parts if p.strip()]
+    return [(a, b) for a, b in parts if text[a:b].strip()]
 
 async def rag_ingest(text: str, source: str, title: str,
                      doc_id: str = "", file_type: str = "text",
                      content_hash: str = "", user: str = "", ocr_metadata: dict | None = None,
-                     doc_date: str = "", meta: dict | None = None) -> bool:
+                     doc_date: str = "", meta: dict | None = None,
+                     pages: list | None = None) -> bool:
     """Persist work first; the queue worker performs the expensive embedding.
 
     `doc_date` (SPEC §119) is the document's OWN date, as the source knows
@@ -1004,7 +1016,12 @@ async def rag_ingest(text: str, source: str, title: str,
     from eri-rag-api: anything `_iso_day` cannot make sense of is dropped,
     never invented. `meta` (correspondent/document_type) is scrubbed the same
     way as tags/category — an LLM or an upstream API can return anything, and
-    it all lands in the same jsonb payload."""
+    it all lands in the same jsonb payload.
+
+    `pages` (SPEC §156): the PDF's [(number, text), …]. Each part then carries
+    `page_starts` ([[offset in the part, page], …]) and eri-rag-api stores
+    `page_start`/`page_end` on every chunk. It changes neither the text nor the
+    content_hash: an unchanged document is not re-embedded for it."""
     # Punto unico di passaggio: ogni connettore accoda da qui, quindi bonificare
     # qui vale per tutti. Correggere il solo Nextcloud avrebbe lasciato la
     # trappola armata per Paperless, AFFiNE, HiNotes, gli allegati email e gli
@@ -1051,13 +1068,24 @@ async def rag_ingest(text: str, source: str, title: str,
     # Le parti conservano lo stesso doc_id (vedi il commento in IngestRequest
     # lato RAG): il suffisso nel doc_id avrebbe fatto cancellare le parti 2..N
     # dallo spazzino degli obsoleti al giro successivo.
-    parts = split_for_ingest(text)
+    starts: list = []
+    if pages:
+        try:
+            starts = page_map.page_starts(text, [(int(n), scrub_text(str(t or ""))) for n, t in pages])
+        except Exception as e:  # pages are a bonus: never lose the document for them
+            log.warning(f"pages: '{where}' non mappate ({e})")
+    spans = split_spans(text)
+    parts = [text[a:b] for a, b in spans]
     if len(parts) > 1:
         log.info(f"RAG: '{title}' e' lungo {len(text)} caratteri → {len(parts)} parti "
                  f"(tetto {RAG_PART_MAX_CHARS})")
     queued = False
     for i, part_text in enumerate(parts):
         part_payload = dict(payload, text=part_text, part_index=i, part_total=len(parts))
+        if starts:
+            ps = page_map.slice_starts(starts, *spans[i])
+            if ps:
+                part_payload["page_starts"] = ps
         if await _enqueue_rag_part(part_payload, source, doc_id, title, user, i, len(parts)):
             queued = True
     return queued
@@ -1531,12 +1559,14 @@ async def extract_pdf(pdf_bytes: bytes, fname: str = "") -> str:
 
         if avg_chars >= PDF_CHARS_PER_PAGE:
             log.info(f"extract: '{fname}' → {pdfx.engine_name()} ({avg_chars:.0f} chars/page)")
+            PDF_PAGES.set([(i + 1, t) for i, t in enumerate(pages_text)])
             return full_text
 
         log.info(f"extract: '{fname}' → vision-fallback (sparse {avg_chars:.0f} chars/page)")
         pages_to_do = min(page_count, PDF_VISION_MAX_PAGES)
         extracted   = []
         ocr_pages = []
+        numbers = []
         with pdfx.PdfPages(pdf_bytes) as doc:
             async with httpx.AsyncClient(timeout=300) as c:
                 for i in range(pages_to_do):
@@ -1555,6 +1585,7 @@ async def extract_pdf(pdf_bytes: bytes, fname: str = "") -> str:
                         if page_text:
                             extracted.append(page_text)
                             ocr_pages.append(result)
+                            numbers.append(i + 1)
                     except Exception as e:
                         log.warning(f"PDF '{fname}' page {i+1} vision error: {e}")
 
@@ -1563,6 +1594,7 @@ async def extract_pdf(pdf_bytes: bytes, fname: str = "") -> str:
             minima = [float(page.get("ocr_min_confidence") or 0.0) for page in ocr_pages]
             OCR_METADATA.set({"ocr_engine": ocr_pages[0].get("ocr_engine", "pp-ocrv6-medium-openvino"), "ocr_confidence": round(sum(confidences) / len(confidences), 4) if confidences else 0.0, "ocr_min_confidence": round(min(minima), 4) if minima else 0.0, "ocr_pages": len(ocr_pages)})
             log.info(f"extract: '{fname}' → paddle-ocr ({len(extracted)}/{pages_to_do} pages ok)")
+            PDF_PAGES.set(list(zip(numbers, extracted)))
             return "\n\n".join(extracted)
 
         log.warning(f"extract: '{fname}' → both PDF text and vision failed, skipping")
@@ -1959,11 +1991,16 @@ async def extract_text(data: bytes, fname: str) -> str:
     un testo diverso da quello indicizzato, e ogni ciclo vedrebbe il documento
     come cambiato. Bonificando a monte, le tre copie coincidono.
     """
-    return scrub_text(await _extract_text_raw(data, fname), fname)
+    text = scrub_text(await _extract_text_raw(data, fname), fname)
+    if not fname.lower().endswith('.pdf'):
+        # an archive's member PDF must not lend its pages to the archive
+        PDF_PAGES.set([])
+    return text
 
 async def _extract_text_raw(data: bytes, fname: str) -> str:
     """Route file bytes to the right extractor. Returns plain text or ''."""
     OCR_METADATA.set({})
+    PDF_PAGES.set([])
     fn = fname.lower()
     try:
         # Plain text — read directly
@@ -2429,6 +2466,39 @@ async def _paperless_token_username(c, headers: dict) -> str:
     r.raise_for_status()
     return str(((r.json() or {}).get("user") or {}).get("username") or "").strip().lower()
 
+async def paperless_pages(c, headers: dict, raw_doc_id: str, doc: dict, content: str):
+    """SPEC §156: [(page, text), …] of a Paperless PDF, or None.
+
+    One page needs no download: every chunk is page 1. Otherwise the PDF
+    Paperless serves (the archived version when there is one — the same OCR
+    that produced `content`) is read page by page; `rag_ingest` then places
+    those pages inside `content` by matching words. Best effort: any failure
+    means no page numbers, never a missing document."""
+    if not PDF_PAGE_NUMBERS:
+        return None
+    if doc.get("mime_type") != "application/pdf" and not doc.get("archived_file_name"):
+        return None
+    if doc.get("page_count") == 1:
+        return [(1, content)]
+    try:
+        buf = bytearray()
+        async with c.stream("GET", f"/api/documents/{raw_doc_id}/download/", headers=headers,
+                            timeout=120) as r:
+            if r.status_code != 200 or "pdf" not in r.headers.get("content-type", ""):
+                return None
+            async for part in r.aiter_bytes():
+                buf.extend(part)
+                if len(buf) > PAPERLESS_PDF_MAX_BYTES:
+                    log.info(f"Paperless: id {raw_doc_id} oltre {PAPERLESS_PDF_MAX_BYTES >> 20} MB, "
+                             "niente numeri di pagina")
+                    return None
+        from extractors import pdf as pdfx
+        texts = await asyncio.to_thread(pdfx.page_texts, bytes(buf))
+        return [(i + 1, t) for i, t in enumerate(texts)]
+    except Exception as e:
+        log.info(f"Paperless: pagine di id {raw_doc_id} non lette ({e})")
+        return None
+
 async def ingest_paperless():
     if not is_configured(PAPERLESS_URL, PAPERLESS_TOKEN):
         log.info("Paperless: non configurato, skip"); return
@@ -2546,7 +2616,8 @@ async def ingest_paperless():
                     ok = await rag_ingest(content, "paperless", title, doc_id,
                                           content_hash=h, user=owner,
                                           doc_date=doc.get("created") or doc.get("created_date") or "",
-                                          meta=doc_meta)
+                                          meta=doc_meta,
+                                          pages=await paperless_pages(c, headers, raw_doc_id, doc, content))
                     if ok:
                         n += 1
                         log.info(f"Paperless RAG: '{title}' → {owner} ({len(content)} chars)")
@@ -2778,7 +2849,8 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                     write_markdown(text, "nextcloud", fname, href, h, ftype, user=owner)
                     ok = await rag_ingest(text, "nextcloud", fname, href, ftype,
                                           content_hash=h, user=owner, ocr_metadata=OCR_METADATA.get(),
-                                          doc_date=lastmod.get(href, ""))
+                                          doc_date=lastmod.get(href, ""),
+                                          pages=PDF_PAGES.get() if fname.lower().endswith('.pdf') else None)
                     state[f"nc:{href}"] = {"source_version": etag, "content_hash": h,
                         "status": "ok" if text and len(text.strip()) >= 40 else "empty"}
                     if ok:

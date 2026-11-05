@@ -10,9 +10,10 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import brain
+from . import brain, doc_files
 from .auth import Principal, require_principal
 from .errors import ApiError
 from .tasks import service as task_service
@@ -180,14 +181,31 @@ async def app_documents(q: str = Query(..., min_length=1), limit: int = Query(8,
 async def app_document_q(doc_id: str = Query(..., min_length=1, max_length=500),
                          user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
     """Same as `/documents/{doc_id}`, with the id in the query: a Nextcloud id
-    starts with `/`, and a proxy may merge the slashes of a path (SPEC §37.1)."""
-    return await brain.document(doc_id, p.ensure(user_id))
+    starts with `/`, and a proxy may merge the slashes of a path (SPEC §37.1).
+    SPEC §156: `file_url` when the original PDF can be opened at a page."""
+    uid = p.ensure(user_id)
+    return doc_files.with_file_url(await brain.document(doc_id, uid), uid)
+
+
+@router.get("/document/file")
+async def app_document_file(doc_id: str = Query(..., min_length=1, max_length=1000),
+                            user_id: Optional[str] = None,
+                            p: Principal = Depends(require_principal)):
+    """SPEC §156: the original PDF of a readable document, inline (the browser
+    opens it at `#page=N`, the phone renders the page)."""
+    data, name = await doc_files.fetch(doc_id, p.ensure(user_id))
+    safe = "".join(ch if ch.isalnum() or ch in "._- " else "_" for ch in name)[:120] or "document.pdf"
+    return Response(content=data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{safe}"',
+                             "Cache-Control": "private, max-age=300",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/documents/{doc_id:path}")
 async def app_document(doc_id: str, user_id: Optional[str] = None,
                        p: Principal = Depends(require_principal)):
-    return await brain.document(doc_id, p.ensure(user_id))
+    uid = p.ensure(user_id)
+    return doc_files.with_file_url(await brain.document(doc_id, uid), uid)
 
 
 @router.get("/location/current")

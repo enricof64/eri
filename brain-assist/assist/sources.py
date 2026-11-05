@@ -75,8 +75,9 @@ def _int(v: Any) -> Optional[int]:
     return n if 0 <= n < 10_000_000 else None
 
 
-def _position(chunk: Any, page: Any, quote: Any) -> Dict[str, Any]:
-    """The checked `chunk`, `page` (≥ 1) and `quote` (one line) of a source."""
+def _position(chunk: Any, page: Any, quote: Any, page_end: Any = None) -> Dict[str, Any]:
+    """The checked `chunk`, `page` (≥ 1), `page_end` (≥ page, SPEC §156: the
+    chunk spans more than one PDF page) and `quote` (one line) of a source."""
     out: Dict[str, Any] = {}
     c = _int(chunk)
     if c is not None:
@@ -84,6 +85,9 @@ def _position(chunk: Any, page: Any, quote: Any) -> Dict[str, Any]:
     pg = _int(page)
     if pg:
         out["page"] = pg
+        pe = _int(page_end)
+        if pe and pe > pg:
+            out["page_end"] = pe
     q = " ".join(str(quote or "").split())
     if q:
         out["quote"] = q[:QUOTE_CHARS]
@@ -124,7 +128,8 @@ class TurnSources:
 
     def add_brain(self, doc_id: str, title: str = "", source: str = "",
                   user_id: str = "", link: Optional[str] = None,
-                  chunk: Any = None, page: Any = None, quote: Any = None) -> Optional[int]:
+                  chunk: Any = None, page: Any = None, quote: Any = None,
+                  page_end: Any = None) -> Optional[int]:
         """`chunk` / `page` / `quote` (SPEC §153.3): where in the document the
         answer read — the chunk index of the hit (as `GET /v1/document`
         numbers its chunks), a page when known, the words to highlight. The
@@ -138,11 +143,12 @@ class TurnSources:
         lk = clean_url(link or "")
         if lk:
             s["link"] = lk
-        s.update(_position(chunk, page, quote))
+        pos = _position(chunk, page, quote, page_end)
+        s.update(pos)
         n = self._add(s, True)
         if n is not None:
             x = self.items[n - 1]
-            for k, v in _position(chunk, page, quote).items():
+            for k, v in pos.items():
                 x.setdefault(k, v)
         return n
 
@@ -246,7 +252,7 @@ def sanitize(sources: Any) -> List[Dict[str, Any]]:
             lk = clean_url(s.get("link") or "")
             if lk:
                 d["link"] = lk
-            d.update(_position(s.get("chunk"), s.get("page"), s.get("quote")))
+            d.update(_position(s.get("chunk"), s.get("page"), s.get("quote"), s.get("page_end")))
         if isinstance(s.get("read"), bool):
             d["read"] = s["read"]
         out.append(d)

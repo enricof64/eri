@@ -50,6 +50,9 @@ data class BrainDocumentChunk(
     val text: String = "",
     /** The chunk's index in the document (SPEC §153.3: a source's `chunk` points at it). */
     val index: Int? = null,
+    /** SPEC §156: the PDF pages the chunk spans (1-based), when ingestion stored them. */
+    @SerialName("page_start") val pageStart: Int? = null,
+    @SerialName("page_end") val pageEnd: Int? = null,
 )
 
 /** `GET /v1/app/document?doc_id=&user_id=` (SPEC §37.1): what the app shows of a cited Brain document. */
@@ -58,6 +61,11 @@ data class BrainDocument(
     val title: String? = null,
     val chunks: List<BrainDocumentChunk> = emptyList(),
     val link: String? = null,
+    /**
+     * SPEC §156: the original PDF, as a path under the assist API base
+     * (`/v1/app/document/file?…`); null when the server cannot serve it.
+     */
+    @SerialName("file_url") val fileUrl: String? = null,
 ) {
     /** The document's text: its chunks, in order, separated by a blank line. */
     val text: String get() = chunks.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")

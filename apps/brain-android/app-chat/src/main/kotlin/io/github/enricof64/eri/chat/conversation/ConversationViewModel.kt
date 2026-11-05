@@ -196,6 +196,11 @@ class ConversationViewModel(
     val sourcePreview: StateFlow<SourcePreview?> = _sourcePreview.asStateFlow()
     private var previewJob: Job? = null
 
+    /** SPEC §156: the cited document's original PDF shown in the app at its page; null = none. */
+    private val _pdfView = MutableStateFlow<PdfView?>(null)
+    val pdfView: StateFlow<PdfView?> = _pdfView.asStateFlow()
+    private var pdfJob: Job? = null
+
     private val _modelChoice = MutableStateFlow(ModelChoiceState())
     val modelChoice: StateFlow<ModelChoiceState> = _modelChoice.asStateFlow()
 
@@ -619,6 +624,8 @@ class ConversationViewModel(
                                 hitStart = at.hitStart,
                                 hitEnd = at.hitEnd,
                                 atQuote = at.atQuote,
+                                page = ChatSources.effectivePage(s, at),
+                                fileUrl = ChatSources.fileUrl(d.fileUrl),
                             )
                         }
                     } catch (e: CancellationException) {
@@ -637,6 +644,36 @@ class ConversationViewModel(
     fun closeSourcePreview() {
         previewJob?.cancel()
         _sourcePreview.value = null
+    }
+
+    /**
+     * SPEC §156: «Apri il PDF a p. N» — the original file is downloaded (token
+     * in the header) and shown in the app at the page of the passage. Above
+     * [PDF_MAX_BYTES] or on an error, a notice; the text preview stays open.
+     */
+    fun openPdf() {
+        val p = _sourcePreview.value ?: return
+        val url = p.fileUrl ?: return
+        pdfJob?.cancel()
+        val title = p.title.ifBlank { p.source.title }
+        _pdfView.value = PdfView(title, p.page)
+        pdfJob = viewModelScope.launch {
+            try {
+                val bytes = source.documentFile(url)
+                if (bytes.size > PDF_MAX_BYTES) throw IllegalStateException("PDF too large")
+                _pdfView.update { cur -> if (cur == null) null else PdfView(cur.title, cur.page, loading = false, bytes = bytes) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _pdfView.value = null
+                _events.tryEmit(ConversationEvent.Notice(texts.sourceUnavailable.ifBlank { describe(e) }))
+            }
+        }
+    }
+
+    fun closePdf() {
+        pdfJob?.cancel()
+        _pdfView.value = null
     }
 
     // ── model choice (P3) ───────────────────────────────────────────────────
@@ -1900,6 +1937,9 @@ class ConversationViewModel(
         const val CHAT_CLIENT = "chat"
 
         private const val TITLE_POLL_MS = 3_000L
+
+        /** SPEC §156: the largest original PDF the app downloads to show it. */
+        const val PDF_MAX_BYTES = 50 * 1024 * 1024
 
         /** Brain-cache snippets asked for an offline turn (the prompt budget trims them further). */
         private const val CACHE_SNIPPETS = 8

@@ -3305,7 +3305,10 @@
         "empty": "No indexed text for this document.",
         "at_passage": "Opened at the passage the answer used",
         "at_quote": "Opened at the quoted sentence",
-        "page": "p. {n}"
+        "page": "p. {n}",
+        "page_short": "p. {n}",
+        "open_pdf_page": "Open the PDF at p. {n}",
+        "open_pdf": "Open the PDF"
       },
       "studio": {
         "title": "Agent Studio",
