@@ -47,3 +47,20 @@ def test_mail_line_has_weekday():
     assert "domenica 4 ottobre alle 17:59" in mail._env_line("pers", e)
     raw = Envelope(id="2", subject="x", from_addr="a@b.c", date="Sun, 4 Oct")
     assert "Sun, 4 Oct" in mail._env_line("pers", raw)       # non ISO: resta grezza
+
+
+def test_multi_day_event_says_its_whole_span():
+    # SPEC §167: an all-day event that began yesterday, listed under «tomorrow»,
+    # said only its start day; the model then reasoned 30 s on the contradiction
+    ev = {"start": "2026-11-06", "end": "2026-11-09", "all_day": True}
+    out = brain_tools._fmt_when(ev, PARIS)
+    assert out.startswith("from venerdì 6 novembre") and " to domenica 8 novembre" in out
+    assert "2026-11-06 → 2026-11-08, all day, 3 days" in out
+    # a one-day all-day event (end = next day, exclusive) is unchanged
+    one = brain_tools._fmt_when({"start": "2026-11-11", "end": "2026-11-12", "all_day": True}, PARIS)
+    assert one == brain_tools._fmt_when({"start": "2026-11-11", "all_day": True}, PARIS)
+    assert "from" not in one
+    # a timed event over midnight says where it ends
+    night = brain_tools._fmt_when({"start": "2026-11-06T21:00:00+01:00", "end": "2026-11-07T02:00:00+01:00"},
+                                  PARIS)
+    assert night.startswith("from ") and "2026-11-06 → 2026-11-07" in night
