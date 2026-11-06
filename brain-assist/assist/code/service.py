@@ -991,14 +991,67 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
             from ..tools import code_task
             await code_task.on_approval(r, reason, args)
         return
-    # no phone, too many requests...: deny now instead of letting the agent wait
+    if st == "too_many":
+        # SPEC §171: never silent — the agent reads why nothing reached the
+        # phone, the session pauses, the person hears it once per window
+        await _approval_limited(r, p, rid, res)
+        return
+    # no phone...: deny now instead of letting the agent wait
     await _answer_runner(r["id"], rid, False, f"approval not possible ({st})")
 
 
+# SPEC §171: person -> until when the «limit reached» push was already sent;
+# session -> until when its run's end is covered by that push
+_LIMIT_NOTIFIED: Dict[str, float] = {}
+_LIMIT_PUSHED: Dict[str, float] = {}
+
+
+def limit_pushed(sid: str) -> bool:
+    """The session's «approval limit, session paused» push still covers it."""
+    return _LIMIT_PUSHED.pop(sid, 0.0) > time.time()
+
+
+def limit_reason(res: Dict[str, Any]) -> str:
+    """The runner's (and the agent's) reason for a `too_many` approval result."""
+    n = int(res.get("max") or 0)
+    if res.get("limit") == "window":
+        mins = max(1, round(float(res.get("window_s") or approvals.WINDOW_S) / 60))
+        wait = max(1, round(float(res.get("retry_after_s") or 0) / 60))
+        return (f"approval not possible (too_many: the approval rate limit of {n} requests per {mins} min "
+                f"was reached; the next one is possible in about {wait} min)")
+    return f"approval not possible (too_many: {n} approval requests are already waiting for the person)"
+
+
+async def _approval_limited(r: Dict[str, Any], p: Principal, rid: str, res: Dict[str, Any]) -> None:
+    retry = float(res.get("retry_after_s") or 0) if res.get("limit") == "window" else 0.0
+    await _answer_runner(r["id"], rid, False, limit_reason(res), retry_after_s=retry)
+    if res.get("limit") != "window":
+        return
+    from .. import spaces
+    notify_to = spaces.person(p) if r.get("space_id") else r["owner"]
+    now = time.time()
+    _LIMIT_PUSHED[r["id"]] = now + retry      # the run's end needs no push of its own
+    if _LIMIT_NOTIFIED.get(notify_to, 0.0) > now:
+        return                         # one push per window
+    _LIMIT_NOTIFIED[notify_to] = now + retry
+    mins = max(1, round(float(res.get("window_s") or approvals.WINDOW_S) / 60))
+    try:
+        await notify.notify(notify_to, {"title": t("approval_limit_title", assistant=assistant(),
+                                                   n=int(res.get("max") or 0), mins=mins),
+                                        "body": t("approval_limit_body", title=r.get("title") or "",
+                                                  wait=max(1, round(retry / 60))),
+                                        "deep_link": f"brain://code/{r['id']}"}, category="job",
+                            source="eri-code", **({"space": spaces.notify_space(p)} if r.get("space_id") else {}))
+    except Exception:  # noqa: BLE001 - the agent was told already
+        log.exception("code: approval-limit notification for %s", r["id"])
+
+
 async def _answer_runner(sid: str, rid: str, approved: bool, reason: str = "", remember: bool = False,
-                         by: str = "") -> bool:
+                         by: str = "", retry_after_s: float = 0.0) -> bool:
     try:
         body: Dict[str, Any] = {"approved": approved, "reason": reason}
+        if retry_after_s > 0:
+            body["retry_after_s"] = round(retry_after_s, 1)   # SPEC §171: the session pauses until then
         if remember:
             body["remember"] = True
         if by:
@@ -1059,6 +1112,8 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
     if not ev.get("more"):
         from ..tools import code_task
         reported = await code_task.on_run_done(r, ev, _last_check(buf))
+    if not ev.get("more") and limit_pushed(r["id"]):
+        reported = True                # SPEC §171: one push per window, already sent
     if r.get("space_id"):
         return await _on_done_work(r, ev, buf, status, push=not reported)
     # an Auto cap and paused status always reach the phone (the owner let it run unattended)

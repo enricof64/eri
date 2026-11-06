@@ -10,7 +10,8 @@
     POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up, driver?, driver_manager?}
     POST /sessions/{id}/abort
     POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
-    POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?, by?} (remember: SPEC §97.5, §138.2)
+    POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?, by?, retry_after_s?} (remember: SPEC
+                                       §97.5, §138.2; retry_after_s: the approval limit, §171)
     GET  /sessions/{id}/pr            the PR of the session branch: CI, mergeability (SPEC §97.4)
     POST /sessions/{id}/merge         {method?, expected_sha?, by?, approval_id?} after the phone approval
     POST /sessions/{id}/extend        {by?} «+1 h»: the session's limits grow (SPEC §97.3)
@@ -596,11 +597,14 @@ class ApprovalIn(BaseModel):
     reason: str = Field("", max_length=300)
     remember: bool = False
     by: str = Field("", max_length=100)
+    # SPEC §171: the approval rate limit tripped; the session pauses its approvals this long
+    retry_after_s: float = Field(0.0, ge=0, le=86400)
 
 
 @app.post("/sessions/{sid}/approvals/{rid}", dependencies=[Depends(_auth)])
 async def approval(sid: str, rid: str, req: ApprovalIn):
-    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason, req.remember, req.by)
+    ok = await manager().resolve_approval(sid, rid, req.approved, req.reason, req.remember, req.by,
+                                          req.retry_after_s)
     if not ok:
         raise HTTPException(404, {"code": "approval.not_pending", "message": "no such pending request"})
     return {"ok": True}
