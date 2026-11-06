@@ -108,6 +108,7 @@ class ChatContainer(private val context: Context) {
             context.deleteSharedPreferences("chat-seen-" + safe(profile.id))
             context.deleteSharedPreferences("chat-reason-" + safe(profile.id))
             context.deleteSharedPreferences("chat-space-project-" + safe(profile.id))
+            context.deleteSharedPreferences(ME_PREFS + safe(profile.id))
             io.github.enricof64.eri.security.ApprovalAuth.forget(profile.id)
             // launcher / Direct Share shortcuts and widget data name the profile: gone with it
             io.github.enricof64.eri.chat.share.AgentShortcuts.clear(context)

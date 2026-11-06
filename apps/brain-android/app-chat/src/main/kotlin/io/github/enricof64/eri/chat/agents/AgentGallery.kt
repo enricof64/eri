@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chat.agents
 
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.chat.UniqueKeys
 import java.text.Normalizer
 
 /** An entry of a gallery card's menu (long press). */
@@ -46,7 +47,7 @@ object AgentGallery {
     }
 
     fun sections(agents: List<ChatAgent>, query: String, assistantName: String, recentMax: Int = RECENT_MAX): GallerySections {
-        val usable = AgentForm.pickerOrder(agents).filter { matches(it.name, it.description, query) }
+        val usable = AgentForm.pickerOrder(UniqueKeys.unique(agents, "agents.sections") { it.id }).filter { matches(it.name, it.description, query) }
         val shown = usable.filter { !it.hidden }
         val recent = if (fold(query).isNotEmpty()) emptyList() else shown.filter { it.lastUsedAt != null }
             .sortedByDescending { it.lastUsedAt }.take(recentMax)
@@ -57,6 +58,14 @@ object AgentGallery {
             hidden = usable.filter { it.hidden },
         )
     }
+
+    /**
+     * Lazy keys of the picker's rows: a used agent is in «Recenti» AND in
+     * «Tutti», in one LazyColumn, so the key names the section (a bare id
+     * crashed ERI Chat 1.0.30 on opening the picker).
+     */
+    fun recentKey(a: ChatAgent): String = "r-" + a.id
+    fun allKey(a: ChatAgent): String = "a-" + a.id
 
     /** Editing needs `editable`; deleting the server's `deletable`; anyone may duplicate or hide. */
     fun actions(a: ChatAgent): List<GalleryAction> = buildList {

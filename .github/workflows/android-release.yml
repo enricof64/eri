@@ -11,6 +11,7 @@
 #   eri-note-<versionName>.apk    (:app-notes)
 #   eri-task-<versionName>.apk    (:app-tasks)
 #   SHA256SUMS
+#   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
 #
 # Version: the same rule as the debug builds (_android-app.yml, «Versione»):
 # versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD`,
@@ -215,6 +216,11 @@ jobs:
             test -s "$src" || { ls -la "$dir" || true; echo "::error::$src missing"; exit 1; }
             dst="$OUT/$nome_app-$NOME.apk"
             cp "$src" "$dst"
+            # R8's mapping, to deobfuscate crash traces of this exact build (retrace).
+            # Named so that Obtainium's `^eri-<app>-` filters never pick it.
+            map="apps/brain-android/$mod/build/outputs/mapping/release/mapping.txt"
+            test -s "$map" || { echo "::error::$map missing (R8 off?)"; exit 1; }
+            cp "$map" "$OUT/mapping-$nome_app-$NOME.txt"
 
             "$BT/apksigner" verify --verbose "$dst" > "$RUNNER_TEMP/verify.txt"
             grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/verify.txt" ||
@@ -270,6 +276,8 @@ jobs:
             echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\` or \`^eri-task-\`."
             echo
             echo "Check the downloads against \`SHA256SUMS\`. All four APKs are signed with the same release certificate."
+            echo
+            echo "\`mapping-<app>-$NOME.txt\`: the R8 mapping of each APK, to deobfuscate a crash trace (\`retrace mapping-eri-chat-$NOME.txt trace.txt\`)."
           } > "$notes"
           args=(--title "ERI $TAG (apps $NOME)" --notes-file "$notes" --target "$GITHUB_SHA")
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
@@ -283,7 +291,7 @@ jobs:
           fi
           # Otherwise (dispatch with a new tag) gh creates it on GITHUB_SHA.
           if [ "$DRAFT" = true ]; then args+=(--draft); fi
-          gh release create "$TAG" "${args[@]}" "$OUT"/*.apk "$OUT/SHA256SUMS"
+          gh release create "$TAG" "${args[@]}" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT"/mapping-*.txt
           echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rimuovi la chiave

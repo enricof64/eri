@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -150,7 +151,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
             }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               // SPEC §130: one list — split into Brain projects (any space, incl. personal) and plain folders
-              val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(state.projects)
+              val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(UniqueKeys.unique(state.projects, "projects.page") { it.id })
 
               // an older server: work projects whose chat folder does not exist yet (SPEC §95.8)
               val withFolder = workProjects.mapNotNull { it.brainProjectId }.toSet()
@@ -240,7 +241,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
             val isWorkProject = open.managed || (open.spaceId != null && open.brainProjectId != null)
             if (isWorkProject && actions.workActions != null) {
                 WorkProjectPage(open, actions.workActions) {
-                    val rows = state.pinned + state.items
+                    val rows = UniqueKeys.unique(state.pinned + state.items, "projects.work.chats") { it.id }
                     items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
                     if (state.loading) item("loading") { Loading() }
                     else if (rows.isEmpty()) item("empty") {
@@ -313,7 +314,7 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
             }
         }
         item("chats-head") { SectionLabel(stringResource(R.string.project_chats)) }
-        val rows = state.pinned + state.items
+        val rows = UniqueKeys.unique(state.pinned + state.items, "projects.folder.chats") { it.id }
         items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
         when {
             state.loading -> item("loading") { Loading() }
@@ -337,7 +338,7 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
             state.error != null && state.items.isEmpty() -> ErrorBox(state.error, onRefresh)
             state.items.isEmpty() -> EmptyPage(Icons.Rounded.Description, stringResource(R.string.artifacts_empty))
             else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.items, key = { it.id }) { a ->
+                items(UniqueKeys.unique(state.items, "artifacts.page") { it.id }, key = { it.id }) { a ->
                     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
                     val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
                     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable { onOpen(a) }) {

@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.conversation
 
+import io.github.enricof64.eri.chat.UniqueKeys
 import io.github.enricof64.eri.shared.history.ChatContext
 import io.github.enricof64.eri.shared.history.ChatTimer
 import io.github.enricof64.eri.shared.history.CondenseResult
@@ -84,6 +85,13 @@ data class UiMessage(
     val totalMs: Double? = null,
 ) {
     val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
+
+    /**
+     * Its key in the message LazyColumn: a bubble of a turn followed live is
+     * keyed by its turn (its id changes from `local-…` to the server's at
+     * `done`, and the row must not jump), an archived one by its id.
+     */
+    val listKey: String get() = turnId?.let { t -> "$role-$t" } ?: id
 
     /** SPEC §153.1: «[Lavoro in background finito]», written by the server: a system chip, not a bubble. */
     val backgroundResult: Boolean get() = role == Role.USER && kind == KIND_BACKGROUND_RESULT
@@ -226,7 +234,7 @@ object ConversationReducer {
         return state.copy(
             conversation = page.conversation,
             newChatProjectId = null,
-            messages = page.messages.map {
+            messages = page.messages.uniqueById("loaded").map {
                 fromArchive(it).let { u -> timings[u.id]?.let { t -> u.copy(toolTimings = t) } ?: u }
                     .let { u -> paid[u.id]?.let { p -> u.copy(paid = p) } ?: u }
             },
@@ -253,15 +261,15 @@ object ConversationReducer {
         val live = if (state.busy && turn != null) state.messages.filter { it.turnId == turn && it.local } else emptyList()
         val next = loaded(state, page)
         val known = next.messages.mapTo(HashSet()) { it.id }
-        return next.copy(messages = next.messages + live.filter { it.id !in known })
+        return next.copy(messages = (next.messages + live.filter { it.id !in known }).uniqueKeys("loadedKeepingLive"))
     }
 
     /** An older page, put in front (duplicates dropped). */
     fun older(state: ConversationState, page: MessagePage): ConversationState {
         val known = state.messages.mapTo(HashSet()) { it.id }
-        val add = page.messages.filter { it.id !in known }.map(::fromArchive)
+        val add = page.messages.uniqueById("older").filter { it.id !in known }.map(::fromArchive)
         return state.copy(
-            messages = add + state.messages,
+            messages = (add + state.messages).uniqueKeys("older"),
             hasMore = page.hasMore,
             nextBeforeSeq = page.nextBeforeSeq,
             loadingOlder = false,
@@ -343,7 +351,8 @@ object ConversationReducer {
                 timers = ChatTimers.merge(m.timers, message.timers),
                 sources = message.sources.ifEmpty { m.sources },
             )
-        }.let { if (message.turnId == state.turnId) it.copy(busy = false, turnId = null, status = null, reattaching = false) else it }
+        }.let { s -> s.withoutStaleCopy(message.messageId, message.turnId) }
+            .let { if (message.turnId == state.turnId) it.copy(busy = false, turnId = null, status = null, reattaching = false) else it }
             .let { s -> message.context?.takeIf { s.isThisChat(message.conversationId) }?.let { c -> s.copy(context = c) } ?: s }
         is ServerMessage.ContextCondensed -> condensedLive(state, message)
         // SPEC §76.5: a live Deep Research of the chat on screen streams like our own
@@ -413,7 +422,8 @@ object ConversationReducer {
             }
         }
         return state.copy(
-            messages = messages,
+            // adopting the server's turn id may make two bubbles of one turn
+            messages = messages.uniqueKeys("attached"),
             busy = true,
             turnId = turn,
             status = st.statusText.ifBlank { null },
@@ -525,6 +535,24 @@ object ConversationReducer {
     /** An event of [conversationId] (null = unsaid) belongs to the chat on screen. */
     private fun ConversationState.isThisChat(conversationId: String?): Boolean =
         conversationId == null || conversation == null || conversation.id == conversationId
+
+    /**
+     * `done` gave the live bubble of [turnId] its stored id: a copy of that
+     * message already shown from the archive (a reload raced the end of the
+     * turn) is the same message, so it goes (upsert, not a second bubble).
+     */
+    private fun ConversationState.withoutStaleCopy(messageId: String?, turnId: String): ConversationState {
+        if (messageId == null || messages.none { it.id == messageId && it.turnId != turnId }) return this
+        return copy(messages = messages.filterNot { it.id == messageId && it.turnId != turnId })
+    }
+
+    /** A page of the archive lists each message once (the newest copy wins). */
+    private fun List<HistoryMessage>.uniqueById(where: String): List<HistoryMessage> =
+        UniqueKeys.unique(this, "conversation.$where") { it.id }
+
+    /** One bubble per list key ([UiMessage.listKey]): a repeated key would crash the LazyColumn. */
+    private fun List<UiMessage>.uniqueKeys(where: String): List<UiMessage> =
+        UniqueKeys.unique(this, "conversation.$where", UiMessage::listKey)
 
     private fun ConversationState.updateTurn(turnId: String, change: (UiMessage) -> UiMessage): ConversationState =
         copy(messages = messages.map { if (it.turnId == turnId && it.role == Role.ASSISTANT) change(it) else it })

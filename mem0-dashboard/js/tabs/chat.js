@@ -51,7 +51,7 @@ import { canReport } from '../chat/feedback.js';
 import {
   TurnState, newTurnId, fileMessages, checkFiles, fmtSize,
   safeSnippet, siblingTarget, editParent, exportName, adoptsResearchTurn,
-  isServerTurn, liveCheck, shownSeq,
+  isServerTurn, liveCheck, shownSeq, uniqueById, mergeOlder,
 } from '../chat/stream.js';
 import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../chat/artifacts.js';
 import { createArtifactPanel } from '../chat/artifacts-panel.js';
@@ -876,7 +876,7 @@ function markRead(conv) {
 }
 
 function setCurrent(d) {
-  S.current = { conv: d.conversation, messages: d.messages || [], hasMore: !!d.has_more,
+  S.current = { conv: d.conversation, messages: uniqueById(d.messages || []), hasMore: !!d.has_more,
                 nextBeforeSeq: d.next_before_seq ?? null, context: d.context || null };
   markRead(d.conversation);
   art?.setConversation(d.conversation?.id);
@@ -891,15 +891,20 @@ async function reloadCurrent() {
   } catch { /* keep what we have */ }
 }
 
+let loadingEarlier = false;
 async function loadEarlier() {
   const c = S.current;
-  if (!c || !c.hasMore || c.nextBeforeSeq == null) return;
+  // one page at a time: a double click used to put the same page in front twice
+  if (!c || !c.hasMore || c.nextBeforeSeq == null || loadingEarlier) return;
+  loadingEarlier = true;
   try {
     const d = await assist(`/v1/history/conversations/${encodeURIComponent(c.conv.id)}/messages?before_seq=${c.nextBeforeSeq}&limit=60`);
-    c.messages = (d.messages || []).concat(c.messages);
+    if (S.current !== c) return;     // another chat (or a reload) meanwhile
+    c.messages = mergeOlder(d.messages, c.messages);
     c.hasMore = !!d.has_more; c.nextBeforeSeq = d.next_before_seq ?? null;
     renderMain(false);
   } catch (e) { toast(errorText(e)); }
+  finally { loadingEarlier = false; }
 }
 
 /** Remembers the «Reason» toggle for a conversation (nothing to keep for a new chat yet). */

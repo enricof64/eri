@@ -155,10 +155,10 @@ class HistoryViewModel(
                     val first = fetchVisible(f, before = null)
                     pinnedJob.await() to first
                 }
-                val (_, rest) = HistoryPaging.split(page.results, f)
+                val (_, rest) = HistoryPaging.split(HistoryPaging.append(emptyList(), page.results), f)
                 _state.update {
                     if (it.filter != f) it
-                    else it.copy(pinned = pinned, items = rest, nextBefore = page.nextBefore, loading = false, offline = false, error = null)
+                    else it.copy(pinned = HistoryPaging.append(emptyList(), pinned), items = rest, nextBefore = page.nextBefore, loading = false, offline = false, error = null)
                 }
                 if (!f.searching) runCatching { cache.saveList(f.cacheKey, ConversationListPage(pinned + rest, page.nextBefore)) }
             } catch (e: CancellationException) {
@@ -185,7 +185,7 @@ class HistoryViewModel(
         var rows = emptyList<HistoryConversation>()
         repeat(MAX_SKIP_PAGES) {
             val page = source.conversations(f.toQuery(before = cursor))
-            rows = rows + HistoryPaging.visible(page.results, f)
+            rows = HistoryPaging.append(rows, HistoryPaging.visible(page.results, f))
             cursor = page.nextBefore
             if (rows.isNotEmpty() || cursor == null || f.searching) return ConversationListPage(rows, cursor)
         }

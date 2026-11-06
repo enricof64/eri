@@ -81,7 +81,7 @@ fun AgentPickerSheet(
                     item("recent-h") {
                         Overline(stringResource(R.string.picker_recent), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
                     }
-                    items(sections.recent, key = { it.id }) { a ->
+                    items(sections.recent, key = AgentGallery::recentKey) { a ->
                         AgentPickerRow(
                             name = a.name,
                             description = a.description,
@@ -97,7 +97,7 @@ fun AgentPickerSheet(
                     item("all-h") {
                         Overline(stringResource(R.string.picker_all), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
                     }
-                    items(sections.all, key = { it.id }) { a ->
+                    items(sections.all, key = AgentGallery::allKey) { a ->
                         AgentPickerRow(
                             name = a.name,
                             description = a.description,
