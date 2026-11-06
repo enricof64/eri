@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.car
+package io.github.enricof64.eri.assist.car
 
 import android.annotation.SuppressLint
 import android.media.AudioAttributes
@@ -10,17 +10,17 @@ import androidx.car.app.media.CarAudioRecord
 import androidx.car.app.versioning.CarAppApiLevels
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.shared.assist.car.FocusNeed
-import io.github.enricof64.eri.shared.assist.car.PcmFramer
+import io.github.enricof64.eri.shared.assist.car.PcmRecorder
+import io.github.enricof64.eri.shared.assist.car.carPcmFrames
 import io.github.enricof64.eri.shared.assist.voice.AudioCapture
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.isActive
-import java.io.IOException
 
-internal const val CAR_TAG = "BrainCar"
+/** Log tag of everything «ERI in auto», in Second Brain and in ERI Chat (one `adb logcat -s BrainCar`). */
+const val CAR_TAG = "BrainCar"
 
 /**
  * P6: la voce di ERI in auto esce come guida vocale: è l'uso che la
@@ -38,7 +38,8 @@ fun CarContext.hasCarMicrophone(): Boolean = carAppApiLevel >= CarAppApiLevels.L
  * L'eco della voce di ERI la toglie l'auto: niente modalità comunicazione.
  *
  * Il permesso è RECORD_AUDIO del telefono (chiesto con CarContext.requestPermissions).
- * Il focus audio lo gestisce [CarAudioFocus], fuori da qui.
+ * Il focus audio lo gestisce [CarAudioFocus], fuori da qui. Shared by
+ * Second Brain (P6) and ERI Chat in the car (SPEC §170).
  */
 class CarMicCapture(private val carContext: CarContext) : AudioCapture {
     @SuppressLint("MissingPermission") // controllato sotto, con un errore leggibile
@@ -47,22 +48,22 @@ class CarMicCapture(private val carContext: CarContext) : AudioCapture {
         require(CarAudioRecord.AUDIO_CONTENT_SAMPLING_RATE == sampleRate) {
             "CarAudioRecord a ${CarAudioRecord.AUDIO_CONTENT_SAMPLING_RATE} Hz, serve $sampleRate"
         }
-        val rec = CarAudioRecord.create(carContext)
-        val framer = PcmFramer(frameSamples)
-        val chunk = ByteArray(CarAudioRecord.AUDIO_CONTENT_BUFFER_SIZE)
-        rec.startRecording()
-        Log.i(CAR_TAG, "microfono dell'auto aperto (CarAudioRecord, ${CarAudioRecord.AUDIO_CONTENT_SAMPLING_RATE} Hz)")
-        try {
-            while (currentCoroutineContext().isActive) {
-                val n = rec.read(chunk, 0, chunk.size)
-                if (n < 0) throw IOException("microfono dell'auto chiuso dall'host ($n)")
-                for (f in framer.push(chunk, n)) emit(f)
-            }
-        } finally {
-            runCatching { rec.stopRecording() }
-            Log.i(CAR_TAG, "microfono dell'auto chiuso")
-        }
+        emitAll(
+            carPcmFrames(
+                open = { CarAudioRecordAdapter(CarAudioRecord.create(carContext)) },
+                chunkBytes = CarAudioRecord.AUDIO_CONTENT_BUFFER_SIZE,
+                frameSamples = frameSamples,
+                log = { Log.i(CAR_TAG, it) },
+            ),
+        )
     }.flowOn(Dispatchers.IO)
+}
+
+/** CarAudioRecord seen as a [PcmRecorder] (the loop is [carPcmFrames], tested with a fake). */
+private class CarAudioRecordAdapter(private val rec: CarAudioRecord) : PcmRecorder {
+    override fun start() = rec.startRecording()
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = rec.read(buffer, offset, length)
+    override fun stop() = rec.stopRecording()
 }
 
 /**

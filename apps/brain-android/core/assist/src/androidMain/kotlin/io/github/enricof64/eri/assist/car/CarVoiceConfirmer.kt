@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.car
+package io.github.enricof64.eri.assist.car
 
 import android.content.ComponentName
 import android.content.Context

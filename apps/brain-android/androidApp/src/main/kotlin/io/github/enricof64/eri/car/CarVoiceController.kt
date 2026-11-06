@@ -5,6 +5,10 @@ import android.os.BatteryManager
 import android.util.Log
 import androidx.car.app.CarContext
 import io.github.enricof64.eri.BuildConfig
+import io.github.enricof64.eri.assist.car.CAR_TTS_USAGE
+import io.github.enricof64.eri.assist.car.CarAudioFocus
+import io.github.enricof64.eri.assist.car.CarMicCapture
+import io.github.enricof64.eri.assist.car.hasCarMicrophone
 import io.github.enricof64.eri.assist.voice.LazySileroVad
 import io.github.enricof64.eri.assist.voice.MicCapture
 import io.github.enricof64.eri.assist.voice.TrackPlayback

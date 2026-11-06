@@ -31,6 +31,9 @@ kotlin {
             // route): shared by Second Brain's Assist and ERI Chat's voice/dictation.
             implementation(libs.androidx.core.ktx)
             implementation(libs.android.vad.silero)
+            // The car's microphone (CarAudioRecord) and audio focus, shared by Second
+            // Brain (P6) and ERI Chat (SPEC §170). The app adds app-projected at runtime.
+            implementation(libs.androidx.car.app)
         }
     }
 }

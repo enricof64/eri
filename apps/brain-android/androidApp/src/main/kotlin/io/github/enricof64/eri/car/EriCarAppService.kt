@@ -10,6 +10,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.github.enricof64.eri.BuildConfig
+import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
 import io.github.enricof64.eri.shared.assist.car.CarDisplay
 import io.github.enricof64.eri.shared.assist.car.YesNo
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
