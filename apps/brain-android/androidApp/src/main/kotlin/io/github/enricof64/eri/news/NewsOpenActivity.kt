@@ -15,6 +15,11 @@ class NewsOpenActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        intent.getStringExtra(EXTRA_LINK)?.let { link ->
+            NewsActions.openBrainLink(this, link)
+            finish()
+            return
+        }
         val storyId = intent.getLongExtra(EXTRA_STORY_ID, -1L)
         val url = intent.getStringExtra(EXTRA_URL) ?: ""
 
@@ -28,6 +33,14 @@ class NewsOpenActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_STORY_ID = "story_id"
         private const val EXTRA_URL = "url"
+        private const val EXTRA_LINK = "brain_link"
+
+        /** A `brain://` link of the widget (Briefing, newsletter): opened in the right app. */
+        fun linkIntent(context: Context, link: String): Intent =
+            Intent(context, NewsOpenActivity::class.java)
+                .putExtra(EXTRA_LINK, link)
+                .setIdentifier("link:$link")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
 
         /**
          * Create an intent to open a story from the widget.

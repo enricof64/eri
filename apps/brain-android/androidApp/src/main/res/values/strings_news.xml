@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Widget label and description -->
-    <string name="news_widget_label">ERI News</string>
-    <string name="news_widget_description">Your filtered news feed, from 2×2 to full page</string>
+    <string name="news_widget_label">ERI Brain</string>
+    <string name="news_widget_description">Your day and your news, from 2×2 to full page</string>
 
     <!-- Filter and controls -->
     <string name="news_for_you">For you</string>
@@ -29,4 +29,22 @@
     <string name="news_action_up">👍 I like it</string>
     <string name="news_action_down">👎 Not for me</string>
     <string name="news_action_less">Less like this</string>
+
+    <!-- ERI Brain widget: Briefing and newsletter (SPEC §177) -->
+    <string name="briefing_title">Briefing</string>
+    <string name="briefing_loading">Loading your day…</string>
+    <string name="briefing_free">Free day: nothing on the agenda.</string>
+    <string name="briefing_calendar_error">Calendar not reachable right now.</string>
+    <string name="briefing_agenda">AGENDA</string>
+    <string name="briefing_tasks">TO DO TODAY</string>
+    <string name="briefing_overdue">overdue</string>
+    <string name="briefing_more_tasks">+%1$d more tasks</string>
+    <string name="briefing_birthdays">Birthday: %1$s</string>
+    <string name="briefing_offline">Offline: showing the last update</string>
+    <string name="briefing_partial">Some sources did not answer</string>
+    <string name="briefing_all_day">All day</string>
+    <string name="briefing_now">NOW</string>
+    <string name="newsletter_title">My newsletter</string>
+    <string name="news_tab">News</string>
+    <string name="briefing_morning_auto">Briefing first in the morning</string>
 </resources>

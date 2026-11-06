@@ -709,6 +709,11 @@ def test_digest_job_posts_notifies_and_marks(client, fake, users, tmp_path, monk
     assert len(seen) == 1 and seen[0]["deep_link"] == f"brain://chat/{conv['id']}"
     assert "Approvata la riforma" in seen[0]["body"]
     assert prefs.get("alice")["conversation_id"] == conv["id"]
+    # SPEC §177: the widget's «La mia newsletter» reads the latest edition
+    last = prefs.get("alice")["last_edition"]
+    assert last["edition"] == "morning" and last["conversation_id"] == conv["id"]
+    assert last["title"].startswith("ERI News — mattina") and last["points"]
+    assert any("Approvata la riforma" in pt for pt in last["points"])
     assert all(s["digested"] for s in store.stories("alice", 0) if not s["junk"])
     # same slot later: nothing more
     _clock(monkeypatch, 8, 55)

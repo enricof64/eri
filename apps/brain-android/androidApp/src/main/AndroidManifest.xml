@@ -370,7 +370,7 @@
         <receiver
             android:name=".device.DndOffReceiver"
             android:exported="false" />
-        <!-- ERI News home-screen widget (Jetpack Glance), resizable up to a full page -->
+        <!-- ERI Brain home-screen widget (Jetpack Glance, SPEC §177), resizable up to a full page -->
         <receiver android:name=".news.NewsWidgetReceiver" android:exported="true" android:label="@string/news_widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_news_info" />

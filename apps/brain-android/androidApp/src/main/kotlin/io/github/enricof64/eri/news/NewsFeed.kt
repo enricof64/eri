@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.news
 
 import io.github.enricof64.eri.shared.news.NewsEdition
+import io.github.enricof64.eri.shared.news.NewsLastEdition
 import io.github.enricof64.eri.shared.news.NewsPage
 import io.github.enricof64.eri.shared.news.NewsPrefs
 import io.github.enricof64.eri.shared.news.NewsStory
@@ -75,6 +76,8 @@ data class NewsSnapshot(
     val noProfile: Boolean = false,
     val notLinked: Boolean = false,          // server answered 409 news.not_linked or status says not linked
     val subtopics: Map<String, List<String>> = emptyMap(),
+    /** The latest newsletter edition (the widget's «La mia newsletter»). */
+    val lastEdition: NewsLastEdition? = null,
 )
 
 @Serializable
@@ -347,6 +350,7 @@ class NewsFeedRepository(
                     conversationId = c?.conversationId,
                     digestMax = c?.digestMax ?: 8,
                     subtopics = c?.subtopics.orEmpty(),
+                    lastEdition = c?.lastEdition,
                 )
             }
 
@@ -366,6 +370,7 @@ class NewsFeedRepository(
                 updatedAt = t,
                 failed = false,
                 subtopics = prefs.subtopics,
+                lastEdition = prefs.lastEdition,
             )
             kv.put(KEY, json.encodeToString(NewsSnapshot.serializer(), result))
             result

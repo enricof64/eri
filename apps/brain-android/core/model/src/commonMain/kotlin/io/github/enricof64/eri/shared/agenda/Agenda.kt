@@ -58,6 +58,53 @@ data class PhoneEventsUpload(
 @Serializable
 data class AgendaTonight(val date: String = "", val dinner: String? = null)
 
+/**
+ * `GET /v1/agenda/widget` (SPEC §177): the day for the «ERI Brain» widget's
+ * «Briefing», deterministic. `fp` changes only when TODAY's agenda does
+ * (added, moved, renamed, cancelled); ended events are still listed, the
+ * phone hides them.
+ */
+@Serializable
+data class AgendaWidgetDay(
+    val date: String = "",
+    @SerialName("generated_at") val generatedAt: Long = 0,
+    val fp: String = "",
+    val events: List<AgendaWidgetEvent> = emptyList(),
+    val tasks: List<AgendaWidgetTask> = emptyList(),
+    @SerialName("tasks_more") val tasksMore: Int = 0,
+    val birthdays: List<AgendaWidgetBirthday> = emptyList(),
+    val reminders: List<AgendaWidgetReminder> = emptyList(),
+    val weather: String? = null,
+    /** First line of today's morning brief, when it already ran. */
+    val summary: String? = null,
+    /** The «ERI Agenda» conversation of today's brief. */
+    @SerialName("conversation_id") val conversationId: String? = null,
+    /** Sections the server could not read (`events`, `tasks`, …). */
+    val errors: List<String> = emptyList(),
+)
+
+@Serializable
+data class AgendaWidgetEvent(
+    val uid: String = "",
+    val title: String = "",
+    val place: String? = null,
+    @SerialName("all_day") val allDay: Boolean = false,
+    /** "HH:mm" local (null = all day; "00:00" = started before today). */
+    val time: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("start_ts") val startTs: Long = 0,
+    @SerialName("end_ts") val endTs: Long = 0,
+)
+
+@Serializable
+data class AgendaWidgetTask(val id: String = "", val title: String = "", val overdue: Boolean = false, val time: String? = null)
+
+@Serializable
+data class AgendaWidgetBirthday(val id: String = "", val name: String = "", val age: Int? = null)
+
+@Serializable
+data class AgendaWidgetReminder(val id: String = "", val title: String = "")
+
 @Serializable
 data class AgendaBrief(
     val text: String = "",

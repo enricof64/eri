@@ -85,6 +85,19 @@ data class NewsPrefs(
     /** The «ERI News» conversation holding the newsletters (null until the first one). */
     @SerialName("conversation_id") val conversationId: String? = null,
     val subtopics: Map<String, List<String>> = emptyMap(),
+    /** The latest edition sent (SPEC §177: the widget's «La mia newsletter»); null until one is sent. */
+    @SerialName("last_edition") val lastEdition: NewsLastEdition? = null,
+)
+
+/** The latest newsletter edition: its title, «Il punto» lines and the conversation holding it. */
+@Serializable
+data class NewsLastEdition(
+    val date: String = "",
+    val edition: String = "",
+    val title: String = "",
+    val points: List<String> = emptyList(),
+    val stories: Int = 0,
+    @SerialName("conversation_id") val conversationId: String? = null,
 )
 
 /** `POST /v1/news/items/{id}/feedback` answer. */

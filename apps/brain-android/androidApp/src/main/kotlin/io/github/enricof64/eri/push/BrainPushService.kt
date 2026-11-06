@@ -30,11 +30,20 @@ class BrainPushService : PushService() {
             Log.i(TAG, "messaggio vuoto o illeggibile scartato (decrypted=${message.decrypted})")
             return
         }
+        // SPEC §177: data-only «today changed» — refresh the widget, show nothing.
+        if (msg.type == "refresh") {
+            io.github.enricof64.eri.news.BriefingWork.refreshSoon(applicationContext)
+            return
+        }
         Notifier.show(applicationContext, msg, PushManager.profileName(applicationContext, instance), instance)
         // Archivio delle notifiche: badge e sezione aperta si aggiornano.
         io.github.enricof64.eri.inbox.Inbox.onPush(applicationContext.container)
         // Newsletter/briefing push: refresh news soon.
-        if (msg.type == "briefing") io.github.enricof64.eri.news.NewsWork.refreshSoon(applicationContext)
+        if (msg.type == "briefing") {
+            io.github.enricof64.eri.news.NewsWork.refreshSoon(applicationContext)
+            // the morning brief just ran: its first line goes on the widget
+            io.github.enricof64.eri.news.BriefingWork.refreshSoon(applicationContext)
+        }
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {
