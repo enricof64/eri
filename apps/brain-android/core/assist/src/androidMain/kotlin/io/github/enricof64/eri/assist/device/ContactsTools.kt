@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.device
+package io.github.enricof64.eri.assist.device
 
 import android.Manifest
 import android.app.PendingIntent
@@ -169,7 +169,7 @@ private fun ambiguous(query: String, list: List<PhoneContact>): DeviceToolResult
 /** Nome o numero → numero da usare. Controlla il permesso della rubrica solo se serve. */
 private suspend fun resolveRecipient(context: Context, to: String): Recipient = withContext(Dispatchers.IO) {
     if (PhoneNumbers.looksLikeNumber(to)) return@withContext Recipient.Ok(null, PhoneNumbers.clean(to))
-    if (!DevicePermissions.granted(context, DevicePermission.CONTACTS)) {
+    if (!DeviceAccess.granted(context, DevicePermission.CONTACTS)) {
         return@withContext Recipient.Fail(DeviceErrors.permissionRequired(DevicePermission.CONTACTS))
     }
     val reader = ContactsReader(context)
@@ -211,7 +211,7 @@ private fun numberArgs(r: Recipient.Ok): Map<String, JsonPrimitive> = buildMap {
 class ContactsSearchTool(private val context: Context) : DefinedTool(PhoneTools.CONTACTS_SEARCH) {
     override suspend fun execute(args: JsonObject): DeviceToolResult = withContext(Dispatchers.IO) {
         val q = args.string("query")?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext DeviceErrors.invalid("query mancante")
-        if (!DevicePermissions.granted(context, DevicePermission.CONTACTS)) {
+        if (!DeviceAccess.granted(context, DevicePermission.CONTACTS)) {
             return@withContext DeviceErrors.permissionRequired(DevicePermission.CONTACTS)
         }
         val reader = ContactsReader(context)
@@ -233,7 +233,7 @@ class SendSmsTool(private val context: Context) : DefinedTool(PhoneTools.SEND_SM
     override suspend fun prepare(args: JsonObject): Prepared {
         val to = args.string("to")?.trim()?.takeIf { it.isNotEmpty() } ?: return Prepared.Done(DeviceErrors.invalid("to mancante"))
         if (args.string("text").isNullOrBlank()) return Prepared.Done(DeviceErrors.invalid("text mancante"))
-        if (!DevicePermissions.granted(context, DevicePermission.SMS)) return Prepared.Done(DeviceErrors.permissionRequired(DevicePermission.SMS))
+        if (!DeviceAccess.granted(context, DevicePermission.SMS)) return Prepared.Done(DeviceErrors.permissionRequired(DevicePermission.SMS))
         return when (val r = resolveRecipient(context, to)) {
             is Recipient.Fail -> Prepared.Done(r.result)
             is Recipient.Ok -> Prepared.Ready(
@@ -297,7 +297,7 @@ class SendSmsTool(private val context: Context) : DefinedTool(PhoneTools.SEND_SM
 class CallTool(private val context: Context) : DefinedTool(PhoneTools.CALL) {
     override suspend fun prepare(args: JsonObject): Prepared {
         val to = args.string("to")?.trim()?.takeIf { it.isNotEmpty() } ?: return Prepared.Done(DeviceErrors.invalid("to mancante"))
-        if (!DevicePermissions.granted(context, DevicePermission.PHONE)) return Prepared.Done(DeviceErrors.permissionRequired(DevicePermission.PHONE))
+        if (!DeviceAccess.granted(context, DevicePermission.PHONE)) return Prepared.Done(DeviceErrors.permissionRequired(DevicePermission.PHONE))
         return when (val r = resolveRecipient(context, to)) {
             is Recipient.Fail -> Prepared.Done(r.result)
             is Recipient.Ok -> Prepared.Ready(

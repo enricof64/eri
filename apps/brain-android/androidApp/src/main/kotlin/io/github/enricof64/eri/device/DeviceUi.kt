@@ -41,6 +41,7 @@ import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.ExecutedAction
 import io.github.enricof64.eri.shared.device.ConfirmEdits
 import io.github.enricof64.eri.shared.device.DeviceErrors
+import io.github.enricof64.eri.assist.device.PlacesStore
 import io.github.enricof64.eri.shared.device.DevicePermission
 import io.github.enricof64.eri.shared.model.DeviceAction
 import io.github.enricof64.eri.ui.theme.BrainColors

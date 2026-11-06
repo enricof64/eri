@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.device
+package io.github.enricof64.eri.assist.device
 
 import android.app.Notification
 import android.content.ComponentName
@@ -28,9 +28,13 @@ import java.time.format.DateTimeFormatter
  * Ascoltatore delle notifiche: l'utente lo attiva a mano (Impostazioni →
  * Notifiche → Accesso alle notifiche). Non conserva nulla: le notifiche si
  * leggono dal sistema solo quando ERI le chiede (`read_notifications`).
- * STATO: compila; NON eseguito su un telefono.
+ *
+ * Each app declares its OWN subclass in its manifest (Second Brain:
+ * `BrainNotificationListener`, ERI Chat: `ChatNotificationListener`): the
+ * access the person granted is tied to that component name, so it must never
+ * change. One process = one app = one listener, hence the static reference.
  */
-class BrainNotificationListener : NotificationListenerService() {
+abstract class EriNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         current = WeakReference(this)
@@ -42,18 +46,22 @@ class BrainNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile private var current: WeakReference<BrainNotificationListener>? = null
+        @Volatile private var current: WeakReference<EriNotificationListener>? = null
 
-        fun connected(): BrainNotificationListener? = current?.get()
+        fun connected(): EriNotificationListener? = current?.get()
 
         /** Concesso ma non (ancora) collegato, es. dopo un aggiornamento dell'app: si chiede di ricollegarlo. */
-        fun rebind(context: Context) {
-            runCatching { NotificationListenerService.requestRebind(ComponentName(context, BrainNotificationListener::class.java)) }
+        fun rebind(context: Context, listener: Class<out EriNotificationListener>) {
+            runCatching { NotificationListenerService.requestRebind(ComponentName(context, listener)) }
         }
     }
 }
 
-class ReadNotificationsTool(private val context: Context) : DefinedTool(PhoneTools.READ_NOTIFICATIONS) {
+/** [listener]: this app's [EriNotificationListener] subclass (the one in its manifest). */
+class ReadNotificationsTool(
+    private val context: Context,
+    private val listener: Class<out EriNotificationListener>,
+) : DefinedTool(PhoneTools.READ_NOTIFICATIONS) {
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
     /** Nome visibile dell'app (le app col launcher sono visibili grazie al blocco <queries>). */
@@ -66,16 +74,16 @@ class ReadNotificationsTool(private val context: Context) : DefinedTool(PhoneToo
     }
 
     override suspend fun execute(args: JsonObject): DeviceToolResult {
-        if (!DevicePermissions.granted(context, DevicePermission.NOTIFICATIONS)) {
+        if (!DeviceAccess.granted(context, DevicePermission.NOTIFICATIONS)) {
             return DeviceErrors.permissionRequired(DevicePermission.NOTIFICATIONS)
         }
-        val listener = BrainNotificationListener.connected() ?: run {
-            BrainNotificationListener.rebind(context)
+        val service = EriNotificationListener.connected() ?: run {
+            EriNotificationListener.rebind(context, listener)
             return DeviceErrors.result(DeviceErrors.UNAVAILABLE, "il servizio notifiche si sta ricollegando: riprova tra qualche secondo")
         }
         val limit = (args.int("limit") ?: 10).coerceIn(1, 30)
         val appFilter = args.string("app")?.let { NameText.normalize(it) }?.takeIf { it.isNotEmpty() }
-        val all: Array<StatusBarNotification> = runCatching { listener.activeNotifications }.getOrNull() ?: emptyArray()
+        val all: Array<StatusBarNotification> = runCatching { service.activeNotifications }.getOrNull() ?: emptyArray()
         val rows = all.asSequence()
             .filter { it.packageName != context.packageName }
             .filter { !it.isOngoing } // musica, navigazione, download: non sono «notifiche da leggere»

@@ -68,9 +68,11 @@ object CarCall {
         }
     }
 
-    fun view(stage: CarCallStage, s: VoiceState, error: String? = null): CarCallView {
+    /** [onPhone]: ERI is paused for a phone call (SPEC §172, [PhoneCallPause]). */
+    fun view(stage: CarCallStage, s: VoiceState, error: String? = null, onPhone: Boolean = false): CarCallView {
         val needsMic = !s.micAvailable
         val status = when {
+            onPhone && stage == CarCallStage.ACTIVE -> PHONE_CALL_STATUS
             stage == CarCallStage.FAILED -> "Non riesco a collegarmi" + (error?.let { ": " + CarDisplay.shorten(it, 50) } ?: "")
             needsMic && stage != CarCallStage.ACTIVE -> "Serve il microfono: tocca e concedilo sul telefono"
             stage == CarCallStage.OFF -> "Tocca «Parla con ERI» e parla"
@@ -104,6 +106,9 @@ object CarCall {
         )
         return parts.joinToString(" · ")
     }
+
+    /** SPEC §172: the status line while ERI waits for a phone call to end. */
+    const val PHONE_CALL_STATUS = "In chiamata · riprendo quando finisce"
 
     /** Phrases that end the call when they are ALL the user said (normalised: lower case, no accents). */
     private val GOODBYE = listOf(

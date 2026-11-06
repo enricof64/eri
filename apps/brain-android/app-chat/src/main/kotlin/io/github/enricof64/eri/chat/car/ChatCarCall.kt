@@ -1,11 +1,14 @@
 package io.github.enricof64.eri.chat.car
 
+import android.media.AudioManager
 import android.util.Log
 import androidx.car.app.CarContext
+import androidx.core.content.ContextCompat
 import io.github.enricof64.eri.assist.car.CAR_TAG
 import io.github.enricof64.eri.assist.car.CAR_TTS_USAGE
 import io.github.enricof64.eri.assist.car.CarAudioFocus
 import io.github.enricof64.eri.assist.car.CarMicCapture
+import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
 import io.github.enricof64.eri.assist.voice.LazySileroVad
 import io.github.enricof64.eri.assist.voice.TrackPlayback
 import io.github.enricof64.eri.assist.voice.hasMicPermission
@@ -16,6 +19,7 @@ import io.github.enricof64.eri.shared.assist.car.CarCall
 import io.github.enricof64.eri.shared.assist.car.CarCallStage
 import io.github.enricof64.eri.shared.assist.car.CarCallView
 import io.github.enricof64.eri.shared.assist.car.CarFocusPolicy
+import io.github.enricof64.eri.shared.assist.car.PhoneCallPause
 import io.github.enricof64.eri.shared.assist.voice.AssistVoiceSession
 import io.github.enricof64.eri.shared.assist.voice.VoiceEvent
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
@@ -24,6 +28,7 @@ import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.model.ApprovalCard
 import io.github.enricof64.eri.shared.model.AssistMode
 import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.DeviceAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,9 +36,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
@@ -54,22 +61,48 @@ import java.util.Locale
  * - turn-based ([CarCall.VOICE]: no barge-in, a tap interrupts);
  * - «basta» / «ciao ERI» end the call ([CarCall.isGoodbye]);
  * - `hello.mode = car`: the server knows the person is driving.
+ * SPEC §172: the phone tools of the pill, car-safe ([chatCarAgent]): calls on
+ * the car's hands-free (ERI pauses during the call: [PhoneCallPause]), SMS,
+ * «leggimi i messaggi», navigation on the car screen, music, volume, timers,
+ * contacts, calendar. A confirmation is asked by voice ([CarCallVoiceConfirm])
+ * with «Conferma»/«Annulla» on the car screen ([pending]).
  */
-class ChatCarCall(private val carContext: CarContext, private val app: ChatContainer) {
+class ChatCarCall(
+    private val carContext: CarContext,
+    private val app: ChatContainer,
+    private val speaker: CarVoiceConfirmer,
+) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val focus = CarAudioFocus(carContext)
     private val stage = MutableStateFlow(CarCallStage.OFF)
     private val voice = MutableStateFlow(VoiceState(micAvailable = carContext.hasMicPermission()))
+    private val onPhone = MutableStateFlow(false)
     private var failure: String? = null
 
     /** What the car screen shows now. */
-    val view: StateFlow<CarCallView> = combine(stage, voice) { st, v -> CarCall.view(st, v, failure) }
+    val view: StateFlow<CarCallView> = combine(stage, voice, onPhone) { st, v, p -> CarCall.view(st, v, failure, p) }
         .stateIn(uiScope, SharingStarted.Eagerly, CarCall.view(CarCallStage.OFF, voice.value))
+
+    /** A phone action waiting for «Confermi?» (SMS, call, calendar): the session shows the buttons. */
+    val pending: StateFlow<DeviceAction?> = voice.map { v -> v.pendingAction?.takeIf { v.phase == VoicePhase.CONFIRMING } }
+        .stateIn(uiScope, SharingStarted.Eagerly, null)
 
     /** An approval asked by ERI during the call (SPEC §26): the session shows it on the car. */
     var onApproval: (ApprovalCard) -> Unit = {}
+
+    /** A timer set in the car ended (SPEC §172): the session says it. */
+    var onTimerEnd: (String?) -> Unit = {}
+
+    /** The phone tools of the call; the timers it keeps live as long as the car session. */
+    private val agent = chatCarAgent(carContext, app, uiScope) { label -> onTimerEnd(label) }
+
+    // SPEC §172: ERI pauses while the phone rings or is in a call, and listens again after
+    private val audio = carContext.getSystemService(AudioManager::class.java)
+    private val callPause = PhoneCallPause()
+    private val modeListener = AudioManager.OnModeChangedListener { mode -> uiScope.launch { onAudioMode(mode) } }
+    private var modeListening = false
 
     private var scope: CoroutineScope? = null
     private var session: AssistVoiceSession? = null
@@ -124,10 +157,13 @@ class ChatCarCall(private val carContext: CarContext, private val app: ChatConta
                     tts = true,
                     client = ConversationViewModel.CHAT_CLIENT,
                     conversationId = cid,
+                    // same list, same order every turn: the prompt stays cached (SPEC §172)
+                    deviceTools = agent.specs(),
                 ),
                 capture = CarMicCapture(carContext),
                 vad = LazySileroVad(carContext.applicationContext),
                 playback = TrackPlayback(usage = CAR_TTS_USAGE),
+                agent = agent,
                 config = CarCall.VOICE,
                 onMicActive = { on ->
                     micOpen = on
@@ -141,11 +177,14 @@ class ChatCarCall(private val carContext: CarContext, private val app: ChatConta
                         mode = "car",
                     )
                 },
+                // SPEC §82/§172: «Mando a Anna: …. Confermi?» said, the answer heard by the car's microphone
+                voiceConfirm = CarCallVoiceConfirm(app, speaker),
             )
             scope = s
             session = sess
             if (!carContext.hasMicPermission()) sess.setMicAvailable(false)
             stage.value = CarCallStage.ACTIVE
+            listenToPhoneCalls(true)
             launch {
                 var lastTurn: String? = null
                 sess.state.collect { v ->
@@ -171,8 +210,51 @@ class ChatCarCall(private val carContext: CarContext, private val app: ChatConta
         }
     }
 
+    /** The «Conferma»/«Annulla» buttons of the car screen (the voice may answer first). */
+    fun resolveConfirmation(ok: Boolean) {
+        session?.resolveConfirmation(ok)
+    }
+
+    private fun listenToPhoneCalls(on: Boolean) {
+        val am = audio ?: return
+        if (on == modeListening) return
+        modeListening = on
+        if (on) {
+            am.addOnModeChangedListener(ContextCompat.getMainExecutor(carContext), modeListener)
+            onAudioMode(am.mode)
+        } else {
+            runCatching { am.removeOnModeChangedListener(modeListener) }
+            callPause.reset()
+            onPhone.value = false
+        }
+    }
+
+    /** SPEC §172: a phone call rings or starts → ERI stops; it ends → ERI listens again. */
+    private fun onAudioMode(mode: Int) {
+        when (callPause.onAudioMode(PhoneCallPause.busy(mode), active)) {
+            PhoneCallPause.Action.PAUSE -> {
+                Log.i(CAR_TAG, "chiamata in auto: telefonata in corso, ERI in pausa")
+                onPhone.value = true
+                session?.interrupt()
+            }
+            PhoneCallPause.Action.RESUME -> {
+                onPhone.value = false
+                uiScope.launch {
+                    // the call's own audio (the hang-up tone, the car switching back) first
+                    delay(RESUME_AFTER_CALL_MS)
+                    if (active && !callPause.paused && voice.value.phase == VoicePhase.IDLE) {
+                        Log.i(CAR_TAG, "chiamata in auto: telefonata finita, ERI ascolta")
+                        session?.toggleMic()
+                    }
+                }
+            }
+            PhoneCallPause.Action.NONE -> Unit
+        }
+    }
+
     /** «Fine», «basta», the car disconnected: microphone, voice and socket close; the chat stays in the history. */
     fun end() {
+        listenToPhoneCalls(false)
         runner?.cancel()
         runner = null
         val s = scope
@@ -189,5 +271,9 @@ class ChatCarCall(private val carContext: CarContext, private val app: ChatConta
     fun close() {
         end()
         uiScope.cancel()
+    }
+
+    private companion object {
+        const val RESUME_AFTER_CALL_MS = 1_500L
     }
 }

@@ -56,6 +56,7 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | ERI Chat **offline** (SPEC §16.9): modello locale e cache del brain prestati da Second Brain (`LocalBrainService`, permesso `signature`), coda dei turni offline sincronizzata al ritorno online (`POST …/offline-turns`) | ✅ | ✅ `OfflineChatTest`, `LocalBrainTest`, `ServerReachabilityTest`, `LocalBrainManifestTest`, server `test_history_offline.py` | ✅ emulatore con un modello di prova piccolo (Qwen3 0.6B `.litertlm`) e una cache finta; Gemma 4 E2B mai eseguito |
 | P6 «ERI in auto»: app Android Auto (Car App Library, categoria IOT), microfono dell'auto (CarAudioRecord), navigazione sullo schermo dell'auto, conferma a voce | ✅ | ✅ parti pure (`CarModeTest`, 12 test) | ❌ niente DHU qui; provata in auto a mano |
 | §170 ERI Chat in auto: chiamata a voce con l'orb v2 (PaneTemplate, microfono e casse dell'auto, a turni, «basta» chiude, approvazioni a voce) | ✅ | ✅ parti pure (`CarCallTest`: stati dell'orb, turni, saluto, microfono finto) | ❌ niente DHU qui; da provare in auto |
+| §172 ERI Chat in auto fa cose sul telefono: chiamate in vivavoce (ERI in pausa durante la telefonata), SMS, «leggimi i messaggi», navigazione sullo schermo dell'auto, musica, volume, timer, rubrica, calendario; conferma a voce; pagina «ERI in auto» per i permessi | ✅ | ✅ `CarPhoneToolsTest` (ordine, conferme, permessi, pausa in chiamata) + 3 in `VoiceSessionTest` | ❌ niente DHU qui; da provare in auto (passi sotto) |
 
 **"Eseguito" vuol dire emulatore Android 35 + server finto** (risposte fisse,
 stessa forma del server vero letta dal suo codice), il 2026-10-06. **Non** è
@@ -561,6 +562,33 @@ approvazioni chieste da ERI si leggono ad alta voce e si risponde «sì»/«no»
 stessa procedura di installazione «da Play» qui sopra, fatta per **ERI Chat**
 (opzione «Impostare Google Play come fonte di installazione» nelle opzioni
 dell'app ERI Chat in Obtainium).
+
+### ERI Chat in auto fa cose sul telefono (SPEC §172)
+
+Nella chiamata con l'orb ERI usa gli strumenti del telefono della pillola di
+Second Brain (stesso codice, in `core/assist` `assist.device`): telefonare
+(sul vivavoce dell'auto, ERI resta in pausa finché telefoni e poi riascolta),
+mandare SMS, leggere i messaggi (notifiche recenti: mittente e testo, solo a
+voce), navigare (sullo schermo dell'auto, Waze se lo chiedi), musica
+(play/pausa/avanti), volume, timer (detto in auto quando finisce), rubrica e
+calendario del telefono. Chiamate, SMS ed eventi nuovi chiedono prima
+«Confermi?» a voce (con «Conferma»/«Annulla» sullo schermo); il resto parte
+subito. Una volta sola, sul telefono: **ERI Chat → Impostazioni → ERI in auto
+→ «Abilita ERI in auto»** (microfono, telefono, SMS, contatti, calendario,
+accesso alle notifiche; più gli indirizzi di casa e lavoro). Se manca qualcosa
+ERI lo dice in auto e la chiamata continua.
+
+Prova in auto (o sul Desktop Head Unit):
+
+1. Sul telefono, Impostazioni → ERI in auto: tutto «Attivo», casa impostata.
+2. In auto apri ERI Chat → «Parla con ERI».
+3. «Che impegni ho oggi?» → risponde a voce, nessuna conferma.
+4. «Leggimi i messaggi» → mittente e testo a voce, sullo schermo solo una riga corta.
+5. «Scrivi a <contatto> che arrivo tra 10 minuti» → «Mando a …: arrivo tra 10 minuti. Confermi?» → «sì» → SMS inviato; ripeti con «no» → niente.
+6. «Chiama <contatto>» → «Chiamo …. Confermi?» → «sì» → la chiamata parte sul vivavoce, lo schermo «ERI» dice «In chiamata · riprendo quando finisce»; riattacca → dopo ~2 s ERI ascolta di nuovo.
+7. «Portami a casa» → si apre la navigazione sull'auto. Torna a ERI Chat dal launcher dell'auto: la chiamata con ERI deve essere ancora viva (orb, «Ultimo scambio»). Se non lo è, annotalo: è il limite da verificare (§172.5).
+8. «Metti la musica» / «abbassa il volume» / «timer di 1 minuto» → parte subito; dopo un minuto ERI dice «Il timer è finito».
+9. Togli un permesso (es. Contatti) e chiedi «chiama Anna» → ERI dice di abilitarlo in ERI in auto, senza chiedere conferma.
 
 ## Parola di attivazione (offline)
 
