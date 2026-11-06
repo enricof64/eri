@@ -206,7 +206,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # procedural memory (SPEC §159): ERI saves a procedure, in coda
              "save_skill",
              # exact calculations in a network-less sandbox (SPEC §158): in coda
-             "python"]
+             "python",
+             # read inside one known document, with neighbouring chunks (SPEC §163): in coda
+             "leggi_documento"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -353,6 +355,7 @@ from ..agents import consult as _consult  # noqa: E402,F401  (consult_agent, SPE
 from . import code_task  # noqa: E402,F401  (ERI Code from the chat, SPEC §144)
 from ..browser import tools as _browser_tools  # noqa: E402,F401  (ERI's browser, agents only, SPEC §157)
 from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
+from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.

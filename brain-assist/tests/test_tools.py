@@ -45,6 +45,7 @@ def test_home_state_hides_security_entities(fake):
 
 def test_ask_brain_falls_back_to_fast_lane_on_budget(fake, monkeypatch):
     monkeypatch.setenv("ASK_BUDGET_S", "0.05")
+    monkeypatch.setenv("ASK_TOOL_BUDGET_S", "0.05")
     from assist import config
     config.reset()
 
@@ -56,3 +57,20 @@ def test_ask_brain_falls_back_to_fast_lane_on_budget(fake, monkeypatch):
         200, json={"results": [{"memory": "Cleo è la compagna", "score": 0.6}]})
     out = run("ask_brain", {"query": "chi è cleo"})
     assert "Cleo è la compagna" in out and "fast search" in out
+
+
+def test_ask_brain_tool_waits_longer_than_the_prefetch(monkeypatch):
+    # SPEC §163: /v1/ask with documents takes 3-6 s; at 2.5 s the tool always
+    # answered from memories only. The tool waits ASK_TOOL_BUDGET_S, capped
+    # below the tool timeout so the fast lane still answers in time.
+    from assist import config
+    from assist.tools.brain_tools import tool_budget_s
+    config.reset()
+    assert tool_budget_s() == 7.0
+    monkeypatch.setenv("TOOL_TIMEOUT_S", "5")
+    config.reset()
+    assert tool_budget_s() == 4.0
+    monkeypatch.setenv("ASK_TOOL_BUDGET_S", "1")
+    config.reset()
+    assert tool_budget_s() == 2.5          # never below ASK_BUDGET_S
+    config.reset()

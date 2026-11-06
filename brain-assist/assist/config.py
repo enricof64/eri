@@ -110,6 +110,12 @@ class Settings:
     # il 2026-10-06): oltre questo budget ask_brain risponde con la corsia
     # veloce (memorie + contatti) invece di aspettare.
     ask_budget_s: float = 2.5
+    # SPEC §163: the wait of the ask_brain TOOL for the full /v1/ask (documents
+    # included). The model chose to search, so a few seconds more beat an answer
+    # without documents: /v1/ask measured 3.3-6.4 s on 2026-11-06, and at 2.5 s
+    # every document question fell back to memories only. Capped below the tool
+    # timeout (TOOL_TIMEOUT_S) so the fast-lane fallback still has time.
+    ask_tool_budget_s: float = 7.0
     max_steps: int = 5
     session_ttl_s: float = 1800.0
     # Only the stateless OpenAI-compatible endpoint (openai_compat.py) cuts the
@@ -171,6 +177,7 @@ class Settings:
             timezone=inst["timezone"],
             tool_timeout_s=_f("TOOL_TIMEOUT_S", 8.0),
             ask_budget_s=_f("ASK_BUDGET_S", 2.5),
+            ask_tool_budget_s=_f("ASK_TOOL_BUDGET_S", 7.0),
             max_steps=int(_f("MAX_STEPS", 5)),
             session_ttl_s=_f("SESSION_TTL_S", 1800),
             history_turns=int(_f("HISTORY_TURNS", 6)),

@@ -131,7 +131,8 @@ register(ServerTool(
     "at once: exact filters select the documents (source, category, tag, correspondent, date "
     "ranges — same filters as elenca_documenti, no semantic search), then a background job reads "
     "each one and returns a table plus a CSV artifact, with the document's words for every value. "
-    "Never use ask_brain for this: it finds by relevance, not a value from every document. A short "
+    "Never use ask_brain for this: it finds by relevance, not a value from every document. To read "
+    "a value inside ONE document you already know, leggi_documento is far faster. A short "
     "job is waited for in this call; call it ONCE per request, never again with the same "
     "arguments. If the estimate says the job takes more than a few minutes, ask the user to "
     "confirm with ask_user, then call again with confirmed=true.",

@@ -87,14 +87,14 @@ def test_off_switch(runner, monkeypatch):
 
 
 def test_offered_last_of_the_canonical_block(runner, client, fake):
-    """Prompt cache: `python` is the LAST canonical tool, so the prefix up to it
-    is unchanged; it changes once, for what comes after it."""
-    assert tools.CANONICAL[-1] == "python"
+    """Prompt cache: `python` was the LAST canonical tool, so the prefix up to it
+    is unchanged; it changes once, for what comes after it (leggi_documento, §163)."""
+    assert tools.CANONICAL[-2:] == ["python", "leggi_documento"]
     fake.llm_reply("ok")
     assert _post(client, "ciao").status_code == 200
     names = _offered(fake)
     canon = [n for n in names if n in tools.CANONICAL]
-    assert canon[-1] == "python"
+    assert canon[-2:] == ["python", "leggi_documento"]
 
 
 def test_prompt_line_and_schema_match_the_golden_file(runner):

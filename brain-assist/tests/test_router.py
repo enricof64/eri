@@ -27,7 +27,8 @@ def test_offers_all_server_and_device_tools():
                         "elenca_documenti", "conta_documenti",  # document listing/count (RAG)
                         "estrai_da_documenti",  # structured extraction (SPEC §120)
                         "save_skill",  # procedural memory (SPEC §159)
-                        "python"]  # exact calculations (SPEC §158)
+                        "python",  # exact calculations (SPEC §158)
+                        "leggi_documento"]  # reading inside one document (SPEC §163)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]
@@ -42,6 +43,17 @@ def test_light_command_is_not_prefetched_as_read():
     r = route("Accendi la luce in cucina")
     assert not [p for p in r.prefetch if p[0] == "home_state"]
     assert "home" in route("Accendi la luce in cucina").groups
+
+
+def test_bare_casa_does_not_prefetch_home_state():
+    # SPEC §163: a real document question fired home_state on «a casa» + «c'è»
+    q = ("Ipotizziamo che a gennaio rimborso il mutuo. Quanto c'è di penale, quanto mi "
+         "ritrova pure a casa qualcosa?")
+    assert not [p for p in route(q).prefetch if p[0] == "home_state"]
+    assert not [p for p in route("Qual è lo stato del mutuo della casa?").prefetch
+                if p[0] == "home_state"]
+    # a device word still prefetches
+    assert [p for p in route("Ci sono luci accese in casa?").prefetch if p[0] == "home_state"]
 
 
 def test_calendar_tomorrow_dates():
