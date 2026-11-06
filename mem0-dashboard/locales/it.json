@@ -1280,6 +1280,50 @@
           "failed": "Non riuscito."
         },
         "done": "Fatto"
+      },
+      "context": {
+        "title": "Luoghi e tempi",
+        "intro": "ERI sa dove devi andare e cosa ti aspetta: ti dice quando partire per gli appuntamenti con un luogo e, se lo accendi, ti ricorda la spesa quando entri in un negozio e cosa c'è quando arrivi a casa. Tutto con regole e il navigatore locale, senza il modello. La tua posizione resta sul telefono: al server arriva solo «entrato/uscito» da un luogo, mai le coordinate, e non si tiene uno storico.",
+        "no_router": "Il navigatore locale (Valhalla) non è configurato sul server: gli avvisi di partenza non possono calcolare il tragitto.",
+        "no_home": "Casa non è impostata: aggiungila qui sotto, è il punto di partenza quando il telefono non dice dove sei.",
+        "leave": "Quando partire",
+        "margin": "Margine (minuti)",
+        "places_triggers": "Luoghi sul telefono",
+        "phrasing": "Testo delle notifiche",
+        "places": "I tuoi luoghi",
+        "add": "Aggiungi un luogo",
+        "remove": "Togli",
+        "place_name": "Nome",
+        "place_address": "Indirizzo",
+        "place_n": "luogo {n}",
+        "today": "Oggi: {fences} ingressi/uscite dal telefono · {router} tragitti calcolati · {llm} chiamate al modello · {pushes} notifiche",
+        "field": {
+          "leave_alerts": "Avvisami quando partire per gli appuntamenti con un luogo",
+          "place_triggers": "Il telefono controlla i miei luoghi (consuma pochissima batteria)",
+          "shop_reminders": "Nei negozi segnati: la lista della spesa",
+          "home_summary": "Arrivando a casa: pacchi in consegna, chi sta tornando, cose da fare a casa",
+          "announce_return": "Uscendo dal lavoro: fai sapere a chi è a casa che sto tornando",
+          "llm_phrasing": "Frasi scritte dal modello (usa il budget di ERI proattivo)",
+          "leave_margin_min": "Margine",
+          "places": "Luoghi"
+        },
+        "help": {
+          "leave": "Tragitto calcolato 90 minuti prima e ricontrollato poco prima di partire: una sola notifica, con «Portami lì». Saltati gli eventi di tutto il giorno, quelli online e quelli dove sei già. Arriva anche nelle ore di quiete: l'appuntamento l'hai fissato tu.",
+          "places": "Serve il permesso di posizione «Sempre» nell'app Second Brain (Impostazioni → Luoghi e tempi). Di notte (ore di quiete) i luoghi non mandano notifiche.",
+          "phrasing": "Di base le notifiche sono frasi fisse: nessun uso del modello.",
+          "places_list": "Casa, lavoro e i negozi dove vuoi che ERI ti ricordi la spesa. L'indirizzo si cerca con il geocoder del server; il raggio è in metri (vuoto = predefinito)."
+        },
+        "mode": {
+          "auto": "in auto",
+          "bicycle": "in bici",
+          "pedestrian": "a piedi"
+        },
+        "kind": {
+          "home": "Casa",
+          "work": "Lavoro",
+          "shop": "Negozio",
+          "other": "Altro"
+        }
       }
     },
     "journal": {

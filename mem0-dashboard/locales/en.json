@@ -1265,6 +1265,50 @@
           "failed": "Failed."
         },
         "done": "Done"
+      },
+      "context": {
+        "title": "Places and times",
+        "intro": "ERI knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",
+        "no_router": "The local router (Valhalla) is not configured on the server: leave-time alerts cannot compute the trip.",
+        "no_home": "Home is not set: add it below, it is the starting point when the phone does not say where you are.",
+        "leave": "When to leave",
+        "margin": "Margin (minutes)",
+        "places_triggers": "Places on the phone",
+        "phrasing": "Notification text",
+        "places": "Your places",
+        "add": "Add a place",
+        "remove": "Remove",
+        "place_name": "Name",
+        "place_address": "Address",
+        "place_n": "place {n}",
+        "today": "Today: {fences} enter/exit from the phone · {router} trips computed · {llm} model calls · {pushes} notifications",
+        "field": {
+          "leave_alerts": "Tell me when to leave for appointments with a place",
+          "place_triggers": "The phone watches my places (very little battery)",
+          "shop_reminders": "In the shops I marked: the shopping list",
+          "home_summary": "Arriving home: parcels on the way, who is coming home, things to do at home",
+          "announce_return": "Leaving work: let whoever is at home know I am on my way",
+          "llm_phrasing": "Sentences written by the model (uses the proactive ERI budget)",
+          "leave_margin_min": "Margin",
+          "places": "Places"
+        },
+        "help": {
+          "leave": "Trip computed 90 minutes before and checked again shortly before leaving: one notification, with «Take me there». All-day, online events and events where you already are are skipped. It also arrives during quiet hours: you set the appointment.",
+          "places": "Needs the «Allow all the time» location permission in the Second Brain app (Settings → Places and times). At night (quiet hours) places send no notifications.",
+          "phrasing": "By default notifications are fixed sentences: no model use.",
+          "places_list": "Home, work and the shops where you want ERI to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
+        },
+        "mode": {
+          "auto": "by car",
+          "bicycle": "by bike",
+          "pedestrian": "on foot"
+        },
+        "kind": {
+          "home": "Home",
+          "work": "Work",
+          "shop": "Shop",
+          "other": "Other"
+        }
       }
     },
     "journal": {

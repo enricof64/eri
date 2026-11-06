@@ -717,6 +717,8 @@ async def tick_user(uid: str, now: float) -> Dict[str, Any]:
         out["docs_new"] = await sources.poll_documents(uid, p, now)
     if prefs_mod.source_on(p, "calendar") and _due_poll(uid, "calendar", c["cal_poll_s"], now):
         out["conflicts"] = await check_calendar(uid, now)
+    from . import context
+    out.update(await context.tick(uid, now))      # SPEC §176: leave-time alerts (code + local router)
     out.update(await stage2(uid, p, now))
     local = _local(now)
     if (p.get("digest_enabled") and local.strftime("%H:%M") >= p["digest_time"]
@@ -726,7 +728,9 @@ async def tick_user(uid: str, now: float) -> Dict[str, Any]:
 
 
 def users() -> List[str]:
+    from . import context
     out = [u for u in prefs_mod.users()]
+    out += [u for u in context.users() if u not in out]
     me = infra_user()
     if me and me not in out:
         out.insert(0, me)

@@ -13,7 +13,8 @@ import { errMessage } from '../api.js';
 import { escHtml, toast, spinner } from '../ui.js';
 import { t } from '../i18n.js';
 import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm,
-  SOURCES, NUMBERS, LISTS, OWNER_LISTS } from './proattivo-model.js';
+  SOURCES, NUMBERS, LISTS, OWNER_LISTS, contextForm, contextFromForm, PLACE_KINDS,
+  LEAVE_MODES } from './proattivo-model.js';
 
 let day = '';
 
@@ -57,6 +58,105 @@ function settingsHtml(prefs) {
   h += '<div class="settings-row"><button class="sb-btn primary" type="button" data-pro-save>'
     + escHtml(t('tab.sistema.proactive.save')) + '</button></div>';
   return card(t('tab.sistema.proactive.title'), h);
+}
+
+// ── «Luoghi e tempi» (SPEC §176) ─────────────────────────────────────────────
+
+const select = (name, value, options, labelOf) => '<select class="search-input" data-ctx="' + escHtml(name) + '">'
+  + options.map(o => '<option value="' + escHtml(o) + '"' + (o === value ? ' selected' : '') + '>'
+    + escHtml(labelOf(o)) + '</option>').join('') + '</select>';
+
+function placeRow(p, i) {
+  const k = 'place:' + i + ':';
+  return '<div class="settings-row" data-ctx-place="' + i + '"><span class="settings-val">'
+    + '<input class="search-input" data-ctx="' + k + 'name" placeholder="' + escHtml(t('tab.sistema.context.place_name'))
+    + '" value="' + escHtml(p.name || '') + '"> '
+    + '<select class="search-input" data-ctx="' + k + 'kind">' + PLACE_KINDS.map(o => '<option value="' + o + '"'
+      + (o === p.kind ? ' selected' : '') + '>' + escHtml(t(`tab.sistema.context.kind.${o}`)) + '</option>').join('') + '</select> '
+    + '<input class="search-input" data-ctx="' + k + 'address" placeholder="' + escHtml(t('tab.sistema.context.place_address'))
+    + '" value="' + escHtml(p.address || '') + '"> '
+    + '<input class="search-input" type="number" min="50" max="1000" data-ctx="' + k + 'radius_m" placeholder="m" value="'
+    + escHtml(String(p.radius_m ?? '')) + '"> '
+    + '<input type="hidden" data-ctx="' + k + 'id" value="' + escHtml(p.id || '') + '">'
+    + '<button class="sb-btn" type="button" data-ctx-remove="' + i + '">' + escHtml(t('tab.sistema.context.remove')) + '</button>'
+    + '</span></div>';
+}
+
+function contextHtml(ctx, form) {
+  const f = form || contextForm(ctx);
+  const today = ctx.today || {};
+  let h = '<div class="settings-note">' + escHtml(t('tab.sistema.context.intro')) + '</div>';
+  if (!ctx.router_configured) h += '<div class="settings-note settings-err">' + escHtml(t('tab.sistema.context.no_router')) + '</div>';
+  if (!ctx.home_configured) h += '<div class="settings-note settings-err">' + escHtml(t('tab.sistema.context.no_home')) + '</div>';
+  const cbox = (k) => '<label class="set-inline-label"><input type="checkbox" data-ctx="' + k + '"' + (f[k] ? ' checked' : '')
+    + '> ' + escHtml(t(`tab.sistema.context.field.${k}`)) + '</label>';
+  h += row(t('tab.sistema.context.leave'), cbox('leave_alerts') + '<br>'
+    + escHtml(t('tab.sistema.context.margin')) + ' ' + '<input class="search-input" type="number" min="0" max="60" data-ctx="leave_margin_min" value="'
+    + escHtml(String(f.leave_margin_min)) + '"> ' + select('leave_mode', f.leave_mode, LEAVE_MODES, o => t(`tab.sistema.context.mode.${o}`)),
+  t('tab.sistema.context.help.leave'));
+  h += row(t('tab.sistema.context.places_triggers'), ['place_triggers', 'shop_reminders', 'home_summary', 'announce_return']
+    .map(cbox).join('<br>'), t('tab.sistema.context.help.places'));
+  h += row(t('tab.sistema.context.phrasing'), cbox('llm_phrasing'), t('tab.sistema.context.help.phrasing'));
+  h += '<div class="settings-title">' + escHtml(t('tab.sistema.context.places')) + '</div>'
+    + '<div class="settings-note">' + escHtml(t('tab.sistema.context.help.places_list')) + '</div>'
+    + '<div data-ctx-places>' + f.places.map(placeRow).join('') + '</div>'
+    + '<div class="settings-row"><button class="sb-btn" type="button" data-ctx-add>' + escHtml(t('tab.sistema.context.add')) + '</button></div>';
+  h += '<div class="settings-note">' + escHtml(t('tab.sistema.context.today', { fences: today.fence_events || 0,
+    router: today.router_calls || 0, llm: today.llm_calls || 0, pushes: today.pushes || 0 })) + '</div>';
+  h += '<div class="settings-row"><button class="sb-btn primary" type="button" data-ctx-save>'
+    + escHtml(t('tab.sistema.proactive.save')) + '</button></div>';
+  return card(t('tab.sistema.context.title'), h);
+}
+
+function readContext(el) {
+  const f = { places: [] };
+  el.querySelectorAll('[data-ctx]').forEach(x => {
+    const k = x.dataset.ctx;
+    const v = x.type === 'checkbox' ? x.checked : x.value;
+    const m = k.match(/^place:(\d+):(\w+)$/);
+    if (m) (f.places[+m[1]] ||= {})[m[2]] = v;
+    else f[k] = v;
+  });
+  f.places = f.places.filter(Boolean);
+  return f;
+}
+
+function mountContext(el, ctx, form) {
+  el.innerHTML = contextHtml(ctx, form);
+  el.querySelector('[data-ctx-add]').addEventListener('click', () => {
+    const f = readContext(el);
+    f.places.push({ name: '', kind: 'shop', address: '' });
+    mountContext(el, ctx, f);
+  });
+  el.querySelectorAll('[data-ctx-remove]').forEach(b => b.addEventListener('click', () => {
+    const f = readContext(el);
+    f.places.splice(+b.dataset.ctxRemove, 1);
+    mountContext(el, ctx, f);
+  }));
+  el.querySelector('[data-ctx-save]').addEventListener('click', async () => {
+    const { body, errors } = contextFromForm(readContext(el), { limits: ctx.limits, original: ctx.places });
+    if (errors.length) {
+      toast(t('tab.sistema.proactive.invalid', { fields: errors.map(k => k.startsWith('place:')
+        ? t('tab.sistema.context.place_n', { n: k.slice(6) }) : t(`tab.sistema.context.field.${k}`)).join(', ') }));
+      return;
+    }
+    try {
+      const next = await assist('/v1/proactive/context', { method: 'PUT', body, space: false });
+      toast(t('tab.sistema.proactive.saved'));
+      mountContext(el, next);
+    } catch (e) { toast(errMessage(e)); }
+  });
+}
+
+async function renderContext(el) {
+  let ctx;
+  try {
+    ctx = await assist('/v1/proactive/context', { space: false });
+  } catch (e) {
+    el.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
+    return;
+  }
+  mountContext(el, ctx);
 }
 
 function readForm(el) {
@@ -158,7 +258,7 @@ export async function renderProattivo(body) {
     body.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
     return;
   }
-  body.innerHTML = '<div data-pro-settings>' + settingsHtml(prefs) + '</div><div data-pro-log></div>';
+  body.innerHTML = '<div data-pro-settings>' + settingsHtml(prefs) + '</div><div data-pro-context></div><div data-pro-log></div>';
   const form = body.querySelector('[data-pro-settings]');
   form.querySelector('[data-pro-save]').addEventListener('click', async () => {
     const { body: patch, errors } = prefsFromForm(readForm(form), { owner: !!prefs.infra_owner, limits: prefs.limits });
@@ -172,5 +272,6 @@ export async function renderProattivo(body) {
       renderProattivo(body);
     } catch (e) { toast(errMessage(e)); }
   });
+  renderContext(body.querySelector('[data-pro-context]'));
   renderLog(body.querySelector('[data-pro-log]'));
 }

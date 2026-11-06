@@ -103,3 +103,66 @@ export function hhmm(ts) {
   const d = new Date((ts || 0) * 1000);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
+
+// ── «Luoghi e tempi» (SPEC §176): leave-time alerts and place triggers ──────
+
+export const CONTEXT_BOOLS = ['leave_alerts', 'place_triggers', 'shop_reminders', 'home_summary',
+  'announce_return', 'llm_phrasing'];
+export const PLACE_KINDS = ['home', 'work', 'shop', 'other'];
+export const LEAVE_MODES = ['auto', 'bicycle', 'pedestrian'];
+
+/** GET /v1/proactive/context → form values (places as editable rows). */
+export function contextForm(ctx) {
+  const c = ctx || {};
+  const d = c.defaults || {};
+  const f = { places: [] };
+  for (const k of CONTEXT_BOOLS) f[k] = typeof c[k] === 'boolean' ? c[k] : !!d[k];
+  f.leave_margin_min = Number.isInteger(c.leave_margin_min) ? c.leave_margin_min : (d.leave_margin_min ?? 10);
+  f.leave_mode = LEAVE_MODES.includes(c.leave_mode) ? c.leave_mode : 'auto';
+  for (const p of c.places || []) {
+    f.places.push({ id: p.id || '', name: p.name || '', kind: PLACE_KINDS.includes(p.kind) ? p.kind : 'other',
+      address: p.address || '', radius_m: p.radius_m ?? '', lat: p.lat, lon: p.lon });
+  }
+  return f;
+}
+
+/**
+ * Form values → PUT /v1/proactive/context body. A place keeps its id and
+ * coordinates while its address is unchanged (no new geocoding); a changed
+ * address drops them so the server geocodes it. Errors: field names, or
+ * `place:<n>` for the n-th row (1-based).
+ */
+export function contextFromForm(form, { limits = {}, original = [] } = {}) {
+  const f = form || {};
+  const body = { places: [] };
+  const errors = [];
+  for (const k of CONTEXT_BOOLS) body[k] = !!f[k];
+  const m = Number.parseInt(String(f.leave_margin_min ?? ''), 10);
+  const lm = limits.leave_margin_min || { min: 0, max: 60 };
+  if (!Number.isInteger(m) || m < lm.min || m > lm.max) errors.push('leave_margin_min');
+  else body.leave_margin_min = m;
+  body.leave_mode = LEAVE_MODES.includes(f.leave_mode) ? f.leave_mode : 'auto';
+  const lr = limits.radius_m || { min: 50, max: 1000 };
+  const before = new Map((original || []).map(p => [p.id, p]));
+  (f.places || []).forEach((p, i) => {
+    const name = String(p.name || '').trim();
+    const address = String(p.address || '').trim();
+    if (!name && !address) return;                       // an empty row: ignored
+    const out = { name, kind: PLACE_KINDS.includes(p.kind) ? p.kind : 'other', address };
+    if (p.id) out.id = p.id;
+    const prev = p.id ? before.get(p.id) : null;
+    if (prev && prev.address === address && Number.isFinite(prev.lat) && Number.isFinite(prev.lon)) {
+      out.lat = prev.lat; out.lon = prev.lon;
+    }
+    const r = String(p.radius_m ?? '').trim();
+    if (r) {
+      const n = Number.parseInt(r, 10);
+      if (!Number.isInteger(n) || n < lr.min || n > lr.max) { errors.push('place:' + (i + 1)); return; }
+      out.radius_m = n;
+    }
+    if (!name || (!address && out.lat === undefined)) { errors.push('place:' + (i + 1)); return; }
+    body.places.push(out);
+  });
+  if (body.places.length > (limits.places || 20)) errors.push('places');
+  return { body, errors };
+}

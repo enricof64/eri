@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import engine, prefs, store
+from . import context, engine, prefs, store
 
 router = APIRouter(prefix="/v1/proactive")
 
@@ -99,6 +99,79 @@ async def list_events(day: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d
     rows: List[Dict[str, Any]] = store.day_events(uid, start, end, limit)
     return {"day": datetime.fromtimestamp(start, engine._tz()).date().isoformat(),
             "events": [public(e) for e in rows], "stats": engine.stats(uid, min(now, end - 1))}
+
+
+# ── «Luoghi e tempi» (SPEC §176) ─────────────────────────────────────────────
+
+def _context_view(uid: str) -> Dict[str, Any]:
+    c = context.get(uid)
+    return {**c, "defaults": context.DEFAULTS, "kinds": list(context.KINDS), "modes": list(context.MODES),
+            "limits": {"leave_margin_min": {"min": 0, "max": 60},
+                       "radius_m": {"min": context.RADIUS[0], "max": context.RADIUS[1]},
+                       "places": context.PLACES_MAX},
+            "default_radius": context.DEFAULT_RADIUS, "active": context.active(uid, c),
+            "home_configured": context.home_of(c) is not None,
+            "router_configured": _router_configured(), "today": context.counters(uid)}
+
+
+def _router_configured() -> bool:
+    from ..config import settings
+    return bool(settings().valhalla_url)
+
+
+class PlaceIn(BaseModel):
+    id: Optional[str] = Field(None, max_length=32)
+    name: str = Field(..., max_length=60)
+    kind: str = Field("other", max_length=10)
+    address: Optional[str] = Field("", max_length=200)
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    radius_m: Optional[int] = None
+
+
+class ContextIn(BaseModel):
+    leave_alerts: Optional[bool] = None
+    leave_margin_min: Optional[int] = None
+    leave_mode: Optional[str] = Field(None, max_length=12)
+    place_triggers: Optional[bool] = None
+    shop_reminders: Optional[bool] = None
+    home_summary: Optional[bool] = None
+    announce_return: Optional[bool] = None
+    llm_phrasing: Optional[bool] = None
+    places: Optional[List[PlaceIn]] = Field(None, max_length=context.PLACES_MAX)
+
+
+@router.get("/context")
+async def get_context(p: Principal = Depends(require_principal)):
+    return _context_view(_person(p))
+
+
+@router.put("/context")
+async def put_context(req: ContextIn, p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    fields = req.model_dump(exclude_none=True)
+    if req.places is not None:
+        fields["places"] = [x.model_dump(exclude_none=True) for x in req.places]
+    await context.put(uid, fields)
+    return _context_view(uid)
+
+
+@router.get("/geofences")
+async def get_geofences(p: Principal = Depends(require_principal)):
+    """What the phone watches (SPEC §176.2): ids, names, coordinates and radius
+    of the person's places and of the next events' places."""
+    return context.geofences(_person(p))
+
+
+class FenceEventIn(BaseModel):
+    fence_id: str = Field(..., min_length=2, max_length=40, pattern=r"^[a-z0-9]+$")
+    transition: str = Field(..., pattern=r"^(enter|exit)$")
+
+
+@router.post("/geofence-event")
+async def geofence_event(req: FenceEventIn, p: Principal = Depends(require_principal)):
+    """One enter / exit from the phone: a place id, never coordinates."""
+    return await context.on_fence(_person(p), req.fence_id, req.transition)
 
 
 @router.get("/stats")
