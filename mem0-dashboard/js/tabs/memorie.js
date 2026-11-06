@@ -45,10 +45,12 @@
  * schermata. Tutti i conteggi qui derivano dall'unica lista caricata: coerenti
  * per costruzione, e senza una seconda chiamata (§7.8).
  */
-import { api, debounce, errMessage } from '../api.js';
+import { api, debounce, errMessage, RAG } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
+import * as MR from './memory-review-model.js';
+import { sourceDocHtml } from '../chat/citations.js';
 
 let root;
 /* Tutte le memorie caricate, prima della divisione in livelli. Serve solo alla
@@ -81,6 +83,12 @@ let conflictsErr = null;
  * Memorie quasi sempre vuole le memorie. L'intestazione da sola dice già se c'è
  * qualcosa da guardare. */
 let conflictsOpen = false;
+
+/* SPEC §166 «Da rivedere»: memories in conflict with a document, and facts
+ * from a chat nobody confirmed. null = loading, [] = nothing to review. */
+let review = null;
+let reviewErr = null;
+let reviewOpen = false;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 const memTags = m => m.metadata?.tags || [];
@@ -136,12 +144,14 @@ export async function init(el) {
            quello che si legge dopo: saperlo prima cambia come si legge. -->
       <section id="mem-conflicts" class="mm-conflicts"
                aria-label="${escHtml(t('tab.memorie.conflicts.region'))}"></section>
+      <section id="mem-review" class="mm-conflicts mm-review"
+               aria-label="${escHtml(t('tab.memorie.review.region'))}"></section>
       <div class="mm-bar">
         <label class="mm-search">
           <span class="mm-search-glyph" aria-hidden="true">${icon('search', { size: 19 })}</span>
           <input id="mem-search" type="search" autocomplete="off"
-                 placeholder="${escHtml(t('tab.memorie.search_placeholder'))}"
-                 aria-label="${escHtml(t('tab.memorie.search_label'))}">
+                 placeholder="${escHtml(t('tab.memorie.about_placeholder'))}"
+                 aria-label="${escHtml(t('tab.memorie.about_label'))}">
         </label>
         <button type="button" class="mm-add" id="mem-add">${icon('add', { size: 18 })}${escHtml(t('tab.memorie.add_short'))}</button>
       </div>
@@ -190,6 +200,7 @@ async function load() {
   // Non se ne aspetta il completamento per la stessa ragione — la lista è il
   // contenuto principale del tab e non deve attendere una query di controllo.
   loadConflicts();
+  loadReview();
 }
 
 // ── la piramide ──────────────────────────────────────────────────────────────
@@ -616,30 +627,48 @@ function renderMemories() {
 
   // Rows in one card (DESIGN.md §4: «list rows instead of left-border
   // cards»): a dot, the text, mono meta, the actions.
-  list.innerHTML = '<div class="mm-list">' + filtered.map(m => {
-    const text = m.memory || m.text || '';
-    const cat = memCat(m);
-    // The score exists only in search results (cosine distance): mono, two decimals.
-    const score = typeof m.score === 'number' ? n(m.score, { maximumFractionDigits: 2 }) : '';
-    const metaText = [cat || t('tab.memorie.nocat_short'), m.metadata?.source || t('tab.memorie.source_manual'),
-      m.metadata?.project || '', dateOnly(m.created_at), score].filter(Boolean).join(' · ');
-    const tagsHtml = memTags(m).map(x => `<span class="mm-tag">#${escHtml(x)}</span>`).join('');
-    return `<article class="mm-row" id="card-${escHtml(m.id)}">
+  list.innerHTML = '<div class="mm-list">' + filtered.map(rowHtml).join('') + '</div>';
+}
+
+/** One memory: text, its source chip, badge and confidence, the conflict
+ * line, and the actions (SPEC §166: Conferma, Correggi, Elimina, «usa il documento»). */
+function rowHtml(m) {
+  const text = m.memory || m.text || '';
+  const cat = memCat(m);
+  const score = typeof m.score === 'number' ? n(m.score, { maximumFractionDigits: 2 }) : '';
+  const metaText = [cat || t('tab.memorie.nocat_short'), m.metadata?.project || '',
+    dateOnly(m.created_at), score].filter(Boolean).join(' · ');
+  const tagsHtml = memTags(m).map(x => `<span class="mm-tag">#${escHtml(x)}</span>`).join('');
+  const chip = MR.sourceChip(m);
+  const chipLabel = t(chip.key, chip.params);
+  const chipHtml = chip.open
+    ? `<button type="button" class="mm-src mm-src--${escHtml(chip.kind)}" data-action="src" data-id="${escHtml(m.id)}"
+         title="${escHtml(t('tab.memorie.prov.open'))}">${escHtml(chipLabel)}</button>`
+    : `<span class="mm-src mm-src--${escHtml(chip.kind)}">${escHtml(chipLabel)}</span>`;
+  const b = MR.badge(m);
+  const badgeHtml = b ? `<span class="mm-badge-st mm-badge-st--${escHtml(b)}">${escHtml(t(`tab.memorie.badge.${b}`))}</span>` : '';
+  const pct = MR.confidencePct(m);
+  const confHtml = pct ? `<span class="mm-conf">${escHtml(t('tab.memorie.confidence', { pct }))}</span>` : '';
+  const cf = MR.conflictInfo(m);
+  const cfHtml = cf ? `<p class="mm-cf-line">${escHtml(t(cf.page ? 'tab.memorie.conflict_line_page' : 'tab.memorie.conflict_line',
+    { title: cf.title, page: cf.page, mine: cf.mine, theirs: cf.theirs }))}</p>` : '';
+  const acts = MR.actions(m);
+  const act = (a, ic, label, extra = '') => `<button type="button" class="mm-act${escHtml(extra)}" data-action="${escHtml(a)}" data-id="${escHtml(m.id)}"
+          title="${escHtml(label)}" aria-label="${escHtml(label)}">${icon(ic, { size: 17 })}</button>`;
+  return `<article class="mm-row" id="card-${escHtml(m.id)}">
       <span class="tdot" data-tone="${escHtml(catTone(cat))}" aria-hidden="true"></span>
       <div class="mm-row-main">
         <p class="mm-text">${escHtml(text)}</p>
+        <div class="mm-row-prov">` + chipHtml + badgeHtml + confHtml + `</div>` + cfHtml + `
         <div class="mm-row-meta"><span>${escHtml(metaText)}</span>${tagsHtml}</div>
       </div>
-      <span class="mm-acts">
-        <button type="button" class="mm-act" data-action="edit" data-id="${escHtml(m.id)}"
-          data-text="${escHtml(text)}" title="${escHtml(t('tab.memorie.edit'))}"
-          aria-label="${escHtml(t('tab.memorie.edit'))}">${icon('edit', { size: 17 })}</button>
-        <button type="button" class="mm-act mm-act--del" data-action="del" data-id="${escHtml(m.id)}"
-          title="${escHtml(t('tab.memorie.delete'))}"
-          aria-label="${escHtml(t('tab.memorie.delete'))}">${icon('delete', { size: 17 })}</button>
+      <span class="mm-acts">`
+    + (acts.useDocument ? act('usedoc', 'swap_horiz', t('tab.memorie.use_document')) : '')
+    + (acts.confirm ? act('confirm', 'check', t('tab.memorie.confirm')) : '')
+    + act('edit', 'edit', t('tab.memorie.correct'))
+    + act('del', 'delete', t('tab.memorie.delete'), ' mm-act--del') + `
       </span>
     </article>`;
-  }).join('') + '</div>';
 }
 
 /* A category's dot: a stable tone from its name (categories have no colour). */
@@ -655,8 +684,10 @@ async function handleSearch(e) {
   const val = e.target.value.trim();
   if (!val) { viewSet = l1; renderMemories(); return; }
   try {
-    const data = await api('/v1/memories/search/', {
-      body: { query: val, user_id: state.user, limit: 20 }, abortKey: 'memsearch'
+    // SPEC §166 «Cosa so di te su X»: each fact with its source, checked
+    // against the documents on the same topic (on demand, never a sweep)
+    const data = await api('/v1/memories/about', {
+      body: { query: val, user_id: state.user, limit: 20, check: true }, abortKey: 'memsearch'
     });
     // I due layer sintetizzati non sono risultati di pari grado: sono riassunti
     // di ciò che si sta cercando e uscirebbero primi su quasi ogni query,
@@ -709,7 +740,12 @@ function handleClick(e) {
   if (btn.dataset.action === 'cf-retry') { loadConflicts(); return; }
   if (btn.dataset.action === 'cf-collapse') { openCollapseModal(btn.dataset.key); return; }
   if (btn.dataset.action === 'cf-split') { openSplitModal(btn.dataset.key); return; }
-  if (btn.dataset.action === 'edit') { openEditModal(btn.dataset.id, btn.dataset.text); return; }
+  if (btn.dataset.action === 'rv-toggle') { reviewOpen = !reviewOpen; renderReview(); return; }
+  if (btn.dataset.action === 'rv-retry') { loadReview(); return; }
+  if (btn.dataset.action === 'src') { openProvenance(btn.dataset.id); return; }
+  if (btn.dataset.action === 'confirm') { doConfirm(btn.dataset.id); return; }
+  if (btn.dataset.action === 'usedoc') { openUseDocModal(btn.dataset.id); return; }
+  if (btn.dataset.action === 'edit') { const m = findMem(btn.dataset.id); openEditModal(btn.dataset.id, m ? (m.memory || m.text || '') : ''); return; }
   if (btn.dataset.action === 'del') { doDelete(btn.dataset.id); return; }
 }
 
@@ -783,7 +819,8 @@ function openEditModal(id, text) {
       const content = bk.querySelector('#edit-text').value.trim();
       if (!content) return;
       try {
-        await api(`/v1/memories/${id}`, { method: 'PATCH', body: { memory: content }, archive: state.user });
+        // «Correggi»: the person wrote it, so it becomes stated and confirmed (SPEC §166)
+        await api(`/v1/memories/${id}`, { method: 'PATCH', body: { memory: content, confirm: true }, archive: state.user });
         bk.remove();
         toast(t('tab.memorie.updated'));
         await load();
@@ -799,4 +836,147 @@ async function doDelete(id) {
     toast(t('tab.memorie.deleted'));
     await load();
   } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
+}
+
+// ── SPEC §166: provenance, «Da rivedere», review actions ────────────────────
+
+function findMem(id) {
+  const k = String(id);
+  return [...viewSet, ...allMems, ...(review || [])].find(m => String(m.id) === k) || null;
+}
+
+async function loadReview() {
+  review = null; reviewErr = null;
+  renderReview();
+  try {
+    const data = await api(`/v1/memories/review?user_id=${encodeURIComponent(state.user)}`);
+    review = MR.sortReview(data.results || []);
+  } catch (e) {
+    reviewErr = e.message;
+  }
+  renderReview();
+}
+
+function renderReview() {
+  const el = root && root.querySelector('#mem-review');
+  if (!el) return;
+  const nConf = (review || []).filter(m => MR.provOf(m).status === 'conflict').length;
+  let stato = 'wait', sub = t('tab.memorie.review.loading');
+  if (reviewErr) { stato = 'err'; sub = t('tab.memorie.review.error', { message: reviewErr }); }
+  else if (review && review.length) {
+    stato = 'warn';
+    sub = t('tab.memorie.review.summary', { count: review.length })
+      + (nConf ? ' · ' + t('tab.memorie.review.conflicts', { count: nConf }) : '');
+  } else if (review) { stato = 'ok'; sub = t('tab.memorie.review.clean'); }
+  const apribile = !!(review && review.length) || !!reviewErr;
+  const open = reviewOpen && apribile;
+  const head = `<button type="button" class="mm-cf-head" data-action="rv-toggle"
+        aria-expanded="${open ? 'true' : 'false'}" aria-controls="mem-rv-body" ${apribile ? '' : 'disabled'}>
+      <span class="mm-cf-dot mm-cf-dot--${escHtml(stato)}" aria-hidden="true"></span>
+      <span class="mm-cf-title">${escHtml(t('tab.memorie.review.title'))}</span>
+      <span class="mm-cf-sub">${escHtml(sub)}</span>
+    </button>`;
+  let body = '';
+  if (reviewErr) {
+    body = `<div class="mm-cf-errbox"><button type="button" class="btn btn-sm" data-action="rv-retry">${escHtml(t('tab.memorie.conflicts.retry'))}</button></div>`;
+  } else if (review && review.length) {
+    body = `<p class="mm-cf-intro">${escHtml(t('tab.memorie.review.intro'))}</p>`
+      + '<div class="mm-list">' + review.map(rowHtml).join('') + '</div>';
+  }
+  el.innerHTML = head + `<div id="mem-rv-body" class="mm-cf-body"${open ? '' : ' hidden'}>` + body + '</div>';
+}
+
+/** A memory changed in place: every list that shows it, without a reload. */
+function replaceMem(id, next) {
+  const k = String(id);
+  const swap = list => list.map(m => (String(m.id) === k ? next : m));
+  allMems = swap(allMems); l1 = swap(l1); viewSet = swap(viewSet);
+  if (review) review = review.filter(m => String(m.id) !== k || MR.provOf(next).needs_review);
+  renderMemories();
+  renderReview();
+}
+
+async function doConfirm(id) {
+  const m = findMem(id);
+  try {
+    const res = await api(`/v1/memories/${encodeURIComponent(id)}/confirm`, { method: 'POST', archive: state.user });
+    toast(t('tab.memorie.confirmed'));
+    if (m) replaceMem(id, res && res.provenance ? { ...m, provenance: res.provenance } : MR.afterConfirm(m));
+  } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
+}
+
+function openUseDocModal(id) {
+  const m = findMem(id);
+  const cf = m && MR.conflictInfo(m);
+  if (!cf) return;
+  const bk = modal(`
+    <h2 id="mm-ud-title" class="mm-modal-title">${escHtml(t('tab.memorie.use_document_title'))}</h2>
+    <p class="mm-cf-modal-intro">${escHtml(t(cf.page ? 'tab.memorie.use_document_intro_page' : 'tab.memorie.use_document_intro',
+      { title: cf.title, page: cf.page, mine: cf.mine, theirs: cf.theirs }))}</p>`
+    + (cf.snippet ? `<p class="mm-cf-text mm-ud-snippet">${escHtml(cf.snippet)}</p>` : '') + `
+    <div class="mm-cf-error" id="cf-err" hidden></div>
+    <div class="mm-modal-actions">
+      <button class="btn" data-action="ud-cancel">${escHtml(t('common.cancel'))}</button>
+      <button class="btn btn--primary" data-action="ud-do">${escHtml(t('tab.memorie.use_document'))}</button>
+    </div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'mm-ud-title');
+  bk.addEventListener('click', async e => {
+    if (e.target.dataset.action === 'ud-cancel') { bk.remove(); return; }
+    if (e.target.dataset.action !== 'ud-do') return;
+    try {
+      const res = await api(`/v1/memories/${encodeURIComponent(id)}/use-document`,
+        { body: { doc_id: cf.docId }, archive: state.user });
+      bk.remove();
+      toast(t('tab.memorie.updated'));
+      replaceMem(id, { ...m, memory: res.memory || m.memory, provenance: { ...MR.provOf(m), kind: 'document',
+        doc_id: cf.docId, title: cf.title, page: cf.page || undefined, conflicts: [], status: 'confirmed',
+        confirmed_at: new Date().toISOString(), needs_review: false } });
+    } catch (err) { showModalError(bk, errMessage(err)); }
+  });
+}
+
+/** The source chip: the document at its page, or the conversation the fact came from. */
+async function openProvenance(id) {
+  const m = findMem(id);
+  const open = m && MR.sourceChip(m).open;
+  if (!open) return;
+  if (open.conversation) {
+    const chat = await import('./chat.js');
+    chat.openLater?.({ conversation: open.conversation });
+    const app = await import('../app.js');
+    app.showTab('chat');
+    return;
+  }
+  const doc = open.doc;
+  const bk = modal('<h2 id="mm-src-h" class="mm-modal-title">' + escHtml(doc.title || doc.docId) + '</h2>'
+    + '<div class="chat-src-doc" aria-busy="true">…</div>'
+    + '<div class="mm-modal-actions"><button type="button" class="btn" data-close>' + escHtml(t('common.close')) + '</button></div>');
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'mm-src-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  const box = bk.querySelector('.chat-src-doc');
+  try {
+    // the RAG tab's own route (/rag/document): the chunks, the page and quote marked
+    const q = new URLSearchParams({ doc_id: doc.docId, user_id: doc.userId || state.user });
+    if (doc.source) q.set('source', doc.source);
+    const r = await fetch(`${RAG}/document?` + q.toString());
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const res = await r.json();
+    const chunks = Array.isArray(res?.chunks) ? res.chunks : [];
+    if (!chunks.some(c => String(c?.text || '').trim())) box.textContent = t('tab.memorie.prov.doc_empty');
+    else {
+      const view = sourceDocHtml(chunks, { page: doc.page, quote: doc.quote });
+      box.innerHTML = view.html;
+      if (view.page) {
+        const where = document.createElement('p');
+        where.className = 'mm-cf-hint';
+        where.textContent = t('tab.memorie.prov.page', { n: view.page });
+        box.before(where);
+      }
+      const hit = box.querySelector('mark') || box.querySelector('.chat-src-chunk--hit');
+      if (hit) requestAnimationFrame(() => hit.scrollIntoView({ block: 'center' }));
+    }
+  } catch (e) {
+    box.textContent = t('tab.memorie.error', { message: errMessage(e) });
+  }
+  box.removeAttribute('aria-busy');
 }

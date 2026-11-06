@@ -1119,6 +1119,23 @@ button.tl-card:hover { border-color: var(--line2); background: var(--s2); }
 .mm-act--del:hover { color: var(--rose); }
 .mm-id { font-family: var(--font-mono); font-size: 11px; color: var(--t3); user-select: all; }
 
+/* SPEC §166: where a fact comes from. The chip opens the source; the badge
+ * says the review state in words (never colour alone). */
+.mm-row-prov { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mm-src { display: inline-flex; align-items: center; max-width: 100%; min-height: 24px; padding: 0 10px; border-radius: var(--r-pill);
+  border: 1px solid var(--line2); background: transparent; font: inherit; font-size: 12px; color: var(--t2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.mm-src { cursor: pointer; }
+button.mm-src:hover { color: var(--t1); background: var(--s2); }
+.mm-badge-st { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--t3); }
+.mm-badge-st--conflict { color: var(--rose); }
+.mm-badge-st--confirmed { color: var(--aqua); }
+.mm-badge-st--unconfirmed { color: var(--amber); }
+.mm-conf { font-family: var(--font-mono); font-size: 11px; color: var(--t3); }
+.mm-cf-line { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--t2); border-left: 2px solid var(--rose); padding-left: 8px; }
+.mm-review .mm-list { padding: 2px 0; background: none; border: 0; }
+.mm-ud-snippet { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; font-size: 12.5px; color: var(--t2); }
+
 .mm-empty-glyph { display: grid; place-items: center; margin-bottom: var(--s-2); }
 .mm-empty-hint { font-size: var(--f-xs); color: var(--t3); margin-top: var(--s-1); }
 
@@ -1186,6 +1203,11 @@ button.tl-card:hover { border-color: var(--line2); background: var(--s2); }
   .mm-chip--filter { flex: none; height: 36px; }
   .mm-list { padding: 2px 14px; }
   .mm-act { width: 44px; height: 44px; }
+  .mm-src { min-height: 32px; }
+  /* four 44px actions do not fit beside the text on a phone: they go below */
+  .mm-row { flex-wrap: wrap; }
+  .mm-row-main { flex-basis: calc(100% - 30px); }
+  .mm-acts { margin-left: auto; }
   .mm-row { align-items: flex-start; }
   .mm-cf-sub { display: none; }
   .mm-modal-row { grid-template-columns: 1fr; }

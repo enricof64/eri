@@ -20,6 +20,7 @@ from .identity import (
     require_known_user,
     require_writable_user,
 )
+from . import provenance as _prov
 from .models import AddRequest, PatchRequest, SearchRequest, _build_metadata, _match_meta
 
 router = APIRouter()
@@ -197,7 +198,10 @@ def _recency_boost(results: List[Dict]) -> List[Dict]:
             except (ValueError, TypeError): pass
         m["age_days"] = round(age) if age is not None else None
         boost = 0.06 * (0.5 ** (age / 180)) if age is not None else 0.0
-        m["score_boosted"] = round((m.get("score") or 0) + boost, 6)
+        # SPEC §166: confirmed facts rise, unconfirmed chat-derived and
+        # conflicting ones sink (the provenance is attached here)
+        w = _prov.weight(_prov.attach(m)["provenance"])
+        m["score_boosted"] = round(((m.get("score") or 0) + boost) * w, 6)
     results.sort(key=lambda m: m["score_boosted"], reverse=True)
     return results
 
@@ -271,7 +275,7 @@ def get_all(user_id: str = "", category: Optional[str] = None,
     try:
         # mem0's get_all caps at top_k=20 by default — pass it explicitly
         res = memory.get_all(filters={"user_id": norm_user(user_id, project_filtered=True)}, top_k=limit)
-        res = {**res, "results": [m for m in _project_visible(res.get("results", []))
+        res = {**res, "results": [_prov.attach(m) for m in _project_visible(res.get("results", []))
                                    if "superseded" not in ((m.get("metadata") or {}).get("tags") or [])]}
         if category or project or type:
             results = [m for m in res.get("results", [])
@@ -287,7 +291,7 @@ def get_memory(memory_id: str, act = Depends(any_actor)):
         m = memory.get(memory_id)
         if not m: raise HTTPException(404, "memory not found")
         _guard_memory(act, m)
-        return m
+        return _prov.attach(m)
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")
 
@@ -305,6 +309,9 @@ def update_memory(memory_id: str, req: PatchRequest, act = Depends(any_actor)):
             _log_supersession(old.get("user_id") or DEFAULT_USER,
                               [f'UPDATE: "{old_text}"{_validity(vf)} → "{req.memory.strip()}"'])
             _reset_valid_from(memory_id)
+        if req.confirm:
+            from .memory_review import mark_corrected
+            mark_corrected(memory_id, old)
         return {"status":"updated","id":memory_id}
     # Il rifiuto di autorizzazione deve uscire com'è: catturato dal gestore
     # generico diventerebbe un 500, cioè un errore transitorio da riprovare.

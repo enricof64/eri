@@ -64,6 +64,9 @@ class SearchRequest(BaseModel):
 
 class PatchRequest(BaseModel):
     memory: str = Field(min_length=1, max_length=100_000)
+    # SPEC §166: «Correggi» from the review UI — the person wrote this text, so
+    # it becomes stated by them and confirmed (an agent's edit leaves it alone)
+    confirm: bool = False
 
 class RiassegnaFactKey(BaseModel):
     """Sposta una memoria sotto un'altra chiave di fatto.

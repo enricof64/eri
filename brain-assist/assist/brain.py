@@ -144,11 +144,15 @@ async def list_memories(user_id: str, limit: int = 50) -> List[dict]:
 
 
 async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = None,
-                     category: Optional[str] = None, infer: bool = True) -> Any:
+                     category: Optional[str] = None, infer: bool = True,
+                     provenance: Optional[Dict[str, Any]] = None, source_ui: str = "brain-assist") -> Any:
     payload: Dict[str, Any] = {
         "messages": [{"role": "user", "content": text}], "user_id": user_id,
         "infer": infer, "tags": tags or ["brain-assist"],
-        "metadata": {"source_ui": "brain-assist"}}
+        "metadata": {"source_ui": source_ui}}
+    if provenance:
+        # SPEC §166: where the fact comes from (mem0-api reads metadata.provenance)
+        payload["metadata"]["provenance"] = {k: v for k, v in provenance.items() if v not in (None, "")}
     if category:
         payload["category"] = category
     # infer=True fa girare l'estrazione LLM di mem0: puo' metterci secondi.

@@ -1885,7 +1885,51 @@
       "synth": "Synthesise with ERI",
       "synth_prompt_l3": "Synthesise my persona (level L3) from my memories.",
       "synth_prompt_l2": "Synthesise the scenarios (level L2) from my memories, by category.",
-      "nocat_short": "no category"
+      "nocat_short": "no category",
+      "about_placeholder": "What do I know about you on…",
+      "about_label": "What I know about you on a topic",
+      "prov": {
+        "document": "from the document «{title}»",
+        "document_page": "from the document «{title}» p. {page}",
+        "chat_assistant": "from a chat · ERI said it",
+        "chat_person": "from a chat · you said it",
+        "chat_unknown": "from a chat",
+        "stated": "said by you",
+        "imported": "imported",
+        "derived": "summarised by the Brain",
+        "scenario": "summarised by the Brain",
+        "unknown": "unknown source",
+        "open": "Open the source",
+        "doc_empty": "The document has no readable text.",
+        "page": "page {n}"
+      },
+      "badge": {
+        "conflict": "conflict",
+        "confirmed": "confirmed",
+        "unconfirmed": "to confirm"
+      },
+      "confidence": "confidence {pct}%",
+      "conflict_line": "Conflicts with «{title}»: the memory says {mine}, the document {theirs}",
+      "conflict_line_page": "Conflicts with «{title}» p. {page}: the memory says {mine}, the document {theirs}",
+      "confirm": "Confirm: it is right",
+      "confirmed": "Memory confirmed",
+      "correct": "Correct",
+      "use_document": "Use the document",
+      "use_document_title": "Use the document's value?",
+      "use_document_intro": "The memory says {mine}, «{title}» says {theirs}. The memory will take the document's value and cite it as its source from now on.",
+      "use_document_intro_page": "The memory says {mine}, «{title}» on page {page} says {theirs}. The memory will take the document's value and cite it as its source from now on.",
+      "review": {
+        "region": "Memories to review",
+        "title": "To review",
+        "loading": "checking…",
+        "error": "Unavailable: {message}",
+        "clean": "nothing to review",
+        "summary_one": "{count} memory",
+        "summary_other": "{count} memories",
+        "conflicts_one": "{count} in conflict with a document",
+        "conflicts_other": "{count} in conflict with a document",
+        "intro": "Memories that conflict with a document, and facts taken from a chat that nobody confirmed. Confirm, correct or delete them: confirmed ones weigh more when ERI answers."
+      }
     },
     "wiki": {
       "region": "SiYuan wiki",

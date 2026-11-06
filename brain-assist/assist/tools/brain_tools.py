@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
@@ -40,6 +41,8 @@ def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
         head = f"[{r.get('layer', '?')}{date}{' ' + who if who else ''}]"
         if title and r.get("layer") in ("document", "knowledge"):
             head += f" «{title[:60]}»"
+        if r.get("layer") == "memory" and (r.get("provenance") or {}).get("label"):
+            head += f" ({r['provenance']['label']})"     # SPEC §166: where the fact comes from
         pg = meta.get("page") or meta.get("page_start")
         if isinstance(pg, int) and not isinstance(pg, bool) and pg >= 1 and r.get("layer") == "document":
             # SPEC §156: the model can say where («a pagina 12»), not only what
@@ -110,7 +113,10 @@ def fmt_memories(mems: List[dict], n: int = 6) -> str:
     out = []
     for m in mems[:n]:
         d = ((m.get("metadata") or {}).get("valid_from") or m.get("created_at") or "")[:10]
-        out.append(f"- ({m.get('_user', '')}{' ' + d if d else ''}) {(m.get('memory') or '').strip()[:240]}")
+        # SPEC §166: the provenance label mem0-api attaches («remembered from a chat, unconfirmed»)
+        lab = (m.get("provenance") or {}).get("label") or ""
+        out.append(f"- ({m.get('_user', '')}{' ' + d if d else ''}{'; ' + lab if lab else ''}) "
+                   f"{(m.get('memory') or '').strip()[:240]}")
     return "\n".join(out)
 
 
@@ -171,6 +177,20 @@ register(ServerTool(
 
 
 # ── remember / journal_note ──────────────────────────────────────────────────
+_DIGITS = re.compile(r"\d(?:[\d.,'\u202f\u00a0 ]*\d)?")
+
+
+def remember_provenance(fact: str, user_text: str, conversation_id: Any = None) -> Dict[str, Any]:
+    """SPEC §166: a `remember` fact is the person's when every number in it is
+    one the person typed in this turn; a number only the assistant wrote makes
+    it the assistant's (unconfirmed, into «Da rivedere»)."""
+    def nums(t: str) -> set:
+        return {re.sub(r"\D", "", m.group(0)).lstrip("0") or "0" for m in _DIGITS.finditer(t or "")}
+    mine = nums(fact) - nums(user_text)
+    return {"kind": "conversation", "via": "remember", "conversation_id": conversation_id or None,
+            "said_by": "assistant" if mine else "person"}
+
+
 async def _remember(ctx: ToolContext, args: Dict[str, Any]) -> str:
     text = (args.get("fact") or "").strip()
     if not text:
@@ -178,9 +198,11 @@ async def _remember(ctx: ToolContext, args: Dict[str, Any]) -> str:
     uid = ctx.principal.ensure_write(args.get("user_id"))
     cat = args.get("category") or None
 
+    origin = remember_provenance(text, ctx.user_text or "", (ctx.conversation or {}).get("id"))
+
     async def _bg():
         try:
-            await brain.add_memory(text, uid, category=cat, infer=True)
+            await brain.add_memory(text, uid, category=cat, infer=True, provenance=origin)
         except Exception as e:  # noqa: BLE001 — in background: logs
             log.warning("remember failed for %s: %s", uid, e)
     # In background: mem0 extraction (infer=True) uses the LLM and takes

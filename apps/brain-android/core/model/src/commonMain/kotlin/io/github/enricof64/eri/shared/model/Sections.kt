@@ -26,6 +26,8 @@ data class MemoryItem(
     val score: Double? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    /** SPEC §166: where the fact comes from and its review state (null = older server). */
+    val provenance: MemoryProvenance? = null,
 ) {
     val category: String? get() = metadata.str("category")
     val tags: List<String> get() = (metadata?.get("tags") as? JsonArray)
@@ -45,8 +47,115 @@ data class MemoryFacets(
     val tags: List<Facet> = emptyList(),
 )
 
+/** «Correggi» from the review sends `confirm = true`: the person's own text (SPEC §166). */
 @Serializable
-data class MemoryPatch(val text: String)
+data class MemoryPatch(val text: String, val confirm: Boolean? = null)
+
+/** SPEC §166: a number in the memory that a document states differently. */
+@Serializable
+data class MemoryConflict(
+    @SerialName("doc_id") val docId: String? = null,
+    val title: String? = null,
+    val source: String? = null,
+    val page: Int? = null,
+    @SerialName("memory_value") val memoryValue: String? = null,
+    @SerialName("document_value") val documentValue: String? = null,
+    val snippet: String? = null,
+)
+
+/**
+ * SPEC §166: `provenance` as mem0-api attaches it to every memory. `kind`:
+ * stated, document, conversation, imported, derived, scenario, unknown.
+ */
+@Serializable
+data class MemoryProvenance(
+    val kind: String = "unknown",
+    @SerialName("said_by") val saidBy: String? = null,
+    @SerialName("doc_id") val docId: String? = null,
+    val title: String? = null,
+    val source: String? = null,
+    val page: Int? = null,
+    @SerialName("conversation_id") val conversationId: String? = null,
+    val confidence: Double? = null,
+    @SerialName("confirmed_at") val confirmedAt: String? = null,
+    val confirmations: Int = 0,
+    val conflicts: List<MemoryConflict> = emptyList(),
+    val status: String? = null,
+    @SerialName("needs_review") val needsReview: Boolean = false,
+    val inferred: Boolean = true,
+)
+
+/** `GET /v1/app/memory-review` (SPEC §166). */
+@Serializable
+data class MemoryReview(
+    val results: List<MemoryItem> = emptyList(),
+    val counts: Map<String, Int> = emptyMap(),
+)
+
+/** `POST /v1/app/memories/{id}/use-document`. */
+@Serializable
+data class UseDocument(@SerialName("doc_id") val docId: String? = null)
+
+/** What the «Memorie» rows and detail say about a fact's source — the same rules as the web tab. */
+object MemoryProvenanceUi {
+    private fun p(m: MemoryItem) = m.provenance ?: MemoryProvenance()
+
+    fun hasConflict(m: MemoryItem) = p(m).conflicts.isNotEmpty()
+
+    fun isConfirmed(m: MemoryItem) = !hasConflict(m) && p(m).confirmedAt != null
+
+    /** Short source label, Italian. */
+    fun sourceLabel(m: MemoryItem): String {
+        val pr = p(m)
+        return when (pr.kind) {
+            "document" -> {
+                val t = percentDecode(pr.title ?: pr.docId?.substringAfterLast('/') ?: "").ifBlank { "—" }
+                "dal documento «$t»" + (pr.page?.takeIf { it > 0 }?.let { " p. $it" } ?: "")
+            }
+            "conversation" -> when (pr.saidBy) {
+                "assistant" -> "da una chat · l'ha detto ERI"
+                "person" -> "da una chat · l'hai detto tu"
+                else -> "da una chat"
+            }
+            "stated" -> "detto da te"
+            "imported" -> "importato"
+            "derived", "scenario" -> "riassunto dal Brain"
+            else -> "fonte sconosciuta"
+        }
+    }
+
+    /** The badge in words: «in conflitto», «confermato», «da confermare», or null. */
+    fun badge(m: MemoryItem): String? {
+        val pr = p(m)
+        return when {
+            pr.conflicts.isNotEmpty() -> "in conflitto"
+            pr.confirmedAt != null -> "confermato"
+            pr.kind == "conversation" && pr.saidBy != "person" -> "da confermare"
+            else -> null
+        }
+    }
+
+    fun conflictLine(m: MemoryItem): String? {
+        val c = p(m).conflicts.firstOrNull() ?: return null
+        val t = percentDecode(c.title ?: c.docId ?: "").ifBlank { "—" }
+        val where = "«$t»" + (c.page?.takeIf { it > 0 }?.let { " p. $it" } ?: "")
+        return "In conflitto con $where: la memoria dice ${c.memoryValue ?: "?"}, il documento ${c.documentValue ?: "?"}"
+    }
+
+    fun confidencePct(m: MemoryItem): Int? = p(m).confidence?.takeIf { it > 0 && it <= 1 }?.let { kotlin.math.round(it * 100).toInt() }
+
+    /** The document the chip opens, or null (a chat, or a document known only by name). */
+    fun documentId(m: MemoryItem): String? = p(m).takeIf { it.kind == "document" }?.docId
+
+    /** «Da rivedere» order: conflicts first, then the newest. */
+    fun sortReview(items: List<MemoryItem>): List<MemoryItem> =
+        items.sortedWith(compareByDescending<MemoryItem> { hasConflict(it) }.thenByDescending { it.updatedAt ?: it.createdAt ?: "" })
+
+    /** The item after «Conferma», without reloading. */
+    fun confirmed(m: MemoryItem, at: String): MemoryItem =
+        m.copy(provenance = p(m).copy(conflicts = emptyList(), confirmedAt = at, status = "confirmed",
+            needsReview = false, confirmations = p(m).confirmations + 1))
+}
 
 /**
  * Nuova memoria dall'app. `infer = false` di default: chi la scrive a mano

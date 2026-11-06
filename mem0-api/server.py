@@ -38,12 +38,13 @@ from mem0api import (  # noqa: E402
     transformations, status, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds,
+    calendar, today, feeds, memory_review,
 )
 
 # Registration order = the order of the routes in the single-file server.
+# memory_review before memories: /v1/memories/review is not a memory id (SPEC §166)
 ROUTERS = (
-    transformations, status, memories, journal, sessions, facts, ask, graph,
+    transformations, status, memory_review, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds,
