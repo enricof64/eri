@@ -1949,8 +1949,7 @@
         "unknown": "fonte sconosciuta",
         "open": "Apri la fonte",
         "doc_empty": "Il documento non ha testo leggibile.",
-        "open_pdf": "Apri il PDF",
-        "open_pdf_page": "Apri il PDF a pagina {n}"
+        "page": "pagina {n}"
       },
       "badge": {
         "conflict": "in conflitto",

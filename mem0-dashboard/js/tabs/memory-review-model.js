@@ -41,7 +41,7 @@ export function sourceChip(m) {
     return { key: page ? 'tab.memorie.prov.document_page' : 'tab.memorie.prov.document',
       params: { title: title || '—', page }, kind: p.kind,
       open: p.doc_id ? { doc: { docId: String(p.doc_id), title, page, quote: p.quote || '',
-        userId: String(m?.user_id || '') } } : null };
+        source: String(p.source || ''), userId: String(m?.user_id || '') } } : null };
   }
   if (p.kind === 'conversation') {
     const who = p.said_by === 'assistant' ? 'assistant' : p.said_by === 'person' ? 'person' : 'unknown';

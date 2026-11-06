@@ -17,7 +17,7 @@ test('source chip: a document opens at its page, a chat opens the conversation',
   assert.equal(c.key, 'tab.memorie.prov.document_page');
   assert.deepEqual(c.params, { title: 'Contratto affitto.pdf', page: 4 });
   assert.deepEqual(c.open.doc, { docId: '/dav/a/Contratto%20affitto.pdf', title: 'Contratto affitto.pdf',
-    page: 4, quote: '', userId: 'alice' });
+    page: 4, quote: '', source: '', userId: 'alice' });
   const h = MR.sourceChip(CHAT);
   assert.equal(h.key, 'tab.memorie.prov.chat_unknown');
   assert.deepEqual(h.open, { conversation: 'c-9' });

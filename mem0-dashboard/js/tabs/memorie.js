@@ -45,13 +45,12 @@
  * schermata. Tutti i conteggi qui derivano dall'unica lista caricata: coerenti
  * per costruzione, e senza una seconda chiamata (§7.8).
  */
-import { api, debounce, errMessage } from '../api.js';
+import { api, debounce, errMessage, RAG } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
 import * as MR from './memory-review-model.js';
-import { assist, BASE } from '../chat/client.js';
-import { sourceDocHtml, pdfPageUrl } from '../chat/citations.js';
+import { sourceDocHtml } from '../chat/citations.js';
 
 let root;
 /* Tutte le memorie caricate, prima della divisione in livelli. Serve solo alla
@@ -956,21 +955,22 @@ async function openProvenance(id) {
   bk.querySelector('[data-close]').onclick = () => bk.remove();
   const box = bk.querySelector('.chat-src-doc');
   try {
-    const q = new URLSearchParams({ doc_id: doc.docId });
-    if (doc.userId) q.set('user_id', doc.userId);
-    const res = await assist('/v1/app/document?' + q.toString());
+    // the RAG tab's own route (/rag/document): the chunks, the page and quote marked
+    const q = new URLSearchParams({ doc_id: doc.docId, user_id: doc.userId || state.user });
+    if (doc.source) q.set('source', doc.source);
+    const r = await fetch(`${RAG}/document?` + q.toString());
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const res = await r.json();
     const chunks = Array.isArray(res?.chunks) ? res.chunks : [];
     if (!chunks.some(c => String(c?.text || '').trim())) box.textContent = t('tab.memorie.prov.doc_empty');
     else {
       const view = sourceDocHtml(chunks, { page: doc.page, quote: doc.quote });
       box.innerHTML = view.html;
-      const pdf = pdfPageUrl(BASE, res?.file_url, view.page, doc.quote);
-      if (pdf) {
-        const a = document.createElement('a');
-        a.className = 'btn';
-        a.href = pdf; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.textContent = view.page ? t('tab.memorie.prov.open_pdf_page', { n: view.page }) : t('tab.memorie.prov.open_pdf');
-        bk.querySelector('.mm-modal-actions')?.prepend(a);
+      if (view.page) {
+        const where = document.createElement('p');
+        where.className = 'mm-cf-hint';
+        where.textContent = t('tab.memorie.prov.page', { n: view.page });
+        box.before(where);
       }
       const hit = box.querySelector('mark') || box.querySelector('.chat-src-chunk--hit');
       if (hit) requestAnimationFrame(() => hit.scrollIntoView({ block: 'center' }));

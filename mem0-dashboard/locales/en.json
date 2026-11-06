@@ -1901,8 +1901,7 @@
         "unknown": "unknown source",
         "open": "Open the source",
         "doc_empty": "The document has no readable text.",
-        "open_pdf": "Open the PDF",
-        "open_pdf_page": "Open the PDF at page {n}"
+        "page": "page {n}"
       },
       "badge": {
         "conflict": "conflict",
