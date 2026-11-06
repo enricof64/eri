@@ -118,7 +118,8 @@ def test_eval_turn_records_nothing_and_refuses_writes(fake):
     # nothing reached mem0's write API nor Home Assistant
     assert not [c for c in fake.calls if c.method == "POST" and c.url.path.startswith("/v1/memories/")
                 and "search" not in c.url.path]
-    assert not [c for c in fake.calls if c.url.host == "ha"]
+    # (the router's read-only home_state prefetch may read the states: SPEC §167)
+    assert not [c for c in fake.calls if c.url.host == "ha" and c.method != "GET"]
     tool_msgs = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"]
     assert tool_msgs and all("read-only mode" in m["content"] for m in tool_msgs)
 

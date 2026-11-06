@@ -123,12 +123,25 @@ WRITE_VERBS = _rx(r"accendi", r"spegni", r"alza", r"abbassa", r"imposta", r"rego
                   r"completa", r"cancella", r"sposta")
 _CITY = re.compile(r"\b(?:a|ad|in|per|su)\s+([A-ZÀ-Ý][\w'À-ÿ-]+(?:\s+[A-ZÀ-Ý][\w'À-ÿ-]+)?)")
 _LIGHT = _rx(r"luc[ei]", r"lampad")
+# a device to switch (not «casa» alone: «aggiungi alla lista casa» is no device)
+_DEVICE = _rx(r"luc[ei]", r"lampad", r"pres[ae]\b", r"interruttor", r"riscaldament", r"termosifon",
+              r"termostat", r"clima", r"tv\b", r"televisor", r"tapparell", r"aspirapolver",
+              r"robot", r"ventilator", r"stufa", r"condizionator")
+_ALL = _rx(r"tutt[ei]")
+DAY_PLAN = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
+               r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
+               r"la mia giornata")
 _ON = _rx(r"acces[aeio]", r"accese", r"spent[aeio]", r"spente", r"stato", r"quali", r"c'[eè]")
 
 
 def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tuple[str, Dict[str, Any]]]:
     out: List[Tuple[str, Dict[str, Any]]] = []
     writes = bool(WRITE_VERBS.search(t))
+    if not writes and DAY_PLAN.search(t):
+        # SPEC §167: «cosa ho da fare?» = the day overview AND the open tasks
+        # (the overview lists only the due ones): with either one alone the
+        # model always fetched the other, one more round
+        return [("agenda_brief", {}), ("task_list", {})]
     if "tasks" in groups and not writes:
         out.append(("task_list", {}))
     if "home" in groups and not writes and _ON.search(t) and HOME_DEVICE.search(t):
@@ -136,6 +149,12 @@ def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tup
         if _LIGHT.search(t):
             args["domain"] = "light"
         out.append(("home_state", args))
+    elif "home" in groups and writes and _DEVICE.search(t):
+        # SPEC §167: home_control needs an entity_id, so «accendi la luce del
+        # soggiorno» cost a whole home_state round first. The matching devices
+        # are read now (read-only), and the model can switch them at step 1.
+        out.append(("home_state", {"domain": "light"} if _LIGHT.search(t) and _ALL.search(t)
+                    else {"query": t.strip()[:200]}))
     if "calendar" in groups and not writes:
         d0 = now or date.today()
         tl = t.lower()

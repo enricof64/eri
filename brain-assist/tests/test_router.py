@@ -39,10 +39,30 @@ def test_lights_on_prefetch():
     assert ("home_state", {"only_on": True, "domain": "light"}) in r.prefetch
 
 
-def test_light_command_is_not_prefetched_as_read():
+def test_light_command_prefetches_the_matching_devices():
+    # SPEC §167: home_control needs an entity_id, so the devices the request
+    # names are read before the model (never `only_on`: that is the read path)
     r = route("Accendi la luce in cucina")
-    assert not [p for p in r.prefetch if p[0] == "home_state"]
-    assert "home" in route("Accendi la luce in cucina").groups
+    assert ("home_state", {"query": "Accendi la luce in cucina"}) in r.prefetch
+    assert "home" in r.groups
+    assert ("home_state", {"domain": "light"}) in route("Spegni tutte le luci").prefetch
+    assert ("home_state", {"query": "Spegni la presa del bollitore"}) in route(
+        "Spegni la presa del bollitore").prefetch
+
+
+def test_home_word_without_a_device_prefetches_nothing():
+    # «casa» alone routes to home, but «aggiungi alla lista casa» names no device
+    assert not [p for p in route("Aggiungi il pane alla lista casa").prefetch if p[0] == "home_state"]
+
+
+def test_day_plan_prefetches_the_overview_only():
+    for q in ("Cosa ho da fare?", "Che devo fare oggi?", "Com'è la mia giornata?"):
+        assert route(q).prefetch == [("agenda_brief", {}), ("task_list", {})], q
+    # a specific question keeps its own read
+    r = route("Cosa ho in agenda domani?", today=date(2026, 10, 6))
+    assert ("calendar_list", {"start": "2026-10-07", "end": "2026-10-08"}) in r.prefetch
+    # a write is never prefetched as the overview
+    assert ("agenda_brief", {}) not in route("Segna cosa ho da fare domani").prefetch
 
 
 def test_bare_casa_does_not_prefetch_home_state():

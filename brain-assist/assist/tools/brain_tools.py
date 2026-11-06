@@ -293,11 +293,26 @@ def _fmt_when(ev: dict, tz: ZoneInfo) -> str:
     """«domenica 4 ottobre alle 17:59 (2026-10-04)»: day of week
     computed here (the model gets it wrong), ISO date for parameters."""
     s = ev.get("start") or ""
+    e = ev.get("end") or ""
     try:
         if ev.get("all_day") or len(s) == 10:
             d = datetime.fromisoformat(s[:10]).date()
+            # SPEC §167: a multi-day event says its whole span. With the start
+            # day alone, an event that began yesterday listed under «tomorrow»
+            # cost the model 30 s of hidden reasoning about the contradiction.
+            last = None
+            if len(e) >= 10:
+                last = datetime.fromisoformat(e[:10]).date() - timedelta(days=1)   # end is exclusive
+            if last is not None and last > d:
+                return (f"from {dates.giorno(d)} to {dates.giorno(last)} "
+                        f"({s[:10]} → {last.isoformat()}, all day, {(last - d).days + 1} days)")
             return f"{dates.giorno(d)} ({s[:10]}, all day)"
         d = datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(tz)
+        if e and len(e) > 10:
+            de = datetime.fromisoformat(e.replace("Z", "+00:00")).astimezone(tz)
+            if de.date() > d.date():
+                return (f"from {dates.quando(d, relative=False)} to {dates.quando(de, relative=False)} "
+                        f"({d:%Y-%m-%d} → {de:%Y-%m-%d})")
         return f"{dates.quando(d, relative=False)} ({d:%Y-%m-%d})"
     except ValueError:
         return s

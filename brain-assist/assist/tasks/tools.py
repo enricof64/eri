@@ -317,7 +317,8 @@ TASK_ADD_PARAMS: Dict[str, Any] = {"type": "object", "properties": {
     "title": {"type": "string"},
     "due_date": {"type": "string", "description": "YYYY-MM-DD (optional)"},
     "time": {"type": "string", "description": "HH:MM (optional, with due_date)"},
-    "list": {"type": "string", "description": "list name (optional), shared ones too («Casa»)"},
+    "list": {"type": "string", "description": "list name, shared ones too, ONLY when the person names "
+             "one; omitted = their default list (do not look the lists up first)"},
     "shared_with": {"type": "string", "description": "a person: the list shared with them (optional)"},
     "assign_to": {"type": "string",
                   "description": "assign to a person of a shared list («Anna», «me»)"},

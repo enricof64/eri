@@ -203,8 +203,11 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "question": case["question"]}
 
+    first_seen: List[float] = []
+
     async def _delta(_d: str) -> None:       # streamed like the app (first-token timings)
-        return None
+        if not first_seen and (_d or "").strip():
+            first_seen.append(time.perf_counter())
 
     try:
         res = await o.start_turn(p, sess, case["question"], client=sess.client, channel=channel,
@@ -225,8 +228,17 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                    completion_tokens=sum((x.get("completion_tokens") or 0) for x in tm.get("llm") or []),
                    cached_tokens=sum((x.get("cached_tokens") or 0) for x in tm.get("llm") or []),
                    max_prompt_tokens=max([x.get("prompt_tokens") or 0 for x in tm.get("llm") or []] or [0]),
-                   llm=[{k: x.get(k) for k in ("ms", "prompt_tokens", "cached_tokens", "completion_tokens")}
+                   llm=[{k: x.get(k) for k in ("ms", "prompt_tokens", "cached_tokens", "completion_tokens", "prefix_fp")}
                         for x in tm.get("llm") or []])
+        # where the time went (SPEC §167): first visible text, the work before the
+        # first model call, every tool, every hidden thought
+        out["first_visible_ms"] = round((first_seen[0] - t0) * 1000) if first_seen else None
+        out["phases"] = {"route_ms": tm.get("route"), "prefetch_ms": tm.get("prefetch"),
+                         "tools": [{"tool": t.get("tool"), "ms": t.get("ms"), "prefetch": bool(t.get("prefetch"))}
+                                   for t in tm.get("tools") or []],
+                         "reasoning_ms": [s.get("ms") for s in res.steps or []
+                                          if s.get("kind") == "reasoning" and s.get("ms") is not None],
+                         "first_token_ms": [x.get("first_token_ms") for x in tm.get("llm") or []]}
         if tm.get("verify"):
             out["verify"] = tm["verify"]
         if res.ask:
