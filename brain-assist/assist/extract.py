@@ -74,7 +74,10 @@ EXTRACT_SYSTEM = (
     "{\"value\": ..., \"quote\": ...}: `quote` is the exact words of the document the value comes "
     "from, label included (at most about 20 words). If the only candidate is labelled as a "
     "different thing than the field describes (another kind of amount, rate, date or party), the "
-    "value is null.")
+    "value is null. Scanned documents (OCR) often lose the decimal separator of amounts in "
+    "columns: «292307» or «2923 07» next to other amounts with cents is 2923.07, «24359» is "
+    "243.59 — the last two digits are the cents. Use the decimals that make the document's own "
+    "totals add up, and keep the quote exactly as written.")
 
 _CANCELLED: set = set()
 

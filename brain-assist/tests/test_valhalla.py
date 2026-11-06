@@ -204,7 +204,8 @@ def test_tools_present_with_valhalla_url(valhalla_reset):
     names = [n for n in CANONICAL if n in REGISTRY]
     tail = [n for n in asyncio.run(enabled(names, ALICE))
            if n not in ("piano_lavoro", "github_repo", "elenca_documenti", "conta_documenti",
-                         "estrai_da_documenti", "save_skill")]
+                         "estrai_da_documenti", "save_skill",
+                             "leggi_documento")]
     assert tail[-2:] == ["percorso", "isocrona"]
 
 

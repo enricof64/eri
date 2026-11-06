@@ -24,6 +24,17 @@ def _rx(*words: str) -> re.Pattern:
     return re.compile(r"(?<![a-zà-ù])(?:" + "|".join(words) + r")", re.I)
 
 
+# Things of the home (devices, sensors). The bare word «casa» routes to the home
+# group too, but alone it never prefetches home_state (SPEC §163): «casa» is
+# everyday language («mi ritrova a casa qualcosa», «il mutuo della casa»).
+_HOME_DEVICE_WORDS = (r"luc[ei]", r"lampad", r"accend", r"spegn", r"acces[aeio]", r"spent[aeio]",
+                      r"riscaldament", r"termosifon", r"termostat", r"clima", r"temperatura (?:in|di) casa",
+                      r"gradi in", r"prese?\b", r"interruttor", r"tv\b", r"televisor",
+                      r"umidit", r"co2", r"netatmo", r"finestr", r"sensor[ei]", r"tapparell",
+                      r"allarm[ei](?! alle)", r"antifurt")
+# «temperatura» alone is weather; with «casa» (the home group) it is the sensor
+HOME_DEVICE = _rx(*_HOME_DEVICE_WORDS, r"temperatur")
+
 RULES: Dict[str, re.Pattern] = {
     "tasks": _rx(r"task", r"cose? da fare", r"to-?do", r"compit", r"attivit[aà] apert",
                  r"aggiungi .*(?:lista|da fare)", r"ricordami di"),
@@ -32,11 +43,7 @@ RULES: Dict[str, re.Pattern] = {
                     r"compleann"),
     "contacts": _rx(r"chi [eè]", r"contatt", r"numero di", r"telefono di", r"email di",
                     r"indirizzo di", r"compleanno di", r"rubrica"),
-    "home": _rx(r"luc[ei]", r"lampad", r"accend", r"spegn", r"acces[aeio]", r"spent[aeio]",
-                r"riscaldament", r"termosifon", r"termostat", r"clima", r"temperatura (?:in|di) casa",
-                r"gradi in", r"prese?\b", r"interruttor", r"tv\b", r"televisor", r"casa",
-                r"umidit", r"co2", r"netatmo", r"finestr", r"sensor[ei]", r"tapparell",
-                r"allarm[ei](?! alle)", r"antifurt"),
+    "home": _rx(*_HOME_DEVICE_WORDS, r"casa"),
     "camera": _rx(r"telecamer", r"videocamer", r"\bcan[ei]\b", r"inquadr", r"privacy"),
     "weather": _rx(r"meteo", r"che tempo", r"tempo fa", r"piov", r"pioggia", r"nev[ei]",
                    r"ombrello", r"previsioni", r"temperatura a", r"fa caldo", r"fa freddo"),
@@ -124,7 +131,7 @@ def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tup
     writes = bool(WRITE_VERBS.search(t))
     if "tasks" in groups and not writes:
         out.append(("task_list", {}))
-    if "home" in groups and not writes and _ON.search(t):
+    if "home" in groups and not writes and _ON.search(t) and HOME_DEVICE.search(t):
         args: Dict[str, Any] = {"only_on": bool(re.search(r"acces|spent", t, re.I))}
         if _LIGHT.search(t):
             args["domain"] = "light"

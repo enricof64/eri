@@ -126,7 +126,7 @@ def test_last_in_canonical_and_in_ops_group():
         "nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
         "percorso", "isocrona", "piano_lavoro", "github_repo",
         "elenca_documenti", "conta_documenti", "estrai_da_documenti", "save_skill",   # save_skill: §159
-        "python"]
+        "python", "leggi_documento"]   # leggi_documento: §163
     assert "ops" in route("riavvia il container mem0-api").groups
 
 

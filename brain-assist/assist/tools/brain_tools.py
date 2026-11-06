@@ -21,6 +21,13 @@ log = logging.getLogger("brain-assist.tools")
 
 
 # ── ask_brain ────────────────────────────────────────────────────────────────
+# SPEC §163: a memory is a note distilled from an earlier chat — sometimes from
+# ERI's own wrong answer — and the model trusted it over the document it had
+# just read. One line wherever memories reach the model.
+MEMORY_NOTE = ("Memories are notes remembered from earlier chats and may be outdated or wrong: "
+               "on a number, date or clause a document wins.")
+
+
 def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
     """`ts` (SPEC §37.1): documents and wiki notes get a citation number."""
     lines = []
@@ -38,12 +45,18 @@ def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
             # SPEC §156: the model can say where («a pagina 12»), not only what
             end = meta.get("page_end")
             head += f" p. {pg}" + (f"-{end}" if isinstance(end, int) and end > pg else "")
+        if r.get("layer") == "document" and meta.get("doc_id"):
+            # SPEC §163: what leggi_documento needs to read on around this hit
+            ci = meta.get("chunk_index")
+            head += f" doc_id: {meta['doc_id']}" + (f" chunk {ci}" if isinstance(ci, int) else "")
         if ts is not None and r.get("layer") in ("document", "knowledge"):
             num = _cite_brain(ts, r)
             if num:
                 head = f"[{num}] " + head
                 cited = True
         lines.append(f"{head} {(r.get('text') or '').strip()[:400]}")
+    if any(r.get("layer") == "memory" for r in results[:n]):
+        lines.append(MEMORY_NOTE)
     if cited:
         lines.append(sources.TOOL_HINT)
     return "\n".join(lines)
@@ -108,6 +121,14 @@ def start_speculative_ask(ctx: ToolContext, query: str) -> None:
         brain.ask(query, p.user_id, include_shared=p.include_shared, limit=8))}
 
 
+def tool_budget_s() -> float:
+    """SPEC §163: how long the ask_brain tool waits for the full /v1/ask
+    (documents included) before answering from the fast lane: at least
+    ASK_BUDGET_S, at most the tool timeout minus the fast lane's margin."""
+    s = settings()
+    return max(s.ask_budget_s, min(s.ask_tool_budget_s, s.tool_timeout_s - 1.0))
+
+
 async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
     query = (args.get("query") or ctx.user_text or "").strip()
     if not query:
@@ -120,7 +141,7 @@ async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
                                              include_shared=p.include_shared, limit=8))
     fast = asyncio.create_task(fast_lane(ctx, query))
     try:
-        full = await asyncio.wait_for(asyncio.shield(task), timeout=settings().ask_budget_s)
+        full = await asyncio.wait_for(asyncio.shield(task), timeout=tool_budget_s())
         res = full.get("results") or []
         fast.cancel()
         report(source="mem0+rag", results=len(res))
@@ -134,7 +155,7 @@ async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
                err=None if isinstance(e, asyncio.TimeoutError) else f"ask:{e.code}")
         note = ("(fast search: documents not included due to time)"
                 if isinstance(e, asyncio.TimeoutError) else "(full search unavailable)")
-        return clip(f"{note}\n{fmt_memories(mems, 8)}") if mems else f"No results {note}."
+        return clip(f"{note}\n{fmt_memories(mems, 8)}\n{MEMORY_NOTE}") if mems else f"No results {note}."
 
 
 register(ServerTool(

@@ -746,7 +746,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             try:
                 mems = await brain_task
                 if mems:
-                    blocks.append("[From the Brain, most relevant memories (may be incomplete):\n"
+                    # SPEC §163: remembered, not read — a document wins
+                    blocks.append("[From the Brain, most relevant memories (may be incomplete "
+                                  "or outdated; a document wins on numbers, dates and clauses):\n"
                                   + fmt_memories(mems, 6) + "]")
             except (asyncio.TimeoutError, ApiError):
                 pass

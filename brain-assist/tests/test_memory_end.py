@@ -433,3 +433,43 @@ def test_clean_keeps_real_summaries_and_drops_self_from_people():
     out = memory_end.clean(data, "Erin", "erin")
     assert out["summary"].startswith("Erin ha fissato")
     assert out["people"] == ["Carol"]
+
+
+# ── SPEC §163: numbers only the assistant wrote are not facts ────────────────
+
+def test_assistant_numbers_unit():
+    turns = [{"user": "quanto è la garanzia del mutuo? l'ho chiesto a giugno 2026",
+              "answer": "La garanzia è di 7.149 € e il tasso del 3,23 %.", "remembered": []},
+             {"user": "ok, la rata è 1628,01", "answer": "Sì, 1.628,01 € al mese.",
+              "remembered": ["Erin paga 450 € di affitto del box"]}]
+    f = memory_end.assistant_numbers
+    assert f("La garanzia del mutuo è di 7.149 €", turns) == ["7149"]
+    assert f("Il tasso del mutuo è 3,23%", turns) == ["323"]
+    assert f("La rata del mutuo è 1.628,01 €", turns) == []          # the person said it
+    assert f("Il box costa 450 € al mese", turns) == []               # saved on request
+    assert f("Ne ha parlato a giugno 2026", turns) == []              # the person's year
+    assert f("Erin ha un mutuo con la banca", turns) == []                 # no number
+    assert f("Il mutuo dura 300 mesi", turns) == []                   # in nobody's text: kept
+
+
+def test_fact_from_the_assistant_answer_is_not_written(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    b = Brain(fake)
+    h = _tok(fake)
+    sid = None
+    for q, a in (("quanto ho pagato di garanzia sul mutuo?",
+                  "Dall'offerta di credito: 7.149 € di garanzia."),
+                 ("e lo stipendio netto è 2.400 € dal mese scorso", "Preso nota.")):
+        fake.llm_reply(a)
+        body = {"text": q, **({"session_id": sid} if sid else {})}
+        sid = client.post("/v1/assist", json=body, headers=h).json()["session_id"]
+    n = len(fake.llm_requests)
+    extraction(fake, facts=[
+        {"text": "La garanzia del mutuo di Erin è di 7.149 €", "fact_key": None, "category": "finance"},
+        {"text": "Lo stipendio netto di Erin è 2.400 €", "fact_key": "salary_net_monthly",
+         "category": "finance"}])
+    sweep(time.time() + IDLE + 1)
+    prompt = fake.llm_requests[n]["messages"][0]["content"]
+    assert "non da cio' che l'assistente ha" in prompt
+    assert [m["messages"][0]["content"] for m in b.end_facts()] == ["Lo stipendio netto di Erin è 2.400 €"]
+    assert memory_end.STATS["facts_unverified"] == 1 and memory_end.STATS["facts_written"] == 1

@@ -129,7 +129,7 @@ PROMPT_CHARS = 12000      # trascrizione passata al modello (la coda)
 STATS: Dict[str, int] = {
     "recorded_turns": 0, "processed": 0, "skipped_trivial": 0, "skipped_role": 0,
     "skipped_shared": 0, "skipped_sensitive": 0,
-    "facts_written": 0, "facts_would_write": 0, "facts_duplicate": 0,
+    "facts_written": 0, "facts_would_write": 0, "facts_duplicate": 0, "facts_unverified": 0,
     "journal_written": 0, "journal_would_write": 0, "errors": 0, "nothing_to_write": 0}
 LAST: List[Dict[str, Any]] = []
 
@@ -367,6 +367,10 @@ timer, ricerche sul web, cose che valgono solo oggi.
 fact_key identifica DI COSA parla il fatto, non il fatto stesso: due affermazioni
 sull'indirizzo di casa hanno lo stesso fact_key ("home_address"), cosi' la nuova
 sostituisce la vecchia. Usa null per i fatti che si accumulano legittimamente.
+Un fatto viene da cio' che {who} dice o conferma, non da cio' che l'assistente ha
+risposto: numeri, importi, date, durate e clausole che l'assistente ha letto in un
+documento o calcolato NON sono fatti da salvare (possono essere sbagliati, e il
+documento resta consultabile), a meno che {who} li abbia confermati.
 Chiavi canoniche: home_address (dove abita adesso), employer, job_title,
 salary_net_monthly, salary_gross_annual, work_address, marital_status.
 Riusa una chiave gia' in uso SOLO se parla esattamente dello stesso soggetto:
@@ -383,6 +387,41 @@ Se non ci sono fatti durevoli: "facts": [].
 Conversazione:
 {conversation}
 """
+
+# SPEC §163: a number the assistant wrote and the person never did. Wrong
+# memories were born this way (an amount misread from a contract, a duration
+# that was really the instalments left): the end-of-conversation extraction
+# turned ERI's own answer into a "fact", and the next chat trusted it over the
+# document. A fact carrying such a number is not written.
+_NUMBER = re.compile(r"\d(?:[\d.,'\u202f\u00a0 ]*\d)?")
+
+
+def _numbers(text: str) -> set:
+    """Digit strings of `text` (separators removed, leading zeros dropped),
+    at least 3 digits: «7.149 €» -> 7149, «3,23 %» -> 323, «266» -> 266."""
+    out = set()
+    for m in _NUMBER.finditer(text or ""):
+        d = re.sub(r"\D", "", m.group(0)).lstrip("0")
+        if len(d) >= 3:
+            out.add(d)
+    return out
+
+
+def assistant_numbers(fact: str, turns: List[Dict[str, Any]]) -> List[str]:
+    """Numbers of `fact` that only the assistant wrote: in one of its answers
+    and in none of the person's messages (or things saved on request)."""
+    nums = _numbers(fact)
+    if not nums:
+        return []
+    said = set()
+    told = set()
+    for t in turns:
+        said |= _numbers(t.get("user") or "")
+        for r in t.get("remembered") or []:
+            said |= _numbers(r)
+        told |= _numbers(t.get("answer") or "")
+    return sorted(n for n in nums if n in told and n not in said)
+
 
 _FENCE = re.compile(r"```(?:json)?\s*(.+?)\s*```", re.S)
 _KEY = re.compile(r"[^a-z0-9_]+")
@@ -611,7 +650,15 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         STATS["nothing_to_write"] += 1
     day = datetime.fromtimestamp(row["last"], ZoneInfo(settings().timezone)).date().isoformat()
     written, would, dups = [], [], []
+    unverified = []
     for f in data["facts"]:
+        only_ours = assistant_numbers(f["text"], turns)
+        if only_ours:
+            STATS["facts_unverified"] += 1
+            unverified.append({"text": f["text"], "numbers": only_ours})
+            log.info("memoria scartata uid=%s: numeri solo dell'assistente %s: %s",
+                     uid, only_ours, f["text"])
+            continue
         why = await is_duplicate(f, uid, remembered, cfg)
         if why:
             STATS["facts_duplicate"] += 1
@@ -640,7 +687,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         journal = len(jb["text"])
     STATS["processed"] += 1
     return {**res, "status": "done", "facts": len(written), "facts_would": len(would),
-            "duplicates": len(dups), "journal_chars": journal,
+            "duplicates": len(dups), "unverified": len(unverified), "journal_chars": journal,
             "fact_keys": [f.get("fact_key") for f in written + would if f.get("fact_key")]}
 
 
