@@ -80,9 +80,12 @@ object PhoneTools {
         },
     )
     val NAVIGATE = ToolDef(
-        "navigate", "Avvia la navigazione (Waze se installato).", Risk.LOW,
+        "navigate",
+        "Navigation (Waze if installed). Takes a person too: the phone finds the address, never ask for it.",
+        Risk.LOW,
         schema(listOf("destination")) {
-            str("destination", "Indirizzo, luogo, «casa» o «lavoro»")
+            str("destination", "Address, place, «casa», a person («da mamma»)")
+            str("which", "Reply to «which one?»")
             enumOf("app", listOf("waze", "maps"))
             putJsonObject("lat") { put("type", "number") }
             putJsonObject("lon") { put("type", "number") }

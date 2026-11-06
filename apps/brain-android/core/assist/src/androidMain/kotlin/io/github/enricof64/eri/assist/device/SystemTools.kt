@@ -7,16 +7,21 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.ContactsContract
 import android.view.KeyEvent
+import io.github.enricof64.eri.shared.device.ContactNavigation
 import io.github.enricof64.eri.shared.device.DefinedTool
 import io.github.enricof64.eri.shared.device.DeviceErrors
 import io.github.enricof64.eri.shared.device.DevicePermission
 import io.github.enricof64.eri.shared.device.DeviceToolResult
+import io.github.enricof64.eri.shared.device.NavPlan
 import io.github.enricof64.eri.shared.device.Navigation
 import io.github.enricof64.eri.shared.device.PhoneTools
 import io.github.enricof64.eri.shared.device.double
 import io.github.enricof64.eri.shared.device.int
 import io.github.enricof64.eri.shared.device.string
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -86,12 +91,11 @@ class NavigateTool(
                 DeviceErrors.result(DeviceErrors.UNAVAILABLE, "nessuna app di navigazione installata")
             }
         }
-        val query = when (val t = Navigation.resolve(dest, PlacesStore(context).all())) {
-            is Navigation.Target.MissingPlace -> return DeviceErrors.result(
-                DeviceErrors.NOT_FOUND,
-                missingPlace(t.key, placesHint),
-            )
-            is Navigation.Target.Address -> t
+        val plan = plan(context, dest, args.string("which"), PlacesStore(context).all(), placesHint)
+        val query = when (plan) {
+            is NavPlan.Fail -> return plan.result
+            is NavPlan.OpenContact -> return openContact(plan)
+            is NavPlan.Go -> plan
         }
         val useWaze = args.string("app") != "maps" && wazeInstalled()
         val intent = if (useWaze) {
@@ -101,15 +105,34 @@ class NavigateTool(
         }
         return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            DeviceToolResult.ok("navigazione verso ${query.placeName ?: query.query} con ${if (useWaze) "Waze" else "l'app di mappe"}")
+            DeviceToolResult.ok("navigazione verso ${query.display} con ${if (useWaze) "Waze" else "l'app di mappe"}")
         } catch (e: android.content.ActivityNotFoundException) {
             DeviceErrors.result(DeviceErrors.UNAVAILABLE, "nessuna app di navigazione installata")
         }
     }
 
+    private fun openContact(c: NavPlan.OpenContact): DeviceToolResult = try {
+        val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, c.contactId)
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        DeviceToolResult.ok("scheda di ${c.name} aperta in Contatti")
+    } catch (e: android.content.ActivityNotFoundException) {
+        DeviceErrors.result(DeviceErrors.UNAVAILABLE, "no contacts app to open ${c.name}")
+    }
+
     companion object {
         private const val WAZE = "com.waze"
         const val PLACES_HINT_SECOND_BRAIN = "nell'app (Profili → ERI sul telefono → Luoghi)"
+
+        /**
+         * SPEC §175: destination → what to open, with the phone's contacts
+         * (a person, «mamma», «dai miei») read here and nowhere else.
+         * Shared with the car ([io.github.enricof64.eri.assist.car.CarNavigateTool]).
+         */
+        suspend fun plan(context: Context, destination: String, which: String?, places: Map<String, String>, hint: String): NavPlan =
+            withContext(Dispatchers.IO) {
+                val dir = if (DeviceAccess.granted(context, DevicePermission.CONTACTS)) ContactsReader(context) else null
+                ContactNavigation.plan(destination, which, places, dir) { missingPlace(it, hint) }
+            }
 
         /** What the model reads when «casa»/«lavoro» has no address yet. */
         fun missingPlace(key: String, hint: String): String =
