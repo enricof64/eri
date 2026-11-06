@@ -623,6 +623,42 @@
         "feedback_project_none": "None (diagnosis only)",
         "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name."
       },
+      "selfreview": {
+        "title": "ERI's weekly review",
+        "intro": "Once a week ERI groups the answers marked «Not right», the failed eval cases and its loop and timeout limits into recurring problems, and proposes a general fix for each as a ticket in your «Not right» project. «Assign to ERI» on a ticket prepares the PR; nothing is merged without you.",
+        "mode_label": "Review",
+        "mode": {
+          "off": "Off",
+          "dry_run": "Trial (no ticket, no notification)",
+          "on": "On"
+        },
+        "day_label": "Day",
+        "day": {
+          "0": "Monday",
+          "1": "Tuesday",
+          "2": "Wednesday",
+          "3": "Thursday",
+          "4": "Friday",
+          "5": "Saturday",
+          "6": "Sunday"
+        },
+        "time_label": "Time",
+        "latest": "Latest review ({mode}), {when}:",
+        "nothing": "nothing to report.",
+        "never": "No review yet.",
+        "count_one": "{count} occurrence",
+        "count_other": "{count} occurrences",
+        "run": "Try now (trial)",
+        "running": "Review running…",
+        "started": "Review started: the result appears here in a few minutes",
+        "saved": "Review settings updated",
+        "error": "Could not load the weekly review: {message}",
+        "cases_title": "Test cases from your corrections",
+        "approve": "Add to tests",
+        "reject": "Discard",
+        "approved": "Test case added",
+        "rejected": "Test case discarded"
+      },
       "asp": {
         "title": "Appearance",
         "theme": "Theme",

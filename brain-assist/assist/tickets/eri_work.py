@@ -333,6 +333,8 @@ def task_text(t: Dict[str, Any], project_name: str, files: List[str], left: List
              tt("task_intro", project=project_name, kind=TYPE_IT.get(t.get("type"), t.get("type") or ""),
                 priority=f", priorità {prio}" if prio else ""),
              tt("task_rules")]
+    if "eri-miglioramento" in (t.get("labels") or []):   # SPEC §168: the eval command goes in the PR
+        lines.append(tt("task_self_improve"))
     if t.get("goal"):
         goal = t["goal"]
         goal_title = str(goal.get("title") or "").strip()

@@ -172,6 +172,17 @@ TEXTS = {
                          "If you need a decision, ask me.",
                    "fr": "Quand tu as fini, résume en quelques lignes ce que tu as fait et ce qui reste. "
                          "Si tu as besoin d'une décision, demande-la-moi."},
+    # SPEC §168: a ticket proposed by ERI's weekly review
+    "task_self_improve": {"it": "Questo ticket viene dalla revisione settimanale di ERI: correggi il problema in modo "
+                                "generale, non per un caso solo. La descrizione della PR deve contenere la sezione "
+                                "«Verifica» del ticket: il comando di eval e i casi che devono passare. Non fare merge.",
+                          "en": "This ticket comes from ERI's weekly review: fix the problem in general, not for one "
+                                "case. The PR description must include the ticket's «Verifica» section: the eval "
+                                "command and the cases that must pass. Do not merge.",
+                          "fr": "Ce ticket vient de la revue hebdomadaire d'ERI : corrige le problème de façon "
+                                "générale, pas pour un seul cas. La description de la PR doit contenir la section "
+                                "«Verifica» du ticket : la commande d'évaluation et les cas qui doivent passer. "
+                                "Ne fais pas de merge."},
     "task_body": {"it": "Descrizione:", "en": "Description:", "fr": "Description :"},
     "task_comments": {"it": "Commenti:", "en": "Comments:", "fr": "Commentaires :"},
     "task_files": {"it": "Allegati del ticket (in .uploads/): {names}",

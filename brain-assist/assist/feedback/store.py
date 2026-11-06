@@ -150,3 +150,14 @@ def pending() -> List[str]:
 def requeue(fid: str) -> None:
     _x("UPDATE feedback SET status='queued', updated=? WHERE id=? AND status='running'",
        (time.time(), fid))
+
+
+def done_since(person: str, since: float, until: Optional[float] = None) -> List[Dict[str, Any]]:
+    """The person's diagnosed reports created in [since, until) (SPEC §168: the weekly review)."""
+    return _q("SELECT * FROM feedback WHERE person=? AND status='done' AND created>=? AND created<? "
+              "ORDER BY created", (person, since, until if until is not None else time.time() + 1))
+
+
+def people() -> List[str]:
+    """Everyone who ever sent a «Non va» report."""
+    return [r["person"] for r in _q("SELECT DISTINCT person FROM feedback ORDER BY person")]

@@ -630,6 +630,43 @@
         "feedback_project_none": "Nessuno (solo diagnosi)",
         "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome."
       },
+      "selfreview": {
+        "title": "Revisione settimanale di ERI",
+        "intro": "Una volta alla settimana ERI raggruppa le risposte segnate «Non va», i casi di eval falliti e i suoi limiti di ciclo e tempo in problemi ricorrenti, e per ognuno propone una correzione generale come ticket nel tuo progetto «Non va». «Assegna a ERI» su un ticket prepara la PR; nulla viene unito senza di te.",
+        "mode_label": "Revisione",
+        "mode": {
+          "off": "Spenta",
+          "dry_run": "Prova (nessun ticket, nessuna notifica)",
+          "on": "Attiva"
+        },
+        "day_label": "Giorno",
+        "day": {
+          "0": "Lunedì",
+          "1": "Martedì",
+          "2": "Mercoledì",
+          "3": "Giovedì",
+          "4": "Venerdì",
+          "5": "Sabato",
+          "6": "Domenica"
+        },
+        "time_label": "Ora",
+        "latest": "Ultima revisione ({mode}), {when}:",
+        "nothing": "niente da segnalare.",
+        "never": "Ancora nessuna revisione.",
+        "count_one": "{count} occorrenza",
+        "count_many": "{count} occorrenze",
+        "count_other": "{count} occorrenze",
+        "run": "Prova adesso",
+        "running": "Revisione in corso…",
+        "started": "Revisione avviata: il risultato compare qui fra qualche minuto",
+        "saved": "Impostazioni della revisione aggiornate",
+        "error": "Impossibile caricare la revisione settimanale: {message}",
+        "cases_title": "Casi di test dalle tue correzioni",
+        "approve": "Aggiungi ai test",
+        "reject": "Scarta",
+        "approved": "Caso di test aggiunto",
+        "rejected": "Caso di test scartato"
+      },
       "asp": {
         "title": "Aspetto",
         "theme": "Tema",
