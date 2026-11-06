@@ -1876,7 +1876,7 @@ async function renderChatPrefs(body) {
   try { registry = await assist('/v1/models/registry?use=chat'); } catch { /* menus: defaults only */ }
   // SPEC §126: where «Nuovo progetto» creates a project (only with a work space to choose)
   let spaceRows = [];
-  try { spaceRows = (await assist('/v1/spaces', { space: false })).spaces || []; } catch { /* no menu */ }
+  try { spaceRows = (await api('/v1/spaces', { space: false })).spaces || []; } // mem0-api: brain-assist has no /v1/spaces catch { /* no menu */ }
   // SPEC §152: the work projects a «Non va» report can become a ticket in
   const spaceProjects = await Promise.all(spaceRows
     .filter(sp => sp && sp.kind === 'work' && (sp.status || 'active') === 'active')
