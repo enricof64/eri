@@ -543,7 +543,7 @@ def _requester(p: Principal, channel: Dict[str, Any]) -> Tuple[str, str]:
 
 
 async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str],
-                 verb: str, arg: str) -> Dict[str, Any]:
+                 verb: str, arg: str, *, title: str = "", body: str = "") -> Dict[str, Any]:
     """Crea la richiesta e manda la notifica. Restituisce `{status, row?, error?}`:
     `created` | `duplicate` (identica gia' in attesa: nessuna notifica nuova) |
     `too_many` | `undelivered` (la notifica non e' arrivata: richiesta annullata)."""
@@ -551,12 +551,15 @@ async def create(p: Principal, channel: Dict[str, Any], session_id: Optional[str
     text = describe(verb, arg)
     mins = max(1, round(ttl_s() / 60))
     who = str((channel or {}).get("agent") or "").strip() or assistant_name()
+    tail = (f"Sul server: «{verb} {arg}». "
+            f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
+            + ("Proposta da ERI dopo un avviso: approva solo se la diagnosi ti torna." if body.strip()
+               else "Se non l'hai chiesto tu, nega."))
+    # SPEC §164: proactive ERI's diagnosis is the card's text (one notification)
     return await _create(p, channel, session_id, verb, arg, "ops", None, None,
-                         f"{who} vuole {text}",
-                         (f"Sul server: «{verb} {arg}». "
-                          f"Scade fra {mins} minut{'o' if mins == 1 else 'i'}. "
-                          "Se non l'hai chiesto tu, nega."),
-                         "azione_server")
+                         title or f"{who} vuole {text}",
+                         (f"{body.strip()[:780]}\n\n{tail}" if body.strip() else tail),
+                         "proactive" if body else "azione_server")
 
 
 # Executors of the other kinds: kind -> async fn(row) -> (ok, title, body).

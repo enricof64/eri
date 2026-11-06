@@ -461,6 +461,11 @@ def _env_num(name: str, default: float) -> float:
         return default
 
 
+def interactive_busy() -> bool:
+    """A person's call is running or waiting (SPEC §164: proactive work waits)."""
+    return _STATE["interactive"] > 0 or any(pr == "interactive" and not f.done() for pr, f in _WAITERS)
+
+
 def _can_run(priority: str) -> bool:
     if _STATE["interactive"] + _STATE["background"] >= _env_num("LLM_MAX_CONCURRENT", 2):
         return False

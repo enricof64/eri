@@ -48,6 +48,8 @@ from .importers.owi import router as owi_router
 from . import checkins, followups, mcp_client, schedules, timers, turns
 from . import chat_prefs
 from . import earcons
+from .proactive import engine as proactive_engine
+from .proactive.routes import router as proactive_router
 from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
 from . import datadir
@@ -94,6 +96,7 @@ async def _lifespan(_app):
     timers.start_worker()                 # SPEC §33: ends the in-chat timers
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti»
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
+    proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
     from .tasks import shared as task_shared
     task_shared.start_worker()            # §36.9: shared lists' batched notifications, pending shares
     from .tickets import notifier as ticket_notifier
@@ -178,6 +181,7 @@ async def _lifespan(_app):
         await timers.stop_worker()
         await followups.stop_worker()
         await checkins.stop_worker()
+        await proactive_engine.stop_worker()
         await task_shared.stop_worker()
         await ticket_notifier.stop_worker()
         await ticket_files_sweep.stop_worker()
@@ -212,6 +216,7 @@ app.include_router(app_brain_router)   # sezioni dell'app (Memorie, Diario, File
 app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola lettura)
 app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
 app.include_router(notify.router)       # P9: preferenze dei canali di notifica
+app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)

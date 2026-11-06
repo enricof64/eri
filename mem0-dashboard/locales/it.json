@@ -218,7 +218,8 @@
         "mymodels": "I miei modelli",
         "memaccess": "Accessi alle memorie",
         "gestisci": "Gestisci utenti",
-        "servizi": "Servizi"
+        "servizi": "Servizi",
+        "proattivo": "ERI proattivo"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1156,6 +1157,92 @@
       },
       "servizi": {
         "addons_note": "Accese dall'ambiente del server: si vedono qui, si cambiano nella configurazione del server."
+      },
+      "proactive": {
+        "title": "ERI proattivo",
+        "intro": "ERI fa da solo il primo giro su ciò che ti arriva: avvisi del server, posta, documenti nuovi, calendario. Le regole scartano quasi tutto senza usare il modello; il resto viene analizzato a lotti, con un tetto di chiamate all'ora e al giorno, mai di notte e mai mentre ERI sta rispondendo a qualcuno. Nulla parte da solo: le correzioni e le risposte aspettano il tuo ok.",
+        "server_off": "Spento sul server (PROACTIVE_ENABLED=0): queste impostazioni non hanno effetto finché non viene riacceso.",
+        "enabled": "Attivo",
+        "enabled_label": "ERI lavora da solo sulle fonti scelte",
+        "sources": "Fonti",
+        "sources_note": "Spente di base, tranne gli avvisi del server: accendi solo quello che vuoi far guardare a ERI.",
+        "infra_inactive": "Gli avvisi passano ancora come prima: per la diagnosi servono i controlli del server in sola lettura o un agente qui sotto.",
+        "source": {
+          "infra": "Avvisi del server (Healthchecks, script, aggiornamenti)",
+          "mail": "Posta in arrivo (le tue caselle)",
+          "documents": "Documenti nuovi (Paperless)",
+          "calendar": "Sovrapposizioni in calendario"
+        },
+        "field": {
+          "budget_hour": "Chiamate al modello all'ora",
+          "budget_day": "Chiamate al modello al giorno",
+          "batch_minutes": "Attesa del lotto (minuti)",
+          "doc_deadline_days": "Scadenze da avvisare subito (giorni)",
+          "quiet_start": "Inizio ore di quiete",
+          "quiet_end": "Fine ore di quiete",
+          "digest_time": "Ora del riepilogo",
+          "vip_senders": "Mittenti importanti",
+          "deny_senders": "Mittenti da ignorare",
+          "important_keywords": "Parole importanti nell'oggetto",
+          "infra_benign": "Avvisi innocui (testo)",
+          "infra_critical": "Avvisi critici (testo)",
+          "infra_agent": "Agente per la diagnosi"
+        },
+        "help": {
+          "budget_hour": "Tutte le fonti insieme. Finito il budget gli avvisi del server arrivano lo stesso, senza diagnosi; posta e documenti aspettano.",
+          "budget_day": "Ciò che resta da analizzare quando finisce va nel riepilogo.",
+          "batch_minutes": "La posta e i documenti aspettano questo tempo e poi vengono guardati tutti insieme con una sola chiamata. I mittenti importanti dopo 10 minuti.",
+          "doc_deadline_days": "Una scadenza più lontana va nel riepilogo, con il promemoria da confermare.",
+          "quiet": "Di notte passano solo gli avvisi critici; il resto aspetta la fine.",
+          "digest": "Una notifica la sera con ciò che è stato scartato, i messaggi da sapere e le proposte in attesa. Niente modello.",
+          "vip_senders": "Un indirizzo o @dominio per riga.",
+          "deny_senders": "Un indirizzo o @dominio per riga: scartati da una regola.",
+          "important_keywords": "Una parola per riga (es. fattura, scadenza): una notifica automatica che la contiene viene analizzata.",
+          "infra_benign": "Un pezzo di testo per riga: l'avviso finisce nel riepilogo, senza notifica.",
+          "infra_critical": "Un pezzo di testo per riga: l'avviso passa anche nelle ore di quiete.",
+          "infra_agent": "Nome di un tuo agente con gli strumenti del server in sola lettura. Vuoto: ERI fa i controlli in sola lettura e una sola chiamata."
+        },
+        "quiet": "Ore di quiete",
+        "digest": "Riepilogo serale",
+        "digest_label": "Manda il riepilogo",
+        "save": "Salva",
+        "saved": "Salvato",
+        "invalid": "Da correggere: {fields}",
+        "error": "Errore: {message}",
+        "log_title": "Cosa ha fatto ERI oggi",
+        "day": "Giorno",
+        "stats": "{events} eventi · {calls} chiamate al modello (≈ {gpu} s di GPU) · budget {used}/{max} · {pushed} notifiche",
+        "dropped_line": "Scartati dalle regole:",
+        "empty": "Niente da mostrare per questo giorno.",
+        "group": {
+          "pending": "Aspettano te",
+          "done": "Fatto",
+          "queued": "In coda",
+          "digest": "Nel riepilogo",
+          "resolved": "Risolti da soli",
+          "dropped": "Scartati",
+          "failed": "Non riusciti"
+        },
+        "src": {
+          "infra": "server",
+          "mail": "posta",
+          "documents": "documenti",
+          "calendar": "calendario"
+        },
+        "act": {
+          "send": "Invia la risposta a {to}",
+          "remind": "Crea il promemoria del {date}",
+          "dismiss": "Lascia perdere",
+          "fix": "Correzione proposta «{verb} {arg}»: si approva dalla notifica sul telefono."
+        },
+        "state": {
+          "accepted": "Fatto.",
+          "dismissed": "Lasciato perdere.",
+          "running": "In corso…",
+          "manual": "Correzione da fare a mano.",
+          "failed": "Non riuscito."
+        },
+        "done": "Fatto"
       }
     },
     "journal": {

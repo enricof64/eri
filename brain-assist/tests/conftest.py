@@ -97,6 +97,8 @@ os.environ.update({
     "FOLLOWUPS_STORE": os.path.join(_P9_DIR, "followups.sqlite"), "FOLLOWUPS_WORKER": "0",
     # Check-ins (ERI Health therapies): temporary store, loop off (tests call sweep())
     "CHECKINS_STORE": os.path.join(_P9_DIR, "checkins.sqlite"), "CHECKINS_WORKER": "0",
+    # Proactive ERI (SPEC §164): temporary store, loop off (tests call tick())
+    "PROACTIVE_STORE": os.path.join(_P9_DIR, "proactive.sqlite"), "PROACTIVE_WORKER": "0",
     # Shared task lists (§36.9): temporary store, worker off (tests call sweep())
     "TASKS_SHARED_STORE": os.path.join(_P9_DIR, "tasks_shared.sqlite"), "TASKS_SHARED_WORKER": "0",
     # ERI Code (SPEC §25): temporary store, no watcher tasks (tests call handle())

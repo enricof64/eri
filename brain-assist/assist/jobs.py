@@ -489,12 +489,22 @@ async def job_news_digest(params: Dict[str, Any]) -> Dict[str, Any]:
     return await run_digest(params)
 
 
+async def job_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Proactive ERI (SPEC §164): one tick by hand or from the host cron (the
+    in-process worker does the same every minute)."""
+    from .proactive import engine
+    res = await engine.tick()
+    return {"status": "ok", "delivered": 0, "users": res,
+            "detail": f"{len(res)} persone" if engine.enabled() else "spento (PROACTIVE_ENABLED=0)"}
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
     "news-poll": job_news_poll,
     "news-digest": job_news_digest,
+    "proactive": job_proactive,
     # nome storico del job, prima del cambio di nome del progetto: il cron di
     # un impianto esistente lo chiama ancora cosi'
     "mail-jarvis": job_mail_autoreply,
