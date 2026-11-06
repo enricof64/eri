@@ -564,15 +564,19 @@ async def is_duplicate(fact: Dict[str, Any], user_id: str, remembered: List[str]
     return None
 
 
-def fact_payload(fact: Dict[str, Any], user_id: str, channel: str) -> Dict[str, Any]:
+def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
+                 conversation_id: Optional[str] = None) -> Dict[str, Any]:
     """STESSA forma del plugin di Hermes (client.add_memory), cosi' la
     supersessione per fact_key di mem0-api funziona: `messages` (non `text`),
     `infer: False` (il fatto e' gia' distillato), `fact_key` e `source_ui`
-    dentro `metadata`."""
+    dentro `metadata`. SPEC §166: `provenance` names the conversation; who
+    said it is not known here (None), so the fact waits in «Da rivedere»."""
     body: Dict[str, Any] = {
         "messages": [{"role": "user", "content": fact["text"]}],
         "user_id": user_id, "infer": False,
-        "metadata": {"source_ui": channel},
+        "metadata": {"source_ui": channel,
+                     "provenance": {"kind": "conversation", "channel": channel,
+                                    "conversation_id": conversation_id, "said_by": None}},
         "category": fact["category"],
         "tags": ["brain-assist", "fine-conversazione"]}
     if fact.get("fact_key"):
@@ -664,7 +668,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
             STATS["facts_duplicate"] += 1
             dups.append({"text": f["text"], "reason": why})
             continue
-        body = fact_payload(f, uid, ch)
+        body = fact_payload(f, uid, ch, row.get("conversation_id"))
         if live:
             await brain._req("POST", brain._m("/v1/memories/"), timeout=60, json=body)
             STATS["facts_written"] += 1

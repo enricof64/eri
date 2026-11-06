@@ -31,6 +31,8 @@ from typing import Any, Dict, List
 from fastapi import APIRouter
 from .config import MONICA_URL, RAG_API, SIYUAN_OWNER, SIYUAN_URL, _REST_H, _siyuan_headers
 from .store import memory
+from . import provenance as _prov
+from .memory_review import on_access as _conflict_check
 from .identity import _clamp_users, merge_scopes, norm_user, registry
 from .llm import llm_conf
 from .calendar import _cal_local_tz, _cal_only, _caldav_creds_for, _calendar_events
@@ -164,13 +166,17 @@ async def ask_brain(req: AskRequest):
             # crescono da sole.
             if "supersession" in tags or "full-consolidation" in tags:
                 continue
-            layers[layer].append({
+            item = {
                 "layer": layer, "id": m.get("id"), "user_id": uid,
                 "text": m.get("memory", ""), "score": m.get("score"),
                 "date": (meta.get("date") or m.get("updated_at") or m.get("created_at") or "")[:10],
                 "meta": {k: meta.get(k) for k in
                          ("tags", "category", "project", "title", "source", "doc_id") if meta.get(k)},
-            })
+            }
+            if layer == "memory":
+                # SPEC §166: where the fact comes from, for the client's label
+                item["provenance"] = _prov.of(m)
+            layers[layer].append(item)
 
     async def _collect_rag() -> None:
         """UNA chiamata per tutti gli scope, non una per scope.
@@ -702,6 +708,14 @@ async def ask_brain(req: AskRequest):
     # questa settimana» l'appuntamento vero passa davanti al PDF del 2018, che è
     # esattamente il comportamento che mancava. Il tetto di otto eventi
     # (MAX_EVENTS) impedisce che si prenda tutta la risposta.
+    # SPEC §166: memories and documents retrieved together — numbers that
+    # disagree are flagged now (deterministic; ambiguous pairs go to the
+    # low-priority LLM lane). On access only, never a sweep.
+    if layers["memory"] and layers["document"]:
+        _t_cf = time.perf_counter()
+        _conflict_check(layers["memory"][:8], layers["document"])
+        timings["conflicts"] = round(time.perf_counter() - _t_cf, 3)
+
     PRIORS = {"memory": 1.0, "document": 1.0, "journal": 0.85, "coding_session": 0.7, "knowledge": 1.0, "task": 1.0, "crm": 0.9, "finance": 0.85, "graph": 1.05, "calendar": 1.1}
     K = 20
     now = datetime.now(timezone.utc)
@@ -738,6 +752,8 @@ async def ask_brain(req: AskRequest):
             if ckey:
                 seen.add(ckey)
             s = PRIORS[layer] / (K + rank + 1)
+            if layer == "memory" and it.get("provenance"):
+                s *= _prov.weight(it["provenance"])     # SPEC §166
             # recency multiplier ×1.0–1.5; undated items (documents) get the
             # neutral midpoint so they aren't structurally outranked
             mult = 1.25

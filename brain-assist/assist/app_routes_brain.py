@@ -54,13 +54,48 @@ async def app_memory(memory_id: str, p: Principal = Depends(require_principal)):
 
 class MemoryPatch(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
+    confirm: bool = False       # SPEC §166: «Correggi» from the review — stated by the person
 
 
 @router.patch("/memories/{memory_id}")
 async def app_memory_update(memory_id: str, req: MemoryPatch, p: Principal = Depends(require_principal)):
     await _owned_memory(memory_id, p, write=True)
-    await brain_app.memory_update(memory_id, req.text.strip())
+    await brain_app.memory_update(memory_id, req.text.strip(), confirm=req.confirm)
     return {"status": "updated", "id": memory_id}
+
+
+# SPEC §166: review — the same mem0-api actions the web «Memorie» tab uses
+@router.post("/memories/{memory_id}/confirm")
+async def app_memory_confirm(memory_id: str, p: Principal = Depends(require_principal)):
+    await _owned_memory(memory_id, p, write=True)
+    return await brain_app.memory_confirm(memory_id)
+
+
+class UseDocument(BaseModel):
+    doc_id: Optional[str] = Field(default=None, max_length=2000)
+
+
+@router.post("/memories/{memory_id}/use-document")
+async def app_memory_use_document(memory_id: str, req: UseDocument, p: Principal = Depends(require_principal)):
+    await _owned_memory(memory_id, p, write=True)
+    return await brain_app.memory_use_document(memory_id, req.doc_id)
+
+
+@router.get("/memory-review")
+async def app_memory_review(user_id: Optional[str] = None, limit: int = Query(100, ge=1, le=500),
+                            p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    res = await brain_app.memory_review(uid, limit)
+    return {"user_id": uid, "results": res.get("results") or [], "counts": res.get("counts") or {}}
+
+
+@router.get("/memory-about")
+async def app_memory_about(q: str = Query(min_length=1, max_length=500), user_id: Optional[str] = None,
+                           limit: int = Query(20, ge=1, le=50), p: Principal = Depends(require_principal)):
+    uid = p.ensure(user_id)
+    res = await brain_app.memory_about(uid, q, limit)
+    return {"user_id": uid, "query": q, "results": res.get("results") or [],
+            "documents": res.get("documents") or []}
 
 
 @router.delete("/memories/{memory_id}")

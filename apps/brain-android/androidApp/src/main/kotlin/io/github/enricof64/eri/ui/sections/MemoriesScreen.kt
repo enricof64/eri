@@ -54,6 +54,8 @@ import io.github.enricof64.eri.shared.model.MemoryAdd
 import io.github.enricof64.eri.shared.model.MemoryFacets
 import io.github.enricof64.eri.shared.model.MemoryItem
 import io.github.enricof64.eri.shared.model.MemoryQuery
+import io.github.enricof64.eri.shared.model.FileDoc
+import io.github.enricof64.eri.shared.model.MemoryProvenanceUi
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainChip
@@ -81,6 +83,13 @@ data class MemoriesUi(
     val facets: MemoryFacets = MemoryFacets(),
     val selected: MemoryItem? = null,
     val message: String? = null,
+    /** SPEC §166 «Da rivedere»: conflicts + chat facts nobody confirmed (null = not loaded). */
+    val review: List<MemoryItem>? = null,
+    /** The list shows the review instead of the memories. */
+    val showReview: Boolean = false,
+    /** The source document opened from a memory's chip. */
+    val doc: Load<FileDoc>? = null,
+    val docPage: Int? = null,
 )
 
 /** Id degli scope agente nascosti dai chip (vedi [MemoriesViewModel.scopeUsers]). */
@@ -103,9 +112,21 @@ class MemoriesViewModel(app: AppContainer, private val space: String? = null) : 
         if (space != null) emptyList()
         else repo.scopeUsers().filter { it !in AGENT_SCOPES }
 
-    init { reload(); loadFacets() }
+    init { reload(); loadFacets(); loadReview() }
 
-    override fun onProfileChanged() { _state.value = MemoriesUi(); reload(); loadFacets() }
+    override fun onProfileChanged() { _state.value = MemoriesUi(); reload(); loadFacets(); loadReview() }
+
+    /** SPEC §166: the «Da rivedere» list, the same API as the web «Memorie» tab. */
+    fun loadReview() = guard({}) {
+        val r = repo.api(space).memoryReview(_state.value.query.userId)
+        _state.update { it.copy(review = MemoryProvenanceUi.sortReview(r.results)) }
+        if (_state.value.showReview) reload()
+    }
+
+    fun toggleReview() {
+        _state.update { it.copy(showReview = !it.showReview) }
+        reload()
+    }
 
     private fun loadFacets() = guard({}) {
         val f = repo.api(space).memoryFacets(_state.value.query.userId)
@@ -117,7 +138,7 @@ class MemoriesViewModel(app: AppContainer, private val space: String? = null) : 
         val userChanged = q.userId != _state.value.query.userId
         _state.update { it.copy(query = q) }
         reload(debounceMs)
-        if (userChanged) loadFacets()
+        if (userChanged) { loadFacets(); loadReview() }
     }
 
     fun reload(debounceMs: Long = 0) {
@@ -126,8 +147,15 @@ class MemoriesViewModel(app: AppContainer, private val space: String? = null) : 
         _state.update { it.copy(list = prev?.copy(refreshing = true) ?: Load.Loading) }
         job = viewModelScope.launch {
             if (debounceMs > 0) delay(debounceMs)
+            val q = _state.value.query
             val res = try {
-                Load.Ok(repo.api(space).memories(_state.value.query))
+                when {
+                    _state.value.showReview -> Load.Ok(_state.value.review.orEmpty())
+                    // «Cosa so di te su X» (SPEC §166): provenance + check against the documents
+                    q.text.isNotBlank() && q.category == null && q.tag == null ->
+                        Load.Ok(repo.api(space).memoryAbout(q.text, q.userId, q.limit.coerceAtMost(50)))
+                    else -> Load.Ok(repo.api(space).memories(q))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,8 +180,9 @@ class MemoriesViewModel(app: AppContainer, private val space: String? = null) : 
         reload()
     }
 
+    /** «Correggi»: the person's own text, so it becomes stated and confirmed (SPEC §166). */
     fun update(m: MemoryItem, text: String) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
-        repo.api(space).updateMemory(m.id, text.trim())
+        repo.api(space).updateMemory(m.id, text.trim(), confirm = true)
         val fresh = runCatching { repo.api(space).memory(m.id) }.getOrElse { m.copy(memory = text.trim()) }
         _state.update { s ->
             val list = (s.list as? Load.Ok)?.let { ok -> ok.copy(data = ok.data.map { if (it.id == m.id) fresh else it }) } ?: s.list
@@ -161,11 +190,47 @@ class MemoriesViewModel(app: AppContainer, private val space: String? = null) : 
         }
     }
 
+    private fun replace(fresh: MemoryItem, message: String) = _state.update { s ->
+        val list = (s.list as? Load.Ok)?.let { ok -> ok.copy(data = ok.data.map { if (it.id == fresh.id) fresh else it }) } ?: s.list
+        val review = s.review?.mapNotNull { if (it.id != fresh.id) it else fresh.takeIf { f -> f.provenance?.needsReview == true } }
+        s.copy(selected = if (s.selected?.id == fresh.id) fresh else s.selected, list = list, review = review, message = message)
+    }
+
+    fun confirm(m: MemoryItem) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
+        repo.api(space).confirmMemory(m.id)
+        val fresh = runCatching { repo.api(space).memory(m.id) }.getOrElse { MemoryProvenanceUi.confirmed(m, "now") }
+        replace(fresh, "Memoria confermata")
+    }
+
+    fun useDocument(m: MemoryItem) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
+        repo.api(space).useDocument(m.id, m.provenance?.conflicts?.firstOrNull()?.docId)
+        val fresh = runCatching { repo.api(space).memory(m.id) }.getOrElse { m }
+        replace(fresh, "Memoria aggiornata col valore del documento")
+    }
+
+    /** The chip: the source document's text (the page is shown as a hint). */
+    fun openDocument(m: MemoryItem) {
+        val id = MemoryProvenanceUi.documentId(m) ?: return
+        _state.update { it.copy(doc = Load.Loading, docPage = m.provenance?.page) }
+        viewModelScope.launch {
+            val res = try {
+                Load.Ok(repo.api(space).file(id, m.userId, m.provenance?.source))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.toErr("Documento non disponibile")
+            }
+            _state.update { if (it.doc == null) it else it.copy(doc = res) }
+        }
+    }
+
+    fun closeDocument() = _state.update { it.copy(doc = null, docPage = null) }
+
     fun delete(m: MemoryItem) = guard({ msg -> _state.update { it.copy(message = msg) } }) {
         repo.api(space).deleteMemory(m.id)
         _state.update { s ->
             val list = (s.list as? Load.Ok)?.let { ok -> ok.copy(data = ok.data.filterNot { it.id == m.id }) } ?: s.list
-            s.copy(selected = null, list = list, message = "Memoria cancellata")
+            s.copy(selected = null, list = list, review = s.review?.filterNot { it.id == m.id }, message = "Memoria cancellata")
         }
     }
 }
@@ -191,10 +256,12 @@ fun MemoriesScreen(space: String? = null) {
     ListDetail(
         hasSelection = ui.selected != null,
         onCloseDetail = { vm.select(null) },
-        list = { _ -> MemoriesList(ui, vm.scopeUsers, vm::setQuery, { vm.reload() }, vm::select, onAdd = { adding = true }) },
+        list = { _ -> MemoriesList(ui, vm.scopeUsers, vm::setQuery, { vm.reload(); vm.loadReview() }, vm::select, onAdd = { adding = true }, onReview = vm::toggleReview) },
         detail = { wide -> ui.selected?.let { MemoryDetail(it, wide, vm) } },
         emptyDetail = { EmptyHint(Icons.Rounded.Psychology, "Scegli una memoria per vederne i dettagli") },
     )
+
+    ui.doc?.let { DocumentDialog(it, ui.docPage, vm::closeDocument) }
 
     if (adding) AddMemoryDialog(vm.scopeUsers, ui.facets.categories.map { it.name }, onDismiss = { adding = false }) { t, c, u ->
         vm.add(t, c, u); adding = false
@@ -214,6 +281,7 @@ internal fun MemoriesList(
     reload: () -> Unit,
     select: (MemoryItem) -> Unit,
     onAdd: () -> Unit,
+    onReview: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Box(Modifier.fillMaxSize()) {
@@ -227,8 +295,13 @@ internal fun MemoriesList(
                 )
             }
             var text by rememberSaveable { mutableStateOf(ui.query.text) }
-            BrainSearchField(text, { text = it; setQuery(ui.query.copy(text = it), 350) }, "Cerca nelle memorie…", Modifier.padding(horizontal = 16.dp))
+            BrainSearchField(text, { text = it; setQuery(ui.query.copy(text = it), 500) }, "Cosa so di te su…", Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(10.dp))
+            // SPEC §166: «Da rivedere» — conflicts with a document and unconfirmed chat facts
+            val toReview = ui.review?.size ?: 0
+            if (toReview > 0 || ui.showReview) ChipLine {
+                BrainChip("Da rivedere · $toReview", ui.showReview, onReview, dot = BrainTheme.colors.amber)
+            }
             if (scopeUsers.size > 1) ChipLine {
                 scopeUsers.forEach { u ->
                     BrainChip(u.replaceFirstChar(Char::titlecase), (ui.query.userId ?: scopeUsers.first()) == u, { setQuery(ui.query.copy(userId = u, category = null, tag = null), 0) })
@@ -285,6 +358,11 @@ private fun MemoryRow(m: MemoryItem, selected: Boolean, onClick: () -> Unit) {
                 }
                 Text(listOfNotNull(m.category, date, m.score?.let { "%.2f".format(it) }).joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1)
             }
+            // SPEC §166: where it comes from, and the review state in words
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(MemoryProvenanceUi.sourceLabel(m), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                MemoryProvenanceUi.badge(m)?.let { Text(it.uppercase(), style = BrainType.meta, color = badgeColor(m, c)) }
+            }
         }
         HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
     }
@@ -298,7 +376,7 @@ private fun MemoryDetail(m: MemoryItem, wide: Boolean, vm: MemoriesViewModel) {
     var confirmDelete by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         DetailTopBar("Memoria", wide, onBack = { vm.select(null) }) {
-            IconButton(onClick = { editing = !editing; draft = m.memory }) { Icon(Icons.Rounded.Edit, "Modifica") }
+            IconButton(onClick = { editing = !editing; draft = m.memory }) { Icon(Icons.Rounded.Edit, "Correggi") }
             IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Cancella", tint = MaterialTheme.colorScheme.error) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.md)) {
@@ -316,6 +394,8 @@ private fun MemoryDetail(m: MemoryItem, wide: Boolean, vm: MemoriesViewModel) {
                 m.category?.let { Tag(it, memoryCategoryColor(it, BrainTheme.colors)) }
                 m.tags.forEach { Tag("#$it", BrainTheme.colors.t2) }
             }
+            Spacer(Modifier.height(Space.lg))
+            ProvenanceCard(m, vm)
             Spacer(Modifier.height(Space.lg))
             MetaLine("Utente", m.userId)
             MetaLine("Valida dal", m.validFrom)
@@ -369,5 +449,62 @@ private fun AddMemoryDialog(users: List<String>, categories: List<String>, onDis
         },
         confirmButton = { TextButton(onClick = { onSave(text, category, user) }, enabled = text.isNotBlank()) { Text("Salva") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
+}
+
+/** SPEC §166: the badge colour — the word carries the meaning, the colour only repeats it. */
+private fun badgeColor(m: MemoryItem, c: io.github.enricof64.eri.ui.theme.BrainPalette): androidx.compose.ui.graphics.Color = when {
+    MemoryProvenanceUi.hasConflict(m) -> c.rose
+    MemoryProvenanceUi.isConfirmed(m) -> c.aqua
+    else -> c.amber
+}
+
+/** Source, confidence, conflict, and the review actions (Conferma, «Usa il documento»). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProvenanceCard(m: MemoryItem, vm: MemoriesViewModel) {
+    val c = BrainTheme.colors
+    var useDoc by remember(m.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text("Fonte", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Text(MemoryProvenanceUi.sourceLabel(m), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+            MemoryProvenanceUi.badge(m)?.let { Text(it.uppercase(), style = BrainType.meta, color = badgeColor(m, c)) }
+        }
+        MemoryProvenanceUi.confidencePct(m)?.let { Text("Affidabilità $it%", style = BrainType.meta, color = c.t3) }
+        MemoryProvenanceUi.conflictLine(m)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.rose) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            if (MemoryProvenanceUi.documentId(m) != null) TextButton(onClick = { vm.openDocument(m) }) { Text("Apri il documento") }
+            if (MemoryProvenanceUi.hasConflict(m)) Button(onClick = { useDoc = true }) { Text("Usa il documento") }
+            if (!MemoryProvenanceUi.isConfirmed(m)) TextButton(onClick = { vm.confirm(m) }) { Text("Conferma: è giusto") }
+        }
+    }
+    if (useDoc) {
+        val cf = m.provenance?.conflicts?.firstOrNull()
+        ConfirmDialog(
+            "Usare il valore del documento?",
+            "La memoria dice ${cf?.memoryValue ?: "?"}, il documento ${cf?.documentValue ?: "?"}. " +
+                "La memoria prenderà il valore del documento e da ora lo citerà come fonte.",
+            "Usa il documento", onConfirm = { vm.useDocument(m); useDoc = false }, onDismiss = { useDoc = false },
+        )
+    }
+}
+
+@Composable
+private fun DocumentDialog(doc: Load<FileDoc>, page: Int?, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text((doc as? Load.Ok)?.data?.title?.ifBlank { null } ?: "Documento") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                page?.takeIf { it > 0 }?.let { Text("Pagina $it", style = MaterialTheme.typography.labelMedium) }
+                when (doc) {
+                    is Load.Ok -> Text(doc.data.text.ifBlank { "Il documento non ha testo leggibile." }, style = MaterialTheme.typography.bodyMedium)
+                    is Load.Err -> Text(doc.message)
+                    Load.Loading -> Text("…")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } },
     )
 }

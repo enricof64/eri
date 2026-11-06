@@ -35,13 +35,36 @@ async def memory_get(memory_id: str) -> dict:
     return d
 
 
-async def memory_update(memory_id: str, text: str) -> dict:
+async def memory_update(memory_id: str, text: str, confirm: bool = False) -> dict:
+    body: Dict[str, Any] = {"memory": text}
+    if confirm:
+        body["confirm"] = True      # SPEC §166: «Correggi» — the person's own text
     return await _req("PATCH", _m(f"/v1/memories/{quote(memory_id, safe='')}"),
-                      json={"memory": text}, timeout=30)
+                      json=body, timeout=30)
 
 
 async def memory_delete(memory_id: str) -> dict:
     return await _req("DELETE", _m(f"/v1/memories/{quote(memory_id, safe='')}"), timeout=20)
+
+
+# ── SPEC §166: memory review ────────────────────────────────────────────────
+async def memory_confirm(memory_id: str) -> dict:
+    return await _req("POST", _m(f"/v1/memories/{quote(memory_id, safe='')}/confirm"), timeout=15)
+
+
+async def memory_use_document(memory_id: str, doc_id: Optional[str]) -> dict:
+    return await _req("POST", _m(f"/v1/memories/{quote(memory_id, safe='')}/use-document"),
+                      json={"doc_id": doc_id} if doc_id else {}, timeout=30)
+
+
+async def memory_review(user_id: str, limit: int = 100) -> dict:
+    return await _req("GET", _m("/v1/memories/review"), params={"user_id": user_id, "limit": limit},
+                      timeout=20)
+
+
+async def memory_about(user_id: str, query: str, limit: int = 20) -> dict:
+    return await _req("POST", _m("/v1/memories/about"), timeout=40,
+                      json={"query": query, "user_id": user_id, "limit": limit, "check": True})
 
 
 def _mtype(m: dict) -> str:

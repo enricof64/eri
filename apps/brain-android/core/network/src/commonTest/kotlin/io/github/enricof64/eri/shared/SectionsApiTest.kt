@@ -69,6 +69,26 @@ class SectionsApiTest {
         assertEquals("Bearer sbmcp_t", seen[1].headers[HttpHeaders.Authorization])
     }
 
+    @Test fun memoryReviewActionsHitTheSameApiAsTheWeb() = runTest {
+        // SPEC §166
+        val a = api { respond("""{"status":"ok","results":[],"counts":{"conflicts":1}}""", headers = json) }
+        a.updateMemory("m1", "corretto", confirm = true)
+        a.confirmMemory("m1")
+        a.useDocument("m1", "d1")
+        val r = a.memoryReview("family")
+        a.memoryAbout(" cauzione ", "alice")
+        assertEquals("""{"text":"corretto","confirm":true}""", seen[0].body.toByteArray().decodeToString())
+        assertEquals(HttpMethod.Post, seen[1].method)
+        assertEquals("/v1/app/memories/m1/confirm", seen[1].url.encodedPath)
+        assertEquals("/v1/app/memories/m1/use-document", seen[2].url.encodedPath)
+        assertEquals("""{"doc_id":"d1"}""", seen[2].body.toByteArray().decodeToString())
+        assertEquals("/v1/app/memory-review", seen[3].url.encodedPath)
+        assertEquals("family", seen[3].url.parameters["user_id"])
+        assertEquals(1, r.counts["conflicts"])
+        assertEquals("/v1/app/memory-about", seen[4].url.encodedPath)
+        assertEquals("cauzione", seen[4].url.parameters["q"])
+    }
+
     @Test fun locationSharingGetAndPartialPut() = runTest {
         val a = api {
             respond("""{"user_id":"bob","share_with":["family"],"notify_on_lookup":false,"explicit":true,

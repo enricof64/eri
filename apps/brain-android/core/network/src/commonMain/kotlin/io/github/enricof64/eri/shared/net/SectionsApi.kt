@@ -39,6 +39,8 @@ import io.github.enricof64.eri.shared.model.MemoryFacets
 import io.github.enricof64.eri.shared.model.MemoryItem
 import io.github.enricof64.eri.shared.model.MemoryPatch
 import io.github.enricof64.eri.shared.model.MemoryQuery
+import io.github.enricof64.eri.shared.model.MemoryReview
+import io.github.enricof64.eri.shared.model.UseDocument
 import io.github.enricof64.eri.shared.model.PhotoDays
 import io.github.enricof64.eri.shared.model.PhotosOfDay
 import io.github.enricof64.eri.shared.model.SystemParser
@@ -127,8 +129,26 @@ class SectionsApi(
     suspend fun addMemory(body: MemoryAdd): JsonElement =
         send("/v1/app/memories", Verb.POST, body, MemoryAdd.serializer(), JsonElement.serializer())
 
-    suspend fun updateMemory(id: String, text: String): JsonElement =
-        send("/v1/app/memories/${seg(id)}", Verb.PATCH, MemoryPatch(text), MemoryPatch.serializer(), JsonElement.serializer())
+    suspend fun updateMemory(id: String, text: String, confirm: Boolean = false): JsonElement =
+        send("/v1/app/memories/${seg(id)}", Verb.PATCH, MemoryPatch(text, confirm.takeIf { it }), MemoryPatch.serializer(), JsonElement.serializer())
+
+    // SPEC §166: review — the same mem0-api actions the web «Memorie» tab uses
+    suspend fun confirmMemory(id: String): JsonElement =
+        decode(call { http.post("$baseUrl/v1/app/memories/${seg(id)}/confirm") { auth() } }, JsonElement.serializer())
+
+    suspend fun useDocument(id: String, docId: String?): JsonElement =
+        send("/v1/app/memories/${seg(id)}/use-document", Verb.POST, UseDocument(docId), UseDocument.serializer(), JsonElement.serializer())
+
+    suspend fun memoryReview(userId: String? = null): MemoryReview =
+        getJson("/v1/app/memory-review", MemoryReview.serializer()) { userId?.let { parameter("user_id", it) } }
+
+    /** «Cosa so di te su X»: facts with provenance, checked against the documents on the topic. */
+    suspend fun memoryAbout(q: String, userId: String? = null, limit: Int = 20): List<MemoryItem> =
+        getList("/v1/app/memory-about", MemoryItem.serializer(), "results") {
+            parameter("q", q.trim())
+            userId?.let { parameter("user_id", it) }
+            parameter("limit", limit)
+        }
 
     suspend fun deleteMemory(id: String): JsonElement =
         decode(call { http.delete("$baseUrl/v1/app/memories/${seg(id)}") { auth() } }, JsonElement.serializer())

@@ -49,7 +49,9 @@ class MemoryIn(BaseModel):
 async def app_add_memory(req: MemoryIn, p: Principal = Depends(require_principal)):
     uid = p.ensure_write(req.user_id)
     tags = [t.strip().lower() for t in (req.tags or []) if t.strip()] or ["brain-app"]
-    return await brain.add_memory(req.text, uid, tags=tags, category=req.category, infer=req.infer)
+    # SPEC §166: typed by the person in the app
+    return await brain.add_memory(req.text, uid, tags=tags, category=req.category, infer=req.infer,
+                                  provenance={"kind": "stated", "channel": "app"}, source_ui="app")
 
 
 @router.get("/journal")

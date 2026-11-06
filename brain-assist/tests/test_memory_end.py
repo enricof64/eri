@@ -301,7 +301,10 @@ def test_live_payload_shape_matches_hermes_plugin(client, fake, monkeypatch):
     f1, f2 = b.end_facts()
     assert f1["messages"] == [{"role": "user", "content": "Erin abita in rue X 3 a Lione"}]
     assert f1["infer"] is False and f1["user_id"] == "erin" and "text" not in f1
+    prov = f1["metadata"].pop("provenance")     # SPEC §166: the conversation it came from
     assert f1["metadata"] == {"source_ui": "app", "fact_key": "home_address"}
+    assert prov["kind"] == "conversation" and prov["channel"] == "app"
+    assert prov["conversation_id"] and prov["said_by"] is None
     assert f1["category"] == "personal"
     assert "fact_key" not in f2["metadata"] and f2["category"] == "personal"
     j = b.journal[0]
