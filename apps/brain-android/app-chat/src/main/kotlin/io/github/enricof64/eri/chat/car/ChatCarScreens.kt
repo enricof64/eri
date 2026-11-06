@@ -19,6 +19,7 @@ import io.github.enricof64.eri.shared.assist.car.CarCallView
 import io.github.enricof64.eri.shared.assist.car.CarDisplay
 import io.github.enricof64.eri.shared.assist.car.CarOrb
 import io.github.enricof64.eri.shared.model.ApprovalCard
+import io.github.enricof64.eri.shared.model.DeviceAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -131,4 +132,47 @@ class CarApprovalScreen(
         fun approvalText(card: ApprovalCard): String =
             card.title.ifBlank { card.text }.ifBlank { card.summary.orEmpty() }.ifBlank { "ERI chiede di procedere" }
     }
+}
+
+/**
+ * SPEC §172: a phone action of the car call that needs a yes first (an SMS, a
+ * call, a calendar event). The question is SPOKEN by the session
+ * («Mando a Anna: arrivo tra 10 minuti. Confermi?») and a spoken «sì»/«no»
+ * answers it; these buttons are the alternative. Short text only: Android
+ * Auto trims it further while driving. «Indietro» = «Annulla».
+ */
+class CarConfirmScreen(
+    carContext: CarContext,
+    action: DeviceAction,
+    private val onAnswer: (Boolean) -> Unit,
+) : Screen(carContext) {
+    var action: DeviceAction = action
+        private set
+    private var answered = false
+
+    init {
+        carContext.onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = answer(false)
+        })
+    }
+
+    /** The text was changed by voice («cambia il testo in …»): same screen, new question. */
+    fun update(a: DeviceAction) {
+        action = a
+        invalidate()
+    }
+
+    private fun answer(ok: Boolean) {
+        if (answered) return
+        answered = true
+        onAnswer(ok)
+    }
+
+    override fun onGetTemplate(): Template =
+        MessageTemplate.Builder(CarDisplay.shorten(CarDisplay.confirmQuestion(action), 120))
+            .setTitle("Conferma")
+            .setHeaderAction(Action.APP_ICON)
+            .addAction(Action.Builder().setTitle("Conferma").setFlags(Action.FLAG_PRIMARY).setOnClickListener { answer(true) }.build())
+            .addAction(Action.Builder().setTitle("Annulla").setOnClickListener { answer(false) }.build())
+            .build()
 }

@@ -74,6 +74,7 @@ fun ChatSettingsPage(
                 slots.location()
             }
             "appearance" -> SettingsSubpage(title = stringResource(R.string.settings_appearance), onBack = { sub = null }, modifier) { slots.appearance() }
+            "car" -> SettingsSubpage(title = stringResource(R.string.car_setup_title), onBack = { sub = null }, modifier) { CarSetupSection() }
         }
     }
 }
@@ -117,6 +118,14 @@ private fun SettingsRootPage(
                 title = stringResource(R.string.settings_appearance),
                 summary = "",
                 onClick = { onSubpage("appearance") }
+            )
+            // SPEC §172: the permissions of ERI in Android Auto, granted once here
+            val context = LocalContext.current
+            val missing = remember { CarSetup.missing(context).size + if (CarSetup.micGranted(context)) 0 else 1 }
+            SettingsRow(
+                title = stringResource(R.string.car_setup_title),
+                summary = if (missing == 0) stringResource(R.string.car_setup_summary_ok) else stringResource(R.string.car_setup_summary_missing, missing),
+                onClick = { onSubpage("car") }
             )
         }
     }

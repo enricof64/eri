@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEC §172: «Enable ERI in the car» (Settings → ERI in the car) -->
+<resources>
+    <string name="car_setup_title">ERI in the car</string>
+    <string name="car_setup_summary_ok">Ready: calls, messages, navigation, music</string>
+    <string name="car_setup_summary_missing">To enable: %1$d</string>
+    <string name="car_setup_intro">In Android Auto, in the call with ERI, you can ask her to place a call, send a text, read your messages, take you somewhere, start the music, change the volume, set a timer and tell you your appointments. Permissions cannot be granted at the wheel: enable them here, once. Before calling or texting anyone ERI always asks «Confirm?».</string>
+    <string name="car_setup_enable_all">Enable ERI in the car</string>
+    <string name="car_setup_all_ok">All on: ERI in the car can do everything.</string>
+    <string name="car_setup_enable">Enable</string>
+    <string name="car_setup_on">On</string>
+    <string name="car_setup_mic">Microphone</string>
+    <string name="car_setup_mic_why">To talk to ERI through the car\'s microphone.</string>
+    <string name="car_setup_phone">Phone</string>
+    <string name="car_setup_phone_why">To place the calls you ask for, hands-free in the car. You confirm each call by voice first; ERI pauses while you are on the phone.</string>
+    <string name="car_setup_sms">SMS</string>
+    <string name="car_setup_sms_why">To send the texts you dictate. ERI reads the text back and sends it only when you say «yes».</string>
+    <string name="car_setup_contacts">Contacts</string>
+    <string name="car_setup_contacts_why">To find the number of whoever you name («call Anna»). The address book stays on the phone: only the contact needed goes to the server.</string>
+    <string name="car_setup_notifications">Notification access</string>
+    <string name="car_setup_notifications_why">For «read my messages»: ERI reads aloud the sender and text of recent notifications (WhatsApp, SMS…), only when you ask. Nothing is stored. Enabled from a settings page.</string>
+    <string name="car_setup_calendar">Calendar</string>
+    <string name="car_setup_calendar_why">To tell you the phone\'s appointments and add the ones you dictate (with confirmation).</string>
+    <string name="car_setup_places">Home and work</string>
+    <string name="car_setup_places_why">For «take me home». The addresses stay on this phone.</string>
+    <string name="car_setup_home">Home</string>
+    <string name="car_setup_work">Work</string>
+    <string name="car_setup_save">Save</string>
+    <string name="car_setup_saved">Saved</string>
+    <string name="car_setup_limits">In the car ERI never shows long texts: she says them. She cannot reply on WhatsApp or open apps on the phone yet; alarms are set from the phone.</string>
+</resources>

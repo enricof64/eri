@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.shared
 
+import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.assist.voice.AssistVoiceSession
 import io.github.enricof64.eri.shared.assist.voice.AudioCapture
 import io.github.enricof64.eri.shared.assist.voice.AudioPlayback
@@ -471,6 +472,66 @@ class VoiceSessionTest {
         assertEquals(DevicePermission.SMS, DeviceErrors.missingPermission(res.error))
         assertEquals(DevicePermission.SMS, DeviceErrors.missingPermission(r.session.state.value.lastAction?.detail))
         assertEquals(0, sms.runs)
+    }
+
+    // ── SPEC §172: the phone tools of ERI Chat's car call ───────────────────
+
+    @Test fun carCallReadsTheMessagesWithoutAskingAndConfirmsAnSmsByVoice() = runTest {
+        val read = Tool("read_notifications", Risk.MEDIUM)
+        val sms = Tool("send_sms", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("sì"))
+        val agent = CarPhoneTools.agent(listOf(read, sms))
+        val r = Rig(this, { t -> t in 500..1500 || t in 3000..3400 }, agent, voiceConfirm = port)
+        r.session.start()
+        advanceTimeBy(2400)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        // «leggimi i messaggi»: announced LOW in the car, runs at once
+        r.transport.server(ServerMessage.DeviceActionRequest("a1", id, "read_notifications", risk = Risk.LOW))
+        runCurrent()
+        assertEquals(1, read.runs)
+        assertTrue(port.said.isEmpty())
+        // «scrivi a Anna che arrivo tra 10 minuti»: said, heard, then sent
+        val args = buildJsonObject { put("to", "Anna"); put("text", "arrivo tra 10 minuti") }
+        r.transport.server(ServerMessage.DeviceActionRequest("a2", id, "send_sms", args, Risk.HIGH))
+        runCurrent()
+        assertEquals(listOf("Mando a Anna: arrivo tra 10 minuti. Confermi?"), port.said)
+        assertEquals(0, sms.runs)
+        advanceTimeBy(2500)
+        assertEquals(1, sms.runs)
+        assertEquals(listOf("a1" to true, "a2" to true), r.transport.all<ClientMessage.ActionResult>().map { it.id to it.ok })
+    }
+
+    @Test fun carCallMissingPermissionTellsWhatToEnableWithoutACard() = runTest {
+        val call = Tool("call", Risk.HIGH, missing = DevicePermission.PHONE)
+        val port = FakeConfirmPort(listOf("sì"))
+        val r = Rig(this, ::oneUtterance, CarPhoneTools.agent(listOf(call)), voiceConfirm = port)
+        r.session.start()
+        advanceTimeBy(2400)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        r.transport.server(ServerMessage.DeviceActionRequest("a1", id, "call", buildJsonObject { put("to", "Anna") }, Risk.HIGH))
+        runCurrent()
+        assertEquals(VoicePhase.THINKING, r.phase)        // no «Confermi?» for a call that cannot start
+        assertTrue(port.said.isEmpty())
+        val res = r.transport.all<ClientMessage.ActionResult>().single()
+        assertFalse(res.ok)
+        assertEquals(DevicePermission.PHONE, DeviceErrors.missingPermission(res.error))
+        assertTrue(CarPhoneTools.SETUP_PAGE in res.error.orEmpty())
+        assertEquals(0, call.runs)
+    }
+
+    @Test fun carCallSpokenNoPlacesNoCall() = runTest {
+        val call = Tool("call", Risk.HIGH)
+        val port = FakeConfirmPort(listOf("no"))
+        val r = Rig(this, { t -> t in 500..1500 || t in 3000..3400 }, CarPhoneTools.agent(listOf(call)), voiceConfirm = port)
+        r.session.start()
+        advanceTimeBy(2400)
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        r.transport.server(ServerMessage.DeviceActionRequest("a1", id, "call", buildJsonObject { put("to", "Anna"); put("name", "Anna") }, Risk.HIGH))
+        runCurrent()
+        assertEquals(listOf("Chiamo Anna. Confermi?"), port.said)
+        advanceTimeBy(2500)
+        assertEquals(0, call.runs)
+        assertEquals(false, r.transport.all<ClientMessage.ActionResult>().single().ok)
     }
 
     @Test fun textTurnDoesNotOpenTheMicrophoneAfterwards() = runTest {

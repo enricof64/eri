@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.device
+package io.github.enricof64.eri.assist.device
 
 import android.Manifest
 import android.content.ContentUris
@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
-import io.github.enricof64.eri.agenda.AgendaSettings
 import io.github.enricof64.eri.shared.device.DefinedTool
 import io.github.enricof64.eri.shared.device.DeviceErrors
 import io.github.enricof64.eri.shared.device.DevicePermission
@@ -37,7 +36,7 @@ import java.util.Locale
 
 // Calendario del TELEFONO (CalendarContract): ciò che il Samsung sincronizza
 // (Google, Samsung, DAVx5…). Il calendario del Second Brain resta lo strumento
-// server `calendar_list`. STATO: compila; NON eseguito su un telefono.
+// server `calendar_list`. Shared by Second Brain and ERI Chat in the car (SPEC §172).
 
 /** Da campi ISO (shared) a istante, col fuso del testo o Europe/Paris. */
 fun IsoDateTime.toZoned(): ZonedDateTime {
@@ -53,7 +52,14 @@ private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm", Locale.ITALIAN)
 // (e non in un aiuto condiviso): lint (MissingPermission) li riconosce solo lì.
 private const val GRANTED = PackageManager.PERMISSION_GRANTED
 
-class CalendarEventsTool(private val context: Context) : DefinedTool(PhoneTools.CALENDAR_EVENTS) {
+/**
+ * [calendarIds]: the calendars to read (empty = every visible one). Second
+ * Brain passes the ones ticked in ERI Agenda's settings; ERI Chat reads all.
+ */
+class CalendarEventsTool(
+    private val context: Context,
+    private val calendarIds: () -> List<Long> = { emptyList() },
+) : DefinedTool(PhoneTools.CALENDAR_EVENTS) {
     override suspend fun execute(args: JsonObject): DeviceToolResult = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != GRANTED) {
             return@withContext DeviceErrors.permissionRequired(DevicePermission.CALENDAR)
@@ -71,8 +77,8 @@ class CalendarEventsTool(private val context: Context) : DefinedTool(PhoneTools.
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, begin.toEpochMilli()); ContentUris.appendId(it, end.toEpochMilli())
         }.build()
-        // ERI Agenda: with calendars ticked in its settings, only those are read.
-        val ticked = AgendaSettings.get(context).calendarIds.mapNotNull { it.toLongOrNull() }
+        // ERI Agenda (Second Brain): with calendars ticked in its settings, only those are read.
+        val ticked = calendarIds()
         val where = "${CalendarContract.Instances.VISIBLE} = 1" +
             if (ticked.isEmpty()) "" else " AND ${CalendarContract.Instances.CALENDAR_ID} IN (${ticked.joinToString(",") { "?" }})"
         val whereArgs = ticked.map { it.toString() }.toTypedArray().takeIf { it.isNotEmpty() }

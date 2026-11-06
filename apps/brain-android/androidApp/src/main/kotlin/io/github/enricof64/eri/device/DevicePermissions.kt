@@ -1,11 +1,8 @@
 package io.github.enricof64.eri.device
 
-import android.Manifest
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -44,9 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import io.github.enricof64.eri.assist.BrainVoiceInteractionService
+import io.github.enricof64.eri.assist.device.DeviceAccess
 import io.github.enricof64.eri.shared.device.DevicePermission
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
@@ -60,26 +56,10 @@ import io.github.enricof64.eri.ui.theme.Space
  * e l'Assist mostra il chip «Consenti …» (vedi DeviceUi.kt).
  */
 object DevicePermissions {
-    /** Permessi runtime (dialog di sistema). Vuoto = si concede dalle impostazioni. */
-    fun runtime(p: DevicePermission): Array<String> = when (p) {
-        DevicePermission.CONTACTS -> arrayOf(Manifest.permission.READ_CONTACTS)
-        DevicePermission.SMS -> arrayOf(Manifest.permission.SEND_SMS)
-        DevicePermission.PHONE -> arrayOf(Manifest.permission.CALL_PHONE)
-        DevicePermission.CALENDAR -> arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-        // both: Android 12+ lets the person pick «approssimativa» in the same dialog
-        DevicePermission.LOCATION -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        DevicePermission.NOTIFICATIONS, DevicePermission.DND -> emptyArray()
-    }
+    /** Permessi runtime (dialog di sistema). Vuoto = si concede dalle impostazioni. Shared: [DeviceAccess]. */
+    fun runtime(p: DevicePermission): Array<String> = DeviceAccess.runtime(p)
 
-    fun granted(context: Context, p: DevicePermission): Boolean = when (p) {
-        DevicePermission.NOTIFICATIONS ->
-            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-        DevicePermission.DND ->
-            context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
-        // precise OR approximate is enough (approximate = ~1 km answers)
-        DevicePermission.LOCATION -> runtime(p).any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-        else -> runtime(p).all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-    }
+    fun granted(context: Context, p: DevicePermission): Boolean = DeviceAccess.granted(context, p)
 
     /** La pagina delle impostazioni per i permessi «speciali». */
     fun settingsIntent(context: Context, p: DevicePermission): Intent = when (p) {

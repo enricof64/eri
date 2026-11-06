@@ -15,10 +15,14 @@ import io.github.enricof64.eri.assist.car.CAR_TAG
 import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
 import io.github.enricof64.eri.chat.BuildConfig
 import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.chat.ui.CarSetup
+import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.assist.car.YesNo
 import io.github.enricof64.eri.shared.model.ApprovalCard
+import io.github.enricof64.eri.shared.model.DeviceAction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -46,19 +50,39 @@ class ChatCarAppService : CarAppService() {
     override fun onCreateSession(): Session = ChatCarSession()
 }
 
-/** One session = Android Auto connected. Holds the call and its approvals. */
+/** One session = Android Auto connected. Holds the call, its approvals and its phone-action confirmations. */
 class ChatCarSession : Session() {
     private var approvalJob: Job? = null
     private var approvalScreen: CarApprovalScreen? = null
+    private var confirmScreen: CarConfirmScreen? = null
+    private var confirmTimeout: Job? = null
 
     override fun onCreateScreen(intent: Intent): Screen {
         val app = carContext.chatContainer
-        val call = ChatCarCall(carContext, app)
         val confirmer = CarVoiceConfirmer(carContext)
+        val call = ChatCarCall(carContext, app, confirmer)
         call.onApproval = { card -> showApproval(call, confirmer, card) }
+        // SPEC §172: a timer set in the car ends → said in the car, and a short toast
+        call.onTimerEnd = { label ->
+            lifecycleScope.launch {
+                val text = CarTimerTool.endText(label)
+                CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()
+                confirmer.say(text)
+            }
+        }
+        // SPEC §172: «Mando a Anna: …. Confermi?» — the voice asks, the car screen offers the buttons
+        lifecycleScope.launch { call.pending.collect { a -> showConfirm(call, a) } }
+        // SPEC §172: a permission still to grant is said once, briefly; the call works without it
+        lifecycleScope.launch {
+            delay(1_500)
+            CarPhoneTools.missingHint(CarSetup.missing(carContext))?.let {
+                CarToast.makeText(carContext, it, CarToast.LENGTH_LONG).show()
+            }
+        }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
                 approvalJob?.cancel()
+                confirmTimeout?.cancel()
                 confirmer.close()
                 call.close()
             }
@@ -107,6 +131,29 @@ class ChatCarSession : Session() {
         }
     }
 
+    /** The «Conferma» screen follows the session's pending action: shown with it, gone when it is answered. */
+    private fun showConfirm(call: ChatCarCall, action: DeviceAction?) {
+        val sm = carContext.getCarService(ScreenManager::class.java)
+        val current = confirmScreen
+        if (current != null && current.action.id == action?.id) {
+            if (action != current.action) current.update(action)   // «cambia il testo in …»
+            return
+        }
+        confirmTimeout?.cancel()
+        confirmTimeout = null
+        current?.let { s -> confirmScreen = null; if (sm.top === s) sm.pop() else sm.remove(s) }
+        if (action == null) return
+        val screen = CarConfirmScreen(carContext, action) { ok -> call.resolveConfirmation(ok) }
+        confirmScreen = screen
+        sm.push(screen)
+        // no answer at all (neither voice nor buttons): nothing runs
+        confirmTimeout = lifecycleScope.launch {
+            delay(CONFIRM_TIMEOUT_MS)
+            Log.i(CAR_TAG, "conferma ${action.name} in auto: nessuna risposta, annullo")
+            call.resolveConfirmation(false)
+        }
+    }
+
     private fun endApproval() {
         approvalJob?.cancel()
         approvalJob = null
@@ -119,5 +166,7 @@ class ChatCarSession : Session() {
     private companion object {
         /** No answer (neither voice nor buttons): denied, nothing runs. */
         const val APPROVAL_TIMEOUT_MS = 45_000L
+        /** The same for a phone action (SMS, call): longer, the voice may ask twice. */
+        const val CONFIRM_TIMEOUT_MS = 60_000L
     }
 }
