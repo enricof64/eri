@@ -49,6 +49,7 @@ from .turns import BACKGROUND_CLIENTS
 from .tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
 from .mcp_client import is_mcp_selector, tools_for as mcp_tools_for
 from .agents import consult as consult_mod
+from . import share as share_mod
 from .eval import policy as eval_policy
 
 log = logging.getLogger("brain-assist.orchestrator")
@@ -491,6 +492,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     files = list(files or [])
     if image is None:
         image = next((f.image for f in files if f.image is not None), None)
+    # SPEC §165: a share from another app is handled, not described
+    shared = share_mod.of_context(context)
+    if not text and shared is not None and (files or image is not None):
+        text = share_mod.DEFAULT_QUESTION
     if not text and files and not (image is not None and len(files) == 1):
         text = DEFAULT_FILE_QUESTION
     if not text and image is not None:
@@ -779,6 +784,15 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             if hb:
                 blocks.append(hb)
                 timings["consult_hint"] = True
+        if shared is not None:
+            # SPEC §165: what a share is for, in the user message (system prompt constant)
+            docs = any(f.kind != "image" for f in files)
+            blocks.append(share_mod.block(
+                shared, image=image is not None, document=docs,
+                text=share_mod.has_text(text),
+                consult=agent is None and consult_mod.NAME in r.server_tools and not deep))
+            timings["share"] = {"from": shared.get("from") or None, "image": image is not None,
+                                "documents": docs}
         if deep:
             blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
         brain_block = "\n".join(blocks)

@@ -62,7 +62,17 @@ data class AssistContext(
     val battery: Int? = null,
     @SerialName("local_time") val localTime: String? = null,
     val timezone: String? = null,
+    /** SPEC §165: this turn is a share from another app (null = not a share). */
+    val share: TurnShare? = null,
 )
+
+/**
+ * SPEC §165: the mark of a turn shared from another app («Condividi con ERI»).
+ * [from] = the sharing app's label, best effort (the server treats it as data).
+ * On REST it travels in `context.share`, on the WebSocket in the `text` message.
+ */
+@Serializable
+data class TurnShare(val from: String? = null)
 
 @Serializable
 data class GeoPoint(val lat: Double, val lon: Double, val accuracy: Double? = null)

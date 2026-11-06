@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat.share
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -76,6 +77,9 @@ import io.github.enricof64.eri.shared.model.MemoryCreate
 import io.github.enricof64.eri.shared.model.ServerConfirm
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.net.AgentsApi
+import io.github.enricof64.eri.shared.net.ConversationQuery
+import io.github.enricof64.eri.shared.net.HistoryApi
+import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.share.FileKind
 import io.github.enricof64.eri.shared.share.FileUpload
@@ -159,8 +163,20 @@ class ShareActivity : ComponentActivity() {
             text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT),
             items = uris.map { describe(it) },
+            from = referrerLabel(),
         )
     }
+
+    /** SPEC §165: the label of the app that shared (Activity referrer), best effort; never our own. */
+    private fun referrerLabel(): String? = runCatching {
+        val pkg = referrer?.takeIf { it.scheme == "android-app" }?.host
+        if (pkg.isNullOrEmpty() || pkg == packageName) null
+        else {
+            val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+            else @Suppress("DEPRECATION") packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }
+    }.getOrNull()
 
     private fun describe(uri: Uri): SharedItemInfo {
         var name: String? = null
@@ -207,6 +223,10 @@ data class ShareSheetUi(
     val confirm: ServerConfirm? = null,
     /** The chat request is ready: the Activity opens the chat. */
     val openChat: Boolean = false,
+    /** SPEC §165: the person's most recent writable personal conversation («Continua l'ultima»). */
+    val lastChat: HistoryConversation? = null,
+    /** «Chiedi a ERI» continues [lastChat] instead of starting a new conversation (default: new). */
+    val continueLast: Boolean = false,
 )
 
 class ShareSheetViewModel(
@@ -227,14 +247,17 @@ class ShareSheetViewModel(
         val pid = fromShortcut ?: st.active?.id
         _state.update { it.copy(profiles = st.profiles, profileId = pid, preselected = shortcut?.second.takeIf { fromShortcut != null }) }
         pid?.let(::loadAgents)
+        pid?.let(::loadLastChat)
         viewModelScope.launch(Dispatchers.IO) { runCatching { SharedFiles.sweep(appContext) } }
     }
 
     fun selectProfile(id: String) {
         if (id == _state.value.profileId || _state.value.busy) return
         session = null
-        _state.update { it.copy(profileId = id, agents = emptyList(), preselected = null, results = emptyList(), confirm = null) }
+        _state.update { it.copy(profileId = id, agents = emptyList(), preselected = null, results = emptyList(), confirm = null,
+            lastChat = null, continueLast = false) }
         loadAgents(id)
+        loadLastChat(id)
     }
 
     private fun loadAgents(profileId: String) {
@@ -259,6 +282,30 @@ class ShareSheetViewModel(
         }
     }
 
+    /** SPEC §165: the last personal conversation, for «Continua l'ultima» (none offered when it fails). */
+    private fun loadLastChat(profileId: String) {
+        viewModelScope.launch {
+            val last = try {
+                val p = app.profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return@launch
+                val token = app.profiles.token(p.id) ?: return@launch
+                HistoryApi(p.serverUrl, token, app.http)
+                    .conversations(ConversationQuery(everywhere = true, space = "personal", limit = 5)).results
+                    .let(ShareRouter::lastWritable)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i(ShareActivity.TAG, "last chat not loaded: ${e.javaClass.simpleName}")
+                null
+            }
+            if (_state.value.profileId == profileId) _state.update { it.copy(lastChat = last) }
+        }
+    }
+
+    /** «Nuova conversazione» (false) or «Continua l'ultima» (true). */
+    fun setContinueLast(on: Boolean) {
+        _state.update { it.copy(continueLast = on && it.lastChat != null) }
+    }
+
     private suspend fun agentsApi(profileId: String): AgentsApi? {
         val p = app.profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return null
         val token = app.profiles.token(p.id) ?: return null
@@ -281,7 +328,8 @@ class ShareSheetViewModel(
                     // launchers rank Direct Share targets by use
                     runCatching { ShortcutManagerCompat.reportShortcutUsed(appContext, AgentShortcutIds.encode(pid, d.agentId)) }
                 }
-                ChatRequestInbox.post(ShareRouter.chatRequest(d, prompt, payload, pid, attachments) ?: return@launch)
+                val continueId = s.lastChat?.id?.takeIf { s.continueLast }
+                ChatRequestInbox.post(ShareRouter.chatRequest(d, prompt, payload, pid, attachments, continueId) ?: return@launch)
                 _state.update { it.copy(openChat = true) }
             } catch (e: CancellationException) {
                 throw e
@@ -476,7 +524,19 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
                 modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
             )
 
-            // destinations
+            // destinations: SPEC §165 — a new conversation (default) or the last one
+            s.lastChat?.let { last ->
+                Spacer(Modifier.height(Space.sm))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    FilterChip(selected = !s.continueLast, onClick = { vm.setContinueLast(false) }, enabled = !s.busy,
+                        label = { Text(stringResource(R.string.share_new_chat)) })
+                    FilterChip(selected = s.continueLast, onClick = { vm.setContinueLast(true) }, enabled = !s.busy,
+                        label = {
+                            Text(stringResource(R.string.share_continue_chat, last.title.ifBlank { stringResource(R.string.share_untitled_chat) }),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        })
+                }
+            }
             Spacer(Modifier.height(Space.md))
             Button(onClick = { vm.openChat(ShareDestination.AskEri, prompt) }, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.AutoAwesome, null)

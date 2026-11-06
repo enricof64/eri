@@ -22,6 +22,8 @@ data class ShareInput(
     val text: String?,
     val subject: String?,
     val items: List<SharedItemInfo>,
+    /** SPEC §165: the sharing app's label (Activity referrer), best effort; null = unknown. */
+    val from: String? = null,
 )
 
 enum class FileKind { IMAGE, PDF, TEXT, OTHER }
@@ -43,6 +45,8 @@ data class SharePayload(
     val subject: String? = null,
     val files: List<ShareFile> = emptyList(),
     val rejected: List<Rejected> = emptyList(),
+    /** SPEC §165: the sharing app's label, cleaned ([ShareParser.cleanFrom]). */
+    val from: String? = null,
 ) {
     val isEmpty: Boolean get() = text.isNullOrBlank() && files.isEmpty()
     val hasFiles: Boolean get() = files.isNotEmpty()
@@ -98,8 +102,16 @@ object ShareParser {
             subject = input.subject?.trim()?.takeIf { it.isNotEmpty() && it != text },
             files = files,
             rejected = rejected,
+            from = cleanFrom(input.from),
         )
     }
+
+    /** The sharing app's label for the server: one line, printable, at most [FROM_MAX] characters. */
+    fun cleanFrom(raw: String?): String? =
+        raw?.replace(Regex("""[\u0000-\u001f\u007f\[\]]"""), " ")?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }
+            ?.joinToString(" ")?.take(FROM_MAX)?.trim()?.takeIf { it.isNotEmpty() }
+
+    const val FROM_MAX = 60
 
     /** Nome sicuro da mostrare e da mandare: solo l'ultima parte, niente separatori. */
     fun displayName(item: SharedItemInfo, index: Int): String {
@@ -180,6 +192,10 @@ object ShareMessage {
         }
         return listOfNotNull(ask.ifEmpty { null }, shared).joinToString("\n\n")
     }
+
+    /** SPEC §165: the turn's share mark (the server answers «what it is · cause · what I do»). */
+    fun mark(p: SharePayload): io.github.enricof64.eri.shared.model.TurnShare =
+        io.github.enricof64.eri.shared.model.TurnShare(from = p.from)
 
     /** Sotto-titolo della scheda: «2 file · 3,4 MB» o «link» o «testo». */
     fun summary(p: SharePayload): String = when {

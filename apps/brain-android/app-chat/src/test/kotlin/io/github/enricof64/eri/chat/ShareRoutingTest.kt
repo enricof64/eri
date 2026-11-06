@@ -7,12 +7,13 @@ import io.github.enricof64.eri.chat.share.ShareDestination
 import io.github.enricof64.eri.chat.share.ShareRouter
 import io.github.enricof64.eri.chat.share.ShareTopic
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.model.TurnShare
 import io.github.enricof64.eri.shared.share.ShareInput
 import io.github.enricof64.eri.shared.share.ShareParser
 import io.github.enricof64.eri.shared.share.SharedItemInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -56,7 +57,7 @@ class ShareRoutingTest {
         assertEquals(ShareRouter.SUGGESTED_MAX, s.size)
     }
 
-    @Test fun aPromptSendsTheChatRightAwayWithoutOneItWaitsInTheComposer() {
+    @Test fun oneTapSendsTheShareRightAwayNoteOrNot() {
         val p = text("https://example.org/article", subject = "Un articolo")
         val att = listOf(PendingAttachment("1", "content://me/shared/a.pdf", "a.pdf", "application/pdf", 10))
         val ask = ShareRouter.chatRequest(ShareDestination.AskEri, "riassumilo", p, "prof1", att)!!
@@ -65,10 +66,35 @@ class ShareRoutingTest {
         assertEquals("prof1", ask.profileId)
         assertTrue(ask.text.startsWith("riassumilo") && "https://example.org/article" in ask.text)
         assertEquals(att, ask.attachments)
+        assertEquals(TurnShare(), ask.share, "SPEC §165: every share turn carries the mark")
+        // SPEC §165: no note is still one tap (the server's share rule says what to do)
         val agent = ShareRouter.chatRequest(ShareDestination.Agent("chef"), "  ", p, "prof1", emptyList())!!
-        assertFalse(agent.send)
+        assertTrue(agent.send)
         assertEquals("chef", agent.agentId)
+        val bare = ShareRouter.chatRequest(ShareDestination.AskEri, "", file("Screenshot_1.png", "image/png"), "prof1", att)!!
+        assertTrue(bare.send && bare.text.isEmpty(), "a screenshot alone goes without any text")
         assertNull(ShareRouter.chatRequest(ShareDestination.SaveToBrain, "", p, "prof1", emptyList()))
+    }
+
+    @Test fun continueTheLastConversationOnlyForAskEri() {
+        val p = text("guarda")
+        assertEquals("c1", ShareRouter.chatRequest(ShareDestination.AskEri, "", p, "prof1", emptyList(), continueId = "c1")!!.conversationId)
+        assertNull(ShareRouter.chatRequest(ShareDestination.AskEri, "", p, "prof1", emptyList())!!.conversationId)
+        assertNull(ShareRouter.chatRequest(ShareDestination.Agent("chef"), "", p, "prof1", emptyList(), continueId = "c1")!!.conversationId,
+            "an agent always gets a new chat")
+        val ro = HistoryConversation(id = "r", readOnly = true)
+        val arch = HistoryConversation(id = "a", archived = true)
+        val ok = HistoryConversation(id = "ok", title = "Ieri")
+        assertEquals("ok", ShareRouter.lastWritable(listOf(ro, arch, ok))?.id)
+        assertNull(ShareRouter.lastWritable(listOf(ro)))
+    }
+
+    @Test fun theSharingAppsLabelIsCleanedAndCarried() {
+        val p = ShareParser.parse(ShareInput(ShareParser.ACTION_SEND, "image/png", null, null,
+            listOf(SharedItemInfo("content://x/s.png", "s.png", "image/png", 10)), from = "  Aurral\n[x] " + "y".repeat(100)))
+        assertEquals(("Aurral x " + "y".repeat(100)).take(ShareParser.FROM_MAX), p.from)
+        assertEquals(p.from, ShareRouter.chatRequest(ShareDestination.AskEri, "", p, "prof1", emptyList())!!.share?.from)
+        assertNull(ShareParser.cleanFrom("  \n "))
     }
 
     @Test fun quickActionsOnTextGoStraightToTheApi() {

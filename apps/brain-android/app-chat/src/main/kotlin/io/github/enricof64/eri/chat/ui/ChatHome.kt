@@ -247,11 +247,23 @@ fun ChatHome(
     // Share sheet, widget, shortcut: a new chat with an agent, attachments, maybe the voice mode.
     val chatRequest = chatRequests?.collectAsStateWithLifecycle()?.value
     val withMic = io.github.enricof64.eri.chat.voice.rememberWithMic(onDenied = { toast(localRes.getString(R.string.mic_denied)) })
-    LaunchedEffect(chatRequest) {
+    // SPEC §165: a share always lands in the personal space; one try to move there first
+    var shareMoveTried by remember { mutableStateOf(false) }
+    LaunchedEffect(chatRequest, spaces?.active?.id, shareMoveTried) {
         val r = chatRequest ?: return@LaunchedEffect
+        val inWork = r.share != null && spaces?.active != null
+        if (inWork && !shareMoveTried) {
+            spaces?.onSelect?.invoke(null)
+            shareMoveTried = true
+            return@LaunchedEffect
+        }
+        shareMoveTried = false
         onChatRequestHandled()
         settings = null
-        conversation.newChatWith(r.agentId, r.text, r.attachments, sendNow = r.send)
+        // still in a work space (the move failed): nothing leaves without the person's tap
+        val sendNow = r.send && !inWork
+        if (r.conversationId != null && !inWork) conversation.continueWith(r.conversationId, r.text, r.attachments, sendNow, r.share)
+        else conversation.newChatWith(r.agentId, r.text, r.attachments, sendNow = sendNow, share = r.share)
         drawer.close()
         if (r.voice && online) withMic { voiceChat.start(scope) { e -> toast(voiceFailed.format(e)) } }
     }

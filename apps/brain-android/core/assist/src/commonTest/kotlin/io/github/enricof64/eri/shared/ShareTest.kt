@@ -143,4 +143,19 @@ class ShareTest {
         val r = BrainApi("https://assist.example", "sbmcp_x", brainHttpClient(engine2)).assist(AssistRequest(text = "sì"))
         assertNull(r.confirm)
     }
+
+    // SPEC §165: the share mark on both wires
+    @Test fun shareMarkTravelsOnRestAndWebSocket() {
+        val p = ShareParser.parse(ShareInput(ShareParser.ACTION_SEND, "image/png", null, null,
+            listOf(item("Screenshot_1.png", "image/png", 10)), from = "ntfy"))
+        val rest = io.github.enricof64.eri.shared.model.BrainJson.encodeToString(AssistRequest.serializer(),
+            AssistRequest(text = "", context = io.github.enricof64.eri.shared.model.AssistContext(share = ShareMessage.mark(p))))
+        assertTrue("\"share\":{\"from\":\"ntfy\"}" in rest, rest)
+        val ws = io.github.enricof64.eri.shared.model.BrainJson.encodeToString(io.github.enricof64.eri.shared.model.ClientMessage.serializer(),
+            io.github.enricof64.eri.shared.model.ClientMessage.Text(turnId = "t", text = "", share = ShareMessage.mark(p)))
+        assertTrue("\"share\":{\"from\":\"ntfy\"}" in ws, ws)
+        val plain = io.github.enricof64.eri.shared.model.BrainJson.encodeToString(io.github.enricof64.eri.shared.model.ClientMessage.serializer(),
+            io.github.enricof64.eri.shared.model.ClientMessage.Text(turnId = "t", text = "ciao"))
+        assertTrue("share" !in plain, "a normal turn carries no mark")
+    }
 }
