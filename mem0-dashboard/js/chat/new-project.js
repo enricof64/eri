@@ -8,6 +8,8 @@
  * The dialog creates projects via POST /v1/code/projects with approval support.
  */
 
+import { spaces as spaceList } from '../space-state.js';
+
 /**
  * Maps a form object to the API body, dropping fields that don't apply to the kind.
  * Trims strings, omits empty optional ones.
@@ -214,7 +216,9 @@ export function openNewProjectDialog(opts) {
     render();
     try {
       const [spaces, def] = await Promise.all([
-        assist('/v1/spaces', { space: false }).catch(() => ({ spaces: [] })),
+        // The spaces come from mem0-api (`/api/v1/spaces`, loaded at start by
+        // spaces.js): brain-assist has no `/v1/spaces`, the call always 404ed.
+        Promise.resolve({ spaces: spaceList() }),
         state.spaceId ? Promise.resolve(null)
           : assist('/v1/code/projects/space', { space: false }).catch(() => null),
       ]);

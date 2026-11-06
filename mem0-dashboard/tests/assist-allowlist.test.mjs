@@ -1,0 +1,248 @@
+// SPEC §169: every brain-assist path the dashboard calls must pass nginx's
+// `/assist/v1/` allowlist — and must be a real brain-assist route.
+//
+// Why a static test: the allowlist is one regex in nginx.conf and the calls are
+// spread over ~30 modules. Twelve paths (news, integrations, spaces, chat prefs,
+// documents, approvals, timers, browser…) answered 404 at nginx in production
+// because nobody added them to the regex: the feature worked against
+// brain-assist in its own tests and failed only behind the dashboard.
+//
+// What it reads, without running the code:
+//   - every '/v1/…' and '/assist/v1/…' string or template literal in js/;
+//   - which side it goes to: `assist(` (or a wrapper ending in `assist`) and a
+//     `/assist/` prefix mean brain-assist, `api(` / `mem(` mean mem0-api; a
+//     literal built elsewhere and called later must be listed in INDIRECT below
+//     (unlisted ones fail the test: that is where the bug hid);
+//   - `${…}` segments become representative ids (ws_…, pr_…, hex…) and a path
+//     passes when one of them matches, the query string dropped.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const DASH = new URL('..', import.meta.url).pathname;
+const REPO = new URL('../..', import.meta.url).pathname;
+
+function walk(dir, ext, out = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'tests' && e.name !== '__pycache__') walk(p, ext, out); } else if (p.endsWith(ext)) out.push(p);
+  }
+  return out;
+}
+
+// ── nginx ───────────────────────────────────────────────────────────────────
+export function allowRegex() {
+  const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
+  const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
+  assert.ok(loc, 'the /assist/v1/ allowlist location is missing from nginx.conf');
+  return new RegExp('^/assist/v1/(' + loc[1] + ')$');
+}
+
+// ── brain-assist routes (APIRouter prefixes + decorators) ───────────────────
+function assistRoutes() {
+  const routes = [];
+  for (const f of walk(join(REPO, 'brain-assist', 'assist'), '.py')) {
+    const src = readFileSync(f, 'utf8');
+    const prefixes = { app: '' };
+    for (const m of src.matchAll(/^(\w+)\s*=\s*APIRouter\(([^)]*)\)/gm)) {
+      const p = m[2].match(/prefix\s*=\s*["']([^"']*)["']/);
+      prefixes[m[1]] = p ? p[1] : '';
+    }
+    for (const m of src.matchAll(/@(\w+)\.(?:get|post|put|patch|delete|websocket|api_route)\(\s*["']([^"']*)["']/g)) {
+      if (!(m[1] in prefixes)) continue;
+      const path = prefixes[m[1]] + m[2];
+      const re = path.replace(/[.+^$()|[\]\\]/g, '\\$&')
+        .replace(/\{[A-Za-z_]\w*:path\}/g, '.+').replace(/\{[A-Za-z_]\w*\}/g, '[^/]+');
+      routes.push(new RegExp('^' + re + '/?$'));
+    }
+  }
+  return routes;
+}
+
+// ── dashboard literals ──────────────────────────────────────────────────────
+const U = '01J0000000000000000000000Z'; // 26 Crockford chars, as the ULIDs
+const IDS = {
+  spaces: ['ws_' + U, 'personal:enrico'], projects: ['pr_' + U], tickets: ['tk_' + U, 'ERI-12'],
+  attachments: ['ta_' + U], sessions: ['0123456789abcdef0123456789abcdef', '0123456789abcdef'],
+  connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
+  timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
+};
+const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',
+  'my-skill', 'agent', 'skill', 'cancel', 'ERI-12', '42', 'abc'];
+
+/** Template literal -> parts: strings and `${…}` placeholders (brace-aware). */
+function parts(tpl) {
+  const out = []; let s = ''; let i = 0;
+  while (i < tpl.length) {
+    if (tpl[i] === '$' && tpl[i + 1] === '{') {
+      let depth = 1; let j = i + 2;
+      while (j < tpl.length && depth) { if (tpl[j] === '{') depth++; else if (tpl[j] === '}') depth--; j++; }
+      out.push(s, null); s = ''; i = j;
+    } else s += tpl[i++];
+  }
+  out.push(s);
+  return out;
+}
+
+/** `'/v1/x/' + id + '/accept'` -> the `${…}` template of the whole chain. */
+function concatTail(src, pos) {
+  let out = ''; let i = pos;
+  for (;;) {
+    const plus = src.slice(i).match(/^\s*\+\s*/);
+    if (!plus) return out;
+    i += plus[0].length;
+    const q = src[i];
+    if (q === "'" || q === '"') {
+      const end = src.indexOf(q, i + 1);
+      out += src.slice(i + 1, end); i = end + 1;
+    } else {
+      let depth = 0; const start = i;
+      while (i < src.length) {
+        const c = src[i];
+        if ('([{'.includes(c)) depth++;
+        else if (')]}'.includes(c)) { if (!depth) break; depth--; } else if (!depth && '+,;?:'.includes(c)) break;
+        else if (!depth && c === '\n') break;
+        i++;
+      }
+      if (i === start) return out;
+      out += '${x}';
+    }
+  }
+}
+
+/** Every concrete path a template stands for (placeholders -> ids). */
+function expand(lit) {
+  const ps = parts(lit);
+  let acc = [''];
+  for (const p of ps) {
+    if (p === null) {
+      acc = acc.flatMap(a => {
+        const head = a.split('?')[0];
+        if (a.includes('?')) return [a]; // a query value: dropped below anyway
+        if (!head.endsWith('/')) return ['', ...GENERIC.map(g => '/' + g)].map(id => a + id);
+        const seg = head.slice(0, -1).slice(head.slice(0, -1).lastIndexOf('/') + 1);
+        return (IDS[seg] || GENERIC).map(id => a + id);
+      });
+    } else acc = acc.map(a => a + p);
+    if (acc.length > 20000) acc = acc.slice(0, 20000);
+  }
+  return [...new Set(acc.map(a => a.split('?')[0].split('#')[0].replace(/^\/assist/, '')))];
+}
+
+// Literals not passed straight to assist()/api(): built in one module, called
+// in another. Key: file → [literal prefix, side]. A new indirect literal must
+// be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
+const INDIRECT = {
+  'js/chat/artifacts.js': [['/v1/artifacts/', 'assist']],
+  'js/chat/automation.js': [['/v1/schedules', 'skip']],
+  'js/chat/browser.js': [['/v1/browser/', 'assist']],
+  'js/chat/citations.js': [['/v1/app/document', 'skip']], // a prefix check on a server-sent URL
+  'js/chat/code-files.js': [['/v1/code/', 'samples']],
+  'js/chat/code.js': [['/v1/code/sessions/', 'assist']],
+  'js/chat/feedback.js': [['/v1/history/', 'assist']],
+  'js/chat/project-folders-ui.js': [['/v1/history/', 'assist']],
+  'js/chat/project-folders.js': [['/v1/history/', 'samples']],
+  'js/chat/self-review.js': [['/v1/self-review', 'assist']],
+  'js/chat/stream.js': [['/v1/assist/ws', 'assist']],
+  'js/chat/trash-ui.js': [['/v1/history/', 'assist']],
+  'js/chat/trash.js': [['/v1/history/', 'assist'], ['/v1/spaces/', 'mem0']],
+  'js/project-move-ui.js': [['/v1/spaces/', 'assist']],
+  'js/tabs/chat.js': [['/v1/history/', 'assist']],
+  'js/tabs/collega-app-tokens.js': [['/v1/app/pair', 'assist']],
+  'js/tabs/github-app.js': [['/v1/code/github-app', 'assist']],
+  'js/tabs/github-connect.js': [['/v1/github', 'assist']],
+  'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
+  'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0']],
+  'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],
+  'js/tabs/journal.js': [['/v1/journal/', 'mem0']],
+  'js/tabs/sessioni.js': [['/v1/sessions/', 'mem0']],
+  'js/tabs/sistema.js': [['/v1/users/', 'mem0'], ['/v1/services/', 'mem0']],
+};
+// Paths composed by helpers the expansion cannot follow: the shapes they build.
+const SAMPLES = {
+  'js/chat/code-files.js': ['/v1/code/projects/pr_' + U + '/files', '/v1/code/projects/pr_' + U + '/file',
+    '/v1/code/sessions/0123456789abcdef/files', '/v1/code/sessions/0123456789abcdef/file'],
+  'js/chat/project-folders.js': ['/v1/history/folders/0123456789abcdef', '/v1/history/projects/0123456789abcdef'],
+  // work/api.js app(sid, path): brain-assist's /v1/app/spaces/<sid><path>.
+  'js/work/api.js#app': ['hub', 'code', 'architecture', 'forks', 'forks/cleanup', 'forks/graph', 'forks/commit',
+    'links/check', 'tracker', 'tracker/preview', 'tracker/import', 'tracker/webhook', 'tracker/webhook/test']
+    .map(s => `/v1/app/spaces/ws_${U}/projects/pr_${U}/${s}`)
+    .concat([`/v1/app/spaces/ws_${U}/agent-policy`, `/v1/app/spaces/ws_${U}/tickets/ERI-12/eri`,
+      `/v1/app/spaces/ws_${U}/tickets/tk_${U}/eri/execute`, `/v1/app/spaces/ws_${U}/tickets/ERI-12/close-with-pr`,
+      `/v1/app/spaces/ws_${U}/attachments/ta_${U}`]),
+};
+
+// Literals that are a helper's prefix, not a path: their SAMPLES stand for them.
+// URLs brain-assist sends and the dashboard renders as `/assist` + url (an
+// <img>, a link): no literal to find, so their shapes are listed here.
+const SERVER_SENT = [
+  ['js/tabs/news-model.js imageSrc', '/v1/news/image/42'],
+  ['js/chat/citations.js fileUrl', '/v1/app/document/file'],
+  ['js/tabs/chat.js approval image', '/v1/app/approvals/0123456789abcdef0123456789abcdef/image'],
+];
+
+const EXACT = { 'js/work/api.js': { '/v1/app/spaces/${enc(sid)}${path}': 'js/work/api.js#app' } };
+
+const LIT = /(['"`])(\/(?:assist\/)?v1\/(?:\\.|(?!\1)[^\\])*)\1/g;
+
+/** [{ file, lit, side, paths }] for every brain-assist call site. */
+export function dashboardAssistPaths() {
+  const out = []; const unclassified = [];
+  for (const abs of walk(join(DASH, 'js'), '.js')) {
+    const file = relative(DASH, abs);
+    const src = readFileSync(abs, 'utf8').replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' '));
+    for (const m of src.matchAll(LIT)) {
+      const lineStart = src.lastIndexOf('\n', m.index) + 1;
+      const before = src.slice(lineStart, m.index);
+      if (/(^|[^:])\/\//.test(before)) continue; // line comment
+      const lit = m[2];
+      const callee = (src.slice(Math.max(0, m.index - 80), m.index).match(/([A-Za-z_$][\w$.]*)\(\s*$/) || [])[1] || '';
+      const tpl = lit + concatTail(src, m.index + m[0].length);
+      let side = '';
+      const exact = (EXACT[file] || {})[lit];
+      if (exact) { out.push({ file, lit, paths: SAMPLES[exact] }); continue; }
+      if (lit.startsWith('/assist/')) side = 'assist';
+      else if (/(^|\.)assist$|^rawAssist$|^transport$/i.test(callee)) side = 'assist';
+      else if (/(^|\.)(api|mem)$/.test(callee)) side = 'mem0';
+      else {
+        const hit = (INDIRECT[file] || []).find(([p]) => lit.startsWith(p));
+        if (hit) side = hit[1]; else { unclassified.push(`${file}: ${lit}`); continue; }
+      }
+      if (side === 'assist') out.push({ file, lit: tpl, paths: expand(tpl) });
+      if (side === 'samples') out.push({ file, lit, paths: SAMPLES[file] });
+    }
+  }
+  for (const [file, p] of SERVER_SENT) out.push({ file, lit: p, paths: [p] });
+  return { out, unclassified };
+}
+
+test('every /v1/ literal of the dashboard is classified (assist, mem0-api or listed)', () => {
+  const { unclassified } = dashboardAssistPaths();
+  assert.deepEqual(unclassified, [], 'add these to INDIRECT in assist-allowlist.test.mjs:\n' + unclassified.join('\n'));
+});
+
+test('nginx lets every brain-assist path the dashboard calls through', () => {
+  const re = allowRegex();
+  const { out } = dashboardAssistPaths();
+  assert.ok(out.length > 150, `only ${out.length} call sites found: the extractor is broken`);
+  const missing = out.filter(c => !c.paths.some(p => re.test('/assist' + p)))
+    .map(c => `${c.file}: ${c.lit}  (e.g. ${c.paths[0]})`);
+  assert.deepEqual(missing, [], 'blocked by nginx.conf (404):\n' + missing.join('\n'));
+});
+
+test('every brain-assist path the dashboard calls is a real brain-assist route', () => {
+  const routes = assistRoutes();
+  assert.ok(routes.length > 200, `only ${routes.length} routes found: the extractor is broken`);
+  const { out } = dashboardAssistPaths();
+  const unknown = out.filter(c => !c.paths.some(p => routes.some(r => r.test(p))))
+    .map(c => `${c.file}: ${c.lit}`);
+  assert.deepEqual(unknown, [], 'no brain-assist route for:\n' + unknown.join('\n'));
+});
+
+test('the allowlist stays an allowlist', () => {
+  const re = allowRegex();
+  for (const no of ['/assist/v1/internal/push/infra', '/assist/v1/code/internal/x', '/assist/v1/app/spaces',
+    '/assist/v1/app/notifications', '/assist/v1/anything', '/assist/v1/news/../internal/x',
+    '/assist/v1/app/spaces/ws_' + U + '/tickets']) assert.ok(!re.test(no), no);
+});
