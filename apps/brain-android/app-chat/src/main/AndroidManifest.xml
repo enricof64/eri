@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- SPEC §33: in-chat timers also set the Clock app's timer (AlarmClock.ACTION_SET_TIMER) -->
@@ -163,5 +164,29 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- SPEC §170 «ERI Chat in auto»: Car App Library app for Android Auto. Tap
+             «Parla con ERI» and talk: the same voice conversation as the voice mode,
+             with the car's microphone and speakers, saved in the history.
+             Category IOT (no «voice assistant» category exists): only generic
+             templates, never the navigation surface, so Google Maps keeps guiding.
+             Android Auto lists these apps ONLY when installed by Google Play; the
+             developer option «Unknown sources» does not cover them. Sideload route:
+             README, section «ERI in auto». -->
+        <service
+            android:name=".car.ChatCarAppService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- Car API 5: the car's microphone (CarAudioRecord); the orb image of the pane needs 4. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="5" />
     </application>
 </manifest>

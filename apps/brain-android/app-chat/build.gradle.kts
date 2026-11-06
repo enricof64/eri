@@ -70,6 +70,10 @@ dependencies {
     implementation(project(":core:network"))
     // voice: dictation and the in-chat voice mode reuse the Assist's audio and session
     implementation(project(":core:assist"))
+    // SPEC §170 «ERI Chat in auto»: Car App Library (templates + CarAudioRecord); projected =
+    // Android Auto on the phone (CarAudioRecord's implementation is loaded from it at runtime)
+    implementation(libs.androidx.car.app)
+    implementation(libs.androidx.car.app.projected)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)

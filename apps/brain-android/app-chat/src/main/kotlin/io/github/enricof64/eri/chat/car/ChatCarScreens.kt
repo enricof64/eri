@@ -1,0 +1,134 @@
+package io.github.enricof64.eri.chat.car
+
+import android.Manifest
+import androidx.activity.OnBackPressedCallback
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.Pane
+import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.model.Template
+import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.lifecycleScope
+import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.shared.assist.car.CarCallView
+import io.github.enricof64.eri.shared.assist.car.CarDisplay
+import io.github.enricof64.eri.shared.assist.car.CarOrb
+import io.github.enricof64.eri.shared.model.ApprovalCard
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * SPEC §170: ERI Chat's car screen. A [PaneTemplate] (standard template, any
+ * category, no navigation surface: Google Maps keeps running beside it):
+ * - the ERI orb v2 big on the side ([Pane.Builder.setImage], car API ≥ 4), one
+ *   pre-rendered image per state (`res/drawable-nodpi/car_orb_*.png`, drawn by
+ *   `tools/render_car_orbs.py` with the recipe of the phone's EriOrb);
+ * - two rows with FIXED titles («ERI», «Ultimo scambio») and changing texts:
+ *   for a PaneTemplate a new template is a free refresh as long as the title,
+ *   the number of rows and their titles stay the same, so state changes never
+ *   use up the host's five-step budget;
+ * - the primary action «Parla con ERI» (start / interrupt / listen again) and «Fine».
+ * The image itself is not tappable: Car App templates have no clickable images.
+ */
+class ChatCarScreen(carContext: CarContext, private val call: ChatCarCall) : Screen(carContext) {
+    private var view: CarCallView = call.view.value
+
+    init {
+        lifecycleScope.launch {
+            // the host rate-limits refreshes anyway: at most ~3 a second
+            call.view.collect {
+                if (it != view) {
+                    view = it
+                    invalidate()
+                }
+                delay(300)
+            }
+        }
+    }
+
+    override fun onGetTemplate(): Template {
+        val pane = Pane.Builder()
+            .addRow(Row.Builder().setTitle("ERI").addText(view.status).build())
+            .addRow(Row.Builder().setTitle("Ultimo scambio").addText(view.lastExchange.ifBlank { "—" }).build())
+            .addAction(
+                Action.Builder().setTitle("Parla con ERI").setFlags(Action.FLAG_PRIMARY)
+                    .setOnClickListener { onTalk() }.build(),
+            )
+            .addAction(Action.Builder().setTitle("Fine").setOnClickListener { call.end() }.build())
+            .setImage(orbIcon(view.orb))
+            .build()
+        return PaneTemplate.Builder(pane)
+            .setTitle("ERI Chat")
+            .setHeaderAction(Action.APP_ICON)
+            .build()
+    }
+
+    private fun orbIcon(orb: CarOrb): CarIcon {
+        val res = when (orb) {
+            CarOrb.IDLE -> R.drawable.car_orb_idle
+            CarOrb.LISTENING -> R.drawable.car_orb_listening
+            CarOrb.THINKING -> R.drawable.car_orb_thinking
+            CarOrb.SPEAKING -> R.drawable.car_orb_speaking
+            CarOrb.ERROR -> R.drawable.car_orb_error
+        }
+        return CarIcon.Builder(IconCompat.createWithResource(carContext, res)).build()
+    }
+
+    private fun onTalk() {
+        if (!view.needsMic) {
+            call.tap()
+            return
+        }
+        // The permission is granted on the phone (the car says «continue on the phone»).
+        carContext.requestPermissions(listOf(Manifest.permission.RECORD_AUDIO)) { granted, _ ->
+            call.refreshPermission()
+            if (Manifest.permission.RECORD_AUDIO in granted) call.tap()
+            else CarToast.makeText(carContext, "Serve il microfono: concedilo sul telefono", CarToast.LENGTH_LONG).show()
+        }
+    }
+}
+
+/**
+ * SPEC §170: an approval ERI asks for during the car call (SPEC §26). The
+ * question is also SPOKEN and a spoken «sì»/«no» answers it
+ * ([io.github.enricof64.eri.assist.car.CarVoiceConfirmer], the P6 rules: when
+ * in doubt, nothing runs); «Approva»/«Nega» are the alternative. «Indietro» = «Nega».
+ */
+class CarApprovalScreen(
+    carContext: CarContext,
+    val card: ApprovalCard,
+    private val onAnswer: (Boolean) -> Unit,
+) : Screen(carContext) {
+    private var answered = false
+
+    init {
+        carContext.onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = answer(false)
+        })
+    }
+
+    fun answer(ok: Boolean) {
+        if (answered) return
+        answered = true
+        onAnswer(ok)
+    }
+
+    override fun onGetTemplate(): Template =
+        MessageTemplate.Builder(CarDisplay.shorten(approvalText(card), 120))
+            .setTitle("Conferma")
+            .setHeaderAction(Action.APP_ICON)
+            .addAction(Action.Builder().setTitle("Approva").setFlags(Action.FLAG_PRIMARY).setOnClickListener { answer(true) }.build())
+            .addAction(Action.Builder().setTitle("Nega").setOnClickListener { answer(false) }.build())
+            .build()
+
+    companion object {
+        /** What ERI wants to do, in one sentence: the card's title, else its text. */
+        fun approvalText(card: ApprovalCard): String =
+            card.title.ifBlank { card.text }.ifBlank { card.summary.orEmpty() }.ifBlank { "ERI chiede di procedere" }
+    }
+}

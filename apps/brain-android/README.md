@@ -55,6 +55,7 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | ERI Chat «Code»: nuova sessione stile Claude Code (SPEC §28.5) — progetto dal catalogo (badge GitHub/Forgejo/grafo) → sorgente (locale, aggiornato dalla forge, clone, nuovo) → sessione vuota con «Ambiente pronto», primo messaggio scritto dentro; impostazioni ripiegate | ✅ | ✅ `CodeViewModelTest`, server `test_code.py`, runner `test_sessions.py` | ❌ non provato a mano |
 | ERI Chat **offline** (SPEC §16.9): modello locale e cache del brain prestati da Second Brain (`LocalBrainService`, permesso `signature`), coda dei turni offline sincronizzata al ritorno online (`POST …/offline-turns`) | ✅ | ✅ `OfflineChatTest`, `LocalBrainTest`, `ServerReachabilityTest`, `LocalBrainManifestTest`, server `test_history_offline.py` | ✅ emulatore con un modello di prova piccolo (Qwen3 0.6B `.litertlm`) e una cache finta; Gemma 4 E2B mai eseguito |
 | P6 «ERI in auto»: app Android Auto (Car App Library, categoria IOT), microfono dell'auto (CarAudioRecord), navigazione sullo schermo dell'auto, conferma a voce | ✅ | ✅ parti pure (`CarModeTest`, 12 test) | ❌ niente DHU qui; provata in auto a mano |
+| §170 ERI Chat in auto: chiamata a voce con l'orb v2 (PaneTemplate, microfono e casse dell'auto, a turni, «basta» chiude, approvazioni a voce) | ✅ | ✅ parti pure (`CarCallTest`: stati dell'orb, turni, saluto, microfono finto) | ❌ niente DHU qui; da provare in auto |
 
 **"Eseguito" vuol dire emulatore Android 35 + server finto** (risposte fisse,
 stessa forma del server vero letta dal suo codice), il 2026-10-06. **Non** è
@@ -487,9 +488,11 @@ in `core:model` (`AgendaPlan`, test JVM), client in `core:network` (`AgendaApi`)
 ## Auto (P6)
 
 Logica comune in `core/assist/…/assist/car/` (sì/no a voce, stato per l'auto,
-intent di navigazione, frame del microfono); Android in `androidApp/…/car/`
-(`EriCarAppService`, schermate a template, `CarMicCapture`, focus audio,
-conferma a voce). Log: `adb logcat -s BrainCar`.
+intent di navigazione, frame del microfono, chiamata di ERI Chat); Android
+comune in `core/assist/src/androidMain/…/assist/car/` (`CarMicCapture`, focus
+audio, conferma a voce), usato da Second Brain (`androidApp/…/car/`,
+`EriCarAppService`) e da ERI Chat (`app-chat/…/chat/car/`, `ChatCarAppService`).
+Log: `adb logcat -s BrainCar`.
 
 **Perché ERI può non comparire in Android Auto.** Android Auto mostra le app
 della Car App Library solo se installate da una fonte fidata (Google Play,
@@ -534,6 +537,30 @@ in `automotive_app_desc.xml`). Interruttore e «Apri la chat ora» nella scheda
 **Android Auto** del foglio Profili. Si prova anche senza auto: «Apri la chat
 ora» e rispondi dalla notifica sul telefono; in auto/DHU tocca la notifica o di'
 «Hey Google, leggi i messaggi» → «rispondi».
+
+### ERI Chat in auto: la chiamata con l'orb (SPEC §170)
+
+In Android Auto apri **ERI Chat** e tocca **«Parla con ERI»**: parte una
+conversazione a voce continua, la stessa della modalità voce del telefono
+(WebSocket dell'Assist, `client: chat`, `mode: car`), con il microfono
+dell'auto (CarAudioRecord) e la voce di ERI dalle casse sul canale «guida
+vocale» (la musica si ferma mentre ascolta, si abbassa mentre ERI parla). A
+turni: ERI parla, poi riascolta da sola; niente barge-in (l'eco della voce di
+ERI non è garantito che l'auto la tolga), si interrompe toccando di nuovo
+«Parla con ERI». Si chiude con **«Fine»** o dicendo «basta» / «ciao ERI». La
+conversazione resta nella cronologia di ERI Chat.
+
+Schermata: un `PaneTemplate` con l'orb v2 grande (un'immagine per stato:
+`res/drawable-nodpi/car_orb_*.png`, disegnate da `app-chat/tools/render_car_orbs.py`
+con la stessa ricetta di `EriOrb`), due righe a titolo fisso («ERI» con lo stato,
+«Ultimo scambio») e i pulsanti «Parla con ERI» / «Fine». Gli aggiornamenti non
+consumano i cinque passi dell'host (stesso titolo, stesse righe). Le
+approvazioni chieste da ERI si leggono ad alta voce e si risponde «sì»/«no»
+(o «Approva»/«Nega» sullo schermo). Serve un host con API dell'auto ≥ 5
+(qualsiasi Android Auto recente). Per vederla nel launcher dell'auto vale la
+stessa procedura di installazione «da Play» qui sopra, fatta per **ERI Chat**
+(opzione «Impostare Google Play come fonte di installazione» nelle opzioni
+dell'app ERI Chat in Obtainium).
 
 ## Parola di attivazione (offline)
 

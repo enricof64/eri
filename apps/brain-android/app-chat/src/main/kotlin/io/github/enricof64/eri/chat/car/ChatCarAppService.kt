@@ -1,0 +1,123 @@
+package io.github.enricof64.eri.chat.car
+
+import android.content.Intent
+import android.util.Log
+import androidx.car.app.CarAppService
+import androidx.car.app.CarToast
+import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
+import androidx.car.app.Session
+import androidx.car.app.validation.HostValidator
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import io.github.enricof64.eri.assist.car.CAR_TAG
+import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
+import io.github.enricof64.eri.chat.BuildConfig
+import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.shared.assist.car.YesNo
+import io.github.enricof64.eri.shared.model.ApprovalCard
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * SPEC §170: ERI Chat in Android Auto — tap «Parla con ERI» and talk.
+ *
+ * Category IOT, like Second Brain's car app (P6): there is no «voice
+ * assistant» category, and IOT only uses generic templates (pane, message),
+ * so it never takes the navigation surface and Google Maps keeps guiding.
+ * Android Auto lists Car App Library apps only when Google Play installed them:
+ * see the README («ERI in auto») for the sideload route.
+ *
+ * Hosts: all in debug (Desktop Head Unit), the library's allowlist in release.
+ */
+class ChatCarAppService : CarAppService() {
+    override fun createHostValidator(): HostValidator =
+        if (BuildConfig.DEBUG) {
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        } else {
+            HostValidator.Builder(applicationContext)
+                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+                .build()
+        }
+
+    override fun onCreateSession(): Session = ChatCarSession()
+}
+
+/** One session = Android Auto connected. Holds the call and its approvals. */
+class ChatCarSession : Session() {
+    private var approvalJob: Job? = null
+    private var approvalScreen: CarApprovalScreen? = null
+
+    override fun onCreateScreen(intent: Intent): Screen {
+        val app = carContext.chatContainer
+        val call = ChatCarCall(carContext, app)
+        val confirmer = CarVoiceConfirmer(carContext)
+        call.onApproval = { card -> showApproval(call, confirmer, card) }
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                approvalJob?.cancel()
+                confirmer.close()
+                call.close()
+            }
+        })
+        return ChatCarScreen(carContext, call)
+    }
+
+    private fun showApproval(call: ChatCarCall, confirmer: CarVoiceConfirmer, card: ApprovalCard) {
+        if (card.status != "pending" || approvalScreen?.card?.id == card.id) return
+        val nonce = card.nonce
+        if (!card.canApprove || nonce == null) {
+            // this token cannot approve (or the card has no nonce): the phone decides
+            CarToast.makeText(carContext, "Approvazione da dare sul telefono", CarToast.LENGTH_LONG).show()
+            return
+        }
+        endApproval()
+        val sm = carContext.getCarService(ScreenManager::class.java)
+        fun resolve(ok: Boolean) {
+            Log.i(CAR_TAG, "approvazione ${card.id} in auto: ${if (ok) "sì" else "no"}")
+            approvalJob?.cancel()
+            approvalJob = null
+            approvalScreen?.let { s -> approvalScreen = null; if (sm.top === s) sm.pop() else sm.remove(s) }
+            carContext.chatContainer.appScope.launch {
+                try {
+                    val api = carContext.chatContainer.sections(null) ?: return@launch
+                    api.decideApproval(card.id, if (ok) "approve" else "deny", nonce)
+                } catch (e: Exception) {
+                    Log.w(CAR_TAG, "approvazione ${card.id}: ${e.message}")
+                }
+            }
+        }
+        val screen = CarApprovalScreen(carContext, card) { ok -> resolve(ok) }
+        approvalScreen = screen
+        sm.push(screen)
+        approvalJob = lifecycleScope.launch {
+            val answer = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) {
+                when (confirmer.ask(CarApprovalScreen.approvalText(card).trimEnd('.', '?') + ". Approvi?")) {
+                    YesNo.YES -> true
+                    YesNo.NO -> false
+                    // not understood: the buttons stay, until the timeout
+                    YesNo.UNKNOWN -> awaitCancellation()
+                }
+            }
+            if (answer != true) confirmer.say("Annullato.")
+            screen.answer(answer ?: false)
+        }
+    }
+
+    private fun endApproval() {
+        approvalJob?.cancel()
+        approvalJob = null
+        val s = approvalScreen ?: return
+        approvalScreen = null
+        val sm = carContext.getCarService(ScreenManager::class.java)
+        if (sm.top === s) sm.pop() else sm.remove(s)
+    }
+
+    private companion object {
+        /** No answer (neither voice nor buttons): denied, nothing runs. */
+        const val APPROVAL_TIMEOUT_MS = 45_000L
+    }
+}
