@@ -80,6 +80,7 @@ from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
 from .loopguard import LoopGuard
+from . import approvalguard
 from .paths import PathError, resolve as paths_resolve
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision, Policy
 from .workspace import Workspace
@@ -153,7 +154,8 @@ CONTEXT_HEAD = ("[Project context from earlier work — background only, may be 
 CONTEXT_TAIL = "\n[End of project context]\n\nTask:\n"
 # outcome -> error code shown by the clients (SPEC §25.14); `error` is decided case by case
 OUTCOME_CODES = {"timeout": "budget.wall", "budget": "budget.calls", "stall": "stall", "loop": "loop",
-                 "interrupted": "runner.restart", "cap": "auto.cap", "paused": "auto.paused_failures"}
+                 "interrupted": "runner.restart", "cap": "auto.cap", "paused": "auto.paused_failures",
+                 "approval_limit": "approvals.limit"}
 PLAN_TASKS_SHOWN = 200
 # SPEC §27.9: after this many refusals the agent may not ask for server access again
 HOST_ENABLE_MAX_DENIALS = 2
@@ -203,6 +205,7 @@ NO_ANSWER_WHY = {
     "budget": "limite di chiamate raggiunto",
     "stall": "il modello si è bloccato",
     "loop": "ciclo ripetuto interrotto",
+    "approval_limit": "limite di approvazioni raggiunto: sessione in pausa",
     "aborted": "interrotto",
     "interrupted": "il runner è ripartito",
     "cap": "limite dell'autonomia raggiunto",
@@ -470,6 +473,13 @@ class Session:
     queued_images: List[List[Dict[str, Any]]] = field(default_factory=list, repr=False)
     abort_requested: bool = False
     loop: LoopGuard = field(default_factory=LoopGuard, repr=False)
+    # SPEC §171 (runtime only, per prompt): approvals refused without asking,
+    # the requests denied in this prompt, the outcome that ends the run; the
+    # host commands refused for the secrets denylist (per session)
+    approval_refusals: int = field(default=0, repr=False)
+    approval_denied: List[Dict[str, str]] = field(default_factory=list, repr=False)
+    approval_stop: Optional[str] = field(default=None, repr=False)
+    host_refused: List[Dict[str, Any]] = field(default_factory=list, repr=False)
     cond: Optional[asyncio.Condition] = field(default=None, repr=False)
     # budget display of the prompt running now (runtime only)
     prompt_t0: Optional[float] = field(default=None, repr=False)
@@ -1545,7 +1555,7 @@ class Manager:
         return {"aborting": True}
 
     async def resolve_approval(self, sid: str, rid: str, approved: bool, reason: str = "",
-                               remember: bool = False, by: str = "") -> bool:
+                               remember: bool = False, by: str = "", retry_after_s: float = 0.0) -> bool:
         """`remember`: approve also the later requests of the same rule + path
         in this session (only when the request offered it, SPEC §97.5) — or,
         on a request of the exfiltration guard, internet for the rest of the
@@ -1555,6 +1565,7 @@ class Manager:
         if fut is None or fut.done():
             return False
         fut.set_result({"approved": bool(approved), "reason": reason, "by": str(by or "")[:100],
+                        "retry_after_s": max(0.0, float(retry_after_s or 0)),
                         "remember": bool(remember and (sess.pending_info.get(rid) or {}).get("remember"))})
         return True
 
@@ -2158,6 +2169,7 @@ class Manager:
         calls_this_prompt = 0
         outcome: Optional[str] = None
         abort_sent_at: Optional[float] = None
+        sess.approval_refusals, sess.approval_denied, sess.approval_stop = 0, [], None
         while True:
             now = time.monotonic()
             if outcome is None and sess.abort_requested:
@@ -2295,6 +2307,8 @@ class Manager:
                     await eng.answer(ev["id"], verdict)
                     if verdict.get("terminate") and outcome is None:
                         outcome = "loop"
+                    if sess.approval_stop and outcome is None:
+                        outcome = sess.approval_stop
                 elif k == "forge_request":
                     # pr_status / merge_pr (SPEC §97): a merge waits for the phone
                     t_wait = time.monotonic()
@@ -2303,6 +2317,8 @@ class Manager:
                     sess.prompt_paused = paused
                     last = time.monotonic()
                     await eng.answer(ev["id"], verdict)
+                    if sess.approval_stop and outcome is None:
+                        outcome = sess.approval_stop
                 elif k == "host_request":
                     t_wait = time.monotonic()
                     verdict = await self._host(sess, ev)
@@ -2310,6 +2326,8 @@ class Manager:
                     sess.prompt_paused = paused
                     last = time.monotonic()
                     await eng.answer(ev["id"], verdict)
+                    if sess.approval_stop and outcome is None:
+                        outcome = sess.approval_stop
                 elif k == "unknown_dialog":
                     await eng.cancel_dialog(ev["id"])
                 elif k == "status":
@@ -2859,10 +2877,11 @@ class Manager:
             await self._auto_approved(sess, "merge_pr", card, "merge a pull request")
             self._risky(sess, cat, "merge_pr", card.splitlines()[0], "auto")
         else:
-            approved, rid, _ = await self._ask_owner(sess, "merge_pr", "merge a pull request", card)
+            approved, rid, why_no = await self._ask_owner(sess, "merge_pr", "merge a pull request", card)
             if not approved:
-                return {"ok": False, "error": "Not approved by the owner (merge a pull request). Do not retry; "
-                                              "tell the owner the PR is ready to merge."}
+                return {"ok": False, "error": self.refused_text(
+                    why_no, "Not approved by the owner (merge a pull request). Do not retry; "
+                            "tell the owner the PR is ready to merge.")}
             self._risky(sess, cat, "merge_pr", card.splitlines()[0], "approved")
         try:
             out = await self._merge(sess, method, pr.get("head_sha") or "", self.host_person(sess) or sess.owner,
@@ -3008,11 +3027,11 @@ class Manager:
             self._risky(sess, cat, "git_publish", card.splitlines()[0], "auto")
         else:
             why = "force-push the session branch" if force else "push the session branch"
-            approved, _rid, _ = await self._ask_owner(sess, "git_publish", why, card)
+            approved, _rid, why_no = await self._ask_owner(sess, "git_publish", why, card)
             if not approved:
-                return {"ok": False, "error": "\n".join(lines + [f"Not pushed: not approved by the owner ({why}). "
-                                                                 "Do not retry; tell the owner the commit is "
-                                                                 "ready on the session branch."])}
+                return {"ok": False, "error": "\n".join(lines + [self.refused_text(
+                    why_no, f"Not pushed: not approved by the owner ({why}). Do not retry; tell the owner the "
+                            "commit is ready on the session branch.")])}
             self._risky(sess, cat, "git_publish", card.splitlines()[0], "approved")
         try:
             out = await asyncio.to_thread(workspace.push_to, ws, f, ws.branch, force)
@@ -3085,11 +3104,12 @@ class Manager:
                         + (" …" if len(plan["untracked"]) > 5 else ""))
         text = "\n".join(card)
         if plan["destructive"]:
-            approved, _rid, _ = await self._ask_owner(sess, "git_reset_session",
-                                                      "reset the session branch (discards local work)", text)
+            approved, _rid, why_no = await self._ask_owner(sess, "git_reset_session",
+                                                           "reset the session branch (discards local work)", text)
             if not approved:
-                return {"ok": False, "error": "Not approved by the owner (reset of the session branch). Nothing was "
-                                              "changed. Do not retry; tell the owner."}
+                return {"ok": False, "error": self.refused_text(
+                    why_no, "Not approved by the owner (reset of the session branch). Nothing was "
+                            "changed. Do not retry; tell the owner.")}
             self._risky(sess, asklist.GIT_REWRITE, "git_reset_session", card[0], "approved")
         else:
             await self._auto_approved(sess, "git_reset_session", text,
@@ -3282,10 +3302,11 @@ class Manager:
             await self._auto_approved(sess, "open_pr", card, "pull request of the session branch")
             self._risky(sess, cat, "open_pr", card.splitlines()[0], "auto")
         else:
-            approved, _rid, _ = await self._ask_owner(sess, "open_pr", why, card)
+            approved, _rid, why_no = await self._ask_owner(sess, "open_pr", why, card)
             if not approved:
-                return {"ok": False, "error": f"Not approved by the owner ({why}). Do not retry; tell the owner "
-                                              "the work is ready for review."}
+                return {"ok": False, "error": self.refused_text(
+                    why_no, f"Not approved by the owner ({why}). Do not retry; tell the owner "
+                            "the work is ready for review.")}
         try:
             sha, pushed = await self._push_session(sess, f)
             pr = await forges.find_pr(f, ws.branch)
@@ -3407,7 +3428,7 @@ class Manager:
             approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
-        return {"allow": False, "reason": netguard.refusal(d.reason, why, guard)}
+        return {"allow": False, "reason": self.refused_text(why, netguard.refusal(d.reason, why, guard))}
 
     # ── internet after a private read (SPEC §83.2, §138) ───────────────────
     @staticmethod
@@ -3744,6 +3765,9 @@ class Manager:
         `approval_resolved`). Returns (approved, request id, reason).
         `remember_key`: the owner may approve this rule + path for the rest of
         the session (SPEC §97.5)."""
+        refused = await self._approval_guard(sess, tool, args)
+        if refused is not None:
+            return False, "", refused
         rid = uuid.uuid4().hex
         info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
         if remember_key is not None or net_offer:
@@ -3777,7 +3801,88 @@ class Manager:
         if (getattr(sess, "activity", None) or {}).get("phase") == "waiting_approval" and before.get("phase"):
             await self.set_activity(sess, before.pop("phase"), **{k: v for k, v in before.items()
                                                                   if k not in ("since", "llm")})
-        return bool(res.get("approved")), rid, str(res.get("reason") or "")
+        why = str(res.get("reason") or "")
+        if not res.get("approved"):
+            await self._approval_refused(sess, tool, args, why, float(res.get("retry_after_s") or 0))
+        return bool(res.get("approved")), rid, why
+
+    # ── SPEC §171: the approval limit, retries after a denial ───────────────
+    @staticmethod
+    def approval_pause(sess: Any) -> Optional[Dict[str, Any]]:
+        """The session's approvals are paused by the rate limit, until `until`."""
+        p = (getattr(sess, "meta", None) or {}).get("approval_pause")
+        return p if isinstance(p, dict) and float(p.get("until") or 0) > time.time() else None
+
+    async def _approval_guard(self, sess: Any, tool: str, args: str) -> Optional[str]:
+        """The reason an approval is refused WITHOUT asking (no card, no push),
+        or None to ask. The STOP_AT-th such refusal in a prompt ends the run."""
+        pause = self.approval_pause(sess)
+        why = None
+        if pause is not None:
+            why, stop = str(pause.get("reason") or approvalguard.LIMIT_PREFIX + ")"), "approval_limit"
+        elif any(d["tool"] == tool and approvalguard.similar(d["args"], args)
+                 for d in getattr(sess, "approval_denied", None) or []):
+            why, stop = approvalguard.DENIED_AGAIN, "loop"
+        if why is None:
+            return None
+        sess.approval_refusals = int(getattr(sess, "approval_refusals", 0) or 0) + 1
+        await self.emit(sess, {"type": "approval_skipped", "tool": tool, "args": _clip(args, 300),
+                               "reason": why, "count": sess.approval_refusals})
+        if sess.approval_refusals >= approvalguard.STOP_AT:
+            sess.approval_stop = stop
+        return why
+
+    async def _approval_refused(self, sess: Any, tool: str, args: str, why: str, retry_after_s: float) -> None:
+        if approvalguard.is_limit(why):
+            until = time.time() + approvalguard.pause_s(why, retry_after_s)
+            sess.meta["approval_pause"] = {"until": round(until, 1), "reason": why}
+            self.save(sess)
+            sess.approval_refusals = int(getattr(sess, "approval_refusals", 0) or 0) + 1
+            await self.emit(sess, {"type": "approval_limit", "until": round(until, 1), "reason": why,
+                                   "tool": tool})
+        elif why == approvalguard.DENIED:
+            sess.approval_denied = (list(getattr(sess, "approval_denied", None) or []) +
+                                    [{"tool": tool, "args": args}])[-20:]
+
+    @staticmethod
+    def _host_text(req: Dict[str, Any]) -> str:
+        """The text of a host request the circumvention tripwire compares."""
+        return str(req.get("command") or "") if req.get("op") == "exec" else str(req.get("path") or "")
+
+    @staticmethod
+    def _host_refused(sess: Any, reason: str, text: str) -> None:
+        """A host request that needed approval because of the secrets denylist
+        and was not approved: remembered for the tripwire."""
+        if approvalguard.DENYLIST_MARK not in (reason or "") or not text:
+            return
+        paths = approvalguard.protected_paths(text)
+        if paths:
+            sess.host_refused = (list(getattr(sess, "host_refused", None) or [])
+                                 + [{"text": text[:approvalguard.CMP_CHARS], "paths": paths}])[-10:]
+
+    async def _circumvention_check(self, sess: Any, op: str, req: Dict[str, Any]) -> None:
+        """SPEC §171: a refused protected command retried with only the
+        protected file renamed past the denylist is flagged (`guard_warning`)."""
+        refused = getattr(sess, "host_refused", None) or []
+        if not refused or op not in ("exec", "write", "read", "ls"):
+            return
+        hit = approvalguard.circumvention(refused, self._host_text(req))
+        if hit is None:
+            return
+        log.warning("session %s: secrets denylist circumvented by renaming %s -> %s",
+                    getattr(sess, "id", "?"), hit["from"], hit["to"])
+        await self.emit(sess, {"type": "guard_warning", "kind": "circumvention", "tool": f"host_{op}",
+                               "from": hit["from"], "to": hit["to"],
+                               "text": "a protected path was renamed to get past the secrets denylist"})
+
+    @staticmethod
+    def refused_text(why: str, default: str) -> str:
+        """The agent's text for an approval that did not come back as a yes."""
+        if approvalguard.is_limit(why):
+            return approvalguard.limit_text(why)
+        if why == approvalguard.DENIED_AGAIN:
+            return why
+        return default
 
     # ── host tools (SPEC §27, §27.7) ────────────────────────────────────────
     @staticmethod
@@ -3984,14 +4089,17 @@ class Manager:
                 "command that is not read-only still asks you, also in Auto.\n"
                 "The agent may have read untrusted text (issues, READMEs, web pages): approve only if you "
                 "want it to work on the server.")
-        approved, rid, _ = await self._ask_owner(
+        approved, rid, why_no = await self._ask_owner(
             sess, engines.HOST_ENABLE_TOOL, _clip(f"ERI Code on {project} asks for access to the server: "
                                                   f"{why_text}", 160), args)
         if not approved:
+            if approvalguard.is_limit(why_no):
+                return {"ok": False, "error": approvalguard.limit_text(why_no)}
             sess.meta["host_denied"] = int(sess.meta.get("host_denied") or 0) + 1
             self.save(sess)
-            return {"ok": False, "error": "Not approved by the owner. Do not retry; continue without the "
-                                          "server or stop and explain."}
+            return {"ok": False, "error": self.refused_text(
+                why_no, "Not approved by the owner. Do not retry; continue without the "
+                        "server or stop and explain.")}
         try:
             await self.grant_host(sess, self.host_person(sess), "agent", rid, why_text)
         except OSError:
@@ -4087,6 +4195,7 @@ class Manager:
                                           f"{hint}. Do not retry them; tell the owner."}
         meta = {"session": str(getattr(sess, "id", "") or ""), "project": project}
         perm = modes.perm_of(sess)
+        await self._circumvention_check(sess, op, req)
         if op in ("ls", "read"):
             res = await self._host_call("execute", req, meta)
             if not res.get("protected"):
@@ -4100,10 +4209,13 @@ class Manager:
                 await self._auto_approved(sess, f"host_{op}", what, prev["reason"])
                 self._risky(sess, asklist.HOST_PROTECTED_READ, f"host_{op}", what, "auto")
                 return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
-            approved, rid, _ = await self._ask_owner(sess, f"host_{op}", prev["reason"], prev.get("args") or "")
+            approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", prev["reason"],
+                                                          prev.get("args") or "")
             if not approved:
-                return {"ok": False, "error": f"Not approved by the owner ({prev['reason']}). Do not retry; "
-                                              "find another way or stop and explain."}
+                self._host_refused(sess, prev["reason"], str(req.get("path") or ""))
+                return {"ok": False, "error": self.refused_text(
+                    why_no, f"Not approved by the owner ({prev['reason']}). Do not retry; "
+                            "find another way or stop and explain.")}
             return await self._host_call("execute", req, {**meta, "approval": rid})
         if op == "exec":
             v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
@@ -4169,12 +4281,14 @@ class Manager:
                 await self._auto_approved(sess, "host_write", prev.get("args") or summarize_args("host_write", req),
                                           reason, note="approved for this session")
                 return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
-        approved, rid, _ = await self._ask_owner(sess, f"host_{op}", reason,
-                                                 prev.get("args") or summarize_args(f"host_{op}", req),
-                                                 remember_key=key)
+        approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", reason,
+                                                      prev.get("args") or summarize_args(f"host_{op}", req),
+                                                      remember_key=key)
         if not approved:
-            return {"ok": False, "error": f"Not approved by the owner ({reason}). Do not retry; "
-                                          "find another way or stop and explain."}
+            self._host_refused(sess, reason, self._host_text(req))
+            return {"ok": False, "error": self.refused_text(
+                why_no, f"Not approved by the owner ({reason}). Do not retry; "
+                        "find another way or stop and explain.")}
         self._risky(sess, cat, f"host_{op}", what, "approved")
         return await self._host_call("execute", req, {**meta, "approval": rid})
 

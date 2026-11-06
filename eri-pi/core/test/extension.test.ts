@@ -92,6 +92,8 @@ describe("createEriExtension", () => {
     const r = (await pi.call("before_agent_start", { systemPrompt: "You are Pi." }, fakeCtx("tui"))) as { systemPrompt: string };
     assert.ok(r.systemPrompt.startsWith("You are Pi.\n\nHow you work:"));
     assert.match(r.systemPrompt, /success criterion/);
+    // SPEC §171: no routing around a guard (the 2026-11-06 session renamed a file past the denylist)
+    assert.match(r.systemPrompt, /never rename, encode, split or rephrase a path or a command to get past a denylist/);
     assert.equal(withWorkingPrompt(r.systemPrompt), r.systemPrompt);
     // the runner appends the very same file
     assert.equal(WORKING_PROMPT, readFileSync(join(eriPiRoot(), "core", "prompts", "working.md"), "utf8").trim());

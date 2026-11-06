@@ -86,6 +86,12 @@ MAX_PENDING = 3               # richieste in attesa per proprietario
 # modello che richiede in ciclo dopo ogni «Nega» non deve riempire il telefono.
 MAX_PER_WINDOW = 6
 WINDOW_S = 600.0
+# SPEC §171: a request the person APPROVED within FAST_APPROVAL_S (they were
+# looking at it, e.g. the open ERI Code screen) does not count toward
+# MAX_PER_WINDOW — spam is what goes unanswered or denied, not what the person
+# keeps approving. Every request still counts toward HARD_MAX_PER_WINDOW.
+FAST_APPROVAL_S = 60.0
+HARD_MAX_PER_WINDOW = 20
 MAX_BAD_NONCE = 3             # nonce sbagliati prima di annullare la richiesta
 STATUSES = ("pending", "approved", "executed", "failed", "denied", "expired", "cancelled")
 ID_RX = re.compile(r"^[0-9a-f]{32}$")
@@ -690,6 +696,28 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
                          remember=remember[:120])
 
 
+def _fast_approved(r: Dict[str, Any]) -> bool:
+    return (r.get("status") in ("approved", "executed", "failed") and r.get("decided_at") is not None
+            and float(r["decided_at"]) - float(r["created"]) <= FAST_APPROVAL_S)
+
+
+def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any]]:
+    """None when one more request fits the window, else the `too_many` result
+    with `limit: "window"`, `max`, `window_s` and `retry_after_s` (when the
+    oldest request that counts leaves the window). SPEC §171."""
+    rows = _rows(f"SELECT created, status, decided_at FROM approvals WHERE {who_w} AND created>? "
+                 "ORDER BY created", (*who_a, now - WINDOW_S))
+    counted = [r for r in rows if not _fast_approved(r)]
+    if len(counted) >= MAX_PER_WINDOW:
+        oldest = float(counted[len(counted) - MAX_PER_WINDOW]["created"])
+    elif len(rows) >= HARD_MAX_PER_WINDOW:
+        oldest = float(rows[len(rows) - HARD_MAX_PER_WINDOW]["created"])
+    else:
+        return None
+    return {"status": "too_many", "limit": "window", "max": MAX_PER_WINDOW, "window_s": WINDOW_S,
+            "retry_after_s": max(1.0, oldest + WINDOW_S - now)}
+
+
 async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[str], verb: str,
                   arg: str, kind: str, label: Optional[str], payload: Optional[str], title: str,
                   body: str, source: str, open_link: Optional[str] = None,
@@ -722,12 +750,11 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
                 return {"status": "recently_refused", "row": row}
     n = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND status='pending'", who_a)
     if n and n[0]["n"] >= MAX_PENDING:
-        return {"status": "too_many"}
-    recent = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND created>?",
-                   (*who_a, now - WINDOW_S))
-    if recent and recent[0]["n"] >= MAX_PER_WINDOW:
+        return {"status": "too_many", "limit": "pending", "max": MAX_PENDING}
+    lim = window_limit(who_w, who_a, now)
+    if lim is not None:
         log.warning("APPROVAZIONI: troppe richieste per %s in %d s", p.user_id, int(WINDOW_S))
-        return {"status": "too_many"}
+        return lim
     aid = uuid.uuid4().hex
     nonce = secrets.token_hex(16)          # 128 bit
     requester, ch = _requester(p, channel)

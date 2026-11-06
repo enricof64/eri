@@ -86,6 +86,8 @@ TEXTS = {
     "outcome_timeout": {"it": "tempo esaurito", "en": "time budget used up", "fr": "temps épuisé"},
     "outcome_stall": {"it": "bloccato", "en": "stalled", "fr": "bloqué"},
     "outcome_loop": {"it": "ciclo ripetuto", "en": "loop detected", "fr": "boucle détectée"},
+    "outcome_approval_limit": {"it": "limite di approvazioni", "en": "approval limit",
+                               "fr": "limite d'approbations"},
     "outcome_budget": {"it": "limite di chiamate", "en": "call budget used up", "fr": "limite d'appels"},
     "n_files": {"it": "{n} file", "en": "{n} files", "fr": "{n} fichiers"},
     "n_calls": {"it": "{n} chiamate LLM", "en": "{n} LLM calls", "fr": "{n} appels LLM"},
@@ -276,6 +278,16 @@ TEXTS = {
                          "fr": "dossier local déjà à jour"},
     "local_not_touched": {"it": "cartella locale non toccata: {reason}", "en": "local folder not touched: {reason}",
                           "fr": "dossier local non touché : {reason}"},
+    # SPEC §171: the approval rate limit tripped (one push per window)
+    "approval_limit_title": {"it": "{assistant} Code ha raggiunto il limite di approvazioni ({n} in {mins} min): sessione in pausa",
+                             "en": "{assistant} Code reached the approval limit ({n} in {mins} min): session paused",
+                             "fr": "{assistant} Code a atteint la limite d'approbations ({n} en {mins} min) : session en pause"},
+    "approval_limit_body": {"it": "«{title}»: nessuna nuova richiesta per circa {wait} min. Apri la sessione e "
+                                  "digli come procedere.",
+                            "en": "«{title}»: no new request for about {wait} min. Open the session and tell it "
+                                  "how to go on.",
+                            "fr": "«{title}» : aucune nouvelle demande pendant environ {wait} min. Ouvre la "
+                                  "session et dis-lui comment continuer."},
     # Budget warnings
     "budget_warning_title": {"it": "ERI Code: limite vicino", "en": "ERI Code: limit close",
                              "fr": "ERI Code : limite proche"},
