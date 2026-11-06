@@ -7,6 +7,7 @@ import io.github.enricof64.eri.chat.data.ConversationBus
 import io.github.enricof64.eri.chat.data.InMemoryChatCache
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.TurnShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -69,5 +70,43 @@ class ShareChatTest {
         v.newChatWith(null, "", emptyList(), sendNow = false)
         assertNull(v.state.value.newChatAgentId)
         assertEquals("", v.draft.value, "an empty draft still brings the keyboard up")
+    }
+
+    private val shot = PendingAttachment("2", "content://me.files/shared/y/0-shot.png", "Screenshot_1.png", "image/png", 12)
+
+    @Test fun aSharedScreenshotGoesAtOnceWithTheShareMark() = runTest {
+        val v = vm()
+        v.newChatWith(null, "", listOf(shot), sendNow = true, share = TurnShare(from = "Aurral"))
+        val sent = sockets.flatMap { it.sent }
+        val t = sent.filterIsInstance<ClientMessage.Text>().single()
+        assertEquals("", t.text)
+        assertEquals(TurnShare(from = "Aurral"), t.share, "SPEC §165: the mark rides on the turn")
+        assertTrue(sent.any { it is ClientMessage.File && it.name == "Screenshot_1.png" })
+    }
+
+    @Test fun theShareMarkIsForThatTurnOnly() = runTest {
+        val v = vm()
+        v.newChatWith(null, "aiutami", listOf(shot), sendNow = true, share = TurnShare())
+        val texts = sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>()
+        assertEquals(TurnShare(), texts.first().share)
+        v.newChatWith(null, "ciao", emptyList(), sendNow = true)
+        assertNull(sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>().last().share)
+    }
+
+    @Test fun continueTheLastConversationSendsThereWithoutANewChat() = runTest {
+        history.conversations["c1"] = conv("c1", title = "Ieri")
+        val v = vm()
+        v.continueWith("c1", "Condiviso da un'altra app: https://example.org", emptyList(), sendNow = true, share = TurnShare())
+        assertTrue(history.created.isEmpty(), "no new conversation")
+        val t = sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>().single()
+        assertEquals("c1", t.conversationId)
+        assertEquals(TurnShare(), t.share)
+    }
+
+    @Test fun aConversationThatIsGoneFallsBackToANewChat() = runTest {
+        val v = vm()
+        v.continueWith("gone", "guarda", listOf(shot), sendNow = true, share = TurnShare())
+        assertEquals(1, history.created.size)
+        assertEquals(TurnShare(), sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>().single().share)
     }
 }

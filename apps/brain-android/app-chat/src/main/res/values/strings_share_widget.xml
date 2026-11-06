@@ -19,6 +19,9 @@
     <string name="share_confirm_yes">Yes, go ahead</string>
     <string name="share_confirm_no">No</string>
     <string name="share_done">Done</string>
+    <string name="share_new_chat">New conversation</string>
+    <string name="share_continue_chat">Continue «%1$s»</string>
+    <string name="share_untitled_chat">the last one</string>
 
     <string name="widget_quick_label">ERI quick</string>
     <string name="widget_quick_description">Talk to ERI, start a chat or open a recent agent</string>

@@ -2,6 +2,7 @@ package io.github.enricof64.eri.share
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -149,8 +150,20 @@ class ShareActivity : ComponentActivity() {
             text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT),
             items = items,
+            from = referrerLabel(),
         )
     }
+
+    /** SPEC §165: the label of the app that shared (Activity referrer), best effort; never our own. */
+    private fun referrerLabel(): String? = runCatching {
+        val pkg = referrer?.takeIf { it.scheme == "android-app" }?.host
+        if (pkg.isNullOrEmpty() || pkg == packageName) null
+        else {
+            val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+            else @Suppress("DEPRECATION") packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }
+    }.getOrNull()
 
     private fun describe(uri: Uri): SharedItemInfo {
         var name: String? = null
@@ -230,7 +243,8 @@ class ShareViewModel(
             val line = try {
                 val files = if (first) withContext(Dispatchers.IO) { readFiles(payload.files) } else emptyList()
                 val sess = session ?: AssistTextSession(app.repository.api()).also { session = it }
-                val turn = sess.send(text, context(), files = files)
+                // SPEC §165: the first turn is the share (the server handles it, not describes it)
+                val turn = sess.send(text, context(share = first), files = files)
                 _state.update { it.copy(confirm = turn.confirm) }
                 ShareLine(false, turn.text.ifBlank { "(risposta vuota)" })
             } catch (e: BrainApiException) {
@@ -263,10 +277,11 @@ class ShareViewModel(
         FileUpload(f.name, f.mime, bytes)
     }
 
-    private fun context() = AssistContext(
+    private fun context(share: Boolean = false) = AssistContext(
         foregroundApp = appContext.packageName,
         localTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         timezone = ZoneId.systemDefault().id,
+        share = if (share) ShareMessage.mark(payload) else null,
     )
 }
 

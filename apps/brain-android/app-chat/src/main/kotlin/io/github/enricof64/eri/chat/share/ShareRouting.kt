@@ -4,6 +4,8 @@ import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.agents.AgentGallery
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.model.TurnShare
 import io.github.enricof64.eri.shared.share.SharePayload
 import io.github.enricof64.eri.shared.share.ShareParser
 
@@ -35,8 +37,10 @@ data class SuggestedAgent(val agent: ChatAgent, val hinted: Boolean)
 /**
  * A new chat handed to the main screen (share sheet, widget, shortcut).
  * [profileId] is the profile it belongs to (null = the active one); [send] =
- * sent right away (the user wrote a prompt), otherwise left in the composer;
- * [voice] = start the in-chat voice mode.
+ * sent right away, otherwise left in the composer; [voice] = start the in-chat
+ * voice mode. SPEC §165: [conversationId] = continue that conversation instead
+ * of a new one; [share] = the turn is a share from another app (the server
+ * handles it: «what it is · cause · what I do»), always in the personal space.
  */
 data class ChatRequest(
     val profileId: String? = null,
@@ -45,6 +49,8 @@ data class ChatRequest(
     val attachments: List<PendingAttachment> = emptyList(),
     val send: Boolean = false,
     val voice: Boolean = false,
+    val conversationId: String? = null,
+    val share: TurnShare? = null,
 )
 
 /** What a quick action does: a direct REST call, or an Assist turn (the files go with it). */
@@ -131,21 +137,39 @@ object ShareRouter {
     fun chatText(prompt: String, p: SharePayload): String =
         io.github.enricof64.eri.shared.share.ShareMessage.compose(prompt, p)
 
-    /** The chat request for [d] (AskEri / Agent only). A prompt = sent right away; none = left in the composer. */
-    fun chatRequest(d: ShareDestination, prompt: String, p: SharePayload, profileId: String?, attachments: List<PendingAttachment>): ChatRequest? {
+    /**
+     * The chat request for [d] (AskEri / Agent only). SPEC §165: one tap — it is
+     * sent right away, note or not (the server's share rule says what to do with
+     * it). [continueId] = «Continua l'ultima» (AskEri only: an agent always gets
+     * a new chat with it).
+     */
+    fun chatRequest(
+        d: ShareDestination, prompt: String, p: SharePayload, profileId: String?,
+        attachments: List<PendingAttachment>, continueId: String? = null,
+    ): ChatRequest? {
         val agentId = when (d) {
             ShareDestination.AskEri -> null
             is ShareDestination.Agent -> d.agentId
             else -> return null
         }
+        val text = chatText(prompt, p)
         return ChatRequest(
             profileId = profileId,
             agentId = agentId,
-            text = chatText(prompt, p),
+            text = text,
             attachments = attachments,
-            send = prompt.isNotBlank(),
+            send = text.isNotBlank() || attachments.isNotEmpty(),
+            conversationId = continueId.takeIf { d == ShareDestination.AskEri },
+            share = io.github.enricof64.eri.shared.share.ShareMessage.mark(p),
         )
     }
+
+    /**
+     * SPEC §165: the conversation «Continua l'ultima» offers — the most recent
+     * one the person can write in (not read-only, not archived), else none.
+     */
+    fun lastWritable(list: List<HistoryConversation>): HistoryConversation? =
+        list.firstOrNull { !it.readOnly && !it.archived }
 
     /**
      * What «Salva nel Second Brain» / «Aggiungi come attività» send. Text and

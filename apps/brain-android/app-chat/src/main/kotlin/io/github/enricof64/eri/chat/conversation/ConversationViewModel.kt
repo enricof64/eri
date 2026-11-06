@@ -36,6 +36,7 @@ import io.github.enricof64.eri.shared.model.ApprovalRequest
 import io.github.enricof64.eri.shared.device.DeviceTool
 import io.github.enricof64.eri.shared.device.DeviceToolResult
 import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.TurnShare
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.net.AssistFrame
 import io.github.enricof64.eri.shared.net.AssistTransport
@@ -283,6 +284,7 @@ class ConversationViewModel(
      */
     fun open(id: String, refresh: Boolean = false) {
         inNewChat = false
+        pendingShare = null
         val cur = _state.value
         if (cur.conversation?.id == id && !cur.offlineCopy && cur.error == null) {
             // a notification of a turn that finished in the background: show the answer
@@ -396,6 +398,7 @@ class ConversationViewModel(
      * started on purpose from the agent gallery ([selectAgent] right after).
      */
     fun newChat(projectId: String? = null, projectAgentId: String? = null) {
+        pendingShare = null
         loadJob?.cancel()
         reattachJob?.cancel()
         _editing.value = null
@@ -429,12 +432,44 @@ class ConversationViewModel(
      * composer. [sendNow] = sent right away (the user already wrote what to do);
      * otherwise [text] goes in the composer (possibly empty: the keyboard opens).
      */
-    fun newChatWith(agentId: String?, text: String, attachments: List<PendingAttachment>, sendNow: Boolean) {
+    fun newChatWith(agentId: String?, text: String, attachments: List<PendingAttachment>, sendNow: Boolean,
+                    share: TurnShare? = null) {
         newChat()
         if (agentId != null) selectAgent(agentId)
         addAttachments(attachments)
-        if (sendNow && (text.isNotBlank() || attachments.isNotEmpty()) && send(text)) return
+        if (sendNow && (text.isNotBlank() || attachments.isNotEmpty()) && sendShared(text, share)) return
         _draft.value = text
+    }
+
+    /**
+     * SPEC §165: «Continua l'ultima» from the share sheet — opens [conversationId],
+     * waits for it to load, then sends (or leaves in the composer) the shared
+     * content there. A conversation that cannot be written in gets a new chat.
+     */
+    fun continueWith(conversationId: String, text: String, attachments: List<PendingAttachment>, sendNow: Boolean,
+                     share: TurnShare? = null) {
+        open(conversationId)
+        viewModelScope.launch {
+            loadJob?.join()
+            val s = _state.value
+            if (s.conversation?.id != conversationId || !s.canSend) {
+                newChatWith(null, text, attachments, sendNow, share)
+                return@launch
+            }
+            addAttachments(attachments)
+            if (sendNow && (text.isNotBlank() || attachments.isNotEmpty()) && sendShared(text, share)) return@launch
+            _draft.value = text
+        }
+    }
+
+    /** The share mark rides on the next turn only (consumed by [sendTurn]). */
+    private var pendingShare: TurnShare? = null
+
+    private fun sendShared(text: String, share: TurnShare?): Boolean {
+        pendingShare = share
+        val sent = send(text)
+        if (!sent && _modelChoice.value.confirm == null) pendingShare = null
+        return sent
     }
 
     /** The composer took the draft. */
@@ -791,6 +826,7 @@ class ConversationViewModel(
         if (deep) _deepSearch.value = false
         val parentId = edit?.let { ConversationReducer.editParent(it) }
         val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
+        val share = pendingShare.also { pendingShare = null }
         viewModelScope.launch {
             try {
                 val cid = ensureConversation()
@@ -813,6 +849,7 @@ class ConversationViewModel(
                         mode = mode,
                         thinking = tm.thinking,
                         reasoningLevel = tm.reasoningLevel,
+                        share = share,
                     ),
                 )
             } catch (e: CancellationException) {

@@ -159,6 +159,8 @@ sealed class ClientMessage {
         val thinking: Boolean? = null,
         /** The reasoning level selected by the user; null = not sent. */
         @SerialName("reasoning_level") val reasoningLevel: String? = null,
+        /** SPEC §165: a share from another app (this turn only); null = a normal turn. */
+        val share: TurnShare? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */

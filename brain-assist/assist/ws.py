@@ -24,6 +24,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces,
                turns, vision, voice_rt)
+from . import share as share_mod
 from .history import service as history
 from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
                    verify_token)
@@ -500,8 +501,11 @@ class Conn:
                             mode: Optional[str] = None,
                             agent_draft: Optional[dict] = None,
                             thinking: Optional[bool] = None,
-                            reasoning_level: Optional[str] = None) -> None:
+                            reasoning_level: Optional[str] = None,
+                            share: Optional[dict] = None) -> None:
         assert self.p and self.sess
+        # SPEC §165: the share mark is THIS turn's, never the connection's context
+        turn_ctx = {**self.context, "share": share} if share is not None else (self.context or None)
         sp = Speaker(run, turn_id, t0, self.tts and run.conn is not None)
         self.speaker = run.speaker = sp
 
@@ -514,7 +518,7 @@ class Conn:
 
         async with self.sess.lock:
             res = await orchestrator.start_turn(
-                self.p, self.sess, text, self.context or None, model=model, on_delta=on_delta,
+                self.p, self.sess, text, turn_ctx, model=model, on_delta=on_delta,
                 on_status=on_status, turn_id=turn_id, t0=t0,
                 extra_timings=_stt_timings(run, stt_ms), image=image,
                 files=files, conversation_id=self.conversation_id, parent_id=parent_id,
@@ -763,12 +767,14 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         # SPEC §17.7: the Agent Studio's test chat sends the unsaved agent
         draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
         thinking, reasoning_level = _turn_thinking(msg)
+        shared = share_mod.mark(msg.get("share"))
         conn.start(turn_id, lambda run: conn.run_text_turn(run, turn_id, text, t0, image=img,
                                                            files=files, parent_id=parent,
                                                            model=model, agent_id=agent,
                                                            ask_answer=answer, mode=mode,
                                                            agent_draft=draft, thinking=thinking,
-                                                           reasoning_level=reasoning_level),
+                                                           reasoning_level=reasoning_level,
+                                                           share=shared),
                    user_text=text)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
