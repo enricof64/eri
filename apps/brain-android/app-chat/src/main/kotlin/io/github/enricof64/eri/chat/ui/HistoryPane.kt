@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.UniqueKeys
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -244,11 +245,11 @@ fun HistoryPane(
             }
             if (state.pinned.isNotEmpty() && !searching) {
                 item("pinned-head") { SectionLabel(stringResource(R.string.section_pinned)) }
-                items(state.pinned, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
+                items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
                 item("recent-label") { SectionLabel(stringResource(if (f.archived) R.string.section_archived else R.string.section_recent)) }
             }
             if (searching) item("results-head") { SectionLabel(stringResource(R.string.section_results)) }
-            items(state.items, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
+            items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
             when {
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error, actions.onRetry) }

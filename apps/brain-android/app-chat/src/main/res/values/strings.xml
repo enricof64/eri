@@ -2,7 +2,7 @@
 <resources>
     <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.chat.appName).
          The assistant's name comes from the server (/v1/me assistant_name) or brain.assistantName. -->
-    <string name="assistant_fallback_name">Assistant</string>
+    <string name="assistant_fallback_name" translatable="false">ERI</string>
     <string name="onboarding_subtitle">Your conversations with the assistant, by project.\nConnect a profile to start.</string>
     <string name="use_second_brain_profile">Use the ERI Brain profile</string>
     <string name="second_brain_profile_not_shared">ERI Brain did not share a profile.</string>

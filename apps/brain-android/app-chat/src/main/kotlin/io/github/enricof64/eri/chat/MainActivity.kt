@@ -248,6 +248,9 @@ data class SpaceJump(
 
 /** A code request that is not a session id: a new session on a work project (SPEC §78). */
 const val NEW_SESSION_PREFIX = "new:"
+/** Per-profile prefs of what `/v1/me` last said (the assistant's name, shown before the server answers). */
+const val ME_PREFS = "chat-me-"
+internal const val KEY_ASSISTANT_NAME = "assistant_name"
 
 private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
 
@@ -415,15 +418,22 @@ private fun ChatApp(
     }
     val library = viewModel(key = "artifact-library-$vmKey") { ArtifactLibraryViewModel(ApiArtifactSource(app.repository), describe) }
 
-    // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back.
+    // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back:
+    // to the last name the server gave this profile (no «Assistant» flashing at start), then to the build's.
     val fallbackName = BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) }
-    var assistantName by remember(active.id) { mutableStateOf(fallbackName) }
+    val mePrefs = remember(active.id) { context.getSharedPreferences(ME_PREFS + active.id.replace(Regex("[^A-Za-z0-9_-]"), "_"), Context.MODE_PRIVATE) }
+    var assistantName by remember(active.id) {
+        mutableStateOf(mePrefs.getString(KEY_ASSISTANT_NAME, null)?.takeIf { it.isNotBlank() } ?: fallbackName)
+    }
     var userName by remember(active.id) { mutableStateOf(active.displayName ?: active.userId ?: active.name) }
     // the empty chat's greeting: the real name only (an id or a profile label would read oddly)
     var userDisplayName by remember(active.id) { mutableStateOf(active.displayName?.trim()?.takeIf { it.isNotEmpty() }) }
     LaunchedEffect(active.id) {
         val me = runCatching { app.repository.api().me() }.getOrNull()
-        me?.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let { assistantName = it }
+        me?.assistantName?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            assistantName = it
+            mePrefs.edit().putString(KEY_ASSISTANT_NAME, it).apply()
+        }
         me?.personName()?.let { personName -> userName = personName; userDisplayName = personName }
     }
     // Shared accounts this profile can write to (family projects): the scope minus the user.

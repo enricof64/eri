@@ -311,3 +311,23 @@ export function exportName(title, id) {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
   return (slug || 'conversation-' + String(id || '').slice(0, 8)) + '.md';
 }
+
+/**
+ * Each message once, by id (the LAST copy wins: it is the newest): a page
+ * listed twice must never draw a bubble twice.
+ */
+export function uniqueById(messages) {
+  const last = new Map();
+  (messages || []).forEach((m, i) => last.set(m?.id, i));
+  if (last.size === (messages || []).length) return messages || [];
+  return messages.filter((m, i) => last.get(m?.id) === i);
+}
+
+/**
+ * An older page put in front of what is shown: messages already shown stay as
+ * they are (they may be newer than the page's copy), the rest goes before them.
+ */
+export function mergeOlder(older, shown) {
+  const have = new Set((shown || []).map(m => m.id));
+  return uniqueById((older || []).filter(m => !have.has(m.id)).concat(shown || []));
+}

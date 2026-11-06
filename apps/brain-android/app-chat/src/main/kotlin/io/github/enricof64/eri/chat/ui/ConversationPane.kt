@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -357,7 +358,9 @@ fun ConversationPane(
             .collect { actions.onLoadOlder() }
     }
 
-    val lastAssistant = s.messages.indexOfLast { it.role == Role.ASSISTANT }
+    // one row per key, whatever the merges upstream did (a repeated key crashes the LazyColumn)
+    val rows = remember(s.messages) { UniqueKeys.unique(s.messages, "conversation.render", UiMessage::listKey) }
+    val lastAssistant = rows.indexOfLast { it.role == Role.ASSISTANT }
     val extras = model.extras
     val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
     val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null)
@@ -405,7 +408,7 @@ fun ConversationPane(
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = c.t2) }
                 }
                 extras?.listHead?.invoke(this)
-                itemsIndexed(s.messages, key = { _, m -> m.turnId?.let { t -> "${m.role}-$t" } ?: m.id }) { i, m ->
+                itemsIndexed(rows, key = { _, m -> m.listKey }) { i, m ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 820.dp)) {
                             MessageItem(
@@ -423,7 +426,7 @@ fun ConversationPane(
                                 reasoningModel = model.reasoningModel,
                                 askAnswerable = m.ask != null && io.github.enricof64.eri.chat.conversation.AskCards.answerable(s, m) && model.online,
                                 onAnswerAsk = actions.onAnswerAsk?.let { send -> { d -> m.ask?.let { send(it, d) } } },
-                                askAnswer = if (m.ask != null) s.messages.getOrNull(i + 1)?.takeIf { it.role == Role.USER }?.text else null,
+                                askAnswer = if (m.ask != null) rows.getOrNull(i + 1)?.takeIf { it.role == Role.USER }?.text else null,
                                 footer = extras?.messageFooter?.let { f -> { f(m) } },
                                 statusFresh = s.statusFresh || s.reattaching,
                                 turnStartedAt = s.turnStartedAt,
