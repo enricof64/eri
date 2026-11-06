@@ -255,6 +255,12 @@ async def push_compat(route: str, request: Request):
         return _err(400, "Cannot parse body")
     title = ""
     if cfg.get("format") == "infra":
+        # SPEC §164: with proactive ERI on, the alert enters the event inbox
+        # (rules, coalescing, then ONE diagnosis with its approve button)
+        # instead of a push per alert; an «up» closes the waiting «down».
+        from .proactive import engine as proactive
+        if cfg.get("user") == proactive.infra_user() and proactive.infra_active():
+            return JSONResponse({"route": route, "proactive": True, **proactive.ingest_infra(payload, now)})
         message, title = infra_message(payload)
         if message is None:
             return JSONResponse({"status": "ignored", "route": route,
@@ -336,7 +342,7 @@ async def status(request: Request):
     return {"notify": notify.STATS, "whatsapp_available": bool(wa), "whatsapp_user": who or None,
             "jobs": jobs.last_results(), "background": bgtasks.counts(),
             "mail": _mail_status(), "calls": _calls_status(),
-            "memory_end": _memory_end_status(),
+            "memory_end": _memory_end_status(), "proactive": _proactive_status(),
             "push_routes": {k: {"user": v["user"], "category": v.get("category", "job"),
                                 "secret_configured": bool(route_secret(k))}
                             for k, v in routes().items()}}
@@ -362,6 +368,15 @@ def _mail_status() -> Dict[str, Any]:
     return {"configured": ok, "accounts": [a.name for a in himalaya.accounts()] if ok else [],
             "autoreply_account": himalaya.autoreply_account(),
             "autoreply_mode": mail_autoreply.mode()}
+
+
+def _proactive_status() -> Dict[str, Any]:
+    """SPEC §164: is the event inbox on, and does it take the infra alerts?"""
+    from .proactive import engine
+    try:
+        return {"enabled": engine.enabled(), "infra_active": engine.infra_active()}
+    except Exception as e:  # noqa: BLE001
+        return {"error": type(e).__name__}
 
 
 def _memory_end_status() -> Dict[str, Any]:

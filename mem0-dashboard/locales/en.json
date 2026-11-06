@@ -216,7 +216,8 @@
         "mymodels": "My models",
         "memaccess": "Memory access",
         "gestisci": "Manage users",
-        "servizi": "Services"
+        "servizi": "Services",
+        "proattivo": "Proactive ERI"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1142,6 +1143,92 @@
       },
       "servizi": {
         "addons_note": "Switched on by the server environment: shown here, changed in the server configuration."
+      },
+      "proactive": {
+        "title": "Proactive ERI",
+        "intro": "ERI does the first pass on what reaches you: server alerts, mail, new documents, the calendar. Rules drop almost everything without the model; the rest is analysed in batches, with a cap on calls per hour and per day, never at night and never while ERI is answering someone. Nothing happens on its own: fixes and replies wait for your ok.",
+        "server_off": "Turned off on the server (PROACTIVE_ENABLED=0): these settings have no effect until it is turned back on.",
+        "enabled": "On",
+        "enabled_label": "ERI works by itself on the chosen sources",
+        "sources": "Sources",
+        "sources_note": "Off by default, except server alerts: turn on only what you want ERI to look at.",
+        "infra_inactive": "Alerts still go through as before: the diagnosis needs the read-only server checks or an agent below.",
+        "source": {
+          "infra": "Server alerts (Healthchecks, scripts, updates)",
+          "mail": "Incoming mail (your mailboxes)",
+          "documents": "New documents (Paperless)",
+          "calendar": "Calendar overlaps"
+        },
+        "field": {
+          "budget_hour": "Model calls per hour",
+          "budget_day": "Model calls per day",
+          "batch_minutes": "Batch wait (minutes)",
+          "doc_deadline_days": "Deadlines to notify at once (days)",
+          "quiet_start": "Quiet hours start",
+          "quiet_end": "Quiet hours end",
+          "digest_time": "Digest time",
+          "vip_senders": "Important senders",
+          "deny_senders": "Senders to ignore",
+          "important_keywords": "Important words in the subject",
+          "infra_benign": "Harmless alerts (text)",
+          "infra_critical": "Critical alerts (text)",
+          "infra_agent": "Agent for the diagnosis"
+        },
+        "help": {
+          "budget_hour": "All sources together. When it runs out, server alerts still arrive, without a diagnosis; mail and documents wait.",
+          "budget_day": "What is left to analyse when it runs out goes into the digest.",
+          "batch_minutes": "Mail and documents wait this long and are then looked at together in one call. Important senders after 10 minutes.",
+          "doc_deadline_days": "A later deadline goes into the digest, with the reminder to confirm.",
+          "quiet": "At night only critical alerts get through; the rest waits for the end.",
+          "digest": "One evening notification with what was dropped, the messages worth knowing and the proposals waiting. No model.",
+          "vip_senders": "One address or @domain per line.",
+          "deny_senders": "One address or @domain per line: dropped by a rule.",
+          "important_keywords": "One word per line (e.g. invoice, deadline): an automatic notice containing it is analysed.",
+          "infra_benign": "One piece of text per line: the alert goes into the digest, no notification.",
+          "infra_critical": "One piece of text per line: the alert gets through during quiet hours too.",
+          "infra_agent": "Name of one of your agents with read-only server tools. Empty: ERI runs the read-only checks and one call."
+        },
+        "quiet": "Quiet hours",
+        "digest": "Evening digest",
+        "digest_label": "Send the digest",
+        "save": "Save",
+        "saved": "Saved",
+        "invalid": "To fix: {fields}",
+        "error": "Error: {message}",
+        "log_title": "What ERI did today",
+        "day": "Day",
+        "stats": "{events} events · {calls} model calls (≈ {gpu} s of GPU) · budget {used}/{max} · {pushed} notifications",
+        "dropped_line": "Dropped by the rules:",
+        "empty": "Nothing to show for this day.",
+        "group": {
+          "pending": "Waiting for you",
+          "done": "Done",
+          "queued": "Queued",
+          "digest": "In the digest",
+          "resolved": "Resolved by themselves",
+          "dropped": "Dropped",
+          "failed": "Failed"
+        },
+        "src": {
+          "infra": "server",
+          "mail": "mail",
+          "documents": "documents",
+          "calendar": "calendar"
+        },
+        "act": {
+          "send": "Send the reply to {to}",
+          "remind": "Create the reminder for {date}",
+          "dismiss": "Dismiss",
+          "fix": "Proposed fix «{verb} {arg}»: approve it from the notification on the phone."
+        },
+        "state": {
+          "accepted": "Done.",
+          "dismissed": "Dismissed.",
+          "running": "Running…",
+          "manual": "Fix to do by hand.",
+          "failed": "Failed."
+        },
+        "done": "Done"
       }
     },
     "journal": {
