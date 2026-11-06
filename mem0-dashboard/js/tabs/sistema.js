@@ -29,6 +29,7 @@ import { sharedConfigured, integrationsById, integrationChipClass, integrationSt
 import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices } from './chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
+import { renderSelfReview } from './self-review.js';
 import { projects as workProjects } from '../work/api.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
@@ -1921,7 +1922,9 @@ async function renderChatPrefs(body) {
     + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
       + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.feedback_project_note'))}</div>` : '')
     + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.note'))}</div>`;
-  body.innerHTML = sect(t('tab.sistema.chatprefs.title'), inner);
+  body.innerHTML = sect(t('tab.sistema.chatprefs.title'), inner) + '<div data-self-review></div>';
+  // SPEC §168: the weekly review, next to the «Non va» project it writes to
+  renderSelfReview(body.querySelector('[data-self-review]'), sect);
 
   body.querySelectorAll('[data-pref]').forEach(el => el.addEventListener('change', async () => {
     const field = el.dataset.pref;

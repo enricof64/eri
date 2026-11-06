@@ -498,6 +498,12 @@ async def job_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
             "detail": f"{len(res)} persone" if engine.enabled() else "spento (PROACTIVE_ENABLED=0)"}
 
 
+async def job_self_review(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §168: the weekly review of what went wrong (each person's own day and time)."""
+    from .selfreview.review import job_self_review as run_review
+    return await run_review(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
@@ -505,6 +511,7 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "news-poll": job_news_poll,
     "news-digest": job_news_digest,
     "proactive": job_proactive,
+    "self-review": job_self_review,
     # nome storico del job, prima del cambio di nome del progetto: il cron di
     # un impianto esistente lo chiama ancora cosi'
     "mail-jarvis": job_mail_autoreply,

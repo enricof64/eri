@@ -34,6 +34,7 @@ from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
 from .feedback.routes import router as feedback_router
+from .selfreview.routes import router as self_review_router
 from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
@@ -243,6 +244,7 @@ app.include_router(project_folders_router)  # project folders (SPEC §21), befor
 app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
 app.include_router(work_merge_router)    # «Unisci a un progetto»: merge personal folder into work project (SPEC §98.9)
 app.include_router(feedback_router)     # «Non va» on an answer → diagnosis → ticket (SPEC §152)
+app.include_router(self_review_router)  # the weekly review: recurring problems → proposals (SPEC §168)
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
