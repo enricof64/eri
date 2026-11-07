@@ -14,7 +14,7 @@ import io.github.enricof64.eri.shared.device.DeviceErrors
 import io.github.enricof64.eri.shared.device.DevicePermission
 import io.github.enricof64.eri.shared.device.DeviceTool
 import io.github.enricof64.eri.shared.device.DeviceToolResult
-import io.github.enricof64.eri.shared.device.Navigation
+import io.github.enricof64.eri.shared.device.NavPlan
 import io.github.enricof64.eri.shared.device.string
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,15 +56,18 @@ class CarNavigateTool(
         val raw = args.string("destination")?.trim()?.takeIf { it.isNotEmpty() } ?: return DeviceErrors.invalid("destination mancante")
         val waze = CarNavigation.wantsWaze(raw, args.string("app"))
         val dest = CarNavigation.cleanDestination(raw)
-        val target = when (val t = Navigation.resolve(dest, places())) {
-            is Navigation.Target.MissingPlace -> return DeviceErrors.result(
-                DeviceErrors.NOT_FOUND,
-                NavigateTool.missingPlace(t.key, placesHint),
+        // SPEC §175: «da mamma», «dai miei» are looked up in the phone's contacts, as on the phone
+        val target = when (val plan = NavigateTool.plan(carContext, dest, args.string("which"), places(), placesHint)) {
+            is NavPlan.Fail -> return plan.result
+            // an activity cannot open on the phone from the car: once parked
+            is NavPlan.OpenContact -> return DeviceErrors.result(
+                DeviceErrors.UNAVAILABLE,
+                "the contact card cannot open while driving: tell the user to open ${plan.name} in Contacts on the phone once parked.",
             )
-            is Navigation.Target.Address -> t
+            is NavPlan.Go -> plan
         }
         val nav = CarNavigation.intentFor(target.query, waze, waze && wazeInstalled())
-        val where = target.placeName ?: target.query
+        val where = target.display
         return withContext(Dispatchers.Main) {
             try {
                 carContext.startCarApp(Intent(nav.action, Uri.parse(nav.data)).also { i -> nav.packageName?.let { i.setPackage(it) } })

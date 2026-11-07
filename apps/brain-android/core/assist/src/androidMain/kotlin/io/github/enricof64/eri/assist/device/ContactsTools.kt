@@ -12,7 +12,9 @@ import android.provider.ContactsContract
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
+import io.github.enricof64.eri.shared.device.AddressKind
 import io.github.enricof64.eri.shared.device.ContactCandidate
+import io.github.enricof64.eri.shared.device.ContactDirectory
 import io.github.enricof64.eri.shared.device.ContactMatcher
 import io.github.enricof64.eri.shared.device.ContactResolution
 import io.github.enricof64.eri.shared.device.DefinedTool
@@ -23,6 +25,9 @@ import io.github.enricof64.eri.shared.device.dedupeNumbers
 import io.github.enricof64.eri.shared.device.LabeledNumber
 import io.github.enricof64.eri.shared.device.PhoneNumbers
 import io.github.enricof64.eri.shared.device.PhoneTools
+import io.github.enricof64.eri.shared.device.PostalAddress
+import io.github.enricof64.eri.shared.device.Relation
+import io.github.enricof64.eri.shared.device.RelationEntry
 import io.github.enricof64.eri.shared.device.Prepared
 import io.github.enricof64.eri.shared.device.dedupeNumbers
 import io.github.enricof64.eri.shared.device.pickNumber
@@ -54,7 +59,7 @@ data class PhoneContact(
 )
 
 /** Accesso in sola lettura alla rubrica di Android. */
-class ContactsReader(private val context: Context) {
+class ContactsReader(private val context: Context) : ContactDirectory {
     private val resolver get() = context.contentResolver
 
     // Controllo esplicito nello stesso file delle query: lint (MissingPermission) lo vuole vedere.
@@ -62,7 +67,7 @@ class ContactsReader(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** Tutti i contatti con almeno un nome, più i soprannomi: la base del riconoscimento. */
-    fun candidates(): List<ContactCandidate> {
+    override fun candidates(): List<ContactCandidate> {
         if (!allowed()) return emptyList()
         val nick = mutableMapOf<Long, MutableList<String>>()
         resolver.query(
@@ -87,6 +92,61 @@ class ContactsReader(private val context: Context) {
                 val id = c.getLong(0)
                 val name = c.getString(1)?.takeIf { it.isNotBlank() } ?: continue
                 out += ContactCandidate(id.toString(), name, nick[id].orEmpty(), c.getInt(2) == 1)
+            }
+        }
+        return out
+    }
+
+    /**
+     * SPEC §175: every «Relation» row of the contacts and of the owner's own
+     * profile («Me»), where Google Contacts keeps «Mother: Anna».
+     */
+    override fun relations(): List<RelationEntry> {
+        if (!allowed()) return emptyList()
+        val out = mutableListOf<RelationEntry>()
+        val cols = arrayOf(
+            ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Relation.NAME,
+            ContactsContract.CommonDataKinds.Relation.TYPE, ContactsContract.CommonDataKinds.Relation.LABEL,
+        )
+        val sel = "${ContactsContract.Data.MIMETYPE} = ?"
+        val args = arrayOf(ContactsContract.CommonDataKinds.Relation.CONTENT_ITEM_TYPE)
+        fun read(uri: Uri, profile: Boolean) = resolver.query(uri, cols, sel, args, null)?.use { c ->
+            while (c.moveToNext()) {
+                val owner = if (profile) null else c.getLong(0).toString()
+                out += RelationEntry(owner, relationOf(c.getInt(2)), c.getString(3), c.getString(1))
+            }
+        }
+        read(ContactsContract.Data.CONTENT_URI, profile = false)
+        // the profile may be missing or refused on some phones: the contacts' own rows still count
+        runCatching { read(Uri.withAppendedPath(ContactsContract.Profile.CONTENT_URI, ContactsContract.Contacts.Data.CONTENT_DIRECTORY), profile = true) }
+        return out
+    }
+
+    /** SPEC §175: the contact's postal addresses with their label («Casa», «Lavoro», a custom one). */
+    override fun addresses(contactId: String): List<PostalAddress> {
+        if (!allowed()) return emptyList()
+        val out = mutableListOf<PostalAddress>()
+        resolver.query(
+            ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS,
+                ContactsContract.CommonDataKinds.StructuredPostal.TYPE,
+                ContactsContract.CommonDataKinds.StructuredPostal.LABEL,
+                ContactsContract.CommonDataKinds.StructuredPostal.CITY,
+            ),
+            "${ContactsContract.CommonDataKinds.StructuredPostal.CONTACT_ID} = ?", arrayOf(contactId), null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val formatted = c.getString(0)?.takeIf { it.isNotBlank() } ?: continue
+                val type = c.getInt(1)
+                val kind = when (type) {
+                    ContactsContract.CommonDataKinds.StructuredPostal.TYPE_HOME -> AddressKind.HOME
+                    ContactsContract.CommonDataKinds.StructuredPostal.TYPE_WORK -> AddressKind.WORK
+                    ContactsContract.CommonDataKinds.StructuredPostal.TYPE_CUSTOM -> AddressKind.CUSTOM
+                    else -> AddressKind.OTHER
+                }
+                val label = ContactsContract.CommonDataKinds.StructuredPostal.getTypeLabel(context.resources, type, c.getString(2)).toString()
+                out += PostalAddress(formatted, kind, label, c.getString(3)?.takeIf { it.isNotBlank() })
             }
         }
         return out
@@ -137,6 +197,24 @@ class ContactsReader(private val context: Context) {
         )?.use { c -> if (c.moveToFirst()) birthday = c.getString(0) }
         return PhoneContact(id, name, dedupeNumbers(numbers), emails, birthday)
     }
+}
+
+private fun relationOf(type: Int): Relation = when (type) {
+    ContactsContract.CommonDataKinds.Relation.TYPE_MOTHER -> Relation.MOTHER
+    ContactsContract.CommonDataKinds.Relation.TYPE_FATHER -> Relation.FATHER
+    ContactsContract.CommonDataKinds.Relation.TYPE_PARENT -> Relation.PARENT
+    ContactsContract.CommonDataKinds.Relation.TYPE_BROTHER -> Relation.BROTHER
+    ContactsContract.CommonDataKinds.Relation.TYPE_SISTER -> Relation.SISTER
+    ContactsContract.CommonDataKinds.Relation.TYPE_SPOUSE -> Relation.SPOUSE
+    ContactsContract.CommonDataKinds.Relation.TYPE_PARTNER -> Relation.PARTNER
+    ContactsContract.CommonDataKinds.Relation.TYPE_DOMESTIC_PARTNER -> Relation.DOMESTIC_PARTNER
+    ContactsContract.CommonDataKinds.Relation.TYPE_CHILD -> Relation.CHILD
+    ContactsContract.CommonDataKinds.Relation.TYPE_FRIEND -> Relation.FRIEND
+    ContactsContract.CommonDataKinds.Relation.TYPE_RELATIVE -> Relation.RELATIVE
+    ContactsContract.CommonDataKinds.Relation.TYPE_MANAGER -> Relation.MANAGER
+    ContactsContract.CommonDataKinds.Relation.TYPE_ASSISTANT -> Relation.ASSISTANT
+    ContactsContract.CommonDataKinds.Relation.TYPE_REFERRED_BY -> Relation.REFERRED_BY
+    else -> Relation.CUSTOM
 }
 
 /** Esito della risoluzione di «to» (nome o numero) per SMS e chiamate. */
