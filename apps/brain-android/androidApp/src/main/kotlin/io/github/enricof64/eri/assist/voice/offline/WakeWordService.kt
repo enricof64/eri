@@ -187,7 +187,7 @@ class WakeWordService : Service() {
                 .setSmallIcon(io.github.enricof64.eri.core.designsystem.R.drawable.ic_stat_eri_orb)
                 .setColor(io.github.enricof64.eri.push.Notifier.ORB_ACCENT)
                 .setContentTitle("Mi hai chiamato?")
-                .setContentText("Imposta ERI Brain come assistente digitale per aprire ERI con «${WakeWordConfig.label}».")
+                .setContentText("Imposta ERI Brain come assistente digitale per aprire ERI con «${container.offlineVoice.wakeWordSpec().label}».")
                 .setContentIntent(pi).setAutoCancel(true).build()
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, n)
         }
@@ -212,7 +212,7 @@ class WakeWordService : Service() {
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Parola di attivazione", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Visibile finché ERI ascolta per «${WakeWordConfig.label}»"
+                    description = "Visibile finché ERI ascolta per «${container.offlineVoice.wakeWordSpec().label}»"
                     setShowBadge(false)
                 },
             )
@@ -221,7 +221,7 @@ class WakeWordService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(io.github.enricof64.eri.core.designsystem.R.drawable.ic_stat_eri_orb)
             .setColor(io.github.enricof64.eri.push.Notifier.ORB_ACCENT)
-            .setContentTitle("ERI ti ascolta per «${WakeWordConfig.label}»")
+            .setContentTitle("ERI ti ascolta per «${container.offlineVoice.wakeWordSpec().label}»")
             .setContentText("Il microfono resta aperto sul telefono (niente va in rete). Consuma batteria.")
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)

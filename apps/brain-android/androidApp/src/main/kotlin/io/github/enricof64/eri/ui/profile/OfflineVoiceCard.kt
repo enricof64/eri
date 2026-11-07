@@ -141,10 +141,10 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(Space.md))
             val kwsReady = packs[VoicePacks.KWS_WAKE_WORD.id] == PackStatus.Installed
-            val wakeWord = WakeWordConfig.label
+            val wakeWord = WakeWordConfig.spec(settings.wakePhrase).label
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("«$wakeWord» per chiamare ERI", style = MaterialTheme.typography.bodyMedium)
+                    Text("“$wakeWord” per chiamare ERI", style = MaterialTheme.typography.bodyMedium)
                     Text(
                         when {
                             !kwsReady -> "Scarica prima il pacchetto della parola di attivazione (18 MB)."
@@ -161,6 +161,33 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                         voice.update { it.copy(wakeWord = v) }
                         if (v) WakeWordService.start(ctx) else WakeWordService.stop(ctx)
                     },
+                )
+            }
+            if (!WakeWordConfig.fixedByBuild) {
+                Spacer(Modifier.height(Space.sm))
+                Text("Parola di attivazione", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    VoicePacks.WAKE_WORDS.forEach { w ->
+                        FilterChip(
+                            selected = settings.wakePhrase == w.id,
+                            onClick = {
+                                if (settings.wakePhrase != w.id) {
+                                    voice.update { it.copy(wakePhrase = w.id) }
+                                    // il servizio ricostruisce lo spotter al frame dopo; ripartire aggiorna la notifica
+                                    if (settings.wakeWord) WakeWordService.start(ctx)
+                                }
+                            },
+                            label = { Text(if (w == VoicePacks.WAKE_WORD) "${w.label} (consigliata)" else w.label) },
+                        )
+                    }
+                }
+                Text(
+                    if (settings.wakePhrase == VoicePacks.WAKE_WORD.id) {
+                        "Il modello del telefono è inglese: «${VoicePacks.WAKE_WORD.label}» è la parola che sente meglio."
+                    } else {
+                        "In prova: il modello è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la sente meno spesso; se non risponde, ripetila o torna a «${VoicePacks.WAKE_WORD.label}»."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 

@@ -125,38 +125,96 @@ object VoicePacks {
     }
 
     /**
-     * Parola di attivazione predefinita per il modello KWS inglese (BPE
-     * gigaspeech, vocabolario aperto): «Jarvis» tokenizzato con il suo bpe.model
-     * (`▁JA R VI S`, verificato con sentencepiece il 06/10). `:` = spinta,
-     * `#` = soglia, `@` = nome mostrato. Valori di partenza, DA TARARE sul
-     * telefono (falsi allarmi vs mancati).
-     *
-     * E' la parola che il modello sa riconoscere oggi, non il nome
-     * dell'assistente: la UI mostra [WakeWordSpec.label] come «cosa dire».
-     * Un'altra parola (es. «Ehi ERI») si imposta in fase di build senza
-     * riaddestrare nulla — vedi [wakeWord] — ma va provata e tarata sul
-     * telefono: una parola corta da tre lettere da' piu' falsi allarmi.
+     * Le parole di attivazione fra cui si sceglie nelle impostazioni, per il
+     * modello KWS inglese (BPE gigaspeech, vocabolario aperto): ogni riga e' una
+     * frase in token del suo bpe.model (verificati con sentencepiece). `:` =
+     * spinta, `#` = soglia, `@` = nome nel log. Tarate sul server il 06/11/2026
+     * con lo stesso modello e lo stesso sherpa-onnx (SPEC §178): voci sintetiche
+     * italiane per i mancati, ore di film italiani e Wikipedia letta per i falsi
+     * allarmi, con il tetto di circa un falso allarme all'ora.
      */
-    val WAKE_WORD = WakeWordSpec(
+    val JARVIS = WakeWordSpec(
+        id = "jarvis",
         label = "Jarvis",
-        keywords = "▁JA R VI S :2.0 #0.20 @JARVIS\n▁HE Y ▁JA R VI S :2.0 #0.20 @JARVIS",
+        keywords = JARVIS_KEYWORDS,
     )
+
+    /**
+     * «Ehi ERI»: piu' righe perche' il modello e' inglese e sente la frase
+     * italiana in piu' modi («hey eri», «ehi eri», «hey eddie» per la r battuta,
+     * «hey airy»…). Misurata: la riconosce molto meno spesso di «Jarvis» (SPEC
+     * §178), per questo non e' la predefinita. «ERI» da solo NO: due token,
+     * scatta su «eri», «e ieri», «Harry».
+     */
+    val EHI_ERI = WakeWordSpec(
+        id = "ehi-eri",
+        label = "Ehi ERI",
+        keywords = EHI_ERI_KEYWORDS,
+    )
+
+    /** La scelta nelle impostazioni, la prima e' la predefinita (e la consigliata). */
+    val WAKE_WORDS: List<WakeWordSpec> = listOf(JARVIS, EHI_ERI)
+
+    /** La parola di attivazione predefinita. */
+    val WAKE_WORD: WakeWordSpec get() = WAKE_WORDS.first()
+
+    /** La parola scelta nelle impostazioni ([WakeWordSpec.id]); sconosciuta o assente = [WAKE_WORD]. */
+    fun wakeWordById(id: String?): WakeWordSpec = WAKE_WORDS.firstOrNull { it.id == id } ?: WAKE_WORD
+
+    /**
+     * Quale parola usa chi aggiorna l'app: chi non ha mai scelto e aveva gia'
+     * acceso la parola di attivazione la usava con «Jarvis» e la tiene anche se
+     * un giorno la predefinita cambia (cambiarla da sola lo lascerebbe a parlare
+     * a un telefono sordo); tutti gli altri partono da [WAKE_WORD].
+     */
+    fun migrateWakeWordId(storedId: String?, wakeWordEnabled: Boolean): String = when {
+        storedId != null && WAKE_WORDS.any { it.id == storedId } -> storedId
+        storedId == null && wakeWordEnabled -> JARVIS.id
+        else -> WAKE_WORD.id
+    }
 
     /**
      * La parola di attivazione della build: [label] e [keywords] dalle
      * impostazioni di build (`brain.wakeWord.label` / `brain.wakeWord.keywords`,
-     * righe separate da `;`); vuote = [WAKE_WORD].
+     * righe separate da `;`). Vuote = null, e vale la scelta delle impostazioni;
+     * altrimenti la build impone la sua (e le impostazioni non offrono scelta).
      */
-    fun wakeWord(label: String, keywords: String): WakeWordSpec {
+    fun buildWakeWord(label: String, keywords: String): WakeWordSpec? {
         val k = keywords.split(';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-        if (k.isEmpty()) return if (label.isBlank()) WAKE_WORD else WAKE_WORD.copy(label = label.trim())
-        return WakeWordSpec(label = label.trim().ifEmpty { WAKE_WORD.label }, keywords = k.joinToString("\n"))
+        if (k.isEmpty()) return null
+        return WakeWordSpec(id = "build", label = label.trim().ifEmpty { "ERI" }, keywords = k.joinToString("\n"))
+    }
+
+    /** La parola in uso: quella della build se c'e', altrimenti quella scelta ([chosenId]). */
+    fun wakeWord(label: String, keywords: String, chosenId: String?): WakeWordSpec {
+        buildWakeWord(label, keywords)?.let { return it }
+        val chosen = wakeWordById(chosenId)
+        return if (label.isBlank()) chosen else chosen.copy(label = label.trim())
     }
 }
+
+// Spinta 3.0 e soglia 0.05: col modello 3.3M e una voce italiana la vecchia
+// taratura (2.0 / 0.20) perdeva «Jarvis» una volta su quattro; questa resta sotto
+// il falso allarme all'ora (SPEC §178, misure in tabella).
+private const val JARVIS_KEYWORDS =
+    "▁JA R VI S :3.0 #0.05 @JARVIS\n" +
+        "▁HE Y ▁JA R VI S :3.0 #0.05 @JARVIS"
+
+// «hey eri», «ehi eri», «hey yeri», «hey ari», «hey airy», «hey eddie» (la r
+// battuta italiana il modello inglese la sente come una d). Piu' spinta o meno
+// soglia di cosi' e i falsi allarmi passano i 2 all'ora.
+private const val EHI_ERI_KEYWORDS =
+    "▁HE Y ▁E RI :3.0 #0.05 @EHI_ERI\n" +
+        "▁E H I ▁E RI :3.0 #0.05 @EHI_ERI\n" +
+        "▁HE Y ▁ Y E RI :3.0 #0.05 @EHI_ERI\n" +
+        "▁HE Y ▁A RI :3.0 #0.05 @EHI_ERI\n" +
+        "▁HE Y ▁A IR Y :3.0 #0.05 @EHI_ERI\n" +
+        "▁HE Y ▁ ED DI E :3.0 #0.05 @EHI_ERI"
 
 /**
  * Una parola di attivazione: [label] e' cio' che l'utente deve DIRE (lo mostra
  * la UI), [keywords] il file delle parole chiave del KWS di sherpa-onnx (token
- * BPE del bpe.model del modello, una frase per riga).
+ * BPE del bpe.model del modello, una frase per riga), [id] la chiave salvata
+ * nelle impostazioni.
  */
-data class WakeWordSpec(val label: String, val keywords: String)
+data class WakeWordSpec(val id: String, val label: String, val keywords: String)

@@ -72,7 +72,8 @@ val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_U
 /**
  * Offline wake word (sherpa-onnx KWS): the label is what the user SAYS (shown in
  * the UI), the keywords are the KWS model's BPE tokens, lines separated by `;`.
- * Empty = VoicePacks.WAKE_WORD, the word the bundled model is tuned for.
+ * Empty = the user's choice in the settings (VoicePacks.WAKE_WORDS); keywords set
+ * = this build's own word, no choice offered.
  */
 val wakeWordLabel = setting("brain.wakeWord.label", "BRAIN_WAKE_WORD_LABEL") ?: ""
 val wakeWordKeywords = setting("brain.wakeWord.keywords", "BRAIN_WAKE_WORD_KEYWORDS") ?: ""
