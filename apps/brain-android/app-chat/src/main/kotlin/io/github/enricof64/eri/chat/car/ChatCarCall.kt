@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chat.car
 
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.util.Log
 import androidx.car.app.CarContext
 import androidx.core.content.ContextCompat
@@ -9,7 +10,9 @@ import io.github.enricof64.eri.assist.car.CAR_TTS_USAGE
 import io.github.enricof64.eri.assist.car.CarAudioFocus
 import io.github.enricof64.eri.assist.car.CarMicCapture
 import io.github.enricof64.eri.assist.car.CarVoiceConfirmer
+import io.github.enricof64.eri.assist.car.hasCarMicrophone
 import io.github.enricof64.eri.assist.voice.LazySileroVad
+import io.github.enricof64.eri.assist.voice.MicCapture
 import io.github.enricof64.eri.assist.voice.TrackPlayback
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.chat.BuildConfig
@@ -55,7 +58,8 @@ import java.util.Locale
  * one [AssistVoiceSession] over `/v1/assist/ws` as `client: chat` in a new
  * conversation of the history (so the call is in ERI Chat afterwards, like a
  * phone voice chat). Car differences:
- * - the CAR's microphone ([CarMicCapture], CarAudioRecord, car API ≥ 5);
+ * - the CAR's microphone ([CarMicCapture], CarAudioRecord, car API ≥ 5),
+ *   otherwise the phone's ([MicCapture], fallback for older hosts);
  * - ERI's voice on the voice-guidance channel ([CAR_TTS_USAGE]) with the car
  *   audio focus ([CarAudioFocus]: music paused while listening, ducked while she speaks);
  * - turn-based ([CarCall.VOICE]: no barge-in, a tap interrupts);
@@ -160,7 +164,11 @@ class ChatCarCall(
                     // same list, same order every turn: the prompt stays cached (SPEC §172)
                     deviceTools = agent.specs(),
                 ),
-                capture = CarMicCapture(carContext),
+                capture = if (carContext.hasCarMicrophone()) {
+                    CarMicCapture(carContext)
+                } else {
+                    MicCapture(carContext, MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                },
                 vad = LazySileroVad(carContext.applicationContext),
                 playback = TrackPlayback(usage = CAR_TTS_USAGE),
                 agent = agent,
