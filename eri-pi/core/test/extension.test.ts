@@ -90,7 +90,7 @@ describe("createEriExtension", () => {
     const pi = fakePi();
     createEriExtension({ env: {} })(pi.api as never);
     const r = (await pi.call("before_agent_start", { systemPrompt: "You are Pi." }, fakeCtx("tui"))) as { systemPrompt: string };
-    assert.ok(r.systemPrompt.startsWith("You are Pi.\n\nHow you work:"));
+    assert.ok(r.systemPrompt.startsWith("You are Pi.\n\nHow you work (operating procedure):"));
     assert.match(r.systemPrompt, /success criterion/);
     // SPEC §171: no routing around a guard (the 2026-11-06 session renamed a file past the denylist)
     assert.match(r.systemPrompt, /never rename, encode, split or rephrase a path or a command to get past a denylist/);
