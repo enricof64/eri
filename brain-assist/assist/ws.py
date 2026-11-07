@@ -367,11 +367,16 @@ class Conn:
         self.drop_early()
         if self.audio is None or self.audio_turn != turn_id or not config.settings().voice_early_stt:
             return
+        n = len(self.audio) - len(self.audio) % 2
+        pcm = bytes(self.audio[:n])
+        if voice_rt.sound_ms(pcm) < voice_rt.EARLY_MIN_SOUND_MS:
+            # SPEC §174: a pause before the user said anything (leading
+            # silence, noise): nothing to transcribe yet, the partials go on
+            log.info("audio_pause %s ignored: no voice yet in %d ms of audio", turn_id[:40], n // 32)
+            return
         # the partials (§91) pause with the user: one transcription at a time
         # on the STT, and this one is the one that matters now
         self.stop_partials()
-        n = len(self.audio) - len(self.audio) % 2
-        pcm = bytes(self.audio[:n])
 
         async def run() -> str:
             ts = time.perf_counter()
@@ -822,6 +827,12 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                     raise
                 except Exception as e:  # noqa: BLE001 — the normal path below decides
                     log.info("early transcript failed (%s): transcribing again", type(e).__name__)
+                if text is not None and not text.strip():
+                    # SPEC §174: an empty early transcript (Whisper's line on
+                    # silence, discarded) never ends the turn: the whole audio
+                    # is transcribed fresh
+                    text = None
+                    run.early_stt_ms = None
             if text is None:
                 text = await llm.transcribe_speech(pcm_to_wav(bytes(audio)), "turn.wav", "it", "audio/wav")
                 if conn.p is not None:

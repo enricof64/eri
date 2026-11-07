@@ -45,6 +45,9 @@ def test_utterance_complete():
     # cannot tell
     assert voice_rt.utterance_complete("Ehm.") is None
     assert voice_rt.utterance_complete("Accendi la luce") is None
+    # SPEC §174: Whisper's full stop alone is no proof on a short sentence
+    assert voice_rt.utterance_complete("C'è qualcosa che vola.") is None
+    assert voice_rt.utterance_complete("Spegni la luce.") is None
     assert voice_rt.utterance_complete("") is None
 
 
@@ -104,7 +107,7 @@ def test_ready_announces_the_features(client, fake):
 
 def _speak(ws, turn_id, *, pause=True, after=b""):
     ws.send_text(json.dumps({"type": "audio_start", "turn_id": turn_id}))
-    ws.send_bytes(_pcm(6000, 6000, 6000))
+    ws.send_bytes(_pcm(*[6000] * 8))               # 256 ms of voice before the pause
     if pause:
         ws.send_text(json.dumps({"type": "audio_pause", "turn_id": turn_id}))
 
@@ -138,16 +141,16 @@ def test_unfinished_sentence_hints_to_wait(client, fake):
 def test_talking_again_after_the_pause_transcribes_again(client, fake):
     with _open(client, fake) as ws:
         _hello(ws, tts=False)
-        fake.stt_text = "Accendi la luce."
+        fake.stt_text = "Accendi la luce della cucina."
         fake.llm_reply("Fatto.")
         _speak(ws, "v1")
         json.loads(ws.receive_text())               # endpoint hint
         ws.send_text(json.dumps({"type": "audio_resume", "turn_id": "v1"}))
-        fake.stt_text = "Accendi la luce in cucina."
+        fake.stt_text = "Accendi la luce della cucina, grazie."
         ws.send_bytes(_pcm(6000, 6000))
         ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
         msgs, _ = _until_done(ws)
-    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Accendi la luce in cucina."]
+    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Accendi la luce della cucina, grazie."]
     assert len(_stt_calls(fake)) == 2
     assert "stt_early" not in msgs[-1]["timings"]
 
@@ -157,15 +160,15 @@ def test_speech_after_the_pause_without_resume_is_not_lost(client, fake):
     # transcript means it is stale, whatever the phone said
     with _open(client, fake) as ws:
         _hello(ws, tts=False)
-        fake.stt_text = "Accendi la luce."
+        fake.stt_text = "Accendi la luce della cucina."
         fake.llm_reply("Fatto.")
         _speak(ws, "v1")
         json.loads(ws.receive_text())
-        fake.stt_text = "Accendi la luce in cucina."
+        fake.stt_text = "Accendi la luce della cucina, grazie."
         ws.send_bytes(_pcm(6000, 6000))
         ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
         msgs, _ = _until_done(ws)
-    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Accendi la luce in cucina."]
+    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Accendi la luce della cucina, grazie."]
 
 
 def test_early_stt_can_be_turned_off(client, fake, monkeypatch):
@@ -235,3 +238,75 @@ def test_with_partials_the_pause_shows_its_transcript(client, fake):
         msgs, _ = _until_done(ws)
     assert [m["text"] for m in msgs if m["type"] == "transcript" and m["final"]] == ["Che ore sono?"]
     assert len(_stt_calls(fake)) == 1
+
+
+# ── SPEC §174: leading silence, silence only, an empty early transcript ─────
+def _wait_stt(fake, n, timeout=2.0):
+    import time
+    end = time.monotonic() + timeout
+    while len(_stt_calls(fake)) < n and time.monotonic() < end:
+        time.sleep(0.01)
+    time.sleep(0.05)                                # its answer reaches the task
+    assert len(_stt_calls(fake)) >= n
+
+
+def test_sound_ms():
+    assert voice_rt.sound_ms(_pcm(20, 20, 20)) == 0
+    assert voice_rt.sound_ms(_pcm(20, 6000, 6000, 20)) == 64
+    assert voice_rt.sound_ms(b"") == 0
+
+
+def test_pause_over_leading_silence_is_not_transcribed(client, fake):
+    # the pre-roll before the user speaks: a pause hint there would give
+    # Whisper only silence («Grazie per la visione!»)
+    with _open(client, fake) as ws:
+        _hello(ws, tts=False)
+        fake.stt_text = "Che ore sono?"
+        fake.llm_reply("Le dieci.")
+        ws.send_text(json.dumps({"type": "audio_start", "turn_id": "v1"}))
+        ws.send_bytes(_pcm(20, 20, 20, 20, 20))
+        ws.send_text(json.dumps({"type": "audio_pause", "turn_id": "v1"}))
+        ws.send_bytes(_pcm(6000, 6000, 6000, 6000, 6000, 6000, 20))
+        ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
+        msgs, _ = _until_done(ws)
+    assert not [m for m in msgs if m["type"] == "endpoint"]
+    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Che ore sono?"]
+    assert len(_stt_calls(fake)) == 1               # the full audio, once
+    assert msgs[-1].get("empty") is not True
+
+
+def test_empty_early_transcript_never_ends_the_turn(client, fake):
+    # the early transcript came back as Whisper's subtitle line (discarded):
+    # at audio_end the whole audio is transcribed fresh, not the empty text reused
+    with _open(client, fake) as ws:
+        _hello(ws, tts=False)
+        fake.stt_text = "Grazie per la visione!"
+        fake.llm_reply("Le dieci.")
+        _speak(ws, "v1")
+        _wait_stt(fake, 1)
+        fake.stt_text = "Che ore sono?"
+        ws.send_bytes(_pcm(20, 20))
+        ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
+        msgs, _ = _until_done(ws)
+    assert not [m for m in msgs if m["type"] == "endpoint"]
+    assert [m["text"] for m in msgs if m["type"] == "transcript"] == ["Che ore sono?"]
+    assert len(_stt_calls(fake)) == 2
+    assert "stt_early" not in msgs[-1]["timings"]
+
+
+def test_silence_only_turn_ends_empty(client, fake):
+    # nothing but silence and Whisper's line: no answer, an empty `done` (the
+    # phone says «Non ho sentito» once and keeps listening)
+    with _open(client, fake) as ws:
+        _hello(ws, tts=False)
+        fake.stt_text = "Grazie per la visione!"
+        ws.send_text(json.dumps({"type": "audio_start", "turn_id": "v1"}))
+        ws.send_bytes(_pcm(20, 20, 20, 20))
+        ws.send_text(json.dumps({"type": "audio_pause", "turn_id": "v1"}))
+        ws.send_bytes(_pcm(20, 20))
+        ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
+        msgs, _ = _until_done(ws)
+    assert [m["text"] for m in msgs if m["type"] == "transcript"] == [""]
+    assert msgs[-1]["type"] == "done" and msgs[-1]["empty"] is True
+    assert len(_stt_calls(fake)) == 1               # the pause over silence was not transcribed
+    assert not [r for r in fake.llm_requests if r.get("max_tokens") != 1]   # only the prewarm
