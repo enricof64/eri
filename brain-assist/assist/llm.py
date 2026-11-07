@@ -327,10 +327,15 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
     if raw and not out:
         # solo il testo SCARTATO per intero (non l'ha detto nessuno): serve a
         # tenere aggiornato il corpus delle allucinazioni (scripts/stt-eval)
-        _log.info("STT: scartato (voce %s ms): %r", sp, raw[:60])
+        _log.info("STT: scartato (voce %s): %r", _voice_ms(sp), raw[:60])
     elif out != raw:
-        _log.info("STT: tolta una coda inventata (voce %s ms, %d -> %d caratteri)", sp, len(raw), len(out))
+        _log.info("STT: tolta una coda inventata (voce %s, %d -> %d caratteri)", _voice_ms(sp), len(raw), len(out))
     return out
+
+
+def _voice_ms(sp: Optional[int]) -> str:
+    # the speech evidence is measured only for short texts (<= 3 words)
+    return f"{sp} ms" if sp is not None else "non misurata, testo lungo"
 
 
 async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = "it",

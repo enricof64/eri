@@ -88,9 +88,11 @@ private class FakeTransport : AssistTransport {
     val toClient = Channel<AssistFrame>(Channel.UNLIMITED)
     val sent = mutableListOf<ClientMessage>()
     var audioBytes = 0
+    /** Every audio byte sent, in order (SPEC §174: what reaches the server's STT). */
+    val audio = mutableListOf<Byte>()
     override val incoming: Flow<AssistFrame> = toClient.consumeAsFlow()
     override suspend fun send(message: ClientMessage) { sent += message }
-    override suspend fun sendAudio(pcm: ByteArray) { audioBytes += pcm.size }
+    override suspend fun sendAudio(pcm: ByteArray) { audioBytes += pcm.size; audio += pcm.toList() }
     override suspend fun close() { toClient.close() }
     fun server(m: ServerMessage) { toClient.trySend(AssistFrame.Message(WsCodec.decodeServer(WsCodec.encodeServer(m)))) }
     fun audio(bytes: Int) { toClient.trySend(AssistFrame.Audio(ByteArray(bytes))) }
@@ -1040,5 +1042,61 @@ class VoiceSessionTest {
         assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty())
         assertEquals(2, r.transport.all<ClientMessage.AudioStart>().size)
         assertEquals(VoicePhase.HEARING, r.phase)
+    }
+
+    // ── SPEC §174: leading silence, a too-short voice, far voices ───────────
+
+    @Test fun noPauseHintBeforeTheUserReallySpoke() = runTest {
+        // 260 ms of «voice» (a syllable, a click): enough to open and keep
+        // the turn, not enough to have the server transcribe it at a pause
+        val r = Rig(this, { t -> t in 500..760 })
+        r.session.start()
+        features(r)
+        advanceTimeBy(2_000)
+        assertTrue(r.transport.all<ClientMessage.AudioPause>().isEmpty())
+        assertEquals(1, r.transport.all<ClientMessage.AudioEnd>().size)
+    }
+
+    @Test fun leadingSilenceThenSpeechSendsTheSpeechAndPausesAfterIt() = runTest {
+        // the mic gives 1,2 s of silence, then the user speaks for a second
+        val r = Rig(this, { t -> t in 1_200..2_200 })
+        r.session.start()
+        features(r)
+        advanceTimeBy(1_100)
+        assertTrue(r.transport.all<ClientMessage.AudioStart>().isEmpty(), "silence opens no turn")
+        advanceTimeBy(1_300)
+        // the pause came after the speech, never over the leading silence
+        val id = r.transport.all<ClientMessage.AudioStart>().single().turnId
+        assertEquals(id, r.transport.all<ClientMessage.AudioPause>().single().turnId)
+        val pcm = Pcm.toShorts(r.transport.audio.toByteArray())
+        val firstVoice = pcm.indexOfFirst { it.toInt() != 0 }
+        assertTrue(firstVoice in 0..(480 * 16), "at most the pre-roll of silence before the voice: $firstVoice samples")
+        // the whole second of voice reached the server, unchanged
+        assertTrue(pcm.count { it.toInt() == 8000 || it.toInt() == -8000 } >= 900 * 16)
+    }
+
+    @Test fun aFarVoiceWhileEriThinksDoesNotCancelTheTurn() = runTest {
+        // the user asks (near, -12 dBFS); while ERI thinks a TV talks (-36 dBFS:
+        // «voice» for the VAD, 24 dB below the user)
+        val tv = ShortArray(512) { if (it % 2 == 0) 500 else -500 }
+        val r = Rig(this, { false }, frames = { t ->
+            when {
+                t in 500..1500 -> SPEECH
+                t in 2_400..4_000 -> tv
+                t in 5_000..5_600 -> SPEECH
+                else -> SILENCE
+            }
+        })
+        r.session.start()
+        advanceTimeBy(2_400)
+        val first = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        assertEquals(VoicePhase.THINKING, r.phase)
+        advanceTimeBy(1_800)
+        assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty(), "the TV cancelled the turn")
+        assertEquals(VoicePhase.THINKING, r.phase)
+        // the user's own voice still interrupts
+        advanceTimeBy(1_200)
+        assertEquals(first, r.transport.all<ClientMessage.Cancel>().single().turnId)
+        assertEquals(2, r.transport.all<ClientMessage.AudioStart>().size)
     }
 }

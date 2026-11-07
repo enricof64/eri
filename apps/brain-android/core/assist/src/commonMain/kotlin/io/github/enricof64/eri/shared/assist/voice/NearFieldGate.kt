@@ -46,6 +46,13 @@ class NearFieldGate(
         userDb = -96.0; userFrames = 0; dropped = 0
     }
 
+    /**
+     * SPEC §174: could a frame at [db] be the user's voice? Read-only (the
+     * estimate is not touched): true until the user's level is known, or
+     * with the gate off. For the barge-in, after the turn closed.
+     */
+    fun isNear(db: Double): Boolean = dropDb <= 0.0 || userFrames < warmupFrames || db >= userDb - dropDb
+
     /** [speech] = verdetto della VAD, [db] = livello del frame (Pcm.dbfs). true = voce dell'utente. */
     fun onFrame(speech: Boolean, db: Double): Boolean {
         if (!speech) return false

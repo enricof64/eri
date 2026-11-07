@@ -115,6 +115,13 @@ data class VoiceConfig(
      * lists `audio_pause` in `ready.features`.
      */
     val pauseHintMs: Int = 160,
+    /**
+     * SPEC §174: `audio_pause` only after this much of the user's own voice in
+     * the turn (near-field, while streaming; the pre-roll does not count): a
+     * pause before the user really spoke would have the server transcribe
+     * the leading silence.
+     */
+    val pauseMinVoiceMs: Int = 256,
     /** SPEC §161: the server read the sentence as finished: the turn closes after this silence. */
     val completeEndSilenceMs: Int = 416,
     /** SPEC §161: the sentence is clearly unfinished («…e», «della…»): wait this long instead. */
@@ -388,6 +395,8 @@ class AssistVoiceSession(
         var retried = false
         /** SPEC §161: `audio_pause` sent and no voice since. */
         var paused = false
+        /** SPEC §174: the user's own voice streamed in this turn, in ms (pre-roll excluded). */
+        var voiceMs = 0
         /** SPEC §161: `done` arrived and its voice is still playing (drain). */
         var draining = false
     }
@@ -957,6 +966,7 @@ class AssistVoiceSession(
                 outAudio(Pcm.toBytes(frame))
                 val user = nearField.onFrame(speech, db)
                 evidence.count(evidence.isStrong(user, db))
+                if (user) turn?.let { it.voiceMs += config.endpointer.frameMs }
                 when (endpointer.onFrame(user)) {
                     EndpointEvent.SPEECH_END, EndpointEvent.MAX_LENGTH ->
                         if (evidence.enough) closeVoiceTurn() else discardVoiceTurn()
@@ -966,7 +976,9 @@ class AssistVoiceSession(
             Listen.BARGE_WATCH -> {
                 // a cue over ERI's thinking/speaking counts as the speaker playing
                 val out = if (cue) maxOf(playback.level(), CUE_OUT_LEVEL) else playback.level()
-                if (bargeGate.onFrame(speech, level, out)) {
+                // SPEC §174: a voice far below the user's own (a TV, people in
+                // the room) never cancels the turn ERI is answering
+                if (bargeGate.onFrame(speech && nearField.isNear(db), level, out)) {
                     log("barge-in")
                     interruptCurrent()
                     openVoiceTurn(overCueFrom = if (cue) frameNo - bargeGate.runFrames + 1 else null)
@@ -1063,7 +1075,9 @@ class AssistVoiceSession(
             t.paused = false
             endpointer.setEndSilence(null)
             runCatching { out(ClientMessage.AudioResume(t.id)) }
-        } else if (!t.paused && endpointer.silenceMs >= config.pauseHintMs && evidence.enough) {
+        } else if (!t.paused && endpointer.silenceMs >= config.pauseHintMs && evidence.enough &&
+            t.voiceMs >= config.pauseMinVoiceMs
+        ) {
             t.paused = true
             runCatching { out(ClientMessage.AudioPause(t.id)) }
         }

@@ -56,6 +56,7 @@ log = logging.getLogger("brain-assist.earcons")
 
 EVENTS: Tuple[str, ...] = ("greet", "ack", "done", "error")
 MANIFEST = "earcons.json"
+_MISSING_WARNED: set = set()
 OWNERS_VAR = "EARCONS_USERS"
 MIME = {
     ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg",
@@ -127,7 +128,11 @@ def _read_pack() -> Tuple[Optional[Dict[str, Any]], List[str]]:
         with open(os.path.join(base, MANIFEST), encoding="utf-8") as f:
             raw = json.load(f)
     except FileNotFoundError:
-        log.warning("earcons: %s has no %s", base, MANIFEST)
+        # once per directory: this runs at every voice transcript (SPEC §174)
+        if base not in _MISSING_WARNED:
+            _MISSING_WARNED.add(base)
+            log.warning("earcons: %s has no %s (EARCONS_DIR points to a missing pack: cues off)",
+                        base, MANIFEST)
         return None, []
     except (OSError, ValueError):
         log.exception("earcons: manifest unreadable in %s", base)

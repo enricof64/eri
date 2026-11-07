@@ -80,6 +80,9 @@ uhm mmm tipo praticamente diciamo insomma
 _WORD = re.compile(r"[\wàèéìòóù']+", re.IGNORECASE)
 
 
+COMPLETE_MIN_WORDS = 5     # a sentence ending in «.» reads finished from here
+
+
 def utterance_complete(text: str, lang: str = "it") -> Optional[bool]:
     """True = reads as a finished request, False = clearly unfinished, None =
     cannot tell (the phone keeps its normal silence). Conservative: cutting
@@ -97,12 +100,27 @@ def utterance_complete(text: str, lang: str = "it") -> Optional[bool]:
     if (lang or "it").lower().startswith("it") and words[-1] in _OPEN_WORDS:
         return False
     if t[-1] == ".":
-        return True
+        # Whisper ends almost every transcript with a full stop, also a
+        # sentence cut at a breath («C'è qualcosa che vola.»): alone it
+        # proves little, so only a longer sentence reads finished (SPEC §174)
+        return True if len(words) >= COMPLETE_MIN_WORDS else None
     return None
 
 
 # ── the audio after the early transcript ───────────────────────────────────
 QUIET_DBFS = -42.0      # above this, a 32 ms window may hold a word
+
+
+def _loud_windows(pcm: bytes, window: int = 512):
+    """True/False per 32 ms window of PCM16 audio: louder than QUIET_DBFS?"""
+    s = array.array("h")
+    s.frombytes(pcm[: len(pcm) - len(pcm) % 2])
+    for i in range(0, len(s), window):
+        w = s[i:i + window]
+        if not w:
+            break
+        rms = math.sqrt(sum(x * x for x in w) / len(w)) / 32768.0
+        yield rms > 0 and 20 * math.log10(rms) > QUIET_DBFS
 
 
 def quiet_after(pcm: bytes, offset: int, window: int = 512) -> bool:
@@ -111,16 +129,18 @@ def quiet_after(pcm: bytes, offset: int, window: int = 512) -> bool:
     tail = pcm[offset - offset % 2:]
     if len(tail) < 2:
         return True
-    s = array.array("h")
-    s.frombytes(tail[: len(tail) - len(tail) % 2])
-    for i in range(0, len(s), window):
-        w = s[i:i + window]
-        if not w:
-            break
-        rms = math.sqrt(sum(x * x for x in w) / len(w)) / 32768.0
-        if rms > 0 and 20 * math.log10(rms) > QUIET_DBFS:
-            return False
-    return True
+    return not any(_loud_windows(tail, window))
+
+
+# SPEC §174: an early transcript needs at least this much sound in the audio
+# so far. A pause hint over the leading silence (the pre-roll before the user
+# speaks) would only give Whisper's subtitle line («Grazie per la visione!»).
+EARLY_MIN_SOUND_MS = 192
+
+
+def sound_ms(pcm: bytes, window: int = 512, rate: int = IN_RATE) -> int:
+    """Milliseconds of PCM16 audio louder than QUIET_DBFS (32 ms windows)."""
+    return round(sum(_loud_windows(pcm, window)) * window * 1000 / rate)
 
 
 # ── what the user heard of a spoken answer ─────────────────────────────────
