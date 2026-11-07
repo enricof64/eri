@@ -50,6 +50,8 @@ data class OfflineVoiceSettings(
     val preference: VoicePreference = VoicePreference.AUTO,
     val wifiOnly: Boolean = true,
     val wakeWord: Boolean = false,
+    /** Quale parola di attivazione ([VoicePacks.WAKE_WORDS], per id). */
+    val wakePhrase: String = VoicePacks.WAKE_WORD.id,
     /** Lingua della voce; null = quella del telefono (se it/fr/en), altrimenti italiano. */
     val lang: VoiceLang? = null,
 )
@@ -95,7 +97,10 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
     val piper by lazy { SherpaTextToSpeech(store) }
     val systemTts by lazy { SystemTextToSpeech(context) }
     val ttsChain: List<TextToSpeech> get() = listOf(piper, systemTts)
-    val wakeWord by lazy { SherpaWakeWord(store) }
+    val wakeWord by lazy { SherpaWakeWord(store) { wakeWordSpec().keywords } }
+
+    /** La parola di attivazione in uso (scelta nelle impostazioni o imposta dalla build). */
+    fun wakeWordSpec() = WakeWordConfig.spec(_settings.value.wakePhrase)
 
     /** Memoria della salute della rete fra un'apertura dell'Assist e l'altra. */
     val health = NetworkHealth()
@@ -112,6 +117,8 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         preference = runCatching { VoicePreference.valueOf(prefs.getString("preference", null) ?: "AUTO") }.getOrDefault(VoicePreference.AUTO),
         wifiOnly = prefs.getBoolean("wifi_only", true),
         wakeWord = prefs.getBoolean("wake_word", false),
+        // chi aveva già acceso «Jarvis» prima della scelta lo tiene (VoicePacks.migrateWakeWordId)
+        wakePhrase = VoicePacks.migrateWakeWordId(prefs.getString("wake_phrase", null), prefs.getBoolean("wake_word", false)),
         lang = VoiceLang.fromCode(prefs.getString("lang", null)),
     )
 
@@ -122,6 +129,7 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
             .putString("preference", s.preference.name)
             .putBoolean("wifi_only", s.wifiOnly)
             .putBoolean("wake_word", s.wakeWord)
+            .putString("wake_phrase", s.wakePhrase)
             .putString("lang", s.lang?.code)
             .apply()
         downloads.net.poke() // «solo Wi-Fi» cambiato: un download in attesa ricontrolla subito

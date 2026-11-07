@@ -46,7 +46,7 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | P4: `TierRouter` 0-3, coda offline, ganci in voce/chat, `timings.tier` + pillola L0-L3 | ✅ | ✅ `TierRouterTest`, `LocalVoiceSessionTest` | ❌ UI non provata a mano |
 | P4: modello locale LiteRT-LM (Gemma 4 E2B/E4B), scheda «Modello sul telefono», download con ripresa + SHA-256 | ✅ | ✅ `ModelFilesTest` (finti) | parziale: LiteRT-LM su emulatore con un modello piccolo di prova; Gemma 4 mai eseguito |
 | P4b voce offline: STT Parakeet, TTS Piper it/fr/en + sistema, modalità automatica/privata, ripiego del server a metà turno | ✅ | ✅ 3 file di test (frasi, lingua, regola, scaricamento, trasporto locale) | ✅ emulatore con WAV; telefono di prova ❌ |
-| P4b parola di attivazione («Jarvis», KWS, servizio `microphone`, spento di default) | ✅ | — | ✅ emulatore con WAV; microfono vero e batteria ❌ |
+| P4b parola di attivazione («Jarvis» o «Ehi ERI», KWS, servizio `microphone`, spento di default) | ✅ | — | ✅ emulatore con WAV; microfono vero e batteria ❌ |
 | P4b scaricamento dei modelli (Profili → Voce offline) | ✅ | ✅ ripresa/SHA/spazio/Wi-Fi con finti | ✅ emulatore: 2 pacchetti da GitHub |
 | ERI Chat: pannello (categorie, progetti, fissate, ricerca, archivio, mie/condivise), streaming WS con `client: "chat"`, Markdown (codice/tabelle/link), rami ‹ 2/3 ›, modifica, rigenera, «Ragiona», allegati, voce, offline in sola lettura, `brain://chat/<id>` | ✅ | ✅ 29 test (view model, reducer, paging) + `HistoryApiTest`, `HistoryModelsTest` | ✅ emulatore, telefono e 2176×1812, contro `brain-assist` di sviluppo (main + `model` sul WS) con dati finti |
 | «Continua in ERI Chat» dalla pillola (e azione sulle notifiche di risposta): turni dell'Assist promossi in una chat vera, link `brain://chat/<id>` validato, sblocco se bloccato, pagina di download dal server se ERI Chat manca | ✅ | ✅ `ChatLinkTest`, `ChatContinuationTest`, `VoiceSessionTest`, `ConversationViewModelTest` | ✅ emulatore contro `brain-assist` di sviluppo: avvio a caldo e a freddo, telefono bloccato con PIN, app mancante; azione sulla notifica non provata |
@@ -592,26 +592,31 @@ Prova in auto (o sul Desktop Head Unit):
 
 ## Parola di attivazione (offline)
 
-La parola che si DICE è quella che il modello keyword-spotting incluso sa
-riconoscere: oggi «Jarvis» (sherpa-onnx KWS, zipformer gigaspeech 3.3M, inglese,
-vocabolario aperto). Il nome dell'assistente mostrato all'utente resta ERI; la
-UI mostra la parola di attivazione come «cosa dire» (`VoicePacks.WAKE_WORD`,
-`WakeWordConfig`). Il pacchetto del modello tiene l'id storico `kws-jarvis`:
-è la chiave del file già scaricato sui telefoni.
+La parola che si DICE è una di quelle che il modello keyword-spotting incluso
+sa riconoscere (sherpa-onnx KWS, zipformer gigaspeech 3.3M, inglese,
+vocabolario aperto). Si sceglie in **Profilo → Voce offline → Parola di
+attivazione**: «Jarvis» (predefinita, consigliata) o «Ehi ERI» (in prova).
+Cambiarla ricostruisce lo spotter al volo, senza riscaricare nulla. Chi aveva
+già acceso la parola di attivazione prima della scelta tiene «Jarvis».
+Catalogo e taratura in `VoicePacks.WAKE_WORDS` (`JARVIS`, `EHI_ERI`), scelta in
+`WakeWordConfig`; misure in SPEC §178. Il pacchetto del modello tiene l'id
+storico `kws-jarvis`: è la chiave del file già scaricato sui telefoni.
 
-Per un'altra parola non serve riaddestrare: il modello è a vocabolario aperto,
-basta dargli le parole chiave come token BPE del suo `bpe.model`.
+Misurato sul server (06/11/2026): con voci italiane sintetiche «Ehi ERI» si
+riconosce molto meno spesso di «Jarvis» (un terzo contro più di nove su dieci
+con la voce più naturale), a pari falsi allarmi. Per «Ehi ERI» come
+predefinita servirebbe un modello addestrato apposta (o un KWS multilingue).
+
+Una build può imporre una parola sua (e allora le impostazioni non offrono
+scelta), senza riaddestrare:
 
 1. Tokenizza la frase con il `bpe.model` del pacchetto (sentencepiece, o lo
    strumento `sherpa-onnx-cli text2token` di sherpa-onnx), es. «HEY ERI».
 2. Imposta in fase di build (Gradle property o variabile d'ambiente):
-   - `brain.wakeWord.label` / `BRAIN_WAKE_WORD_LABEL`: cosa mostra la UI (es. `Ehi ERI`);
    - `brain.wakeWord.keywords` / `BRAIN_WAKE_WORD_KEYWORDS`: una frase per riga,
      righe separate da `;`, nel formato di sherpa-onnx
-     (`<token…> :<spinta> #<soglia> @<nome>`).
-3. Provala e tarala sul telefono: una parola corta (tre lettere) dà più falsi
-   allarmi di «Jarvis»; si alzano soglia (`#`) e spinta (`:`) finché i falsi
-   allarmi spariscono senza perdere le chiamate vere.
-
-Vuote, vale il default («Jarvis»). Un modello addestrato apposta su «ERI»
-(o un modello KWS multilingue) resta un'opzione se la taratura non basta.
+     (`<token…> :<spinta> #<soglia> @<nome>`);
+   - `brain.wakeWord.label` / `BRAIN_WAKE_WORD_LABEL`: cosa mostra la UI. Da
+     solo (senza parole chiave) rinomina soltanto la parola scelta.
+3. Provala e tarala: si alzano soglia (`#`) e si abbassa la spinta (`:`)
+   finché i falsi allarmi spariscono senza perdere le chiamate vere.

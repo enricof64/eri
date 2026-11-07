@@ -178,18 +178,22 @@ private class PiperCallback(private val onSamples: (FloatArray) -> Boolean) : (F
  * parole chiave a vocabolario aperto). Gira a frame da 32 ms; il modello è
  * piccolo (~5 MB in memoria) ma il microfono resta aperto: costa batteria.
  */
-class SherpaWakeWord(private val packs: VoicePackStore) : WakeWord {
+class SherpaWakeWord(private val packs: VoicePackStore, private val keywords: () -> String) : WakeWord {
     private var kws: KeywordSpotter? = null
     private var stream: OnlineStream? = null
+    /** Le parole chiave con cui è stato costruito [kws]: se la scelta cambia, si ricostruisce (senza riscaricare nulla). */
+    private var builtFor: String? = null
 
     override fun isAvailable(): Boolean = packs.isInstalled(VoicePacks.KWS_WAKE_WORD)
 
     private fun ensure(): Pair<KeywordSpotter, OnlineStream> {
+        val wanted = keywords()
         val k = kws
         val s = stream
-        if (k != null && s != null) return k to s
+        if (k != null && s != null && wanted == builtFor) return k to s
+        release()
         val dir = packs.dirOf(VoicePacks.KWS_WAKE_WORD)
-        val keywords = File(dir, "keywords.txt").apply { writeText(WakeWordConfig.spec.keywords + "\n") }
+        val keywordsFile = File(dir, "keywords.txt").apply { writeText(wanted + "\n") }
         val spotter = KeywordSpotter(
             config = KeywordSpotterConfig(
                 featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
@@ -203,12 +207,13 @@ class SherpaWakeWord(private val packs: VoicePackStore) : WakeWord {
                     numThreads = 1,
                     modelType = "zipformer2",
                 ),
-                keywordsFile = keywords.path,
+                keywordsFile = keywordsFile.path,
             ),
         )
         val st = spotter.createStream()
         kws = spotter
         stream = st
+        builtFor = wanted
         return spotter to st
     }
 
@@ -237,5 +242,6 @@ class SherpaWakeWord(private val packs: VoicePackStore) : WakeWord {
         kws?.release()
         stream = null
         kws = null
+        builtFor = null
     }
 }
