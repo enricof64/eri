@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI News: 2x2 → full page (One UI does not let third-party apps take the leftmost page: put it on its own page); refreshed by WorkManager every 30 min. -->
+<!-- ERI Brain: Briefing + newsletter + news, 2x2 → full page (One UI does not let third-party apps take the leftmost page: put it on its own page); news refreshed by WorkManager every 30 min, the Briefing every 15 min and on the server push (SPEC §177). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/news_widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"

@@ -355,6 +355,27 @@ object NewsActions {
     }
 
     /**
+     * A `brain://` link from the widget: a conversation opens in ERI Chat
+     * (as [openEdition]); anything else in Second Brain itself, so another
+     * ERI app never takes «Oggi» or «Task».
+     */
+    fun openBrainLink(context: Context, link: String) {
+        if (link.startsWith("brain://chat")) {
+            openEdition(context, link.removePrefix("brain://chat").trim('/').ifBlank { null })
+            return
+        }
+        try {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, link.toUri(), context,
+                    io.github.enricof64.eri.MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: Exception) {
+            openLink(context, link)
+        }
+    }
+
+    /**
      * Open an edition's conversation (or the news home if no ID).
      * Falls back to opening brain://news in the current app if the chat app is not found.
      */

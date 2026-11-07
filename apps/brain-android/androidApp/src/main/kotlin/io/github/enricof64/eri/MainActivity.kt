@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
         // Badge delle notifiche: al ritorno in primo piano (una push può essere
         // arrivata ad app chiusa, o letta da un altro dispositivo).
         io.github.enricof64.eri.inbox.Inbox.refreshAsync(container)
+        // The widget's Briefing: the app opening is a cheap moment to catch up (SPEC §177).
+        io.github.enricof64.eri.news.BriefingWork.onAppOpen(this)
     }
 
     override fun onNewIntent(intent: Intent) {

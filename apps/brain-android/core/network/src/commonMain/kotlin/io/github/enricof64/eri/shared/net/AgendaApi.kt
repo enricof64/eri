@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared.net
 import io.github.enricof64.eri.shared.agenda.AgendaBrief
 import io.github.enricof64.eri.shared.agenda.AgendaPrefs
 import io.github.enricof64.eri.shared.agenda.AgendaTonight
+import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.agenda.PhoneEventsUpload
 import io.github.enricof64.eri.shared.agenda.PhoneUploadStatus
 import io.github.enricof64.eri.shared.model.ApiErrorBody
@@ -11,6 +12,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -79,6 +81,19 @@ class AgendaApi(
     } catch (e: BrainApiException) {
         if (e.status == 404) null else throw e
     }
+
+    /**
+     * The «Briefing» of the «ERI Brain» widget (SPEC §177). [deviceId] (the
+     * phone's push id) asks the server for a data-only push when today's
+     * agenda changes.
+     */
+    suspend fun widget(deviceId: String? = null): AgendaWidgetDay =
+        decode(call {
+            http.get("$baseUrl/v1/agenda/widget") {
+                auth()
+                deviceId?.let { parameter("device_id", it) }
+            }
+        }, AgendaWidgetDay.serializer())
 
     private fun HttpRequestBuilder.auth() = bearerAuth(token)
 

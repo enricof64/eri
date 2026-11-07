@@ -7,7 +7,7 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
@@ -103,6 +103,17 @@ async def tonight(p: Principal = Depends(require_principal)):
     who = await brief.principal_for(uid)
     dinner = await brief._safe(brief._dinner(who, day), "dinner")
     return {"date": day.isoformat(), "dinner": dinner}
+
+
+@router.get("/widget")
+async def widget_today(device_id: Optional[str] = Query(None, max_length=64),
+                       p: Principal = Depends(require_principal)):
+    """The «Briefing» chip of the phone's «ERI Brain» widget (SPEC §177):
+    today's agenda, tasks, birthdays, reminders, weather, deterministic.
+    `device_id` (the phone's push id) opts that phone into the data-only
+    «today changed» push."""
+    from . import widget
+    return await widget.build(_person(p), device_id)
 
 
 class BriefIn(BaseModel):

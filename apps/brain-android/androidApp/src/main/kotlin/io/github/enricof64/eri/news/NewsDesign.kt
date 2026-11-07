@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.shared.news.NewsLastEdition
 import io.github.enricof64.eri.shared.news.NewsStory
 import java.time.LocalTime
 
@@ -179,6 +180,21 @@ object NewsDesign {
             else -> "La newsletter"
         }
         return "$which è pronta · $n ${if (n == 1) "notizia" else "notizie"}"
+    }
+
+    /** «Edizione del mattino» / «Edizione della sera» (+ «· ieri» or the date when not of [today]). */
+    fun newsletterTitle(ed: NewsLastEdition, today: String): String {
+        val base = when (ed.edition) {
+            "morning" -> "Edizione del mattino"
+            "evening" -> "Edizione della sera"
+            else -> "Ultima edizione"
+        }
+        val yesterday = runCatching { java.time.LocalDate.parse(today).minusDays(1).toString() }.getOrNull()
+        return when (ed.date) {
+            today, "" -> base
+            yesterday -> "$base · ieri"
+            else -> "$base · ${ed.date}"
+        }
     }
 
     /** A stable index into [NewsTokens.tones] for a section name. */

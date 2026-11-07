@@ -751,6 +751,13 @@ async def tick(now: Optional[float] = None) -> List[Dict[str, Any]]:
                 res.append(await tick_user(uid, now))
             except Exception:  # noqa: BLE001 - one person's failure must not stop the others
                 log.exception("proactive: tick failed for %s", uid)
+        # SPEC §177: the widget's «today changed» push (one calendar read per
+        # watched person every AGENDA_WIDGET_WATCH_S, daytime only, no LLM)
+        try:
+            from ..agenda import widget
+            await widget.watch(_local(now))
+        except Exception:  # noqa: BLE001 - the widget must not stop the tick
+            log.exception("proactive: widget watch failed")
         store.purge(now)
     return res
 

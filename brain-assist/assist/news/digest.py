@@ -84,6 +84,20 @@ def _short(text: str, n: int) -> str:
     return out[:n] if out else "Le notizie scelte per te sono pronte."
 
 
+def points(text: str, n: int = 5) -> List[str]:
+    """«Il punto» of an edition as plain lines, for the widget's «La mia
+    newsletter» (SPEC §177); the first bullets when there is no such block."""
+    m = re.search(r"##\s*(?:Il punto|In breve)\s*\n(.*?)(\n##|\Z)", text, re.S)
+    body = m.group(1) if m else "\n".join(ln for ln in text.splitlines() if ln.lstrip()[:1] in "-•*")
+    body = _LINK.sub(lambda x: x.group(1), body)
+    out = []
+    for ln in re.sub(r"[*_#`>]", "", body).splitlines():
+        ln = ln.strip(" -•\t")
+        if ln:
+            out.append(ln[:200])
+    return out[:n]
+
+
 async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
                   since: float) -> Optional[Dict[str, Any]]:
     """The edition's text, None when there is too little news to write one."""
@@ -187,6 +201,10 @@ async def edition_for(uid: str, edition: str, now: datetime, dry_run: bool) -> D
         return res
     day = now.date().isoformat()
     cid = await post(uid, d["title"], d["text"], edition, day, d.get("spoken"))
+    # SPEC §177: the widget's «La mia newsletter» shows the latest edition
+    await prefs.remember_edition(uid, {"date": day, "edition": edition, "title": d["title"],
+                                       "points": points(d["text"]), "stories": len(d["stories"]),
+                                       "conversation_id": cid})
     store.mark_digested(uid, d["stories"], f"{day}:{edition}")
     async with jobs._LOCK:
         st = jobs._load_state()

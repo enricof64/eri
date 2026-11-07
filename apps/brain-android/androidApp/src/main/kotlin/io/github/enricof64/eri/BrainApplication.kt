@@ -136,6 +136,8 @@ class BrainApplication : Application() {
         io.github.enricof64.eri.agenda.AgendaWork.ensure(this)
         // ERI News: periodic refresh (30 min) e aggiornamenti al widget
         io.github.enricof64.eri.news.NewsWork.ensure(this)
+        // ERI Brain widget: the Briefing every 15 min (no-op at night), redrawn only on change
+        io.github.enricof64.eri.news.BriefingWork.ensure(this)
         OfflineQueueRunner.start(this, container)
         // «ERI in auto» come chat nelle notifiche: saluto quando Android Auto si collega.
         io.github.enricof64.eri.car.CarChat.createChannel(this)

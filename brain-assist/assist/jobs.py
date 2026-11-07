@@ -371,6 +371,9 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
         return {"dry_run": True, "text": text, "full": full, "llm": used_llm, "facts": facts,
                 "work": work_lines}
     cid = await agenda_brief.post(uid, title, full, now.date(), context_omit=omit)
+    # SPEC §177: the widget's «Briefing» shows its first line today
+    await notify.set_user_section(uid, "agenda", {"last_brief": {
+        "date": now.date().isoformat(), "text": text[:600], "conversation_id": cid}})
     note = {"date": now.date().isoformat(), "title": title, "body": text,
             "deep_link": f"brain://chat/{cid}" if cid else "brain://today", "conversation_id": cid}
     return {"llm": used_llm, "conversation_id": cid, **await _deliver_briefing(uid, note)}

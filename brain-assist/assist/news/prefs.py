@@ -178,7 +178,8 @@ def get(user_id: str) -> Dict[str, Any]:
             "digest_max": num("digest_max", 14, 3, 30), "editions": editions,
             "edition": _edition(raw.get("edition")),
             "default_sections": list(DEFAULT_SECTIONS),
-            "conversation_id": raw.get("conversation_id")}
+            "conversation_id": raw.get("conversation_id"),
+            "last_edition": raw.get("last_edition") if isinstance(raw.get("last_edition"), dict) else None}
 
 
 async def put(user_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -245,6 +246,11 @@ async def put(user_id: str, body: Dict[str, Any]) -> Dict[str, Any]:
 
 async def remember_conversation(user_id: str, cid: str) -> None:
     await notify.set_user_section(user_id, BLOCK, {"conversation_id": cid})
+
+
+async def remember_edition(user_id: str, edition: Dict[str, Any]) -> None:
+    """The latest edition sent (title, «Il punto» lines, conversation), for the widget."""
+    await notify.set_user_section(user_id, BLOCK, {"last_edition": edition})
 
 
 def candidates() -> List[str]:
