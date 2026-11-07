@@ -165,6 +165,9 @@ fun ProfileSheet(
             // P7: scheda chiamante e import delle registrazioni
             io.github.enricof64.eri.calls.CallsSettingsCard()
             Spacer(Modifier.height(Space.md))
+            // SPEC §176 «Luoghi e tempi»: quando partire, spesa nei negozi, arrivo a casa
+            io.github.enricof64.eri.places.PlacesSettingsCard(state.active?.id)
+            Spacer(Modifier.height(Space.md))
             // ERI Agenda: briefing del mattino e calendario di lavoro del telefono
             io.github.enricof64.eri.agenda.AgendaSettingsCard()
             Spacer(Modifier.height(Space.md))

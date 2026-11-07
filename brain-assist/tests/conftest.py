@@ -2,8 +2,28 @@
 servito da httpx.MockTransport, cosi' i test non toccano la rete."""
 import json
 import os
+import sqlite3
 import sys
 from typing import Any, Callable, Dict, List
+
+# SQLite without fsync in the tests. The stores open a connection and commit
+# for almost every call; on the CI runner the temp dir sits on docker.img
+# (btrfs on a loop device) where every commit waits for a superblock write,
+# so the suite took 11-17 minutes there against about one minute on tmpfs and
+# hit the job's 20-minute limit. Durability is not what these tests check.
+_sqlite_connect = sqlite3.connect
+
+
+def _connect_without_fsync(*args, **kwargs):
+    conn = _sqlite_connect(*args, **kwargs)
+    try:
+        conn.execute("PRAGMA synchronous=OFF")
+    except sqlite3.Error:
+        pass
+    return conn
+
+
+sqlite3.connect = _connect_without_fsync
 
 import httpx
 import pytest

@@ -8,8 +8,16 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- SPEC §40: «dove sono?», meteo e luoghi vicini dalla posizione VERA del telefono
          (device tool current_location). Solo «mentre usi l'app», chiesto al primo uso con
-         una spiegazione; mai ACCESS_BACKGROUND_LOCATION. -->
+         una spiegazione. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- SPEC §176 «Luoghi e tempi»: l'UNICO uso della posizione in background, facoltativo e
+         spento di base. Chiesto solo quando l'utente accende «Controlla i miei luoghi»
+         (Profili), dopo la spiegazione. Posizione passiva + una lettura a basso consumo ogni
+         10 min in movimento; nessun GPS continuo, nessun servizio Google. Al server va solo
+         «entrato/uscito» da un luogo, mai le coordinate. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- SPEC §176: dopo un riavvio il sistema dimentica le richieste di posizione: si rifanno. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Timer e sveglie via AlarmClock: permesso "normal", nessun dialog. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Notifiche UnifiedPush (SPEC §4.A): chiesto a runtime, con spiegazione,
@@ -335,6 +343,19 @@
             android:permission="android.permission.READ_PHONE_STATE">
             <intent-filter>
                 <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+        <!-- SPEC §176: posizioni (passive / basso consumo) per «Luoghi e tempi»; solo il nostro PendingIntent. -->
+        <receiver
+            android:name=".places.PlacesLocationReceiver"
+            android:exported="false" />
+        <!-- SPEC §176: riavvio o aggiornamento dell'app → richieste di posizione rifatte (se acceso). -->
+        <receiver
+            android:name=".places.PlacesBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
         <!-- P7: «Annulla» sulla notifica della chiamata salvata. -->

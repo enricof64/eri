@@ -160,8 +160,10 @@ object Notifier {
         }
         // one notification per conversation: a new answer replaces the previous one
         val id = NotificationGate.notificationId(msg) ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
+        // SPEC §176: a leave-time alert opens the maps app on the destination («Portami lì»)
+        val nav = io.github.enricof64.eri.shared.places.NavigateLink.parse(msg.deepLink)
         val pi = PendingIntent.getActivity(
-            context, id, openIntent(context, msg.openLink, msg.notificationId),
+            context, id, nav?.let { navigateIntent(it) } ?: openIntent(context, msg.openLink, msg.notificationId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(context, msg.channel.id)
@@ -192,6 +194,7 @@ object Notifier {
             .also { addCallUndo(context, it, msg, id, profileId) }
             .also { addContinueInChat(context, it, msg, id) }
             .also { addOpenCode(context, it, msg, id) }
+            .also { b -> nav?.let { b.addAction(0, "Portami lì", pi) } }
             .build()
         try {
             NotificationManagerCompat.from(context).notify(id, n)
@@ -199,6 +202,11 @@ object Notifier {
             Log.w(TAG, "notify rifiutata: ${e.message}")
         }
     }
+
+    /** Any maps app (`geo:`), no Google Maps required (same link as the `navigate` phone tool). */
+    fun navigateIntent(t: io.github.enricof64.eri.shared.places.NavigateLink.Target): Intent =
+        Intent(Intent.ACTION_VIEW, io.github.enricof64.eri.shared.device.Navigation.geoUri(t.lat, t.lon, t.label).toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
     private fun conversationStyle(context: Context, msg: PushMessage): NotificationCompat.MessagingStyle {

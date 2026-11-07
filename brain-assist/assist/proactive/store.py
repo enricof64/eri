@@ -227,6 +227,11 @@ def note(eid: str, outcome: str, due_at: Optional[float] = None) -> None:
         _write("UPDATE events SET outcome=?, due=? WHERE id=? AND status='queued'", (outcome[:300], due_at, eid))
 
 
+def set_data(eid: str, data: Dict[str, Any]) -> None:
+    """Replace a queued event's data (a leave alert's next stage, SPEC §176)."""
+    _write("UPDATE events SET data=? WHERE id=? AND status='queued'", (json.dumps(data, ensure_ascii=False), eid))
+
+
 def set_action(eid: str, action: Dict[str, Any], expect_state: str = "pending") -> bool:
     """Move a proposal to its next state, only from `expect_state` (one winner)."""
     r = get(eid)

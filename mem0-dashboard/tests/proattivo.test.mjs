@@ -55,3 +55,38 @@ test('the log: proposals first, dropped counted by rule', () => {
   assert.equal(actionKind({ action: { kind: 'reminder', state: 'pending' } }), 'remind');
   assert.equal(actionKind({ action: { kind: 'reminder', state: 'accepted' } }), null);
 });
+
+// ── «Luoghi e tempi» (SPEC §176) ────────────────────────────────────────────
+import { contextForm, contextFromForm } from '../js/tabs/proattivo-model.js';
+
+const CTX = {
+  leave_alerts: true, leave_margin_min: 10, leave_mode: 'auto', place_triggers: false, shop_reminders: true,
+  home_summary: true, announce_return: false, llm_phrasing: false,
+  places: [{ id: 'abc123', name: 'Casa', kind: 'home', address: 'Piazza Immaginaria 5', lat: 10.1, lon: -30.2, radius_m: 150 },
+    { id: 'def456', name: 'Mercato', kind: 'shop', address: 'Via del Mercato 3', lat: 10.105, lon: -30.21, radius_m: 80 }],
+  limits: { leave_margin_min: { min: 0, max: 60 }, radius_m: { min: 50, max: 1000 }, places: 20 },
+};
+
+test('luoghi e tempi: round trip keeps ids and coordinates of unchanged places', () => {
+  const f = contextForm(CTX);
+  const { body, errors } = contextFromForm(f, { limits: CTX.limits, original: CTX.places });
+  assert.deepEqual(errors, []);
+  assert.equal(body.leave_alerts, true);
+  assert.equal(body.leave_margin_min, 10);
+  assert.deepEqual(body.places[0], { name: 'Casa', kind: 'home', address: 'Piazza Immaginaria 5', id: 'abc123',
+    lat: 10.1, lon: -30.2, radius_m: 150 });
+});
+
+test('luoghi e tempi: a changed address is geocoded again, empty rows ignored, bad rows reported', () => {
+  const f = contextForm(CTX);
+  f.places[1].address = 'Via Nuova 7';
+  f.places.push({ name: '', address: '' });
+  f.places.push({ name: 'Senza indirizzo', address: '' });
+  f.places.push({ name: 'Raggio', address: 'Via X 1', radius_m: '5' });
+  f.leave_margin_min = '90';
+  const { body, errors } = contextFromForm(f, { limits: CTX.limits, original: CTX.places });
+  assert.equal(body.places[1].lat, undefined);
+  assert.equal(body.places[1].address, 'Via Nuova 7');
+  assert.equal(body.places.length, 2);
+  assert.deepEqual(errors, ['leave_margin_min', 'place:4', 'place:5']);
+});

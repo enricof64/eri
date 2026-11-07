@@ -130,6 +130,8 @@ class BrainApplication : Application() {
         // P7: canale «Chiamate» e lavoro periodico (acceso solo se l'utente ha attivato qualcosa)
         io.github.enricof64.eri.calls.CallerCard.createChannel(this)
         io.github.enricof64.eri.calls.CallsWork.ensure(this)
+        // SPEC §176 «Luoghi e tempi»: richieste di posizione e sincronizzazione dei luoghi (solo se acceso)
+        io.github.enricof64.eri.places.PlacesCore.ensure(this)
         // ERI Agenda: invio del calendario di lavoro per il briefing (solo se acceso)
         io.github.enricof64.eri.agenda.AgendaWork.ensure(this)
         // ERI News: periodic refresh (30 min) e aggiornamenti al widget
