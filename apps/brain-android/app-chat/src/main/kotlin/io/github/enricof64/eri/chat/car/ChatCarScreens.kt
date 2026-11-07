@@ -12,6 +12,7 @@ import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.car.app.versioning.CarAppApiLevels
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.enricof64.eri.chat.R
@@ -61,7 +62,7 @@ class ChatCarScreen(carContext: CarContext, private val call: ChatCarCall) : Scr
                     .setOnClickListener { onTalk() }.build(),
             )
             .addAction(Action.Builder().setTitle("Fine").setOnClickListener { call.end() }.build())
-            .setImage(orbIcon(view.orb))
+            .apply { if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_4) setImage(orbIcon(view.orb)) }
             .build()
         return PaneTemplate.Builder(pane)
             .setTitle("ERI Chat")
