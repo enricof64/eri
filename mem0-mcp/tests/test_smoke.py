@@ -1,0 +1,104 @@
+"""Smoke test of the brain MCP server over its real HTTP app.
+
+The server is built as in production (AUTH_MODE=bearer, BrainTokenVerifier)
+and driven through Starlette's TestClient with the MCP streamable-HTTP
+protocol: no token → 401; a valid token → the tool list, and one read-only
+tool (`search_memories`) answered by a mocked mem0-api. Every outgoing HTTP
+call (token verification, mem0-api) goes through httpx.MockTransport: no
+network, fictional people only.
+"""
+import importlib.util
+import json
+import os
+import sys
+
+import httpx
+import pytest
+from starlette.testclient import TestClient
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "shared"))
+
+GOOD = "tok-alice-test"
+ACCEPT = {"Accept": "application/json, text/event-stream"}
+_RealAsyncClient = httpx.AsyncClient
+
+
+def _backend(request: httpx.Request) -> httpx.Response:
+    path = request.url.path
+    if path == "/v1/mcp-tokens/verify":
+        import hashlib
+        ok = json.loads(request.content)["token_hash"] == hashlib.sha256(GOOD.encode()).hexdigest()
+        return httpx.Response(200, json={"valid": ok, "name": "test-client", "user_scope": "alice",
+                                         "allowed_scopes": ["alice"], "primary": "alice"} if ok
+                              else {"valid": False})
+    if path == "/v1/users/":
+        return httpx.Response(200, json={"results": [{"user_id": "alice", "memberships": []}]})
+    if path == "/v1/memories/search/":
+        body = json.loads(request.content)
+        assert body["user_id"] == "alice"
+        return httpx.Response(200, json={"results": [
+            {"id": "m1", "memory": "Alice prefers green tea", "score": 0.91,
+             "created_at": "2026-01-02T10:00:00", "metadata": {"tags": ["drinks"]}}]})
+    return httpx.Response(404, json={"detail": f"unexpected {path}"})
+
+
+@pytest.fixture(scope="module")
+def client():
+    mp = pytest.MonkeyPatch()
+    mp.setenv("AUTH_MODE", "bearer")
+    mp.setenv("MEM0_API_URL", "http://mem0-api.test")
+    mp.setenv("BRAIN_DEFAULT_USER", "alice")
+    mp.setattr(httpx, "AsyncClient",
+               lambda *a, **kw: _RealAsyncClient(*a, **{**kw, "transport": httpx.MockTransport(_backend)}))
+    for name in ("brain_auth", "brain_oauth"):
+        sys.modules.pop(name, None)
+    spec = importlib.util.spec_from_file_location("mem0_mcp_smoke", os.path.join(ROOT, "mem0-mcp", "server.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    app = mod.mcp.http_app(path="/mcp", json_response=True, stateless_http=True)
+    with TestClient(app, base_url="http://localhost") as c:
+        yield c
+    mp.undo()
+    for name in ("brain_auth", "brain_oauth"):
+        sys.modules.pop(name, None)
+
+
+def _rpc(client, method, params=None, token=GOOD, rid=1):
+    headers = dict(ACCEPT)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.post("/mcp", headers=headers,
+                       json={"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}})
+
+
+def _init(client):
+    r = _rpc(client, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                    "clientInfo": {"name": "smoke", "version": "0"}})
+    assert r.status_code == 200, r.text
+    return r
+
+
+def test_no_token_is_refused(client):
+    assert _rpc(client, "tools/list", token=None).status_code == 401
+    assert _rpc(client, "tools/list", token="wrong").status_code == 401
+
+
+def test_tool_list_is_served(client):
+    _init(client)
+    r = _rpc(client, "tools/list", rid=2)
+    assert r.status_code == 200, r.text
+    names = {t["name"] for t in r.json()["result"]["tools"]}
+    assert {"search_memories", "add_memory", "search_documents", "how_this_brain_works"} <= names
+
+
+def test_read_only_tool_with_mocked_backend(client):
+    _init(client)
+    r = _rpc(client, "tools/call", {"name": "search_memories",
+                                    "arguments": {"query": "tea", "include_shared": False}}, rid=3)
+    assert r.status_code == 200, r.text
+    res = r.json()["result"]
+    assert not res.get("isError"), res
+    text = res["content"][0]["text"]
+    assert "Alice prefers green tea" in text and "#drinks" in text
