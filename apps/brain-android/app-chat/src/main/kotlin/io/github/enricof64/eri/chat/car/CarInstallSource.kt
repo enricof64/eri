@@ -5,7 +5,7 @@ import android.util.Log
 import io.github.enricof64.eri.assist.car.CAR_TAG
 
 /**
- * SPEC §180: why ERI Chat shows up (or not) in Android Auto's launcher.
+ * SPEC §183: why ERI Chat shows up (or not) in Android Auto's launcher.
  *
  * Android Auto lists Car App Library apps ([ChatCarAppService]) only when a
  * trusted source installed them, i.e. Google Play. Android Auto's developer

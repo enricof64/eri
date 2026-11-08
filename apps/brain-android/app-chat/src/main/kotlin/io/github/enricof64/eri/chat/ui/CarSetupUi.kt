@@ -89,7 +89,7 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Text(stringResource(R.string.car_setup_intro), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
-        // SPEC §180: will Android Auto list the app (installed by Google Play?)
+        // SPEC §183: will Android Auto list the app (installed by Google Play?)
         CarInstallCard()
         val allOk = missing.isEmpty() && mic
         if (!allOk) {
@@ -142,7 +142,7 @@ private fun CarPermissionRow(title: String, why: String, granted: Boolean, onEna
 }
 
 /**
- * SPEC §180: Android Auto lists Car App Library apps only when Google Play
+ * SPEC §183: Android Auto lists Car App Library apps only when Google Play
  * started the install ([CarInstallSource]); if not, how to reinstall.
  */
 @Composable

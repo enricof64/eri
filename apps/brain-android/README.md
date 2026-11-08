@@ -59,7 +59,7 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | ERI Chat **offline** (SPEC §16.9): modello locale e cache del brain prestati da ERI Brain (`LocalBrainService`, permesso `signature`), coda dei turni offline sincronizzata al ritorno online (`POST …/offline-turns`) | ✅ | ✅ `OfflineChatTest`, `LocalBrainTest`, `ServerReachabilityTest`, `LocalBrainManifestTest`, server `test_history_offline.py` | ✅ emulatore con un modello di prova piccolo (Qwen3 0.6B `.litertlm`) e una cache finta; Gemma 4 E2B mai eseguito |
 | P6 «ERI in auto» in ERI Brain: **tolto il 2026-11-08** (SPEC §179), Android Auto solo in ERI Chat; restano in `core:assist` i pezzi comuni (microfono dell'auto, conferma a voce, navigazione sull'auto) | — | ✅ parti pure (`CarModeTest`) | — |
 | §170 ERI Chat in auto: chiamata a voce con l'orb v2 (PaneTemplate, microfono e casse dell'auto, a turni, «basta» chiude, approvazioni a voce) | ✅ | ✅ parti pure (`CarCallTest`: stati dell'orb, turni, saluto, microfono finto) | ❌ niente DHU qui; da provare in auto |
-| §180 ERI Chat in auto: scorciatoie secondarie «Portami a casa»/«Musica»/«Leggi i messaggi», controllo dell'origine dell'installazione | ✅ | ✅ `CarExtrasTest` | ❌ da provare in auto |
+| §183 ERI Chat in auto: scorciatoie secondarie «Portami a casa»/«Musica»/«Leggi i messaggi», controllo dell'origine dell'installazione | ✅ | ✅ `CarExtrasTest` | ❌ da provare in auto |
 | §172 ERI Chat in auto fa cose sul telefono: chiamate in vivavoce (ERI in pausa durante la telefonata), SMS, «leggimi i messaggi», navigazione sullo schermo dell'auto, musica, volume, timer, rubrica, calendario; conferma a voce; pagina «ERI in auto» per i permessi | ✅ | ✅ `CarPhoneToolsTest` (ordine, conferme, permessi, pausa in chiamata) + 3 in `VoiceSessionTest` | ❌ niente DHU qui; da provare in auto (passi sotto) |
 
 **"Eseguito" vuol dire emulatore Android 35 + server finto** (risposte fisse,
@@ -497,7 +497,7 @@ ERI Brain non ha più la sua app per l'auto (`EriCarAppService`, P6) né la chat
 nelle notifiche dell'auto (`CarChat`): due ERI nel launcher dell'auto
 confondevano. Nel foglio Profili di ERI Brain resta una riga: «Android Auto:
 usa ERI Chat». Scorciatoie e controllo dell'installazione sono stati portati
-in ERI Chat (SPEC §180, sotto); la chat nelle notifiche dell'auto no (scelta:
+in ERI Chat (SPEC §183, sotto); la chat nelle notifiche dell'auto no (scelta:
 in auto si tocca l'orb e si parla).
 
 Logica comune in `core/assist/…/assist/car/` (sì/no a voce, intent di
@@ -583,7 +583,7 @@ Prova in auto (o sul Desktop Head Unit):
 8. «Metti la musica» / «abbassa il volume» / «timer di 1 minuto» → parte subito; dopo un minuto ERI dice «Il timer è finito».
 9. Togli un permesso (es. Contatti) e chiedi «chiama Anna» → ERI dice di abilitarlo in ERI in auto, senza chiedere conferma.
 
-### ERI Chat in auto: scorciatoie e installazione (SPEC §180)
+### ERI Chat in auto: scorciatoie e installazione (SPEC §183)
 
 In auto l'azione principale resta una: **toccare l'orb / «Parla con ERI»** e
 parlare (la chiamata qui sopra). La chat nelle notifiche di messaggistica di

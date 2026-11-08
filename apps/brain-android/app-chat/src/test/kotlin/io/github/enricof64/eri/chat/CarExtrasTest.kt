@@ -6,7 +6,7 @@ import io.github.enricof64.eri.chat.car.CarQuick
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** SPEC §180: the car extras ported from ERI Brain (fictional data only). */
+/** SPEC §183: the car extras ported from ERI Brain (fictional data only). */
 class CarExtrasTest {
     @Test fun whoStartedTheInstallDecides() {
         assertEquals(Status.PLAY, CarInstallSource.classify("com.android.vending", "com.android.vending"))

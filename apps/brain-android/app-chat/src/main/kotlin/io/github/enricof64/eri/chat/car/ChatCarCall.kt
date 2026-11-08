@@ -114,7 +114,7 @@ class ChatCarCall(
     private var session: AssistVoiceSession? = null
     private var runner: Job? = null
     @Volatile private var micOpen = false
-    /** SPEC §180: the text of [ask] waiting for the call to open. */
+    /** SPEC §183: the text of [ask] waiting for the call to open. */
     private var firstText: String? = null
 
     val active: Boolean get() = stage.value == CarCallStage.STARTING || stage.value == CarCallStage.ACTIVE
@@ -227,7 +227,7 @@ class ChatCarCall(
     }
 
     /**
-     * SPEC §180: a quick action run on the phone right away («Portami a casa»,
+     * SPEC §183: a quick action run on the phone right away («Portami a casa»,
      * «Musica»), without the model: no network, no wait, no call needed.
      */
     fun runLocal(name: String, args: JsonObject, onResult: (Boolean, String?) -> Unit) {
@@ -240,7 +240,7 @@ class ChatCarCall(
     }
 
     /**
-     * SPEC §180: a request asked to ERI as a written turn of the call
+     * SPEC §183: a request asked to ERI as a written turn of the call
      * («Leggi i messaggi»): sent at once in an open call, else the call starts
      * and the text is its first turn (no listening first).
      */

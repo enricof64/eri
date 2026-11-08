@@ -16,7 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * SPEC §180: the quick actions of the car screen. [tool] non-null = run on the
+ * SPEC §183: the quick actions of the car screen. [tool] non-null = run on the
  * phone right away with fixed [args], without the model (no network, no wait);
  * null = asked to ERI in the call ([ChatCarCall.ask]).
  */
@@ -27,7 +27,7 @@ enum class CarQuick(val tool: String?, val args: JsonObject) {
 }
 
 /**
- * SPEC §180: «Scorciatoie», pushed from the call screen's action strip. The
+ * SPEC §183: «Scorciatoie», pushed from the call screen's action strip. The
  * call's [androidx.car.app.model.PaneTemplate] cannot hold clickable rows
  * (and at most two actions, both taken by «Parla con ERI» / «Fine»), so the
  * three quick rows live in a [ListTemplate] one step away: rows with a click

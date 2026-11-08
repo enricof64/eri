@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
  *   the number of rows and their titles stay the same, so state changes never
  *   use up the host's five-step budget;
  * - the primary action «Parla con ERI» (start / interrupt / listen again) and «Fine»;
- * - SPEC §180: «Scorciatoie» in the action strip ([CarQuickScreen]: «Portami a
+ * - SPEC §183: «Scorciatoie» in the action strip ([CarQuickScreen]: «Portami a
  *   casa», «Musica», «Leggi i messaggi»): pane rows cannot be tapped and the
  *   pane's two actions are the call's, so the quick rows are one step away.
  * The image itself is not tappable: Car App templates have no clickable images.
