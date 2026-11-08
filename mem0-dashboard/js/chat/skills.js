@@ -181,3 +181,38 @@ export function undoConfirmKey(s) {
   return s && s.learned && s.learned.undo && s.learned.versions === 1
     ? 'tab.chat.studio.sk.learn.undo_confirm_delete' : 'tab.chat.studio.sk.learn.undo_confirm';
 }
+
+// ── bundled files (SPEC §180) ───────────────────────────────────────────────
+
+/** Bytes for people: 512 B, 14 KB, 1.2 MB. */
+export function fmtBytes(n) {
+  const b = Math.max(0, Number(n) || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** {n, bytes} of a list of files ({path, bytes}). */
+export function filesSummary(files) {
+  const list = Array.isArray(files) ? files : [];
+  return { n: list.length, bytes: list.reduce((t, f) => t + (Number(f && f.bytes) || 0), 0) };
+}
+
+/** Reason codes the server gives for a file it did not take (others → `other`). */
+export const FILE_REASONS = { path: 'path', binary: 'binary', not_text: 'not_text', too_large: 'big',
+  too_many: 'count', total: 'total', symlink: 'symlink', submodule: 'submodule', duplicate: 'duplicate',
+  not_found: 'not_found' };
+/** The locale key (under `…sk.files.reason.`) of a reason code. */
+export const fileReason = r => (Object.hasOwn(FILE_REASONS, r) ? FILE_REASONS[r] : 'other');
+
+/**
+ * The bundled-files digest to send with an import or an update: the one the
+ * person reviewed (`''` = reviewed «no files», so stored ones are cleared on
+ * an update), or null when the folder could not be listed (text only; the
+ * stored files are kept).
+ */
+export function reviewedFiles(pv) {
+  if (!pv) return null;
+  if ((pv.notes || []).includes('files_unavailable')) return null;
+  return pv.files_sha256 || '';
+}

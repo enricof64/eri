@@ -123,3 +123,29 @@ test('nginx forwards the versions, undo, revert and export routes, nothing more'
   for (const p of ['skills/learned/candidates', 'skills/ab/versions/x', 'skills/ab/undo/x'])
     assert.ok(!rx.test(`/assist/v1/${p}`), p);
 });
+
+test('bundled files (§180): sizes, summary, reasons, reviewed digest', async () => {
+  const { fmtBytes, filesSummary, fileReason, reviewedFiles } = await import('../js/chat/skills.js');
+  assert.equal(fmtBytes(512), '512 B');
+  assert.equal(fmtBytes(14 * 1024), '14 KB');
+  assert.equal(fmtBytes(1.25 * 1024 * 1024), '1.3 MB');
+  assert.deepEqual(filesSummary([{ path: 'a.md', bytes: 10 }, { path: 'b.json', bytes: 5 }]), { n: 2, bytes: 15 });
+  assert.deepEqual(filesSummary(null), { n: 0, bytes: 0 });
+  assert.equal(fileReason('symlink'), 'symlink');
+  assert.equal(fileReason('too_large'), 'big');
+  assert.equal(fileReason('weird'), 'other');
+  assert.equal(reviewedFiles({ files_sha256: 'ab', notes: ['files_bundled'] }), 'ab');
+  assert.equal(reviewedFiles({ files_sha256: null, notes: [] }), '');
+  assert.equal(reviewedFiles({ files_sha256: null, notes: ['files_unavailable'] }), null);
+  assert.equal(reviewedFiles(null), null);
+});
+
+test('bundled files (§180): every reason and note has an it/en string', async () => {
+  const { FILE_REASONS } = await import('../js/chat/skills.js');
+  for (const l of ['it', 'en']) {
+    const sk = JSON.parse(readFileSync(new URL(`../locales/${l}.json`, import.meta.url))).tab.chat.studio.sk;
+    for (const r of [...Object.values(FILE_REASONS), 'other']) assert.ok(sk.files.reason[r], `${l}: files.reason.${r}`);
+    for (const k of ['note_files', 'note_files_skipped', 'note_files_unavailable']) assert.ok(sk.imp[k], `${l}: imp.${k}`);
+    for (const k of ['title', 'summary', 'hint', 'skipped_title', 'open', 'loading']) assert.ok(sk.files[k], `${l}: files.${k}`);
+  }
+});

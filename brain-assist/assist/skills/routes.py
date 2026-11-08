@@ -19,6 +19,8 @@ from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPE_PERSONAL, SCOPES, SHARED, TA
                TARGET_CODE, TARGETS, Entry, builtins, count_owned, create, default_scope, delete, entries,
                find, learn_pref, learned_limits, limits, mark_seen, owned_sources, prompt_parts, set_default,
                set_default_scope, set_hub, set_learn_pref, set_state, update, usage, version, versions, view)
+from . import file_content, files_digest, files_meta, files_with_content, set_files
+from .files import safe_path
 from . import learn as learn_mod
 
 router = APIRouter(prefix="/v1/skills")
@@ -323,6 +325,8 @@ async def export_skills(which: str = Query("mine"), p: Principal = Depends(requi
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for e in es:
             z.writestr(f"{e.skill.id}/SKILL.md", skill_md(e))
+            for f in files_with_content(e.skill.id):      # SPEC §180
+                z.writestr(f"{e.skill.id}/{f['path']}", f["content"])
     name = f"eri-skills-{which}-{time.strftime('%Y%m%d')}.zip"
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -380,6 +384,21 @@ async def get_skill(sid: str, p: Principal = Depends(require_principal)):
     if out.get("learned"):
         out["learned"]["new"] = False
     return out
+
+
+@router.get("/{sid}/file")
+async def get_skill_file(sid: str, path: str = Query(..., max_length=200),
+                         p: Principal = Depends(require_principal)):
+    """One file a skill bundles (SPEC §180), read-only, for whoever sees the
+    skill. Returned as JSON text: the browser never renders it."""
+    _person(p)
+    e = next((x for x in entries(p.user_id) if x.skill.id == sid), None)
+    if e is None:
+        raise ApiError(404, "skills.not_found", "no such skill")
+    content = None if e.skill.builtin or safe_path(path) is None else file_content(sid, path)
+    if content is None:
+        raise ApiError(404, "skills.file_not_found", "no such file in this skill")
+    return {"path": path, "content": content, "bytes": len(content.encode("utf-8"))}
 
 
 # ── versions and undo (SPEC §159) ───────────────────────────────────────────
@@ -583,6 +602,8 @@ async def import_preview(req: ImportPreviewIn, p: Principal = Depends(require_pr
 class ImportIn(BaseModel):
     url: str
     sha256: str                   # of the text the person reviewed
+    # SPEC §180: digest of the bundled files the person reviewed; none = text only
+    files_sha256: Optional[str] = None
     mode: Optional[str] = None
     enabled: bool = False         # imported skills start off unless asked
     shared: bool = False
@@ -599,15 +620,18 @@ async def import_skill(req: ImportIn, p: Principal = Depends(require_principal))
     mode = req.mode or "on_request"
     _check_mode(mode)
     _check_target(req.target)
-    pv = await importer.fetch(req.url)
+    pv = await importer.fetch(req.url, with_files=req.files_sha256 is not None)
     same, now = importer.unchanged(pv, req.sha256)
     if not same:
         raise ApiError(409, "skills.import_changed",
                        f"the text changed since the preview (now {now[:12]}): review it again")
+    _files_reviewed(pv, req.files_sha256)
     _always_fits(pv["body"], mode)
     s = create(SHARED if req.shared else p.user_id, pv["name"], pv["description"], pv["body"], mode,
                p.user_id, source_url=pv["source_url"], licence=pv["licence"] or "",
                version=pv["version"] or pv["ref"] or "", target=req.target or pv.get("target") or TARGET_BOTH)
+    if req.files_sha256 is not None and pv.get("files"):
+        set_files(s.id, pv["files"])
     if req.shared:
         set_default(s.id, p.user_id, default_on=bool(req.default_on))
     else:
@@ -616,9 +640,21 @@ async def import_skill(req: ImportIn, p: Principal = Depends(require_principal))
     return view(e, p.user_id, admin, body=True)
 
 
+def _files_reviewed(pv: Dict[str, Any], reviewed: Optional[str]) -> None:
+    """SPEC §180: the bundled files are the ones the person reviewed (same
+    digest), or 409. `reviewed` None = the caller takes the text only."""
+    if reviewed is None:
+        return
+    now = pv.get("files_sha256") or ""
+    if (reviewed or "") != now:
+        raise ApiError(409, "skills.import_changed",
+                       f"the bundled files changed since the preview (now {now[:12] or 'none'}): review them again")
+
+
 class UpdateIn(BaseModel):
     apply: bool = False
     sha256: Optional[str] = None  # required with apply: the new text the person reviewed
+    files_sha256: Optional[str] = None  # SPEC §180: with apply, the files reviewed (none = keep the stored ones)
 
 
 @router.post("/{sid}/update")
@@ -631,17 +667,25 @@ async def update_from_source(sid: str, req: UpdateIn, p: Principal = Depends(req
     if not s.source_url:
         raise ApiError(422, "skills.no_source", "this skill was not imported from a URL")
     pv = await importer.fetch(s.source_url)
-    changed = pv["sha256"] != s.sha256
+    have_files = files_digest(sid) if files_meta(sid) else None
+    files_changed = (pv.get("files_sha256") or None) != have_files
+    if "files_unavailable" in (pv.get("notes") or []):
+        files_changed = False           # a listing that failed is not «the files are gone»
+    changed = pv["sha256"] != s.sha256 or files_changed
     if not req.apply:
-        return {"changed": changed, "current_sha256": s.sha256, **pv}
+        return {"changed": changed, "current_sha256": s.sha256, "current_files_sha256": have_files,
+                "files_changed": files_changed, **pv}
     same, now = importer.unchanged(pv, req.sha256)
     if not same:
         raise ApiError(409, "skills.import_changed",
                        f"the text changed since the check (now {now[:12]}): review it again")
+    _files_reviewed(pv, req.files_sha256)
     e0 = next(x for x in entries(p.user_id) if x.skill.id == sid)
     _always_fits(pv["body"], e0.mode)
     update(sid, {"name": pv["name"], "description": pv["description"], "body": pv["body"],
                  "licence": pv["licence"] or "", "version": pv["version"] or pv["ref"] or ""})
+    if req.files_sha256 is not None:
+        set_files(sid, pv.get("files") or [])
     e = next(x for x in entries(p.user_id) if x.skill.id == sid)
     return view(e, p.user_id, admin, body=True)
 

@@ -74,3 +74,58 @@ def test_command_appends_the_always_file():
     argv = PiEngine.command("m", "a" * 32, skills_dir=d, skills_always=True)
     assert _pairs(argv, "--append-system-prompt")[-1] == f"{d}/{engine.SKILLS_ALWAYS}"
     assert f"{d}/{engine.SKILLS_ALWAYS}" not in PiEngine.command("m", "a" * 32, skills_dir=d)
+
+
+def test_write_skills_bundled_files(tmp_path):
+    """SPEC §180: bundled text files next to SKILL.md, plain 0644, unsafe
+    paths and over-limit files dropped, the SKILL.md says they are there."""
+    from code_runner import sessions
+    big = "x" * (sessions.SKILL_FILE_MAX_BYTES + 1)
+    write_skills(str(tmp_path), [{"id": "audit-0d0d", "name": "audit", "body": "Read HUNTING.md first.",
+                                  "mode": "on_request", "files": [
+        {"path": "HUNTING.md", "content": "# Hunting\n"},
+        {"path": "refs/schema.json", "content": "{}"},
+        {"path": "validate.cjs", "content": "console.log(1)\n"},
+        {"path": "../escape.md", "content": "no"},
+        {"path": "/etc/passwd", "content": "no"},
+        {"path": ".hidden", "content": "no"},
+        {"path": "a/../../b.md", "content": "no"},
+        {"path": "SKILL.md", "content": "overwrite"},
+        {"path": "big.md", "content": big},
+        {"path": "bin.dat", "content": "a\x00b"}]}])
+    d = tmp_path / engine.SKILLS_SUBDIR / "audit-0d0d"
+    got = sorted(str(p.relative_to(d)) for p in d.rglob("*") if p.is_file())
+    assert got == ["HUNTING.md", "SKILL.md", "refs/schema.json", "validate.cjs"]
+    assert (d / "HUNTING.md").read_text() == "# Hunting\n"
+    assert oct((d / "validate.cjs").stat().st_mode & 0o777) == "0o644"
+    md = (d / "SKILL.md").read_text()
+    assert "bundles 3 files" in md and md.endswith("Read HUNTING.md first.\n")
+    assert "(3 bundled files)" in (tmp_path / engine.SKILLS_SUBDIR / "INDEX.md").read_text()
+    assert not (tmp_path / engine.SKILLS_SUBDIR / "escape.md").exists()
+
+
+def test_skill_file_path_refuses_traversal_and_links(tmp_path):
+    from code_runner.sessions import skill_file_path
+    d = tmp_path / "s"
+    d.mkdir()
+    for bad in ("", "../x", "/abs", "a/../../x", ".git/config", "a\\b", "a//b", "a/b/c/d/e", "SKILL.md", "x\x00"):
+        assert skill_file_path(str(d), bad) is None, bad
+    assert skill_file_path(str(d), "refs/a.md") == os.path.join(os.path.realpath(d), "refs", "a.md")
+    out = tmp_path / "outside"
+    out.mkdir()
+    os.symlink(out, d / "link")
+    assert skill_file_path(str(d), "link/a.md") is None
+
+
+def test_skillspec_files_validated():
+    import pytest
+    from pydantic import ValidationError
+    from code_runner.api import SkillSpec
+    s = SkillSpec(id="a-0000", body="x", files=[{"path": "refs/a.md", "content": "hi"}])
+    assert s.files[0].path == "refs/a.md"
+    assert SkillSpec(id="a-0000", body="x").files == []
+    for bad in ("/abs", "../x", ".hidden"):
+        with pytest.raises(ValidationError):
+            SkillSpec(id="a-0000", body="x", files=[{"path": bad, "content": ""}])
+    with pytest.raises(ValidationError):
+        SkillSpec(id="a-0000", body="x", files=[{"path": f"f{i}.md", "content": ""} for i in range(65)])

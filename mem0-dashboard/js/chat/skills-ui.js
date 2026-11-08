@@ -25,7 +25,7 @@ import { assist as rawAssist } from './client.js';
 import * as SK from './skills.js';
 
 const enc = encodeURIComponent;
-const K = { data: null, page: 'list', cur: null, busy: false, imp: null, upd: null, q: '', col: null, side: '', vers: null };
+const K = { data: null, page: 'list', cur: null, busy: false, imp: null, upd: null, q: '', col: null, side: '', vers: null, file: null };
 let redraw = () => {};
 // The Studio's transport: the chat's, so a work conversation's space goes along (SPEC §131).
 let transport = rawAssist;
@@ -42,7 +42,7 @@ export function configure(c) {
   if (c.errorText) errorText = c.errorText;
 }
 
-export function reset() { K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; K.vers = null; }
+export function reset() { K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; K.vers = null; K.file = null; }
 
 export async function load() {
   try { K.data = await assist('/v1/skills'); } catch (e) { fail(e); K.data = K.data || { skills: [], can_manage: false }; }
@@ -168,14 +168,14 @@ function card(s) {
 function viewHtml(s) {
   const back = `<div class="chat-auto-row"><button type="button" class="btn" data-sk="back">← ${escHtml(t('tab.chat.studio.sub.skills'))}</button>
     <strong>${escHtml(s.name)}</strong></div>`;
-  if (s.editable) return back + learnedNotes(s) + updateHtml(s) + formHtml(s) + versionsHtml(s);
+  if (s.editable) return back + learnedNotes(s) + updateHtml(s) + formHtml(s) + filesHtml(s.files, [], s.id) + versionsHtml(s);
   const src = s.source || {};
   const meta = [src.licence && t('tab.chat.studio.sk.licence', { licence: src.licence }),
     src.version && t('tab.chat.studio.sk.version', { version: src.version })].filter(Boolean);
   return back + `${s.description ? `<p class="chat-auto-dim">${escHtml(s.description)}</p>` : ''}
     ${meta.length ? `<p class="chat-auto-dim">${escHtml(meta.join(' · '))}</p>` : ''}
     ${src.url ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.source'))} <code class="chat-auto-mono">${escHtml(src.url)}</code></p>` : ''}
-    <pre class="st-skill-body">${escHtml(s.body || '')}</pre>`;
+    <pre class="st-skill-body">${escHtml(s.body || '')}</pre>` + filesHtml(s.files, [], s.id);
 }
 
 /** SPEC §159: why ERI wrote it, and what to check in a candidate from another agent. */
@@ -229,7 +229,51 @@ function formHtml(s = null) {
 // ── import from a URL (SPEC §42.7) ───────────────────────────────────────────
 
 const NOTE_KEYS = { scripts_ignored: 'tab.chat.studio.sk.imp.note_scripts',
-  allowed_tools_ignored: 'tab.chat.studio.sk.imp.note_tools', no_licence: 'tab.chat.studio.sk.imp.note_licence' };
+  allowed_tools_ignored: 'tab.chat.studio.sk.imp.note_tools', no_licence: 'tab.chat.studio.sk.imp.note_licence',
+  files_bundled: 'tab.chat.studio.sk.imp.note_files', files_skipped: 'tab.chat.studio.sk.imp.note_files_skipped',
+  files_unavailable: 'tab.chat.studio.sk.imp.note_files_unavailable' };
+const NOTE_WARN = ['no_licence', 'files_bundled', 'files_unavailable'];
+
+/**
+ * SPEC §180: the files a skill bundles. In a preview (`files` carry their
+ * content) each opens in place for review; on a stored skill «Mostra» reads
+ * one from the server. Always text in a <pre>: nothing is rendered or run.
+ */
+function filesHtml(files, skipped, skillId = '') {
+  const list = files || [];
+  const off = skipped || [];
+  if (!list.length && !off.length) return '';
+  const sum = SK.filesSummary(list);
+  const open = K.file && K.file.id === skillId ? K.file : null;
+  const row = f => {
+    const head = `<code class="chat-auto-mono">${escHtml(f.path)}</code> <span class="chat-auto-dim">${escHtml(SK.fmtBytes(f.bytes))}</span>`;
+    if (typeof f.content === 'string') {
+      return '<li><details><summary>' + head + `</summary><pre class="st-skill-body">${escHtml(f.content)}</pre></details></li>`;
+    }
+    const shown = open && open.path === f.path;
+    return '<li><div class="chat-auto-row">' + head + '<span class="chat-grow"></span>'
+      + `<button type="button" class="btn" data-sk="file-open" data-id="${escHtml(skillId)}" data-path="${escHtml(f.path)}">${escHtml(t('tab.chat.studio.sk.files.open'))}</button></div>`
+      + (shown ? `<pre class="st-skill-body">${escHtml(open.content == null ? t('tab.chat.studio.sk.files.loading') : open.content)}</pre>` : '')
+      + '</li>';
+  };
+  const skippedHtml = off.length ? `<details><summary>${escHtml(t('tab.chat.studio.sk.files.skipped_title'))} (${escHtml(String(off.length))})</summary><ul>`
+    + off.map(x => `<li><code class="chat-auto-mono">${escHtml(x.path)}</code> — ${escHtml(t(`tab.chat.studio.sk.files.reason.${SK.fileReason(x.reason)}`))}</li>`).join('')
+    + '</ul></details>' : '';
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.files.title'))}</h3>`
+    + (list.length ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.files.summary', { n: sum.n, size: SK.fmtBytes(sum.bytes) }))} · ${escHtml(t('tab.chat.studio.sk.files.hint'))}</p>`
+      + '<ul class="st-skill-files">' + list.map(row).join('') + '</ul>' : '')
+    + skippedHtml + '</section>';
+}
+
+async function openFile(id, path) {
+  if (K.file && K.file.id === id && K.file.path === path) { K.file = null; redraw(); return; }
+  K.file = { id, path, content: null }; redraw();
+  try {
+    const r = await assist(`/v1/skills/${enc(id)}/file?path=${enc(path)}`);
+    if (K.file && K.file.id === id && K.file.path === path) K.file.content = r.content;
+  } catch (e) { fail(e); K.file = null; }
+  redraw();
+}
 const note = (text, tone) => `<p class="chat-auto-note" data-tone="${escHtml(tone || 'warn')}">${escHtml(text)}</p>`;
 
 function previewHtml(pv) {
@@ -240,9 +284,9 @@ function previewHtml(pv) {
     ${pv.description ? `<p class="chat-auto-dim">${escHtml(pv.description)}</p>` : ''}
     <p class="chat-auto-dim">${escHtml(meta.join(' · '))}</p>
     <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.source'))} <code class="chat-auto-mono">${escHtml(pv.source_url || '')}</code></p>`
-    + (pv.notes || []).map(n => note(t(NOTE_KEYS[n] || 'tab.chat.studio.sk.imp.note_scripts'), n === 'no_licence' ? 'warn' : 'idle')).join('')
+    + (pv.notes || []).map(n => note(t(NOTE_KEYS[n] || 'tab.chat.studio.sk.imp.note_scripts'), NOTE_WARN.includes(n) ? 'warn' : 'idle')).join('')
     + note(t('tab.chat.studio.sk.imp.review'), 'idle') + `
-    <pre class="st-skill-body">${escHtml(pv.body || '')}</pre></section>`;
+    <pre class="st-skill-body">${escHtml(pv.body || '')}</pre></section>` + filesHtml(pv.files, pv.files_skipped);
 }
 
 function importHtml() {
@@ -297,7 +341,7 @@ async function importAdd() {
   if (!I || !I.preview) return;
   const q = sel => document.querySelector(sel);
   const body = { url: I.url, sha256: I.preview.sha256, mode: q('.sk-imp-mode')?.value || 'on_request',
-    enabled: !!q('.sk-imp-enabled')?.checked };
+    enabled: !!q('.sk-imp-enabled')?.checked, files_sha256: SK.reviewedFiles(I.preview) };
   if (admin() && q('.sk-imp-shared')?.checked) { body.shared = true; body.default_on = !!q('.sk-imp-default')?.checked; }
   K.busy = true; redraw();
   try {
@@ -314,7 +358,7 @@ async function checkUpdate(id, apply = false) {
     if (!apply) {
       K.upd = { id, ...(await assist(`/v1/skills/${enc(id)}/update`, { body: {} })) };
     } else {
-      K.cur = await assist(`/v1/skills/${enc(id)}/update`, { body: { apply: true, sha256: K.upd.sha256 } });
+      K.cur = await assist(`/v1/skills/${enc(id)}/update`, { body: { apply: true, sha256: K.upd.sha256, files_sha256: SK.reviewedFiles(K.upd) } });
       K.upd = null;
       toast(t('tab.chat.studio.sk.saved', { name: K.cur.name }));
       await load();
@@ -502,7 +546,7 @@ async function setDefault(id, on) {
 }
 
 async function open(id) {
-  K.upd = null; K.vers = null;
+  K.upd = null; K.vers = null; K.file = null;
   try { K.cur = await assist(`/v1/skills/${enc(id)}`); K.page = 'view'; redraw(); } catch (e) { fail(e); return; }
   if (!K.cur.editable) return;
   try { K.vers = { id, list: (await assist(`/v1/skills/${enc(id)}/versions`)).versions || [] }; redraw(); } catch { /* no history: nothing to show */ }
@@ -597,6 +641,7 @@ export function onClick(e) {
     case 'apply-update': checkUpdate(id, true); break;
     case 'back': K.page = 'list'; K.cur = null; K.imp = null; K.upd = null; K.col = null; K.vers = null; redraw(); break;
     case 'view': open(id); break;
+    case 'file-open': openFile(id, b.dataset.path || ''); break;
     case 'reset': setState(id, { reset: true }); break;
     case 'delete': remove(id); break;
     case 'undo': undo(id); break;

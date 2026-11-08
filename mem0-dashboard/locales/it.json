@@ -3783,7 +3783,7 @@
             "open": "Importa da URL",
             "title": "Importa una skill",
             "url": "Indirizzo",
-            "url_hint": "Un repository o una cartella GitHub con un SKILL.md, oppure il SKILL.md grezzo. Si scarica solo il testo: script e altri file non vengono mai scaricati né eseguiti.",
+            "url_hint": "Un repository o una cartella GitHub con un SKILL.md, oppure il SKILL.md grezzo. Da una cartella GitHub arrivano anche i file di testo accanto al SKILL.md (riferimenti, schemi, script) come dati: ERI non li esegue mai.",
             "preview": "Anteprima",
             "review": "Leggi il testo prima di aggiungerla: diventa un'indicazione per ERI.",
             "enable_now": "Attivala subito",
@@ -3794,7 +3794,10 @@
             "check": "Controlla aggiornamenti",
             "up_to_date": "Nessuna modifica all'origine.",
             "apply": "Aggiorna a questo testo",
-            "url_placeholder": "https://github.com/owner/repo"
+            "url_placeholder": "https://github.com/owner/repo",
+            "note_files": "La skill porta con sé dei file (elencati sotto): sono salvati come testo, leggili prima di aggiungerla. ERI non li esegue; in ERI Code stanno accanto al SKILL.md nella sandbox della sessione.",
+            "note_files_skipped": "Alcuni file della cartella non vengono presi (binari, collegamenti, troppo grandi o troppi): vedi l'elenco.",
+            "note_files_unavailable": "Non è stato possibile elencare i file della cartella: si importa solo il testo."
           },
           "search": "Cerca tra {n} skill",
           "col": {
@@ -3913,6 +3916,27 @@
               "hermes_tools": "Nomina strumenti di un altro assistente (per esempio skill_view, terminal): ERI ne ha altri. Correggi i passi prima di attivarla.",
               "unused": "L'altro assistente non l'ha mai usata.",
               "long": "Più lunga di una procedura di ERI (4000 caratteri): valuta di accorciarla."
+            }
+          },
+          "files": {
+            "title": "File allegati",
+            "summary": "{n} file · {size}",
+            "hint": "Testo salvato con la skill, mai eseguito. In ERI Code sono accanto al SKILL.md; in chat ERI può leggerne uno quando la skill lo cita.",
+            "skipped_title": "Non presi",
+            "open": "Mostra",
+            "loading": "Caricamento…",
+            "reason": {
+              "path": "nome non valido",
+              "binary": "non è testo",
+              "not_text": "formato non di testo",
+              "big": "troppo grande",
+              "count": "troppi file",
+              "total": "oltre il limite totale",
+              "symlink": "collegamento simbolico",
+              "submodule": "sottomodulo",
+              "duplicate": "doppione",
+              "not_found": "non trovato",
+              "other": "non preso"
             }
           }
         },

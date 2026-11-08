@@ -355,6 +355,13 @@ class ModelSpec(BaseModel):
     chat_template_kwargs: Optional[Dict[str, Any]] = None
 
 
+class SkillFile(BaseModel):
+    """A text file a skill bundles (SPEC §180): data next to its SKILL.md.
+    The path is checked again when written (sessions.skill_file_path)."""
+    path: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")
+    content: str = Field(max_length=512 * 1024)
+
+
 class SkillSpec(BaseModel):
     """One of the person's ERI skills (SPEC §42.10), as brain-assist sends it."""
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -363,6 +370,8 @@ class SkillSpec(BaseModel):
     body: str = Field(min_length=1, max_length=40000)
     # §42.11: always (in the system prompt) | on_request (listed) | catalog (hidden)
     mode: str = Field("catalog", pattern=r"^(always|on_request|catalog)$")
+    # §180: bundled text files (older brain-assist: none)
+    files: List[SkillFile] = Field(default_factory=list, max_length=64, repr=False)
 
 
 class CreateIn(BaseModel):

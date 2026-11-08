@@ -3705,7 +3705,7 @@
             "open": "Import from URL",
             "title": "Import a skill",
             "url": "Address",
-            "url_hint": "A GitHub repository or folder with a SKILL.md, or the raw SKILL.md. Only the text is downloaded: scripts and other files are never fetched or run.",
+            "url_hint": "A GitHub repository or folder with a SKILL.md, or the raw SKILL.md. From a GitHub folder the text files next to the SKILL.md (references, schemas, scripts) come too, as data: ERI never runs them.",
             "preview": "Preview",
             "review": "Read the text before adding it: it becomes guidance for ERI.",
             "enable_now": "Turn it on now",
@@ -3716,7 +3716,10 @@
             "check": "Check for updates",
             "up_to_date": "No changes at the source.",
             "apply": "Update to this text",
-            "url_placeholder": "https://github.com/owner/repo"
+            "url_placeholder": "https://github.com/owner/repo",
+            "note_files": "The skill bundles files (listed below): they are stored as text, read them before adding it. ERI never runs them; in ERI Code they sit next to the SKILL.md in the session's sandbox.",
+            "note_files_skipped": "Some files of the folder are not taken (binaries, links, too large or too many): see the list.",
+            "note_files_unavailable": "The folder's files could not be listed: only the text is imported."
           },
           "search": "Search {n} skills",
           "col": {
@@ -3835,6 +3838,27 @@
               "hermes_tools": "It names another assistant's tools (e.g. skill_view, terminal): ERI has different ones. Fix the steps before turning it on.",
               "unused": "The other assistant never used it.",
               "long": "Longer than an ERI procedure (4000 characters): consider shortening it."
+            }
+          },
+          "files": {
+            "title": "Bundled files",
+            "summary": "{n} files · {size}",
+            "hint": "Text stored with the skill, never run. In ERI Code they sit next to the SKILL.md; in chat ERI can read one when the skill refers to it.",
+            "skipped_title": "Not taken",
+            "open": "Show",
+            "loading": "Loading…",
+            "reason": {
+              "path": "invalid name",
+              "binary": "not text",
+              "not_text": "not a text format",
+              "big": "too large",
+              "count": "too many files",
+              "total": "over the total limit",
+              "symlink": "symbolic link",
+              "submodule": "submodule",
+              "duplicate": "duplicate",
+              "not_found": "not found",
+              "other": "not taken"
             }
           }
         },

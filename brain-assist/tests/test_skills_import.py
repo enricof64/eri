@@ -59,9 +59,9 @@ def test_preview_records_licence_and_ignores_scripts(client, web, monkeypatch):
     from assist.tools import web as webtool
     seen, real = [], webtool.fetch
 
-    async def spy(url):
+    async def spy(url, **kw):
         seen.append(url)
-        return await real(url)
+        return await real(url, **kw)
     monkeypatch.setattr(webtool, "fetch", spy)
     r = client.post("/v1/skills/import/preview", headers=HB, json={"url": "https://github.com/acme/meal"})
     assert r.status_code == 200, r.text
@@ -69,12 +69,16 @@ def test_preview_records_licence_and_ignores_scripts(client, web, monkeypatch):
     assert d["name"] == "meal-planner" and d["description"] == "Plans the week's dinners."
     assert d["licence"] == "MIT License" and d["licence_from"] == "file"
     assert d["source_url"] == f"https://{RAW}/acme/meal/HEAD/SKILL.md" and d["ref"] == "HEAD"
-    assert set(d["notes"]) == {"allowed_tools_ignored", "scripts_ignored"}
+    # SPEC §180: the folder's files are looked up on GitHub's API; here it is not
+    # mocked, so the skill comes as text only (and the scripts are not fetched)
+    assert set(d["notes"]) == {"allowed_tools_ignored", "scripts_ignored", "files_unavailable"}
+    assert d["files"] == [] and d["files_sha256"] is None
     assert d["body"].startswith("# Meal planner") and len(d["sha256"]) == 64
     # nothing stored by a preview
     assert all(s["origin"] == "builtin" for s in client.get("/v1/skills", headers=HB).json()["skills"])
     # only the SKILL.md and the licence were requested: no script, no other file
-    assert seen == [f"https://{RAW}/acme/meal/HEAD/SKILL.md", f"https://{RAW}/acme/meal/HEAD/LICENSE"]
+    assert [u for u in seen if "api.github.com" not in u] == [
+        f"https://{RAW}/acme/meal/HEAD/SKILL.md", f"https://{RAW}/acme/meal/HEAD/LICENSE"]
 
 
 def test_import_starts_off_and_isolated(client, web):
