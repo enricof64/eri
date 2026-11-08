@@ -199,8 +199,10 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
-- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-implemented-p1p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
 - [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
+- [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
+- [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
 - [§184](#184-skills-with-bundled-files-2026-11-08-branch-featskill-files) Skills with bundled files
 
 </details>
@@ -6707,7 +6709,7 @@ voice transcripts (§41.5).
   so it comes out of the same device and the phone's echo canceller (whose reference is
   that stream) keeps it out of the microphone. Otherwise (the preview in Profili, a cue
   after the microphone closed) `USAGE_ASSISTANT`. Transient audio focus with ducking,
-  volume 0.35 by default (Profili, per phone).
+  volume 0.35 by default (Profili, per phone). *Since 2026-11-08 the volume and «mute in DND» are the person's, on the server (§182).*
   **Silent mode and Do Not Disturb** (changed 2026-10-13 after a test on a phone
   kept on silent, where the earlier `USAGE_ASSISTANCE_SONIFICATION` cues and even
   the preview were muted while ERI's answers played): the app no longer checks the ringer
@@ -12881,7 +12883,7 @@ highlights the item (agent id, catalogue `key`, tool server slug); `focus` ≤ 8
 server add-ons («da ambiente», from `/v1/integrations` kind `addon`) and the ingest pipelines. `?settings=connettori`
 and `?settings=sorgenti` (and stored choices) open «Servizi». `settings.connectors` links to `servizi`.
 
-**Apps show, the web edits.** ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
+**Apps show, the web edits.** *Superseded on 2026-11-08 by §182.1: settings are edited on the web first and the apps are in parity — they show AND edit the same values through the same server API; what follows stays valid for the integrations' configuration, which needs the web's forms.* ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
 (summary from `/v1/integrations`, rows «Configurato in … ›» to the web); device-only cards stay. ERI Work → Altro
 shows read-only «Connessioni dello spazio» (`/v1/integrations` in the space, kind `space`) and «Agenti dello
 spazio» (`GET /v1/agents` in the space) with links to `/?space=<id>&settings=spazi` and
@@ -16447,6 +16449,9 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 
 ### 176.3 Controls (web-first; Android in parity, same API)
 
+This is the rule of §182.1 (web first, apps in parity through the same API); §108's «apps show, the web edits» does not apply here.
+
+
 - `GET/PUT /v1/proactive/context` — `{leave_alerts, leave_margin_min (0-60, 10), leave_mode, place_triggers, shop_reminders, home_summary, announce_return, llm_phrasing, places: [{id, name, kind, address, lat, lon, radius_m (50-1000; 150 home/work, 80 shop, 120 other)}]}` plus `defaults`, `kinds`, `modes`, `limits`, `active {leave, places}`, `home_configured`, `router_configured`, `today` (counters). Block `proactive_context` of the notification preferences file. A place's address is geocoded once on save (`context.place_not_found` 422 when not found; unchanged address = coordinates kept); at most 20 places. Defaults: everything off (`leave_alerts`, `place_triggers` false).
 - Web: **Impostazioni → ERI proattivo → Luoghi e tempi** (`proattivo.js`, model `contextForm` / `contextFromForm` in `proattivo-model.js`): the two triggers and their options, margin and travel mode, the editable list of places (name, kind, address, radius), today's counters. nginx allowlist: `proactive/context`.
 - Android: Profili → **Luoghi e tempi** (`places/PlacesSettingsCard.kt`): the same switches and margin, this phone's «Controlla i miei luoghi» (with the permission flow), the places (add with name/address/kind, remove), today's transitions sent. A leave-time notification opens any maps app on the destination (`geo:`, `Navigation.geoUri`) and carries «Portami lì» (`NavigateLink`).
@@ -16509,7 +16514,7 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 
 - The switch reads «“Jarvis” per chiamare ERI» / «“Ehi ERI” per chiamare ERI» (the phrase in use). Under it, «Parola di attivazione» with two chips: «Jarvis (consigliata)» and «Ehi ERI», and one line: with the default «Il modello del telefono è inglese: «Jarvis» è la parola che sente meglio.», with «Ehi ERI» «In prova: … la sente meno spesso; se non risponde, ripetila o torna a «Jarvis».».
 - Switching rebuilds the spotter at the next audio frame (`SherpaWakeWord` compares the keywords it was built for with the current choice): nothing is downloaded, the service is not stopped; the service is re-started only to refresh its notification text («ERI ti ascolta per «…»»).
-- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
+- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. *Since 2026-11-08 the phrase is the person's and lives on the server (`wake_phrase` of `/v1/app/settings`, §182); the `voce_offline` copy is the phone's offline cache. The on/off switch stays per phone.* Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
 - A build that sets `brain.wakeWord.keywords` imposes its own phrase (`VoicePacks.buildWakeWord`) and the chips are hidden; `brain.wakeWord.label` alone only renames the chosen phrase in the UI.
 
 ### 178.2 Keywords (`VoicePacks.JARVIS`, `VoicePacks.EHI_ERI`)
@@ -16544,13 +16549,15 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
 
-**Status: design and plan only.** Nothing in the code changes with this section; the phases (§180.10) each
-ship as their own PR behind a flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+**Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); P1–P3 are design
+and plan only, each shipping as its own PR behind the flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
-not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency.
+not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency. Owner answers to the open questions
+of §180.11 (2026-11-08): `agenda` is a pack preloaded by the router; `artifact` and `ask_user` stay in the chat
+core; MCP/OpenAPI servers become packs in P2; the pill's core keeps home and timers.
 
 ### 180.1 Why, with numbers
 
@@ -16739,6 +16746,16 @@ Today the history keeps only turn totals (`history/service.py`: `timings` = `tot
 step's first-token time and cache hit become visible per turn in «Non va» (§152) and queryable by the weekly
 review (§168). No content, only numbers and names.
 
+**P0 done.** Each `timings.llm` entry now also keeps `finish_reason` (always, not only `length`) and `tools`
+(the names the step called, at most 8). `feedback/trace.capture` writes `meta.trace.llm_steps` (first 12 steps:
+`ms`, `first_token_ms`, `prompt_tokens`, `cached_tokens`, `completion_tokens`, `finish_reason`, `tools`) and per
+turn `model`, `surface` (the client, `/voice` for a spoken turn), `tools_offered`, `tools_tokens` (estimated size
+of the declared block) and `tool_packs` (only when not `off`); the «Non va» trace carries `llm_steps`. Turns
+recorded before have none and are skipped. `GET /v1/history/telemetry?days=7[&owner=]` (administrators only,
+`feedback/telemetry.py`) aggregates them per surface: turns, p50/p90 of step 1's first-token time, steps per
+turn, turn time, step-1 prompt tokens, tool-block tokens, cache ratio (all steps and step 1). `packs` and
+`use_tool_errors` come with P1.
+
 ### 180.9 Evaluation and A/B
 
 Feature flag `TOOL_PACKS` = `off` (today) | `on`, per installation, with `TOOL_PACKS_USERS` to enable it for
@@ -16747,6 +16764,27 @@ under `off`, `dispatch` and `native` on the same model, read-only (`places` tool
 Valhalla and OpenStreetMap, deterministic given a position). The eval context passes a fixed position (a
 public city-centre coordinate in the set file), so `nearby_places` and `percorso` do not depend on the
 phone. The scorer unwraps `use_tool` (`expect.tools` names the inner tool).
+
+**P0 done.** `TOOL_PACKS` (`off`|`on`), `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE` are read (`config.tool_packs_mode`)
+and recorded in the timings, the trace and each eval run; nothing else depends on them yet. The sets ship with
+the code in `assist/eval/sets/` (synthetic prompts only; a person's own set of the same name in
+`EVAL_DIR/cases` wins): `places` (the 40 pilot cases + the 6 negatives, `here` = a public city-centre point) and
+`core` (25). They run through the §162 runner, which already records nothing: an in-process session, no
+binding, read-only tools, the pollution scan — so no new «no history» request option was needed:
+
+```
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs off
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs dispatch --compare <off run id>
+```
+
+`--tool-packs` sets the arm for the eval process only (the server keeps its configuration). New in the
+runner: the set's `here` reaches place tools as a live phone fix (`channel.eval_here`, eval turns only);
+a case's `turns` run first as real turns of the same session (multi-turn cases); every call is recorded
+with its arguments, `use_tool` unwrapped, and checked against the tool's schema (`tools/argcheck.py`, which
+P1's `use_tool` reuses); new expectations `args`, `args_valid`, and — scored only when the arm is not
+`off` — `packs` and `router_preload`. Totals add step-1 first-token p50/p90, steps per turn, cache ratio,
+argument validity and router recall. Baseline numbers: to be recorded from the first `off` run on the
+server.
 
 **Pilot set `places` (40 cases):** nearby / open now (12: «farmacia aperta vicino a me», «un bancomat qui
 vicino», «benzinaio sulla strada»…); route and travel time (10: «quanto ci metto a piedi alla stazione», «strada
@@ -16767,7 +16805,8 @@ owner with the P0 telemetry before the flag goes on for everyone.
 ### 180.10 Rollout
 
 - **P0 — telemetry and eval.** §180.8, the pilot and regression sets, the scorer's `use_tool` unwrap. No
-  behaviour change. Baseline numbers in this section.
+  behaviour change. Baseline numbers in this section. **Done** (§180.8, §180.9 «P0 done»); the baseline run
+  is still to be made.
 - **P1 — pilot pack `places` behind the flag.** `packs.py`, `load_tools`, `use_tool` with validation, router
   preload, pinned block, persistence and replay, index block; `native` arm for the eval. Default off; on for
   the owner after the eval passes.
@@ -17001,6 +17040,55 @@ any conversation in that folder) is **about that project**:
 6. Language: Floorplan descriptions in Italian (free text, the agent writes them) while the map's UI labels stay
    English; UA has no Italian UI. Acceptable?
 7. BYOK for map generation: allowed per project, or local only?
+
+## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
+
+### 182.1 Cross-cutting rules (they hold for every section, earlier ones included)
+
+- **Settings: web first, apps in parity (owner's rule of 2026-10-27).** Every setting that is the person's choice lives on the server and is edited on the web (mem0-dashboard, Impostazioni). The apps (ERI Brain, Chat, Note, Task) read the same server API and, when they offer the setting, write it there too: an edit in an app is never only local. The apps keep a local copy so they work offline (last known value) and push their changes when they can. §108's «apps show, the web edits» is superseded by this; §176.3 already follows it.
+- **Device-bound settings stay on the device.** What depends on the phone — permissions, the calendars or folders chosen on it, switches that must differ between two phones (wake word listening on/off, caller card, recordings import, phone calendar upload, places check, push) — is set on the phone. The web may list it read-only, per device (§182.3).
+- **Language.** Text the model reads (prompts, tool descriptions, agent instructions) is in English; replies and UI text are in Italian, with the en/it catalogues on the web.
+- **Product name.** The product is **ERI** (never «Jarvis», except as one of the wake phrases); the apps are ERI Brain, ERI Chat, ERI Note, ERI Task.
+
+### 182.2 API (`assist/app_settings.py`)
+
+- `GET /v1/app/settings` → `{settings, stored, defaults, choices {wake_phrase}, limits {screen_excluded_apps}, devices}`. `settings` = defaults + the person's choices; `stored` = the fields the person has actually set (an empty list is a choice too).
+- `PUT /v1/app/settings` — any subset, omitted/null = unchanged, unknown field or wrong type (strict: `"yes"` is not a boolean) → 422.
+
+| Field | Type, default | Was (only on the phone) |
+|---|---|---|
+| `wake_phrase` | `jarvis` \| `ehi-eri`, `jarvis` (§178) | `voce_offline.wake_phrase` |
+| `earcon_volume` | 0..1, 0.35 (§41) | `brain_earcons.volume` |
+| `earcon_mute_in_dnd` | bool, true (§41.6) | `brain_earcons.mute_in_dnd` |
+| `calls_wifi_only` | bool, true (P7) | `brain_calls.wifi_only` |
+| `screen_excluded_apps` | package patterns, ≤ 100, `[]` (P3 «Occhi») | `brain_profiles.assist.excluded_apps` |
+
+  Patterns are normalised as on the phone (`ExcludedApps.normalizePattern`: lowercase, no spaces, `[a-z0-9._*]`, ≤ 120 chars, `*` alone refused, duplicates dropped). The earcon pack's on/off stays where it was (`PUT /v1/app/earcons/prefs`, already on the server).
+- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person, the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
+- Storage: one JSON file, `APP_SETTINGS_STORE` (default `/data/app_settings.json`), like the chat preferences.
+
+### 182.3 Web and apps
+
+- **Web:** Impostazioni → **Telefono e app** (`js/tabs/app-settings.js`, model `app-settings-model.js`, personal section `telefono`): wake phrase; earcons (pack on/off when one is available, volume, mute in DND); calls «solo Wi-Fi»; screen privacy (one pattern per line, checked before saving); «Sui tuoi telefoni», the device-bound settings each phone last reported, read-only, with «Dimentica». nginx allowlist: `app/settings`, `app/settings/devices/<id>`, `app/earcons`, `app/earcons/prefs`.
+- **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
+- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
+
+**Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).
+
+## 183. ERI Chat in the car: secondary quick rows, install source (2026-11-08, branch `feat/chat-car-extras`)
+
+Two of the three Brain-only car features dropped in §179 come back, in ERI Chat (`app-chat/…/chat/car/`). Owner decision: in the car the experience is **tap the orb → live voice call** (`ChatCarCall`); it stays the first, biggest action and is not made harder to reach.
+
+- **Not ported, on purpose**: the chat in Android Auto's messaging notifications (dictated «Rispondi», greeting on connect). No `<uses name="notification"/>` in `automotive_app_desc.xml`.
+- **Quick rows, secondary** (`CarQuickScreen`, `CarQuick`). The call's `PaneTemplate` is unchanged (orb image, two fixed rows, «Parla con ERI» primary, «Fine»): pane rows cannot be tapped and its two actions are the call's. Only the pane's action strip (`ACTIONS_CONSTRAINTS_SIMPLE`: two actions, one titled) gets «Scorciatoie», which pushes a `ListTemplate` (clickable rows since car API 1, no runtime gate needed) with «Portami a casa» (`navigate` to «casa» through the car) and «Musica» (`media_control` toggle) — both executed on the phone by the call's `DeviceAgent`, without the model — and «Leggi i messaggi», sent to ERI as a written turn of the call (`ChatCarCall.ask`, which opens the call without listening first when none is open). A tap runs and pops back to the call.
+- **Install source** (`CarInstallSource`): Impostazioni → ERI in auto says whether Google Play initiated the install (Android Auto lists template apps only then) or who did, and the fix (Obtainium with Shizuku and «Imposta Google Play come fonte di installazione»).
+
+**Tests.** app-chat `CarExtrasTest`: the initiator decides, the installer as fallback; the quick actions' tools and fixed arguments.
+
+**Open questions for the owner** (answered 2026-11-08, see the head of this section): `agenda` as a pack
+(proposed: 2 uses in 30 days of chat, router-preloaded) or core — a router-preloaded pack; `artifact` (718
+tokens) and `ask_user` in the chat core — yes; MCP/OpenAPI servers as packs in P2 — yes; the pill's core
+including home and timer — yes.
 
 ## 184. Skills with bundled files (2026-11-08, branch `feat/skill-files`)
 

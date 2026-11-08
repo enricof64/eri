@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.enricof64.eri.assist.device.DeviceAccess
 import io.github.enricof64.eri.assist.device.PlacesStore
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.car.CarInstallSource
 import io.github.enricof64.eri.chat.car.ChatNotificationListener
 import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.device.DevicePermission
@@ -88,6 +89,8 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Text(stringResource(R.string.car_setup_intro), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t2)
+        // SPEC §183: will Android Auto list the app (installed by Google Play?)
+        CarInstallCard()
         val allOk = missing.isEmpty() && mic
         if (!allOk) {
             Button(onClick = {
@@ -134,6 +137,27 @@ private fun CarPermissionRow(title: String, why: String, granted: Boolean, onEna
             } else {
                 TextButton(onClick = onEnable) { Text(stringResource(R.string.car_setup_enable)) }
             }
+        }
+    }
+}
+
+/**
+ * SPEC §183: Android Auto lists Car App Library apps only when Google Play
+ * started the install ([CarInstallSource]); if not, how to reinstall.
+ */
+@Composable
+private fun CarInstallCard() {
+    val context = LocalContext.current
+    val info = remember { CarInstallSource.read(context) }
+    Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.s2, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Space.md)) {
+            Text(stringResource(R.string.car_install_title), style = MaterialTheme.typography.titleSmall)
+            val text = if (info.status == CarInstallSource.Status.PLAY) {
+                stringResource(R.string.car_install_play)
+            } else {
+                stringResource(R.string.car_install_not_play, info.origin ?: stringResource(R.string.car_install_unknown))
+            }
+            Text(text, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
         }
     }
 }

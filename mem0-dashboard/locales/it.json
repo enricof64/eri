@@ -219,7 +219,8 @@
         "memaccess": "Accessi alle memorie",
         "gestisci": "Gestisci utenti",
         "servizi": "Servizi",
-        "proattivo": "ERI proattivo"
+        "proattivo": "ERI proattivo",
+        "telefono": "Telefono e app"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1323,6 +1324,58 @@
           "work": "Lavoro",
           "shop": "Negozio",
           "other": "Altro"
+        }
+      },
+      "appset": {
+        "intro": "Le impostazioni delle app che sono una tua scelta: si cambiano qui e valgono su tutti i tuoi telefoni. ERI Brain mostra e modifica gli stessi valori.",
+        "error": "Impossibile caricare le impostazioni delle app: {message}",
+        "saved": "Impostazioni aggiornate",
+        "save": "Salva",
+        "wake": {
+          "title": "Parola di attivazione",
+          "label": "Parola per chiamare ERI",
+          "jarvis": "Jarvis",
+          "ehi-eri": "Ehi ERI",
+          "recommended": "(consigliata)",
+          "note": "Il modello del telefono è inglese: «Jarvis» è la parola che sente meglio, «Ehi ERI» è in prova. L'ascolto si accende sul telefono (serve il permesso del microfono)."
+        },
+        "earcons": {
+          "title": "Suoni dell'Assist",
+          "enabled": "Suoni dell'Assist accesi",
+          "unavailable": "Nessun pacchetto di suoni disponibile per il tuo profilo.",
+          "volume": "Volume dei suoni",
+          "mute_in_dnd": "Silenzia in «Non disturbare»",
+          "note": "Valgono solo per i suoni brevi: le risposte parlate di ERI non cambiano."
+        },
+        "calls": {
+          "title": "Chiamate",
+          "wifi_only": "Carica le registrazioni solo in Wi-Fi",
+          "note": "Scheda del chiamante, importazione e cartella delle registrazioni si accendono sul telefono: servono i suoi permessi."
+        },
+        "screen": {
+          "title": "Privacy dello schermo",
+          "intro": "Per queste app l'Assist non manda mai né il testo dello schermo né lo screenshot. Un nome di pacchetto per riga, con * per «qualsiasi»: fr.lcl.* , *keepass*. Le schermate protette sono escluse sempre.",
+          "count": "{n} app escluse (massimo {max}).",
+          "invalid": "Non validi: {items}"
+        },
+        "devices": {
+          "title": "Sui tuoi telefoni",
+          "intro": "Queste impostazioni dipendono dal telefono (permessi, cartelle, interruttori del singolo dispositivo): si cambiano lì. Qui c'è l'ultimo stato che ogni telefono ha comunicato.",
+          "none": "Nessun telefono ha ancora comunicato le sue impostazioni.",
+          "unnamed": "Telefono",
+          "updated": "aggiornato {when}",
+          "forget": "Dimentica",
+          "on": "sì",
+          "off": "no",
+          "key": {
+            "wake_word_on": "Ascolto della parola di attivazione",
+            "calls_card": "Scheda del chiamante",
+            "calls_import": "Importazione delle registrazioni",
+            "calls_folder_set": "Cartella delle registrazioni scelta",
+            "agenda_phone_upload": "Invio del calendario del telefono",
+            "places_enabled": "Controllo dei luoghi",
+            "push_enabled": "Notifiche push"
+          }
         }
       }
     },

@@ -32,15 +32,22 @@ def eval_dir() -> Path:
     return Path(os.getenv("EVAL_DIR", "").strip() or os.path.join(data_dir(), "eval"))
 
 
+#: sets shipped with the code (synthetic prompts, no personal data): SPEC §180.9
+BUNDLED = Path(__file__).with_name("sets")
+
+
 def set_path(name: str) -> Path:
+    """A set file: a path, else `EVAL_DIR/cases/<name>` (the person's own
+    sets win), else a bundled set (`assist/eval/sets/<name>`)."""
     p = Path(name)
     if p.suffix and p.exists():
         return p
-    for ext in (".json", ".yaml", ".yml"):
-        q = eval_dir() / "cases" / f"{name}{ext}"
-        if q.exists():
-            return q
-    raise FileNotFoundError(f"no case set {name!r} in {eval_dir() / 'cases'}")
+    for d in (eval_dir() / "cases", BUNDLED):
+        for ext in (".json", ".yaml", ".yml"):
+            q = d / f"{name}{ext}"
+            if q.exists():
+                return q
+    raise FileNotFoundError(f"no case set {name!r} in {eval_dir() / 'cases'} nor {BUNDLED}")
 
 
 def save_run(run: Dict[str, Any]) -> Path:
@@ -187,21 +194,90 @@ def _steps_tools(steps: List[Dict[str, Any]]) -> tuple:
     return tools, agents
 
 
+#: SPEC §180.5: the dispatcher of pack tools; the scorer looks through it
+USE_TOOL = "use_tool"
+
+
+def _args(raw: Any) -> Any:
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            return raw
+    return raw if raw is not None else {}
+
+
+def turn_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The model's tool calls in `messages`, `use_tool` unwrapped to the inner
+    tool (`via: use_tool`), each with its argument problems against the
+    tool's schema (`argcheck`; [] = valid; no schema = a device or unknown
+    tool, accepted)."""
+    from ..tools import REGISTRY, argcheck
+    out: List[Dict[str, Any]] = []
+    for m in messages or []:
+        if m.get("role") != "assistant":
+            continue
+        for c in m.get("tool_calls") or []:
+            f = c.get("function") or {}
+            name, args, via = str(f.get("name") or ""), _args(f.get("arguments")), ""
+            if name == USE_TOOL and isinstance(args, dict):
+                via, name, args = USE_TOOL, str(args.get("name") or ""), _args(args.get("args"))
+            t = REGISTRY.get(name)
+            d: Dict[str, Any] = {"name": name, "args": args,
+                                 "errors": argcheck.errors(t.parameters if t else None, args)}
+            if via:
+                d["via"] = via
+            out.append(d)
+    return out
+
+
+def _step_figures(llm: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """First-step and turn figures of SPEC §180.9 from `timings.llm`."""
+    first = llm[0] if llm else {}
+    prompt = sum(int(x.get("prompt_tokens") or 0) for x in llm if x.get("cached_tokens") is not None)
+    cached = sum(int(x.get("cached_tokens") or 0) for x in llm if x.get("cached_tokens") is not None)
+    return {"step1_first_token_ms": first.get("first_token_ms"),
+            "step1_prompt_tokens": first.get("prompt_tokens"),
+            "step1_cached_tokens": first.get("cached_tokens"),
+            "cache_ratio": round(cached / prompt, 3) if prompt else None}
+
+
 async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
-                   verify_mode: str, prefs: Dict[str, Any]) -> Dict[str, Any]:
+                   verify_mode: str, prefs: Dict[str, Any],
+                   here: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from .. import orchestrator as o
+    from ..config import tool_packs_mode
     sess = o.Session(id="eval-" + uuid.uuid4().hex[:10], user_id=p.user_id, token_name=p.token_name)
     sess.client = case.get("client") or client
     sess.history = [{"role": m["role"], "content": m["content"]} for m in case.get("setup") or []]
     o.set_device_tools(sess, case.get("device_tools"))
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
                "verify": verify_mode}
+    here = case.get("here") or here
+    if here:            # SPEC §180.9: a fixed public position, never the phone's
+        channel["eval_here"] = {"lat": float(here["lat"]), "lon": float(here["lon"])}
     thinking = case.get("thinking", prefs.get("reasoning_default") if prefs else None)
     level = case.get("reasoning_level", prefs.get("reasoning_level"))
+    out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
+                           "question": case["question"], "tool_packs": tool_packs_mode(p.user_id)}
+    # multi-turn cases: earlier questions run as REAL turns of the same
+    # in-process session (a pack loaded there must still be there after)
+    prior = []
+    for q in case.get("turns") or []:
+        n0 = len(sess.history)
+        try:
+            res0 = await o.start_turn(p, sess, q, client=sess.client, channel=dict(channel),
+                                      turn_id="eval-" + uuid.uuid4().hex[:8],
+                                      thinking=thinking, reasoning_level=level if thinking else None)
+            prior.append({"question": q, "tools": [c["name"] for c in turn_calls(sess.history[n0:])],
+                          "packs": (res0.timings or {}).get("packs"), "ms": (res0.timings or {}).get("total")})
+        except Exception as e:  # noqa: BLE001
+            prior.append({"question": q, "error": f"{type(e).__name__}: {str(e)[:200]}"})
+    if prior:
+        out["prior_turns"] = prior
     _CAPTURE.clear()
     t0 = time.perf_counter()
-    out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
-                           "question": case["question"]}
+    n_before = len(sess.history)
 
     first_seen: List[float] = []
 
@@ -214,7 +290,9 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                                  on_delta=_delta, turn_id="eval-" + uuid.uuid4().hex[:8],
                                  thinking=thinking, reasoning_level=level if thinking else None)
         tm = res.timings or {}
+        calls = turn_calls(sess.history[n_before:])
         tools, agents = _steps_tools(res.steps)
+        tools = [c["name"] for c in calls if c["name"]] + [t for t in tools if t != USE_TOOL]
         tools += [a.get("name") for a in res.device_actions or [] if a.get("name")]
         # the router's prefetch (weather, home state…) counts as the tool used: its
         # result is already in the prompt, so the model rightly does not call it again
@@ -228,8 +306,15 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                    completion_tokens=sum((x.get("completion_tokens") or 0) for x in tm.get("llm") or []),
                    cached_tokens=sum((x.get("cached_tokens") or 0) for x in tm.get("llm") or []),
                    max_prompt_tokens=max([x.get("prompt_tokens") or 0 for x in tm.get("llm") or []] or [0]),
-                   llm=[{k: x.get(k) for k in ("ms", "prompt_tokens", "cached_tokens", "completion_tokens", "prefix_fp")}
-                        for x in tm.get("llm") or []])
+                   llm=[{k: x.get(k) for k in ("ms", "first_token_ms", "prompt_tokens", "cached_tokens",
+                                               "completion_tokens", "finish_reason", "tools", "prefix_fp")}
+                        for x in tm.get("llm") or []],
+                   # SPEC §180.9: the calls with their arguments and schema problems
+                   calls=calls,
+                   args_valid=all(not c["errors"] for c in calls) if calls else None,
+                   packs=tm.get("packs") or {}, tools_tokens=tm.get("tools_tokens"),
+                   tools_offered=tm.get("tools_offered"), use_tool_errors=tm.get("use_tool_errors"),
+                   **_step_figures(tm.get("llm") or []))
         # where the time went (SPEC §167): first visible text, the work before the
         # first model call, every tool, every hidden thought
         out["first_visible_ms"] = round((first_seen[0] - t0) * 1000) if first_seen else None
@@ -275,7 +360,7 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
               verify_mode: str = "", use_judge: bool = False,
               on_case=None) -> Dict[str, Any]:
     from .. import owner as _owner
-    from ..config import settings
+    from ..config import settings, tool_packs_mode
     from ..verify import mode as vmode
     path = set_path(set_name)
     data = cases_mod.load(path)
@@ -285,6 +370,7 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     p = await _principal(user)
     prefs = _prefs(user)
     todo = [c for c in data["cases"] if not only or c["id"] in only]
+    here = data.get("here")
     vm = verify_mode or vmode(None)
     _install_capture()
     started = time.time()
@@ -292,7 +378,8 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     results = []
     for c in todo:
         r = await run_case(p, c, client=data.get("client") or "app",
-                           allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs)
+                           allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs,
+                           here=here)
         if use_judge and c.get("judge") and not r.get("error"):
             r["judge"] = await judge(c, r.get("text") or "")
         sc = cases_mod.score(c, r)
@@ -306,7 +393,8 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
             "config": {"model": s.model_default, "model_deep": s.model_deep,
                        "thinking": prefs.get("reasoning_default"), "level": prefs.get("reasoning_level"),
                        "label": os.getenv("ASSIST_MODEL_LABEL", ""), "verify": vm,
-                       "image": os.getenv("IMAGE_TAG", "") or os.getenv("GIT_SHA", "")},
+                       "image": os.getenv("IMAGE_TAG", "") or os.getenv("GIT_SHA", ""),
+                       "tool_packs": tool_packs_mode(user)},
             "results": results, "totals": cases_mod.totals(results)}
     run_["pollution"] = pollution(started, [c["question"] for c in todo])
     run_["path"] = str(eval_dir() / "runs" / f"{run_id}.json")

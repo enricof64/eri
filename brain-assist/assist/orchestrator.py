@@ -35,7 +35,7 @@ from .tools import code_task as code_task_tool
 from .tools import code_arch
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
-from .config import settings
+from .config import settings, tool_packs_mode
 from .errors import ApiError
 from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
@@ -872,6 +872,14 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         _offered_now = {(t.get("function") or {}).get("name") for t in tools}
         ctx.may_call = lambda n: n in _offered_now and _agent_ok(st, n, sess)
         timings["context_window"] = {"tokens": window, "source": wsrc}
+        # SPEC §180.8 (P0): the declared tool block, sized, and the surface,
+        # for the per-step telemetry kept in `meta.trace` (numbers only)
+        timings["tools_offered"] = len(tools or [])
+        timings["tools_tokens"] = budget.text_tokens(json.dumps(list(tools or []), ensure_ascii=False))
+        timings["surface"] = client + ("/voice" if input_kind == "voice" else "")
+        _packs = tool_packs_mode(ctx.principal.user_id if ctx.principal else "")
+        if _packs != "off":
+            timings["tool_packs"] = _packs
         ctx.messages = st.messages
         return await _run_guarded(sess, st, on_delta, on_status)
     except asyncio.CancelledError:
@@ -1521,6 +1529,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                      "completion_tokens": u.get("completion_tokens")}
             if info.get("first_token_ms") is not None:
                 entry["first_token_ms"] = info["first_token_ms"]
+            if info.get("finish_reason"):
+                entry["finish_reason"] = info["finish_reason"]
             cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
             if cached is not None:
                 entry["cached_tokens"] = cached
@@ -1554,6 +1564,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 elif last and leaked:
                     names = ", ".join(n.rsplit("__", 1)[-1] for n in leaked)
                     content = "\n\n".join(x for x in (content, STOPPED_TEXT.format(tools=names)) if x)
+            if calls:       # SPEC §180.8: which tools this step asked for (names only)
+                entry["tools"] = [str((c.get("function") or {}).get("name") or "")[:80] for c in calls][:8]
             if truncated and not calls and not content and not last and not st.length_retried:
                 # B1 bis: the whole budget went into reasoning and nothing was
                 # said. Before, the turn ended with «non sono riuscito a
