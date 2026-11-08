@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
 import io.github.enricof64.eri.shared.assist.EarconPack
 import io.github.enricof64.eri.shared.assist.EarconsView
 import io.github.enricof64.eri.shared.model.BrainJson
@@ -39,18 +40,44 @@ class EarconStore private constructor(private val context: Context) {
     val changes: StateFlow<Long> = _changes.asStateFlow()
     private fun bump() { _changes.value = _changes.value + 1 }
 
-    /** 0..1, applied on top of the stream volume. */
+    /**
+     * 0..1, applied on top of the stream volume. The person's choice, on the
+     * server since SPEC §179 (`earcon_volume`): a change here is pushed there.
+     */
     var volume: Float
         get() = prefs.getFloat("volume", DEFAULT_VOLUME).coerceIn(0f, 1f)
-        set(v) { prefs.edit { putFloat("volume", v.coerceIn(0f, 1f)) }; bump() }
+        set(v) {
+            prefs.edit { putFloat("volume", v.coerceIn(0f, 1f)) }; bump()
+            context.container.appSettings.changed(AppSettingsFields.EARCON_VOLUME)
+        }
 
     /**
-     * Silence the cues while the phone is in Do Not Disturb (§41.6): this
-     * phone's choice, on by default. ERI's spoken answers are not affected.
+     * Silence the cues while the phone is in Do Not Disturb (§41.6), on by
+     * default. ERI's spoken answers are not affected. On the server since
+     * SPEC §179 (`earcon_mute_in_dnd`).
      */
     var muteInDnd: Boolean
         get() = prefs.getBoolean("mute_in_dnd", true)
-        set(v) { prefs.edit { putBoolean("mute_in_dnd", v) }; bump() }
+        set(v) {
+            prefs.edit { putBoolean("mute_in_dnd", v) }; bump()
+            context.container.appSettings.changed(AppSettingsFields.EARCON_MUTE_IN_DND)
+        }
+
+    /** The fields this phone has a value of its own for (the first sync pushes them). */
+    fun localSet(): Set<String> = buildSet {
+        if (prefs.contains("volume")) add(AppSettingsFields.EARCON_VOLUME)
+        if (prefs.contains("mute_in_dnd")) add(AppSettingsFields.EARCON_MUTE_IN_DND)
+    }
+
+    /** The server's values (SPEC §179): written without pushing them back. */
+    fun applyServer(volume: Float?, muteInDnd: Boolean?) {
+        if (volume == null && muteInDnd == null) return
+        prefs.edit {
+            volume?.let { putFloat("volume", it.coerceIn(0f, 1f)) }
+            muteInDnd?.let { putBoolean("mute_in_dnd", it) }
+        }
+        bump()
+    }
 
     fun view(profileId: String): EarconsView? = prefs.getString("view_$profileId", null)?.let {
         runCatching { BrainJson.decodeFromString(EarconsView.serializer(), it) }.getOrNull()

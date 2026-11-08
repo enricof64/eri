@@ -1,0 +1,243 @@
+"""App settings of a person, edited on the web and in the apps through one API (SPEC §179).
+
+Settings that used to live only in the phone's SharedPreferences although they are the
+person's choice, not the phone's: the wake phrase, the earcon volume and «muted in Do Not
+Disturb», «calls upload only on Wi-Fi», the apps whose screen the Assist never reads.
+
+- `GET /v1/app/settings` → `{settings, stored, defaults, choices, limits, devices}`.
+  `settings` are the effective values (defaults + the person's choices); `stored` names the
+  fields the person has actually set — an app with a local value for a field that is not
+  stored pushes it once (the migration of SPEC §179.3).
+- `PUT /v1/app/settings` accepts any subset; omitted or null = unchanged. Unknown fields 422.
+- `PUT /v1/app/settings/devices/{device_id}` — a phone reports its device-bound settings
+  (permissions, folders, per-phone switches) so the web can list them read-only;
+  `DELETE` forgets a device. At most `MAX_DEVICES` per person, the oldest report dropped.
+
+A JSON file in /data (`APP_SETTINGS_STORE`), like the chat preferences.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import time
+from typing import Any, Dict, List, Optional, Union
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .auth import Principal, require_principal
+from .errors import ApiError
+
+log = logging.getLogger("brain-assist.app_settings")
+
+# The phone's wake phrases (apps/brain-android VoicePacks.WAKE_WORDS, same ids and order:
+# the first one is the default).
+WAKE_PHRASES = ("jarvis", "ehi-eri")
+MAX_EXCLUDED_APPS = 100
+MAX_DEVICES = 10
+MAX_DEVICE_KEYS = 30
+_PATTERN = re.compile(r"^[a-z0-9._*]{1,120}$")
+
+DEFAULTS: Dict[str, Any] = {
+    "wake_phrase": WAKE_PHRASES[0],
+    "earcon_volume": 0.35,
+    "earcon_mute_in_dnd": True,
+    "calls_wifi_only": True,
+    "screen_excluded_apps": [],
+}
+
+_LOCK = asyncio.Lock()
+
+
+def _path() -> str:
+    return os.getenv("APP_SETTINGS_STORE", "/data/app_settings.json")
+
+
+def _load() -> Dict[str, Any]:
+    try:
+        with open(_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        log.exception("app settings unreadable: %s", _path())
+        return {}
+
+
+def _save(data: Dict[str, Any]) -> None:
+    path = _path()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def normalize_patterns(raw: List[str]) -> List[str]:
+    """Lowercase, no spaces, no duplicates, only package characters; `*` alone refused
+    (it would exclude every app: the phone's ExcludedApps.normalizePattern does the same)."""
+    out: List[str] = []
+    for item in raw:
+        p = str(item).strip().lower().replace(" ", "")
+        if not p:
+            continue
+        if p == "*" or not _PATTERN.match(p):
+            raise ValueError(f"not a package pattern: {item!r}")
+        if p not in out:
+            out.append(p)
+    if len(out) > MAX_EXCLUDED_APPS:
+        raise ValueError(f"at most {MAX_EXCLUDED_APPS} apps")
+    return out
+
+
+def _valid(name: str, value: Any) -> bool:
+    if name == "wake_phrase":
+        return value in WAKE_PHRASES
+    if name == "earcon_volume":
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+    if name in ("earcon_mute_in_dnd", "calls_wifi_only"):
+        return isinstance(value, bool)
+    if name == "screen_excluded_apps":
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    return False
+
+
+def _mine(data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+    return (data.get("users") or {}).get(user_id) or {}
+
+
+def _devices(mine: Dict[str, Any]) -> List[Dict[str, Any]]:
+    devs = mine.get("devices") or {}
+    rows = [dict(v, id=k) for k, v in devs.items() if isinstance(v, dict)]
+    return sorted(rows, key=lambda r: r.get("updated_at") or 0, reverse=True)
+
+
+def view(user_id: str) -> Dict[str, Any]:
+    mine = _mine(_load(), user_id)
+    raw = mine.get("settings") or {}
+    settings = dict(DEFAULTS)
+    stored = []
+    for name in DEFAULTS:
+        if name in raw and _valid(name, raw[name]):
+            settings[name] = raw[name]
+            stored.append(name)
+    return {
+        "settings": settings,
+        "stored": stored,
+        "defaults": DEFAULTS,
+        "choices": {"wake_phrase": list(WAKE_PHRASES)},
+        "limits": {"screen_excluded_apps": MAX_EXCLUDED_APPS},
+        "devices": _devices(mine),
+    }
+
+
+async def put(user_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
+    async with _LOCK:
+        data = _load()
+        mine = data.setdefault("users", {}).setdefault(user_id, {})
+        settings = mine.setdefault("settings", {})
+        for name, value in changes.items():
+            if value is not None:
+                settings[name] = value
+        _save(data)
+    return view(user_id)
+
+
+async def put_device(user_id: str, device_id: str, report: Dict[str, Any]) -> Dict[str, Any]:
+    async with _LOCK:
+        data = _load()
+        mine = data.setdefault("users", {}).setdefault(user_id, {})
+        devs = mine.setdefault("devices", {})
+        devs[device_id] = dict(report, updated_at=int(time.time()))
+        while len(devs) > MAX_DEVICES:
+            oldest = min(devs, key=lambda k: devs[k].get("updated_at") or 0)
+            devs.pop(oldest)
+        _save(data)
+    return view(user_id)
+
+
+async def delete_device(user_id: str, device_id: str) -> Dict[str, Any]:
+    async with _LOCK:
+        data = _load()
+        devs = _mine(data, user_id).get("devices") or {}
+        if device_id not in devs:
+            raise ApiError(404, "app_settings.no_device", "no such device")
+        devs.pop(device_id)
+        _save(data)
+    return view(user_id)
+
+
+router = APIRouter(prefix="/v1/app/settings")
+
+
+class SettingsIn(BaseModel):
+    # strict: «"yes"» is not a boolean (the web and the apps send real JSON types)
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    wake_phrase: Optional[str] = Field(None, pattern="^(" + "|".join(re.escape(w) for w in WAKE_PHRASES) + ")$")
+    earcon_volume: Optional[float] = Field(None, ge=0, le=1)
+    earcon_mute_in_dnd: Optional[bool] = None
+    calls_wifi_only: Optional[bool] = None
+    screen_excluded_apps: Optional[List[str]] = Field(None, max_length=MAX_EXCLUDED_APPS * 2)
+
+    @field_validator("screen_excluded_apps")
+    @classmethod
+    def _patterns(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        return None if v is None else normalize_patterns(v)
+
+
+Scalar = Union[bool, int, float, str]
+
+
+class DeviceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field("", max_length=60)
+    app: str = Field("", max_length=32, pattern=r"^[a-z0-9_.-]*$")
+    local: Dict[str, Optional[Scalar]] = Field(default_factory=dict)
+
+    @field_validator("local")
+    @classmethod
+    def _local(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+        if len(v) > MAX_DEVICE_KEYS:
+            raise ValueError(f"at most {MAX_DEVICE_KEYS} keys")
+        for k, x in v.items():
+            if not re.match(r"^[a-z0-9_]{1,40}$", k):
+                raise ValueError(f"bad key {k!r}")
+            if isinstance(x, str) and len(x) > 80:
+                raise ValueError(f"value of {k!r} too long")
+        return v
+
+
+_DEVICE_ID = r"^[A-Za-z0-9_-]{8,64}$"
+
+
+def _check_device(device_id: str) -> None:
+    if not re.match(_DEVICE_ID, device_id):
+        raise ApiError(422, "app_settings.bad_device", "bad device id")
+
+
+@router.get("")
+async def get_settings(p: Principal = Depends(require_principal)):
+    return view(p.user_id)
+
+
+@router.put("")
+async def put_settings(req: SettingsIn, p: Principal = Depends(require_principal)):
+    return await put(p.user_id, req.model_dump(exclude_none=True))
+
+
+@router.put("/devices/{device_id}")
+async def put_device_route(device_id: str, req: DeviceIn, p: Principal = Depends(require_principal)):
+    _check_device(device_id)
+    return await put_device(p.user_id, device_id, req.model_dump())
+
+
+@router.delete("/devices/{device_id}")
+async def delete_device_route(device_id: str, p: Principal = Depends(require_principal)):
+    _check_device(device_id)
+    return await delete_device(p.user_id, device_id)

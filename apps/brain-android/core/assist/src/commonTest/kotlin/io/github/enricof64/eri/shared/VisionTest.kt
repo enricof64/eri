@@ -131,6 +131,27 @@ class VisionTest {
         assertEquals(ExcludedApps.DEFAULTS, ExcludedAppsStore(kv).patterns.value)
     }
 
+    @Test fun excludedAppsUserEditsNotifyServerValuesDoNot() {
+        // SPEC brain-assist §179: an edit here goes to the server, the server's value does not bounce back
+        val kv = InMemoryKeyValueStorage()
+        val s = ExcludedAppsStore(kv)
+        var notified = 0
+        s.onUserChange = { notified++ }
+        assertFalse(s.isSet)
+        s.applyServer(listOf(" FR.LCL.* ", "*", "fr.lcl.*"))
+        assertEquals(listOf("fr.lcl.*"), s.patterns.value)
+        assertTrue(s.isSet)
+        assertEquals(0, notified)
+        s.add("*keepass*")
+        s.remove("fr.lcl.*")
+        assertEquals(2, notified)
+        assertEquals(listOf("*keepass*"), ExcludedAppsStore(kv).patterns.value)
+        // an empty list from the server is a choice too: written, so the phone counts as «set»
+        val fresh = ExcludedAppsStore(InMemoryKeyValueStorage())
+        fresh.applyServer(emptyList())
+        assertTrue(fresh.isSet)
+    }
+
     @Test fun screenGateDecides() {
         val d = ExcludedApps.DEFAULTS
         assertEquals(ScreenAccess.ALLOWED, ScreenGate.decide(ScreenFacts("com.android.chrome"), d))

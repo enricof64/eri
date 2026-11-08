@@ -122,8 +122,30 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         lang = VoiceLang.fromCode(prefs.getString("lang", null)),
     )
 
+    /**
+     * The phrase is the person's choice, on the server since SPEC §179 (`wake_phrase`):
+     * a change made here is pushed there. Everything else here stays on this phone.
+     */
+    var onWakePhraseChanged: (() -> Unit)? = null
+
+    /** This phone has a phrase of its own (the first sync pushes it). */
+    val wakePhraseSet: Boolean get() = prefs.contains("wake_phrase")
+
+    /** The server's phrase (SPEC §179): unknown ids ignored, nothing pushed back. */
+    fun applyServerWakePhrase(id: String) {
+        if (VoicePacks.WAKE_WORDS.none { it.id == id }) return
+        if (id == _settings.value.wakePhrase && wakePhraseSet) return
+        write(_settings.value.copy(wakePhrase = id))
+    }
+
     fun update(f: (OfflineVoiceSettings) -> OfflineVoiceSettings) {
-        val s = f(_settings.value)
+        val before = _settings.value
+        val s = f(before)
+        write(s)
+        if (s.wakePhrase != before.wakePhrase) onWakePhraseChanged?.invoke()
+    }
+
+    private fun write(s: OfflineVoiceSettings) {
         _settings.value = s
         prefs.edit()
             .putString("preference", s.preference.name)

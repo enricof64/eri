@@ -71,7 +71,13 @@ object ExcludedApps {
     }
 }
 
-/** L'elenco delle app escluse, salvato sul telefono (non va al server). */
+/**
+ * L'elenco delle app escluse. È una scelta della persona, non del telefono: dal
+ * 2026-11-08 vive sul server (`screen_excluded_apps` di `/v1/app/settings`, SPEC
+ * brain-assist §179), si modifica sul web e qui in parità; questa è la copia del
+ * telefono, che vale anche offline. [onUserChange] avvisa la sincronizzazione di
+ * una modifica fatta qui; [applyServer] scrive il valore del server senza avvisarla.
+ */
 class ExcludedAppsStore(private val storage: KeyValueStorage) {
     private val ser = ListSerializer(String.serializer())
     private val _patterns = MutableStateFlow(load())
@@ -84,17 +90,33 @@ class ExcludedAppsStore(private val storage: KeyValueStorage) {
             // elenco suggerito (tasto Ripristina → resetDefaults).
             ?: emptyList()
 
+    var onUserChange: (() -> Unit)? = null
+
+    /** L'elenco è stato scritto almeno una volta su questo telefono (anche vuoto). */
+    val isSet: Boolean get() = storage.getString(KEY) != null
+
     /** `false` se il modello non è valido o c'è già. */
     fun add(raw: String): Boolean {
         val p = ExcludedApps.normalizePattern(raw) ?: return false
         if (p in _patterns.value) return false
-        save(_patterns.value + p)
+        userSave(_patterns.value + p)
         return true
     }
 
-    fun remove(pattern: String) = save(_patterns.value - pattern)
+    fun remove(pattern: String) = userSave(_patterns.value - pattern)
 
-    fun resetDefaults() = save(ExcludedApps.DEFAULTS)
+    fun resetDefaults() = userSave(ExcludedApps.DEFAULTS)
+
+    /** Il valore del server (già normalizzato da lui): nessun avviso, non torna indietro. */
+    fun applyServer(list: List<String>) {
+        val clean = list.mapNotNull { ExcludedApps.normalizePattern(it) }.distinct()
+        if (clean != _patterns.value || !isSet) save(clean)
+    }
+
+    private fun userSave(list: List<String>) {
+        save(list)
+        onUserChange?.invoke()
+    }
 
     fun isExcluded(packageName: String?): Boolean = ExcludedApps.isExcluded(packageName, _patterns.value)
 

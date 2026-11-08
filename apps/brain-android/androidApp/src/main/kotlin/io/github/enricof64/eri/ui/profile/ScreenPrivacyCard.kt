@@ -41,8 +41,10 @@ import io.github.enricof64.eri.ui.theme.Space
 
 /**
  * P3 «Occhi»: scheda nel foglio dei profili con l'elenco delle app per cui
- * l'Assist non manda MAI né testo dello schermo né screenshot. L'elenco resta
- * sul telefono. Le finestre FLAG_SECURE sono escluse sempre, senza elenco.
+ * l'Assist non manda MAI né testo dello schermo né screenshot. L'elenco è della
+ * persona: sta sul server e si modifica anche sul web (Impostazioni → Telefono e
+ * app, SPEC brain-assist §179); qui la copia del telefono, valida offline. Le
+ * finestre FLAG_SECURE sono escluse sempre, senza elenco.
  */
 @Composable
 fun ScreenPrivacyCard(modifier: Modifier = Modifier) {
@@ -81,7 +83,8 @@ private fun ExcludedAppsDialog(store: ExcludedAppsStore, patterns: List<String>,
             Column {
                 Text(
                     "Per queste app l'Assist non manda né il testo dello schermo né lo screenshot. " +
-                        "Nome del pacchetto, con * per «qualsiasi»: fr.lcl.* , *keepass*.",
+                        "Nome del pacchetto, con * per «qualsiasi»: fr.lcl.* , *keepass*. " +
+                        "Vale su tutti i tuoi telefoni; si modifica anche sul web (Impostazioni → Telefono e app).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(Space.md))
