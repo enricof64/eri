@@ -9,7 +9,7 @@ e non fa nulla al posto tuo.
 
 ## Dove si fa
 
-1. Apri la dashboard del Second Brain e accedi con il tuo account.
+1. Apri la dashboard di ERI e accedi con il tuo account.
 2. **Impostazioni → I miei collegamenti** (sono i «moduli collegati»).
 3. Trova la scheda del servizio, compila i campi e premi **Salva**.
 4. Se c'è il pulsante **Prova**, premilo: ti dice se URL e chiave funzionano.

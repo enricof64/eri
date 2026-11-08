@@ -41,7 +41,7 @@ PRIORITY_IT = {"none": "", "low": "bassa", "medium": "media", "high": "alta", "u
 TYPE_IT = {"bug": "bug", "feature": "funzionalità", "task": "attività", "chore": "manutenzione",
            "question": "domanda"}
 _AGENT_RE = re.compile(r"[a-z0-9_-]{1,40}")
-WORK_ONLY = "Strumento disponibile solo in uno spazio di lavoro."
+WORK_ONLY = "Tool available only in a work space."
 
 
 def offer(p: Any, allowed_tools: Any) -> List[str]:
@@ -69,36 +69,36 @@ async def _call(ctx: ToolContext, method: str, path: str, **kw) -> Any:
 
 def _err_text(e: TicketError) -> str:
     known = {
-        "tickets.not_found": "Ticket non trovato (o non visibile per te).",
-        "project.not_found": "Progetto non trovato (o non visibile per te).",
-        "space.forbidden": "Non hai il permesso per questa operazione in questo progetto.",
-        "tickets.conflict": "Il ticket è stato modificato nel frattempo: rileggilo e prepara una nuova bozza.",
-        "tickets.project_archived": "Il progetto è archiviato: niente nuovi ticket.",
-        "tickets.bad_assignee": "L'assegnatario deve essere un membro che vede il progetto.",
-        "tickets.bad_status": "Stato sconosciuto per questo progetto.",
-        "space.not_found": "Spazio non trovato.",
-        "spaces.disabled": "Gli spazi di lavoro non sono attivi su questo server.",
+        "tickets.not_found": "Ticket not found (or not visible to this user).",
+        "project.not_found": "Project not found (or not visible to this user).",
+        "space.forbidden": "The user is not allowed to do this in this project.",
+        "tickets.conflict": "The ticket was changed meanwhile: read it again and prepare a new draft.",
+        "tickets.project_archived": "The project is archived: no new tickets.",
+        "tickets.bad_assignee": "The assignee must be a member who can see the project.",
+        "tickets.bad_status": "Unknown status for this project.",
+        "space.not_found": "Space not found.",
+        "spaces.disabled": "Work spaces are not enabled on this server.",
     }
     report(err=e.code)
-    return known.get(e.code) or f"Operazione non riuscita ({e.code})."
+    return known.get(e.code) or f"Operation failed ({e.code})."
 
 
 def _title(t: Dict[str, Any]) -> str:
     title = str(t.get("title") or "")
     if (t.get("trust") or "member") != "member":
-        return wrap_untrusted(f"ticket · {t.get('key')}", title) or "(senza titolo)"
+        return wrap_untrusted(f"ticket · {t.get('key')}", title) or "(untitled)"
     return f"«{title}»"
 
 
 def _line(t: Dict[str, Any], names: Dict[str, str]) -> str:
     bits = [str(t.get("key")), names.get(t.get("status") or "", t.get("status") or "")]
     if PRIORITY_IT.get(t.get("priority") or "none"):
-        bits.append(PRIORITY_IT[t["priority"]])
+        bits.append(f"priority {t['priority']}")
     bits.append(_title(t))
     if t.get("assignee"):
-        bits.append(f"assegnato: {t['assignee']}")
+        bits.append(f"assignee: {t['assignee']}")
     if t.get("due"):
-        bits.append(f"scade {t['due']}")
+        bits.append(f"due {t['due']}")
     return " · ".join(bits)
 
 
@@ -121,7 +121,7 @@ def _match_project(projects: List[Dict[str, Any]], ref: str) -> Optional[Dict[st
 
 def _project_list(projects: List[Dict[str, Any]]) -> str:
     return ", ".join(f"{p.get('key') or p.get('slug')} ({p.get('name')})" for p in projects) \
-        or "nessun progetto"
+        or "no projects"
 
 
 async def _workflow(ctx: ToolContext, sid: str, pid: str) -> List[Dict[str, Any]]:
@@ -170,9 +170,9 @@ def _draft(ctx: ToolContext, tool: str, fields: Dict[str, Any], text: str) -> st
     DRAFTS[d.id] = d
     ctx.confirm = {"id": d.id, "tool": tool, "text": text}
     report(source="mem0:tickets:draft", results=0)
-    return (f"BOZZA, NON ANCORA SCRITTA: {text}\nChiedi conferma all'utente. Solo se nel suo "
-            f"PROSSIMO messaggio risponde sì, richiama {tool} con confirm_id=\"{d.id}\" "
-            "(vale 10 minuti). Se chiede modifiche, prepara una nuova bozza.")
+    return (f"DRAFT, NOT WRITTEN YET: {text}\nAsk the user to confirm. Only if their NEXT "
+            f"message says yes, call {tool} again with confirm_id=\"{d.id}\" "
+            "(valid for 10 minutes). If they ask for changes, prepare a new draft.")
 
 
 def _take(ctx: ToolContext, tool: str, cid: str) -> Any:
@@ -180,12 +180,12 @@ def _take(ctx: ToolContext, tool: str, cid: str) -> Any:
     sid, who = _where(ctx)  # type: ignore[misc]
     d = DRAFTS.get((cid or "").strip())
     if d is None or d.tool != tool or d.person != who or d.space_id != sid:
-        return "Bozza scaduta o sconosciuta: preparane una nuova."
+        return "Draft expired or unknown: prepare a new one."
     if d.turn_id and d.turn_id == ctx.turn_id:
-        return "Non confermare da solo: chiedi all'utente e aspetta la sua risposta."
+        return "Do not confirm on your own: ask the user and wait for their reply."
     if not mail_rules.is_confirmation(ctx.user_text):
-        return ("Non scritto: il messaggio dell'utente non è una conferma esplicita (sì). "
-                "Chiedi di nuovo o prepara una nuova bozza.")
+        return ("Not written: the user's message is not an explicit confirmation (yes). "
+                "Ask again or prepare a new draft.")
     DRAFTS.pop(d.id, None)            # one draft, one write, even if it fails
     return d
 
@@ -210,7 +210,7 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if args.get("project"):
             project = _match_project(await _projects(ctx), str(args["project"]))
             if project is None:
-                return "Progetto non trovato. Progetti: " + _project_list(await _projects(ctx))
+                return "Project not found. Projects: " + _project_list(await _projects(ctx))
             params["project"] = project["id"]
         st = str(args.get("status") or "").strip().lower()
         if st in ("backlog", "unstarted", "started", "review", "done", "cancelled"):
@@ -234,8 +234,8 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
     rows = (d or {}).get("tickets") or []
     report(source="mem0:tickets", results=len(rows))
     if not rows:
-        return "Nessun ticket trovato."
-    return f"{len(rows)} ticket{' (ce ne sono altri)' if d.get('next_cursor') else ''}:\n" + \
+        return "No tickets found."
+    return f"{len(rows)} ticket(s){' (more available)' if d.get('next_cursor') else ''}:\n" + \
         "\n".join("- " + _line(t, {}) for t in rows)
 
 
@@ -259,25 +259,25 @@ async def _get(ctx: ToolContext, args: Dict[str, Any]) -> str:
     sid, _who = _where(ctx)  # type: ignore[misc]
     key = str(args.get("key") or "").strip()
     if not key:
-        return "Serve key (es. ACME-12)."
+        return "key is required (e.g. ACME-12)."
     try:
         t = await _call(ctx, "GET", client.space_path(sid, "tickets", key))
     except TicketError as e:
         return _err_text(e)
     report(source="mem0:tickets", results=1)
     external = (t.get("trust") or "member") != "member"
-    head = [f"{t['key']} {_title(t)} — {TYPE_IT.get(t.get('type'), t.get('type'))}, "
-            f"stato {t.get('status')} ({t.get('status_category')})"
-            + (f", priorità {PRIORITY_IT[t['priority']]}" if PRIORITY_IT.get(t.get("priority")) else ""),
-            f"Progetto: {(t.get('project') or {}).get('key') or (t.get('project') or {}).get('slug')}; "
-            f"segnalato da {t.get('reporter_external') or t.get('reporter')}; "
-            f"assegnato a {t.get('assignee') or t.get('assignee_external') or 'nessuno'}"
-            + (f"; scade {t['due']}" if t.get("due") else "")
-            + (f"; etichette: {', '.join(t['labels'])}" if t.get("labels") else "")
-            + f"; versione {t.get('version')}"]
+    head = [f"{t['key']} {_title(t)} — {t.get('type')}, "
+            f"status {t.get('status')} ({t.get('status_category')})"
+            + (f", priority {t['priority']}" if PRIORITY_IT.get(t.get("priority")) else ""),
+            f"Project: {(t.get('project') or {}).get('key') or (t.get('project') or {}).get('slug')}; "
+            f"reported by {t.get('reporter_external') or t.get('reporter')}; "
+            f"assigned to {t.get('assignee') or t.get('assignee_external') or 'nobody'}"
+            + (f"; due {t['due']}" if t.get("due") else "")
+            + (f"; labels: {', '.join(t['labels'])}" if t.get("labels") else "")
+            + f"; version {t.get('version')}"]
     body = str(t.get("body") or "")[:BODY_SHOWN]
     if body.strip():
-        head.append("Descrizione:\n" + (wrap_untrusted(f"ticket · {t['key']}", body) if external else body))
+        head.append("Description:\n" + (wrap_untrusted(f"ticket · {t['key']}", body) if external else body))
     comments = (t.get("comments") or [])[-COMMENTS_SHOWN:]
     if comments:
         lines = []
@@ -285,12 +285,12 @@ async def _get(ctx: ToolContext, args: Dict[str, Any]) -> str:
             who = c.get("author_external") or c.get("author")
             text = str(c.get("body") or "")[:1000]
             if (c.get("trust") or "member") != "member" or c.get("author_external"):
-                text = wrap_untrusted(f"commento · {t['key']} · {who}", text)
+                text = wrap_untrusted(f"comment · {t['key']} · {who}", text)
             lines.append(f"- {who} ({str(c.get('created_at') or '')[:16]}): {text}")
-        head.append(f"Commenti (ultimi {len(comments)}):\n" + "\n".join(lines))
+        head.append(f"Comments (latest {len(comments)}):\n" + "\n".join(lines))
     links = t.get("links") or []
     if links:
-        head.append("Collegamenti: " + "; ".join(f"{x['kind']} {x['ref']}" for x in links[:10]))
+        head.append("Links: " + "; ".join(f"{x['kind']} {x['ref']}" for x in links[:10]))
     return "\n".join(head)
 
 
@@ -318,17 +318,17 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
         except TicketError as e:
             return _err_text(e)
         report(source="mem0:tickets", results=1)
-        return f"Creato {t['key']}: «{t['title']}»."
+        return f"Created {t['key']}: «{t['title']}»."
     title = " ".join(str(args.get("title") or "").split())[:200]
     if not title:
-        return "Serve title."
+        return "title is required."
     try:
         projects = await _projects(ctx)
     except TicketError as e:
         return _err_text(e)
     project = _match_project(projects, str(args.get("project") or ""))
     if project is None:
-        return "In quale progetto? Progetti: " + _project_list(projects)
+        return "Which project? Projects: " + _project_list(projects)
     body: Dict[str, Any] = {"title": title}
     for k in ("body", "type", "priority"):
         if args.get(k):
@@ -381,10 +381,10 @@ async def _update(ctx: ToolContext, args: Dict[str, Any]) -> str:
         except TicketError as e:
             return _err_text(e)
         report(source="mem0:tickets", results=1)
-        return f"Aggiornato {t['key']}: {d.text.split(': ', 1)[-1]}."
+        return f"Updated {t['key']}: {d.text.split(': ', 1)[-1]}."
     key = str(args.get("key") or "").strip()
     if not key:
-        return "Serve key (es. ACME-12)."
+        return "key is required (e.g. ACME-12)."
     try:
         t = await _call(ctx, "GET", client.space_path(sid, "tickets", key))
         patch: Dict[str, Any] = {}
@@ -393,7 +393,7 @@ async def _update(ctx: ToolContext, args: Dict[str, Any]) -> str:
             wf = await _workflow(ctx, sid, t["project_id"])
             st = _status_id(wf, str(args["status"]))
             if st is None:
-                return "Stato sconosciuto. Stati: " + ", ".join(f"{x['id']} ({x['name']})" for x in wf)
+                return "Unknown status. Statuses: " + ", ".join(f"{x['id']} ({x['name']})" for x in wf)
             patch["status"] = st
             changes.append(f"stato → {st}")
     except TicketError as e:
@@ -416,7 +416,7 @@ async def _update(ctx: ToolContext, args: Dict[str, Any]) -> str:
         patch["labels"] = labels
         changes.append("etichette → " + (", ".join(labels) or "nessuna"))
     if not patch:
-        return "Niente da cambiare: indica status, title, body, priority, assignee o labels."
+        return "Nothing to change: give status, title, body, priority, assignee or labels."
     text = f"{t['key']} {_title(t)}: " + "; ".join(changes)
     return _draft(ctx, "ticket_update", {"id": t["id"], "version": t["version"], "patch": patch}, text)
 
@@ -451,17 +451,17 @@ async def _comment(ctx: ToolContext, args: Dict[str, Any]) -> str:
         except TicketError as e:
             return _err_text(e)
         report(source="mem0:tickets", results=1)
-        return f"Commento aggiunto a {d.fields['key']}."
+        return f"Comment added to {d.fields['key']}."
     key = str(args.get("key") or "").strip()
     body = str(args.get("body") or "").strip()
     if not key or not body:
-        return "Servono key e body."
+        return "key and body are required."
     try:
         t = await _call(ctx, "GET", client.space_path(sid, "tickets", key))
     except TicketError as e:
         return _err_text(e)
     if not (t.get("can") or {}).get("comment", True):
-        return "Non puoi commentare in questo progetto."
+        return "The user cannot comment in this project."
     short = body if len(body) <= 160 else body[:159] + "…"
     return _draft(ctx, "ticket_comment", {"id": t["id"], "key": t["key"], "body": body[:20000]},
                   f"commento su {t['key']}: «{short}»")

@@ -729,7 +729,7 @@ def artifacts_text(d: Dict[str, Any]) -> str:
     rows = d.get("artifacts") or []
     if not rows:
         if not d.get("project"):
-            return ("This session is not on a project of the Second Brain, so it has no project artifacts "
+            return ("This session is not on an ERI project, so it has no project artifacts "
                     "(only an artifact sent to it with «Manda a ERI Code» would be listed).")
         return "No artifacts in this project's chats yet."
     lines = [f"{len(rows)} artifact(s) of this project, newest first (read one with read_artifact(id)):"]

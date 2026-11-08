@@ -48,11 +48,12 @@ file and keeps some historical container names: `postgresql16-mem0` for
 `postgres`, `sb-reranker` for `reranker`, compose project `second_brain`, and
 secrets as files instead of env values. They are the same services. Some
 defaults still carry the historical names: the compose overrides the one that
-matters at run time (`RERANK_URL` → `http://reranker:7997`), but a few
-maintenance scripts (`scripts/backup-db.sh`, `scripts/insights.py`,
-`scripts/backfill-*.py`) `docker exec` into `postgresql16-mem0`; on a fresh
-install point them at your container (`PG_CONTAINER` / `SRC_CONTAINER` where
-they read one) or run the dump as in [`backup-restore.md`](backup-restore.md).
+matters at run time (`RERANK_URL` → `http://reranker:7997`). The maintenance
+scripts that `docker exec` into the database (`scripts/backup-db.sh`,
+`scripts/restore-drill.sh`, `scripts/insights.py`, `scripts/backfill-*.py`…)
+read the container from `PG_CONTAINER`, default `second_brain-postgres-1` (the
+name Compose gives the `postgres` service here); the reference installation
+sets `PG_CONTAINER=postgresql16-mem0`.
 The compose project name `second_brain` is kept here too (volume names
 `second_brain_*` depend on it).
 

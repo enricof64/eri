@@ -1,6 +1,6 @@
 # brain_core/db — migrazioni versionate
 
-Prima di questo modulo lo schema del Second Brain si costruiva a colpi di
+Prima di questo modulo lo schema di ERI si costruiva a colpi di
 `CREATE TABLE IF NOT EXISTS` e `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
 sparsi dentro le funzioni `_ensure_*` di `mem0-api/server.py` e
 `_ensure_schema()` di `eri-rag-api/server.py`, rieseguite a ogni avvio.

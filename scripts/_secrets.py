@@ -120,3 +120,17 @@ def owner() -> str:
 def owner_name() -> str:
     """Nome del proprietario per i prompt: BRAIN_OWNER_NAME, poi l'id."""
     return (get("BRAIN_OWNER_NAME") or owner().title()).strip()
+
+
+# ── Il container di PostgreSQL ───────────────────────────────────────────────
+# Gli script di manutenzione fanno `docker exec` nel database. Il default è il
+# nome che Compose dà al servizio `postgres` del repository (progetto
+# `second_brain`, nessun container_name); l'installazione di riferimento ha il
+# nome storico e imposta PG_CONTAINER=postgresql16-mem0 (ambiente o file del cron).
+
+PG_CONTAINER_DEFAULT = "second_brain-postgres-1"
+
+
+def pg_container() -> str:
+    """Name of the postgres container: PG_CONTAINER (alias MEM0_PG_CONTAINER)."""
+    return get("PG_CONTAINER", "MEM0_PG_CONTAINER", default=PG_CONTAINER_DEFAULT).strip()

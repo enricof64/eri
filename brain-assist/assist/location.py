@@ -285,19 +285,19 @@ async def _dawarich_get(conf: Dict[str, str], params: Dict[str, Any]) -> List[di
         r = await http.client().get(f"{conf['url']}/api/v1/points", headers=headers, timeout=15,
                                     params={"api_key": conf["token"], **params})
     except httpx.TimeoutException:
-        raise ApiError(504, "dawarich.timeout", "Dawarich non risponde")
+        raise ApiError(504, "dawarich.timeout", "Dawarich is not responding")
     except httpx.HTTPError as e:
         # Il token va in query: mai nel messaggio d'errore.
         raise ApiError(502, "dawarich.unreachable",
                        f"Dawarich irraggiungibile ({type(e).__name__})".replace(conf["token"], "***"))
     if r.status_code in (401, 403):
-        raise ApiError(502, "dawarich.auth", "la chiave API Dawarich e' stata rifiutata")
+        raise ApiError(502, "dawarich.auth", "the Dawarich API key was rejected")
     if r.status_code >= 400:
         raise ApiError(502, "dawarich.error", f"Dawarich HTTP {r.status_code}")
     try:
         data = r.json()
     except ValueError:
-        raise ApiError(502, "dawarich.error", "risposta di Dawarich non JSON")
+        raise ApiError(502, "dawarich.error", "Dawarich answered with non-JSON")
     return data if isinstance(data, list) else []
 
 
@@ -409,29 +409,29 @@ def ago(seconds: Optional[float]) -> str:
     """Quanto e' vecchio il punto, arrotondato al piu' vicino (troncare lo
     farebbe sembrare piu' fresco: l'errore nella direzione sbagliata)."""
     if seconds is None:
-        return "in un momento sconosciuto"
+        return "at an unknown time"
     s = max(0, int(seconds))
     if s < 90:
-        return "adesso"
+        return "just now"
     if s < 3600:
         m = round(s / 60)
         if m >= 60:
-            return "1 ora fa"
-        return "1 minuto fa" if m == 1 else f"{m} minuti fa"
+            return "1 hour ago"
+        return "1 minute ago" if m == 1 else f"{m} minutes ago"
     if s < 6 * 3600:
         h, m = divmod(round(s / 60), 60)
-        hs = "1 ora" if h == 1 else f"{h} ore"
+        hs = "1 hour" if h == 1 else f"{h} hours"
         if m < 5:
-            return f"{hs} fa"
+            return f"{hs} ago"
         if m > 55:
             h += 1
-            return "1 ora fa" if h == 1 else f"{h} ore fa"
-        return f"{hs} e {m} minuti fa"
+            return "1 hour ago" if h == 1 else f"{h} hours ago"
+        return f"{hs} and {m} minutes ago"
     if s < 86400:
         h = round(s / 3600)
-        return f"{h} ore fa"
+        return f"{h} hours ago"
     d = round(s / 86400)
-    return "1 giorno fa" if d == 1 else f"{d} giorni fa"
+    return "1 day ago" if d == 1 else f"{d} days ago"
 
 
 def _hhmm(ts: int, tz: ZoneInfo) -> str:
@@ -477,39 +477,39 @@ def battery_text(p: dict) -> str:
     st = (p.get("battery_status") or "").lower()
     if not isinstance(b, (int, float)) or b < 0:
         return ""
-    extra = {"charging": " (in carica)", "full": " (carica)"}.get(st, "")
-    return f"batteria {int(b)}%{extra}"
+    extra = {"charging": " (charging)", "full": " (full)"}.get(st, "")
+    return f"battery {int(b)}%{extra}"
 
 
 def describe_latest(pts: List[dict], name: str, place: str, now: float, tz: ZoneInfo) -> str:
     p = pts[0]
     ts = _ts(p)
     age = now - ts
-    head = f"{name}: ultima posizione {ago(age)} ({_when(ts, tz, now)})"
+    head = f"{name}: last position {ago(age)} ({_when(ts, tz, now)})"
     where = place or _coords_text(p)
     bits = [f"{head} — {where}."]
     det = []
     acc = p.get("accuracy")
     if isinstance(acc, (int, float)) and acc > 0:
-        det.append(f"precisione ~{int(round(acc))} m")
+        det.append(f"accuracy ~{int(round(acc))} m")
     bt = battery_text(p)
     if bt:
         det.append(bt)
     v = speed_mps(p, pts[1] if len(pts) > 1 else None)
     if v is not None and age <= 15 * 60:
-        det.append(f"in movimento, ~{round(v * 3.6)} km/h" if v >= MOVING_MPS else "fermo")
+        det.append(f"moving, ~{round(v * 3.6)} km/h" if v >= MOVING_MPS else "not moving")
     if det:
         bits.append(" · ".join(det).capitalize() + ".")
     if age > STALE_S:
-        bits.append(f"ATTENZIONE: il punto ha {ago(age).removesuffix(' fa')}; il telefono non ha "
-                    "mandato posizioni piu' recenti. Non dire che e' li' adesso: di' dov'era e quando.")
+        bits.append(f"WARNING: the point is {ago(age).removesuffix(' ago')} old; the phone has not "
+                    "sent newer positions. Do not say they are there now: say where they were and when.")
     return " ".join(bits)
 
 
 def _coords_text(p: dict) -> str:
     c = _coords(p)
     # ~100 m: basta per capire la zona, senza fingere una precisione da GPS.
-    return f"luogo senza nome (coordinate {c[0]:.3f}, {c[1]:.3f})" if c else "luogo sconosciuto"
+    return f"unnamed place (coordinates {c[0]:.3f}, {c[1]:.3f})" if c else "unknown place"
 
 
 def pick_at(pts: List[dict], target: datetime) -> Optional[dict]:
@@ -524,15 +524,15 @@ def describe_at(p: Optional[dict], place: str, name: str, target: datetime, now:
     label = target.strftime("%H:%M") + ("" if target.date() == datetime.fromtimestamp(now, tz).date()
                                         else f" di {dates.giorno(target, datetime.fromtimestamp(now, tz))}")
     if p is None:
-        return f"{name}: nessun punto GPS intorno alle {label}."
+        return f"{name}: no GPS point around {label}."
     dt = abs(_ts(p) - target.timestamp())
-    gap = "" if dt < 10 * 60 else f" (punto piu' vicino: {_hhmm(_ts(p), tz)})"
-    return f"{name} alle {label}: {place or _coords_text(p)}{gap}."
+    gap = "" if dt < 10 * 60 else f" (closest point: {_hhmm(_ts(p), tz)})"
+    return f"{name}, {label}: {place or _coords_text(p)}{gap}."
 
 
 def describe_day(pts: List[dict], name: str, day_label: str, tz: ZoneInfo, max_items: int = 10) -> str:
     if not pts:
-        return f"{name}, {day_label}: nessun punto GPS registrato."
+        return f"{name}, {day_label}: no GPS points recorded."
     segs: List[List[Any]] = []   # [label, t_start, t_end]
     for p in pts:
         lab = area_of(p)
@@ -545,8 +545,8 @@ def describe_day(pts: List[dict], name: str, day_label: str, tz: ZoneInfo, max_i
         else:
             segs.append([lab, _ts(p), _ts(p)])
     if not segs:
-        return (f"{name}, {day_label}: {len(pts)} punti GPS, nessuno ancora con il nome del luogo "
-                "(Dawarich li geocodifica in differita).")
+        return (f"{name}, {day_label}: {len(pts)} GPS points, none named yet "
+                "(Dawarich geocodes them later).")
     # Le soste brevi (< 10 min) in mezzo sono passaggi: si tolgono e si
     # riuniscono i vicini uguali, cosi' una passeggiata non fa 40 righe.
     if len(segs) > max_items:
@@ -561,7 +561,7 @@ def describe_day(pts: List[dict], name: str, day_label: str, tz: ZoneInfo, max_i
         segs = merged
     more = ""
     if len(segs) > max_items:
-        more = f" (+{len(segs) - max_items} tappe brevi)"
+        more = f" (+{len(segs) - max_items} short stops)"
         segs = segs[:max_items - 1] + [segs[-1]]
     lines = []
     for lab, a, b in segs:

@@ -314,7 +314,7 @@ def test_calendar_free_with_phone_busy(fake):
         "start": "2030-10-22", "min_minutes": 60, "day_start": "08:00", "day_end": "13:00",
         "busy": [{"start": "2030-10-22T10:30:00+02:00", "end": "2030-10-22T12:00:00+02:00"}]}))
     assert "12:00–13:00 (1 h 00)" in out and "08:00–09:00 (1 h 00)" in out
-    assert "10:00–10:30" not in out and "NON è incluso" not in out
+    assert "10:00–10:30" not in out and "is NOT included" not in out
 
 
 def test_calendar_add_needs_a_later_explicit_yes(fake):
@@ -327,16 +327,16 @@ def test_calendar_add_needs_a_later_explicit_yes(fake):
     add = REGISTRY["calendar_add"].handler
     ctx = _ctx(text="fissa palestra domani alle 18", turn="t1")
     out = asyncio.run(add(ctx, {"summary": "Palestra", "start": "2026-10-14T18:00"}))
-    assert "BOZZA" in out and ctx.confirm and posted == []
+    assert "DRAFT" in out and ctx.confirm and posted == []
     cid = ctx.confirm["id"]
     # the model cannot confirm in the same turn, nor without a «sì»
-    assert "Non confermare" in asyncio.run(add(_ctx(text="sì", turn="t1"), {"confirm_id": cid}))
-    assert "non è una conferma" in asyncio.run(add(_ctx(text="aspetta", turn="t2"), {"confirm_id": cid}))
-    assert "scaduta" in asyncio.run(add(_ctx("cleo", "sì", "t2"), {"confirm_id": cid}))
+    assert "Do not confirm" in asyncio.run(add(_ctx(text="sì", turn="t1"), {"confirm_id": cid}))
+    assert "not an explicit confirmation" in asyncio.run(add(_ctx(text="aspetta", turn="t2"), {"confirm_id": cid}))
+    assert "expired" in asyncio.run(add(_ctx("cleo", "sì", "t2"), {"confirm_id": cid}))
     out = asyncio.run(add(_ctx(text="sì", turn="t2"), {"confirm_id": cid}))
-    assert out.startswith("Creato") and posted == [{"summary": "Palestra", "start": "2026-10-14T18:00",
+    assert out.startswith("Created") and posted == [{"summary": "Palestra", "start": "2026-10-14T18:00",
                                                     "all_day": False, "user_id": "erin"}]
-    assert "scaduta" in asyncio.run(add(_ctx(text="sì", turn="t3"), {"confirm_id": cid}))   # used once
+    assert "expired" in asyncio.run(add(_ctx(text="sì", turn="t3"), {"confirm_id": cid}))   # used once
 
 
 def test_calendar_add_without_a_calendar_makes_no_draft(fake):
@@ -351,7 +351,7 @@ def test_calendar_add_without_a_calendar_makes_no_draft(fake):
             ctx, {"summary": "Chiamare il dentista", "start": "2026-10-22T09:00"}))
     finally:
         close_report(token)
-    assert "Nessun calendario collegato" in out and "BOZZA" not in out
+    assert "No calendar is linked" in out and "DRAFT" not in out
     assert ctx.confirm is None and rep.get("err") == "calendar.not_linked"
 
 
@@ -364,11 +364,11 @@ def test_calendar_move_keeps_duration(fake):
     mv = REGISTRY["calendar_move"].handler
     ctx = _ctx(text="sposta la call con mario alle 17", turn="t1")
     out = asyncio.run(mv(ctx, {"title": "mario", "date": "2026-10-13", "start": "2026-10-13T17:00"}))
-    assert "BOZZA" in out and "15:00–15:45" in out and "17:00–17:45" in out, out
+    assert "DRAFT" in out and "15:00–15:45" in out and "17:00–17:45" in out, out
     out = asyncio.run(mv(_ctx(text="sì grazie", turn="t2"), {"confirm_id": ctx.confirm["id"]}))
-    assert out.startswith("Fatto") and patched == [{"start": "2026-10-13T17:00", "end": "2026-10-13T17:45",
+    assert out.startswith("Done") and patched == [{"start": "2026-10-13T17:00", "end": "2026-10-13T17:45",
                                                     "user_id": "erin"}]
-    assert "Nessun evento" in asyncio.run(mv(_ctx(), {"title": "Luigi", "date": "2026-10-13",
+    assert "No event" in asyncio.run(mv(_ctx(), {"title": "Luigi", "date": "2026-10-13",
                                                      "start": "2026-10-13T17:00"}))
 
 

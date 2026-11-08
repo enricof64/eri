@@ -1,6 +1,6 @@
 # Credits
 
-Second Brain was not invented in a vacuum. It grew out of a household server,
+ERI was not invented in a vacuum. It grew out of a household server,
 a lot of evenings, and other people's generosity: projects that published their
 code, wrote down their ideas, and answered questions in their issue trackers.
 This page thanks them. Some of them are dependencies; many are not — they are
@@ -20,7 +20,7 @@ not compliance.
   updated instead of appended, comes from there.
 - **[agentmemory](https://github.com/rohitg00/agentmemory)** by Rohit Ghumare,
   running on the **[iii](https://github.com/iii-hq/iii)** engine by Motia. The
-  agent memory of Second Brain is agentmemory itself, behind a gateway that
+  agent memory of ERI is agentmemory itself, behind a gateway that
   adds per-person scopes, and its model of observations and sessions is what
   the dashboard's agent-memory section shows.
 - **[pgvector](https://github.com/pgvector/pgvector)** by Andrew Kane, and
@@ -92,7 +92,7 @@ not compliance.
 
 ## The services it reads and acts on
 
-Second Brain is glue; the real work is done by the self-hosted projects it
+ERI is glue; the real work is done by the self-hosted projects it
 connects, each built by people who chose to give it away:
 [Nextcloud](https://nextcloud.com/), [Paperless-ngx](https://docs.paperless-ngx.com/),
 [Immich](https://immich.app/), [Dawarich](https://dawarich.app/),

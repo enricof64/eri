@@ -76,7 +76,7 @@ people do not unless an administrator grants them read access.
 
 agentmemory (iii engine) has no users. `agentmemory-gateway/` sits in front:
 
-* every request needs a Second Brain token; the gateway asks mem0-api
+* every request needs an ERI token; the gateway asks mem0-api
   `/v1/memory-access/agent-namespaces` which agent scopes the caller may read
   and write (fail-closed if mem0-api is unreachable);
 * the namespace is agentmemory's `agentId`: the gateway **forces**

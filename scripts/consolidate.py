@@ -297,7 +297,7 @@ def main():
     api_post("/v1/journal/", {"text": report, "tags": ["consolidation"],
                               "user_id": _secrets.owner(), "source_ui": "cron"}, timeout=30)
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "Second Brain — consolidation",
+                    "-s", "ERI — consolidation",
                     "-d", f"{total} fatti consolidati dalla giornata di ieri",
                     "-i", "normal"], check=False)
 

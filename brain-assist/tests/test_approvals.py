@@ -148,7 +148,7 @@ def test_needs_explicit_approver_tokens(env, monkeypatch):
     monkeypatch.setenv("OPS_APPROVER_TOKENS", "")
     assert not approvals.configured()
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "non sono configurate" in text and not env["notify"].sent
+    assert "not configured" in text and not env["notify"].sent
 
 
 def test_only_owner_sees_the_tool(env):
@@ -165,7 +165,7 @@ def test_only_owner_sees_the_tool(env):
 
 def test_tool_creates_request_notifies_and_executes_nothing(env):
     text, ctx = tool({"verbo": "restart", "argomento": "llama-swap"}, channel={"channel": "whatsapp"})
-    assert "NON è stato eseguito nulla" in text and "riavviare llama-swap" in text
+    assert "NOTHING has been done" in text and "riavviare llama-swap" in text
     assert env["ssh"].calls == []                       # nessun giro SSH
     sent = env["notify"].sent[-1]
     assert sent["category"] == "approval" and sent["channel"] == "push"
@@ -211,11 +211,11 @@ def test_bad_args_never_notify(env, args, frag):
 def test_duplicate_and_too_many(env):
     tool({"verbo": "restart", "argomento": "llama-swap"})
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "già una richiesta in attesa" in text and len(env["notify"].sent) == 1
+    assert "already pending" in text and len(env["notify"].sent) == 1
     tool({"verbo": "restart", "argomento": "litellm"})
     tool({"verbo": "restart", "argomento": "mem0-api"})
     text, _ = tool({"verbo": "restart", "argomento": "mem0-ingest"})
-    assert "troppe richieste" in text and len(env["notify"].sent) == 3
+    assert "too many requests" in text and len(env["notify"].sent) == 3
 
 
 def test_rate_limit_even_after_denials(env):
@@ -224,14 +224,14 @@ def test_rate_limit_even_after_denials(env):
         tool({"verbo": "restart", "argomento": "llama-swap"})
         approvals._write("UPDATE approvals SET status='denied' WHERE status='pending'")
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "troppe richieste" in text
+    assert "too many requests" in text
     assert len(env["notify"].sent) == approvals.MAX_PER_WINDOW
 
 
 def test_undelivered_notification_cancels_request(env):
     env["notify"].delivered = False
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "annullata" in text and "Non è stato eseguito nulla" in text
+    assert "cancelled" in text and "Nothing was done" in text
     aid = last_request(env)["id"]
     assert approvals.get(aid)["status"] == "cancelled"
 
@@ -331,7 +331,7 @@ def test_expired_is_410_and_never_executes(client, fake, env):
     assert approvals.get(a["id"])["status"] == "expired" and not env["ssh"].calls
     # una scaduta non conta piu' fra le «in attesa»: se ne puo' chiedere un'altra
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "inviata al telefono di Erin" in text
+    assert "sent to Erin's phone" in text
 
 
 def test_deny_flow(client, fake, env):
@@ -561,7 +561,7 @@ def test_real_push_carries_nonce_but_inbox_does_not(fake, env, tmp_path, monkeyp
     seen = []
     fake.routes["POST ntfy.example.com/upErin1"] = lambda req: (seen.append(req), httpx.Response(200))[1]
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
-    assert "inviata al telefono di Erin" in text
+    assert "sent to Erin's phone" in text
     body = json.loads(seen[0].content)
     assert body["type"] == "approval" and re.fullmatch(r"[0-9a-f]{32}", body["approval"]["nonce"])
     nonce = body["approval"]["nonce"]

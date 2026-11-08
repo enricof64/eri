@@ -1,6 +1,6 @@
 # Third-party notices
 
-Second Brain is released under the [MIT licence](LICENSE). It contains, bundles
+ERI is released under the [MIT licence](LICENSE). It contains, bundles
 or depends on work by other people, released under their own licences. This
 file lists all of it, with the notices those licences ask for.
 
@@ -10,7 +10,7 @@ It answers three questions, in this order:
    written here: adapted text and code, vendored libraries, fonts and images.
 2. [What gets **built into the published artefacts**](#2-dependencies) (the
    container images on GHCR, the Android APKs) from declared dependencies.
-3. [What **runs alongside** Second Brain](#3-runs-alongside-not-included) but is
+3. [What **runs alongside** ERI](#3-runs-alongside-not-included) but is
    neither in the repository nor in its images: services you deploy yourself,
    models and data downloaded at runtime.
 
@@ -144,7 +144,7 @@ the service over a network).
 | `iii` engine (`iiidev/iii:0.22.1`, copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | `agentmemory` (**not published**) | runtime of agentmemory | Decided: agentmemory is a *side dependency*, not one of the published images. CI builds that image only when the repository variable `PRIVATE_IMAGES` lists it (the author's private GHCR package), never for forks; everybody else builds it from upstream with [`docs/agentmemory.md`](docs/agentmemory.md) |
 
 | `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` stay MIT). State it in the image labels, or stop publishing the image and let people build it |
-| `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by Second Brain | **needs a decision**: a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
+| `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by ERI | **needs a decision**: a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
 
 **Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `mem0-ingest` and an
 unused requirement of `eri-rag-api`), `ebooklib` (AGPL-3.0, EPUB) and
@@ -308,7 +308,7 @@ of its distribution packages under `/usr/share/doc` or equivalent.
 
 ## 3. Runs alongside, not included
 
-Second Brain talks to these, and `docker-compose.yml` or the docs may reference
+ERI talks to these, and `docker-compose.yml` or the docs may reference
 them, but they are **not** in this repository and **not** in its images. Their
 licences bind whoever deploys them; read them before you do.
 
@@ -316,7 +316,7 @@ licences bind whoever deploys them; read them before you do.
 > source: **noop_sync** and **NOOP** are under the PolyForm Noncommercial
 > License 1.0.0, and **Coqui XTTS** models under the Coqui Public Model Licence
 > (non-commercial). Use them only for personal, non-commercial purposes, or
-> leave them out: Second Brain works without them.
+> leave them out: ERI works without them.
 
 | Component | How it is used | Licence |
 |---|---|---|
@@ -329,7 +329,7 @@ licences bind whoever deploys them; read them before you do.
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
 | `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |
 | `michaelf34/infinity` | Reranker server | MIT; the model it serves has its own licence |
-| Open Wearables, Mealie, Vikunja, Nextcloud, Paperless-ngx, Immich, Dawarich, Monica, SiYuan, AFFiNE, Linkding, Miniflux, Karakeep, Wealthfolio, Home Assistant, Jellyfin & the media stack, Pocket ID, Hermes Agent, Open WebUI, llama.cpp/LiteLLM | Services Second Brain connects to with your credentials | Their own licences (several are AGPL or carry branding clauses; running them unmodified is unaffected) |
+| Open Wearables, Mealie, Vikunja, Nextcloud, Paperless-ngx, Immich, Dawarich, Monica, SiYuan, AFFiNE, Linkding, Miniflux, Karakeep, Wealthfolio, Home Assistant, Jellyfin & the media stack, Pocket ID, Hermes Agent, Open WebUI, llama.cpp/LiteLLM | Services ERI connects to with your credentials | Their own licences (several are AGPL or carry branding clauses; running them unmodified is unaffected) |
 
 ### Models and data downloaded at runtime
 

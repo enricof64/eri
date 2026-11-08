@@ -150,17 +150,20 @@ Run [`scripts/backup-db.sh`](../../scripts/backup-db.sh) from cron. **It needs
 adapting to your host before it will run** — this is a
 portability gap, not a step you can skip:
 
-| Line | Hard-coded | Replace with |
+| Setting | Default | Replace with |
 |---|---|---|
-| [`:8`](../../scripts/backup-db.sh) | `source` of an Unraid cron-monitor helper | your own wrapper, or delete the line and the `cron_start`/`cron_end` calls |
-| [`:10`](../../scripts/backup-db.sh) | `BACKUP_DIR` under an appdata share | your backup directory |
-| [`:29`](../../scripts/backup-db.sh) | container `postgresql16-mem0`, role `mem0`, database `mem0` | your container name and `POSTGRES_USER` / `POSTGRES_DB` |
-| [`:40`](../../scripts/backup-db.sh) | container `monica-db`, user `monica`, database `monica` | your Monica container, or drop the whole block if you do not run Monica |
-| [`:33`, `:46`](../../scripts/backup-db.sh) | the Unraid `notify` binary | your alerting: `curl` to ntfy, `mail`, whatever exits non-zero loudly |
+| `CRON_MONITOR` | `source` of a cron-monitor helper (optional: without it the job runs unmonitored) | your own wrapper, or leave it unset |
+| `BACKUP_DIR` | `$BRAIN_DIR/backups` | your backup directory |
+| `PG_CONTAINER` | container `second_brain-postgres-1` (what Compose names the repo's `postgres` service), role `mem0`, database `mem0` | your container name; the reference install sets `PG_CONTAINER=postgresql16-mem0` |
+| (fixed) | container `monica-db`, user `monica`, database `monica` | your Monica container, or drop the whole block if you do not run Monica |
+| (fixed) | the Unraid `notify` binary | your alerting: `curl` to ntfy, `mail`, whatever exits non-zero loudly |
 
-None of it is driven by `.env`. Making both scripts read `POSTGRES_USER`,
-`POSTGRES_DB` and the container names from the environment is a small, welcome
-contribution — see [`README.md`](README.md).
+`PG_CONTAINER` is read by every maintenance script that `docker exec`s into the
+database (`backup-db.sh`, `restore-drill.sh`, `insights.py`,
+`full-consolidation.py`, `backfill-*.py`, `db-migration-rehearsal.sh`); the
+Python ones also find it in the cron token file (`BRAIN_ENV_FILE`). Role and
+database names are still fixed to `mem0`: making them follow `POSTGRES_USER` /
+`POSTGRES_DB` is a small, welcome contribution — see [`README.md`](README.md).
 
 A minimal portable equivalent, if you would rather start clean:
 

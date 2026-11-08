@@ -327,7 +327,7 @@ def run_migrations(conn, migrations: Iterable[Migration], plan: Plan, log=print)
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Applica le migrazioni SQL versionate del Second Brain."
+        description="Applica le migrazioni SQL versionate di ERI."
     )
     parser.add_argument(
         "--dry-run",

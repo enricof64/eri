@@ -4,10 +4,10 @@
 Apache-2.0) is the memory of the **coding agents**: Claude Code, Pi, Hermes or
 any agentmemory client record sessions and observations into it through hooks,
 and it hands back the relevant lessons, decisions and context when the next
-session starts. Second Brain does not reimplement that: it puts its own
+session starts. ERI does not reimplement that: it puts its own
 identity and ownership model in front of it and reads from it.
 
-It is a **side dependency**. Second Brain starts and works without it; the
+It is a **side dependency**. ERI starts and works without it; the
 coding-agent memory, the dashboard's *AgentMem* tab and ERI Code's lessons are
 what you get when you add it. It is **not one of the published images** and you
 build it yourself, from upstream, with the files in this repository.
@@ -43,7 +43,7 @@ mem0-api /v1/health/services ──AGENTMEMORY_URL──▶ /agentmemory/health
 
 * **agentmemory-gateway** (published image, profile `agentmemory`) is the only
   way in. agentmemory has no users; the gateway authenticates every request
-  with a Second Brain token, asks mem0-api which agent scopes the caller may
+  with an ERI token, asks mem0-api which agent scopes the caller may
   read and write, and forces agentmemory's `agentId` namespace to that scope.
   The model is in [`docs/identity/agent-memory.md`](identity/agent-memory.md).
 * **mem0-dashboard** routes `/api/agentmemory/` to the gateway, forwarding the

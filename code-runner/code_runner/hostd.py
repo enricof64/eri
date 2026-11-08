@@ -91,7 +91,8 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
                 or list(fullauto.DEFAULT_PROTECTED)
             if op == "exec":
-                cat, why = fullauto.host_exec_class(str(req.get("command") or ""), protected)
+                cat, why = fullauto.host_exec_class(str(req.get("command") or ""), protected,
+                                                   resolve=hostops.container_identity)
             elif op == "write":
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))

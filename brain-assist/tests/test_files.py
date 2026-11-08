@@ -452,8 +452,8 @@ def test_paperless_direct_when_user_names_paperless(client, fake, stores):
     assert sorted(f["tags"]) == ["1", "3"]                      # casa + bollette (creato)
     assert f["correspondent"] == ["7"]                          # «acme» → Acme Energia (unico)
     res = _tool_results(fake)[0]
-    assert "documento 42" in res and "https://paper.example/documents/42/details" in res
-    assert "tag nuovi creati: bollette" in res
+    assert "document 42" in res and "https://paper.example/documents/42/details" in res
+    assert "new tags created: bollette" in res
 
 
 def test_paperless_refuses_without_explicit_order(client, fake, stores):
@@ -461,7 +461,7 @@ def test_paperless_refuses_without_explicit_order(client, fake, stores):
     fake.llm_reply(tool_calls=[("paperless_upload", {})])
     fake.llm_reply("Vuoi che lo archivi?")
     _post(client, fake, "Che cos'è questo?", files=[("a.txt", b"ciao", "text/plain")])
-    assert not pl.uploads and "di mia iniziativa" in _tool_results(fake)[0]
+    assert not pl.uploads and "only when the user asks" in _tool_results(fake)[0]
 
 
 def test_paperless_confirmation_flow(client, fake, stores):
@@ -479,13 +479,13 @@ def test_paperless_confirmation_flow(client, fake, stores):
     ftools.DRAFTS[cid].turn_id = "stesso"
     import asyncio
     out = asyncio.run(REGISTRY["paperless_upload"].handler(ctx, {"confirm_id": cid}))
-    assert "PROSSIMO" in out and not pl.uploads
+    assert "NEXT message" in out and not pl.uploads
     ftools.DRAFTS[cid].turn_id = "vecchio"
     # turno dopo, ma non è un sì
     fake.llm_reply(tool_calls=[("paperless_upload", {"confirm_id": cid})])
     fake.llm_reply("Ok, cosa cambio?")
     _post(client, fake, "no aspetta, cambia titolo", session_id=d["session_id"])
-    assert not pl.uploads and "non è una conferma" in _tool_results(fake)[0]
+    assert not pl.uploads and "not an explicit confirmation" in _tool_results(fake)[0]
     # turno dopo, sì
     fake.llm_reply(tool_calls=[("paperless_upload", {"confirm_id": cid})])
     fake.llm_reply("Fatto.")
@@ -496,7 +496,7 @@ def test_paperless_confirmation_flow(client, fake, stores):
     fake.llm_reply(tool_calls=[("paperless_upload", {"confirm_id": cid})])
     fake.llm_reply("…")
     _post(client, fake, "sì", session_id=d["session_id"])
-    assert len(pl.uploads) == 1 and "scaduta" in _tool_results(fake)[0]
+    assert len(pl.uploads) == 1 and "expired" in _tool_results(fake)[0]
 
 
 def test_paperless_draft_bound_to_session_and_token(client, fake, stores):
@@ -509,7 +509,7 @@ def test_paperless_draft_bound_to_session_and_token(client, fake, stores):
     fake.llm_reply(tool_calls=[("paperless_upload", {"confirm_id": cid})])
     fake.llm_reply("…")
     _post(client, fake, "sì")
-    assert not pl.uploads and "scaduta" in _tool_results(fake)[0]
+    assert not pl.uploads and "expired" in _tool_results(fake)[0]
 
 
 def test_paperless_routing_tag_for_cleo_and_failure_reported(client, fake, stores, monkeypatch):
@@ -521,7 +521,7 @@ def test_paperless_routing_tag_for_cleo_and_failure_reported(client, fake, store
     tok = _tok(fake, "sbmcp_c", "cleo+family", ("cleo", "family"))
     _post(client, fake, "mettilo su paperless", files=[("x.pdf", _pdf("x"), "application/pdf")], tok=tok)
     assert pl.fields()["tags"] == ["2"]
-    assert "duplicato" in _tool_results(fake)[0]
+    assert "duplicate" in _tool_results(fake)[0]
 
 
 def test_paperless_pending_task_follows_up_with_notification(client, fake, stores, monkeypatch):
@@ -537,7 +537,7 @@ def test_paperless_pending_task_follows_up_with_notification(client, fake, store
     fake.llm_reply(tool_calls=[("paperless_upload", {})])
     fake.llm_reply("In elaborazione.")
     _post(client, fake, "aggiungilo a paperless", files=[("x.pdf", _pdf("x"), "application/pdf")])
-    assert "in elaborazione" in _tool_results(fake)[0]
+    assert "processing" in _tool_results(fake)[0]
     import time
     t = time.time()
     while not sent and time.time() - t < 3:
@@ -553,7 +553,7 @@ def test_paperless_not_configured(client, fake, stores, monkeypatch):
     fake.llm_reply(tool_calls=[("paperless_upload", {})])
     fake.llm_reply("Non configurato.")
     _post(client, fake, "aggiungilo a paperless", files=[("x.txt", b"x", "text/plain")])
-    assert "non è configurato" in _tool_results(fake)[0]
+    assert "is not configured" in _tool_results(fake)[0]
 
 
 # ── nextcloud_upload ────────────────────────────────────────────────────────
@@ -569,7 +569,7 @@ def test_nextcloud_existing_folder_named_by_user_goes_direct_and_never_overwrite
     assert nc.files["Lavoro/fattura (2).pdf"].startswith(b"%PDF-")
     assert all(h.get("if-none-match") == "*" for _p, h in nc.puts)
     res = _tool_results(fake)[0]
-    assert "esisteva già «fattura.pdf»" in res and "/Lavoro" in res
+    assert "«fattura.pdf» already existed" in res and "/Lavoro" in res
     assert "https://cloud.example/index.php/apps/files/?dir=/Lavoro&scrollto=fattura%20%282%29.pdf" in res
 
 
@@ -624,7 +624,7 @@ def test_nextcloud_not_configured_for_cleo_unless_fallback_root(client, fake, st
     fake.llm_reply(tool_calls=[("nextcloud_upload", {"folder": "Lavoro"})])
     fake.llm_reply("Non collegato.")
     _post(client, fake, "mettilo in nextcloud in Lavoro", files=[("a.txt", b"x", "text/plain")], tok=tok)
-    assert "non è collegato" in _tool_results(fake)[0] and not nc.puts
+    assert "is not linked" in _tool_results(fake)[0] and not nc.puts
     # ripiego: l'account dell'utente principale, ma SOLO sotto «Cleo/»
     monkeypatch.setenv("NEXTCLOUD_FALLBACK_ROOTS", "cleo=Cleo")
     nc.dirs |= {"Cleo", "Cleo/Lavoro"}
@@ -640,7 +640,7 @@ def test_no_attachment_means_no_upload(client, fake, stores):
     fake.llm_reply(tool_calls=[("nextcloud_upload", {"folder": "Lavoro"})])
     fake.llm_reply("Quale file?")
     _post(client, fake, "mettilo in nextcloud in Lavoro")
-    assert not nc.puts and "Non c'è nessun file" in _tool_results(fake)[0]
+    assert not nc.puts and "No file is attached" in _tool_results(fake)[0]
 
 
 def test_attachment_expires_after_ttl(client, fake, stores, monkeypatch):
@@ -651,4 +651,4 @@ def test_attachment_expires_after_ttl(client, fake, stores, monkeypatch):
     fake.llm_reply(tool_calls=[("nextcloud_upload", {"folder": "Lavoro"})])
     fake.llm_reply("Scaduto.")
     _post(client, fake, "ora mettilo in nextcloud in Lavoro", session_id=d["session_id"])
-    assert not nc.puts and "scaduto" in _tool_results(fake)[0]
+    assert not nc.puts and "expired" in _tool_results(fake)[0]

@@ -135,13 +135,13 @@ def phone_error_text(error: Any) -> str:
     e = str(error or "").strip()
     code = e.split(":", 1)[0].split("[", 1)[0].strip().lower()
     return {
-        "permission_required": "permesso di posizione non concesso sul telefono (l'utente può "
-                               "toccare «Consenti» sotto la risposta)",
-        "disabled": "l'utente ha spento «Condividi la posizione con ERI» nell'app",
-        "timeout": "il telefono non ha trovato la posizione in tempo",
-        "unavailable": "localizzazione spenta o non disponibile sul telefono",
-        "background": "l'app non era in primo piano",
-    }.get(code, "il telefono non ha dato la posizione")
+        "permission_required": "location permission not granted on the phone (the user can "
+                               "tap «Consenti» under the answer)",
+        "disabled": "the user turned off «Condividi la posizione con ERI» in the app",
+        "timeout": "the phone did not find the position in time",
+        "unavailable": "location off or unavailable on the phone",
+        "background": "the app was not in the foreground",
+    }.get(code, "the phone did not give its position")
 
 
 def accept_phone_answer(ctx: Any, ok: bool, result: Any, error: Any) -> None:
@@ -155,8 +155,8 @@ def accept_phone_answer(ctx: Any, ok: bool, result: Any, error: Any) -> None:
     else:
         st["fix"] = None
         st["error"] = phone_error_text(error) if not ok else (
-            "posizione del telefono troppo vecchia" if fix is not None
-            else "risposta del telefono non valida")
+            "the phone's position is too old" if fix is not None
+            else "invalid answer from the phone")
     # what happened, never where
     log.info("HERE phone answer ok=%s usable=%s", bool(ok), st["fix"] is not None)
 
@@ -278,17 +278,17 @@ def ago(seconds: Optional[float]) -> str:
 def describe(h: Optional[Here]) -> str:
     """One line for the model: source, age, accuracy, and how far to trust it."""
     if h is None:
-        return "Posizione dell'utente sconosciuta (nessun telefono, nessun GPS recente, casa non configurata)."
+        return "User's position unknown (no phone, no recent GPS, home not configured)."
     if h.source == "phone":
-        acc = f", precisione ~{int(round(h.accuracy_m))} m" if h.accuracy_m else ""
-        return f"Posizione: dal telefono, {ago(h.age_s)}{acc}."
-    note = f" (telefono: {h.phone_error})" if h.phone_error else ""
+        acc = f", accuracy ~{int(round(h.accuracy_m))} m" if h.accuracy_m else ""
+        return f"Position: from the phone, {ago(h.age_s)}{acc}."
+    note = f" (phone: {h.phone_error})" if h.phone_error else ""
     if h.source == "dawarich":
-        acc = f", precisione ~{int(round(h.accuracy_m))} m" if h.accuracy_m else ""
-        s = f"Posizione: ultimo punto GPS (Dawarich) di {ago(h.age_s)}{acc}{note}."
+        acc = f", accuracy ~{int(round(h.accuracy_m))} m" if h.accuracy_m else ""
+        s = f"Position: last GPS point (Dawarich), {ago(h.age_s)}{acc}{note}."
         if h.stale:
-            s += (" ATTENZIONE: è un dato vecchio, l'utente potrebbe essersi spostato: dillo "
-                  "e chiedi conferma se conta.")
+            s += (" WARNING: this is old data, the user may have moved: say so "
+                  "and ask for confirmation if it matters.")
         return s
-    return (f"Posizione: casa configurata{(' (' + h.label + ')') if h.label else ''}, NON la posizione "
-            f"reale dell'utente{note}: dillo nella risposta.")
+    return (f"Position: configured home{(' (' + h.label + ')') if h.label else ''}, NOT the user's "
+            f"real position{note}: say so in the answer.")

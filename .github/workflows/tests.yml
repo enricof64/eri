@@ -179,6 +179,19 @@ jobs:
         working-directory: noop-bridge
         run: python -m pytest tests -q -ra --tb=short
 
+      # The two MCP servers (FastMCP) driven over their real HTTP app with
+      # Starlette's TestClient: a call without a valid token is refused, the
+      # tool list is served, one read-only tool answers from a mocked
+      # mem0-api. Token verification and every backend call go through
+      # httpx.MockTransport: no network. Dependencies: fastmcp, already above.
+      - name: Test di mem0-mcp
+        working-directory: mem0-mcp
+        run: python -m pytest tests -q -ra --tb=short
+
+      - name: Test di eri-coding-mcp
+        working-directory: eri-coding-mcp
+        run: python -m pytest tests -q -ra --tb=short
+
       - name: Spiega il fallimento
         if: failure()
         run: |
@@ -204,6 +217,8 @@ jobs:
             echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"
             echo "| Test di agentmemory-gateway | \`cd agentmemory-gateway && python -m pytest tests -q\` |"
             echo "| Test di noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
+            echo "| Test di mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
+            echo "| Test di eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
             echo
             echo "Nessuna delle suite usa la rete o il database: se passano"
             echo "in locale e falliscono qui, sospetta una dipendenza non"

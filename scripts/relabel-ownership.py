@@ -61,7 +61,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
                                 "packages"))
 from brain_core.scopes.labels import notebook_owner  # noqa: E402
 
-PG_CONTAINER = os.getenv("MEM0_PG_CONTAINER", "postgresql16-mem0")
+# MEM0_PG_CONTAINER (older name) or PG_CONTAINER; default: the repo compose name
+PG_CONTAINER = (os.getenv("MEM0_PG_CONTAINER") or os.getenv("PG_CONTAINER")
+                or "second_brain-postgres-1")
 API_CONTAINER = os.getenv("MEM0_API_CONTAINER", "mem0-api")
 
 

@@ -77,7 +77,7 @@ LLM_URL = _secrets.llm_chat_url()
 LLM_MODEL = _secrets.llm_model()
 LLM_KEY = _secrets.get("LITELLM_KEY", "LLM_API_KEY", "GRAPHIFY_LLM_KEY")
 
-PG_CONTAINER = os.getenv("PG_CONTAINER", "postgresql16-mem0")
+PG_CONTAINER = _secrets.pg_container()
 PG_USER = os.getenv("POSTGRES_USER", "mem0")
 PG_DB = os.getenv("POSTGRES_DB", "mem0")
 

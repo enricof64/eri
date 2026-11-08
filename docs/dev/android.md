@@ -11,7 +11,7 @@ per-feature sections).
 ## Modules
 
 ```
-androidApp (Second Brain) ──► core:assist, core:onboarding, core:designsystem
+androidApp (ERI Brain) ──► core:assist, core:onboarding, core:designsystem
 app-chat   (ERI Chat)     ──► core:onboarding, core:designsystem, core:network
 app-notes  (ERI Note)     ──► core:onboarding, core:designsystem, core:network
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network
@@ -30,7 +30,7 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `core:assist` | Assistant logic: text turns and device actions, voice, screen context, local routing, car |
 | `core:designsystem` | `BrainTheme`, components, `MarkdownText` |
 | `core:onboarding` | Token/QR onboarding, profile sharing between apps |
-| `androidApp` | Second Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
+| `androidApp` | ERI Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
 | `app-chat`, `app-notes`, `app-tasks` | ERI Chat, ERI Note (Nextcloud Notes, offline-first), ERI Task (CalDAV via `/v1/tasks`, offline-first) |
 
 Rules:
@@ -84,10 +84,10 @@ the ones for the app you touched.
 
 | App | Workflow | Tests | Lint |
 |---|---|---|---|
-| Second Brain | `android-apk.yml` | `:core:{model,network,assist,onboarding}:testDebugUnitTest :androidApp:testDebugUnitTest` | `:androidApp:lintDebug :core:onboarding:lintDebug :core:designsystem:lintDebug` |
-| ERI Chat | `android-chat-apk.yml` | core model/network/assist/onboarding + `:app-chat:testDebugUnitTest` | `:app-chat:lintDebug` + onboarding/designsystem |
-| ERI Note | `android-notes-apk.yml` | core model/network/onboarding + `:app-notes:testDebugUnitTest` | `:app-notes:lintDebug` + onboarding/designsystem |
-| ERI Task | `android-tasks-apk.yml` | core model/network/onboarding + `:app-tasks:testDebugUnitTest` | `:app-tasks:lintDebug` + onboarding/designsystem |
+| ERI Brain | `android-apk.yml` | `:core:{model,network,assist,onboarding}:testDebugUnitTest :androidApp:testDebugUnitTest` | `:androidApp:lintDebug :core:{onboarding,designsystem,model,network,assist}:lintDebug` |
+| ERI Chat | `android-chat-apk.yml` | core model/network/assist/onboarding + `:app-chat:testDebugUnitTest` | `:app-chat:lintDebug` + core onboarding/designsystem/model/network/assist |
+| ERI Note | `android-notes-apk.yml` | core model/network/onboarding + `:app-notes:testDebugUnitTest` | `:app-notes:lintDebug` + core onboarding/designsystem/model/network/assist |
+| ERI Task | `android-tasks-apk.yml` | core model/network/onboarding + `:app-tasks:testDebugUnitTest` | `:app-tasks:lintDebug` + core onboarding/designsystem/model/network |
 
 ERI Chat, ERI Note and ERI Task also build the R8 release (`:<app>:assembleRelease`)
 as a check.
