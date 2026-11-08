@@ -2,13 +2,9 @@ package io.github.enricof64.eri.share
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
-import android.util.Log
 import android.util.Size
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -71,6 +67,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.family.ShareIntake
 import io.github.enricof64.eri.shared.assist.AssistTextSession
 import io.github.enricof64.eri.shared.model.AssistContext
 import io.github.enricof64.eri.shared.model.ServerConfirm
@@ -122,7 +119,7 @@ class ShareActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val input = readIntent(intent)
+        val input = ShareIntake.read(this, intent, TAG)
         setContent {
             BrainAppTheme(systemBars = false) {
                 val vm = viewModel { ShareViewModel(container, applicationContext, input) }
@@ -130,64 +127,6 @@ class ShareActivity : ComponentActivity() {
             }
         }
     }
-
-    private fun readIntent(intent: Intent?): ShareInput {
-        val action = intent?.action ?: ""
-        val uris = buildList {
-            if (action == Intent.ACTION_SEND) intent?.streamExtra()?.let(::add)
-            if (action == Intent.ACTION_SEND_MULTIPLE) intent?.streamExtras()?.let(::addAll)
-            // alcune app mettono i file solo nel ClipData
-            if (isEmpty()) intent?.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let(::add) }
-        }.filter {
-            // solo content:// di ALTRE app: niente file:// (aprirebbe percorsi privati
-            // dell'app, token compresi) né il nostro FileProvider
-            it.scheme == "content" && it.authority?.startsWith(packageName) != true
-        }
-        val items = uris.map { describe(it) }
-        return ShareInput(
-            action = action,
-            type = intent?.type,
-            text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
-            subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT),
-            items = items,
-            from = referrerLabel(),
-        )
-    }
-
-    /** SPEC §165: the label of the app that shared (Activity referrer), best effort; never our own. */
-    private fun referrerLabel(): String? = runCatching {
-        val pkg = referrer?.takeIf { it.scheme == "android-app" }?.host
-        if (pkg.isNullOrEmpty() || pkg == packageName) null
-        else {
-            val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
-            else @Suppress("DEPRECATION") packageManager.getApplicationInfo(pkg, 0)
-            packageManager.getApplicationLabel(info).toString()
-        }
-    }.getOrNull()
-
-    private fun describe(uri: Uri): SharedItemInfo {
-        var name: String? = null
-        var size: Long? = null
-        runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
-                    c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
-                }
-            }
-        }.onFailure { Log.w(TAG, "metadati non leggibili: ${it.javaClass.simpleName}") }
-        return SharedItemInfo(uri.toString(), name ?: uri.lastPathSegment, runCatching { contentResolver.getType(uri) }.getOrNull(), size)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun Intent.streamExtra(): Uri? =
-        if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
-
-    @Suppress("DEPRECATION")
-    private fun Intent.streamExtras(): List<Uri>? =
-        if (Build.VERSION.SDK_INT >= 33) getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
 
     companion object {
         const val TAG = "BrainShare"
@@ -262,17 +201,7 @@ class ShareViewModel(
     /** Legge i byte (al massimo [ShareLimits.MAX_FILE_BYTES] per file): oltre, errore chiaro. */
     private fun readFiles(files: List<ShareFile>): List<FileUpload> = files.map { f ->
         val bytes = appContext.contentResolver.openInputStream(Uri.parse(f.uri))?.use { inp ->
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val n = inp.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > ShareLimits.MAX_FILE_BYTES) throw IOException("«${f.name}» supera ${humanSize(ShareLimits.MAX_FILE_BYTES)}")
-                out.write(buf, 0, n)
-            }
-            out.toByteArray()
+            ShareIntake.readCapped(inp) { "«${f.name}» supera ${humanSize(ShareLimits.MAX_FILE_BYTES)}" }
         } ?: throw IOException("«${f.name}» non si apre")
         FileUpload(f.name, f.mime, bytes)
     }
