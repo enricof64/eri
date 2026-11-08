@@ -28,4 +28,18 @@
     <string name="car_setup_save">Salva</string>
     <string name="car_setup_saved">Salvato</string>
     <string name="car_setup_limits">In auto ERI non mostra testi lunghi: li dice a voce. Non sa ancora rispondere su WhatsApp né aprire app sul telefono; la sveglia si imposta dal telefono.</string>
+    <!-- SPEC §183: Android Auto mostra l'app? (installata da Google Play?) -->
+    <string name="car_install_title">Android Auto</string>
+    <string name="car_install_play">ERI Chat compare nel launcher dell\'auto: aprila da lì e tocca «Parla con ERI». Il tasto voce del volante resta a Gemini.</string>
+    <string name="car_install_not_play">Android Auto nasconde ERI Chat: è installata da «%1$s», non da Google Play, e «Origini sconosciute» non vale per le app dell\'auto a template. Reinstallala con Obtainium usando Shizuku e «Imposta Google Play come fonte di installazione».</string>
+    <string name="car_install_unknown">sconosciuta</string>
+    <!-- SPEC §183: azioni rapide sullo schermo dell'auto -->
+    <string name="car_quick_title">Scorciatoie</string>
+    <string name="car_quick_home">Portami a casa</string>
+    <string name="car_quick_home_failed">Navigazione non avviata</string>
+    <string name="car_quick_music">Musica</string>
+    <string name="car_quick_music_text">Play / pausa</string>
+    <string name="car_quick_music_failed">Musica non disponibile</string>
+    <string name="car_quick_messages">Leggi i messaggi</string>
+    <string name="car_quick_messages_ask">Leggimi i messaggi nuovi, in breve</string>
 </resources>

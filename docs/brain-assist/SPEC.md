@@ -202,6 +202,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
 - [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 - [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
+- [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
 
 </details>
 <!-- spec-index:end -->
@@ -17038,3 +17039,13 @@ any conversation in that folder) is **about that project**:
 - **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
 
 **Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).
+
+## 183. ERI Chat in the car: secondary quick rows, install source (2026-11-08, branch `feat/chat-car-extras`)
+
+Two of the three Brain-only car features dropped in §179 come back, in ERI Chat (`app-chat/…/chat/car/`). Owner decision: in the car the experience is **tap the orb → live voice call** (`ChatCarCall`); it stays the first, biggest action and is not made harder to reach.
+
+- **Not ported, on purpose**: the chat in Android Auto's messaging notifications (dictated «Rispondi», greeting on connect). No `<uses name="notification"/>` in `automotive_app_desc.xml`.
+- **Quick rows, secondary** (`CarQuickScreen`, `CarQuick`). The call's `PaneTemplate` is unchanged (orb image, two fixed rows, «Parla con ERI» primary, «Fine»): pane rows cannot be tapped and its two actions are the call's. Only the pane's action strip (`ACTIONS_CONSTRAINTS_SIMPLE`: two actions, one titled) gets «Scorciatoie», which pushes a `ListTemplate` (clickable rows since car API 1, no runtime gate needed) with «Portami a casa» (`navigate` to «casa» through the car) and «Musica» (`media_control` toggle) — both executed on the phone by the call's `DeviceAgent`, without the model — and «Leggi i messaggi», sent to ERI as a written turn of the call (`ChatCarCall.ask`, which opens the call without listening first when none is open). A tap runs and pops back to the call.
+- **Install source** (`CarInstallSource`): Impostazioni → ERI in auto says whether Google Play initiated the install (Android Auto lists template apps only then) or who did, and the fix (Obtainium with Shizuku and «Imposta Google Play come fonte di installazione»).
+
+**Tests.** app-chat `CarExtrasTest`: the initiator decides, the installer as fallback; the quick actions' tools and fixed arguments.

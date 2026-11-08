@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -112,6 +114,8 @@ class ChatCarCall(
     private var session: AssistVoiceSession? = null
     private var runner: Job? = null
     @Volatile private var micOpen = false
+    /** SPEC §183: the text of [ask] waiting for the call to open. */
+    private var firstText: String? = null
 
     val active: Boolean get() = stage.value == CarCallStage.STARTING || stage.value == CarCallStage.ACTIVE
 
@@ -145,6 +149,7 @@ class ChatCarCall(
             } catch (e: Exception) {
                 Log.w(CAR_TAG, "chiamata in auto: nessuna conversazione: ${e.message}")
                 failure = e.message ?: e::class.simpleName
+                firstText = null
                 stage.value = CarCallStage.FAILED
                 return@launch
             }
@@ -214,8 +219,39 @@ class ChatCarCall(
             launch {
                 sess.events.collect { e -> if (e is VoiceEvent.ApprovalRequested) onApproval(e.approval) }
             }
-            sess.start(listenNow = true)
+            val first = firstText
+            firstText = null
+            sess.start(listenNow = first == null)
+            if (first != null) sess.sendText(first)
         }
+    }
+
+    /**
+     * SPEC §183: a quick action run on the phone right away («Portami a casa»,
+     * «Musica»), without the model: no network, no wait, no call needed.
+     */
+    fun runLocal(name: String, args: JsonObject, onResult: (Boolean, String?) -> Unit) {
+        uiScope.launch {
+            val r = withContext(Dispatchers.Default) {
+                agent.execute(DeviceAction(id = "car-quick-${System.currentTimeMillis()}", name = name, args = args), source = "local:car-quick")
+            }
+            onResult(r.ok, r.error)
+        }
+    }
+
+    /**
+     * SPEC §183: a request asked to ERI as a written turn of the call
+     * («Leggi i messaggi»): sent at once in an open call, else the call starts
+     * and the text is its first turn (no listening first).
+     */
+    fun ask(text: String) {
+        val s = session
+        if (s != null && stage.value == CarCallStage.ACTIVE) {
+            s.sendText(text)
+            return
+        }
+        firstText = text
+        if (!active) start()
     }
 
     /** The «Conferma»/«Annulla» buttons of the car screen (the voice may answer first). */
@@ -263,6 +299,7 @@ class ChatCarCall(
     /** «Fine», «basta», the car disconnected: microphone, voice and socket close; the chat stays in the history. */
     fun end() {
         listenToPhoneCalls(false)
+        firstText = null
         runner?.cancel()
         runner = null
         val s = scope
