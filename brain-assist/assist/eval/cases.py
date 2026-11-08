@@ -14,6 +14,15 @@ A set (JSON or YAML)::
 
 `contains` items are case-insensitive; an item that is a list passes when ANY
 of its strings is present. Pure functions: no I/O besides `load`.
+
+Tool packs (SPEC §180.9): a set may carry `here: {lat, lon}` (a fixed public
+position for place tools); a case may carry `turns` (earlier questions run as
+real turns first) and expect `args` (`{tool: {param: value | [any of]}}`, the
+first call of that tool, strings compared case-insensitively, `null` = only
+present), `args_valid` (every call passes its schema check) and, scored only
+when the run's tool-pack mode is not `off`, `packs` (pack ids loaded) and
+`router_preload` (all of them preloaded by the router). `tools` names the
+INNER tool of a `use_tool` call.
 """
 from __future__ import annotations
 
@@ -53,8 +62,23 @@ def validate(data: Dict[str, Any], name: str = "") -> Dict[str, Any]:
         for m in c.get("setup") or []:
             if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
                 raise ValueError(f"case {c['id']}: setup messages need role user|assistant")
+        if not all(isinstance(q, str) and q.strip() for q in c.get("turns") or []):
+            raise ValueError(f"case {c['id']}: `turns` is a list of questions")
+        if not isinstance(c["expect"].get("args", {}), dict):
+            raise ValueError(f"case {c['id']}: `expect.args` is {{tool: {{param: value}}}}")
+    here = data.get("here")
+    if here is not None and not (isinstance(here, dict) and _coord(here.get("lat"), 90)
+                                 and _coord(here.get("lon"), 180)):
+        raise ValueError("`here` is {lat, lon}")
     data.setdefault("name", name or "default")
     return data
+
+
+def _coord(v: Any, lim: float) -> bool:
+    try:
+        return abs(float(v)) <= lim
+    except (TypeError, ValueError):
+        return False
 
 
 # ── numbers ─────────────────────────────────────────────────────────────────
@@ -186,6 +210,26 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         ok = asked == bool(exp["clarify"])
         add("clarifying question" if exp["clarify"] else "no clarifying question", ok,
             "" if ok else ("did not ask" if exp["clarify"] else "asked instead of answering"))
+    calls = [c for c in out.get("calls") or [] if isinstance(c, dict)]
+    for tool, want in (exp.get("args") or {}).items():
+        call = next((c for c in calls if c.get("name") == tool), None)
+        got = (call or {}).get("args") if isinstance((call or {}).get("args"), dict) else {}
+        bad = [k for k, v in (want or {}).items() if not _arg_ok(got, k, v)]
+        add(f"args {tool}", call is not None and not bad,
+            "not called" if call is None else (f"{', '.join(bad)}: got {json.dumps({k: got.get(k) for k in bad}, ensure_ascii=False)}"
+                                               if bad else ""))
+    if "args_valid" in exp:
+        errs = [f"{c.get('name')}: {'; '.join(c['errors'])}" for c in calls if c.get("errors")]
+        ok = (not errs) == bool(exp["args_valid"])
+        add("arguments valid", ok, "; ".join(errs)[:300])
+    if out.get("tool_packs") not in (None, "", "off"):
+        loaded = out.get("packs") or {}
+        for pk in exp.get("packs") or []:
+            add(f"pack {pk}", pk in loaded, "" if pk in loaded else f"loaded: {sorted(loaded) or 'none'}")
+        if "router_preload" in exp:
+            pre = bool(loaded) and all(v == "router" for v in loaded.values())
+            add("router preload" if exp["router_preload"] else "model load", pre == bool(exp["router_preload"]),
+                json.dumps(loaded))
     if exp.get("max_ms"):
         ms = out.get("ms") or 0
         add(f"under {exp['max_ms']} ms", ms <= exp["max_ms"], f"{ms} ms")
@@ -193,6 +237,19 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         j = out["judge"] or {}
         add("judge", bool(j.get("ok")), str(j.get("why") or ""))
     return {"ok": bool(checks) and all(c["ok"] for c in checks), "checks": checks}
+
+
+def _arg_ok(got: Dict[str, Any], key: str, want: Any) -> bool:
+    if key not in got:
+        return False
+    if want is None:
+        return True
+    opts = want if isinstance(want, list) else [want]
+    v = got[key]
+    if isinstance(v, str):
+        return any(_fold(str(o)) == _fold(v) or (isinstance(o, str) and len(o) > 3 and _fold(o) in _fold(v))
+                   for o in opts)
+    return any(v == o or str(v).lower() == str(o).lower() for o in opts)
 
 
 def percentile(values: Sequence[float], p: float) -> Optional[float]:
@@ -218,6 +275,21 @@ def totals(results: List[Dict[str, Any]]) -> Dict[str, Any]:
            "ms_p50": percentile(ms, 0.5), "ms_p95": percentile(ms, 0.95),
            "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in results),
            "completion_tokens": sum(r.get("completion_tokens") or 0 for r in results)}
+    # SPEC §180.9: the figures each tool-pack arm is compared on
+    ttft = [r.get("step1_first_token_ms") for r in results]
+    steps = [r.get("steps") for r in results if r.get("steps") is not None]
+    p_tok = sum(r.get("prompt_tokens") or 0 for r in results if r.get("cached_tokens") is not None)
+    c_tok = sum(r.get("cached_tokens") or 0 for r in results if r.get("cached_tokens") is not None)
+    valid = [r["args_valid"] for r in results if r.get("args_valid") is not None]
+    loaded = [r.get("packs") or {} for r in results if r.get("tool_packs") not in (None, "", "off")]
+    loaded = [x for x in loaded if x]
+    out.update(step1_ttft_ms_p50=percentile(ttft, 0.5), step1_ttft_ms_p90=percentile(ttft, 0.9),
+               steps_mean=round(sum(steps) / len(steps), 2) if steps else None,
+               cache_ratio=round(c_tok / p_tok, 3) if p_tok else None,
+               args_valid=f"{sum(valid)}/{len(valid)}" if valid else None)
+    if loaded:
+        out["router_recall"] = round(sum(1 for x in loaded if all(v == "router" for v in x.values()))
+                                     / len(loaded), 3)
     if ver:
         vms = [v.get("ms") for v in ver if v.get("ms") is not None]
         out["verify"] = {"triggered": len(ver), "flagged": sum(1 for v in ver if v.get("issues")),

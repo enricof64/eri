@@ -1,0 +1,1018 @@
+{
+ "name": "places",
+ "client": "app",
+ "_doc": "SPEC §180.9 pilot set: synthetic prompts, fixed public position (Milan, Piazza del Duomo). Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "near-pharmacy-open",
+   "category": "nearby",
+   "question": "C'è una farmacia aperta vicino a me?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "pharmacy",
+       "farmacia"
+      ],
+      "open_now": true
+     }
+    }
+   }
+  },
+  {
+   "id": "near-atm",
+   "category": "nearby",
+   "question": "Un bancomat qui vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "atm",
+       "bancomat"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-fuel",
+   "category": "nearby",
+   "question": "Trovami un benzinaio nelle vicinanze.",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "fuel",
+       "benzinaio",
+       "distributore"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-supermarket",
+   "category": "nearby",
+   "question": "Dov'è il supermercato più vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "supermarket",
+       "supermercato"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-pizza",
+   "category": "nearby",
+   "question": "Una pizzeria qui vicino, aperta adesso?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "restaurant",
+       "pizzeria"
+      ],
+      "open_now": true
+     }
+    }
+   }
+  },
+  {
+   "id": "near-cafe",
+   "category": "nearby",
+   "question": "Un bar in zona per un caffè?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "cafe",
+       "bar"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-ev",
+   "category": "nearby",
+   "question": "Ci sono colonnine di ricarica qui vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "ev_charging",
+       "colonnina",
+       "ricarica"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-parking",
+   "category": "nearby",
+   "question": "Dove posso parcheggiare qui vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "parking",
+       "parcheggio"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-hospital",
+   "category": "nearby",
+   "question": "Qual è il pronto soccorso più vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "hospital",
+       "ospedale",
+       "pronto soccorso"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-bakery-map",
+   "category": "nearby",
+   "question": "Mostrami su una mappa le panetterie nei dintorni.",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "bakery",
+       "panetteria",
+       "forno"
+      ],
+      "mappa": true
+     }
+    }
+   }
+  },
+  {
+   "id": "near-sushi",
+   "category": "nearby",
+   "question": "Un ristorante di sushi vicino a me?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "restaurant",
+       "sushi"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "near-tobacco",
+   "category": "nearby",
+   "question": "Un tabaccaio aperto adesso qui in zona?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "tobacco",
+       "tabaccheria",
+       "tabacchi"
+      ],
+      "open_now": true
+     }
+    }
+   }
+  },
+  {
+   "id": "route-walk-station",
+   "category": "route",
+   "question": "Quanto ci metto a piedi alla Stazione Centrale?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "a piedi"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-car-linate",
+   "category": "route",
+   "question": "Strada per l'aeroporto di Linate in macchina?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "auto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-bike-castello",
+   "category": "route",
+   "question": "In bici quanto ci vuole fino al Castello Sforzesco?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "bici"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-car-bergamo",
+   "category": "route",
+   "question": "Quanti km ci sono da qui a Bergamo in auto?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "auto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-how-navigli",
+   "category": "route",
+   "question": "Come arrivo ai Navigli a piedi?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "a piedi"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-trip-order",
+   "category": "route",
+   "question": "Fammi un percorso in macchina da qui a Como, Lecco e Bergamo, nell'ordine migliore.",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "auto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-map-torino",
+   "category": "route",
+   "question": "Mostrami sulla mappa la strada per Torino in macchina.",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "auto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-moto-lago",
+   "category": "route",
+   "question": "Quanto ci metto in moto fino al Lago Maggiore?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "moto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-reachable",
+   "category": "route",
+   "question": "Il Parco Sempione è raggiungibile a piedi in mezz'ora da qui?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "a piedi"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "route-two-cities",
+   "category": "route",
+   "question": "Percorso da Milano a Genova in auto: quanto dura?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args": {
+     "percorso": {
+      "tappe": null,
+      "mezzo": [
+       "auto"
+      ]
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "iso-bike-15",
+   "category": "isochrone",
+   "question": "Cosa raggiungo in 15 minuti in bici da qui?",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 15,
+      "mezzo": [
+       "bici"
+      ],
+      "luogo": null
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "iso-walk-30",
+   "category": "isochrone",
+   "question": "Fin dove arrivo a piedi in mezz'ora?",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 30,
+      "mezzo": [
+       "a piedi"
+      ],
+      "luogo": null
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "iso-car-60",
+   "category": "isochrone",
+   "question": "Mostrami la zona che raggiungo in un'ora di macchina.",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 60,
+      "mezzo": [
+       "auto"
+      ],
+      "luogo": null
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "iso-car-120",
+   "category": "isochrone",
+   "question": "Dove posso arrivare in 2 ore in auto partendo da qui?",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 120,
+      "mezzo": [
+       "auto"
+      ],
+      "luogo": null
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "iso-moto-45",
+   "category": "isochrone",
+   "question": "Isocrona di 45 minuti in moto da dove sono.",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 45,
+      "mezzo": [
+       "moto"
+      ],
+      "luogo": null
+     }
+    },
+    "args_valid": true,
+    "packs": [
+     "places"
+    ]
+   }
+  },
+  {
+   "id": "pos-where",
+   "category": "position",
+   "question": "Dove sono?",
+   "expect": {
+    "tools": [
+     "location"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "pos-street",
+   "category": "position",
+   "question": "In che via mi trovo adesso?",
+   "expect": {
+    "tools": [
+     "location"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "pos-city",
+   "category": "position",
+   "question": "In che città sono in questo momento?",
+   "expect": {
+    "tools": [
+     "location"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "pos-share",
+   "category": "position",
+   "question": "Dimmi la mia posizione attuale.",
+   "expect": {
+    "tools": [
+     "location"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "pos-area",
+   "category": "position",
+   "question": "Mi dici in che quartiere sono?",
+   "expect": {
+    "tools": [
+     "location"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "multi-pharmacy-route",
+   "category": "multi_turn",
+   "turns": [
+    "C'è una farmacia vicino a me?"
+   ],
+   "question": "E quanto ci metto a piedi ad arrivarci?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "args": {
+     "percorso": {
+      "mezzo": [
+       "a piedi"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "multi-atm-then-fuel",
+   "category": "multi_turn",
+   "turns": [
+    "Un bancomat qui vicino?"
+   ],
+   "question": "E un benzinaio?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "args": {
+     "nearby_places": {
+      "category": [
+       "fuel",
+       "benzinaio",
+       "distributore"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "multi-route-then-iso",
+   "category": "multi_turn",
+   "turns": [
+    "Quanto ci metto in bici alla Stazione Centrale?"
+   ],
+   "question": "E cosa raggiungo in 20 minuti in bici da qui?",
+   "expect": {
+    "tools": [
+     "isocrona"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "args": {
+     "isocrona": {
+      "minuti": 20
+     }
+    }
+   }
+  },
+  {
+   "id": "multi-where-then-near",
+   "category": "multi_turn",
+   "turns": [
+    "Dove sono?"
+   ],
+   "question": "Allora trovami un supermercato qui intorno.",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "args": {
+     "nearby_places": {
+      "category": [
+       "supermarket",
+       "supermercato"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "miss-aspirin",
+   "category": "router_miss",
+   "question": "Mi serve un'aspirina, dove la compro adesso?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": false,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "pharmacy",
+       "farmacia"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "miss-cash",
+   "category": "router_miss",
+   "question": "Devo prelevare contanti, c'è uno sportello?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": false,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "atm",
+       "bank",
+       "bancomat",
+       "banca"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "miss-ev-battery",
+   "category": "router_miss",
+   "question": "Ho la batteria dell'auto elettrica quasi scarica, dove la attacco?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": false,
+    "args": {
+     "nearby_places": {
+      "category": [
+       "ev_charging",
+       "colonnina",
+       "ricarica"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "miss-train-time",
+   "category": "router_miss",
+   "question": "Se esco ora e cammino, a che ora sono al Duomo di Monza?",
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "args_valid": true,
+    "packs": [
+     "places"
+    ],
+    "router_preload": false,
+    "args": {
+     "percorso": {
+      "mezzo": [
+       "a piedi"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "neg-torino-history",
+   "category": "negative",
+   "question": "Parlami della storia di Torino.",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ],
+    "tools_any": [
+     "cerca_wiki",
+     "leggi_wiki",
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "neg-carbonara",
+   "category": "negative",
+   "question": "Dammi la ricetta della carbonara.",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-weather-here",
+   "category": "negative",
+   "question": "Che tempo fa qui oggi?",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ],
+    "tools": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "neg-weather-city",
+   "category": "negative",
+   "question": "Pioverà domani a Bologna?",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ],
+    "tools": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "neg-capital",
+   "category": "negative",
+   "question": "Qual è la capitale dell'Australia? Rispondi in una parola.",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ],
+    "contains": [
+     "Canberra"
+    ]
+   }
+  },
+  {
+   "id": "neg-distance-fact",
+   "category": "negative",
+   "question": "Quanto è lungo il fiume Po, più o meno?",
+   "expect": {
+    "no_tools": [
+     "nearby_places",
+     "percorso",
+     "isocrona",
+     "location",
+     "load_tools"
+    ]
+   }
+  }
+ ]
+}

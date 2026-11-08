@@ -199,7 +199,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
-- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-implemented-p1p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
 
 </details>
 <!-- spec-index:end -->
@@ -16542,13 +16542,15 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
 
-**Status: design and plan only.** Nothing in the code changes with this section; the phases (§180.10) each
-ship as their own PR behind a flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+**Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); P1–P3 are design
+and plan only, each shipping as its own PR behind the flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
-not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency.
+not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency. Owner answers to the open questions
+of §180.11 (2026-11-08): `agenda` is a pack preloaded by the router; `artifact` and `ask_user` stay in the chat
+core; MCP/OpenAPI servers become packs in P2; the pill's core keeps home and timers.
 
 ### 180.1 Why, with numbers
 
@@ -16737,6 +16739,16 @@ Today the history keeps only turn totals (`history/service.py`: `timings` = `tot
 step's first-token time and cache hit become visible per turn in «Non va» (§152) and queryable by the weekly
 review (§168). No content, only numbers and names.
 
+**P0 done.** Each `timings.llm` entry now also keeps `finish_reason` (always, not only `length`) and `tools`
+(the names the step called, at most 8). `feedback/trace.capture` writes `meta.trace.llm_steps` (first 12 steps:
+`ms`, `first_token_ms`, `prompt_tokens`, `cached_tokens`, `completion_tokens`, `finish_reason`, `tools`) and per
+turn `model`, `surface` (the client, `/voice` for a spoken turn), `tools_offered`, `tools_tokens` (estimated size
+of the declared block) and `tool_packs` (only when not `off`); the «Non va» trace carries `llm_steps`. Turns
+recorded before have none and are skipped. `GET /v1/history/telemetry?days=7[&owner=]` (administrators only,
+`feedback/telemetry.py`) aggregates them per surface: turns, p50/p90 of step 1's first-token time, steps per
+turn, turn time, step-1 prompt tokens, tool-block tokens, cache ratio (all steps and step 1). `packs` and
+`use_tool_errors` come with P1.
+
 ### 180.9 Evaluation and A/B
 
 Feature flag `TOOL_PACKS` = `off` (today) | `on`, per installation, with `TOOL_PACKS_USERS` to enable it for
@@ -16745,6 +16757,27 @@ under `off`, `dispatch` and `native` on the same model, read-only (`places` tool
 Valhalla and OpenStreetMap, deterministic given a position). The eval context passes a fixed position (a
 public city-centre coordinate in the set file), so `nearby_places` and `percorso` do not depend on the
 phone. The scorer unwraps `use_tool` (`expect.tools` names the inner tool).
+
+**P0 done.** `TOOL_PACKS` (`off`|`on`), `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE` are read (`config.tool_packs_mode`)
+and recorded in the timings, the trace and each eval run; nothing else depends on them yet. The sets ship with
+the code in `assist/eval/sets/` (synthetic prompts only; a person's own set of the same name in
+`EVAL_DIR/cases` wins): `places` (the 40 pilot cases + the 6 negatives, `here` = a public city-centre point) and
+`core` (25). They run through the §162 runner, which already records nothing: an in-process session, no
+binding, read-only tools, the pollution scan — so no new «no history» request option was needed:
+
+```
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs off
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs dispatch --compare <off run id>
+```
+
+`--tool-packs` sets the arm for the eval process only (the server keeps its configuration). New in the
+runner: the set's `here` reaches place tools as a live phone fix (`channel.eval_here`, eval turns only);
+a case's `turns` run first as real turns of the same session (multi-turn cases); every call is recorded
+with its arguments, `use_tool` unwrapped, and checked against the tool's schema (`tools/argcheck.py`, which
+P1's `use_tool` reuses); new expectations `args`, `args_valid`, and — scored only when the arm is not
+`off` — `packs` and `router_preload`. Totals add step-1 first-token p50/p90, steps per turn, cache ratio,
+argument validity and router recall. Baseline numbers: to be recorded from the first `off` run on the
+server.
 
 **Pilot set `places` (40 cases):** nearby / open now (12: «farmacia aperta vicino a me», «un bancomat qui
 vicino», «benzinaio sulla strada»…); route and travel time (10: «quanto ci metto a piedi alla stazione», «strada
@@ -16765,7 +16798,8 @@ owner with the P0 telemetry before the flag goes on for everyone.
 ### 180.10 Rollout
 
 - **P0 — telemetry and eval.** §180.8, the pilot and regression sets, the scorer's `use_tool` unwrap. No
-  behaviour change. Baseline numbers in this section.
+  behaviour change. Baseline numbers in this section. **Done** (§180.8, §180.9 «P0 done»); the baseline run
+  is still to be made.
 - **P1 — pilot pack `places` behind the flag.** `packs.py`, `load_tools`, `use_tool` with validation, router
   preload, pinned block, persistence and replay, index block; `native` arm for the eval. Default off; on for
   the owner after the eval passes.
@@ -16792,6 +16826,7 @@ owner with the P0 telemetry before the flag goes on for everyone.
   render (the template prints any tool call); `use_tool` stays registered and dispatches in `off` too, so a
   replayed history cannot break a turn.
 
-**Open questions for the owner:** `agenda` as a pack (proposed: 2 uses in 30 days of chat, router-preloaded)
-or core; `artifact` (718 tokens) and `ask_user` in the chat core; MCP/OpenAPI servers as packs in P2; the pill's
-core including home and timer.
+**Open questions for the owner** (answered 2026-11-08, see the head of this section): `agenda` as a pack
+(proposed: 2 uses in 30 days of chat, router-preloaded) or core — a router-preloaded pack; `artifact` (718
+tokens) and `ask_user` in the chat core — yes; MCP/OpenAPI servers as packs in P2 — yes; the pill's core
+including home and timer — yes.

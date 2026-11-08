@@ -227,6 +227,11 @@ async def here(ctx: Any, *, allow_phone: bool = True, prefer_home: bool = False,
     # `ctx` None: un job senza sessione (briefing), che chiede solo la casa
     if ch.get("role") == "secretary" or getattr(getattr(ctx, "principal", None), "user_id", "") == "secretary":
         return None                             # the secretary never knows where anyone is
+    fake = ch.get("eval_here") if ch.get("eval") else None
+    if isinstance(fake, dict) and fake.get("lat") is not None and fake.get("lon") is not None:
+        # SPEC §180.9: an eval turn's fixed, public position (from the set
+        # file), as a live phone fix: the cases never depend on a device
+        return Here(float(fake["lat"]), float(fake["lon"]), "phone", 0.0, 20.0)
     if prefer_home:
         return _home()
     st = ctx.here
