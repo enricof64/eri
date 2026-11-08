@@ -31,13 +31,22 @@ def _expand(text):
     return text
 
 
-def _compose():
-    return yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+# The main file and the optional overlays a clean install may add with -f.
+COMPOSE_FILES = ("docker-compose.yml", "docker-compose.code.yml", "docker-compose.contacts.yml")
+
+
+def _compose(name="docker-compose.yml"):
+    return yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+
+
+def _all_services():
+    for name in COMPOSE_FILES:
+        yield from _compose(name)["services"].items()
 
 
 def test_published_ports_are_loopback_unless_public_by_design():
     problems = []
-    for service, spec in _compose()["services"].items():
+    for service, spec in _all_services():
         for raw in spec.get("ports", []) or []:
             assert isinstance(raw, str), f"service '{service}': port must be a string, got {raw!r}"
             resolved = _expand(raw)

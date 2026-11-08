@@ -52,8 +52,9 @@ Rischi che restano, qualunque libreria:
    `openssl rand -hex 24`) nell'`.env` dello stack e in quello di brain-assist
    (stessa stringa). Facoltativi per l'allarme diretto: `WA_ALERT_NTFY_URL`
    (es. `http://ntfy.example.com/second-brain`) e `WA_ALERT_NTFY_TOKEN`.
-4. **Servizio**: il blocco di `wa-bridge/docker-compose.yml` dentro lo stack
-   (stessa rete di brain-assist), poi `docker compose up -d wa-bridge`. Senza
+4. **Servizio**: `wa-bridge` è nel `docker-compose.yml` principale, profilo
+   `whatsapp` (stessa rete di brain-assist, volume `wa-bridge-data`):
+   `docker compose --profile whatsapp up -d wa-bridge`. Senza
    sessione il bridge **non si collega** a WhatsApp: resta `logged_out` e lo
    dice (allarme compreso) finché non si fa l'associazione.
 5. **brain-assist**: `data/channels.json` (formato in SPEC §8.2,

@@ -1,4 +1,4 @@
-# AGENTS.md — working on Second Brain with an AI coding agent
+# AGENTS.md — working on ERI with an AI coding agent
 
 This file is for AI coding agents (Claude Code, Codex, Cursor, Pi, Aider…) and
 for the humans driving them. It is read at the start of every session, so it is
@@ -6,7 +6,7 @@ kept short. The task-oriented guides are in [`docs/dev/`](docs/dev/README.md).
 
 ## What this project is
 
-Second Brain is a **self-hosted, multi-user personal memory** plus an assistant
+ERI is a **self-hosted, multi-user personal memory** plus an assistant
 on top of it. Connectors pull a person's files, documents, photos, calendar,
 notes and contacts into PostgreSQL/pgvector. Hybrid search (vectors, full text,
 RRF, then a reranker) answers questions over that data. The data is exposed to
@@ -35,7 +35,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |
 | `agentmemory/`, `agentmemory-gateway/` | Third-party agent memory, plus a per-owner auth gateway in front of it |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
-| `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (Second Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, plus `core:*` libraries |
+| `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, plus `core:*` libraries |
 | `integrations/` | Code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |

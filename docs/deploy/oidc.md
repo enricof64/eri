@@ -1,6 +1,6 @@
 # OIDC login with oauth2-proxy
 
-Second Brain does not implement login. It reads an identity that an
+ERI does not implement login. It reads an identity that an
 authenticating proxy asserts in front of it —
 [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy) in every deployment
 described here — and looks that identity up in its own user registry.
@@ -255,7 +255,7 @@ For all three:
 - **Required claim:** `email`. The address must be **exactly** the one on the
   `brain_users` row; comparison is case-insensitive but nothing else is
   normalised ([`actor.py`](../../packages/brain_core/auth/actor.py) · `Registry.by_email()`).
-- `groups` is optional. Second Brain does not read it — grants live in the
+- `groups` is optional. ERI does not read it — grants live in the
   database, not in the provider.
 
 ### 4.1 Pocket ID
@@ -271,7 +271,7 @@ The provider the author runs. Issuer is the bare base URL:
 3. Enable PKCE. Copy the client ID and secret into `OIDC_CLIENT_ID` /
    `OIDC_CLIENT_SECRET`.
 4. Make sure the user account has an email address set, and that the same
-   address exists on the Second Brain user.
+   address exists on the ERI user.
 
 One Pocket ID quirk worth knowing if you also expose the **MCP servers** over
 OIDC: its token endpoint is `/api/oidc/token`, not the more common
@@ -301,7 +301,7 @@ Issuer includes the application slug **and its trailing slash**:
 2. **Applications → Create**, slug `second-brain`, bound to that provider. The
    slug is what appears in the issuer URL.
 3. Bind the users or groups allowed to launch the application. Authentik's
-   binding decides who can *log in*; the Second Brain registry decides who they
+   binding decides who can *log in*; the ERI registry decides who they
    *are*. Both must agree, or the user reaches a 403 after a successful login.
 4. Confirm discovery resolves before touching anything else:
    `curl -s https://auth.example.org/application/o/second-brain/.well-known/openid-configuration | jq .issuer`
@@ -330,7 +330,7 @@ Issuer is realm-scoped:
    built-in `email` scope maps both `email` and `email_verified`.
 6. Each user needs an **Email** attribute, and it must be marked verified —
    see §5.3.
-7. If you want a `groups` claim (Second Brain will not use it, but your other
+7. If you want a `groups` claim (ERI will not use it, but your other
    services might): Client scopes → `<client>-dedicated` → Add mapper → By
    configuration → Group Membership, token claim name `groups`, *Full group
    path* off.
@@ -391,7 +391,7 @@ The reference configuration in [`oauth2-proxy.md`](../identity/oauth2-proxy.md)
 uses `--insecure-oidc-allow-unverified-email=true`. Understand what that means
 before copying it: since the email **is** the identity here (§1), accepting an
 unverified one means that anyone who can self-register in your provider and type
-an address into a profile field becomes that Second Brain user.
+an address into a profile field becomes that ERI user.
 
 It is only defensible when the provider is single-admin with no self-service
 registration. If your provider can issue `email_verified: false`, do not set the
@@ -538,7 +538,7 @@ one line is the entire design, visible.
 - **Only Pocket ID has actually been run against this project.** The Authentik
   and Keycloak sections are derived from those products' documented OIDC
   behaviour plus the requirements this project imposes (§1, §4). Nobody has
-  logged into a Second Brain through either. Expect the issuer URL and the
+  logged into an ERI install through either. Expect the issuer URL and the
   redirect-URI matching rules to be where they bite; use §6.3 to see what the
   provider actually sends before you flip `BRAIN_TRUST_IDENTITY_HEADER`.
 - The compose fragment in §2 is illustrative. At the time of writing,
