@@ -45,6 +45,11 @@ DRY_RUN    = os.getenv("DRY_RUN", "") not in ("", "0")
 # Wearables creds live in the Second Brain compose .env — read them from there
 # so there's a single source of truth.
 _ENV = os.environ.get("SECOND_BRAIN_ENV_FILE", "/etc/second-brain/second_brain.env")
+# brain-assist's push endpoint as published by docker-compose.yml
+# (SB_BRAIN_ASSIST_PORT, default 127.0.0.1:8790); override with ERI_PUSH_URL.
+DEFAULT_PUSH_URL = "http://127.0.0.1:8790/v1/internal/push/push"
+
+
 def _env(key, default=""):
     v = os.getenv(key)
     if v: return v
@@ -334,10 +339,12 @@ def correlations_text(facts, insufficient):
 def push_whatsapp(msg):
     """Deterministic HMAC one-liner via the push route (brain-assist
     /v1/internal/push, same payload/signature as wealth-snapshot.py)."""
-    url = _env("HERMES_PUSH_URL", "http://localhost:8644/webhooks/push")
-    secret = _env("HERMES_PUSH_SECRET")
+    # ERI_PUSH_* first; HERMES_PUSH_* still read so existing env files keep working.
+    url = _env("ERI_PUSH_URL") or _env("HERMES_PUSH_URL") or DEFAULT_PUSH_URL
+    secret = _env("ERI_PUSH_SECRET") or _env("HERMES_PUSH_SECRET")
     if not secret:
-        print("health_insights: HERMES_PUSH_SECRET missing, skip push"); return
+        print("health_insights: WARNING ERI_PUSH_SECRET (or HERMES_PUSH_SECRET) not set: "
+              "the notification is NOT sent"); return
     body = json.dumps({"message": msg}, ensure_ascii=False).encode()
     sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     req = urllib.request.Request(url, method="POST", data=body,
@@ -347,7 +354,8 @@ def push_whatsapp(msg):
         with urllib.request.urlopen(req, timeout=10) as r:
             print(f"health_insights: whatsapp push → {r.read().decode()[:200]}")
     except Exception as e:
-        print(f"health_insights: whatsapp push failed: {e}")
+        print(f"health_insights: WARNING push to {url} failed, notification lost: {e} "
+              "(set ERI_PUSH_URL to the brain-assist /v1/internal/push/push endpoint)")
 
 
 def api_post(path, payload):

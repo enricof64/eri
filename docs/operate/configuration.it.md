@@ -82,8 +82,8 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `HINOTES_URL` | no | (vuoto) | URL di HiNotes (trascrizioni vocali) |
 | `HINOTES_EMAIL` | no | (vuoto) | E-mail dell'account HiNotes |
 | `HINOTES_PASSWORD` | no | (vuoto) | Password dell'account HiNotes |
-| `HERMES_PUSH_URL` | no | (vuoto) | URL del webhook per le notifiche proattive |
-| `HERMES_PUSH_SECRET` | no | (vuoto) | Segreto del webhook delle notifiche proattive |
+| `ERI_PUSH_URL` | no | (vuoto) | URL del webhook per le notifiche proattive (brain-assist `/v1/internal/push/<rotta>`; si legge ancora il vecchio nome `HERMES_PUSH_URL`) |
+| `ERI_PUSH_SECRET` | no | (vuoto) | Segreto HMAC del webhook delle notifiche proattive (si legge ancora il vecchio nome `HERMES_PUSH_SECRET`) |
 
 ## Connettori condivisi (una istanza per tutto il deployment)
 

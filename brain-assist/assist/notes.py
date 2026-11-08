@@ -548,16 +548,16 @@ ERI_INPUT_MAX = 20_000         # characters of the note sent to the model
 ERI_TASKS_MAX = 10
 ERI_TASK_CHARS = 200
 
-_ERI_LANG = {"it": "italiano", "en": "English", "fr": "français", "de": "Deutsch", "es": "español"}
+_ERI_LANG = {"it": "Italian", "en": "English", "fr": "French", "de": "German", "es": "Spanish"}
 
 _ERI_ASK = {
-    "brief": ("In due frasi al massimo: di cosa parla la nota e cosa contiene di utile. "
-              "Niente elenchi, niente preamboli."),
-    "summary": ("Riassumi la nota in 3-6 punti brevi, uno per riga, ognuno che inizia con «- ». "
-                "Tieni nomi, date e numeri importanti. Niente preamboli."),
-    "tasks": ("Elenca le cose da fare che la nota contiene o implica, una per riga, ognuna che "
-              f"inizia con «- », al massimo {ERI_TASKS_MAX}. Ogni voce è un titolo di task breve "
-              "che comincia con un verbo. Se non ce ne sono, rispondi solo «-». Niente preamboli."),
+    "brief": ("In two sentences at most: what the note is about and what useful things it contains. "
+              "No lists, no preamble."),
+    "summary": ("Summarize the note in 3-6 short points, one per line, each starting with «- ». "
+                "Keep important names, dates and numbers. No preamble."),
+    "tasks": ("List the things to do that the note contains or implies, one per line, each "
+              f"starting with «- », at most {ERI_TASKS_MAX}. Each item is a short task title "
+              "starting with a verb. If there are none, answer only «-». No preamble."),
 }
 
 
@@ -575,16 +575,16 @@ def _eri_model() -> str:
 
 
 def _eri_messages(req: EriIn) -> List[dict]:
-    lang = _ERI_LANG.get((req.lang or "it").strip().lower()[:2], "italiano")
+    lang = _ERI_LANG.get((req.lang or "it").strip().lower()[:2], "Italian")
     body = req.content.strip()
     cut = len(body) > ERI_INPUT_MAX
     if cut:
         body = body[:ERI_INPUT_MAX] + "\n[…]"
-    note = (f"Titolo: {req.title.strip() or '(senza titolo)'}\n\n{body or '(nota vuota)'}")
-    system = ("Sei ERI, l'assistente personale dell'utente, dentro l'app delle note. "
-              f"Rispondi in {lang}, in modo semplice e diretto. " + untrusted.PROMPT_RULE)
-    user = (untrusted.wrap_untrusted("nota dell'utente", note) + "\n\n" + _ERI_ASK[req.action]
-            + (" La nota è lunga: hai solo l'inizio." if cut else ""))
+    note = (f"Title: {req.title.strip() or '(untitled)'}\n\n{body or '(empty note)'}")
+    system = ("You are ERI, the user's personal assistant, inside the notes app. "
+              f"Reply in {lang}, simply and directly. " + untrusted.PROMPT_RULE)
+    user = (untrusted.wrap_untrusted("the user's note", note) + "\n\n" + _ERI_ASK[req.action]
+            + (" The note is long: you only have its beginning." if cut else ""))
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

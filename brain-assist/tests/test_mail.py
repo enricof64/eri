@@ -451,7 +451,7 @@ def test_job_baseline_then_replies_once(mbox, fake, notes, monkeypatch):
     assert "To: mario@x.it" in s[0]["raw"] and "Auto-Submitted: auto-replied" in s[0]["raw"]
     assert "In-Reply-To: <2-mario@x.it>" in s[0]["raw"] and "Subject: Re: Appuntamento" in s[0]["raw"]
     sysmsg = fake.llm_requests[0]["messages"][0]["content"]
-    assert "NON riveli" in sysmsg and not fake.llm_requests[0].get("tools")
+    assert "do NOT reveal" in sysmsg and not fake.llm_requests[0].get("tools")
     assert notes[0][0] == "erin" and "Mario chiede" in notes[0][1]["body"]
     # terzo giro: niente di nuovo, niente risposte
     r = run(mail_autoreply.job_mail_autoreply({}))
@@ -620,7 +620,7 @@ def test_job_sent_reply_is_signed_as_ai(mbox, fake, notes, monkeypatch):
     fake.llm_reply(REPLY)
     assert run(mail_autoreply.job_mail_autoreply({}))["replied"] == 1
     assert "assistente AI di Erin" in mbox.sent()[0]["raw"]
-    assert "NON firmare" in fake.llm_requests[0]["messages"][0]["content"]
+    assert "Do NOT sign" in fake.llm_requests[0]["messages"][0]["content"]
 
 
 def test_job_daily_cap_and_never_reply_list(mbox, fake, notes, monkeypatch):

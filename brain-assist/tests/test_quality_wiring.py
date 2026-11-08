@@ -139,5 +139,5 @@ def test_long_job_ledger_reaches_synthesis(client, fake, monkeypatch):
     assert len(reqs) == 5
     assert "bella UI" in reqs[0]["messages"][1]["content"]          # the ledger call saw the ask
     synth = _last_user(reqs[-1])
-    assert "Richieste esplicite dell'utente da coprire" in synth and "- ★ interfaccia curata" in synth
-    assert "Richieste esplicite" not in _last_user(reqs[1])          # subtasks: no ledger
+    assert "The user's explicit requests to cover" in synth and "- ★ interfaccia curata" in synth
+    assert "explicit requests to cover" not in _last_user(reqs[1])          # subtasks: no ledger

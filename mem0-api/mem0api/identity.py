@@ -118,8 +118,9 @@ def _ensure_users_tables():
                 _wf = _wealthfolio_password_seed()
                 if _wf:
                     seed_services.append((owner, "wealthfolio", {"password": _wf, "url": WEALTHFOLIO_URL}))
-                if os.getenv("HERMES_PUSH_URL", ""):
-                    seed_services.append((owner, "hermes-push", {"url": os.getenv("HERMES_PUSH_URL")}))
+                _push_url = os.getenv("ERI_PUSH_URL", "") or os.getenv("HERMES_PUSH_URL", "")
+                if _push_url:
+                    seed_services.append((owner, "hermes-push", {"url": _push_url}))
                 for uid, svc, cfg in seed_services:
                     cur.execute("INSERT INTO brain_user_services VALUES(%s,%s,%s)",
                                 (uid, svc, json.dumps(_seal_row(uid, svc, cfg, strict=False))))

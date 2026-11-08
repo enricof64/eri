@@ -87,7 +87,7 @@ def test_looping_model_is_warned_then_stopped(client, alice):
     d = r.json()
     assert len(_tasks_calls(alice)) == 3                # the 4th call was not executed
     note = [m for m in alice.llm_requests[3]["messages"] if m["role"] == "tool"][-1]["content"]
-    assert "stai ripetendo task_list" in note
+    assert "repeating task_list" in note
     # SPEC §81: what happened and the last result, not «riformula la richiesta»
     assert d["text"].startswith("Mi sono fermato: ho chiamato «task_list» 4 volte")
     assert "riformula" not in d["text"]

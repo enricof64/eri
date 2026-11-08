@@ -415,28 +415,28 @@ def _count_lines(raw: bytes) -> int:
 def describe(a: Attachment) -> str:
     bits = [f"id {a.id}", a.mime, human_size(a.size)]
     if a.text_lines:
-        bits.append(f"{a.text_lines} righe")
+        bits.append(f"{a.text_lines} lines")
     if a.pages:
-        bits.append(f"{a.pages} pagine")
+        bits.append(f"{a.pages} pages")
     return f"«{a.name}» ({', '.join(bits)})"
 
 
 # What the model may do with an attached file WITHOUT retyping it (SPEC §81).
 # Constant text: the same for every turn with files.
 BY_REFERENCE_RULE = (
-    "Per mostrare, salvare o convertire un file allegato usa il suo id: artifact con "
-    "action=from_attachment e attachment_id (anteprima/artifact dai byte originali), "
-    "convert_file con attachment_id (PDF scaricabile). Non ricopiare MAI il contenuto di un "
-    "file nella chiamata di uno strumento.")
+    "To show, save or convert an attached file use its id: artifact with "
+    "action=from_attachment and attachment_id (preview/artifact from the original bytes), "
+    "convert_file with attachment_id (downloadable PDF). NEVER retype a file's content into a "
+    "tool call.")
 TRUNC_RULE = (
-    "Hai visto SOLO la parte indicata: non dire mai di aver letto, copiato o riprodotto il file "
-    "intero, e non inventare la parte che manca. Se serve il file completo, usa gli strumenti "
-    "con attachment_id oppure dillo all'utente.")
+    "You saw ONLY the part indicated: never say you read, copied or reproduced the whole file, "
+    "and do not invent the missing part. If the complete file is needed, use the tools with "
+    "attachment_id or tell the user.")
 
 
 def _cut_lines(text: str, limit: int):
     """(text, cut): at most `limit` characters, ending on a whole line when
-    one fits (so «righe 1–N» is exact)."""
+    one fits (so «lines 1–N» is exact)."""
     if len(text) <= limit:
         return text, False
     part = text[:limit]
@@ -461,13 +461,13 @@ def _shown(a: Attachment, limit: int):
             # how many of the extracted pages fit: the PDF text has a blank line per page break
             frac = len(text) / max(1, len(a.text or ""))
             upto = max(1, min(read, int(read * frac)))
-            return text, (f"[troncato: circa pagine 1–{upto} di {a.pages}, "
-                          f"{len(text)} caratteri mostrati]")
+            return text, (f"[truncated: about pages 1–{upto} of {a.pages}, "
+                          f"{len(text)} characters shown]")
     total = a.text_lines
     shown = text.rstrip("\n").count("\n") + 1 if text else 0
     if total:
-        return text, f"[troncato: righe 1–{min(shown, total)} di {total}]"
-    return text, f"[troncato: primi {len(text)} caratteri]"
+        return text, f"[truncated: lines 1–{min(shown, total)} of {total}]"
+    return text, f"[truncated: first {len(text)} characters]"
 
 
 def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
@@ -479,8 +479,8 @@ def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
     if not atts:
         return ""
     budget = max_chars if max_chars is not None else turn_chars()
-    lines = ["(File allegati dall'utente a questo messaggio — restano disponibili per "
-             "10 minuti per artifact (from_attachment), convert_file e "
+    lines = ["(Files the user attached to this message — they stay available for "
+             "10 minutes to artifact (from_attachment), convert_file and "
              "paperless_upload/nextcloud_upload:"]
     for a in atts:
         lines.append(f"- {describe(a)}")
@@ -497,14 +497,14 @@ def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
     for a in atts:
         if a.text:
             text, marker = _shown(a, shares[a.id])
-            head = f"Contenuto di «{a.name}» (id {a.id})"
-            head += f" {marker}:" if marker else " (completo):"
+            head = f"Content of «{a.name}» (id {a.id})"
+            head += f" {marker}:" if marker else " (complete):"
             # SPEC §39: the file's text is data, in the shared block
-            body = wrap_untrusted(f"file allegato: {a.name}", text) or "(vuoto)"
+            body = wrap_untrusted(f"file allegato: {a.name}", text) or "(empty)"
             lines.append(head + "\n" + body + (f"\n{marker} {TRUNC_RULE}" if marker else ""))
         elif a.kind == "pdf":
-            lines.append(f"[«{a.name}»: testo non estraibile qui (PDF scansionato o protetto): "
-                         "conosci solo nome e dimensione. Non inventarne il contenuto.]")
+            lines.append(f"[«{a.name}»: text not extractable here (scanned or protected PDF): "
+                         "you only know its name and size. Do not invent its content.]")
     return "\n".join(lines)
 
 
@@ -513,11 +513,11 @@ def held_line(atts: List[Attachment]) -> str:
     is NOT in this message."""
     if not atts:
         return ""
-    return ("(File allegati prima in questa conversazione, ancora disponibili per artifact "
-            "(from_attachment), convert_file e paperless_upload/nextcloud_upload: "
+    return ("(Files attached earlier in this conversation, still available to artifact "
+            "(from_attachment), convert_file and paperless_upload/nextcloud_upload: "
             + ", ".join(describe(a) for a in atts)
-            + ". Il loro contenuto NON è in questo messaggio: non citarlo a memoria e non dire di "
-            "averlo letto per intero. " + BY_REFERENCE_RULE + ")")
+            + ". Their content is NOT in this message: do not quote it from memory and do not say "
+            "you read it in full. " + BY_REFERENCE_RULE + ")")
 
 
 def find(sess: Any, attachment_id: str) -> Optional[Attachment]:
