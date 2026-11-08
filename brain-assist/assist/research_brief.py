@@ -35,21 +35,22 @@ BRIEF_CHARS = 400
 PENDING_TTL_S = 15 * 60
 
 PROMPT = (
-    "Prepari il brief di una ricerca web chiesta dall'utente. Usa la conversazione e i "
-    "fatti della memoria per sciogliere i riferimenti impliciti («la mia azienda», «lì», "
-    "«che si dice») nei nomi propri. Rispondi SOLO con un oggetto JSON:\n"
-    '{"brief": "domanda di ricerca autonoma, nella lingua dell\'utente, che nomina i soggetti", '
-    '"entities": ["nomi propri da cercare: organizzazioni, luoghi, prodotti, persone pubbliche"], '
-    '"missing": ["fatto da cercare nella memoria dell\'utente, se ti manca"], '
+    "You prepare the brief of a web research the user asked for. Use the conversation and the "
+    "memory facts to resolve implicit references («la mia azienda», «lì», «che si dice») "
+    "into proper names. Answer ONLY with a JSON object:\n"
+    '{"brief": "self-contained research question, in the user\'s language, naming the subjects", '
+    '"entities": ["proper names to search for: organisations, places, products, public figures"], '
+    '"missing": ["fact to look up in the user\'s memory, if you lack it"], '
     '"question": "", "cancel": false}\n'
-    "Regole:\n"
-    "- Nel brief solo ciò che serve a trovare fonti pubbliche. Mai dettagli personali "
-    "dell'utente (salute, conflitti, nomi di persone private, cifre): restano privati.\n"
-    "- Se sai chi o cosa cercare, question = \"\".\n"
-    "- Se non sai chi o cosa cercare (es. «l'azienda» senza nome, né in conversazione né "
-    "in memoria), brief = \"\" e question = UNA domanda breve all'utente.\n"
-    "- cancel = true solo se è indicato che una ricerca era in sospeso e l'ultimo messaggio "
-    "vi rinuncia o parla d'altro.")
+    "Rules:\n"
+    "- In the brief only what is needed to find public sources. Never the user's personal "
+    "details (health, disputes, names of private people, figures): they stay private.\n"
+    "- If you know who or what to search for, question = \"\".\n"
+    "- If you do not know who or what to search for (e.g. «l'azienda» with no name, neither in "
+    "the conversation nor in memory), brief = \"\" and question = ONE short question to the "
+    "user, in the user's language.\n"
+    "- cancel = true only if it is stated that a research was pending and the last message "
+    "gives it up or talks about something else.")
 
 
 @dataclass
@@ -68,7 +69,7 @@ def _clean(text: str) -> str:
 def _history(hist: Sequence[dict]) -> str:
     prev = [m for m in hist if m.get("role") in ("user", "assistant")
             and isinstance(m.get("content"), str) and m["content"].strip()][-HIST_MESSAGES:]
-    return "\n".join(("Utente: " if m["role"] == "user" else "ERI: ")
+    return "\n".join(("User: " if m["role"] == "user" else "ERI: ")
                      + _clean(m["content"])[:HIST_CHARS] for m in prev)
 
 
@@ -128,15 +129,15 @@ async def describe_images(images: List[Any]) -> str:
 
 
 async def _ask_model(request: str, hist: str, memory: List[str], pending: bool) -> Optional[Dict[str, Any]]:
-    parts = [f"Richiesta di ricerca: {request}"]
+    parts = [f"Research request: {request}"]
     if pending:
-        parts.append("(Una ricerca era in sospeso in attesa di un chiarimento: l'ultimo messaggio "
-                     "dell'utente è la risposta, oppure una rinuncia.)")
+        parts.append("(A research was pending, waiting for a clarification: the user's last "
+                     "message is the answer, or a withdrawal.)")
     if hist:
-        parts.append("Conversazione recente:\n" + hist)
+        parts.append("Recent conversation:\n" + hist)
     if memory:
-        parts.append("Dalla memoria dell'utente (dati privati: usali solo per identificare il "
-                     "soggetto):\n" + "\n".join(f"- {x}" for x in memory))
+        parts.append("From the user's memory (private data: use it only to identify the "
+                     "subject):\n" + "\n".join(f"- {x}" for x in memory))
     try:
         r = await llm.chat([{"role": "system", "content": PROMPT},
                             {"role": "user", "content": "\n\n".join(parts)}],

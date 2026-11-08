@@ -47,8 +47,8 @@ def test_preset_is_a_valid_agent(client, fake):
                   "oapi__chef__crea_ricetta", "location"):
         assert not turn.allows(other), other
     ins = PRESET["instructions"]
-    for must in ("NON sei un medico", "conferma=true", "numero d'emergenza", "ask_user", "mai indovinare una dose",
-                 "SOLO all'utente stesso"):
+    for must in ("NOT a doctor", "conferma=true", "emergency number", "ask_user", "never guess a dose",
+                 "ONLY to the user themselves"):
         assert must in ins, must
 
 

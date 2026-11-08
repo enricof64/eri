@@ -25,6 +25,7 @@ import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
+import { renderAppSettings } from './app-settings.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices } from './chat-prefs-model.js';
@@ -111,6 +112,10 @@ const SECTIONS = [
   { id: 'chat',         admin: false, group: 'personale' },
   // SPEC §164: what ERI does by itself (sources, budget, quiet hours, digest) and its log
   { id: 'proattivo',    admin: false, group: 'personale' },
+  // SPEC §182: the apps' settings that are the person's choice (wake phrase,
+  // earcons, calls, screen privacy), edited here first; the phones' own
+  // switches listed read-only per device.
+  { id: 'telefono',     admin: false, group: 'personale' },
   // Former main-nav sections (DESIGN.md §4: «Utenti and Accessi become
   // sub-sections»): who may read whose memories (js/tabs/accessi.js) and an
   // administrator configuring another person's modules — for everyone else,
@@ -336,6 +341,7 @@ async function renderSection() {
     if (section === 'collegamenti') await renderCollegamenti(body);
     else if (section === 'chat')       await renderChatPrefs(body);
     else if (section === 'proattivo')  await renderProattivo(body);
+    else if (section === 'telefono')   await renderAppSettings(body);
     else if (section === 'panoramica')  await renderPanoramica(body);
     else if (section === 'servizi')     await renderServizi(body);
     else if (section === 'modelli')     await renderModelli(body);

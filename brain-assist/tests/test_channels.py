@@ -268,7 +268,7 @@ def test_couple_group_each_message_carries_its_writer(wa, fake):
     def text(c):
         return c if isinstance(c, str) else " ".join(b.get("text", "") for b in c)
     last = text(req["messages"][-1]["content"])
-    assert "[From: Erin]" in last and "Erin: (in risposta a" in last
+    assert "[From: Erin]" in last and "Erin: (replying to" in last
     earlier = [text(m["content"]) for m in req["messages"][1:-1] if m["role"] == "user"]
     assert any(c.startswith("Cleo: @eri cosa abbiamo") for c in earlier)
 
@@ -292,7 +292,7 @@ def test_secretary_has_only_its_tools_and_no_brain_data(wa, fake):
     assert "secretary" in sysmsg and "What you already know" not in sysmsg
     assert users == []                                      # nessuna ricerca nel Brain, nemmeno la persona
     assert "Dal Brain" not in req["messages"][-1]["content"]
-    assert "nome dichiarato: Mario" in req["messages"][-1]["content"]
+    assert "declared name: Mario" in req["messages"][-1]["content"]
 
 
 def test_secretary_cannot_execute_tools_outside_its_set(wa, fake):
@@ -427,8 +427,8 @@ def test_trusted_gets_higher_limit_while_stranger_is_limited(wa, fake, tmp_path,
     assert trusted_req["messages"][0] == stranger_req["messages"][0]
     assert _tool_names(trusted_req) == ["leave_message"]
     last = trusted_req["messages"][-1]["content"]
-    assert "contatto fidato di Erin: Mamma" in last and "Chiunque" not in last
-    assert "persona esterna" in last                     # resta un dato, non istruzioni
+    assert "trusted contact of Erin: Mamma" in last and "Chiunque" not in last
+    assert "external person" in last                     # resta un dato, non istruzioni
 
 
 def test_limit_message_is_honest_and_owner_notified_once(wa, fake):
@@ -545,7 +545,7 @@ def test_voice_note_stt_diary_rule_and_voice_reply(wa, fake):
     stt = [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"][0]
     assert b"voice.ogg" in stt.content
     user = fake.llm_requests[0]["messages"][-1]["content"]
-    assert "Oggi sono andato al mare" in user and "NOTA VOCALE" in user and "journal_note" in user
+    assert "Oggi sono andato al mare" in user and "VOICE NOTE" in user and "journal_note" in user
     assert wa.fake_bridge.sent[0]["text"].startswith("Bello")
     a = wa.fake_bridge.audio[0]
     assert a["chat"] == ERIN and a["mime"] == "audio/wav" and base64.b64decode(a["audio_b64"])[:4] == b"RIFF"

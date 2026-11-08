@@ -102,6 +102,20 @@ class AppContainer(context: Context) {
     }
 
     /**
+     * SPEC brain-assist §182: the person's app settings (wake phrase, earcons, calls Wi-Fi,
+     * screen privacy) synced with the server, where the web edits them first.
+     */
+    val appSettings: io.github.enricof64.eri.appsettings.AppSettingsSync by lazy {
+        io.github.enricof64.eri.appsettings.AppSettingsSync(context, this)
+    }
+
+    init {
+        val f = io.github.enricof64.eri.shared.appsettings.AppSettingsFields
+        excludedApps.onUserChange = { appSettings.changed(f.SCREEN_EXCLUDED_APPS) }
+        offlineVoice.onWakePhraseChanged = { appSettings.changed(f.WAKE_PHRASE) }
+    }
+
+    /**
      * ERI Chat offline (SPEC §16.9): se la domanda è informativa (meteo, agenda, batteria…)
      * la si legge dal telefono e la si passa al modello come fatto. null = niente da aggiungere.
      */

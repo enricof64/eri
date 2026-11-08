@@ -23,8 +23,9 @@ integrations/
 Sono tutti **facoltativi**: nessun servizio del Second Brain ne dipende e il
 compose non li avvia. [`hermes/`](hermes/README.md) serve a chi usa
 [Hermes Agent](https://github.com/NousResearch/hermes-agent) e vuole che legga e
-scriva nel proprio Second Brain; l'istanza dell'autore non lo usa più (da P9 la
-memoria di fine conversazione sta in brain-assist, SPEC §14).
+scriva nel proprio Second Brain. Non è l'assistente predefinito di ERI: quello è
+brain-assist, che fa già da sé memoria di fine conversazione, notifiche e canali
+(SPEC §14); Hermes resta un'opzione per chi lo preferisce.
 
 Il criterio è che il prossimo innesto — per esempio il plugin di
 un agente — entri aggiungendo una directory e nient'altro,

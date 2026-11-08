@@ -16,6 +16,7 @@
 Fictional people only (alice, bob, carol, dave, erin)."""
 import asyncio
 import json
+import os
 import time
 from pathlib import Path
 
@@ -212,8 +213,12 @@ def test_personal_code_identical_to_main(client, fake, monkeypatch, tmp_path, on
     else:
         monkeypatch.delenv("SPACES_ENABLED", raising=False)
     w = cg.build(client, fake, monkeypatch, tmp_path)
-    golden = json.loads(Path(__file__).with_name("golden_personal_code.json").read_text())
-    assert cg.snapshot(client, w) == golden
+    path = Path(__file__).with_name("golden_personal_code.json")
+    snap = cg.snapshot(client, w)
+    if os.getenv("REGEN_GOLDEN") == "1" and not on:
+        # an intended change of what ERI Code in Personal sees: rewrite the golden
+        path.write_text(json.dumps(snap, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    assert snap == json.loads(path.read_text())
 
 
 # ── who may use ERI Code in a work space ─────────────────────────────────────

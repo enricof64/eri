@@ -97,10 +97,13 @@ Then do the following:
 - **Return text the model can read.** Use short lines or a markdown table,
   never raw JSON, and keep within `clip()`. An empty result says so in words.
 - **The description is a prompt.** Say *when* to use the tool and what empty
-  parameters mean. If there is a two-step protocol, spell it out. Generic tools
-  describe themselves in English. Domain tools for Italian-speaking users have
-  Italian descriptions (for example `calendar_add`, `terapia_pianifica`).
-  Follow the neighbouring tools.
+  parameters mean. If there is a two-step protocol, spell it out. Every tool
+  description is in English, like all model-facing text (prompts, agent
+  instructions); the model still replies in the user's language (Italian by
+  default, see `LANGUAGE` in `assist/prompt.py`). Italian words the model must
+  recognise or write verbatim (a parameter name such as `farmaco`, an example
+  value) stay as quoted examples. CI rejects Italian system prompts
+  (`.github/scripts/prompt-language-check.py`).
 - **Act for the caller only.** Use `ctx.principal`. Never accept a user id
   from `args`. To restrict a tool to owners or certain tokens, use
   `owner_only=True` or `allow=lambda p: …`; `visible()` then hides it from

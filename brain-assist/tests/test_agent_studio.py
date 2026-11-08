@@ -209,28 +209,30 @@ def test_install_in_the_callers_language_then_switch(client, fam):
     r = client.post("/v1/agents/presets/eri-tarot/install", json={"lang": "en-GB"}, headers=A)
     assert r.status_code == 201, r.text
     a = r.json()
+    # model-facing text is English in every language; only the default reply language differs
     assert a["instructions"].startswith("You are ERI Tarot") and a["lang"] == "en"
+    assert "(default Italian)" not in a["instructions"]
     assert a["languages"] == ["en", "it"] and "i18n" not in a
     assert a["starters"][0].startswith("I did a reading")
     # the export carries the other language while the texts are the installed ones
     exp = client.get(f"/v1/agents/{a['id']}/export", headers=A).json()
-    assert exp["lang"] == "en" and exp["i18n"]["it"]["instructions"].startswith("Sei ERI Tarot")
+    assert exp["lang"] == "en" and "(default Italian)" in exp["i18n"]["it"]["instructions"]
     # switch: a new version, restorable
     r = client.put(f"/v1/agents/{a['id']}/language", json={"lang": "it"}, headers=A)
     assert r.status_code == 200, r.text
     b = r.json()
-    assert b["lang"] == "it" and b["instructions"].startswith("Sei ERI Tarot") and b["name"] == "ERI Tarot"
+    assert b["lang"] == "it" and "(default Italian)" in b["instructions"] and b["name"] == "ERI Tarot"
     vs = client.get(f"/v1/agents/{a['id']}/versions", headers=A).json()["versions"]
     assert vs[0]["note"] == "language it" and len(vs) == 2
     back = client.post(f"/v1/agents/{a['id']}/versions/{vs[1]['n']}/restore", headers=A).json()
-    assert back["instructions"].startswith("You are ERI Tarot") and back["lang"] == "en"
+    assert "(default Italian)" not in back["instructions"] and back["lang"] == "en"
     assert client.put(f"/v1/agents/{a['id']}/language", json={"lang": "fr"},
                       headers=A).json()["error"]["code"] == "agents.language_unknown"
     # only editors switch; bob cannot see alice's private agent at all
     assert client.put(f"/v1/agents/{a['id']}/language", json={"lang": "it"}, headers=B).status_code == 404
     # no language asked (older apps): the preset's own, as before
     rb = client.post("/v1/agents/presets/eri-tarot/install", json={}, headers=B).json()
-    assert rb["instructions"].startswith("Sei ERI Tarot") and rb["lang"] == "it"
+    assert "(default Italian)" in rb["instructions"] and rb["lang"] == "it"
 
 
 def test_import_falls_back_to_english_key_by_key(client, fam):

@@ -5,7 +5,7 @@ Modi:
   --weekly            doc `wealth-week-YYYY-WW`: patrimonio netto totale,
                       per conto, variazione vs settimana precedente
                       (stato in markdown/wealth/.wealth-state.json) +
-                      one-liner WhatsApp via Hermes (HMAC, deterministico).
+                      one-liner via la rotta push di brain-assist (HMAC, deterministico).
   --monthly [YYYY-MM] doc `wealth-spese-YYYY-MM`: spese del mese per
                       categoria (euristica sui commenti bancari, nessun LLM)
                       + top movimenti. Default: il mese appena concluso.
@@ -264,13 +264,19 @@ def save_state(state):
     os.replace(tmp, STATE_FILE)
 
 
-# ── Push WhatsApp (Hermes deliver-only, HMAC — nessun LLM) ────────────────
+# ── Push (brain-assist /v1/internal/push, HMAC — nessun LLM) ─────────────
+
+# brain-assist push endpoint (docker-compose.yml publishes it on 127.0.0.1:8790).
+DEFAULT_PUSH_URL = "http://127.0.0.1:8790/v1/internal/push/push"
+
 
 def push_whatsapp(msg):
-    url = _env_from_file(SB_ENV, "HERMES_PUSH_URL")
-    secret = _env_from_file(SB_ENV, "HERMES_PUSH_SECRET")
-    if not (url and secret):
-        log("Hermes push non configurato, salto")
+    # ERI_PUSH_* first; the legacy HERMES_PUSH_* names still work.
+    url = (_env_from_file(SB_ENV, "ERI_PUSH_URL") or _env_from_file(SB_ENV, "HERMES_PUSH_URL")
+           or DEFAULT_PUSH_URL)
+    secret = _env_from_file(SB_ENV, "ERI_PUSH_SECRET") or _env_from_file(SB_ENV, "HERMES_PUSH_SECRET")
+    if not secret:
+        log("ATTENZIONE: ERI_PUSH_SECRET non impostato, notifica NON inviata")
         return False
     body = json.dumps({"message": msg}, ensure_ascii=False).encode()
     sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()

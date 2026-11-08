@@ -328,7 +328,7 @@ def _with_env(service: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
     sposta sulla UI un connettore alla volta."""
     merged = {}
     for k, var in (conn_catalog.CONNECTORS.get(service, {}).get("env") or {}).items():
-        v = os.getenv(var, "")
+        v = conn_catalog.getenv(var)
         if v:
             merged[k] = v
     merged.update({k: v for k, v in (cfg or {}).items() if v not in ("", None)})

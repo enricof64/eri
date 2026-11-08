@@ -44,48 +44,50 @@ DEFAULT_WORDS = (
 LONG_JOB_NOTE = "Lavoro lungo ·"
 
 LEDGER_PROMPT = (
-    "Estrai le richieste ESPLICITE dell'utente dai suoi messaggi: cosa vuole ottenere, vincoli, "
-    "formato, cose da includere o da considerare. Non inventare richieste che non ci sono e non "
-    "aggiungere buone pratiche generiche. Peso \"high\" se l'utente la indica come punto principale "
-    "(«il vero focus», «soprattutto», «importante», «mi raccomando»), la ripete o la scrive in "
-    "MAIUSCOLO; altrimenti \"normal\". Rispondi SOLO con JSON: "
-    "{{\"requirements\":[{{\"req\":\"la richiesta in poche parole\",\"weight\":\"high|normal\","
-    "\"quote\":\"le parole dell'utente\"}}]}}, al massimo {n} voci."
+    "Extract the user's EXPLICIT requests from their messages: what they want to achieve, constraints, "
+    "format, things to include or to consider. Do not invent requests that are not there and do not "
+    "add generic good practices. Weight \"high\" if the user marks it as the main point "
+    "(«il vero focus», «soprattutto», «importante», «mi raccomando»), repeats it or writes it in "
+    "CAPITALS; otherwise \"normal\". Write `req` in the user's language. Answer ONLY with JSON: "
+    "{{\"requirements\":[{{\"req\":\"the request in a few words\",\"weight\":\"high|normal\","
+    "\"quote\":\"the user's words\"}}]}}, at most {n} items."
 )
 
 RUBRIC = (
-    "1. se l'utente ha chiesto di cercare o di guardare cosa esiste: alternative reali confrontate "
-    "(pro, contro, licenza, costo);\n"
-    "2. per un piano: ogni fase ha test o criteri di completamento verificabili;\n"
-    "3. rischi principali e come ridurli;\n"
-    "4. se si riusa codice o librerie: licenze indicate;\n"
-    "5. nessun fatto inventato (nomi, numeri, versioni non verificabili vanno segnalati come da "
-    "verificare);\n"
-    "6. formato e lingua richiesti rispettati."
+    "1. if the user asked to search or to look at what exists: real alternatives compared "
+    "(pros, cons, licence, cost);\n"
+    "2. for a plan: every phase has verifiable tests or completion criteria;\n"
+    "3. main risks and how to reduce them;\n"
+    "4. if code or libraries are reused: licences stated;\n"
+    "5. no invented facts (names, numbers, versions that cannot be verified must be flagged as to "
+    "be checked);\n"
+    "6. requested format and language respected."
 )
 
 REVIEW_PROMPT = (
-    "Sei un revisore severo. Valuta la BOZZA ({kind}) rispetto a: (a) le richieste dell'utente "
-    "elencate: per ognuna di' dove è coperta e se lo è davvero (ok, partial o missing), ripetendo "
-    "il testo della richiesta così com'è; (b) questa griglia fissa, applicando solo le voci "
-    "pertinenti:\n{rubric}\nUna lacuna è \"high\" se riguarda una richiesta high o rende la bozza "
-    "poco utile. Rispondi SOLO con JSON: {{\"coverage\":[{{\"req\":\"...\",\"where\":\"sezione o "
-    "punto della bozza\",\"status\":\"ok|partial|missing\"}}],\"gaps\":[{{\"issue\":\"...\","
-    "\"weight\":\"high|normal\",\"fix\":\"cosa aggiungere o correggere\"}}]}}"
+    "You are a strict reviewer. Evaluate the DRAFT ({kind}) against: (a) the user's listed "
+    "requests: for each one say where it is covered and whether it really is (ok, partial or "
+    "missing), repeating the request text exactly as it is; (b) this fixed rubric, applying only "
+    "the relevant items:\n{rubric}\nA gap is \"high\" if it concerns a high request or makes the "
+    "draft of little use. Write `where`, `issue` and `fix` in the draft's language. Answer ONLY "
+    "with JSON: {{\"coverage\":[{{\"req\":\"...\",\"where\":\"section or "
+    "point of the draft\",\"status\":\"ok|partial|missing\"}}],\"gaps\":[{{\"issue\":\"...\","
+    "\"weight\":\"high|normal\",\"fix\":\"what to add or correct\"}}]}}"
 )
 
 REVISE_PROMPT = (
-    "Riscrivi la bozza ({kind}) correggendo le lacune elencate, prima di tutto quelle high. "
-    "Mantieni tutto ciò che è già buono, la stessa lingua e lo stesso formato markdown; non "
-    "inventare fatti: se un dato manca scrivi che va verificato. Rispondi con il documento "
-    "COMPLETO; in fondo aggiungi un blocco ```json con {{\"coverage\":[{{\"req\":\"...\",\"where\":"
-    "\"...\",\"status\":\"ok|partial|missing\"}}]}} aggiornato per le richieste dell'utente."
+    "Rewrite the draft ({kind}) fixing the listed gaps, the high ones first. "
+    "Keep everything that is already good, the same language and the same markdown format; do not "
+    "invent facts: if a piece of data is missing, write that it must be checked. Answer with the "
+    "COMPLETE document; at the end add a ```json block with {{\"coverage\":[{{\"req\":\"...\",\"where\":"
+    "\"...\",\"status\":\"ok|partial|missing\"}}]}} updated for the user's requests."
 )
 
 HINT_BLOCK = (
-    "[Nota: la richiesta sembra un lavoro grande con un risultato da consegnare. Se la direzione "
-    "non è chiara, prima fai con ask_user le domande mirate che servono. Se è chiara e ha più parti, valuta "
-    "piano_lavoro invece di rispondere in un solo turno. È solo un suggerimento: decidi tu.]"
+    "[Note: the request looks like a big job with a deliverable. If the direction "
+    "is not clear, first ask the targeted questions you need with ask_user. If it is clear and has "
+    "several parts, consider piano_lavoro instead of answering in a single turn. It is only a "
+    "suggestion: you decide.]"
 )
 
 ICON = {"ok": "✅", "partial": "⚠️", "missing": "❌"}
@@ -264,7 +266,7 @@ async def extract_ledger(texts: List[str]) -> List[Dict[str, str]]:
         return []
 
     f = flags()
-    user_content = "Messaggi dell'utente (dal più vecchio):\n\n" + "\n---\n".join(texts)
+    user_content = "The user's messages (oldest first):\n\n" + "\n---\n".join(texts)
 
     try:
         r = await llm.chat(
@@ -386,7 +388,7 @@ async def review(draft: str, ledger: List[Dict[str, str]], kind: str) -> Optiona
     """Review draft against ledger using reasoning model."""
     f = flags()
     reqs_text = _reqs_text(ledger)
-    user_content = f"Richieste dell'utente:\n{reqs_text}\n\nBOZZA:\n{draft[:DRAFT_CHARS]}"
+    user_content = f"The user's requests:\n{reqs_text}\n\nDRAFT:\n{draft[:DRAFT_CHARS]}"
 
     try:
         r = await llm.chat(
@@ -449,9 +451,9 @@ async def revise(
         gap_lines.append(f"- {weight_prefix}{issue} → {fix}")
 
     user_content = (
-        f"Richieste dell'utente:\n{reqs_text}\n\n"
-        f"Lacune da correggere:\n" + "\n".join(gap_lines)
-        + f"\n\nBOZZA:\n{draft[:DRAFT_CHARS]}"
+        f"The user's requests:\n{reqs_text}\n\n"
+        f"Gaps to fix:\n" + "\n".join(gap_lines)
+        + f"\n\nDRAFT:\n{draft[:DRAFT_CHARS]}"
     )
 
     try:
