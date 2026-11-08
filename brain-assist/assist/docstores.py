@@ -403,6 +403,18 @@ async def put_new(c: NextcloudConf, folder: str, name: str, data: bytes, mime: s
     raise StoreError("Nextcloud: il nome continua a risultare occupato, caricamento annullato.")
 
 
+async def put_replace(c: NextcloudConf, folder: str, name: str, data: bytes, mime: str) -> str:
+    """PUT that REPLACES the file (Nextcloud keeps the previous ones in its own
+    file versions): for a backup that always has the same name."""
+    r = await _dav(c, "PUT", c.dav(f"{folder}/{name}"), timeout=UPLOAD_TIMEOUT_S, content=data,
+                   headers={"Content-Type": mime or "application/octet-stream"})
+    if r.status_code in (200, 201, 204):
+        return name
+    if r.status_code == 507:
+        raise StoreError("Nextcloud: spazio esaurito.")
+    raise StoreError(f"Nextcloud: caricamento non riuscito (HTTP {r.status_code}).")
+
+
 def nextcloud_link(c: NextcloudConf, folder: str, name: str) -> Optional[str]:
     base = _pub("PUBLIC_NEXTCLOUD_URL")
     if not base:

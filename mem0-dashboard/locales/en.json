@@ -2491,7 +2491,7 @@
         "new": "New agent",
         "edit": "Edit agent",
         "delete": "Delete agent",
-        "delete_confirm": "Delete the agent “{name}”? Its conversations stay, and continue without it.",
+        "delete_confirm": "Delete the agent “{name}”? It stays in the Studio's trash for 30 days; its conversations continue without it.",
         "saved": "Agent saved",
         "emoji": "Emoji",
         "model": "Model",
@@ -3618,11 +3618,27 @@
           "skills": "Skills"
         },
         "imp": {
-          "size": "The file is too large for a preset.",
+          "size": "The file is too large.",
           "json": "The file is not valid JSON.",
-          "shape": "This is not an agent preset.",
+          "shape": "This is neither an agent nor an agents backup file.",
           "name": "The preset has no name.",
-          "done": "«{name}» imported (private)"
+          "done": "«{name}» imported (private)",
+          "version": "The file was made by a newer ERI: update first.",
+          "title": "Import agents",
+          "lead": "{n} agents in the file. New agents are private.",
+          "new": "New",
+          "exists": "Already here: «{name}»",
+          "error": "Cannot import ({code})",
+          "unmapped": "Tools not available here: {list}",
+          "relink": "To re-link in «Tools»: {list}",
+          "knowledge": "{n} reference documents: check they exist here.",
+          "go": "Import",
+          "result": "Imported {n} agents, skipped {skip}, errors {error}",
+          "mode": {
+            "copy": "Make a copy",
+            "overwrite": "Replace mine",
+            "skip": "Skip"
+          }
         },
         "b": {
           "identity": "Identity",
@@ -3919,7 +3935,74 @@
           }
         },
         "update_available": "Update available",
-        "update_hint": "A newer version is in the catalog; your installed copy is unchanged."
+        "update_hint": "A newer version is in the catalog: «Update…» shows what changes and keeps your edits.",
+        "export_all": "Export all",
+        "export_all_hint": "One file with all your agents, to keep wherever you like: it is not published anywhere.",
+        "bk": {
+          "title": "Backup of your agents",
+          "hint": "Every save stays in the versions on the server (the last 30) and deleted agents stay in the trash for 30 days. Nothing is published to the hub unless you choose it.",
+          "auto": "Automatic copy in my Nextcloud",
+          "auto_hint": "Every night, only when something changed, in the file {file}. Nextcloud keeps the earlier copies in the file's versions.",
+          "folder": "Folder",
+          "save": "Save",
+          "run": "Copy now",
+          "saved": "Settings saved",
+          "done": "Copy saved in {path}",
+          "last": "Last copy: {when}",
+          "no_nc": "Connect your Nextcloud (Settings → Connections) to also get an automatic copy outside the server.",
+          "status": {
+            "ok": "done",
+            "error": "failed",
+            "no_nextcloud": "Nextcloud not connected"
+          }
+        },
+        "trash": {
+          "title": "Trash",
+          "hint": "Deleted agents stay here {days} days, with their versions.",
+          "when": "Deleted {when} · removed {purge}",
+          "restore": "Restore",
+          "purge": "Delete forever",
+          "purge_confirm": "Delete «{name}» and its versions forever?",
+          "restored": "«{name}» restored",
+          "moved": "«{name}» moved to the trash"
+        },
+        "upd": {
+          "btn": "Update…",
+          "title": "Update of «{name}»",
+          "versions": "Installed: {cur} · in the hub: {latest}",
+          "none": "No difference in the fields.",
+          "new_tools": "New tools: enabled only if you tick them",
+          "all_tools": "The new version asks for every tool: your choice stays.",
+          "removed": "Tools removed by the hub: {list}",
+          "unverified": "This hub is not verified: ticking a new tool counts as your confirmation.",
+          "merge": "Update and keep my changes",
+          "replace": "Replace with the hub's version",
+          "replace_confirm": "Replace the agent with the hub's version? Your changes stay in the versions.",
+          "ignore": "Ignore this update",
+          "no_base": "The installed version is not kept: you can only replace or ignore.",
+          "done": "«{name}» updated",
+          "done_conflicts": "«{name}» updated; your changes kept in: {list}",
+          "ignored": "Update ignored",
+          "f": {
+            "name": "Name",
+            "emoji": "Emoji",
+            "color": "Colour",
+            "description": "Description",
+            "model": "Model",
+            "summary": "What it is for",
+            "instructions": "Instructions",
+            "starters": "Starter prompts",
+            "keywords": "Keywords",
+            "knowledge": "Documents",
+            "tools": "Tools"
+          },
+          "who": {
+            "hub": "changed in the hub",
+            "mine": "changed by you",
+            "both": "changed by both: merged",
+            "conflict": "conflict: your version stays"
+          }
+        }
       },
       "hub": {
         "lead": "One catalogue of the agents and skills shipped with ERI and of the hubs your administrator added. Before installing you see what each item can do and tick what it may use.",

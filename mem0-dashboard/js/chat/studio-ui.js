@@ -59,6 +59,8 @@ const ST = {
   builder: null,       // {agent, base, selected, mode, prevInstr, busy}
   source: null,        // {server, tools}
   add: null,           // {tpl, probe}
+  trash: null,         // GET /v1/agents/trash (SPEC §185.3)
+  backup: null,        // GET /v1/agents/backup (SPEC §185.5)
 };
 // the builder's test chat (one at a time)
 const T = { sock: null, conv: null, msgs: [], turn: null, note: '' };
@@ -141,6 +143,7 @@ async function loadBasics() {
   if (!ST.mcp) jobs.push(assist('/v1/mcp').then(d => { ST.mcp = d; }).catch(() => { ST.mcp = { enabled: false, can_manage: false }; }));
   if (!ST.agentTpl) jobs.push(assist(`/v1/agents/templates?lang=${enc(lang)}`).then(d => { ST.agentTpl = d; }).catch(() => { ST.agentTpl = { templates: [], presets: [] }; }));
   if (ST.sub === 'sources' || ST.page === 'source') jobs.push(loadSources());
+  if (ST.sub === 'agents' && (!ST.trash || !ST.backup)) jobs.push(loadBackups());
   if (!jobs.length) return;
   await Promise.all(jobs);
   if (alive()) render();
@@ -157,6 +160,15 @@ async function loadSources() {
     ST.srcTpl = tpl;
     ST.integrations = (integ && integ.items) || [];
   } catch (e) { fail(e); ST.servers = ST.servers || []; ST.srcTpl = ST.srcTpl || { templates: [], groups: [] }; }
+}
+
+async function loadBackups() {
+  const [tr, bk] = await Promise.all([
+    assist('/v1/agents/trash').catch(() => ({ results: [] })),
+    assist('/v1/agents/backup').catch(() => null),
+  ]);
+  ST.trash = tr.results || [];
+  ST.backup = bk;
 }
 
 async function loadCatalogue(force = false) {
@@ -207,6 +219,7 @@ function headHtml() {
   return `<header class="chat-page-head st-head">` + ctx.sideButton() + `
       <h2>${escHtml(t('tab.chat.studio.title'))}</h2><span class="chat-grow"></span>
       <button type="button" class="btn chat-page-btn" data-st="import">${escHtml(t('tab.chat.studio.import'))}</button>
+      ${ST.sub === 'agents' ? `<button type="button" class="btn chat-page-btn" data-st="export-all" title="${escHtml(t('tab.chat.studio.export_all_hint'))}">${escHtml(t('tab.chat.studio.export_all'))}</button>` : ''}
       <button type="button" class="btn btn--primary chat-page-btn" data-st="new">＋ ${escHtml(t('tab.chat.agents.new'))}</button>
     </header>
     <p class="chat-auto-dim st-lead">${escHtml(t('tab.chat.studio.lead'))}</p>
@@ -250,7 +263,80 @@ function agentsHtml() {
   let html = sec(t('tab.chat.studio.mine'), g.mine, 'tab.chat.studio.mine_empty');
   if (g.shared.length) html += sec(t('tab.chat.studio.shared'), g.shared, 'tab.chat.studio.mine_empty');
   if (g.others.length) html += sec(t('tab.chat.studio.others'), g.others, 'tab.chat.studio.mine_empty');
-  return html;
+  return html + backupHtml() + trashHtml();
+}
+
+// ── backups (SPEC §185) ─────────────────────────────────────────────────────
+
+function backupHtml() {
+  const b = ST.backup;
+  let bodyHtml = `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.bk.hint'))}</p>`;
+  if (b && b.nextcloud) {
+    const lastHtml = b.last_at ? `<small class="chat-auto-dim">${escHtml(t('tab.chat.studio.bk.last', { when: when(b.last_at) }))} · ${escHtml(t(`tab.chat.studio.bk.status.${b.last_status || 'ok'}`))}${b.last_path ? ' · ' + escHtml(b.last_path) : ''}</small>` : '';
+    bodyHtml += `<form class="chat-form st-backup" data-st-form="backup">
+      <label class="chat-check"><input type="checkbox" name="enabled"${b.enabled ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.bk.auto'))}</label>
+      <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.bk.auto_hint', { file: b.file }))}</small>
+      <label>${escHtml(t('tab.chat.studio.bk.folder'))} <input name="folder" maxlength="300" value="${escHtml(b.folder || '')}"></label>
+      <div class="chat-form-actions"><button type="submit" class="btn">${escHtml(t('tab.chat.studio.bk.save'))}</button>
+        <button type="button" class="btn" data-st="backup-run">${escHtml(t('tab.chat.studio.bk.run'))}</button></div>
+      ${lastHtml}</form>`;
+  } else if (b) {
+    bodyHtml += note(t('tab.chat.studio.bk.no_nc'), 'idle');
+  }
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.bk.title'))}</h3>${bodyHtml}</section>`;
+}
+
+function trashHtml() {
+  const list = ST.trash || [];
+  if (!list.length) return '';
+  const rowsHtml = list.map(r => `<li class="chat-auto-item"><div class="chat-auto-row">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(r.emoji || '✦')}</span>
+      <strong>${escHtml(r.name)}</strong><span class="chat-grow"></span>
+      <button type="button" class="btn" data-st="untrash" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.studio.trash.restore'))}</button>
+      <button type="button" class="btn" data-st="purge" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.studio.trash.purge'))}</button></div>
+      <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.trash.when', { when: when(r.deleted_at), purge: when(r.purge_at) }))}</small></li>`).join('');
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.trash.title'))}</h3>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.trash.hint', { days: '30' }))}</p>
+    <ul class="chat-auto-list">${rowsHtml}</ul></section>`;
+}
+
+async function exportAll() {
+  try { download(SX.bundleFileName(), await assist('/v1/agents/export')); } catch (e) { fail(e); }
+}
+
+async function saveBackup(form) {
+  const fd = new FormData(form);
+  try {
+    ST.backup = await assist('/v1/agents/backup', { method: 'PUT',
+      body: { enabled: !!fd.get('enabled'), folder: String(fd.get('folder') || '') } });
+    toast(t('tab.chat.studio.bk.saved'));
+  } catch (e) { fail(e); }
+  render();
+}
+
+async function runBackup(btn) {
+  btn.disabled = true;
+  try {
+    ST.backup = await assist('/v1/agents/backup/run', { method: 'POST' });
+    toast(t('tab.chat.studio.bk.done', { path: ST.backup.last_path || '' }));
+  } catch (e) { fail(e); }
+  render();
+}
+
+async function untrash(id) {
+  try {
+    const a = await assist(`/v1/agents/trash/${enc(id)}/restore`, { method: 'POST' });
+    toast(t('tab.chat.studio.trash.restored', { name: a.name }));
+    await ctx.reloadAgents();
+  } catch (e) { fail(e); }
+  await loadBackups(); render();
+}
+
+async function purge(id) {
+  const r = (ST.trash || []).find(x => x.id === id);
+  if (!confirm(t('tab.chat.studio.trash.purge_confirm', { name: r ? r.name : '' }))) return;
+  try { await assist(`/v1/agents/trash/${enc(id)}`, { method: 'DELETE' }); } catch (e) { fail(e); }
+  await loadBackups(); render();
 }
 
 // ── templates and presets ───────────────────────────────────────────────────
@@ -276,7 +362,8 @@ function presetsHtml() {
       actionBtn = `<button type="button" class="btn btn--primary" data-hub="review" data-key="${escHtml(r.key)}">${escHtml(t('tab.chat.studio.install'))}</button>`;
     } else if (r.action === 'open' || r.action === 'update') {
       actionBtn = `<button type="button" class="btn" data-st="edit" data-id="${escHtml(r.installedId)}">${escHtml(t('tab.chat.studio.open'))}</button>`;
-      if (r.action === 'update') actionBtn += `<small class="chat-auto-dim">${escHtml(t('tab.chat.studio.update_hint'))}</small>`;
+      if (r.action === 'update') actionBtn += `<button type="button" class="btn btn--primary" data-st="hub-update" data-id="${escHtml(r.installedId)}">${escHtml(t('tab.chat.studio.upd.btn'))}</button>
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.update_hint'))}</small>`;
     }
     let badges = '';
     if (r.origin) badges += badge('Hub · ' + r.origin, 'idle');
@@ -921,15 +1008,116 @@ async function exportAgent(id) {
 
 async function importFile(file) {
   if (!file) return;
-  if (file.size > SX.PRESET_MAX_BYTES) { toast(t('tab.chat.studio.imp.size')); return; }
-  const r = SX.parsePreset(await file.text());
+  if (file.size > SX.BUNDLE_MAX_BYTES) { toast(t('tab.chat.studio.imp.size')); return; }
+  const text = await file.text();
+  const r = SX.parseImport(text);
   if (r.error) { toast(t(`tab.chat.studio.imp.${r.error}`)); return; }
-  try {
-    const a = await assist('/v1/agents/import', { body: { preset: r.preset, lang } });
-    await ctx.reloadAgents();
-    toast(t('tab.chat.studio.imp.done', { name: a.name }));
-    openBuilder(findAgent(a.id) || a);
-  } catch (e) { fail(e); }
+  let plan;
+  try { plan = await assist('/v1/agents/import/bundle', { body: { bundle: r.bundle, dry_run: true } }); } catch (e) { fail(e); return; }
+  const c = SX.importCounts(plan.results);
+  const single = !Array.isArray(r.bundle) && !('format' in r.bundle);
+  if (single && !c.conflicts && !c.error) {
+    // one preset file, nothing to decide: installed in my language (§17.8)
+    const p = SX.parsePreset(text);
+    if (p.error) { toast(t(`tab.chat.studio.imp.${p.error}`)); return; }
+    try {
+      const a = await assist('/v1/agents/import', { body: { preset: p.preset, lang } });
+      await ctx.reloadAgents();
+      toast(t('tab.chat.studio.imp.done', { name: a.name }));
+      openBuilder(findAgent(a.id) || a);
+    } catch (e) { fail(e); }
+    return;
+  }
+  importModal(r.bundle, plan.results || []);
+}
+
+function importModal(bundle, results) {
+  const modeSel = r => `<select data-imp="${escHtml(String(r.index))}">`
+    + SX.IMPORT_MODES.map(m => `<option value="${escHtml(m)}"${m === r.action ? ' selected' : ''}>${escHtml(t(`tab.chat.studio.imp.mode.${m}`))}</option>`).join('')
+    + '</select>';
+  const rowsHtml = results.map(r => {
+    let stateHtml;
+    if (r.action === 'error') stateHtml = badge(t('tab.chat.studio.imp.error', { code: r.error || '?' }), 'err');
+    else if (r.target) stateHtml = badge(t('tab.chat.studio.imp.exists', { name: r.target.name }), 'warn') + ' ' + modeSel(r);
+    else stateHtml = badge(t('tab.chat.studio.imp.new'), 'ok');
+    const extra = [];
+    if ((r.unmapped_tools || []).length) extra.push(t('tab.chat.studio.imp.unmapped', { list: r.unmapped_tools.join(', ') }));
+    if ((r.missing_servers || []).length) extra.push(t('tab.chat.studio.imp.relink', { list: r.missing_servers.join(', ') }));
+    if (r.knowledge) extra.push(t('tab.chat.studio.imp.knowledge', { n: String(r.knowledge) }));
+    return `<li class="chat-auto-item"><div class="chat-auto-row"><strong>${escHtml(r.name || '?')}</strong>
+      <span class="chat-grow"></span>${stateHtml}</div>`
+      + extra.map(x => `<small class="chat-auto-dim">${escHtml(x)}</small>`).join('<br>') + '</li>';
+  }).join('');
+  const bk = modal(`<h2 id="st-imp-h">${escHtml(t('tab.chat.studio.imp.title'))}</h2>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.imp.lead', { n: String(results.length) }))}</p>
+    <ul class="chat-auto-list">${rowsHtml}</ul>
+    <div class="chat-form-actions"><span class="chat-grow"></span>
+      <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+      <button type="button" class="btn btn--primary" data-go>${escHtml(t('tab.chat.studio.imp.go'))}</button></div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'st-imp-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.querySelector('[data-go]').onclick = async e => {
+    e.target.disabled = true;
+    const chosen = {};
+    bk.querySelectorAll('select[data-imp]').forEach(s => { chosen[s.dataset.imp] = s.value; });
+    try {
+      const out = await assist('/v1/agents/import/bundle',
+        { body: { bundle, on_conflict: 'copy', decisions: SX.importDecisions(results, chosen) } });
+      const c = out.counts || {};
+      bk.remove();
+      toast(t('tab.chat.studio.imp.result', { n: String((c.create || 0) + (c.copy || 0) + (c.overwrite || 0)),
+        skip: String(c.skip || 0), error: String(c.error || 0) }));
+      await ctx.reloadAgents();
+      render();
+    } catch (err) { fail(err); e.target.disabled = false; }
+  };
+}
+
+async function hubUpdateModal(id) {
+  const a = findAgent(id);
+  let pv;
+  try { pv = await assist(`/v1/agents/${enc(id)}/hub-update`); } catch (e) { fail(e); return; }
+  const name = a ? a.name : '';
+  const changes = SX.updateChanges(pv.changes).map(c => `<li class="chat-auto-item"><div class="chat-auto-row">
+      <strong>${escHtml(t(`tab.chat.studio.upd.f.${c.field}`))}</strong><span class="chat-grow"></span>
+      ${badge(t(`tab.chat.studio.upd.who.${c.who}`), c.who === 'conflict' ? 'warn' : (c.who === 'mine' ? 'idle' : 'ok'))}</div></li>`).join('');
+  const toolsHtml = (pv.new_tools || []).map(x => `<label class="chat-check"><input type="checkbox" data-upd-tool="${escHtml(x.tool)}"> ${escHtml(x.tool)}${x.group ? ' · ' + escHtml(x.group) : ''}</label>`).join('');
+  const bk = modal(`<h2 id="st-upd-h">${escHtml(t('tab.chat.studio.upd.title', { name }))}</h2>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.upd.versions', { cur: pv.current.version || (pv.current.sha256 || '').slice(0, 8), latest: pv.latest.version || (pv.latest.sha256 || '').slice(0, 8) }))}</p>
+    <ul class="chat-auto-list">${changes || `<li class="chat-auto-empty">${escHtml(t('tab.chat.studio.upd.none'))}</li>`}</ul>`
+    + (toolsHtml ? `<fieldset class="st-upd-tools"><legend>${escHtml(t('tab.chat.studio.upd.new_tools'))}</legend>${toolsHtml}</fieldset>` : '')
+    + (toolsHtml && !pv.verified ? note(t('tab.chat.studio.upd.unverified'), 'warn') : '')
+    + (pv.wants_all_tools ? note(t('tab.chat.studio.upd.all_tools'), 'idle') : '')
+    + ((pv.removed_tools || []).length ? note(t('tab.chat.studio.upd.removed', { list: pv.removed_tools.join(', ') }), 'idle') : '')
+    + (pv.can_merge ? '' : note(t('tab.chat.studio.upd.no_base'), 'warn')) + `
+    <div class="chat-form-actions chat-auto-actions">
+      <button type="button" class="btn" data-close>${escHtml(t('common.close'))}</button><span class="chat-grow"></span>
+      <button type="button" class="btn" data-upd="ignore">${escHtml(t('tab.chat.studio.upd.ignore'))}</button>
+      <button type="button" class="btn" data-upd="replace">${escHtml(t('tab.chat.studio.upd.replace'))}</button>
+      ${pv.can_merge ? `<button type="button" class="btn btn--primary" data-upd="merge">${escHtml(t('tab.chat.studio.upd.merge'))}</button>` : ''}</div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'st-upd-h');
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  bk.addEventListener('click', async e => {
+    const b = e.target.closest('[data-upd]');
+    if (!b) return;
+    const mode = b.dataset.upd;
+    if (mode === 'replace' && !confirm(t('tab.chat.studio.upd.replace_confirm'))) return;
+    const accept = [...bk.querySelectorAll('[data-upd-tool]:checked')].map(x => x.dataset.updTool);
+    b.disabled = true;
+    try {
+      const out = await assist(`/v1/agents/${enc(id)}/hub-update`, { body: { mode, sha256: pv.latest.sha256,
+        commit: pv.latest.commit || null, accept_tools: mode === 'ignore' ? [] : accept,
+        confirm_unverified: accept.length > 0 } });
+      bk.remove();
+      if (mode === 'ignore') toast(t('tab.chat.studio.upd.ignored'));
+      else if ((out.conflicts || []).length) toast(t('tab.chat.studio.upd.done_conflicts', { name,
+        list: out.conflicts.map(f => t(`tab.chat.studio.upd.f.${f}`)).join(', ') }));
+      else toast(t('tab.chat.studio.upd.done', { name }));
+      await ctx.reloadAgents();
+      hubUi.load();
+      render();
+    } catch (err) { fail(err); b.disabled = false; }
+  });
 }
 
 async function duplicate(id) {
@@ -1050,6 +1238,7 @@ async function onClick(e) {
     if (to === 'sources') loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); });
     if (to === 'presets') reloadPresets().then(() => { if (alive() && ST.sub === 'presets' && ST.page === 'list') render(); });
     if (to === 'skills') skillsUi.load();
+    if (to === 'agents') loadBackups().then(() => { if (alive() && ST.sub === 'agents' && ST.page === 'list') render(); });
     return;
   }
   if ((ST.sub === 'presets' || ST.sub === 'skills') && hubUi.onClick(e)) return;
@@ -1064,6 +1253,11 @@ async function onClick(e) {
     case 'chat': leaveBuilder(); ctx.startChat(id); break;
     case 'dup': duplicate(id); break;
     case 'export': exportAgent(id); break;
+    case 'export-all': exportAll(); break;
+    case 'backup-run': runBackup(b); break;
+    case 'untrash': untrash(id); break;
+    case 'purge': purge(id); break;
+    case 'hub-update': hubUpdateModal(id); break;
     case 'export-form': {
       const body = currentBody();
       download(SX.exportFileName(body.name), SX.presetFromAgent(body));
@@ -1134,8 +1328,9 @@ async function onClick(e) {
       const a = ST.builder.agent;
       if (!confirm(t('tab.chat.agents.delete_confirm', { name: a.name }))) return;
       try { await assist(`/v1/agents/${enc(a.id)}`, { method: 'DELETE' }); } catch (err) { fail(err); return; }
-      leaveBuilder(); ST.page = 'list';
-      await ctx.reloadAgents(); render();
+      toast(t('tab.chat.studio.trash.moved', { name: a.name }));
+      leaveBuilder(); ST.page = 'list'; ST.trash = null;
+      await ctx.reloadAgents(); await loadBackups(); render();
       break;
     }
     case 'drop-tool': {
@@ -1220,6 +1415,7 @@ function onSubmit(e) {
   else if (f === 'skill-import') skillsUi.submitImport(e.target);
   else if (f === 'skill-collection') skillsUi.submitCollection(e.target);
   else if (f === 'add') saveAdd();
+  else if (f === 'backup') saveBackup(e.target);
   else if (f === 'test') testSend(root.querySelector('.st-test-input')?.value || '');
 }
 

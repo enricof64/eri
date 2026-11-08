@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
+from . import backup
 from . import service as svc
 from . import studio
 
@@ -129,6 +130,8 @@ class ImportIn(BaseModel):
 async def import_agent(req: ImportIn, p: Principal = Depends(require_principal)):
     """A new private agent from a preset JSON (the export format)."""
     owner, acc = await _owner(req.owner, p)
+    if req.preset.get("format") == backup.FORMAT:
+        raise ApiError(422, "agents.preset_is_bundle", "this is an agents bundle: POST /v1/agents/import/bundle")
     return svc.public(studio.import_preset(req.preset, p, owner, lang=req.lang), acc)
 
 
@@ -221,6 +224,125 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     return svc.public(a, acc)
 
 
+# ── backups (SPEC §185): bundle export/import, trash, automatic copy ───────
+
+@router.get("/export")
+async def export_bundle(owner: Optional[str] = Query(None, max_length=64),
+                        ids: Optional[str] = Query(None, max_length=8000),
+                        p: Principal = Depends(require_principal)):
+    """Every agent of the caller (or of a shared account it belongs to) that
+    it may edit, archived ones too, as one versioned bundle file. `ids`
+    (comma separated) narrows it. Never published anywhere: it is a download."""
+    o, acc = await _owner(owner, p)
+    want = [x for x in (ids or "").split(",") if x.strip()] or None
+    return backup.bundle(backup.editable_agents(acc, o, want))
+
+
+class BundleIn(BaseModel):
+    bundle: Any
+    owner: Optional[str] = Field(None, max_length=64)
+    on_conflict: str = Field("copy", max_length=16)
+    decisions: Optional[Dict[str, str]] = None   # entry index -> copy | overwrite | skip
+    dry_run: bool = False
+
+
+@router.post("/import/bundle")
+async def import_bundle(req: BundleIn, p: Principal = Depends(require_principal)):
+    """A bundle (or a single preset, or a list of presets): `dry_run` lists
+    what would happen to each entry (create, or the conflict and its
+    decision); otherwise applies it. New agents are always private."""
+    o, acc = await _owner(req.owner, p)
+    entries = backup.parse(req.bundle)
+    return backup.run_import(entries, p, acc, o, req.on_conflict, req.decisions, req.dry_run)
+
+
+@router.get("/trash")
+async def list_trash(p: Principal = Depends(require_principal)):
+    """Deleted agents the caller could edit, newest first, kept
+    `TRASH_DAYS` days with their versions."""
+    acc = await history.access(p)
+    svc.store().expire_trash()
+    rows = [r for r in svc.store().trashed(acc.scoped("all")) if svc.can_edit(r, acc)]
+    return {"results": [backup.trash_view(r) for r in rows]}
+
+
+def _trashed(aid: str, acc: Any) -> Dict[str, Any]:
+    r = svc.store().trashed_one(aid)
+    if r is None or not svc.can_edit(r, acc):
+        raise ApiError(404, "agents.not_found", "agent not found in the trash")
+    return r
+
+
+@router.post("/trash/{aid}/restore")
+async def restore_trash(aid: str, p: Principal = Depends(require_principal)):
+    """Brings a deleted agent back with its id, its versions and its link
+    to the hub; conversations bound to it find it again."""
+    acc = await history.access(p)
+    _trashed(aid, acc)
+    a = svc.store().untrash(aid)
+    if a is None:
+        raise ApiError(409, "agents.trash_conflict", "an agent with this id exists")
+    studio.record_version(a, p.user_id, "restore from trash")
+    return svc.public(a, acc)
+
+
+@router.delete("/trash/{aid}")
+async def purge_trash(aid: str, p: Principal = Depends(require_principal)):
+    acc = await history.access(p)
+    _trashed(aid, acc)
+    svc.store().delete(aid)
+    return {"deleted": aid}
+
+
+class BackupIn(BaseModel):
+    enabled: Optional[bool] = None
+    folder: Optional[str] = Field(None, max_length=300)
+
+
+def _backup_view(d: Dict[str, Any], nextcloud: bool) -> Dict[str, Any]:
+    return {"enabled": bool(d.get("enabled")), "folder": d.get("folder") or backup.DEFAULT_FOLDER,
+            "file": backup.BACKUP_FILE, "nextcloud": nextcloud, "last_at": d.get("last_at"),
+            "last_status": d.get("last_status"), "last_path": d.get("last_path")}
+
+
+async def _has_nextcloud(uid: str) -> bool:
+    from .. import docstores
+    try:
+        return await docstores.nextcloud_conf(uid) is not None
+    except Exception:  # noqa: BLE001 - the registry may be down: just say «no»
+        return False
+
+
+@router.get("/backup")
+async def get_backup(p: Principal = Depends(require_principal)):
+    """The caller's automatic copy of its own agents in its own Nextcloud."""
+    return _backup_view(svc.store().backup_prefs(p.user_id), await _has_nextcloud(p.user_id))
+
+
+@router.put("/backup")
+async def put_backup(req: BackupIn, p: Principal = Depends(require_principal)):
+    kw: Dict[str, Any] = {}
+    if req.folder is not None:
+        kw["folder"] = backup.clean_folder(req.folder)
+    if req.enabled is not None:
+        kw["enabled"] = req.enabled
+    has = await _has_nextcloud(p.user_id)
+    if req.enabled and not has:
+        raise ApiError(409, "agents.backup_no_nextcloud", "connect your Nextcloud first")
+    return _backup_view(svc.store().set_backup_prefs(p.user_id, **kw), has)
+
+
+@router.post("/backup/run")
+async def run_backup(p: Principal = Depends(require_principal)):
+    """Writes the copy now (even when nothing changed)."""
+    out = await backup.backup_now(p.user_id, force=True)
+    if out["status"] == "no_nextcloud":
+        raise ApiError(409, "agents.backup_no_nextcloud", "connect your Nextcloud first")
+    if out["status"] == "error":
+        raise ApiError(502, "agents.backup_failed", "Nextcloud did not accept the file")
+    return {**_backup_view(svc.store().backup_prefs(p.user_id), True), "agents": out["agents"]}
+
+
 @router.get("/{aid}")
 async def get_agent(aid: str, p: Principal = Depends(require_principal)):
     acc = await history.access(p)
@@ -305,6 +427,34 @@ async def put_language(aid: str, req: LanguageIn, p: Principal = Depends(require
     return svc.public(studio.switch_language(a, req.lang, p), acc)
 
 
+class HubUpdateIn(BaseModel):
+    mode: str = Field(..., max_length=16)               # merge | replace | ignore
+    sha256: str = Field(..., max_length=64)              # the preview's latest.sha256
+    commit: Optional[str] = Field(None, max_length=40)   # the preview's latest.commit
+    accept_tools: Optional[List[str]] = Field(None, max_length=200)
+    confirm_unverified: bool = False
+
+
+@router.get("/{aid}/hub-update")
+async def hub_update_preview(aid: str, p: Principal = Depends(require_principal)):
+    """What the hub's current version changes, field by field, against the
+    installed one and the local edits (SPEC §185.4). Editors only."""
+    from ..hub import update
+    acc = await history.access(p)
+    return await update.preview(svc.editable(aid, acc), p)
+
+
+@router.post("/{aid}/hub-update")
+async def hub_update_apply(aid: str, req: HubUpdateIn, p: Principal = Depends(require_principal)):
+    """«Aggiorna mantenendo le mie modifiche» (merge), «Sostituisci» (replace)
+    or «Ignora» (ignore). Every change is a new version."""
+    from ..hub import update
+    acc = await history.access(p)
+    out = await update.apply(svc.editable(aid, acc), p, req.mode.strip(), req.sha256, req.commit or "",
+                             req.accept_tools, req.confirm_unverified)
+    return {**out, "agent": svc.public(out["agent"], acc)}
+
+
 class PrefsIn(BaseModel):
     hidden: Optional[bool] = None
 
@@ -354,5 +504,5 @@ async def delete_agent(aid: str, p: Principal = Depends(require_principal)):
     delete; an admin may also remove an agent published to everyone."""
     acc = await history.access(p)
     svc.deletable(aid, acc)
-    svc.store().delete(aid)
-    return {"deleted": aid}
+    svc.store().trash(aid, p.user_id)        # SPEC §185.3: restorable for TRASH_DAYS days
+    return {"deleted": aid, "trash": True}

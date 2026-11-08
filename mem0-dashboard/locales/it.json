@@ -2557,7 +2557,7 @@
         "new": "Nuovo agente",
         "edit": "Modifica agente",
         "delete": "Elimina agente",
-        "delete_confirm": "Eliminare l'agente «{name}»? Le sue conversazioni restano e continuano senza di lui.",
+        "delete_confirm": "Eliminare l'agente «{name}»? Resta nel cestino dello Studio per 30 giorni; le sue conversazioni continuano senza di lui.",
         "saved": "Agente salvato",
         "emoji": "Emoji",
         "model": "Modello",
@@ -3696,11 +3696,27 @@
           "skills": "Skill"
         },
         "imp": {
-          "size": "Il file è troppo grande per un preset.",
+          "size": "Il file è troppo grande.",
           "json": "Il file non è un JSON valido.",
-          "shape": "Non è un preset di agente.",
+          "shape": "Non è un agente né un file di backup degli agenti.",
           "name": "Il preset non ha un nome.",
-          "done": "«{name}» importato (privato)"
+          "done": "«{name}» importato (privato)",
+          "version": "Il file è stato creato da una versione più recente di ERI: aggiorna prima.",
+          "title": "Importa agenti",
+          "lead": "{n} agenti nel file. Gli agenti nuovi sono privati.",
+          "new": "Nuovo",
+          "exists": "Esiste già: «{name}»",
+          "error": "Non importabile ({code})",
+          "unmapped": "Strumenti non disponibili qui: {list}",
+          "relink": "Da ricollegare in «Strumenti»: {list}",
+          "knowledge": "{n} documenti di riferimento: controlla che esistano qui.",
+          "go": "Importa",
+          "result": "Importati {n} agenti, saltati {skip}, errori {error}",
+          "mode": {
+            "copy": "Crea una copia",
+            "overwrite": "Sostituisci il mio",
+            "skip": "Salta"
+          }
         },
         "b": {
           "identity": "Identità",
@@ -3997,7 +4013,74 @@
           }
         },
         "update_available": "Aggiornamento disponibile",
-        "update_hint": "Nel catalogo c'è una versione più recente; la copia installata resta com'è."
+        "update_hint": "Nel catalogo c'è una versione più recente: «Aggiorna…» mostra cosa cambia e tiene le tue modifiche.",
+        "export_all": "Esporta tutti",
+        "export_all_hint": "Un solo file con tutti i tuoi agenti, da conservare dove vuoi: non viene pubblicato da nessuna parte.",
+        "bk": {
+          "title": "Backup dei tuoi agenti",
+          "hint": "Ogni salvataggio resta tra le versioni sul server (le ultime 30) e gli agenti eliminati restano nel cestino per 30 giorni. Niente viene pubblicato nell'hub se non lo scegli tu.",
+          "auto": "Copia automatica nel mio Nextcloud",
+          "auto_hint": "Ogni notte, solo se qualcosa è cambiato, nel file {file}. Nextcloud tiene le copie precedenti tra le versioni del file.",
+          "folder": "Cartella",
+          "save": "Salva",
+          "run": "Copia adesso",
+          "saved": "Impostazioni salvate",
+          "done": "Copia salvata in {path}",
+          "last": "Ultima copia: {when}",
+          "no_nc": "Collega il tuo Nextcloud (Impostazioni → Collegamenti) per avere anche una copia automatica fuori dal server.",
+          "status": {
+            "ok": "riuscita",
+            "error": "non riuscita",
+            "no_nextcloud": "Nextcloud non collegato"
+          }
+        },
+        "trash": {
+          "title": "Cestino",
+          "hint": "Gli agenti eliminati restano qui {days} giorni, con le loro versioni.",
+          "when": "Eliminato {when} · si cancella {purge}",
+          "restore": "Ripristina",
+          "purge": "Elimina per sempre",
+          "purge_confirm": "Eliminare per sempre «{name}» e le sue versioni?",
+          "restored": "«{name}» ripristinato",
+          "moved": "«{name}» spostato nel cestino"
+        },
+        "upd": {
+          "btn": "Aggiorna…",
+          "title": "Aggiornamento di «{name}»",
+          "versions": "Installata: {cur} · nell'hub: {latest}",
+          "none": "Nessuna differenza nei campi.",
+          "new_tools": "Strumenti nuovi: si attivano solo se li spunti",
+          "all_tools": "La nuova versione chiede tutti gli strumenti: resta la tua scelta.",
+          "removed": "Strumenti tolti dall'hub: {list}",
+          "unverified": "Questo hub non è verificato: spuntare uno strumento nuovo vale come conferma.",
+          "merge": "Aggiorna mantenendo le mie modifiche",
+          "replace": "Sostituisci con la versione dell'hub",
+          "replace_confirm": "Sostituire l'agente con la versione dell'hub? Le tue modifiche restano tra le versioni.",
+          "ignore": "Ignora questo aggiornamento",
+          "no_base": "La versione installata non è conservata: puoi solo sostituire o ignorare.",
+          "done": "«{name}» aggiornato",
+          "done_conflicts": "«{name}» aggiornato; tenute le tue modifiche in: {list}",
+          "ignored": "Aggiornamento ignorato",
+          "f": {
+            "name": "Nome",
+            "emoji": "Emoji",
+            "color": "Colore",
+            "description": "Descrizione",
+            "model": "Modello",
+            "summary": "A cosa serve",
+            "instructions": "Istruzioni",
+            "starters": "Domande di partenza",
+            "keywords": "Parole chiave",
+            "knowledge": "Documenti",
+            "tools": "Strumenti"
+          },
+          "who": {
+            "hub": "cambiato nell'hub",
+            "mine": "cambiato da te",
+            "both": "cambiato da entrambi: unito",
+            "conflict": "conflitto: resta la tua versione"
+          }
+        }
       },
       "hub": {
         "lead": "Un solo catalogo degli agenti e delle skill inclusi in ERI e degli hub aggiunti dall'amministratore. Prima di installare vedi cosa può fare ogni elemento e spunti cosa può usare.",
