@@ -450,6 +450,21 @@ def context_messages(cid: str, upto: Optional[str], turns: int,
     return out[starts[-turns]:] if len(starts) > turns > 0 else out
 
 
+def branch_packs(cid: str, upto: Optional[str] = None) -> Dict[str, str]:
+    """SPEC §180.5: `{pack: "replay"}` for the tool packs the assistant
+    messages of the branch ending at `upto` (None = the current leaf) loaded."""
+    st = store()
+    conv = st.get_conversation(cid)
+    if conv is None:
+        return {}
+    out: Dict[str, str] = {}
+    for m in st.branch(cid, upto if upto is not None else conv.get("current_leaf_id")):
+        for pid in ((m.get("meta") or {}).get("packs") or []) if m["role"] == "assistant" else []:
+            if isinstance(pid, str) and pid:
+                out.setdefault(pid, "replay")
+    return out
+
+
 def _context_block(conv: Optional[Dict[str, Any]]) -> str:
     """Project instructions: a line of the USER message (user data, not
     system rules). The condensed summary (SPEC §34) is its own message."""
@@ -549,6 +564,10 @@ def prepare_turn(p: Any, sess: Any, channel: Optional[Dict[str, Any]] = None,
         state = condensed_state(cid, upto if upto is not None else cur.get("current_leaf_id"))
         sess.history = context_messages(cid, upto, RELOAD_TURNS,
                                         after=(state or {}).get("upto_id"))
+        if hasattr(sess, "packs"):
+            # SPEC §180.5: the packs the conversation loaded, whole branch (the
+            # next turn pins their CURRENT text: the stored messages have none)
+            sess.packs, sess.packs_cid = branch_packs(cid, upto), cid
 
     conv: Optional[Dict[str, Any]] = None
     b: Optional[Binding] = None
@@ -659,7 +678,12 @@ def tool_calls_of(messages: List[dict]) -> List[Tuple[str, Dict[str, Any]]]:
                 args = json.loads(fn.get("arguments") or "{}")
             except ValueError:
                 args = {}
-            out.append((fn.get("name") or "", args if isinstance(args, dict) else {}))
+            name, args = fn.get("name") or "", args if isinstance(args, dict) else {}
+            if name == "use_tool" and isinstance(args.get("name"), str):
+                # SPEC §180.5: a pack tool called through the dispatcher counts as itself
+                inner = args.get("args")
+                name, args = args["name"], inner if isinstance(inner, dict) else {}
+            out.append((name, args))
     return out
 
 
@@ -847,6 +871,9 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
     loaded = skills_loaded(turn_messages)
     if loaded:          # SPEC §42.8: ids only, replayed with the current text
         meta["skills"] = loaded
+    packs = [k for k, v in (timings.get("packs") or {}).items() if v != "history"]
+    if packs:           # SPEC §180.5: the tool packs this turn brought in, ids only
+        meta["packs"] = packs
     if artifacts:       # SPEC §18: refs only, the content lives in the artifact store
         meta["artifacts"] = [{k: a[k] for k in ("id", "version", "type", "title", "language")
                               if a.get(k) is not None} for a in artifacts]

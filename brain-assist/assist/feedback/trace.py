@@ -131,7 +131,7 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
     for e in (timings.get("tools") or [])[:MAX_TOOLS]:
         if not isinstance(e, dict):
             continue
-        d = {k: e[k] for k in ("tool", "source", "results", "ms", "ok", "err", "prefetch")
+        d = {k: e[k] for k in ("tool", "source", "results", "ms", "ok", "err", "prefetch", "via")
              if e.get(k) is not None}
         if "err" in d:
             d["err"] = str(d["err"])[:80]
@@ -144,8 +144,9 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
                       "prompt_tokens": max((int(e.get("prompt_tokens") or 0) for e in llm), default=0),
                       "completion_tokens": sum(int(e.get("completion_tokens") or 0) for e in llm)}
         out["llm_steps"] = llm_steps(llm)
-    for k in ("model", "surface", "tools_offered", "tools_tokens", "tool_packs"):
-        if timings.get(k) not in (None, ""):         # SPEC §180.8: numbers and names only
+    for k in ("model", "surface", "tools_offered", "tools_tokens", "tool_packs", "packs",
+              "use_tool_errors"):
+        if timings.get(k) not in (None, "", {}):     # SPEC §180.8: numbers and names only
             out[k] = timings[k]
     limits: Dict[str, Any] = {}
     for k in ("loop_stopped", "loops", "truncated", "length_retry", "context_retry",

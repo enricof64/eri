@@ -31,6 +31,8 @@ READ_ONLY = frozenset({
     "ticket_get", "code_architecture", "leggi_documento",
     # runs in-process in an eval turn instead of as a background job (extract_tool)
     "estrai_da_documenti",
+    # SPEC §180: tool packs; use_tool's inner tool is checked again by its own name
+    "load_tools", "use_tool",
 })
 
 DENIED = ("{name}: not executed — read-only mode, this action is not available now. "

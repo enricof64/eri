@@ -50,11 +50,13 @@ def test_flag_defaults_off_and_reads_users_and_mode(monkeypatch):
     config.reset()
 
 
-def test_flag_on_changes_nothing_the_model_sees(people, client, monkeypatch):
-    """P0: the flag is read and recorded, the tools and the prompt are the same."""
+def test_flag_on_for_other_users_changes_nothing_the_model_sees(people, client, monkeypatch):
+    """The flag on for someone else: alice's tools and prompt are the same
+    (P1 changes them only for the listed users, test_tool_packs_p1)."""
     seen = []
     for on in (False, True):
         monkeypatch.setenv("TOOL_PACKS", "on" if on else "off")
+        monkeypatch.setenv("TOOL_PACKS_USERS", "bob")
         config.reset()
         people.llm_reply("Ciao!")
         r = client.post("/v1/assist", json={"text": "Ciao"}, headers=A)

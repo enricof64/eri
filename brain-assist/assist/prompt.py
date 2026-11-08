@@ -273,13 +273,14 @@ def _tail(out: str, clarify: bool, skills_block: str, cite: bool, irony: bool, p
 async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool = False, *,
                         client: str = "", offered: Optional[Sequence[str]] = None,
                         device: Sequence[str] = (), mcp: Optional[Sequence[Any]] = None,
-                        cite: bool = False, irony: bool = False) -> str:
+                        cite: bool = False, irony: bool = False, packs_index: str = "") -> str:
     """System prompt per profile. `assistant` is the app's (and the owner's or
     partner's on the channels); the others are the P9 channel variants.
     `clarify` (SPEC §111): add CLARIFY_RULE (the client offers ask_user).
     SPEC §114: `client` picks the style (voice or chat), `offered`/`mcp` the
     abilities (default: the role's block), `device` the phone rules, `cite`
-    and `irony` the sources and tone rules (SPEC §37)."""
+    and `irony` the sources and tone rules (SPEC §37). `packs_index` (SPEC
+    §180.4): the tool-pack index, after the abilities (fixed per profile)."""
     if variant.startswith("secretary"):
         # No persona and no Brain data: the secretary talks to strangers. The
         # owner's name is the only information.
@@ -312,6 +313,8 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
         abilities = await abilities_text(p, offered, mcp, client)
         if abilities:
             out += "\n" + abilities
+        if packs_index:
+            out += "\n" + packs_index
         # skills never here: the other members read this conversation
         return _tail(out, clarify, "", cite, irony, persona,
                      "What you already know (summary from the Brain):")
@@ -322,6 +325,8 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
     abilities = await abilities_text(p, offered, mcp, client, with_sources=True)
     if abilities:
         out += "\n" + abilities
+    if packs_index:
+        out += "\n" + packs_index
     # SPEC §42: the person's skills, constant for their skill set (it changes
     # only when they change it). Never in a shared account's conversation
     # (above: other members read it) nor in the channel variants.
