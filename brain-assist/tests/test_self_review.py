@@ -201,7 +201,7 @@ def test_live_creates_one_ticket_then_updates_it(env, tmp_path):
     cmd = "docker exec -w /app brain-assist python -m assist.eval run --set default --case rate " \
           "--compare 20261101-100000-default"
     assert "## Verifica" in body["body"] and cmd in body["body"] and "`default:rate`" in body["body"]
-    assert "## Per ERI Code" in body["body"] and "Non fare merge" in body["body"]
+    assert "## For ERI Code" in body["body"] and "Do not merge" in body["body"]
     assert "brain://chat/" in body["body"]
     assert req.headers["Idempotency-Key"].startswith("eri-review-alice-retrieval-")
     assert rep["problems"][0]["ticket"]["action"] == "created"

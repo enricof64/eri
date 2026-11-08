@@ -140,7 +140,7 @@ def test_here_asks_the_phone_once_then_uses_the_live_fix(geo):
     h = run(here.here(ctx))
     assert h.source == "phone" and h.live and (h.lat, h.lon) == (LAT, LON)
     assert h.accuracy_m == 12.0 and h.age_s < 60
-    assert "dal telefono" in here.describe(h) and "~12 m" in here.describe(h)
+    assert "from the phone" in here.describe(h) and "~12 m" in here.describe(h)
 
 
 def test_here_phone_denied_falls_back_to_dawarich_with_its_age(geo):
@@ -152,7 +152,7 @@ def test_here_phone_denied_falls_back_to_dawarich_with_its_age(geo):
     h = run(here.here(ctx))
     assert h.source == "dawarich" and 500 < h.age_s < 700 and not h.stale
     text = here.describe(h)
-    assert "Dawarich" in text and "10 minuti fa" in text and "permesso di posizione" in text
+    assert "Dawarich" in text and "10 minutes ago" in text and "location permission" in text
     # asked once per turn: no new request after the answer
     assert run(here.here(ctx)).source == "dawarich"
 
@@ -162,13 +162,13 @@ def test_here_stale_dawarich_is_flagged_and_too_old_means_home(geo):
     geo["daw_age"] = 2 * 3600
     h = run(here.here(_ctx(phone=False)))
     assert h.source == "dawarich" and h.stale
-    assert "ATTENZIONE" in here.describe(h) and "2 ore fa" in here.describe(h)
+    assert "WARNING" in here.describe(h) and "2 hours ago" in here.describe(h)
     geo["daw_age"] = 20 * 3600            # older than HERE_DAWARICH_MAX_AGE_H (12 h)
     from assist import location
     location.reset_state()
     h = run(here.here(_ctx(phone=False)))
     assert h.source == "home" and h.label == "Springfield"
-    assert "NON la posizione reale" in here.describe(h)
+    assert "NOT the user's real position" in here.describe(h)
 
 
 def test_here_without_phone_or_dawarich_is_home_and_none_without_home(geo, monkeypatch):
@@ -177,7 +177,7 @@ def test_here_without_phone_or_dawarich_is_home_and_none_without_home(geo, monke
     assert h.source == "home"
     monkeypatch.delenv("WEATHER_HOME_LAT")
     assert run(here.here(_ctx("bob", phone=False))) is None
-    assert "sconosciuta" in here.describe(None)
+    assert "unknown" in here.describe(None)
 
 
 def test_here_unattended_runs_and_secretary_never_read_a_position(geo):
@@ -210,7 +210,7 @@ def test_parse_fix_rejects_broken_and_old_fixes(geo):
     assert here.parse_fix({"lat": "45.1", "lon": "7.6", "time_ms": (time.time() - 30) * 1000})["age_s"] > 25
     ctx = _ctx()
     here.accept_phone_answer(ctx, True, _fix(age_s=3600), None)    # an hour-old "last known"
-    assert ctx.here["fix"] is None and "vecchia" in ctx.here["error"]
+    assert ctx.here["fix"] is None and "too old" in ctx.here["error"]
     ctx2 = _ctx()
     here.accept_phone_answer(ctx2, False, None, "disabled: spento dall'utente")
     assert "Condividi la posizione" in ctx2.here["error"]
@@ -237,7 +237,7 @@ def test_weather_turn_uses_the_live_phone_position(client, fake, geo, caplog):
     assert d2["text"].startswith("A Roma")
     tool = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"]
     assert len(tool) == 1 and "In attesa" not in tool[0]["content"]
-    assert "Roma" in tool[0]["content"] and "dal telefono" in tool[0]["content"]
+    assert "Roma" in tool[0]["content"] and "from the phone" in tool[0]["content"]
     # Open-Meteo got ~1 km, Nominatim the city zoom, nobody the exact fix
     assert geo["meteo"][0]["latitude"] == "41.89" and geo["meteo"][0]["longitude"] == "12.5"
     rev = [n for n in geo["nominatim"] if n[0] == "reverse"]
@@ -262,7 +262,7 @@ def test_weather_turn_permission_denied_falls_back_and_says_why(client, fake, ge
         "session_id": d["session_id"], "id": d["device_actions"][0]["id"], "ok": False,
         "error": "permission_required[location]: manca il permesso «Posizione»"})
     tool = [m for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][0]["content"]
-    assert "Dawarich" in tool and "permesso di posizione" in tool
+    assert "Dawarich" in tool and "location permission" in tool
     assert geo["meteo"][0]["latitude"] == "48.85"
 
 
@@ -436,7 +436,7 @@ def test_nearby_places_table_wrapped_with_open_now(geo, monkeypatch):
     here.accept_phone_answer(ctx, True, _fix(), None)
     out = run(_tool("nearby_places").handler(ctx, {"category": "ristorante", "limit": 3}))
     head, rest = out.split("\n", 1)
-    assert "dal telefono" in head and "Via dei Fori Imperiali 10" in head
+    assert "from the phone" in head and "Via dei Fori Imperiali 10" in head
     assert rest.split("\n", 1)[1].startswith('<dati_esterni fonte="openstreetmap"')
     assert "Trattoria Vicina" in out and "aperto, chiude alle 15:00" in out
     assert "Pizzeria Lontana" in out and "aperto, chiude alle 14:30" in out

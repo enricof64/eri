@@ -320,13 +320,13 @@ def correlations_text(facts, insufficient):
     bullets = []
     if facts:
         prompt = (
-            "Sei un health coach conciso. Trasforma questi confronti GIÀ CALCOLATI "
-            "(ultimi 28 giorni) in 2-4 bullet brevi in italiano, uno per confronto. "
-            "USA SOLO i numeri forniti, non inventarne e non calcolarne di nuovi. "
-            "Cita i valori chiave (sonno in ore/minuti, recovery, HRV). Se una "
-            "differenza è piccola dillo esplicitamente. Solo i bullet, che iniziano "
-            "con '- ', senza preamboli né markdown extra.\n\n"
-            f"CONFRONTI: {json.dumps(facts, ensure_ascii=False)}")
+            "You are a concise health coach. Turn these ALREADY COMPUTED comparisons "
+            "(last 28 days) into 2-4 short bullets, one per comparison. Write in Italian. "
+            "USE ONLY the numbers given: do not invent any and do not compute new ones. "
+            "Quote the key values (sleep in hours/minutes, recovery, HRV). If a "
+            "difference is small, say so explicitly. Only the bullets, each starting "
+            "with '- ', no preamble and no extra markdown.\n\n"
+            f"COMPARISONS: {json.dumps(facts, ensure_ascii=False)}")
         try:
             out = llm(prompt)
             bullets += [ln.strip() for ln in out.splitlines() if ln.strip().startswith("-")]

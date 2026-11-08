@@ -54,9 +54,9 @@ PAPERLESS_WORD = re.compile(r"paperless", re.I)
 NEXTCLOUD_WORD = re.compile(r"next\s*cloud|(?<![a-z])cloud|cartell|folder|dossier|répertoire",
                             re.I)
 
-DENIED = "Caricare file non è possibile da questo profilo."
-NO_FILE = ("Non c'è nessun file allegato a questa conversazione (o è scaduto dopo 10 minuti): "
-           "chiedi all'utente di condividerlo di nuovo.")
+DENIED = "Uploading files is not available from this profile."
+NO_FILE = ("No file is attached to this conversation (or it expired after 10 minutes): "
+           "ask the user to share it again.")
 
 
 def allowed(ctx: ToolContext) -> bool:
@@ -113,10 +113,10 @@ def _new_draft(ctx: ToolContext, tool: str, files: List[Attachment], params: Dic
     # scheda di conferma nell'app (campo `confirm` della risposta): Sì / No
     ctx.confirm = {"id": d.id, "tool": tool, "text": summary}
     report(results=0, source=f"{tool}:draft")
-    return (f"NON ANCORA FATTO — serve la conferma dell'utente.\n{summary}\n"
-            f"Chiedi all'utente se procedere. Solo se nel suo PROSSIMO messaggio risponde sì, "
-            f"chiama {tool} con confirm_id=\"{d.id}\" (vale 10 minuti). Se vuole cambiare "
-            "qualcosa, richiama lo strumento con i nuovi parametri.")
+    return (f"NOT DONE YET — needs the user's confirmation.\n{summary}\n"
+            f"Ask the user whether to proceed. Only if their NEXT message is a yes, "
+            f"call {tool} with confirm_id=\"{d.id}\" (valid 10 minutes). If they want to change "
+            "something, call the tool again with the new parameters.")
 
 
 def _take_draft(ctx: ToolContext, tool: str, cid: str):
@@ -126,13 +126,13 @@ def _take_draft(ctx: ToolContext, tool: str, cid: str):
     p = ctx.principal
     if (d is None or d.tool != tool or d.user_id != p.user_id or d.token_name != p.token_name
             or d.session_id != getattr(ctx.session, "id", None)):
-        return None, "Richiesta inesistente o scaduta (10 minuti): preparane una nuova."
+        return None, "Unknown or expired request (10 minutes): prepare a new one."
     if d.turn_id == ctx.turn_id:
-        return None, ("Non fatto: la conferma deve arrivare dall'utente nel suo PROSSIMO "
-                      "messaggio. Leggigli il riepilogo e chiedi «procedo?».")
+        return None, ("Not done: the confirmation must come from the user in their NEXT "
+                      "message. Read them the summary and ask whether to proceed.")
     if not mail_rules.is_confirmation(ctx.user_text):
-        return None, ("Non fatto: il messaggio dell'utente non è una conferma esplicita (sì). "
-                      "Se vuole modifiche richiama lo strumento; altrimenti chiedi di nuovo.")
+        return None, ("Not done: the user's message is not an explicit confirmation (yes). "
+                      "If they want changes, call the tool again; otherwise ask again.")
     DRAFTS.pop(cid, None)                 # una richiesta, un'esecuzione
     return d, None
 
@@ -141,7 +141,7 @@ def _common_checks(ctx: ToolContext) -> Optional[str]:
     if not allowed(ctx):
         return DENIED
     if ctx.session is None or not getattr(ctx.session, "id", ""):
-        return "Caricamento non disponibile qui: serve una conversazione con l'utente."
+        return "Upload not available here: it needs a conversation with the user."
     return None
 
 
@@ -161,7 +161,7 @@ async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[
     conf = await docstores.paperless_conf()
     if conf is None:
         report(source="paperless", err="paperless.not_configured")
-        return "Paperless non è configurato sul server (connettore senza URL o token)."
+        return "Paperless is not configured on the server (connector without URL or token)."
     uid = ctx.principal.user_id
     tags = _tags(params.get("tags"))
     route_tag = docstores.paperless_user_tag(uid)
@@ -175,9 +175,9 @@ async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[
         if corr:
             hit = await docstores.paperless_find(conf, "correspondents", corr)
             if hit:
-                corr_id, corr_note = hit[0], f", corrispondente {hit[1]}"
+                corr_id, corr_note = hit[0], f", correspondent {hit[1]}"
             else:
-                corr_note = f" (corrispondente «{corr[:40]}» non trovato: lasciato vuoto)"
+                corr_note = f" (correspondent «{corr[:40]}» not found: left empty)"
         title = re.sub(r"[\r\n]+", " ", str(params.get("title") or "")).strip()
         tasks = []
         for a in files:
@@ -197,21 +197,21 @@ async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[
         st = await docstores.paperless_wait(conf, tid, PAPERLESS_WAIT_S) if tid else {"status": "UNKNOWN"}
         if st.get("status") == "SUCCESS" and st.get("document_id"):
             link = docstores.paperless_link(st["document_id"])
-            lines.append(f"- «{a.name}»: archiviato, documento {st['document_id']}"
+            lines.append(f"- «{a.name}»: filed, document {st['document_id']}"
                          + (f" — {link}" if link else ""))
         elif st.get("status") == "FAILURE":
             res = st.get("result") or ""
-            why = "duplicato di un documento già presente" if "duplicate" in res.lower() else res[:160]
-            lines.append(f"- «{a.name}»: Paperless l'ha rifiutato ({why}).")
+            why = "duplicate of an existing document" if "duplicate" in res.lower() else res[:160]
+            lines.append(f"- «{a.name}»: Paperless rejected it ({why}).")
         else:
-            lines.append(f"- «{a.name}»: ricevuto, in elaborazione (task {tid[:8]}…); "
-                         "arriverà una notifica col link quando è pronto.")
+            lines.append(f"- «{a.name}»: received, processing (task {tid[:8]}…); "
+                         "a notification with the link will follow when it is ready.")
             pending.append((a.name, tid))
     if pending:
         ctx.background.append(asyncio.create_task(_paperless_follow(uid, conf, pending)))
-    head = f"Paperless — tag: {', '.join(used) or 'nessuno'}{corr_note}"
+    head = f"Paperless — tags: {', '.join(used) or 'none'}{corr_note}"
     if created:
-        head += f" (tag nuovi creati: {', '.join(created)})"
+        head += f" (new tags created: {', '.join(created)})"
     return head + "\n" + "\n".join(lines)
 
 
@@ -253,8 +253,8 @@ async def _paperless_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return why
         return await _paperless_do(ctx, d.files, d.params)
     if not STORE_ORDER.search(ctx.user_text or ""):
-        return ("Non carico file di mia iniziativa: serve che l'utente, in questo messaggio, "
-                "chieda di archiviarlo. Puoi proporglielo.")
+        return ("Not uploaded: files are filed only when the user asks for it in this message. "
+                "You may offer to.")
     files = _pick(ctx, args)
     if not files:
         return NO_FILE
@@ -294,7 +294,7 @@ async def _nextcloud_do(ctx: ToolContext, files: List[Attachment], params: Dict[
             name = await docstores.put_new(conf, folder, name, a.data, a.mime)
             if listing is not None:
                 listing.append(name)
-            renamed = f" (esisteva già «{want}»: salvato come «{name}»)" if name != want else ""
+            renamed = f" («{want}» already existed: saved as «{name}»)" if name != want else ""
             link = docstores.nextcloud_link(conf, folder, name)
             out.append(f"- «{name}» in {conf.display(folder)}{renamed}" + (f" — {link}" if link else ""))
     except StoreError as e:
@@ -303,16 +303,16 @@ async def _nextcloud_do(ctx: ToolContext, files: List[Attachment], params: Dict[
     report(source="nextcloud", results=len(out))
     log.info("NEXTCLOUD caricati user=%s file=%d byte=%d cartella_nuova=%s", ctx.principal.user_id,
              len(out), sum(a.size for a in files), bool(params.get("missing")))
-    created = f"Creata la cartella {conf.display(folder)}. " if params.get("missing") else ""
-    return created + "Caricati su Nextcloud (nessun file sovrascritto):\n" + "\n".join(out)
+    created = f"Created folder {conf.display(folder)}. " if params.get("missing") else ""
+    return created + "Uploaded to Nextcloud (no file overwritten):\n" + "\n".join(out)
 
 
 def _named_in(text: str, seg: str) -> bool:
     return bool(seg) and _fold(seg) in _fold(text or "")
 
 
-NC_NOT_LINKED = ("Nextcloud non è collegato per questo utente (Impostazioni di ERI Brain → "
-                 "I miei collegamenti → Nextcloud).")
+NC_NOT_LINKED = ("Nextcloud is not linked for this user (tell them: ERI Brain settings → "
+                 "«I miei collegamenti» → Nextcloud).")
 
 
 async def _nc_conf(ctx: ToolContext, owner: Optional[str]) -> Optional["docstores.NextcloudConf"]:
@@ -351,13 +351,13 @@ async def _nextcloud_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(source="nextcloud", err="nextcloud.not_configured")
         return NC_NOT_LINKED
     if not STORE_ORDER.search(ctx.user_text or ""):
-        return ("Non carico file di mia iniziativa: serve che l'utente, in questo messaggio, "
-                "chieda di metterlo in Nextcloud. Puoi proporglielo.")
+        return ("Not uploaded: files go to Nextcloud only when the user asks for it in this "
+                "message. You may offer to.")
     files = _pick(ctx, args)
     if not files:
         return NO_FILE
     if not folder_in:
-        return ("In quale cartella di Nextcloud? Chiedilo all'utente (es. «Lavoro», "
+        return ("Which Nextcloud folder? Ask the user (e.g. «Lavoro», "
                 "«Documenti/Casa»).")
     try:
         m = await docstores.resolve_folder(conf, folder_in)

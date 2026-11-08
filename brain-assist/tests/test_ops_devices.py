@@ -215,7 +215,7 @@ def test_approve_flow_uses_the_stored_list(client, web, ops_env):
     assert approvals.configured() and ops_azione.TOOL.allow(alice)
     ctx = ToolContext(principal=alice, channel={}, session=None)
     text = asyncio.run(ops_azione._azione_server(ctx, {"verbo": "restart", "argomento": "litellm"}))
-    assert "NON è stato eseguito" in text
+    assert "NOTHING has been done" in text
     a = ops_env.sent[-1]["payload"]["approval"]
     r = client.post(f"/v1/app/approvals/{a['id']}", headers=bearer("sbmcp_pixel"),
                     json={"decision": "deny", "nonce": a["nonce"]})

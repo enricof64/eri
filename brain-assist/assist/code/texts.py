@@ -161,37 +161,21 @@ TEXTS = {
                           "{assistant} Code in this project. Another project member can resume it.",
                     "fr": "Exécution arrêtée : {who} ne fait plus partie de l'espace ou ne peut plus utiliser "
                           "{assistant} Code dans ce projet. Un autre membre du projet peut la reprendre."},
-    # SPEC §85: ERI working on a ticket — the session's task and ERI's replies in the ticket
-    "task_intro": {"it": "Lavora su questo ticket del progetto «{project}» ({kind}{priority}).",
-                   "en": "Work on this ticket of the project «{project}» ({kind}{priority}).",
-                   "fr": "Travaille sur ce ticket du projet «{project}» ({kind}{priority})."},
-    "task_goal": {"it": "Obiettivo del progetto (il perché): {title}",
-                  "en": "Project goal (the why): {title}",
-                  "fr": "Objectif du projet (le pourquoi) : {title}"},
-    "task_rules": {"it": "Quando hai finito, riassumi in poche righe cosa hai fatto e cosa resta. "
-                         "Se ti serve una decisione, chiedimela.",
-                   "en": "When you are done, sum up in a few lines what you did and what is left. "
-                         "If you need a decision, ask me.",
-                   "fr": "Quand tu as fini, résume en quelques lignes ce que tu as fait et ce qui reste. "
-                         "Si tu as besoin d'une décision, demande-la-moi."},
+    # SPEC §85: ERI working on a ticket — the session's task (read by the
+    # coding model, so English only: `t()` falls back to "en") and ERI's
+    # replies in the ticket (eri_*, read by people, localised)
+    "task_intro": {"en": "Work on this ticket of the project «{project}» ({kind}{priority})."},
+    "task_goal": {"en": "Project goal (the why): {title}"},
+    "task_rules": {"en": "When you are done, sum up in a few lines what you did and what is left. "
+                         "If you need a decision, ask me."},
     # SPEC §168: a ticket proposed by ERI's weekly review
-    "task_self_improve": {"it": "Questo ticket viene dalla revisione settimanale di ERI: correggi il problema in modo "
-                                "generale, non per un caso solo. La descrizione della PR deve contenere la sezione "
-                                "«Verifica» del ticket: il comando di eval e i casi che devono passare. Non fare merge.",
-                          "en": "This ticket comes from ERI's weekly review: fix the problem in general, not for one "
+    "task_self_improve": {"en": "This ticket comes from ERI's weekly review: fix the problem in general, not for one "
                                 "case. The PR description must include the ticket's «Verifica» section: the eval "
-                                "command and the cases that must pass. Do not merge.",
-                          "fr": "Ce ticket vient de la revue hebdomadaire d'ERI : corrige le problème de façon "
-                                "générale, pas pour un seul cas. La description de la PR doit contenir la section "
-                                "«Verifica» du ticket : la commande d'évaluation et les cas qui doivent passer. "
-                                "Ne fais pas de merge."},
-    "task_body": {"it": "Descrizione:", "en": "Description:", "fr": "Description :"},
-    "task_comments": {"it": "Commenti:", "en": "Comments:", "fr": "Commentaires :"},
-    "task_files": {"it": "Allegati del ticket (in .uploads/): {names}",
-                   "en": "The ticket's files (in .uploads/): {names}",
-                   "fr": "Fichiers du ticket (dans .uploads/) : {names}"},
-    "task_files_left": {"it": "Altri allegati non copiati: {names}", "en": "Other files not copied: {names}",
-                        "fr": "Autres fichiers non copiés : {names}"},
+                                "command and the cases that must pass. Do not merge."},
+    "task_body": {"en": "Description:"},
+    "task_comments": {"en": "Comments:"},
+    "task_files": {"en": "The ticket's files (in .uploads/): {names}"},
+    "task_files_left": {"en": "Other files not copied: {names}"},
     "eri_started": {"it": "Ho iniziato a lavorarci nella sessione {assistant} Code «{title}».",
                     "en": "I started working on it in the {assistant} Code session «{title}».",
                     "fr": "J'ai commencé à y travailler dans la session {assistant} Code «{title}»."},

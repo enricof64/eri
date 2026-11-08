@@ -167,8 +167,8 @@ async def _nearby(ctx: ToolContext, args: Dict[str, Any]) -> str:
         notes.append("Holidays in this country unknown: «PH» in hours not evaluated.")
     if args.get("mappa"):
         notes.append(await _places_map(ctx, top, what))
-    tail = ("\nPer andarci («portami lì»): lo strumento navigate del telefono con destination = nome "
-            "e indirizzo e lat/lon del posto (sono nel link geo:), oppure il link della mappa.")
+    tail = ("\nTo go there («portami lì»): the phone's navigate tool with destination = name "
+            "and address and the place's lat/lon (they are in the geo: link), or the map link.")
     return (f"{origin}\n{len(top)} results for {what} within {_dist(radius)}, closest first "
             f"(OpenStreetMap data, may be incomplete):\n"
             + wrap_untrusted("openstreetmap", body)

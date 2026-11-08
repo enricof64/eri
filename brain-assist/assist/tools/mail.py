@@ -49,9 +49,9 @@ DRAFT_TTL_S = 600.0
 MAX_TO = 5
 
 
-DENIED = "La posta non è nello scope di questo profilo."
-NO_BOX = ("Nessuna casella di posta collegata per questo profilo: si aggiunge in Impostazioni → "
-          "Moduli collegati → Email (Gmail: con una password per le app). Dillo all'utente.")
+DENIED = "Mail is not in this profile's scope."
+NO_BOX = ("No mailbox is linked for this profile. Tell the user it is added in «Impostazioni → "
+          "Moduli collegati → Email» (Gmail: with an app password).")
 
 
 async def _boxes(ctx: ToolContext) -> Tuple[List[himalaya.Account], str]:
@@ -70,8 +70,8 @@ async def _accounts_for(ctx: ToolContext, name: str) -> Tuple[List[himalaya.Acco
     if want:
         hit = [a for a in accs if want in (a.name.lower(), a.label.lower(), a.email.lower())]
         if not hit:
-            names = ", ".join(a.name for a in accs) or "nessuna"
-            return [], f"Casella '{want}' non configurata (disponibili: {names})."
+            names = ", ".join(a.name for a in accs) or "none"
+            return [], f"Mailbox '{want}' not configured (available: {names})."
         return hit[:1], ""
     return accs, ""
 
@@ -115,12 +115,12 @@ def _env_line(acc: str, e: himalaya.Envelope) -> str:
     # giorno della settimana calcolato qui (il modello lo sbagliava); se la data
     # di himalaya non e' ISO resta quella grezza
     when = dates.quando_iso(e.date) or e.date[:16]
-    bits = [f"[{acc} #{e.id} {when}]", f"da {e.sender()[:80]}",
+    bits = [f"[{acc} #{e.id} {when}]", f"from {e.sender()[:80]}",
             f"— «{e.subject[:140]}»"]
     if not e.seen:
-        bits.append("(non letta)")
+        bits.append("(unread)")
     if e.has_attachment:
-        bits.append("(allegati)")
+        bits.append("(attachments)")
     return " ".join(bits)
 
 
@@ -137,16 +137,16 @@ async def _mail_accounts(ctx: ToolContext, args: Dict[str, Any]) -> str:
     report(source="himalaya", results=len(accs))
     lines = []
     for a in accs:
-        note = ["predefinita"] if a.default else []
+        note = ["default"] if a.default else []
         if a.label and a.label.lower() != a.name.lower():
             note.insert(0, a.label)
         if himalaya.is_autoreply(a):
-            note.append("casella dell'assistente: invio su ordine esplicito senza conferma, "
-                        "risposta automatica")
+            note.append("assistant's mailbox: sends on explicit order without confirmation, "
+                        "auto-reply")
         else:
-            note.append("dell'utente: invio solo su suo ordine e con conferma")
+            note.append("user's: sends only on their order and with confirmation")
         lines.append(f"- {a.name}: {a.email or '?'} ({'; '.join(note)})")
-    return "Caselle:\n" + "\n".join(lines)
+    return "Mailboxes:\n" + "\n".join(lines)
 
 
 # ── mail_search ─────────────────────────────────────────────────────────────
@@ -173,11 +173,11 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
             rows += [(a.name, e) for e in r]
     rows.sort(key=lambda x: x[1].date, reverse=True)
     report(source="himalaya", results=len(rows), err="mail.partial" if errs else None)
-    head = f"{len(rows)} messaggi dal {since.isoformat()}" + (f" per «{query[:60]}»" if query else "")
+    head = f"{len(rows)} messages since {since.isoformat()}" + (f" for «{query[:60]}»" if query else "")
     if errs:
-        head += f" (non raggiungibili: {'; '.join(errs)})"
+        head += f" (unreachable: {'; '.join(errs)})"
     lines = [_env_line(acc, e) for acc, e in rows[:limit * 2]]
-    tail = "\nPer leggerne uno: mail_read(account, id)." if lines else ""
+    tail = "\nTo read one: mail_read(account, id)." if lines else ""
     return clip(head + (":\n" + "\n".join(lines) if lines else ".") + tail, 3500)
 
 
@@ -186,16 +186,16 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
 async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not str(args.get("account") or "").strip():
         accs, err = await _boxes(ctx)
-        return err or "Indica la casella (account) del messaggio."
+        return err or "Give the message's mailbox (account)."
     accs, err = await _accounts_for(ctx, args.get("account") or "")
     if err or len(accs) != 1:
-        return err or "Indica la casella (account) del messaggio."
+        return err or "Give the message's mailbox (account)."
     mid = str(args.get("id") or "").strip().lstrip("#")
     try:
         m = await himalaya.read_message(accs[0], mid, folder=_folder(args))
     except himalaya.MailError as e:
         report(source="himalaya", err="mail.read")
-        return f"Lettura non riuscita: {e}"
+        return f"Read failed: {e}"
     report(source="himalaya", results=1)
     h = m.headers
     head = [f"{k.capitalize()}: {h[k][:200]}" for k in ("from", "to", "cc", "date", "subject")
@@ -203,8 +203,8 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
     body = himalaya.html_to_text(m.body)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
     cut = len(body) > READ_CHARS
-    body = body[:READ_CHARS] + ("…\n[testo troncato]" if cut else "")
-    att = (f"\nAllegati (non scaricati): {', '.join(m.attachments[:10])}" if m.attachments else "")
+    body = body[:READ_CHARS] + ("…\n[text truncated]" if cut else "")
+    att = (f"\nAttachments (not downloaded): {', '.join(m.attachments[:10])}" if m.attachments else "")
     # SPEC §39: the whole message (headers included) is the sender's text
     return wrap_untrusted(f"mail {accs[0].name} #{mid}",
                           clip("\n".join(head) + "\n\n" + body + att, READ_CHARS + 900))
@@ -328,10 +328,10 @@ async def _mail_triage(ctx: ToolContext, args: Dict[str, Any]) -> str:
                               _folder(args))
     report(source="himalaya", results=len(rows), err="mail.partial" if errs else None)
     if not rows:
-        return f"Nessun messaggio dal {since.isoformat()}." + (
-            f" (non raggiungibili: {'; '.join(errs)})" if errs else "")
+        return f"No messages since {since.isoformat()}." + (
+            f" (unreachable: {'; '.join(errs)})" if errs else "")
     order = ["important", "personal", "work", "unknown", "notification", "newsletter", "spam"]
-    out = [f"{len(rows)} messaggi dal {since.isoformat()} (nessuno segnato come letto):"]
+    out = [f"{len(rows)} messages since {since.isoformat()} (none marked as read):"]
     for c in order:
         grp = [r for r in rows if r["category"] == c]
         if not grp:
@@ -343,9 +343,9 @@ async def _mail_triage(ctx: ToolContext, args: Dict[str, Any]) -> str:
             e = r["env"]
             out.append(f"- [{r['account']} #{e.id}] {e.sender()[:60]} — «{e.subject[:100]}» ({r['why']})")
         if len(show) < len(grp):
-            out.append(f"  …e altri {len(grp) - len(show)}")
+            out.append(f"  …and {len(grp) - len(show)} more")
     if errs:
-        out.append(f"Non raggiungibili: {'; '.join(errs)}")
+        out.append(f"Unreachable: {'; '.join(errs)}")
     return clip("\n".join(out), 3500)
 
 
@@ -391,16 +391,16 @@ async def _do_send(acc: himalaya.Account, to: List[str], subject: str, body: str
     except himalaya.SentButNotSaved:
         report(source="himalaya:smtp", results=1, err="mail.copy_not_saved")
         log.warning("MAIL inviata ma copia non salvata account=%s (folder.aliases.sent?)", acc.name)
-        return (f"Inviata da {acc.email} a {', '.join(to)}, ma la copia in «Inviati» non è stata "
-                "salvata (cartella della config da correggere). Non rimandarla.")
+        return (f"Sent from {acc.email} to {', '.join(to)}, but the copy in the Sent folder was not "
+                "saved (the config's folder needs fixing). Do not send it again.")
     except himalaya.MailError as e:
         report(source="himalaya:smtp", err="mail.send")
         # Esito incerto (es. inviata ma copia in «Inviati» fallita): MAI ritentare da soli.
-        return (f"Invio NON confermato da {acc.email} ({e}). Potrebbe essere partita lo stesso: "
-                "non riprovare, di' all'utente di controllare la cartella Inviati.")
+        return (f"Sending NOT confirmed from {acc.email} ({e}). It may have gone out anyway: "
+                "do not retry; tell the user to check the Sent folder.")
     report(source="himalaya:smtp", results=1)
     log.info("MAIL inviata account=%s destinatari=%d lunghezza=%d", acc.name, len(to), len(body))
-    return f"Inviata da {acc.email} a {', '.join(to)} — «{subject[:100]}»."
+    return f"Sent from {acc.email} to {', '.join(to)} — «{subject[:100]}»."
 
 
 async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -409,7 +409,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return err
     sess = ctx.session
     if sess is None or not getattr(sess, "id", ""):
-        return "Invio non disponibile qui: serve una conversazione con l'utente."
+        return "Sending not available here: it needs a conversation with the user."
     _purge_drafts()
     cid = str(args.get("confirm_id") or "").strip()
     if cid:
@@ -417,23 +417,23 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         p = ctx.principal
         if (d is None or d.user_id != p.user_id or d.token_name != p.token_name
                 or d.session_id != sess.id):
-            return "Bozza inesistente o scaduta (10 minuti): preparane una nuova."
+            return "Unknown or expired draft (10 minutes): prepare a new one."
         if d.turn_id == ctx.turn_id:
             # Il modello non puo' confermare da se' nello stesso turno.
-            return ("Non inviata: la conferma deve arrivare dall'utente nel suo PROSSIMO messaggio. "
-                    "Leggigli il riepilogo e chiedi «la mando?».")
+            return ("Not sent: the confirmation must come from the user in their NEXT message. "
+                    "Read them the summary and ask whether to send it.")
         if not mail_rules.is_confirmation(ctx.user_text):
-            return ("Non inviata: il messaggio dell'utente non è una conferma esplicita (sì/invia). "
-                    "Se vuole modifiche prepara una nuova bozza; altrimenti chiedi di nuovo conferma.")
+            return ("Not sent: the user's message is not an explicit confirmation (yes/send). "
+                    "If they want changes, prepare a new draft; otherwise ask for confirmation again.")
         DRAFTS.pop(cid, None)            # una bozza, un invio: anche se fallisce
         acc = next((a for a in _accs if a.name == d.account), None)
         if acc is None:
-            return f"Casella {d.account} non più configurata: non inviata."
+            return f"Mailbox {d.account} is no longer configured: not sent."
         return await _do_send(acc, d.to, d.subject, d.body, d.in_reply_to, d.references, True)
 
     if not mail_rules.explicit_send_order(ctx.user_text):
-        return ("Non invio mail di mia iniziativa: serve che l'utente, in questo messaggio, chieda "
-                "esplicitamente di mandarla. Puoi proporgli il testo e chiedere se inviarlo.")
+        return ("Not sent: mail goes out only when the user explicitly asks for it in this "
+                "message. You may propose the text and ask whether to send it.")
     want = str(args.get("account") or "").strip()
     if want:
         accs, err = await _accounts_for(ctx, want)
@@ -442,7 +442,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # dall'utente nei moduli collegati), altrimenti va indicata.
         accs, err = ([a for a in _accs if a.default] or (_accs if len(_accs) == 1 else []))[:1], ""
     if err or len(accs) != 1:
-        return err or "Indica da quale casella inviare (account)."
+        return err or "Give the mailbox to send from (account)."
     acc = accs[0]
     to = _recipients(args.get("to"))
     subject = re.sub(r"[\r\n]+", " ", str(args.get("subject") or "")).strip()[:200]
@@ -455,7 +455,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
                                                headers=["From", "Reply-To", "Subject", "Message-ID",
                                                         "References"])
         except himalaya.MailError as e:
-            return f"Messaggio a cui rispondere non leggibile: {e}"
+            return f"Message to reply to is not readable: {e}"
         h = orig.headers
         in_reply_to = h.get("message-id", "")[:300]
         references = h.get("references", "")[:600]
@@ -466,16 +466,16 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
             s = h.get("subject", "")
             subject = s if s.lower().startswith(("re:", "r:")) else f"Re: {s}".strip()
     if not to:
-        return "Manca il destinatario (to)."
+        return "Missing recipient (to)."
     if len(to) > MAX_TO:
-        return f"Troppi destinatari (massimo {MAX_TO})."
+        return f"Too many recipients (at most {MAX_TO})."
     bad = [a for a in to if not himalaya.valid_address(a)]
     if bad:
-        return f"Indirizzo non valido: {bad[0][:60]}"
+        return f"Invalid address: {bad[0][:60]}"
     if not body:
-        return "Manca il testo (body)."
+        return "Missing text (body)."
     if len(body) > 8000:
-        return "Testo troppo lungo (massimo 8.000 caratteri)."
+        return "Text too long (at most 8,000 characters)."
     subject = subject or "(senza oggetto)"
 
     if himalaya.is_autoreply(acc) and himalaya.autoreply_direct_send():
@@ -496,11 +496,11 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     ctx.confirm = {"id": d.id, "tool": "mail_send",
                    "text": f"Invio da {acc.email} a {', '.join(to)}: «{subject[:80]}»?"}
     preview = body if len(body) <= 400 else body[:399] + "…"
-    return (f"BOZZA NON INVIATA (rischio alto: casella dell'utente {acc.email}).\n"
-            f"Da: {acc.email}\nA: {', '.join(to)}\nOggetto: {subject}\nTesto: «{preview}»\n"
-            f"Leggi il riepilogo all'utente e chiedi se inviarla. Solo se nel suo PROSSIMO messaggio "
-            f"risponde sì, chiama mail_send con confirm_id=\"{d.id}\" (vale 10 minuti). "
-            "Se chiede modifiche, prepara una nuova bozza.")
+    return (f"DRAFT NOT SENT (high risk: user's mailbox {acc.email}).\n"
+            f"From: {acc.email}\nTo: {', '.join(to)}\nSubject: {subject}\nText: «{preview}»\n"
+            f"Read the summary to the user and ask whether to send it. Only if their NEXT message "
+            f"is a yes, call mail_send with confirm_id=\"{d.id}\" (valid 10 minutes). "
+            "If they ask for changes, prepare a new draft.")
 
 
 # ── registro ────────────────────────────────────────────────────────────────

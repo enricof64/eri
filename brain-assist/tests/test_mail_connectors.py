@@ -91,9 +91,9 @@ def test_cleo_searches_only_her_own_mailboxes(boxes, mbox):  # noqa: F811
 def test_cleo_cannot_name_someone_elses_mailbox(boxes, mbox):  # noqa: F811
     for acc in ("work", "gmail", "extra"):
         out = run(mail._mail_search(_ctx("cleo"), {"account": acc}))
-        assert "non configurata" in out
+        assert "not configured" in out
         out = run(mail._mail_read(_ctx("cleo"), {"account": acc, "id": "1"}))
-        assert "non configurata" in out
+        assert "not configured" in out
     assert all(c["argv"][c["argv"].index("--account") + 1] not in ("work", "gmail", "extra")
                for c in mbox.calls())
 
@@ -102,9 +102,9 @@ def test_legacy_owner_gets_both_and_others_never_legacy(boxes, mbox):  # noqa: F
     out = run(mail._mail_accounts(_ctx("erin"), {}))
     for name in ("extra", "work", "gmail", "eri"):
         assert f"- {name}:" in out
-    assert "casella dell'assistente" in out
+    assert "assistant's mailbox" in out
     out = run(mail._mail_accounts(_ctx("cleo"), {}))
-    assert "- personale: cleo@example.com (predefinita" in out
+    assert "- personale: cleo@example.com (default" in out
     assert "- work:" not in out and "assistente" not in out
 
 
@@ -132,17 +132,17 @@ def test_send_from_her_mailbox_needs_her_confirmation(boxes, mbox):  # noqa: F81
     sess = Session(id="sc", user_id="cleo", token_name="tok")
     args = {"to": "anna@x.it", "subject": "Cena", "body": "Sabato alle 8?"}
     out = run(mail._mail_send(_ctx("cleo", "manda ad Anna una mail", session=sess), dict(args)))
-    assert "BOZZA NON INVIATA" in out and "cleo@example.com" in out      # default mailbox
+    assert "DRAFT NOT SENT" in out and "cleo@example.com" in out      # default mailbox
     cid = next(iter(mail.DRAFTS))
     out = run(mail._mail_send(_ctx("cleo", "sì, mandala", turn="t2", session=sess),
                               {"confirm_id": cid}))
-    assert out.startswith("Inviata da cleo@example.com")
+    assert out.startswith("Sent from cleo@example.com")
     s = mbox.sent()
     assert len(s) == 1 and s[0]["account"] == "personale"
     # a mailbox of hers named "eri" never sends without confirmation
     out = run(mail._mail_send(_ctx("cleo", "manda la mail", turn="t3", session=sess),
                               {**args, "account": "eri"}))
-    assert "BOZZA NON INVIATA" in out and len(mbox.sent()) == 1
+    assert "DRAFT NOT SENT" in out and len(mbox.sent()) == 1
     acc = next(a for a in run(mailboxes.for_user("cleo")) if a.name == "eri")
     assert not himalaya.is_autoreply(acc)
     with pytest.raises(himalaya.MailError):

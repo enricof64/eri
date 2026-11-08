@@ -122,7 +122,7 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
     ch = ctx.channel or {}
     if ch.get("role") == "secretary" or ctx.principal.user_id == "secretary":
         report(err="secretary")
-        return "Strumento non disponibile."
+        return "Tool not available."
     humans = await _humans()
     me, role = caller(ctx, humans)
     target = resolve_person(args.get("person") or "", me, humans)
@@ -199,7 +199,7 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
             pts = await loc.latest_points(conf, 2)
             report(results=len(pts))
             if not pts:
-                text = f"{name}: nessun punto GPS registrato su Dawarich."
+                text = f"{name}: no GPS points recorded on Dawarich."
             else:
                 place = await _place(pts[0])
                 text = loc.describe_latest(pts, name, place, now_ts, tz)
@@ -227,7 +227,7 @@ async def _location(ctx: ToolContext, args: Dict[str, Any]) -> str:
 register(ServerTool(
     "location",
     "Position of a family member, with age of data: for the writer first phone in real-time, then last GPS point (Dawarich). person: empty or 'io' = who is writing, otherwise the name (e.g. anna). "
-    "Optional: at='HH:MM' (dov'era a quell'ora), day='oggi'|'ieri'|YYYY-MM-DD (tappe del giorno).",
+    "Optional: at='HH:MM' (where they were at that time), day='today'|'yesterday'|YYYY-MM-DD (the day's stops).",
     {"type": "object", "properties": {
         "person": {"type": "string"},
         "at": {"type": "string"},

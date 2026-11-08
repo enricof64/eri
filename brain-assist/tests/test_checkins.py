@@ -317,10 +317,10 @@ def test_therapy_plan_needs_confirmation_then_creates_for_caller_only(wa, fake):
             "istruzioni": "a stomaco pieno", "task": False}
     ctx = _ctx(text="devo prendere l'amoxicillina 2 volte al giorno per 3 giorni")
     out = run(tool(ctx, args))
-    assert "BOZZA" in out and "| Amoxicillina | 1 g |" in out and "+33•••••••01" in out
+    assert "DRAFT" in out and "| Amoxicillina | 1 g |" in out and "+33•••••••01" in out
     assert checkins.list_series("erin") == [] and posted == []
     cid = ctx.confirm["id"]
-    assert "scaduta" in run(tool(_ctx("cleo", "sì", "t2"), {"confirm_id": cid}))   # not Cleo's draft
+    assert "expired" in run(tool(_ctx("cleo", "sì", "t2"), {"confirm_id": cid}))   # not Cleo's draft
     out = run(tool(_ctx(text="sì", turn="t2"), {"confirm_id": cid}))
     assert out.startswith("Terapia impostata") and "solo a te" in out
     ss = checkins.list_series("erin")

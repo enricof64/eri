@@ -25,7 +25,7 @@ from .. import owner
 log = logging.getLogger("brain-assist.ops")
 
 TOOL_NAME = "azione_server"
-DENIED = f"{TOOL_NAME}: non disponibile in questa conversazione."
+DENIED = f"{TOOL_NAME}: not available in this conversation."
 
 
 def _visible(p: Principal) -> bool:
@@ -38,7 +38,7 @@ async def _azione_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return DENIED
     if not approvals.configured():
         report(err="ops.approvals_off")
-        return f"{TOOL_NAME}: le approvazioni non sono configurate sul server. Nulla eseguito."
+        return f"{TOOL_NAME}: approvals are not configured on the server. Nothing was done."
     args = args or {}
     try:
         verb, arg = approvals.validate(str(args.get("verbo") or ""), str(args.get("argomento") or ""))
@@ -52,36 +52,35 @@ async def _azione_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
     what = approvals.describe(verb, arg)
     st = res["status"]
     if st == "duplicate":
-        return (f"{TOOL_NAME}: c'è già una richiesta in attesa per «{what}». "
-                f"Non è stato eseguito nulla: aspetta che {owner.name()} risponda sul telefono, "
-                "non ripeterla.")
+        return (f"{TOOL_NAME}: a request for «{what}» is already pending. "
+                f"Nothing was done: wait for {owner.name()} to answer on the phone; "
+                "do not repeat it.")
     if st == "too_many":
         report(err="ops.approvals_too_many")
-        return (f"{TOOL_NAME}: troppe richieste già in attesa di approvazione. "
-                "Non è stato eseguito nulla.")
+        return (f"{TOOL_NAME}: too many requests already waiting for approval. "
+                "Nothing was done.")
     if st == "recently_refused":
         report(err="ops.approval_recently_refused")
-        return (f"{TOOL_NAME}: la stessa azione è stata negata o è scaduta 30 minuti fa. "
-                "Non è stato eseguito nulla: aspetta un po' prima di riproverla.")
+        return (f"{TOOL_NAME}: the same action was denied or expired less than 30 minutes ago. "
+                "Nothing was done: wait a while before trying it again.")
     if st == "undelivered":
         report(err="ops.approval_undelivered")
-        return (f"{TOOL_NAME}: non sono riuscito a mandare la richiesta di approvazione al "
-                f"telefono {owner.with_prep('di', owner.name())}, quindi l'ho annullata. "
-                "Non è stato eseguito nulla: diglielo.")
+        return (f"{TOOL_NAME}: the approval request could not be delivered to "
+                f"{owner.name()}'s phone, so it was cancelled. "
+                "Nothing was done: tell them.")
     mins = max(1, round(approvals.ttl_s() / 60))
     if res.get("inline"):
-        return (f"{TOOL_NAME}: la richiesta di approvazione per «{what}» è comparsa in questa "
-                f"conversazione (Approva/Nega). NON è stato eseguito nulla finora; scade fra {mins} "
-                f"minut{'o' if mins == 1 else 'i'}. Dillo in una frase; un «sì» scritto non approva.")
+        return (f"{TOOL_NAME}: the approval request for «{what}» appeared in this "
+                f"conversation (Approva/Nega). NOTHING has been done yet; it expires in {mins} "
+                f"minute{'' if mins == 1 else 's'}. Say so in one sentence; a typed «yes» does not approve.")
     # `create` only reports this wording after DeliveryResult confirmed the
     # push.  Do not tell the model there is a card in this chat when the
     # viewer was not an approver (SPEC §26.3).
-    return (f"{TOOL_NAME}: la richiesta per «{what}» è stata inviata al telefono "
-            f"{owner.with_prep('di', owner.name())}. "
-            f"NON è stato eseguito nulla finora. La richiesta scade fra {mins} "
-            f"minut{'o' if mins == 1 else 'i'}; l'esito gli arriverà come notifica. "
-            "Diglielo in una frase; non ripetere la richiesta e non dire che è fatto. "
-            "Un «sì» in chat non approva: serve il tasto Approva sul telefono.")
+    return (f"{TOOL_NAME}: the request for «{what}» was sent to {owner.name()}'s phone. "
+            f"NOTHING has been done yet. The request expires in {mins} "
+            f"minute{'' if mins == 1 else 's'}; the outcome will arrive as a notification. "
+            "Tell them in one sentence; do not repeat the request and do not say it is done. "
+            "A «yes» in chat does not approve: it needs the Approva button on the phone.")
 
 
 DESCRIPTION = (
