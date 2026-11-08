@@ -217,7 +217,8 @@
         "memaccess": "Memory access",
         "gestisci": "Manage users",
         "servizi": "Services",
-        "proattivo": "Proactive ERI"
+        "proattivo": "Proactive ERI",
+        "telefono": "Phone & apps"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1308,6 +1309,58 @@
           "work": "Work",
           "shop": "Shop",
           "other": "Other"
+        }
+      },
+      "appset": {
+        "intro": "The apps' settings that are your choice: change them here and they apply on all your phones. ERI Brain shows and edits the same values.",
+        "error": "Could not load the app settings: {message}",
+        "saved": "Settings updated",
+        "save": "Save",
+        "wake": {
+          "title": "Wake word",
+          "label": "Word to call ERI",
+          "jarvis": "Jarvis",
+          "ehi-eri": "Ehi ERI",
+          "recommended": "(recommended)",
+          "note": "The phone's model is English: «Jarvis» is the word it hears best, «Ehi ERI» is experimental. Listening is turned on on the phone (it needs the microphone permission)."
+        },
+        "earcons": {
+          "title": "Assist sounds",
+          "enabled": "Assist sounds on",
+          "unavailable": "No sound pack is available for your profile.",
+          "volume": "Sound volume",
+          "mute_in_dnd": "Mute in Do Not Disturb",
+          "note": "Only the short cues: ERI's spoken answers do not change."
+        },
+        "calls": {
+          "title": "Calls",
+          "wifi_only": "Upload recordings only on Wi-Fi",
+          "note": "Caller card, import and the recordings folder are turned on on the phone: they need its permissions."
+        },
+        "screen": {
+          "title": "Screen privacy",
+          "intro": "For these apps the Assist never sends the screen text or a screenshot. One package name per line, * for «anything»: fr.lcl.* , *keepass*. Protected screens are always excluded.",
+          "count": "{n} apps excluded (at most {max}).",
+          "invalid": "Not valid: {items}"
+        },
+        "devices": {
+          "title": "On your phones",
+          "intro": "These settings depend on the phone (permissions, folders, per-device switches): they are changed there. This is the last state each phone reported.",
+          "none": "No phone has reported its settings yet.",
+          "unnamed": "Phone",
+          "updated": "updated {when}",
+          "forget": "Forget",
+          "on": "yes",
+          "off": "no",
+          "key": {
+            "wake_word_on": "Wake word listening",
+            "calls_card": "Caller card",
+            "calls_import": "Recordings import",
+            "calls_folder_set": "Recordings folder chosen",
+            "agenda_phone_upload": "Phone calendar upload",
+            "places_enabled": "Places check",
+            "push_enabled": "Push notifications"
+          }
         }
       }
     },

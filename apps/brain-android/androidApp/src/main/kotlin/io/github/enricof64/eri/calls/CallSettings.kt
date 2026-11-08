@@ -3,6 +3,8 @@ package io.github.enricof64.eri.calls
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
 import io.github.enricof64.eri.shared.profile.KeyValueStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * uno, con la spiegazione dei permessi (linee guida §5.7).
  */
 class CallSettings private constructor(context: Context) {
+    private val app: Context = context.applicationContext
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences("brain_calls", Context.MODE_PRIVATE)
     private val _changes = MutableStateFlow(0L)
     /** Cresce a ogni modifica: la UI si ricompone. */
@@ -29,10 +32,25 @@ class CallSettings private constructor(context: Context) {
         get() = prefs.getBoolean("import", false)
         set(v) { prefs.edit { putBoolean("import", v) }; bump() }
 
-    /** Upload solo in Wi-Fi (deciso sulla rete fisica: vedi NetworkPolicy). Default sì: è audio. */
+    /**
+     * Upload solo in Wi-Fi (deciso sulla rete fisica: vedi NetworkPolicy). Default sì: è audio.
+     * Scelta della persona, sul server da SPEC §182 (`calls_wifi_only`): una modifica qui va là.
+     * Scheda, import, cartella e nota legale restano del telefono (permessi, SAF).
+     */
     var wifiOnly: Boolean
         get() = prefs.getBoolean("wifi_only", true)
-        set(v) { prefs.edit { putBoolean("wifi_only", v) }; bump() }
+        set(v) {
+            prefs.edit { putBoolean("wifi_only", v) }; bump()
+            app.container.appSettings.changed(AppSettingsFields.CALLS_WIFI_ONLY)
+        }
+
+    val wifiOnlySet: Boolean get() = prefs.contains("wifi_only")
+
+    /** Il valore del server (SPEC §182), senza rimandarlo indietro. */
+    fun applyServerWifiOnly(v: Boolean) {
+        if (prefs.contains("wifi_only") && prefs.getBoolean("wifi_only", true) == v) return
+        prefs.edit { putBoolean("wifi_only", v) }; bump()
+    }
 
     /** Cartella delle registrazioni (albero SAF con permesso persistente). */
     var treeUri: String?
