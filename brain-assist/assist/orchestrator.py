@@ -139,6 +139,8 @@ class TurnState:
     # SPEC §180.5: the pinned pack block at the head of this turn's user
     # message; the compacted history keeps it (the stored message does not).
     user_pinned: str = ""
+    # SPEC §180.15: `tail` puts that block at the END of the user message
+    user_pinned_at: str = "head"
 
 
 @dataclass
@@ -721,8 +723,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                  + schemas(ticket_names)
                  + [t.schema() for t in declared_mcp] + [t.schema() for t in proj_tools])
         pinned = ""
+        pin_at = settings().tool_packs_placement if pk is not None and pk.mode == "dispatch" else "head"
         if pk is not None:
-            pinned = _packs_for_turn(pk, sess, r, binding)
+            pinned = _packs_for_turn(pk, sess, r, binding, tail=pin_at == "tail")
             if pk.mode == "native":
                 # SPEC §180.3 (C, eval arm): the loaded packs' schemas, last
                 tools += packs_mod.schemas_for(pk.take_native(), pk.avail,
@@ -886,9 +889,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             said = untrusted.wrap_untrusted(str(context["untrusted_source"]), text,
                                             (context or {}).get("untrusted_note")) or text
         # SPEC §180.5: the preloaded packs' text FIRST, so the compacted history
-        # (which keeps it) and this message share their bytes up to its end
-        user_msg = "\n".join(x for x in (pinned, ctx_block, agent_block, hist_block, brain_block, file_block,
-                                         "\n".join(x for x in (img_line, said) if x)) if x)
+        # (which keeps it) and this message share their bytes up to its end;
+        # §180.15: LAST with TOOL_PACKS_PLACEMENT=tail (experiment)
+        body = "\n".join(x for x in (ctx_block, agent_block, hist_block, brain_block, file_block,
+                                     "\n".join(x for x in (img_line, said) if x)) if x)
+        user_msg = packs_mod.place(body, pinned, pin_at)
         # Una sola immagine nel prompt: se ne arriva una nuova (videochiamata a
         # turni, nuovo screenshot) la precedente diventa subito un segnaposto.
         # Due immagini costavano ~900 token in piu' (3,8 s al primo audio contro 1,4).
@@ -906,13 +911,13 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             await _condensed_event(on_event, turn_id, cid, condensed)
             if pk is not None and pk.mode == "dispatch":
                 # SPEC §180.5: a pack whose text went into the summary is pinned again
-                still = packs_mod.in_window(sess.history)
+                still = packs_mod.in_window(sess.history, tail=pin_at == "tail")
                 lost = [k for k, v in pk.loaded.items() if v == "history" and k not in still]
                 if lost:
                     for k in lost:
                         pk.loaded[k] = "replay"
                     fresh = packs_mod.text([k for k, v in pk.loaded.items() if v != "history"], pk.avail)
-                    user_msg = fresh + "\n" + (user_msg[len(pinned) + 1:] if pinned else user_msg)
+                    user_msg = packs_mod.place(body, fresh, pin_at)
                     pinned = fresh
                     user_message = {"role": "user", "content": _user_content(user_msg, image)}
         if condensed.get("reason"):
@@ -929,7 +934,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                        agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
                        template_kwargs=tkw, steps=step_log, ctx_window=window,
                        ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
-                       user_pinned=pinned)
+                       user_pinned=pinned, user_pinned_at=pin_at)
         ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
         timings["context_window"] = {"tokens": window, "source": wsrc}
         # SPEC §180.8 (P0): the declared tool block, sized, and the surface,
@@ -945,6 +950,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             timings["pack_profile"] = pk.profile
             timings["packs"] = pk.loaded        # the same dict: model loads land in it
             timings["use_tool_errors"] = 0
+            if pin_at == "tail":
+                timings["pack_placement"] = "tail"
         ctx.messages = st.messages
         return await _run_guarded(sess, st, on_delta, on_status)
     except asyncio.CancelledError:
@@ -975,7 +982,7 @@ def _turn_preloads(r: Route, text: str, avail: Dict[str, List[str]], attached: b
 
 
 def _packs_for_turn(pk: "packs_mod.TurnPacks", sess: Session, r: Route,
-                    binding: Optional["history.Binding"]) -> str:
+                    binding: Optional["history.Binding"], tail: bool = False) -> str:
     """SPEC §180.5: which packs this turn starts with, and the pinned block
     (dispatch) for those whose text is not in the window yet. Sources: the
     text is in the history (`history`), the router asked for it (`router`),
@@ -984,7 +991,7 @@ def _packs_for_turn(pk: "packs_mod.TurnPacks", sess: Session, r: Route,
     cid = binding.conversation_id if binding is not None else None
     if sess.packs_cid != cid:
         sess.packs, sess.packs_cid = {}, cid
-    have = packs_mod.in_window(sess.history) if pk.mode == "dispatch" else set()
+    have = packs_mod.in_window(sess.history, tail=tail) if pk.mode == "dispatch" else set()
     for pid in dict.fromkeys(list(r.packs) + list(sess.packs) + sorted(have)):
         if pid not in pk.avail:
             continue
@@ -2129,8 +2136,9 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
     "timer di 3 minuti" -> "Fatto, timer avviato", alla seconda richiesta
     identica il modello rispondeva "Fatto" SENZA chiamare set_timer — imitava
     la cronologia, e il timer non partiva."""
-    # SPEC §180.5: the pinned pack block stays at the head (the stored message has none)
-    asked = "\n".join(x for x in (st.user_pinned, st.user_compact) if x)
+    # SPEC §180.5: the pinned pack block stays at the head (the stored message has none);
+    # §180.15: at the tail with TOOL_PACKS_PLACEMENT=tail
+    asked = packs_mod.place(st.user_compact, st.user_pinned, st.user_pinned_at)
     first: Dict[str, Any] = {"role": "user", "content": _user_content(asked, st.user_image)}
     if st.user_image is not None:
         first["_image_source"] = st.user_image.source

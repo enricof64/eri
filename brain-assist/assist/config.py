@@ -145,6 +145,9 @@ class Settings:
     # SPEC §180.7, P3: the surfaces whose turns use packs (`chat`, `pill`);
     # `TOOL_PACKS_SURFACES`, default `chat` only: the pill is its own switch.
     tool_packs_surfaces: tuple = ("chat",)
+    # SPEC §180.15: where the pinned pack block goes in the user message,
+    # `TOOL_PACKS_PLACEMENT` = head (default, §180.5) | tail (experiment).
+    tool_packs_placement: str = "head"
     extra: dict = field(default_factory=dict)
 
     @staticmethod
@@ -205,6 +208,8 @@ class Settings:
             tool_packs_surfaces=tuple(x for x in dict.fromkeys(
                 v.strip().lower() for v in (e.get("TOOL_PACKS_SURFACES") or "chat").split(","))
                 if x in ("chat", "pill")),
+            tool_packs_placement="tail" if e.get("TOOL_PACKS_PLACEMENT", "").strip().lower() == "tail"
+            else "head",
         )
 
 
