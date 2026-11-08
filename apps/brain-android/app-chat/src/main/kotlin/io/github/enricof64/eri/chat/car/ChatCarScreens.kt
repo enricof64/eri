@@ -6,6 +6,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.Pane
@@ -34,7 +35,10 @@ import kotlinx.coroutines.launch
  *   for a PaneTemplate a new template is a free refresh as long as the title,
  *   the number of rows and their titles stay the same, so state changes never
  *   use up the host's five-step budget;
- * - the primary action «Parla con ERI» (start / interrupt / listen again) and «Fine».
+ * - the primary action «Parla con ERI» (start / interrupt / listen again) and «Fine»;
+ * - SPEC §180: «Scorciatoie» in the action strip ([CarQuickScreen]: «Portami a
+ *   casa», «Musica», «Leggi i messaggi»): pane rows cannot be tapped and the
+ *   pane's two actions are the call's, so the quick rows are one step away.
  * The image itself is not tappable: Car App templates have no clickable images.
  */
 class ChatCarScreen(carContext: CarContext, private val call: ChatCarCall) : Screen(carContext) {
@@ -67,6 +71,15 @@ class ChatCarScreen(carContext: CarContext, private val call: ChatCarCall) : Scr
         return PaneTemplate.Builder(pane)
             .setTitle("ERI Chat")
             .setHeaderAction(Action.APP_ICON)
+            // ACTIONS_CONSTRAINTS_SIMPLE: at most 2 actions, one with a title (car API 1)
+            .setActionStrip(
+                ActionStrip.Builder()
+                    .addAction(
+                        Action.Builder().setTitle(carContext.getString(R.string.car_quick_title))
+                            .setOnClickListener { screenManager.push(CarQuickScreen(carContext, call)) }.build(),
+                    )
+                    .build(),
+            )
             .build()
     }
 
