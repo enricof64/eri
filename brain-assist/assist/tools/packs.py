@@ -66,7 +66,7 @@ INDEX_HEAD = {
               "is missing before loading its pack):",
 }
 HEAD = "[Tool packs loaded: "
-_BLOCK = re.compile(r"(?m)^\[Tool packs loaded: ([a-z0-9_, ]+)\.")
+_BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, ]+)\.")
 LOAD_MAX_CHARS = 24000
 
 
@@ -150,18 +150,24 @@ def native_text(ids: Sequence[str]) -> str:
 
 
 def in_window(messages: Iterable[Dict[str, Any]]) -> set:
-    """Packs whose text is in `messages` already (a pinned block at the head
-    of a user message, a `load_tools` result)."""
+    """Packs whose text is in `messages` already: a `load_tools` result (it
+    STARTS with the block), or a pinned block at the head of a user message
+    (an old image's placeholder may precede it on its line). A block anywhere
+    else does not count: a shortened tool result may keep only its head, and
+    the person may type anything."""
     out: set = set()
     for m in messages or []:
-        if m.get("role") not in ("user", "tool"):
+        role = m.get("role")
+        if role not in ("user", "tool"):
             continue
         c = m.get("content")
         if isinstance(c, list):
             c = " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
-        if not isinstance(c, str) or HEAD not in c:
+        i = c.find(HEAD) if isinstance(c, str) else -1
+        if i < 0 or (i > 0 and (role == "tool" or i > 80 or "\n" in c[:i])):
             continue
-        for hit in _BLOCK.finditer(c):
+        hit = _BLOCK.match(c, i)
+        if hit and c.find("]", hit.end()) > 0:
             out.update(x.strip() for x in hit.group(1).split(",") if x.strip())
     return out
 

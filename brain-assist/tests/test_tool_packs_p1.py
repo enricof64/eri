@@ -286,8 +286,11 @@ def test_pack_text_index_and_window_detection():
     lines = t.splitlines()
     assert json.loads(lines[1])["name"] == "nearby_places" and json.loads(lines[2])["name"] == "location"
     assert t.endswith("]") and REGISTRY["nearby_places"].hint in t
-    assert packs.in_window([{"role": "user", "content": "(foto) " + t + "\nciao"}]) == set()
-    assert packs.in_window([{"role": "user", "content": "(foto)\n" + t}]) == {"places"}
+    assert packs.in_window([{"role": "user", "content": t + "\nciao"}]) == {"places"}
+    assert packs.in_window([{"role": "user", "content": "(foto) " + t + "\nciao"}]) == {"places"}
+    assert packs.in_window([{"role": "user", "content": "ciao\n" + t}]) == set()       # typed, not pinned
+    assert packs.in_window([{"role": "tool", "content": t}]) == {"places"}
+    assert packs.in_window([{"role": "tool", "content": "1. Bar — 50 m\n\n" + t[:200]}]) == set()
     assert packs.in_window([{"role": "assistant", "content": t}]) == set()
 
 
@@ -360,8 +363,9 @@ def test_eval_dispatch_arm_scores_the_inner_tool_and_the_router_preload(fake, tm
         fake.llm_reply("Ce n'è uno a 50 m.")
         r = asyncio.run(runner.run("p", user="erin"))["results"][0]
     finally:
-        for k in ("TOOL_PACKS", "TOOL_PACKS_MODE"):
-            monkeypatch.delenv(k, raising=False)
+        import os
+        for k in ("TOOL_PACKS", "TOOL_PACKS_MODE"):     # set by set_tool_packs, not by monkeypatch
+            os.environ.pop(k, None)
         config.reset()
     assert r["ok"], r["checks"]
     assert r["tool_packs"] == "dispatch" and r["packs"] == {"places": "router"}
