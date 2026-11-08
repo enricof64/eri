@@ -46,6 +46,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..history import migrations as _runner
 from ..untrusted import neutralise, wrap_untrusted
+from . import files as _files
 
 MODES = ("always", "on_request", "catalog")
 # SPEC §53 (spaces, owner decision 2): where a skill applies. Built-in and
@@ -174,6 +175,18 @@ CREATE TABLE skill_usage (
   last_used_at REAL,
   last_bad_at REAL,
   PRIMARY KEY (user_id, skill_id)
+);
+"""),
+    # Files a skill bundles (SPEC §184): text resources next to its SKILL.md,
+    # kept as data. Additive only: existing skills simply have none.
+    (7, "skill_files", """
+CREATE TABLE skill_files (
+  skill_id TEXT NOT NULL,
+  path TEXT NOT NULL,               -- relative, checked by files.safe_path
+  content TEXT NOT NULL,            -- UTF-8 text, never executed
+  sha256 TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  PRIMARY KEY (skill_id, path)
 );
 """),
 ]
@@ -696,8 +709,48 @@ def set_hub(sid: str, ref: Optional[str], version: Optional[str], base_sha256: O
         (ref, version, base_sha256, base_body, sid))
 
 
+# ── bundled files (SPEC §184) ───────────────────────────────────────────────
+
+def set_files(sid: str, files: Any) -> List[Dict[str, str]]:
+    """Replaces the files a skill bundles with `files` ([{path, content}]),
+    checked here whoever calls (limits, safe paths, text only). Returns the
+    refused ones ({path, reason}). One transaction: all or nothing."""
+    kept, refused = _files.check(files)
+    c = store()._connect()
+    try:
+        with c:
+            c.execute("DELETE FROM skill_files WHERE skill_id=?", (sid,))
+            c.executemany("INSERT INTO skill_files (skill_id, path, content, sha256, bytes) VALUES (?,?,?,?,?)",
+                          [(sid, f["path"], f["content"], f["sha256"], f["bytes"]) for f in kept])
+    finally:
+        c.close()
+    return refused
+
+
+def files_meta(sid: str) -> List[Dict[str, Any]]:
+    """The files a skill bundles, without their content: [{path, bytes, sha256}]."""
+    try:
+        return store().rows("SELECT path, bytes, sha256 FROM skill_files WHERE skill_id=? ORDER BY path", (sid,))
+    except sqlite3.Error:
+        return []
+
+
+def files_digest(sid: str) -> str:
+    return _files.digest(files_meta(sid))
+
+
+def file_content(sid: str, path: str) -> Optional[str]:
+    rows = store().rows("SELECT content FROM skill_files WHERE skill_id=? AND path=?", (sid, path))
+    return rows[0]["content"] if rows else None
+
+
+def files_with_content(sid: str) -> List[Dict[str, Any]]:
+    return store().rows("SELECT path, content, bytes FROM skill_files WHERE skill_id=? ORDER BY path", (sid,))
+
+
 def delete(sid: str) -> None:
     s = store()
+    s.exec("DELETE FROM skill_files WHERE skill_id=?", (sid,))
     s.exec("DELETE FROM skills WHERE id=?", (sid,))
     s.exec("DELETE FROM skill_state WHERE skill_id=?", (sid,))
     s.exec("DELETE FROM skill_defaults WHERE skill_id=?", (sid,))
@@ -1033,9 +1086,36 @@ def search(es: List[Entry], query: str, limit: int = 8) -> List[Tuple[int, Entry
 _LOADED = re.compile(r"\ASkill ([a-z0-9][a-z0-9-]{0,62}) — ")
 
 
+FILES_LIST_MAX = 64
+
+
+def files_line(sid: str) -> str:
+    """One line naming the files a skill bundles (SPEC §184), or "" for none.
+    Paths are checked (`files.safe_path`): a fixed charset, no markup."""
+    meta = [] if not sid else files_meta(sid)
+    if not meta:
+        return ""
+    names = ", ".join(f["path"] for f in meta[:FILES_LIST_MAX])
+    return (f"\nFiles bundled with this skill ({len(meta)}; data, never run here; read one with "
+            f"load_skill(id=\"{sid}\", file=\"<path>\") only if the skill's text needs it): {names}")
+
+
 def load_text(s: Skill) -> str:
     """What `load_skill` returns for a skill (also replayed, see `replay`)."""
-    return f"Skill {s.id} — {_one_line(s.name, NAME_CHARS)}:\n{skill_text(s)}"
+    extra = "" if s.builtin else files_line(s.id)
+    return f"Skill {s.id} — {_one_line(s.name, NAME_CHARS)}:\n{skill_text(s)}{extra}"
+
+
+def load_file_text(s: Skill, path: str, max_chars: int) -> str:
+    """One bundled file of a skill, as data (SPEC §184), cut at `max_chars`."""
+    content = None if s.builtin else file_content(s.id, path)
+    if content is None:
+        meta = files_meta(s.id) if not s.builtin else []
+        names = ", ".join(f["path"] for f in meta[:FILES_LIST_MAX]) or "none"
+        return f"Skill {s.id} has no file «{path[:120]}». Its files: {names}"
+    cut = content if len(content) <= max_chars else content[:max_chars] + "\n[… truncated]"
+    return (f"Skill {s.id} — file {path}:\n"
+            + wrap_untrusted(f"file «{path[:120]}» of skill «{_one_line(s.name, 60)}»", cut, UNTRUSTED_NOTE))
 
 
 def loaded_ids(messages: List[dict]) -> List[str]:
@@ -1083,9 +1163,12 @@ def replay(user_id: str, ids: Sequence[str], tag: str = "") -> List[dict]:
 
 CODE_MAX_SKILLS = 500
 CODE_MAX_CHARS = 2_000_000
+# SPEC §184: bytes of bundled files sent with one session (inline in the
+# request, a snapshot like the bodies); past it a skill goes without its files
+CODE_MAX_FILES_BYTES = 8 * 1024 * 1024
 
 
-def for_code(user_id: str, work: bool = False) -> List[Dict[str, str]]:
+def for_code(user_id: str, work: bool = False) -> List[Dict[str, Any]]:
     """The person's enabled skills for an ERI Code session: only those that
     reach ERI Code (target `code` or `both`, §42.11), built-ins included.
     Each carries its `mode` for the runner: `always` → in the agent's system
@@ -1094,8 +1177,9 @@ def for_code(user_id: str, work: bool = False) -> List[Dict[str, str]]:
     `catalog` → hidden, read only when asked by name. Never raises: without
     the store a session simply has no skills. `work`: a session of a work
     space gets only the skills of scope work/everywhere (SPEC §53, §55)."""
-    out: List[Dict[str, str]] = []
+    out: List[Dict[str, Any]] = []
     total = 0
+    files_total = 0
     lim = limits()
     always_used = 0
     try:
@@ -1115,8 +1199,15 @@ def for_code(user_id: str, work: bool = False) -> List[Dict[str, str]]:
                     always_used += len(full.body)
                 else:
                     mode = "on_request"
-            out.append({"id": s.id, "name": s.name[:80], "description": s.description[:300],
-                        "body": full.body, "mode": mode})
+            item: Dict[str, Any] = {"id": s.id, "name": s.name[:80], "description": s.description[:300],
+                                    "body": full.body, "mode": mode}
+            if not s.builtin:
+                fs = files_with_content(s.id)
+                size = sum(int(f["bytes"]) for f in fs)
+                if fs and files_total + size <= CODE_MAX_FILES_BYTES:
+                    files_total += size
+                    item["files"] = [{"path": f["path"], "content": f["content"]} for f in fs]
+            out.append(item)
     except sqlite3.Error:
         return []
     return out
@@ -1157,6 +1248,9 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False,
         out["stale"] = stale_state(s, u)
     if body:
         out["body"] = with_body(s).body
+        # SPEC §184: the files it bundles (content: GET /v1/skills/{id}/file)
+        out["files"] = [] if s.builtin else files_meta(s.id)
+        out["files_sha256"] = _files.digest(out["files"]) if out["files"] else None
     # Hub metadata (SPEC §42.12): only present when hub_ref is set
     if s.hub_ref:
         out["hub"] = {"ref": s.hub_ref, "version": s.hub_version or None, "base_sha256": s.base_sha256 or None}

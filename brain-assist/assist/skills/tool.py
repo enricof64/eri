@@ -19,7 +19,7 @@ from typing import Any, Dict
 
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, register
-from . import EXACT, TOOL_NAME, entries_for, limits, load_text, note_used, search
+from . import EXACT, TOOL_NAME, entries_for, limits, load_file_text, load_text, note_used, search
 
 NAME = TOOL_NAME
 LIST_MAX = 8
@@ -54,6 +54,12 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     every = entries_for(ctx.principal)       # SPEC §53: the space's scope of skills
     mine = [e for e in every if e.enabled]
     exact = next((x for x in mine if x.skill.id == sid.lower()), None) if sid else None
+    path = str(args.get("file") or "").strip()
+    if path:
+        # SPEC §184: one file the skill bundles, as data
+        if exact is None:
+            return "To read a skill's file, give the skill's exact id together with `file`."
+        return load_file_text(exact.skill, path, limits()["body"])
     if exact is not None:
         return _loaded(ctx, exact.skill)
     q = query or sid
@@ -86,11 +92,14 @@ TOOL = register(ServerTool(
                  "(listed under «Skills on request» in the system prompt) or, for the user's skill "
                  "catalog (not listed), by `query` = the name or keywords the user said, only when "
                  "they explicitly ask to use a skill or which skills they have (empty query = list "
-                 "the catalog). Text only: it grants no tool or permission."),
+                 "the catalog). With `id` and `file`: one of the files that skill bundles (listed when "
+                 "the skill is loaded). Text only: it grants no tool or permission."),
     parameters={"type": "object", "properties": {
         "id": {"type": "string", "description": "The skill id, as listed (e.g. 'meal-plan-1a2b')."},
         "query": {"type": "string", "description": "Name or keywords of a catalog skill "
-                                                    "(e.g. 'brainstorming', 'diagram design')."}},
+                                                    "(e.g. 'brainstorming', 'diagram design')."},
+        "file": {"type": "string", "description": "A file the skill bundles, as listed when it was "
+                                                   "loaded (e.g. 'references/checklist.md')."}},
         "required": []},
     handler=_load, timeout_s=5, source="skills", allow=_allow,
-    max_chars=limits()["body"] + 600))
+    max_chars=limits()["body"] + 6000))
