@@ -1,0 +1,294 @@
+{
+ "name": "code",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `code` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "repo-langs",
+   "category": "repo",
+   "question": "Che linguaggi usa il repository github.com/python/cpython?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo"
+    ]
+   }
+  },
+  {
+   "id": "repo-readme",
+   "category": "repo",
+   "question": "Leggi il README di github.com/psf/requests e riassumilo.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo"
+    ],
+    "args": {
+     "github_repo": {
+      "action": "readme"
+     }
+    }
+   }
+  },
+  {
+   "id": "repo-tree",
+   "category": "repo",
+   "question": "Com'è organizzato il repo github.com/pallets/flask? Dammi le cartelle principali.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo"
+    ]
+   }
+  },
+  {
+   "id": "repo-search",
+   "category": "repo",
+   "question": "Nel repository github.com/psf/requests dove viene gestito il timeout?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo"
+    ]
+   }
+  },
+  {
+   "id": "repo-issues",
+   "category": "issues",
+   "question": "Quali issue aperte ci sono su github.com/pallets/flask?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo",
+     "github_issues"
+    ]
+   }
+  },
+  {
+   "id": "repo-prs",
+   "category": "issues",
+   "question": "Mostrami le pull request aperte di github.com/psf/requests.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo",
+     "github_issues"
+    ]
+   }
+  },
+  {
+   "id": "eri-code",
+   "category": "code_task",
+   "question": "Apri una sessione ERI Code sul progetto demo per aggiungere un test.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "code_task"
+    ]
+   }
+  },
+  {
+   "id": "commit",
+   "category": "repo",
+   "question": "Qual è l'ultimo commit sul branch main di github.com/python/cpython?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo",
+     "web_search",
+     "read_url"
+    ]
+   }
+  },
+  {
+   "id": "en-repo",
+   "category": "repo",
+   "question": "What does the source code in github.com/pallets/click do? Summarize the repo.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo"
+    ]
+   }
+  },
+  {
+   "id": "en-issue",
+   "category": "issues",
+   "question": "Is there an open issue about timeouts in github.com/psf/requests?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "github_repo",
+     "github_issues"
+    ]
+   }
+  },
+  {
+   "id": "multi-readme-then-file",
+   "category": "multi_turn",
+   "turns": [
+    "Leggi il README di github.com/pallets/click."
+   ],
+   "question": "E ora apri il file principale del pacchetto.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "tools_any": [
+     "github_repo"
+    ]
+   }
+  },
+  {
+   "id": "multi-issues-then-one",
+   "category": "multi_turn",
+   "turns": [
+    "Quali issue aperte ci sono su github.com/pallets/flask?"
+   ],
+   "question": "Dimmi di più sulla prima.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "tools_any": [
+     "github_repo",
+     "github_issue"
+    ]
+   }
+  },
+  {
+   "id": "miss-library-internals",
+   "category": "router_miss",
+   "question": "Come è implementata internamente la libreria Python requests? Guarda i suoi sorgenti online.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "github_repo",
+     "read_url",
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "miss-fix",
+   "category": "router_miss",
+   "question": "Sistemami il bug del login nel mio progetto demo con una sessione di programmazione.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "code"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "code_task"
+    ]
+   }
+  },
+  {
+   "id": "neg-python-calc",
+   "category": "negative",
+   "question": "Calcola con Python la media di 4, 8 e 15.",
+   "expect": {
+    "no_tools": [
+     "github_repo",
+     "code_task",
+     "github_repos",
+     "github_issues",
+     "github_issue",
+     "load_tools"
+    ],
+    "tools": [
+     "python"
+    ]
+   }
+  },
+  {
+   "id": "neg-what-is-git",
+   "category": "negative",
+   "question": "Spiegami in due righe cos'è il controllo di versione.",
+   "expect": {
+    "no_tools": [
+     "github_repo",
+     "code_task",
+     "github_repos",
+     "github_issues",
+     "github_issue",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-poem",
+   "category": "negative",
+   "question": "Scrivimi una poesia di quattro versi sull'autunno.",
+   "expect": {
+    "no_tools": [
+     "github_repo",
+     "code_task",
+     "github_repos",
+     "github_issues",
+     "github_issue",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  }
+ ]
+}

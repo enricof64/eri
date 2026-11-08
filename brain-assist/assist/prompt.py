@@ -187,11 +187,13 @@ def _order(names: Sequence[str]) -> List[str]:
     return sorted(dict.fromkeys(names), key=lambda n: (pos.get(n, len(pos)), n))
 
 
-def abilities_block(names: Sequence[str], mcp: Sequence[Any] = (), sources: Sequence[str] = ()) -> str:
+def abilities_block(names: Sequence[str], mcp: Sequence[Any] = (), sources: Sequence[str] = (),
+                    packed: Sequence[str] = ()) -> str:
     """The «What you can do here» line and the tools' usage hints, built only
     from what is offered (SPEC §114): each tool carries its own line
     (`ServerTool.ability` / `.hint`), MCP servers one each, the Brain's
-    sources from the connector states. Same configuration → same text."""
+    sources from the connector states. Same configuration → same text.
+    `packed` (SPEC §180): tools in a tool pack — not offered, yet not missing."""
     from . import tools
     offered = _order(names)
     objs = [tools.REGISTRY[n] for n in offered if n in tools.REGISTRY]
@@ -202,7 +204,7 @@ def abilities_block(names: Sequence[str], mcp: Sequence[Any] = (), sources: Sequ
     out = "What you can do here: " + "; ".join(labels) + "."
     if sources and "ask_brain" in offered:
         out += " Sources indexed in the Brain (ask_brain): " + ", ".join(sources) + "."
-    missing = [label for tool, label in OPTIONAL if tool not in offered]
+    missing = [label for tool, label in OPTIONAL if tool not in offered and tool not in packed]
     if missing:
         out += (" Not connected on this install: " + ", ".join(missing) + ": if asked say so, and "
                 "suggest connecting them in Settings.")
@@ -215,7 +217,7 @@ def abilities_block(names: Sequence[str], mcp: Sequence[Any] = (), sources: Sequ
 
 async def abilities_text(p: Principal, names: Optional[Sequence[str]] = None,
                          mcp: Optional[Sequence[Any]] = None, client: str = "",
-                         with_sources: bool = False) -> str:
+                         with_sources: bool = False, packed: Sequence[str] = ()) -> str:
     """The abilities block for `p`: from `names` (the turn's offered tools)
     or the role's default block. Constant per profile, client and
     configuration (no time, no turn text): the prompt cache holds."""
@@ -228,7 +230,7 @@ async def abilities_text(p: Principal, names: Optional[Sequence[str]] = None,
     if with_sources and "ask_brain" in names:
         from . import integrations
         srcs = await integrations.brain_sources(p.user_id)
-    out = abilities_block(names, mcp, srcs)
+    out = abilities_block(names, mcp, srcs, packed)
     if "consult_agent" in names:
         # SPEC §117: the agents ERI may consult, generated (constant per agent set)
         from .agents import consult
@@ -273,14 +275,16 @@ def _tail(out: str, clarify: bool, skills_block: str, cite: bool, irony: bool, p
 async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool = False, *,
                         client: str = "", offered: Optional[Sequence[str]] = None,
                         device: Sequence[str] = (), mcp: Optional[Sequence[Any]] = None,
-                        cite: bool = False, irony: bool = False, packs_index: str = "") -> str:
+                        cite: bool = False, irony: bool = False, packs_index: str = "",
+                        packed: Sequence[str] = ()) -> str:
     """System prompt per profile. `assistant` is the app's (and the owner's or
     partner's on the channels); the others are the P9 channel variants.
     `clarify` (SPEC §111): add CLARIFY_RULE (the client offers ask_user).
     SPEC §114: `client` picks the style (voice or chat), `offered`/`mcp` the
     abilities (default: the role's block), `device` the phone rules, `cite`
     and `irony` the sources and tone rules (SPEC §37). `packs_index` (SPEC
-    §180.4): the tool-pack index, after the abilities (fixed per profile)."""
+    §180.4): the tool-pack index, after the abilities (fixed per profile);
+    `packed` the tools in those packs (never «not connected»)."""
     if variant.startswith("secretary"):
         # No persona and no Brain data: the secretary talks to strangers. The
         # owner's name is the only information.
@@ -310,7 +314,7 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
                 f"{p.user_id}): all its members read it. {who} is writing. Use and save ONLY this "
                 "account's shared data: you have no access to anyone's personal data; if needed, "
                 "suggest asking in a private conversation.")
-        abilities = await abilities_text(p, offered, mcp, client)
+        abilities = await abilities_text(p, offered, mcp, client, packed=packed)
         if abilities:
             out += "\n" + abilities
         if packs_index:
@@ -322,7 +326,7 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
     out = _identity(p.display_name or p.user_id, style, clarify, device)
     out += (f"\n\nYou are talking with {p.display_name or p.user_id} (user_id {p.user_id}; "
             f"shared scopes: {scope}).")
-    abilities = await abilities_text(p, offered, mcp, client, with_sources=True)
+    abilities = await abilities_text(p, offered, mcp, client, with_sources=True, packed=packed)
     if abilities:
         out += "\n" + abilities
     if packs_index:

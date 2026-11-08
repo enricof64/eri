@@ -203,7 +203,7 @@ def test_bundled_sets_match_the_spec_and_carry_no_personal_data():
     cats = Counter(c["category"] for c in places["cases"])
     assert cats == {"nearby": 12, "route": 10, "isochrone": 5, "position": 5, "multi_turn": 4,
                     "router_miss": 4, "negative": 6}
-    assert len(core["cases"]) == 25 and places["here"] and core["here"]
+    assert len(core["cases"]) == 27 and places["here"] and core["here"]     # P2: +2
     assert all(c.get("turns") for c in places["cases"] if c["category"] == "multi_turn")
     raw = runner.set_path("places").read_text() + runner.set_path("core").read_text()
     assert not re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|@|https?://(?!example\.com)", raw)

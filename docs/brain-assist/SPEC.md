@@ -199,7 +199,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
-- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-and-p1-implemented-p2p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 and P1 implemented, P2–P3 design
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-p1-and-p2-implemented-p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1 and P2 implemented, P3 design
 - [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 - [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
 - [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
@@ -16549,11 +16549,12 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 and P1 implemented, P2–P3 design
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1 and P2 implemented, P3 design
 
 **Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); **P1 (pilot pack
 `places` behind the flag) implemented** (branch `feat/tool-packs-p1`, §180.12), default off, A/B eval pending;
-P2–P3 are design and plan only, each shipping as its own PR behind the flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+**P2 (all the packs of §180.4 plus one pack per MCP/OpenAPI server) implemented** (branch `feat/tool-packs-p2`,
+§180.13), same flag, A/B eval pending; P3 (the pill) is design only. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
 not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency. Owner answers to the open questions
@@ -16822,6 +16823,8 @@ owner with the P0 telemetry before the flag goes on for everyone.
   fake mailbox (`tests/fake_himalaya.py`). Decide whether each MCP/OpenAPI server becomes a pack (its tools
   are per person and appended last today: a pack per server would keep a connected server from costing every
   prompt). Embedding triggers if router recall is short. Agents on core + packs, measured against §17.3.
+  **Done** (§180.13), except embedding triggers and agents on packs (agents keep their own tool lists, owner
+  decision); the A/B runs are still to be made.
 - **P3 — the pill.** Voice profile of §180.7, router preload only, the latency budget measured on device
   before and after (first audio ≤ today's + 0.2 s, else the pack stays native in the voice core).
 
@@ -16898,6 +16901,106 @@ docker exec -w /app brain-assist python -m assist.eval run --set core --tool-pac
 
 The fresh `off` runs on the P1 image are the reference (same code, same day); the baseline runs above can be
 compared too (`python -m assist.eval compare 20261108-023635-places <run id>`).
+
+### 180.13 P2 as built
+
+- **Packs.** `assist/tools/packs.py` `PACKS` now holds the nine packs of §180.4 (index lines unchanged):
+  `places`, `agenda` (10 tools, `timer` and `follow_up` included), `documents`, `home`, `mail`, `server`,
+  `research`, `code`, `filing`. One addition to §180.4: `code` also holds `github_repos`, `github_issues`,
+  `github_issue` (the GitHub reads of who connected GitHub, §89.6), so the pack is the whole of «code». A test
+  checks that every `CANONICAL` tool is in the core or in exactly one pack, and that the core is the §180.4 list.
+- **Server packs.** Every MCP/OpenAPI server ERI is offered (`offer_to_eri`, §19) is one pack, generated from its
+  tool list: id `mcp-<slug>` / `api-<slug>` (from the tool name `mcp__<slug>__…` / `oapi__<slug>__…`: names are
+  unique install-wide, so the pack of a tool needs no lookup), tools in the registry's stable order (slug, then
+  name), index line `api-media — tools of «Media»: search_movies, …` (at most 8 short names, then
+  `… (N tools)`), after the built-in packs, by id. The schema lines are cached per tool (name, description,
+  hint) and reused while the schema is EQUAL, so a server that sends the same schema with its keys reordered
+  keeps the bytes of the pinned block. None of the server tools is declared any more: their abilities and
+  hints leave the system prompt with them (the index line replaces them). `use_tool` on a server tool runs it
+  through `_exec_tool` (the turn's `extra_tools`), so approvals, previews, timeouts and the eval's
+  `read_only` policy are those of a native call.
+- **Where in the turn.** The pack step moved to the END of the tool assembly in `start_turn` (after the
+  per-client offers `consult_agent`/`artifact`/`ask_user`/`timer`/`follow_up`/`mostra_ui`, the ticket/GitHub/
+  ERI Code offers and the MCP list): routing, prefetch filtering, the device-timer rule and the deep-research
+  removal see exactly the list they see with packs off. `core()` puts `load_tools`/`use_tool` right after the
+  `CANONICAL` tools, P1's place. `prewarm` builds the same block. Declared block of ERI Chat for the owner with
+  packs on: `ask_brain`, `remember`, `journal_note`, `contact_info`, `weather`, `web_search`, `read_url`,
+  `delegate_task`, `background_task_status`, `load_skill`, `cerca_wiki`, `leggi_wiki`, `save_skill`, `python`,
+  `load_tools`, `use_tool`, `consult_agent`, `artifact`, `ask_user` (+ `mostra_ui` with OpenUI on).
+- **«Not connected».** `abilities_block` gets the packed tools (`packed`): a pack's tool is not offered but is not
+  missing either, so the line «Not connected on this install: home, cameras» is never written for a profile
+  whose home tools sit in the `home` pack.
+- **Router preload** (`Route.packs`, the router's `RULES` still unchanged). Rules: `places`/`location` → places,
+  `tasks`/`calendar` → agenda, `mail` → mail, `research` → research. Words (Italian and a few English ones),
+  per pack: agenda the day plan («cosa ho/devo da fare», «la mia giornata»), «timer», «countdown», «sveglia»,
+  «tra/fra N minuti/ore», «ricordami», «promemoria», «avvisami tra/alle», «ricontrolla», «follow-up», «remind me»,
+  «to-do», «my calendar»; documents «document», «fattur», «contratt», «bollett», «ricevut», «scontrin»,
+  «polizz», «passaport», «estratto conto», «busta paga», «cedolin», «pdf», «scansion», «estrai», «tabella di»,
+  «invoice», «receipt», «payslip», «statement»; home the device words of the router (lights, heating,
+  thermostat, shutters, TV, sensors…) and «telecamer»/«videocamer»/«inquadr»/«campanell», «lights», «turn on/off»,
+  «camera», «smart home» — not the `home` rule (bare «casa» is everyday language) nor `camera` («privacy»,
+  «cane»); mail «whatsapp», «fidat», «pec», «messaggi non letti», «unread»; server a subset of `ops` («server»,
+  «container», «docker», «gpu», «vram», «backup», «restic», «llama-swap», «litellm», «unraid», «cron», «modelli
+  caricati», «riavvia il container/servizio…», «restart», «spazio sui dischi», «uptime») — not «log», «check»,
+  «compose», «ram», «riavvia» alone; research «ricerca/analisi approfondita», «report dettagliato», «piano di
+  lavoro», «in background», «quando hai finito», «deep research» — not «fammi sapere»/«avvisami» of the
+  `background` rule; code «github», «gitlab», «forgejo», «codeberg», «repo(sitory)», «pull request», «PR #n»,
+  «commit», «branch», «issue», «ERI Code», «codice sorgente»; filing «paperless», «nextcloud», «archivia»,
+  «caricalo su/in», «upload» — not the `files` rule («cartella», «carica» alone). Server packs: the server's
+  name or slug as whole words; a one-word name («Media») only capitalised as written and a plain-word slug
+  not at all, so «in media» preloads nothing; longer names and compound slugs («server-ops»)
+  case-insensitively. Then, in the orchestrator (`_turn_preloads`): the pack of every **prefetched** tool
+  (`task_list`, `calendar_list`, `agenda_brief` → agenda, `home_state` → home: its result is in the turn, its
+  pack must be too), `filing` + `documents` when files are attached (this turn or held), `research` for
+  «/lavoro». A false preload costs only that pack's text (0.3–2.2k tokens, prefilled at the end); tests list
+  the negatives that must not preload (smalltalk, «casa» in a price or a mortgage, «ricordati che…», «log» in
+  maths, «check della grammatica», «fammi sapere cosa ne pensi», «approfondisci», «cartella dal medico»,
+  «carica le batterie», weather, history).
+- **Unchanged.** Agents, consult sub-turns, closed channel profiles, work spaces, voice and the pill: packs off,
+  their block exactly the `off` one (tested byte for byte with every pack and two servers). Agents keep their own
+  tool lists (owner decision); the pill is P3. No embedding triggers yet (router recall is measured first).
+- **Sizes**, measured with the model's tokenizer (`/upstream/qwen38-27b/tokenize`, one `\n` + tool JSON per
+  tool, 2026-11-08, current schemas):
+
+| Block | Tools | Tokens |
+|---|---|---|
+| Today's ERI Chat block, owner, packs off (§180.1's 51 tools) | 51 | **11,823** (11,614 measured + `azione_server` 209, not registered on the measuring copy) |
+| … plus `follow_up` (offered to chat since §48) | 52 | 12,208 |
+| P2 core (17 tools) | 17 | 3,575 |
+| + `load_tools` / `use_tool` / pack index (nine lines) | 2 + index | 113 / 102 / 154 |
+| **P2 declared block + index, packs on** | 19 | **3,944** (−7.9k, −67 % vs 11,823; −68 % vs 12,208) |
+
+| Pack | Tokens (text when loaded) |
+|---|---|
+| `places` | 1,126 |
+| `agenda` (with `follow_up` 385) | 2,222 |
+| `documents` | 2,167 |
+| `home` | 509 |
+| `mail` | 767 |
+| `server` | 537 (`stato_server` 328 + `azione_server` 209) |
+| `research` | 561 |
+| `code` | 709 (`github_repo` 406 + `code_task` 303; the GitHub reads of §89.6 add theirs when connected) |
+| `filing` | 338 |
+| server packs | each server's whole schema block, today declared in every prompt: now one index line (~15–25 tokens) |
+
+- **Eval sets** (`assist/eval/sets/`, synthetic prompts only, the `places` set's public position):
+  `agenda` (20), `documents` (18), `home` (18), `mail` (17), `server` (17), `research` (17), `code` (17), `filing`
+  (17): router-preloaded cases (2–3 in English), 2 multi-turn (`no_tools: [load_tools]`), 2 router misses (the
+  model loads the pack itself), 3 negatives each; `core` gains 2 cases (27). A test checks that every
+  preloaded case and earlier turn preloads its set's pack (router + prefetch) and no miss or negative does.
+  Server packs have no bundled set (servers are per person): a person's own set in `EVAL_DIR/cases` covers them.
+  Mail cases run on the person's real mailbox read-only (the eval policy refuses `mail_send`); the fake
+  mailbox (`tests/fake_himalaya.py`) stays for the unit tests.
+- **A/B commands** (server, same image, read-only; one `off` run per set as the reference):
+
+```
+for s in agenda documents home mail server research code filing core; do
+  docker exec -w /app brain-assist python -m assist.eval run --set $s --tool-packs off
+done
+docker exec -w /app brain-assist python -m assist.eval run --set agenda --tool-packs dispatch --compare <agenda off run id>
+docker exec -w /app brain-assist python -m assist.eval run --set agenda --tool-packs native --compare <agenda off run id>
+# … the same two lines for each set
+```
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 

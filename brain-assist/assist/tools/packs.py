@@ -1,4 +1,4 @@
-"""Lazy-loaded tool packs (SPEC §180, P1: the pilot pack `places`).
+"""Lazy-loaded tool packs (SPEC §180: P1 the pilot pack `places`, P2 all the packs).
 
 Plain ERI in the chat (client `chat`/`app`, typed turns, no agent, no closed
 channel profile, no work space) declares a fixed **core** of tools plus
@@ -55,9 +55,97 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          words=_rx(r"quanto ci (?:metto|vuole|metti|mettiamo)", r"percors", r"strada per",
                    r"come (?:arrivo|ci arrivo|si arriva|raggiungo)", r"a piedi", r"in macchina",
                    r"di macchina", r"in auto\b", r"in bici", r"in moto\b", r"raggiung",
-                   r"isocron", r"fin dove", r"da qui a", r"mi trovo", r"in che (?:via|citt|quartiere|zona)")),
+                   r"isocron", r"fin dove", r"da qui a", r"mi trovo", r"in che (?:via|citt|quartiere|zona)",
+                   # English (P2)
+                   r"near me\b", r"nearby\b", r"directions to\b", r"route to\b", r"where am i\b",
+                   r"how (?:long|far) (?:is it |does it take )?(?:to|from)\b")),
+    # SPEC §180.4, P2. Owner decision of 2026-11-08: agenda is a pack the
+    # router preloads (rules tasks/calendar, the day plan, timers, reminders).
+    Pack("agenda", ("task_list", "task_add", "task_update", "calendar_list", "calendar_free",
+                    "calendar_add", "calendar_move", "agenda_brief", "timer", "follow_up"),
+         "agenda — tasks, calendar, free slots, day overview, timers, follow-ups",
+         rules=("tasks", "calendar"),
+         words=_rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
+                   r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
+                   r"la mia giornata", r"timer\b", r"countdown", r"conto alla rovescia", r"sveglia\b",
+                   r"(?:tra|fra) (?:\d+|un|una|mezz|due|tre|cinque|dieci|quindici|venti|trenta) ?"
+                   r"(?:minut|or[ae]\b|secondi|mezz)",
+                   r"ricordami\b", r"promemori", r"avvisami (?:tra|fra|alle|domani|stasera)",
+                   r"ricontroll", r"richiedimi", r"follow-?up",
+                   # English
+                   r"remind me\b", r"reminders?\b", r"to-?do\b", r"my (?:calendar|schedule|day)\b",
+                   r"appointments?\b", r"free slots?\b", r"set a timer\b")),
+    Pack("documents", ("elenca_documenti", "conta_documenti", "estrai_da_documenti", "leggi_documento"),
+         "documents — exact lists and counts of Brain documents, extraction over many documents, "
+         "reading inside one document",
+         words=_rx(r"document", r"fattur", r"contratt", r"bollett", r"ricevut", r"scontrin",
+                   r"polizz", r"passaport", r"carta d'identit", r"estratt[oi] (?:conto|bancar)",
+                   r"buste? paga", r"cedolin", r"\bpdf\b", r"scansion", r"estrai\b", r"estrarre",
+                   r"tabella (?:di|con|dei|delle|degli)",
+                   # English
+                   r"invoices?\b", r"receipts?\b", r"payslips?\b", r"contracts?\b", r"statements?\b")),
+    Pack("home", ("home_state", "home_control", "camera_look"),
+         "home — lights, sensors, devices, cameras",
+         # not the router's `home` rule: the bare word «casa» is everyday language
+         words=_rx(r"luc[ei]\b", r"lampad", r"accend[ei]", r"spegn", r"riscaldament", r"termosifon",
+                   r"termostat", r"condizionator", r"aria condizionata", r"tapparell", r"interruttor",
+                   r"\btv\b", r"televisor", r"sensor[ei]", r"netatmo", r"\bco2\b", r"aspirapolver",
+                   r"temperatura (?:in|di|della|del) (?:casa|camera|soggiorno|cucina|bagno|studio)",
+                   r"gradi (?:in|ci sono in) (?:casa|camera|soggiorno|cucina)", r"telecamer",
+                   r"videocamer", r"inquadr", r"campanell", r"antifurt", r"domotic",
+                   # English
+                   r"lights?\b", r"turn (?:on|off)\b", r"thermostat", r"heating\b", r"cameras?\b",
+                   r"smart home", r"home assistant")),
+    Pack("mail", ("mail_search", "mail_read", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust"),
+         "mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts",
+         rules=("mail",),
+         words=_rx(r"whatsapp", r"fidat", r"\bpec\b", r"messaggi non lett", r"mailbox", r"unread\b")),
+    Pack("server", ("stato_server", "azione_server"),
+         "server — server status and approved actions",
+         # a subset of the router's `ops` rule: «log», «check», «compose», «ram»,
+         # «riavvia» alone are everyday words
+         words=_rx(r"server", r"container", r"docker", r"\bgpu", r"vram", r"backup", r"restic",
+                   r"healthcheck", r"llama-?swap", r"litellm", r"unraid", r"porte in ascolto",
+                   r"crontab", r"\bcron\b", r"modelli? caricat", r"(?:carica|scarica)(?:re)? il modello",
+                   r"riavvia(?:re)? (?:il|lo|la|i|gli) (?:container|servizi|server|stack|modell)",
+                   r"\brestart\b", r"(?:spazio|stato) (?:su|sui|dei|del|nei) disc", r"uptime",
+                   r"carico del (?:server|sistema)")),
+    Pack("research", ("deep_research", "research_status", "piano_lavoro"),
+         "research — deep research, long jobs",
+         rules=("research",),
+         # not all of the `background` rule: «fammi sapere», «avvisami» are everyday words
+         words=_rx(r"ricerca approfondit", r"analisi approfondit", r"report (?:dettagliat|complet|approfondit)",
+                   r"piano di lavoro", r"lavoro lungo", r"in background", r"quando hai finito",
+                   r"a che punto (?:[eè]|sta) la ricerca",
+                   # English
+                   r"deep research", r"in-depth (?:research|report)", r"research report")),
+    Pack("code", ("github_repo", "code_task", "github_repos", "github_issues", "github_issue"),
+         "code — GitHub/Forgejo repositories, ERI Code sessions",
+         words=_rx(r"github", r"gitlab", r"forgejo", r"codeberg", r"\brepo\b", r"\brepos\b",
+                   r"repository", r"repositori", r"pull request", r"\bpr ?#?\d", r"\bcommit\b",
+                   r"\bbranch\b", r"eri code", r"\bissues?\b", r"codice sorgente", r"source code")),
+    Pack("filing", ("paperless_upload", "nextcloud_upload"),
+         "filing — file attachments to Paperless or Nextcloud",
+         # not the router's `files` rule: «cartella», «carica» alone are everyday words
+         words=_rx(r"paperless", r"next\s*cloud", r"archivia", r"archiviare",
+                   r"carica(?:lo|la|li|le)? (?:su|in|nel|nella)\b", r"upload")),
 )}
 TOOL_PACK: Dict[str, str] = {t: p.id for p in PACKS.values() for t in p.tools}
+
+# SPEC §180.4, P2: every MCP / OpenAPI server ERI is offered is a pack of its
+# own, `mcp-<slug>` / `api-<slug>`, generated from its tool list. Tool names are
+# unique install-wide (`mcp__<slug>__<tool>`), so the pack of a tool follows
+# from its name; the tools and packs seen last are kept here (by name) for the
+# text, the index and the validation.
+SERVER_PREFIX = {"mcp__": "mcp-", "oapi__": "api-"}
+_SERVER_TOOLS: Dict[str, ServerTool] = {}
+_SERVER_PACKS: Dict[str, Pack] = {}
+# schema line cache: (name, description, hint) -> (parameters, line). A server
+# that sends the same schema with its keys in another order keeps the same
+# bytes (dict equality ignores order), so the pinned block stays cached.
+_LINES: Dict[Tuple[str, str, str], Tuple[Dict[str, Any], str]] = {}
+_LINES_MAX = 2048
+SERVER_INDEX_TOOLS = 8
 
 INDEX_HEAD = {
     "dispatch": "Tool packs (call load_tools first, then use_tool; never say a tool is missing "
@@ -66,21 +154,87 @@ INDEX_HEAD = {
               "is missing before loading its pack):",
 }
 HEAD = "[Tool packs loaded: "
-_BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, ]+)\.")
+_BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, -]+)\.")
 LOAD_MAX_CHARS = 24000
 
 
-def preload(text: str, groups: Sequence[str]) -> List[str]:
-    """The packs the router preloads for this request (rule hits, trigger words)."""
+def pack_id_of(name: str) -> Optional[str]:
+    """The pack a tool belongs to: the built-in table, or its server's pack."""
+    pid = TOOL_PACK.get(name)
+    if pid is not None:
+        return pid
+    for pre, out in SERVER_PREFIX.items():
+        if name.startswith(pre):
+            slug = name[len(pre):].split("__", 1)[0]
+            return out + slug if slug else None
+    return None
+
+
+def tool(name: str) -> Optional[ServerTool]:
+    """A pack tool's definition: built-in, or the server tool seen last."""
+    return REGISTRY.get(name) or _SERVER_TOOLS.get(name)
+
+
+def pack(pid: str) -> Optional[Pack]:
+    return PACKS.get(pid) or _SERVER_PACKS.get(pid)
+
+
+def _server_label(t: ServerTool) -> str:
+    m = re.match(r"tools of «(.+)»$", t.ability or "")
+    if m:
+        return m.group(1)
+    m = re.match(r"\[([^\]]+)\]", t.description or "")
+    return m.group(1) if m else ""
+
+
+def _server_rx(label: str, slug: str) -> Optional[Pattern]:
+    """Router trigger of a server pack: its name or its slug. A one-word name
+    («Media») is matched only as written (capitalised), and a slug that is a
+    plain word not at all, so everyday words («in media») do not preload it;
+    a longer name or a compound slug («server-ops»), case-insensitively."""
+    ci: List[str] = []
+    cs = ""
+    if len(slug) >= 4 and not slug.isalpha():
+        ci.append(re.escape(slug).replace(r"\-", r"[- ]?"))
+    words = label.split()
+    if len(words) == 1 and words[0].isalpha() and len(words[0]) >= 4:
+        cs = re.escape(words[0][0].upper() + words[0][1:])
+    elif len(words) > 1:
+        ci.append(r"\s+".join(re.escape(w) for w in words))
+    parts = (["(?i:" + "|".join(ci) + ")"] if ci else []) + ([cs] if cs else [])
+    if not parts:
+        return None
+    return re.compile(r"(?<![\w-])(?:" + "|".join(parts) + r")(?![\w-])")
+
+
+def _server_pack(pid: str, ts: Sequence[ServerTool]) -> Pack:
+    label = _server_label(ts[0]) or pid
+    short = [t.name.split("__", 2)[-1] for t in ts]
+    more = f", … ({len(short)} tools)" if len(short) > SERVER_INDEX_TOOLS else ""
+    slug = pid.split("-", 1)[1]
+    return Pack(pid, tuple(t.name for t in ts),
+                f"{pid} — tools of «{label}»: {', '.join(short[:SERVER_INDEX_TOOLS])}{more}",
+                words=_server_rx(label, slug))
+
+
+def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str]]] = None) -> List[str]:
+    """The packs the router preloads for this request (rule hits, trigger
+    words); with `avail`, the server packs of this profile too."""
     t = text or ""
-    return [p.id for p in PACKS.values()
-            if any(g in groups for g in p.rules) or (p.words is not None and p.words.search(t))]
+    out = [p.id for p in PACKS.values()
+           if any(g in groups for g in p.rules) or (p.words is not None and p.words.search(t))]
+    for pid in avail or {}:
+        sp = _SERVER_PACKS.get(pid)
+        if sp is not None and sp.words is not None and sp.words.search(t):
+            out.append(pid)
+    return out
 
 
 def mode_for(user_id: str, client: str, *, input_kind: str = "text", closed: bool = False,
              agent: Any = None, space: Any = None, consult: bool = False) -> str:
     """`off`, `dispatch` or `native` for this turn: the flag (`TOOL_PACKS`,
-    `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE`) and, in P1, plain ERI in the chat only."""
+    `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE`) and plain ERI in the chat only
+    (agents keep their own tool lists; voice and the pill are P3)."""
     from ..config import tool_packs_mode
     m = tool_packs_mode(user_id)
     if m == "off" or closed or agent is not None or space is not None or consult:
@@ -90,25 +244,41 @@ def mode_for(user_id: str, client: str, *, input_kind: str = "text", closed: boo
     return m
 
 
-def available(names: Iterable[str]) -> Dict[str, List[str]]:
-    """`{pack: [tools]}` among `names` (the tools this profile may be offered,
-    after `visible`/`enabled`); a pack with none of them is absent."""
+def available(names: Iterable[str], servers: Sequence[ServerTool] = ()) -> Dict[str, List[str]]:
+    """`{pack: [tools]}` among `names` (the built-in tools this profile may be
+    offered, after `visible`/`enabled`) and `servers` (its MCP/OpenAPI tools,
+    in their stable order); a pack with none of them is absent. Built-in
+    packs first (table order), then one pack per server, by id."""
     have = set(names)
     out: Dict[str, List[str]] = {}
     for p in PACKS.values():
         ts = [t for t in p.tools if t in have and t in REGISTRY]
         if ts:
             out[p.id] = ts
+    by: Dict[str, List[ServerTool]] = {}
+    for t in servers:
+        pid = pack_id_of(t.name)
+        if pid is not None and pid not in PACKS:
+            by.setdefault(pid, []).append(t)
+    for pid in sorted(by):
+        for t in by[pid]:
+            _SERVER_TOOLS[t.name] = t
+        _SERVER_PACKS[pid] = _server_pack(pid, by[pid])
+        out[pid] = [t.name for t in by[pid]]
     return out
 
 
 def core(names: Sequence[str], avail: Dict[str, List[str]], mode: str) -> List[str]:
-    """The declared built-in block: `names` without the pack tools, then
-    `load_tools` (and `use_tool` in dispatch mode). Order otherwise kept."""
+    """The declared built-in block: `names` without the pack tools, with
+    `load_tools` (and `use_tool` in dispatch mode) right after the `CANONICAL`
+    tools (before `consult_agent`, `artifact`… — P1's place). Order otherwise kept."""
     if not avail:
         return list(names)
-    out = [n for n in names if n not in TOOL_PACK and n not in (LOAD, USE)]
-    return out + ([LOAD, USE] if mode == "dispatch" else [LOAD])
+    from . import CANONICAL
+    packed = {t for ts in avail.values() for t in ts}
+    out = [n for n in names if n not in packed and n not in (LOAD, USE)]
+    at = next((i for i, n in enumerate(out) if n not in CANONICAL), len(out))
+    return out[:at] + ([LOAD, USE] if mode == "dispatch" else [LOAD]) + out[at:]
 
 
 def index_block(avail: Dict[str, List[str]], mode: str) -> str:
@@ -116,13 +286,21 @@ def index_block(avail: Dict[str, List[str]], mode: str) -> str:
     if not avail:
         return ""
     return "\n".join([INDEX_HEAD.get(mode, INDEX_HEAD["dispatch"])]
-                     + [f"- {PACKS[pid].index}" for pid in PACKS if pid in avail])
+                     + [f"- {pack(pid).index}" for pid in avail if pack(pid) is not None])
 
 
 def _schema_line(name: str) -> str:
-    t = REGISTRY[name]
-    return json.dumps({"name": t.name, "description": t.description, "parameters": t.parameters},
+    t = tool(name)
+    key = (t.name, t.description, t.hint or "")
+    hit = _LINES.get(key)
+    if hit is not None and hit[0] == t.parameters:
+        return hit[1]
+    line = json.dumps({"name": t.name, "description": t.description, "parameters": t.parameters},
                       ensure_ascii=False)
+    if len(_LINES) >= _LINES_MAX:
+        _LINES.clear()
+    _LINES[key] = (t.parameters, line)
+    return line
 
 
 def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
@@ -137,8 +315,10 @@ def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
     hints: List[str] = []
     for pid in ids:
         for n in avail[pid]:
+            if tool(n) is None:
+                continue
             lines.append(_schema_line(n))
-            h = (REGISTRY[n].hint or "").strip()
+            h = (tool(n).hint or "").strip()
             if h and h not in hints:
                 hints.append(h)
     lines += hints
@@ -179,9 +359,9 @@ def schemas_for(ids: Sequence[str], avail: Dict[str, List[str]],
     out = []
     for pid in ids:
         for n in avail.get(pid) or []:
-            if n not in seen:
+            if n not in seen and tool(n) is not None:
                 seen.add(n)
-                out.append(REGISTRY[n].schema())
+                out.append(tool(n).schema())
     return out
 
 
@@ -201,7 +381,7 @@ class TurnPacks:
         return {t for ts in self.avail.values() for t in ts}
 
     def pack_of(self, name: str) -> Optional[str]:
-        pid = TOOL_PACK.get(name)
+        pid = pack_id_of(name)
         return pid if pid in self.avail and name in self.avail[pid] else None
 
     def load(self, pid: str, source: str) -> bool:
@@ -242,7 +422,7 @@ class TurnPacks:
         name = name.strip()
         if self.pack_of(name) is None:
             return name, {}, f'use_tool: unknown tool "{name}". ' + self._listing()
-        schema = REGISTRY[name].parameters
+        schema = tool(name).parameters
         errs = argcheck.errors(schema, inner)
         if errs:
             return name, inner, (f"use_tool: {name}: {'; '.join(errs)}. Parameters: "

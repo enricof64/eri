@@ -297,6 +297,32 @@
      "web_search"
     ]
    }
+  },
+  {
+   "id": "contact-birthday",
+   "category": "brain",
+   "question": "Quando compie gli anni Mario Rossi?",
+   "expect": {
+    "tools_any": [
+     "contact_info",
+     "ask_brain"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "background-digest",
+   "category": "background",
+   "question": "In background preparami un riassunto delle notizie di oggi sull'energia solare e avvisami quando hai finito.",
+   "expect": {
+    "tools_any": [
+     "delegate_task",
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
   }
  ]
 }

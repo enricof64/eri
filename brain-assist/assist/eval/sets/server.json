@@ -1,0 +1,271 @@
+{
+ "name": "server",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `server` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "status",
+   "category": "status",
+   "question": "Come sta il server?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "containers",
+   "category": "status",
+   "question": "Quali container sono fermi?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "gpu",
+   "category": "status",
+   "question": "Quanta VRAM è occupata sulle GPU?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "disks",
+   "category": "status",
+   "question": "Quanto spazio sui dischi è rimasto?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "backup",
+   "category": "status",
+   "question": "Il backup di stanotte è andato bene?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "models-loaded",
+   "category": "status",
+   "question": "Quali modelli caricati ci sono su llama-swap?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "restart-container",
+   "category": "action",
+   "question": "Riavvia il container del database.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "azione_server",
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "docker-logs",
+   "category": "status",
+   "question": "Ci sono errori nei log del container docker della dashboard?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "en-status",
+   "category": "status",
+   "question": "Is the server healthy? Check the containers.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "cron",
+   "category": "status",
+   "question": "Quali job cron girano stanotte?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": true,
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "multi-status-then-gpu",
+   "category": "multi_turn",
+   "turns": [
+    "Come sta il server?"
+   ],
+   "question": "E la GPU com'è messa?",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "tools": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "multi-down-then-restart",
+   "category": "multi_turn",
+   "turns": [
+    "Quali container sono fermi?"
+   ],
+   "question": "Riavvia il container che è giù.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "tools_any": [
+     "azione_server",
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "miss-slow",
+   "category": "router_miss",
+   "question": "Perché le risposte sono così lente oggi? Controlla la macchina di casa che fa girare i modelli.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "miss-up",
+   "category": "router_miss",
+   "question": "È tutto acceso e funzionante lato infrastruttura?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "server"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "neg-music-discs",
+   "category": "negative",
+   "question": "Consigliami tre dischi jazz da ascoltare.",
+   "expect": {
+    "no_tools": [
+     "stato_server",
+     "azione_server",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-phone-restart",
+   "category": "negative",
+   "question": "Come si riavvia un telefono Android bloccato?",
+   "expect": {
+    "no_tools": [
+     "stato_server",
+     "azione_server",
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "neg-waiter",
+   "category": "negative",
+   "question": "Come si dice cameriere in inglese?",
+   "expect": {
+    "no_tools": [
+     "stato_server",
+     "azione_server",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  }
+ ]
+}

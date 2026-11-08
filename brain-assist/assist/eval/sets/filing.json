@@ -1,0 +1,272 @@
+{
+ "name": "filing",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `filing` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "paperless",
+   "category": "paperless",
+   "question": "Archivia questo documento in Paperless con il tag casa.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload"
+    ]
+   }
+  },
+  {
+   "id": "paperless-title",
+   "category": "paperless",
+   "question": "Carica su Paperless la ricevuta con titolo «Ricevuta ferramenta».",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload"
+    ]
+   }
+  },
+  {
+   "id": "paperless-correspondent",
+   "category": "paperless",
+   "question": "Mettilo in Paperless come corrispondente Comune di Milano.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload"
+    ]
+   }
+  },
+  {
+   "id": "nextcloud",
+   "category": "nextcloud",
+   "question": "Salva il file su Nextcloud nella cartella Documenti.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "nextcloud-photos",
+   "category": "nextcloud",
+   "question": "Caricalo su Nextcloud in Foto/2026.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "archive",
+   "category": "paperless",
+   "question": "Archivia l'allegato che ti ho mandato.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload",
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "archive-file",
+   "category": "paperless",
+   "question": "Puoi archiviare questa scansione?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload",
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "en-upload",
+   "category": "nextcloud",
+   "question": "Upload this file to Nextcloud, folder Work.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "en-paperless",
+   "category": "paperless",
+   "question": "Please file this in Paperless.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "paperless_upload"
+    ]
+   }
+  },
+  {
+   "id": "next-cloud",
+   "category": "nextcloud",
+   "question": "Caricala nella cartella Condivisa di Next cloud.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "multi-paperless-then-nextcloud",
+   "category": "multi_turn",
+   "turns": [
+    "Archivia questo documento in Paperless."
+   ],
+   "question": "Salva una copia anche su Nextcloud.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "multi-nextcloud-rename",
+   "category": "multi_turn",
+   "turns": [
+    "Carica il file su Nextcloud."
+   ],
+   "question": "Anzi, chiamalo «preventivo-cucina.pdf» e caricalo su Nextcloud in Casa.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "tools_any": [
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "miss-keep",
+   "category": "router_miss",
+   "question": "Tienimi da parte questo allegato nel mio archivio digitale con il nome «garanzia lavatrice».",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "paperless_upload",
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "miss-store",
+   "category": "router_miss",
+   "question": "Conserva questo file tra i miei documenti di casa.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "filing"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "paperless_upload",
+     "nextcloud_upload"
+    ]
+   }
+  },
+  {
+   "id": "neg-folder-meaning",
+   "category": "negative",
+   "question": "Cosa vuol dire «cartella esattoriale»?",
+   "expect": {
+    "no_tools": [
+     "paperless_upload",
+     "nextcloud_upload",
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "neg-charge-phone",
+   "category": "negative",
+   "question": "Quanto tempo ci vuole per caricare completamente un telefono?",
+   "expect": {
+    "no_tools": [
+     "paperless_upload",
+     "nextcloud_upload",
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "neg-smalltalk",
+   "category": "negative",
+   "question": "Ciao! Come va oggi?",
+   "expect": {
+    "no_tools": [
+     "paperless_upload",
+     "nextcloud_upload",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  }
+ ]
+}

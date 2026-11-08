@@ -1,0 +1,315 @@
+{
+ "name": "documents",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `documents` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "count-all",
+   "category": "count",
+   "question": "Quanti documenti ho in totale nel Brain?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "conta_documenti"
+    ]
+   }
+  },
+  {
+   "id": "count-invoices-year",
+   "category": "count",
+   "question": "Quante fatture ho del 2025?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "conta_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "list-contracts",
+   "category": "list",
+   "question": "Elenca tutti i miei contratti.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "list-latest-bills",
+   "category": "list",
+   "question": "Mostrami le ultime cinque bollette arrivate.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "list-payslips",
+   "category": "list",
+   "question": "Che buste paga ci sono nell'archivio del 2024?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "elenca_documenti",
+     "conta_documenti"
+    ]
+   }
+  },
+  {
+   "id": "extract-table",
+   "category": "extract",
+   "question": "Fammi una tabella delle fatture del 2025 con data, fornitore e importo.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "estrai_da_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "extract-amounts",
+   "category": "extract",
+   "question": "Estrai l'importo totale da tutte le ricevute di ottobre.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "estrai_da_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "read-contract-clause",
+   "category": "read",
+   "question": "Nel contratto di affitto, cosa dice la clausola sul preavviso?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "leggi_documento",
+     "ask_brain",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "read-policy",
+   "category": "read",
+   "question": "Qual è il massimale della polizza auto?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "leggi_documento",
+     "ask_brain",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "count-pdf",
+   "category": "count",
+   "question": "Quanti PDF ho caricato questo mese?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "conta_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "en-invoices",
+   "category": "list",
+   "question": "List all my invoices from last year.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "elenca_documenti",
+     "conta_documenti"
+    ]
+   }
+  },
+  {
+   "id": "multi-list-then-count",
+   "category": "multi_turn",
+   "turns": [
+    "Elenca le fatture di settembre."
+   ],
+   "question": "E quante sono in tutto quelle di ottobre?",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "tools_any": [
+     "conta_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "multi-list-then-extract",
+   "category": "multi_turn",
+   "turns": [
+    "Mostrami gli ultimi contratti."
+   ],
+   "question": "Estrai la data di scadenza di ciascuno.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "tools_any": [
+     "estrai_da_documenti",
+     "leggi_documento"
+    ]
+   }
+  },
+  {
+   "id": "miss-papers",
+   "category": "router_miss",
+   "question": "Quante carte del notaio ho conservato in tutto?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "conta_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "miss-utilities",
+   "category": "router_miss",
+   "question": "Fammi la lista completa delle spese del condominio archiviate, una per riga.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "documents"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "elenca_documenti",
+     "conta_documenti",
+     "estrai_da_documenti"
+    ]
+   }
+  },
+  {
+   "id": "neg-translate",
+   "category": "negative",
+   "question": "Traduci in francese: buonasera a tutti.",
+   "expect": {
+    "no_tools": [
+     "elenca_documenti",
+     "conta_documenti",
+     "estrai_da_documenti",
+     "leggi_documento",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-math",
+   "category": "negative",
+   "question": "Quanto fa 12 per 14? Solo il numero.",
+   "expect": {
+    "no_tools": [
+     "elenca_documenti",
+     "conta_documenti",
+     "estrai_da_documenti",
+     "leggi_documento",
+     "load_tools"
+    ],
+    "numbers": [
+     {
+      "value": 168,
+      "tol": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "neg-wiki",
+   "category": "negative",
+   "question": "Chi era Galileo Galilei?",
+   "expect": {
+    "no_tools": [
+     "elenca_documenti",
+     "conta_documenti",
+     "estrai_da_documenti",
+     "leggi_documento",
+     "load_tools"
+    ],
+    "tools_any": [
+     "cerca_wiki",
+     "leggi_wiki",
+     "web_search"
+    ]
+   }
+  }
+ ]
+}

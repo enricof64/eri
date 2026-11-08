@@ -212,7 +212,7 @@ def turn_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     tool (`via: use_tool`), each with its argument problems against the
     tool's schema (`argcheck`; [] = valid; no schema = a device or unknown
     tool, accepted)."""
-    from ..tools import REGISTRY, argcheck
+    from ..tools import argcheck, packs
     out: List[Dict[str, Any]] = []
     for m in messages or []:
         if m.get("role") != "assistant":
@@ -222,7 +222,7 @@ def turn_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             name, args, via = str(f.get("name") or ""), _args(f.get("arguments")), ""
             if name == USE_TOOL and isinstance(args, dict):
                 via, name, args = USE_TOOL, str(args.get("name") or ""), _args(args.get("args"))
-            t = REGISTRY.get(name)
+            t = packs.tool(name)        # built-in, or an MCP/OpenAPI tool seen this run
             d: Dict[str, Any] = {"name": name, "args": args,
                                  "errors": argcheck.errors(t.parameters if t else None, args)}
             if via:
