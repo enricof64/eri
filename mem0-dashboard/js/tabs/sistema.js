@@ -112,7 +112,7 @@ const SECTIONS = [
   { id: 'chat',         admin: false, group: 'personale' },
   // SPEC §164: what ERI does by itself (sources, budget, quiet hours, digest) and its log
   { id: 'proattivo',    admin: false, group: 'personale' },
-  // SPEC §180: the apps' settings that are the person's choice (wake phrase,
+  // SPEC §182: the apps' settings that are the person's choice (wake phrase,
   // earcons, calls, screen privacy), edited here first; the phones' own
   // switches listed read-only per device.
   { id: 'telefono',     admin: false, group: 'personale' },

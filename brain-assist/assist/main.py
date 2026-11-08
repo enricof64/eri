@@ -219,7 +219,7 @@ app.include_router(integrations_router)  # one status list for every integration
 app.include_router(notify.router)       # P9: preferenze dei canali di notifica
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
-app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §180)
+app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)
 app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)

@@ -43,7 +43,7 @@ import io.github.enricof64.eri.ui.theme.Space
  * P3 «Occhi»: scheda nel foglio dei profili con l'elenco delle app per cui
  * l'Assist non manda MAI né testo dello schermo né screenshot. L'elenco è della
  * persona: sta sul server e si modifica anche sul web (Impostazioni → Telefono e
- * app, SPEC brain-assist §180); qui la copia del telefono, valida offline. Le
+ * app, SPEC brain-assist §182); qui la copia del telefono, valida offline. Le
  * finestre FLAG_SECURE sono escluse sempre, senza elenco.
  */
 @Composable

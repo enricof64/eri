@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The phone's side of SPEC brain-assist §180: the person's app settings live on the
+ * The phone's side of SPEC brain-assist §182: the person's app settings live on the
  * server (`/v1/app/settings`, edited on the web first); the stores on the phone
  * (offline voice, earcons, calls, screen privacy) are the local copy, valid offline.
  *

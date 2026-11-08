@@ -1,5 +1,5 @@
 /**
- * App settings model (no DOM) — SPEC §180. The person's settings of the apps,
+ * App settings model (no DOM) — SPEC §182. The person's settings of the apps,
  * edited here first and in the apps in parity through the same API:
  * GET/PUT /v1/app/settings (wake phrase, earcon volume and «mute in Do Not
  * Disturb», calls «Wi-Fi only», the apps whose screen the Assist never reads),

@@ -34,7 +34,7 @@ class CallSettings private constructor(context: Context) {
 
     /**
      * Upload solo in Wi-Fi (deciso sulla rete fisica: vedi NetworkPolicy). Default sì: è audio.
-     * Scelta della persona, sul server da SPEC §180 (`calls_wifi_only`): una modifica qui va là.
+     * Scelta della persona, sul server da SPEC §182 (`calls_wifi_only`): una modifica qui va là.
      * Scheda, import, cartella e nota legale restano del telefono (permessi, SAF).
      */
     var wifiOnly: Boolean
@@ -46,7 +46,7 @@ class CallSettings private constructor(context: Context) {
 
     val wifiOnlySet: Boolean get() = prefs.contains("wifi_only")
 
-    /** Il valore del server (SPEC §180), senza rimandarlo indietro. */
+    /** Il valore del server (SPEC §182), senza rimandarlo indietro. */
     fun applyServerWifiOnly(v: Boolean) {
         if (prefs.contains("wifi_only") && prefs.getBoolean("wifi_only", true) == v) return
         prefs.edit { putBoolean("wifi_only", v) }; bump()

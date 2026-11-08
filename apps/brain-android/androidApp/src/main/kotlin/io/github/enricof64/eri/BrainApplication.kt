@@ -102,7 +102,7 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * SPEC brain-assist §180: the person's app settings (wake phrase, earcons, calls Wi-Fi,
+     * SPEC brain-assist §182: the person's app settings (wake phrase, earcons, calls Wi-Fi,
      * screen privacy) synced with the server, where the web edits them first.
      */
     val appSettings: io.github.enricof64.eri.appsettings.AppSettingsSync by lazy {

@@ -18,7 +18,7 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 
-/** Client of `/v1/app/settings` (SPEC brain-assist §180) for ONE profile. */
+/** Client of `/v1/app/settings` (SPEC brain-assist §182) for ONE profile. */
 class AppSettingsApi(
     serverUrl: String,
     private val token: String,

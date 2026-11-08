@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 
-// SPEC brain-assist §180: the apps' settings that are the person's choice live on the
+// SPEC brain-assist §182: the apps' settings that are the person's choice live on the
 // server (`GET/PUT /v1/app/settings`), edited on the web first and here in parity. The
 // phone keeps a copy for offline use and pushes its own changes (and, once, the values
 // it had before the server knew them).

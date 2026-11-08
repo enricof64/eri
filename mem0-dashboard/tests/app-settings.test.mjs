@@ -1,4 +1,4 @@
-// Unit tests of the app settings model (js/tabs/app-settings-model.js, SPEC §180). Fictional data only.
+// Unit tests of the app settings model (js/tabs/app-settings-model.js, SPEC §182). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

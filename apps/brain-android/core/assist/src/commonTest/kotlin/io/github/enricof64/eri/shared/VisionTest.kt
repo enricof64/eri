@@ -132,7 +132,7 @@ class VisionTest {
     }
 
     @Test fun excludedAppsUserEditsNotifyServerValuesDoNot() {
-        // SPEC brain-assist §180: an edit here goes to the server, the server's value does not bounce back
+        // SPEC brain-assist §182: an edit here goes to the server, the server's value does not bounce back
         val kv = InMemoryKeyValueStorage()
         val s = ExcludedAppsStore(kv)
         var notified = 0
