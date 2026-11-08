@@ -1,5 +1,5 @@
 # =============================================================================
-#  Second Brain — docker-compose pubblicabile
+#  ERI — docker-compose pubblicabile
 #
 #  Questo file è pensato per una macchina QUALUNQUE, non per quella dell'autore:
 #  niente percorsi assoluti (`/srv/appdata/...`), niente container che
@@ -9,7 +9,7 @@
 #  Percorso minimo, da zero:
 #
 #      git clone https://github.com/enricof64/eri.git
-#      cd second-brain
+#      cd eri
 #      cp .env.example .env      # e riempi le poche variabili obbligatorie
 #      docker compose up -d
 #      # poi apri http://localhost:8769
@@ -60,18 +60,25 @@
 #  cache locale e i container ripartono anche senza rete o con il login a GHCR
 #  scaduto. È deliberato (§11).
 #
-#  ── Cosa NON c'è qui ────────────────────────────────────────────────────────
-#  `vdirsyncer` e `agentmemory` sono nella CI ma non in questo file: non
-#  possono funzionare su una macchina appena clonata. Le ragioni, per esteso,
-#  sono in fondo al file. `monica`, `litellm`, `siyuan`, `paperless`… sono
-#  servizi TUOI: li punti con le variabili del `.env`, non li avvia questo
-#  stack.
+#  ── Cosa sta in altri file ──────────────────────────────────────────────────
+#  Overlay da aggiungere con `-f` (docs/deploy/README.md, «Servizi facoltativi»):
+#      docker-compose.code.yml      ERI Code: code-runner, code-egress,
+#                                   code-docker-proxy (+ code-hostd, profilo
+#                                   code-host, privilegiato)
+#      docker-compose.contacts.yml  Monica CRM + vdirsyncer (contatti
+#                                   Nextcloud ⇄ Monica)
+#  `agentmemory` resta fuori (immagine non pubblicata, licenza di iii): overlay
+#  in docs/agentmemory.md. `litellm`, `siyuan`, `paperless`… sono servizi TUOI:
+#  li punti con le variabili del `.env`, non li avvia questo stack.
 #
 #  ── Profili opzionali ───────────────────────────────────────────────────────
 #      docker compose --profile auth up -d    # login OIDC davanti alla dashboard,
 #                                             # più i due MCP esposti in OAuth
 #      docker compose --profile code up -d    # codegraph, per il mondo codice
 #      docker compose --profile rerank up -d  # reranker (cross-encoder, ~5 GB)
+#      docker compose --profile whatsapp up -d  # wa-bridge, canale WhatsApp
+#      (anche: chef, finance, health, convert, browser, agentmemory — vedi
+#      i blocchi dei servizi)
 #
 #  Installazione guidata del profilo minimo, su una macchina pulita:
 #      ./install.sh        (docs/install/quickstart.md)
@@ -1283,16 +1290,47 @@ services:
       # su 0.0.0.0 con port-forward. Senza token il gateway risponde 401.
       - "${SB_AGENTMEM_BIND:-127.0.0.1}:${SB_AGENTMEM_PORT:-3110}:3110"
 
+  # ───────────────────────────────────────────────────────────────────────────
+  #  wa-bridge — canale WhatsApp di ERI (SPEC §8.3), facoltativo
+  # ───────────────────────────────────────────────────────────────────────────
+  # Sidecar Go (whatsmeow): un DISPOSITIVO ASSOCIATO del numero di ERI. Separato
+  # da brain-assist apposta: un deploy di brain-assist non tocca la sessione
+  # WhatsApp, un crash del bridge non tocca l'Assist. Nessuna porta pubblicata:
+  # brain-assist lo raggiunge come http://wa-bridge:3000 con lo stesso
+  # WA_BRIDGE_TOKEN (mettilo ANCHE in brain-assist.env). Associazione:
+  #   docker compose --profile whatsapp up -d wa-bridge
+  #   docker compose exec -it wa-bridge wa-bridge qr
+  # Guida: docs/brain-assist/whatsapp-pairing.md, docs/guide/modules/whatsapp.md.
+  wa-bridge:
+    profiles: ["whatsapp"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/wa-bridge:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: wa-bridge/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    volumes:
+      # session.db = le chiavi del dispositivo associato: va nel backup; chi lo
+      # legge può impersonare il numero. Perderlo = rifare l'associazione.
+      - wa-bridge-data:/data
+    environment:
+      # `:-` e non `:?`: Compose interpola anche i servizi dei profili spenti, e
+      # un `:?` qui fermerebbe chi WhatsApp non lo usa. Il bridge stesso si
+      # rifiuta di partire con un token vuoto o sotto i 16 caratteri.
+      BRIDGE_TOKEN: ${WA_BRIDGE_TOKEN:-}
+      # Avviso diretto su ntfy se WhatsApp si scollega, anche con brain-assist giù.
+      ALERT_NTFY_URL: ${WA_ALERT_NTFY_URL:-}
+      ALERT_NTFY_TOKEN: ${WA_ALERT_NTFY_TOKEN:-}
+      TZ: ${TZ:-UTC}
+
 # =============================================================================
-#  Due servizi della CI che qui NON ci sono, e perché
+#  Un servizio della CI che qui NON c'è, e perché
 #
-#  `vdirsyncer` — sincronizza i contatti CardDAV fra Nextcloud e Monica. Il suo
-#  `config.tmpl` contiene `http://monica:80` scritto a mano, cioè il nome di un
-#  container che questo compose non avvia, e l'entrypoint si ferma se mancano
-#  NEXTCLOUD_URL, NC_DAV_USER, MONICA_TOKEN o MONICA_DAV_EMAIL. Metterlo qui
-#  significherebbe pubblicare un servizio che non può partire su nessuna
-#  macchina tranne una. Chi ha quella configurazione lo aggiunge con un
-#  overlay; l'immagine è pubblicata.
+#  (`vdirsyncer`, che stava qui, è in docker-compose.contacts.yml insieme a
+#  Monica: il suo config.tmpl punta a `http://monica:80`, e lì Monica c'è.)
 #
 #  `agentmemory` — dipendenza laterale (memoria dei coding agent), immagine non
 #  pubblicata per la licenza Elastic-2.0 di iii: si costruisce da
@@ -1331,6 +1369,7 @@ volumes:
   brain-assist-data:  # brain-assist: chat, agenti, schedule, approvazioni, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (solo con --profile chef)
   browser-agent-data: # ERI's browser: saved logins, encrypted (solo con --profile browser)
+  wa-bridge-data:     # wa-bridge: session.db del dispositivo associato (solo con --profile whatsapp)
 
 networks:
   # SPEC §157: ERI's browser lives here, with brain-assist; no route out but

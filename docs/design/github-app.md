@@ -1,4 +1,4 @@
-# GitHub App for Second Brain (design + scaffold)
+# GitHub App for ERI (design + scaffold)
 
 Status: **production-ready path** (SPEC §89): one operator-owned App configured through env, «Connetti GitHub» for
 every person. The self-hosted manifest flow (SPEC §72, §88) stays, opt-in with `GITHUB_APP_ENABLED=1`. Context: work-phase2 §6.8 and PR 13 of
@@ -43,7 +43,7 @@ has tracker webhooks on (SPEC §70), at `<TICKETS_WEBHOOK_BASE_URL>/hooks/github
 
 ERI Code's push and draft PR (SPEC §88), and the tracker sync. A tracker link whose `meta.connection_id` is `app:<installation id>` syncs with an installation token
 instead of a PAT (`engine.resolve_async`). Everything else is unchanged: the provider, the mapping, the outbox and the
-pacing. Outbound comments are written as `<slug>[bot]`, so every comment carries the «**Name** (via Second Brain):» line.
+pacing. Outbound comments are written as `<slug>[bot]`, so every comment carries the «**Name** (via ERI Brain):» line.
 
 ## 5. Next steps (not in the scaffold)
 
