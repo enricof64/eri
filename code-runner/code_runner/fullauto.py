@@ -22,13 +22,14 @@
 MISTAKES and the obvious prompt injections, not a sandbox (an approved
 shell can always obfuscate; a script the agent writes and runs is not read).
 code-hostd runs the same check again for the approval ids `semiauto:…` /
-`fullauto:…` (`hostd.handle`). Pure: no I/O.
+`fullauto:…` (`hostd.handle`). Pure: no I/O (code-hostd passes a `resolve`
+callback that asks Docker who a container reference is).
 """
 from __future__ import annotations
 
 import posixpath
 import re
-from typing import List, Sequence, Tuple
+from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 from . import hostops, readonly
 
@@ -193,15 +194,40 @@ def host_exec_risk(cmd: str, depth: int = 0) -> str:
 # ── ERI Code's own dependencies (SPEC §25.22) ──────────────────────────────
 # Stopping, recreating or deleting one of these mid-session cuts the branch
 # ERI Code sits on: Full-auto refuses it («propose it instead»), the other
-# modes ask. `CODE_PROTECTED_CONTAINERS` overrides the default names.
+# modes ask. `CODE_PROTECTED_CONTAINERS` overrides the default names. A name
+# is a container name OR a compose service: without `container_name` Compose
+# calls the container `<project>-<service>-1`, which the name match covers
+# (substring), and a reference by id or by another name is resolved through
+# `resolve` (code-hostd: `docker inspect`, label com.docker.compose.service).
 DEFAULT_PROTECTED = ("code-runner", "code-hostd", "code-egress", "code-docker-proxy", "brain-assist",
                      "llama-swap", "litellm")
 DEP_VERBS = {"stop", "kill", "rm", "restart", "down", "pause", "rename", "recreate", "up", "create", "update",
              "--force-recreate", "disable", "mask"}
+MAX_RESOLVE = 8                       # container references looked up per command
+_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+Resolver = Callable[[str], Iterable[str]]
 
 
-def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED) -> str:
-    """Why this server command touches a container ERI Code depends on ('' = it does not)."""
+def _refs(words: List[str]) -> List[str]:
+    """The words of a docker command that may name a container (not the
+    program, not a verb, not an option)."""
+    out = []
+    for w in words:
+        b = posixpath.basename(w)
+        if b in CONTAINER_PROGS or w in DEP_VERBS or w.startswith("-") or w in ("compose", "container"):
+            continue
+        if _REF.match(w):
+            out.append(w)
+    return out
+
+
+def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
+                    resolve: Optional[Resolver] = None) -> str:
+    """Why this server command touches a container ERI Code depends on ('' = it does not).
+
+    `resolve(ref)` returns the identities of a container reference (its name
+    and its compose service label); without it only the names are matched."""
     names = [p.strip().lower() for p in protected if p and p.strip()]
     if not names:
         return ""
@@ -210,6 +236,7 @@ def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED) -> s
         simples = [[w.text for w in sp.words] for sp in parts]
     except readonly.Unsafe:
         simples = [str(cmd or "").split()]
+    looked = 0
     for words in simples:
         low = [w.lower() for w in words]
         progs = {posixpath.basename(w) for w in low}
@@ -220,13 +247,27 @@ def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED) -> s
         hit = next((n for n in names for w in low if n in w), "")
         if hit:
             return f"{hit} is one of the services ERI Code runs on"
+        if resolve is None or not progs & CONTAINER_PROGS:
+            continue
+        for ref in _refs(words):
+            if looked >= MAX_RESOLVE:
+                break
+            looked += 1
+            try:
+                ids = {str(x).strip().lower().lstrip("/") for x in (resolve(ref) or ()) if x}
+            except Exception:  # noqa: BLE001 - a lookup that fails matches nothing
+                ids = set()
+            hit = next((n for n in names if n in ids), "")
+            if hit:
+                return f"{ref} is {hit}, one of the services ERI Code runs on"
     return ""
 
 
-def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED) -> Tuple[str, str]:
+def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
+                    resolve: Optional[Resolver] = None) -> Tuple[str, str]:
     """(category of `asklist`, why) of a server command that is not read-only."""
     from . import asklist
-    why = dependency_risk(cmd, protected)
+    why = dependency_risk(cmd, protected, resolve)
     if why:
         return asklist.DEPENDENCY, why
     why = host_exec_risk(cmd)

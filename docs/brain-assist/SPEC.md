@@ -4133,6 +4133,10 @@ Full-auto approval flow); session JSON keeps `session_mode` (now the workflow `c
 `CODE_PERMISSION_BYPASS`, `CODE_AUTO_MAX_WALL_S` (0), `CODE_AUTO_MAX_LLM_CALLS` (0), `CODE_AUTO_MAX_FAILURES` (6),
 `CODE_WALL_S` (86400), `CODE_MAX_LLM_CALLS` (100000); code-hostd reads `CODE_PROTECTED_CONTAINERS` too.
 
+A protected name matches a container name (substring, so the Compose default `<project>-<service>-1` of a clean
+install without `container_name` is covered) **or** its compose service: code-hostd resolves the other references of
+a docker command (an id, a custom name) with `docker inspect` and compares the label `com.docker.compose.service`.
+
 The agent's own commits and PRs (PR #19: `git commit -m …` and `open_pr` performed by the runner) follow the same
 lists: a commit is local work (free in every mode but Plan), `open_pr` pushes the session branch (`push_branch`: Classic
 asks, Semi-/Full-auto do not).

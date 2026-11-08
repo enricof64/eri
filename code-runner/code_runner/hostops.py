@@ -555,6 +555,30 @@ def exec_argv(cmd: str, server_cwd: str) -> Tuple[List[str], Optional[str]]:
     return ["sh", "-c", cmd], _on_host(server_cwd)
 
 
+def container_identity(ref: str, timeout: float = 5.0) -> List[str]:
+    """[name, compose service] of a container reference (name or id), asked
+    to the host's Docker; [] when it is not a container or Docker does not
+    answer. Used by the protected-containers check (fullauto.dependency_risk)."""
+    ref = str(ref or "")
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", ref):
+        return []
+    fmt = '{{.Name}}|{{index .Config.Labels "com.docker.compose.service"}}'
+    cmd = f"docker inspect --type container --format '{fmt}' {ref}"
+    argv, popen_cwd = exec_argv(cmd, "/")
+    try:
+        r = subprocess.run(argv, cwd=popen_cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", env=exec_env(), timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if r.returncode != 0:
+        return []
+    line = (r.stdout or "").strip().splitlines()[:1]
+    if not line:
+        return []
+    name, _, service = line[0].partition("|")
+    return [x for x in (name.strip().lstrip("/"), service.strip()) if x and x != "<no value>"]
+
+
 def _kill_group(proc: "subprocess.Popen[str]") -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
