@@ -21,6 +21,15 @@ is the permission gate and the viewer in front of it:
 ``PUT  /v1/app/spaces/{sid}/projects/{pid}/maps/settings``  ``{initial_model: auto|local}``
     the project's override (owner/admin of the space): `local` = never a
     cloud model for this project.
+``PUT  /v1/app/spaces/{sid}/projects/{pid}/maps/auto``  ``{auto, model?: local|cloud}``
+    P2 (SPEC §181.15): the automatic refresh when work lands on the default
+    branch (opt-in per project, default off, owner decision 3); code
+    permission, from the person's own client. The runs are that person's;
+    the local model unless they choose cloud explicitly.
+``POST /v1/code/internal/maps``  ``{op: check|record, …}``
+    code-runner only (its bearer): before an automatic cloud run, is the
+    model still the space's and within its monthly budget (`check`); after
+    it, its tokens on the space's key, once (`record`).
 
 The model of a run (owner decisions 7, 8 and 9, 2026-11-08): the person
 chooses per run between the local model («Tutto in locale») and the work
@@ -46,6 +55,7 @@ is untrusted (model-written text from repository content): the artifacts'
 from __future__ import annotations
 
 import gzip
+import hmac
 import json
 import logging
 import os
@@ -53,7 +63,7 @@ import time
 import urllib.parse
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -64,6 +74,7 @@ from .work_hub import _PROJECT_RE, _SPACE_RE, _in_space, _project
 
 log = logging.getLogger("brain-assist.code_maps")
 router = APIRouter(prefix="/v1/app")
+internal = APIRouter()
 
 TOOLS = ("floorplan",)
 MARK = "<script>window.FLOORPLAN = "
@@ -96,6 +107,23 @@ async def _folder(project: Dict[str, Any]) -> Optional[str]:
     hits = [r for r in rows if work.matches(r, d)]
     hits.sort(key=lambda r: (str(r.get("path") or "") not in d["code_paths"], str(r.get("path") or "")))
     return str(hits[0]["path"]) if hits else None
+
+
+#: runner settings the clients never see (a server folder, a model id)
+PRIVATE_SETTINGS = ("auto_repo", "auto_cloud")
+
+
+def _public_settings(settings_: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    return {k: v for k, v in (settings_ or {"initial_model": "auto"}).items() if k not in PRIVATE_SETTINGS}
+
+
+def auto_view(settings_: Optional[Dict[str, Any]], state: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The automatic refresh as the tab shows it."""
+    st = settings_ or {}
+    model = "cloud" if st.get("auto_model") == "cloud" and st.get("auto_cloud") else "local"
+    return {"enabled": bool(st.get("auto")), "model": model, "by": st.get("auto_by") or None,
+            "state": {k: v for k, v in (state or {}).items()
+                      if k in ("due_at", "checked_at", "submitted_at", "last_reason", "error")}}
 
 
 def _public_meta(meta: Optional[Dict[str, Any]], code: bool) -> Optional[Dict[str, Any]]:
@@ -219,9 +247,11 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
     settings_ = st.get("settings") or {"initial_model": "auto"}
     cloud = initial_cloud(p)
     nxt = next_run(st.get("meta"), settings_, cloud, str(st.get("local_model") or ""))
-    return {**base, "choices": choices(st.get("meta"), settings_, cloud, st.get("languages")), "available": True, "enabled": bool(st.get("enabled", True)),
-            "can_generate": code and bool(st.get("enabled", True)),
-            "can_manage": bool(p.space.manager), "settings": settings_, "next_run": nxt,
+    enabled = bool(st.get("enabled", True))
+    return {**base, "choices": choices(st.get("meta"), settings_, cloud, st.get("languages")), "available": True,
+            "enabled": enabled, "can_generate": code and enabled, "can_auto": code and enabled,
+            "auto": auto_view(settings_, st.get("auto_state")),
+            "can_manage": bool(p.space.manager), "settings": _public_settings(settings_), "next_run": nxt,
             "status": st.get("status"), "meta": _public_meta(st.get("meta"), code),
             "head": st.get("head"), "behind": st.get("behind"),
             "history": [_public_meta(m, code) for m in st.get("history") or []]}
@@ -298,7 +328,82 @@ async def project_maps_settings(space_id: str, project_id: str, body: SettingsIn
         raise ApiError(403, "maps.manage_forbidden", "only an owner or admin of the space changes this")
     d = await svc.runner("PUT", f"/maps/{space_id}/{project_id}/settings",
                          json_body={"initial_model": body.initial_model})
-    return {"space_id": space_id, "project_id": project_id, "settings": (d or {}).get("settings")}
+    return {"space_id": space_id, "project_id": project_id, "settings": _public_settings((d or {}).get("settings"))}
+
+
+class AutoIn(BaseModel):
+    auto: bool
+    model: Optional[str] = None          # local | cloud; None = local
+
+
+@router.put("/spaces/{space_id}/projects/{project_id}/maps/auto")
+async def project_maps_auto(space_id: str, project_id: str, body: AutoIn,
+                            p: Principal = Depends(require_principal)):
+    """P2 (SPEC §181.15): turn the automatic refresh on or off. The code
+    permission on the project, from the person's own client (the runs are
+    theirs, as «Genera» would be). The local model unless `model: cloud` —
+    the space's Claude BYOK model, refused without a key or under the
+    project's local policy; its budget is checked now and at every run."""
+    from .code import service as svc
+    who = _in_space(p, space_id)
+    _ids(space_id, project_id)
+    if body.model is not None and body.model not in MODELS:
+        raise ApiError(422, "maps.bad_model", "model: local or cloud")
+    project = await _project(space_id, project_id, who)
+    svc.require_code(p)
+    if not p.space.code_in(project_id):
+        raise ApiError(403, "maps.code_forbidden", "automatic maps need the code permission on this project")
+    patch: Dict[str, Any] = {"auto": bool(body.auto)}
+    if body.auto:
+        folder = await _folder(project)
+        if folder is None:
+            raise ApiError(422, "maps.no_local_repo",
+                           "the project has no local copy of its repository on this server")
+        patch.update(auto_repo=folder, auto_by=spaces.person(p), auto_model="local", clear_auto_cloud=True)
+        if body.model == "cloud":
+            st = await svc.runner("GET", f"/maps/{space_id}/{project_id}")
+            run = resolve_run("cloud", st.get("meta"), st.get("settings") or {}, initial_cloud(p),
+                              str(st.get("local_model") or ""))
+            from . import paid_models
+            paid_models.ensure_budget(run["model"])     # 402 models.budget_exceeded
+            patch.pop("clear_auto_cloud")
+            patch.update(auto_model="cloud", auto_cloud={"model": run["model"],
+                                                         "context_window": run.get("context_window") or 0})
+    d = await svc.runner("PUT", f"/maps/{space_id}/{project_id}/settings", json_body=patch)
+    settings_ = (d or {}).get("settings") or {}
+    log.info("maps auto: %s/%s %s by %s (%s)", space_id, project_id, "on" if body.auto else "off",
+             spaces.person(p), patch.get("auto_model") or "-")
+    return {"space_id": space_id, "project_id": project_id, "auto": auto_view(settings_, None),
+            "settings": _public_settings(settings_)}
+
+
+@internal.post("/v1/code/internal/maps")
+async def maps_internal(request: Request, body: Dict[str, Any] = Body(default={})):
+    """code-runner only (bearer CODE_RUNNER_TOKEN), SPEC §181.15. `check`:
+    the model of an automatic cloud run is still a paid model of this server
+    (enabled) and its provider has budget left (402 otherwise: the runner
+    then runs it on the local model). `record`: a finished cloud run's
+    tokens on the space's key, once per job."""
+    from . import paid_models
+    from .code import service as svc
+    want = svc.cfg().get("token") or ""
+    got = request.headers.get("authorization") or ""
+    if not want or not hmac.compare_digest(got.encode(), f"Bearer {want}".encode()):
+        raise ApiError(401, "code.runner_only", "code-runner's bearer required")
+    _ids(str(body.get("space_id") or ""), str(body.get("project_id") or ""))
+    op = body.get("op")
+    if op == "check":
+        mid = str(body.get("model") or "")
+        m = paid_models.model(mid) if mid else None
+        if m is None or not m.get("enabled"):
+            raise ApiError(422, "models.unavailable", "this model is no longer available")
+        paid_models.ensure_budget(mid)                 # 402 models.budget_exceeded
+        return {"ok": True}
+    if op == "record":
+        meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+        _record_cloud({**meta, "cloud": True})
+        return {"ok": True}
+    raise ApiError(422, "maps.bad_op", "op: check or record")
 
 
 def floorplan_view(html: str, health: bool, now: Optional[float] = None) -> str:

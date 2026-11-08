@@ -354,3 +354,110 @@ def test_the_options_of_a_new_projects_map(client, fake, maps_world, monkeypatch
     d = client.get(f"/v1/app/spaces/{WS}/maps/options", headers=H).json()
     assert d["models"][1]["available"] is True and d["default_model"] == "cloud" and d["language"] == ""
     assert client.get("/v1/app/spaces/ws_01JZZZZZZZZZZZZZZZZZZZZZZZ/maps/options", headers=H).status_code == 404
+
+
+# ── P2: the automatic refresh (SPEC §181.15) ────────────────────────────────
+
+def _settings_route(fake, seen, extra=None):
+    def put(r):
+        body = json.loads(r.content)
+        seen.append(body)
+        out = {"initial_model": "auto", "language": "", "auto": body.get("auto", False),
+               "auto_model": body.get("auto_model", "local"), "auto_repo": body.get("auto_repo"),
+               "auto_by": body.get("auto_by"), "auto_cloud": body.get("auto_cloud"), **(extra or {})}
+        return httpx.Response(200, json={"settings": out})
+    fake.routes[f"PUT {RUNNER_MAPS}/settings"] = put
+
+
+def test_auto_on_sends_the_projects_folder_and_the_person_local_by_default(client, fake, maps_world):
+    seen = []
+    _settings_route(fake, seen)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/auto"
+    r = client.put(url, headers=H, json={"auto": True})
+    assert r.status_code == 200, r.text
+    assert seen == [{"auto": True, "auto_repo": "acme-care", "auto_by": "alice", "auto_model": "local",
+                     "clear_auto_cloud": True}]
+    d = r.json()
+    assert d["auto"] == {"enabled": True, "model": "local", "by": "alice", "state": {}}
+    assert "auto_repo" not in d["settings"] and "auto_cloud" not in d["settings"]
+    r = client.put(url, headers=H, json={"auto": False})
+    assert r.status_code == 200 and seen[-1] == {"auto": False}
+    assert client.put(url, headers=H, json={"auto": True, "model": "gpt"}).status_code == 422
+
+
+def test_auto_needs_the_code_permission_and_a_local_folder(client, fake, maps_world):
+    seen = []
+    _settings_route(fake, seen)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/auto"
+    _set_code(maps_world, False)
+    r = client.put(url, headers=H, json={"auto": True})
+    assert r.status_code == 403
+    _set_code(maps_world, True)
+    fake.add_token("sbmcp_cron", "alice", ["alice"], name="hermes-cron")
+    r = client.put(url, headers={"Authorization": "Bearer sbmcp_cron", "X-Brain-Space": WS}, json={"auto": True})
+    assert r.status_code == 403
+    maps_world["folders"] = [maps_world["folders"][1]]
+    r = client.put(url, headers=H, json={"auto": True})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.no_local_repo"
+    assert seen == []
+
+
+def test_auto_on_cloud_only_with_the_spaces_key_and_budget(client, fake, maps_world, monkeypatch, tmp_path):
+    from assist import paid_models
+    seen = []
+    _settings_route(fake, seen)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/auto"
+    monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "empty.sqlite"))
+    _state(maps_world, fake, META)
+    r = client.put(url, headers=H, json={"auto": True, "model": "cloud"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.cloud_no_key" and seen == []
+    mid = _byok(monkeypatch, tmp_path, budget=1.0)
+    r = client.put(url, headers=H, json={"auto": True, "model": "cloud"})
+    assert r.status_code == 200, r.text
+    assert seen[-1]["auto_model"] == "cloud" and seen[-1]["auto_cloud"] == {"model": mid, "context_window": 200000}
+    assert "clear_auto_cloud" not in seen[-1] and r.json()["auto"]["model"] == "cloud"
+    paid_models.record("alice", mid, "chat", "x", 1_000_000, 0)
+    r = client.put(url, headers=H, json={"auto": True, "model": "cloud"})
+    assert r.status_code == 402 and len(seen) == 1
+
+
+def test_the_tab_shows_auto_without_private_settings(client, fake, maps_world):
+    def state(r):
+        return httpx.Response(200, json={"status": None, "meta": META, "history": [], "enabled": True,
+                                         "settings": {"initial_model": "auto", "auto": True, "auto_model": "cloud",
+                                                      "auto_repo": "acme-care", "auto_by": "alice",
+                                                      "auto_cloud": {"model": "p3f/x", "context_window": 1}},
+                                         "auto_state": {"due_at": 5.0, "head_seen": "c" * 40, "recorded": "j"},
+                                         "local_model": "eri-nothink"})
+    fake.routes[f"GET {RUNNER_MAPS}"] = state
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["can_auto"] is True
+    assert d["auto"] == {"enabled": True, "model": "cloud", "by": "alice", "state": {"due_at": 5.0}}
+    assert "auto_repo" not in d["settings"] and "auto_cloud" not in d["settings"]
+    assert "acme-care" not in json.dumps({k: v for k, v in d.items() if k != "project_id"})
+    _set_code(maps_world, False)
+    assert client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()["can_auto"] is False
+
+
+def test_the_internal_check_and_record_are_the_runners_only(client, fake, maps_world, monkeypatch, tmp_path):
+    from assist import paid_models
+    mid = _byok(monkeypatch, tmp_path, budget=1.0)
+    RT = {"Authorization": "Bearer rt"}
+    body = {"op": "check", "space_id": WS, "project_id": PID, "model": mid}
+    assert client.post("/v1/code/internal/maps", json=body).status_code == 401
+    assert client.post("/v1/code/internal/maps", headers=H, json=body).status_code == 401
+    r = client.post("/v1/code/internal/maps", headers=RT, json=body)
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    r = client.post("/v1/code/internal/maps", headers=RT, json={**body, "model": "p3f/nope"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "models.unavailable"
+    rec = {"op": "record", "space_id": WS, "project_id": PID,
+           "meta": {"job_id": "ja", "model": mid, "requested_by": "alice", "input_tokens": 1_000_000,
+                    "output_tokens": 0}}
+    for _ in range(2):
+        assert client.post("/v1/code/internal/maps", headers=RT, json=rec).status_code == 200
+    rows = paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
+    assert len(rows) == 1 and rows[0]["ref"] == "ja" and rows[0]["user_id"] == "alice"
+    r = client.post("/v1/code/internal/maps", headers=RT, json=body)
+    assert r.status_code == 402
+    assert client.post("/v1/code/internal/maps", headers=RT, json={**body, "op": "x"}).status_code == 422
+    assert client.post("/v1/code/internal/maps", headers=RT, json={**body, "space_id": "../x"}).status_code == 404

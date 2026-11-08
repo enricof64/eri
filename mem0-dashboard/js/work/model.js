@@ -725,3 +725,33 @@ export function mapsGenerateBody(choice, tool = 'floorplan') {
   if (ch.language && MAPS_LANGUAGES.includes(ch.language)) body.language = ch.language;
   return body;
 }
+
+/**
+ * P2 (SPEC §181.15): the automatic refresh as the tab shows it, from
+ * `GET …/maps` (`auto`, `can_auto`, `choices`): `show` (the person may
+ * change it), `enabled`, `model` local | cloud, `cloudAvailable` (the
+ * space's Claude key, not under the local policy), `due` (the next run's
+ * time, ms, when one is scheduled), `last` (why the last automatic run
+ * started: merge | weekly | first), `error` (the poll's last problem).
+ */
+export function mapsAutoView(d) {
+  const a = (d && d.auto) || {};
+  const st = a.state || {};
+  const cloudOpt = ((d && d.choices && d.choices.models) || []).find(m => m && m.id === 'cloud');
+  const last = String(st.last_reason || '').replace(/^auto:/, '');
+  return {
+    show: !!(d && d.can_auto),
+    enabled: !!a.enabled,
+    model: a.model === 'cloud' ? 'cloud' : 'local',
+    cloudAvailable: !!(cloudOpt && cloudOpt.available),
+    by: a.by || '',
+    due: Number.isFinite(st.due_at) && st.due_at > 0 ? Math.round(st.due_at * 1000) : null,
+    last: ['merge', 'weekly', 'first'].includes(last) ? last : '',
+    error: st.error ? String(st.error) : '',
+  };
+}
+
+/** The body of `PUT …/maps/auto`: on/off and the model (cloud only when asked). */
+export function mapsAutoBody(enabled, cloud = false) {
+  return enabled ? { auto: true, model: cloud ? 'cloud' : 'local' } : { auto: false };
+}

@@ -21,6 +21,16 @@ def _num(name: str, default: float) -> float:
         return default
 
 
+def _hours(v: str, default: Tuple[int, int] = (1, 6)) -> Tuple[int, int]:
+    """`CODE_MAPS_NIGHT` = `start-end`, local hours 0-24 (`1-6`: 01:00 to
+    05:59; `22-5` wraps midnight). Anything else = the default."""
+    try:
+        a, b = (int(x) for x in str(v or "").split("-", 1))
+    except ValueError:
+        return default
+    return (a, b) if 0 <= a <= 23 and 0 <= b <= 24 and a != b else default
+
+
 def _int(name: str, default: int) -> int:
     return int(_num(name, default))
 
@@ -238,6 +248,17 @@ class Settings:
     maps_history: int = 10
     maps_mem: str = "6g"
     maps_cpus: str = "4"
+    # P2 (SPEC §181.15): the automatic refresh of `maps.auto` projects — how
+    # often the default branches are read (0 = off), the debounce after a
+    # move (several merges coalesce, capped at `maps_auto_max_wait_s` after
+    # the first one), the night window (local hours [start, end)) of first
+    # maps and of the weekly sweep, and the sweep's period.
+    maps_auto_poll_s: float = 300.0
+    maps_auto_debounce_s: float = 900.0
+    maps_auto_max_wait_s: float = 3600.0
+    maps_night: Tuple[int, int] = (1, 6)
+    maps_weekly_s: float = 7 * 86400.0
+    maps_recent_chars: int = 12000
 
     @staticmethod
     def from_env() -> "Settings":
@@ -369,6 +390,12 @@ class Settings:
             maps_history=max(1, _int("CODE_MAPS_HISTORY", 10)),
             maps_mem=e.get("CODE_MAPS_MEM", "").strip() or "6g",
             maps_cpus=e.get("CODE_MAPS_CPUS", "").strip() or "4",
+            maps_auto_poll_s=max(0.0, _num("CODE_MAPS_AUTO_POLL_S", 300)),
+            maps_auto_debounce_s=max(0.0, _num("CODE_MAPS_AUTO_DEBOUNCE_S", 900)),
+            maps_auto_max_wait_s=max(0.0, _num("CODE_MAPS_AUTO_MAX_WAIT_S", 3600)),
+            maps_night=_hours(e.get("CODE_MAPS_NIGHT", "")),
+            maps_weekly_s=max(3600.0, _num("CODE_MAPS_WEEKLY_S", 7 * 86400)),
+            maps_recent_chars=max(1000, _int("CODE_MAPS_RECENT_CHARS", 12000)),
         )
 
     def host_path(self, runner_path: str) -> str:

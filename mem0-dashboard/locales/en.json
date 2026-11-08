@@ -4524,6 +4524,23 @@
           "fr": "French",
           "es": "Spanish",
           "de": "German"
+        },
+        "auto": {
+          "title": "Automatic refresh",
+          "toggle": "Refresh the map by itself when work lands on the default branch",
+          "hint": "Off: the map is refreshed only with «Update». On: after a merge (15 minutes after the last one, several merges together), and once a week at night if it fell behind.",
+          "cloud": "With Claude Haiku (cloud): the repository's code goes to Anthropic at every refresh",
+          "on_local": "On, with the local model: nothing leaves the server. The «recent work» notes say what changed and why (PRs and ERI Code sessions).",
+          "on_cloud": "On, with Claude Haiku (cloud): the repository's code goes to Anthropic; without the key or the budget, the local model is used.",
+          "due": "Next refresh around {when}.",
+          "due_first": "First automatic map at night (work landed at {when}).",
+          "first_night": "The first automatic map is made at night.",
+          "error": "Automatic check failed ({code}).",
+          "last": {
+            "merge": "The last refresh started after a merge.",
+            "weekly": "The last refresh started from the weekly check.",
+            "first": "The first map started by itself, at night."
+          }
         }
       }
     },
