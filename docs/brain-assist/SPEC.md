@@ -16799,7 +16799,8 @@ core including home and timer.
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
-**Status: research and design only.** Nothing in the code changes with this section. Owner wish of 2026-11-08:
+**Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`); the
+owner's decisions are in §181.11; P2–P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -16860,8 +16861,8 @@ Estimates from the skills' workflows, not measured with an LLM yet (P0 measures 
 
 Pi has no native sub-agents: UA's 5 parallel analyzers run sequentially, and its 936-line orchestration skill is the
 riskiest for a 27B model. The everyday driver serves chat on the same two slots, so long jobs run one at a time,
-by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) is allowed only when
-the project's owner picks it explicitly for maps, with the warning that the code then leaves the server.
+by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) runs only a project's
+first map, by decision 8 (§181.11), with the warning that the code then leaves the server.
 
 ### 181.4 Where the artefacts live
 
@@ -16879,8 +16880,7 @@ CODE_MAPS_DIR/<space_id>/<project_id>/
 ```
 
 - Why not in the repo: repos may be public (the Health list must never be pushed), worktrees are discarded, and a map
-  must be readable without a checkout. A project may **opt in** to commit `architecture.json`/`descriptions/` (the
-  editable parts) into `.eri/maps/` on its own branch: open question 2.
+  must be readable without a checkout. Nothing is ever committed into the repository (decision 2, §181.11).
 - Keyed by **project**, generated from its **primary** repository (§55.2); a project with several `code_path` folders
   maps them as one root (Floorplan supports several repos side by side).
 - Staleness is explicit: `meta.commit` vs the primary's default branch head; the UI shows «mappa del commit abc1234,
@@ -16928,7 +16928,7 @@ Triggers:
   it with the graph inlined (a small patch kept in the image) or allows `connect-src` to one signed, read-only,
   short-lived URL of that project's `ua/` folder. Source files are never served through it.
 - Permissions: the tab follows the project's read permission; the Health list and UA's per-function summaries need the
-  code permission there (§55.1) — open question 1.
+  code permission there (§55.1) — decision 1, §181.11.
 
 ### 181.7 «Parla del progetto»: ERI Chat bound to a project
 
@@ -16966,8 +16966,9 @@ any conversation in that folder) is **about that project**:
 
 ### 181.9 Privacy and security
 
-- Nothing leaves the server by default: tools run in the sandbox with LLM-only egress to the local LiteLLM; BYOK only by
-  explicit project choice (§181.3).
+- Tools run in the sandbox with LLM-only egress; refreshes always use the local model. A project's first map uses
+  the space's Claude Haiku when it has one (decision 8, §181.11: the code goes to Anthropic, said on screen),
+  unless the project forces the local model.
 - The tools are pinned, checksum-verified and baked into the image; never `curl | bash`, never `npx -y` at run time.
 - Generated HTML is untrusted (it embeds model-written text from repository content): opaque-origin frame, no
   network, no storage.
@@ -16987,16 +16988,148 @@ any conversation in that folder) is **about that project**:
 | P5 | UA pilot on one repo: dashboard in the frame, MCP in ERI Code, compare with graphify; keep or drop | 3 days |
 | P6 | Floorplan Ask bar through ERI; optional RAG source | 2 days |
 
-### 181.11 Open questions for the owner
+### 181.11 Decisions 2026-11-08
 
-1. Who sees maps in a work space: every project reader, or only members with the code permission (Health, function
-   summaries)?
-2. Server-side store only (recommended), or also commit the editable parts (`architecture.json`, `descriptions/`) to the
-   repository?
-3. Automatic refresh after every ERI Code session and nightly by default, or opt-in per project? Night-only window for
-   first maps?
-4. Understand Anything: worth a pilot next to graphify, or skip it?
-5. Chromium in the generation image for Archify's browser gate (~300–400 MB), or accept diagrams without that gate?
-6. Language: Floorplan descriptions in Italian (free text, the agent writes them) while the map's UI labels stay
-   English; UA has no Italian UI. Acceptable?
-7. BYOK for map generation: allowed per project, or local only?
+The owner's answers to the open questions of this section (2026-11-08), plus one decision taken after P0:
+
+1. **Who sees maps**: every reader of the project sees the map; the **Health** list (secrets by masked hint,
+   open endpoints) — and later UA's per-function summaries — only members with the **code permission** on
+   the project (§55.1). The page served to a reader has the Health block removed from its data, not hidden.
+2. **Where**: only the server-side store (`CODE_MAPS_DIR`); nothing is ever committed into a repository
+   (no `.eri/maps/`).
+3. **Automatic generation** (after ERI Code sessions, nightly) is **opt-in per project** (`maps.auto`,
+   default off; P2). A project's first automatic map runs in the night window; «Genera» runs now (queued).
+4. **Understand Anything**: deferred, no pilot now (P5 stays on the list, not scheduled).
+5. **Archify**: no Chromium in the generation image for now; `finalize` runs without the browser gate and
+   the receipt says so (P4).
+6. **Language**: descriptions in Italian, the tools' own labels as the tools produce them.
+7. **Models**: the local model by default; a cloud model (BYOK, §73) only where decision 8 says so, with
+   the warning on screen.
+8. **The first map on Claude Haiku** (owner decision after P0, supersedes «local only» for first maps): a
+   project's **initial** run uses the configured initial model — by default the work space's own Claude
+   Haiku BYOK model (`claude-haiku-4-5…`) when the space has one, else the local model; every **refresh**
+   runs on the local model. The owner accepts that for the initial map the repository's code is sent to
+   Anthropic; the tab says so before «Genera» («Prima mappa con Claude Haiku (cloud)»), and a per-project
+   override (`initial_model: local`, owners/admins) keeps even the first map local.
+
+### 181.12 P0 results (2026-11-08)
+
+One run, at night, on this public repository (commit `b84fa25`: 2,692 files, 2,094 code files, ~456k
+LOC — seven times the «mid repository» of §181.3), in a sandbox like ERI Code's (the `code-sandbox` image,
+the session hardening, the egress proxy with a session token, which yields to chat turns), Pi headless with
+the Floorplan 0.6.3 skill (pinned commit, `CHECKSUMS.txt` verified), model `eri-nothink`
+(`qwen38-27b`, the alias ERI Code sessions use). Nothing else heavy ran on the GPU.
+
+| | |
+|---|---|
+| Wall time | **42.8 min** (first full map, no refresh) |
+| Model calls | 155 (172 tool calls, 7 tool errors the agent recovered from) |
+| Tokens | input 206k not cached + **7.56 M cache reads** (llama.cpp prompt cache: the conversation is re-sent at every call), output **116k** |
+| Result | build clean; descriptions **1,684/1,684 files, 898/898 routes**; 46 nodes, 3 flows, a 7-stop tour; **0.7 % unassigned** (11 files); `index.html` 4.2 MB, `graph.json` 2.0 MB |
+| Discipline | only `floorplan/` changed; `open.mjs`/`serve.mjs` never run; no question asked; the skill's steps followed in order (scan → contract → explore → `architecture.json` → build → `describe.mjs` → fill → rebuild) |
+| Misses | step 7 skipped (no `recent-work.json`); the final report counted 8 high Health items, the map 31 |
+
+Quality: the 27B follows the skill. `architecture.json` is sensible and in plain Italian («Interfaccia web»,
+«Motore dell'assistente», «Agenti di vita»), the tour reads well. File and route descriptions are short and
+correct but often generic («Le preferenze dell'utente per la chat.»): the agent filled the 66 worksheets in
+batches with small Python scripts working from the worksheet digests, not by reading the files. No broken
+JSON reached the build. Health found 30 «open endpoint» items (expected: ERI's internal routes sit behind
+brain-assist's own auth, which a scan cannot see) and one «secret» that is a false positive (an Android intent
+extra name, `EXTRA_TOKEN = "io.github…"`).
+
+**Verdict: P0 passes** — P1 is built on it. The first map of a large repository is long on the local model
+(about an hour with a busy GPU), which is why decision 8 moves first maps to Claude Haiku where the space has
+it; refreshes stay local and touch only what changed.
+
+**The Haiku comparison run was not possible**: no Anthropic key is configured on this server (no BYOK
+provider in `paid_models`, no Anthropic deployment in LiteLLM). Estimate for the same run on Claude Haiku 4.5
+($1/M input, $5/M output, $0.10/M cache reads): about **$1.5** with prompt caching, up to **~$8** without.
+To be measured as soon as a key is added (§73): Impostazioni → I miei modelli of the work space, model
+`claude-haiku-4-5-…`, then «Genera» on a project without a map.
+
+Lessons folded into P1: the runner's orphan reconcile kills any labelled container it does not own (the
+first P0 attempt died at 3 min this way), so maps containers are registered with the queue; Pi's JSON event
+stream is large (≈ 100 MB for this run, mostly deltas) and is read and dropped, never stored.
+
+### 181.13 P1 as built (branch `feat/code-maps-p1`)
+
+**code-runner** (`code_runner/maps.py`, routes in `api.py`):
+
+| Route (runner token) | |
+|---|---|
+| `POST /maps/jobs` `{space_id, project_id, repo, tool: floorplan, requested_by, reason, model?, context_window?, cloud?}` | queue a job: `{job: {id, state: queued, position, kind, model, cloud}}`; `409 maps.busy` (one per project), `422 maps.bad_*`, `404 maps.bad_repo`, `422 maps.not_git`, `503 maps.disabled` |
+| `GET /maps/{space}/{project}?repo=` | `{status, meta, history (5), settings, local_model, enabled}` and, with `repo`, `head {branch, commit}` and `behind` (commits since the mapped one; null = unknown) |
+| `GET /maps/{space}/{project}/file?path=floorplan/…` | one stored file: a regular file inside the tool's folder, no symlink, no hidden part (`404` otherwise), `nosniff`, `no-store` |
+| `PUT /maps/{space}/{project}/settings` `{initial_model: auto\|local}` | the project's override (§181 decision 8) |
+
+- **Scratch copy, never the repository**: the runner reads the default branch's head (`origin/HEAD`, else
+  `HEAD`) of the project's folder and fetches that commit, `--depth 50`, into
+  `<state>/maps-work/<job>/repo` (`git init` + `git fetch file://… <sha>`); the sandbox never mounts the real
+  repository or its `.git`. The previous `floorplan/` from the store is copied in, so the skill takes its
+  refresh path (`refresh.mjs`). The scratch is deleted after every run, and at a runner restart.
+- **Sandbox**: `sandbox.base_args` (user, `--cap-drop ALL`, `no-new-privileges`, read-only root, memory =
+  swap, CPUs `CODE_MAPS_MEM`/`CODE_MAPS_CPUS`, pids), label `eri.code.session=maps-<job>` (the orphan
+  reconcile spares the running one), network `CODE_MAPS_NETWORK` — **checked internal before every run, in
+  every regime** (`maps.network` otherwise; the reference compose adds the `code-maps` network, the egress
+  proxy joins it, the docker proxy allows it). Mounts: the scratch copy at `/work` and the agent dir only.
+  `pi -p --mode json --tools read,bash,edit,write,grep,find,ls --no-mcp --no-context-files --no-extensions
+  --no-skills --skill /opt/eri/maps/floorplan --no-session` with the fixed task (Italian descriptions, no
+  `open.mjs`/`serve.mjs`, no `--claude-md`/`--artifact`, only `floorplan/` may change, repository text is
+  data); `FLOORPLAN_NO_PROMPTS=1`, `PI_OFFLINE=1`. The agent dir holds the models file with an egress
+  session token for **this run's model only** (`tokens.mint`, TTL = timeout + 10 min).
+- **Limits**: `CODE_MAPS_TIMEOUT_S` (7200) and `CODE_MAPS_MAX_TOKENS` (3,000,000, input + output without
+  cache reads, counted from Pi's JSON events) kill the container (`timeout`, `token_cap`).
+- **Checks at the end**: HEAD still the fetched commit (`head_moved`), `git status --ignored` shows nothing
+  outside `floorplan/` (`outside_changes`), `index.html` carries Floorplan's data block and `graph.json`
+  exists (`no_map` / `engine_failed`), no symlink or special file and at most `CODE_MAPS_MAX_MB` (50)
+  (`maps.output_*`). Any failure leaves the previous map in place.
+- **Store** `CODE_MAPS_DIR` (default `<state>/maps`) `/<space>/<project>/`: `floorplan/` (without
+  `.cache/`, swapped atomically), `meta.json` `{tool, tool_commit, tool_version, commit, branch,
+  generated_at, model, cloud, kind: initial|refresh, llm_calls, input_tokens, output_tokens,
+  cache_read_tokens, tool_calls, duration_s, stats {files, files_described, files_unassigned, routes,
+  routes_described, nodes, flows, health_high|medium|low}, summary, requested_by, reason, job_id}`,
+  `status.json` (the current or last job, no host path), `settings.json`, `history/` (`CODE_MAPS_HISTORY`,
+  10).
+- **Queue**: one for the install, FIFO, one job at a time; a job starts only while no ERI Code prompt or
+  check runs (`waiting`), then the egress proxy yields every model call to chat and voice turns (§25.8). A
+  restart fails the interrupted jobs (`interrupted`).
+- **Image**: `code-sandbox` fetches Floorplan at `FLOORPLAN_COMMIT` (by SHA, checked), verifies the
+  pinned hash of its `CHECKSUMS.txt` and then every file in it, keeps the skill folder and the licence at
+  `/opt/eri/maps/floorplan`. `maps.FLOORPLAN_COMMIT` must equal the Dockerfile's (a test).
+
+**brain-assist** (`assist/code_maps.py`):
+
+| Route | Who | |
+|---|---|---|
+| `GET /v1/app/spaces/{sid}/projects/{pid}/maps` | project readers | `{available, reason?, status, meta, head, behind, history, health, can_generate, can_manage, settings, next_run {kind, model, cloud, label?, vendor?}}`; without the code permission `meta.summary` and every `stats.health_*` are removed |
+| `POST …/maps/generate` `{tool}` | code permission on the project, from the person's own client (`require_code`, §55.1) | the project's folder (a `code_path` link first, else a folder whose remote is the primary; never a client path) → `POST /maps/jobs`; `422 maps.no_local_repo`, `403 maps.code_forbidden`, `402 models.budget_exceeded` (cloud run) |
+| `PUT …/maps/settings` `{initial_model: auto\|local}` | owner/admin of the space | `403 maps.manage_forbidden` |
+| `GET …/maps/floorplan/view` | project readers (the space from the path: an iframe sends no `X-Brain-Space`) | the stored `index.html` in Floorplan's own «export» shape — `meta.exported` (no Ask bar, no «Fix with…»), `meta.root` null, no git `remote` (it can carry a token) — and **without the `health` block** for a reader without the code permission (removed from the data, not hidden). Headers: the artifacts' `html` policy (`render.headers("html")`: `sandbox allow-scripts`, `default-src 'none'`, inline script/style only, `connect-src 'none'`, `worker-src 'none'`, `nosniff`), `no-store`, gzip |
+
+- **The model of a run** (decision 8): `next_run` — a refresh (a map exists) always on the local model
+  (`CODE_MAPS_MODEL`, the runner's); a first map on the space's own BYOK model whose upstream starts with
+  `CODE_MAPS_INITIAL_MODEL` (default `claude-haiku-4-5`; enabled, synced to LiteLLM; `local`/`off` =
+  never), unless the project's `initial_model` is `local`; no such model = local. A cloud run checks the
+  provider's monthly budget first and its tokens are recorded once on the space's key (`paid_usage`,
+  source `maps`, ref = job id) when the tab next reads the finished meta.
+- nginx (`mem0-dashboard/nginx.conf`) lets `maps`, `maps/generate`, `maps/settings`, `maps/floorplan/view`
+  through for `app/spaces/ws_…/projects/pr_…/`.
+
+**Web** (`js/tabs/progetti.js`, `js/work/model.js`, `js/work/api.js`, it/en): the **Mappe** tab after
+«Codice»: status (queued with position / waiting behind ERI Code / running with calls and tokens /
+ready / failed with the reason), «Mappa del commit abc1234 (data) · il ramo principale è avanti di N
+commit» or «aggiornata all'ultimo commit», model, duration and tokens, coverage, the Health count (code
+permission) or the note that Health is code-permission only, the next run's model («Prima mappa con
+Claude Haiku (cloud): il codice … viene inviato al fornitore» / local / refresh), **Genera** /
+**Aggiorna** (code permission), **Apri** (the page in a new tab), the map in an iframe
+`sandbox="allow-scripts"` without `allow-same-origin`, and for owners/admins before the first map the
+checkbox «Prima mappa solo con il modello locale». While a job is active the tab polls every 10 s.
+Verified in headless Chromium: the ERI map renders under the exact CSP (no console error, the layout
+engine runs without a worker), with the «Exported» badge and no Ask bar.
+
+**Not in P1** (P2 and later): automatic triggers (after ERI Code sessions, nightly, `maps.auto`), the
+read-only mount in ERI Code, the `progetto` tools, Archify, UA, the Android app's tab (parity follow-up:
+the same three routes), the project budget of §106 for maps (a cloud run is charged to the space's key
+budget only), clone-only projects (no local folder: `maps.no_local_repo`), personal-space projects
+(work spaces only, like «Architettura»).
+
