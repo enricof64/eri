@@ -198,6 +198,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§176](#176-places-and-times-when-to-leave-the-shopping-list-at-the-shop-what-is-waiting-at-home-2026-11-06-branch-featcontext-aware) Places and times: when to leave, the shopping list at the shop, what is waiting at home
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
+- [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
 
 </details>
 <!-- spec-index:end -->
