@@ -16548,7 +16548,7 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 
 ## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
 
-**Status: design and plan only.** Nothing in the code changes with this section; the phases (§182.10) each
+**Status: design and plan only.** Nothing in the code changes with this section; the phases (§180.10) each
 ship as their own PR behind a flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
@@ -16586,7 +16586,7 @@ predictable (no extra step) and by the model otherwise; a loaded pack stays for 
 bring their packs; the decision measured by an A/B eval before anything becomes default.
 
 Non-goals: no change to agents' tool model (§17.3 allowlist stays), to closed channel profiles (WhatsApp
-secretary, service tokens: their `allowed_tools` sets stay as they are), to MCP/OpenAPI tools in P1 (§182.10
+secretary, service tokens: their `allowed_tools` sets stay as they are), to MCP/OpenAPI tools in P1 (§180.10
 P2 decides), to permissions (a pack only makes visible a tool the person already has: `visible()`,
 `enabled()`, spaces and agent allowlists still apply), and no unloading of packs.
 
