@@ -194,7 +194,7 @@ CORRECTION = re.compile(
     r"(?i)(^|\b)(no[,.!]\s|non (così|cosi|va bene|è così|e' cosi)|sbagliat|si fa così|si fa cosi|"
     r"devi (prima|sempre|usare)|la prossima volta|ricorda(ti)? (che|come|di)|invece di|"
     r"not like that|next time|you should have|always do|remember how)")
-TRIVIAL = {"home_control", "home_state", "weather", "camera_look", "timer", "load_skill",
+TRIVIAL = {"home_control", "home_state", "weather", "camera_look", "camera_privacy", "timer", "load_skill",
            "ask_user", "artifact", "mostra_ui"}
 
 

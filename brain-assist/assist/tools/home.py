@@ -12,8 +12,15 @@ Due perimetri distinti:
 - SICUREZZA in sola lettura (autorizzato dal proprietario il 07/10): lo stato della
   centrale d'allarme (`alarm_control_panel.*`), lo stato delle telecamere
   (`camera.*`) e dei loro interruttori di modalita' privacy. Si VEDONO, non si
-  comandano: home_control continua a rifiutare qualunque servizio d'allarme e
-  gli interruttori di privacy (vedi DENY in `_allowed`).
+  comandano con home_control: rifiuta qualunque servizio d'allarme e gli
+  interruttori di privacy (vedi DENY in `_allowed`).
+- PRIVACY DELLE TELECAMERE comandabile (decisione del proprietario dell'08/11,
+  SPEC §187, supera il 07/10 SOLO per la privacy): lo strumento dedicato
+  `camera_privacy` accende/spegne gli interruttori `switch.<cam>_privacy` /
+  `switch.<cam>_privacy_mode` (mai `*_privacy_zones`, che sono zone di
+  rilevamento), di una telecamera o di tutte, sempre in due passi (bozza, poi
+  il «sì» della persona) e rileggendo lo stato. Sirene, serrature e allarme
+  restano NON comandabili.
 
 Serrature, sirene, campanello, sensori di intrusione/autoprotezione e il
 resto dei sensori della centrale restano invisibili (DENY). Il "rumore di sistema"
@@ -55,16 +62,20 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import time
+import uuid
 import unicodedata
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import os
 
-from .. import brain, caller, dates, http
+from .. import brain, caller, dates, http, mail_rules
 from ..config import settings
 from . import ServerTool, ToolContext, clip, register, report
+
+log = logging.getLogger("brain-assist.home")
 
 DOMAINS = ("light", "switch", "climate", "media_player")
 READ_DOMAINS = DOMAINS + ("sensor", "binary_sensor", "cover", "vacuum", "weather",
@@ -162,6 +173,7 @@ SYN: Dict[str, Tuple[str, ...]] = {
     "ospiti": ("guest", "ospiti"), "bagno": ("bathroom", "bagno"),
     "wc": ("toilet", "wc"), "corridoio": ("corridor", "corridoio"),
     "ingresso": ("entrance", "ingresso"), "tv": ("tv",),
+    "giardino": ("garden", "giardino"),
 }
 STOP = {"in", "di", "del", "della", "dello", "dei", "delle", "la", "il", "lo", "le", "gli",
         "a", "al", "alla", "c", "e", "che", "ci", "casa", "quanti", "quanto", "quale",
@@ -543,8 +555,8 @@ def _fmt(e: dict) -> str:
     if dom == "camera":
         return f"{name} [{eid}]: {CAMERA_IT.get(st, st)}"
     if is_privacy(e):
-        what = "ON (camera not in frame)" if st == "on" else "off"
-        return f"{name}: privacy mode {what} ({_since(e.get('last_changed'))}, read-only)"
+        what = "ON (camera not in frame, not recording)" if st == "on" else "off (camera active)"
+        return f"{name}: privacy mode {what} ({_since(e.get('last_changed'))})"
     if dom == "climate":
         extra = f" (current {a.get('current_temperature')}°C, target {a.get('temperature')}°C)"
     elif dom == "media_player" and a.get("media_title"):
@@ -654,7 +666,8 @@ def _security_text(states: List[dict], alarm: bool, cams: bool, toks: List[str])
     if alarm:
         panels = [e for e in states if is_alarm(e)]
         if panels:
-            parts.append("Allarme (sola lettura):\n" + "\n".join("- " + _fmt(e) for e in panels))
+            parts.append(alarm_summary(panels) + "\nAllarme (sola lettura):\n"
+                         + "\n".join("- " + _fmt(e) for e in panels))
         else:
             parts.append("Nessuna centrale d'allarme in Home Assistant.")
     if cams:
@@ -668,11 +681,31 @@ def _security_text(states: List[dict], alarm: bool, cams: bool, toks: List[str])
             n_priv = sum(1 for _, p in cs if p is not None and p.get("state") == "on")
             head = f"Telecamere ({len(cs)}"
             head += (", tutte in modalità privacy" if n_priv == len(cs) else
-                     f", {n_priv} in modalità privacy" if n_priv else "") + "; sola lettura):"
+                     f", {n_priv} in modalità privacy" if n_priv else "") + "):"
             parts.append(head + "\n" + "\n".join(_cam_line(c, p) for c, p in cs))
         else:
             parts.append("Nessuna telecamera in Home Assistant.")
     return "\n\n".join(parts)
+
+
+_ARMED = ("armed_away", "armed_home", "armed_night", "armed_vacation", "armed_custom_bypass")
+
+
+def alarm_summary(panels: List[dict]) -> str:
+    """One line that answers «l'allarme è inserito?» before the details."""
+    sts = [p.get("state") for p in panels]
+    if "triggered" in sts:
+        return "In short: the alarm has GONE OFF (SCATTATO)."
+    armed = [p for p in panels if p.get("state") in _ARMED]
+    if armed:
+        return "In short: the alarm IS armed — " + ", ".join(
+            f"{_name(p)}: {ALARM_IT[p['state']]}" for p in armed) + "."
+    if any(st in ("arming", "pending") for st in sts):
+        return "In short: the alarm is being armed (in inserimento)."
+    if all(st == "disarmed" for st in sts):
+        return "In short: the alarm is NOT armed (disinserito)."
+    return "In short: alarm state uncertain: " + ", ".join(
+        f"{_name(p)} {ALARM_IT.get(p.get('state'), p.get('state'))}" for p in panels) + "."
 
 
 def _security_line(states: List[dict]) -> str:
@@ -870,3 +903,247 @@ register(ServerTool(
         "value": {"type": "string", "description": "number or mode, if the action requires it"}},
      "required": ["entity_id", "action"]},
     _home_control, source="home-assistant", feature="home"))
+
+
+# ── camera_privacy (owner decision of 2026-11-08, SPEC §187) ────────────────
+# «I leave home: turn on all the cameras» → privacy OFF (they record and
+# notify); «I'm back: privacy mode» → privacy ON (no recording, no battery
+# drain). Only the privacy switches of the cameras (`PRIVACY_SWITCH`: never
+# `*_privacy_zones`, which are detection zones), never sirens, locks or the
+# alarm. Two steps like calendar_add: a draft (and a Yes/No card), then the
+# person's explicit «sì» in a later turn; the states are read back.
+
+PRIVACY_TTL_S = 600
+# Never through this tool, whatever the switch is called.
+_PRIV_UNSAFE = re.compile(r"siren|sirena|lock|serratur|alarm|allarm|doorbell|campanell|"
+                          r"intrusion|autoprotect", re.I)
+# Opt-outs: privacy switches this install does not want ERI to change (regex
+# on entity id + name). `HA_DENY_EXTRA` names brands/devices hidden from the
+# home in general (often the camera brand itself), so it cannot be the opt-out
+# here: it would block every camera. `HA_PRIVACY_DENY` is read on every call;
+# an invalid regex blocks every camera (fail closed).
+_CAM_ALL = re.compile(r"^\s*(?:all|tutte?|tutti|everything|\*)?\s*$", re.I)
+_CAM_NOISE = re.compile(r"^(?:telecamer|videocamer|cam$|cameras?$|privacy$|tutt)")
+
+
+def privacy_controllable(e: dict) -> bool:
+    if not is_privacy(e):
+        return False
+    hay = e.get("entity_id", "") + " " + _name(e)
+    if _PRIV_UNSAFE.search(hay):
+        return False
+    deny = (os.getenv("HA_PRIVACY_DENY") or "").strip()
+    try:
+        return not (deny and re.search(deny, hay, re.I))
+    except re.error:
+        return False
+
+
+def _cam_of(sw: dict, states: List[dict]) -> Optional[dict]:
+    m = PRIVACY_SWITCH.match(sw.get("entity_id", ""))
+    if not m:
+        return None
+    return next((c for c in states if is_camera(c)
+                 and c["entity_id"].split(".", 1)[1].startswith(m.group(1) + "_")), None)
+
+
+def _cam_label(sw: dict, cam: Optional[dict], areas: Dict[str, str]) -> str:
+    room = areas.get(sw["entity_id"]) or (areas.get(cam["entity_id"]) if cam else "")
+    name = re.sub(r"\s*privacy(?:\s*mode)?\s*$", "", _name(sw), flags=re.I).strip() or sw["entity_id"]
+    return f"{room} ({name})" if room and room.lower() != name.lower() else name
+
+
+def _cam_names(v: Any) -> List[str]:
+    if isinstance(v, list):
+        names = [str(x).strip() for x in v if str(x).strip()]
+    else:
+        names = [x.strip() for x in re.split(r",|;| e ", str(v or "")) if x.strip()]
+    return [] if any(_CAM_ALL.match(n) for n in names) or not names else names[:8]
+
+
+def _pick_privacy(switches: List[Tuple[dict, Optional[dict]]], names: List[str],
+                  areas: Dict[str, str]) -> Tuple[List[Tuple[dict, Optional[dict]]], List[str]]:
+    """(chosen, names that matched nothing). No names = all of them."""
+    if not names:
+        return switches, []
+    chosen: List[Tuple[dict, Optional[dict]]] = []
+    missing = []
+    for n in names:
+        toks = [t for t in _tokens(n) if not _CAM_NOISE.match(t)]
+        hit = [(s, c) for s, c in switches if n in (s["entity_id"], (c or {}).get("entity_id"))]
+        if not hit and toks:
+            scored = [(_score(toks, _hay(s, areas.get(s["entity_id"], "")) + " "
+                              + (_hay(c, areas.get(c["entity_id"], "")) if c else "")), s, c)
+                      for s, c in switches]
+            best = max((x for x, _, _ in scored), default=0)
+            hit = [(s, c) for x, s, c in scored if x and x == best]
+        if not hit:
+            missing.append(n)
+        for sc in hit:
+            if sc not in chosen:
+                chosen.append(sc)
+    return chosen, missing
+
+
+class _PrivDraft(NamedTuple):
+    user: str
+    turn_id: str
+    on: bool
+    switches: Tuple[str, ...]
+    created: float
+
+
+PRIV_DRAFTS: Dict[str, _PrivDraft] = {}
+
+
+def _purge_drafts() -> None:
+    now = time.time()
+    for k in [k for k, d in PRIV_DRAFTS.items() if now - d.created > PRIVACY_TTL_S]:
+        PRIV_DRAFTS.pop(k, None)
+
+
+def _what(on: bool) -> str:
+    return ("privacy ATTIVATA (spenta: non registra, non notifica)" if on
+            else "privacy DISATTIVATA (attiva: registra e notifica)")
+
+
+async def _set_switch(c: HaCreds, eid: str, on: bool) -> str:
+    """"" = HA accepted the command, else the reason in Italian (per camera)."""
+    try:
+        r = await http.client().post(f"{c.url}/api/services/switch/{'turn_on' if on else 'turn_off'}",
+                                     headers=_h(c), json={"entity_id": eid}, timeout=12)
+    except Exception as e:  # noqa: BLE001 — a sleeping battery camera must not fail the others
+        return f"non raggiungibile ({type(e).__name__})"
+    if r.status_code in (401, 403):
+        return f"rifiutato da Home Assistant (HTTP {r.status_code}: permesso mancante)"
+    if r.status_code >= 400:
+        return f"non raggiungibile (HTTP {r.status_code})"
+    return ""
+
+
+@_linked
+async def _camera_privacy(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    report(source="home-assistant:camera_privacy")
+    if (ctx.channel or {}).get("role") == "secretary":
+        report(err="role.denied")
+        return "camera_privacy: not available in this conversation."
+    c = await ha_creds(ctx)
+    if restricted(ctx.principal, c):
+        report(err="partner.denied")
+        return ("camera_privacy: only the owner can change the cameras' privacy mode with this "
+                "account. Nothing changed.")
+    _purge_drafts()
+    cid = str(args.get("confirm_id") or "").strip()
+    if cid:
+        return await _privacy_apply(ctx, c, cid)
+
+    st = str(args.get("state") or "").strip().lower()
+    if st not in ("on", "off"):
+        return ("state is required: 'on' = privacy mode on (cameras off, not recording), "
+                "'off' = privacy mode off (cameras active, recording and notifying).")
+    on = st == "on"
+    states = await _states(c)
+    areas = await _areas(c)
+    switches = [(s, _cam_of(s, states)) for s in states if privacy_controllable(s)]
+    if not switches:
+        report(results=0)
+        return "No camera with a controllable privacy mode in Home Assistant. Nothing changed."
+    chosen, missing = _pick_privacy(switches, _cam_names(args.get("cameras")), areas)
+    if not chosen:
+        return ("No camera matches " + ", ".join(f"«{m}»" for m in missing) + ". Available: "
+                + ", ".join(_cam_label(s, cm, areas) for s, cm in switches) + ". Nothing changed.")
+    lines, todo = [], []
+    for s, cam in chosen:
+        lab = _cam_label(s, cam, areas)
+        cur = s.get("state")
+        if cur in ("unavailable", "unknown"):
+            lines.append(f"- {lab}: non raggiungibile ora (forse addormentata), ci provo comunque")
+            todo.append(s["entity_id"])
+        elif (cur == "on") == on:
+            lines.append(f"- {lab}: già così ({_what(on)})")
+        else:
+            lines.append(f"- {lab}: → {_what(on)}")
+            todo.append(s["entity_id"])
+    if missing:
+        lines.append("Not found: " + ", ".join(f"«{m}»" for m in missing))
+    report(results=len(todo))
+    if not todo:
+        return "Nothing to change, every camera asked is already as requested:\n" + "\n".join(lines)
+    d_id = uuid.uuid4().hex[:8]
+    user = getattr(ctx.principal, "user_id", "")
+    PRIV_DRAFTS[d_id] = _PrivDraft(user, ctx.turn_id, on, tuple(todo), time.time())
+    head = ("Attivo la privacy (telecamere spente)" if on
+            else "Disattivo la privacy (telecamere attive)")
+    text = f"{head}: " + ", ".join(_cam_label(s, cam, areas) for s, cam in chosen
+                                   if s["entity_id"] in todo)
+    ctx.confirm = {"id": d_id, "tool": "camera_privacy", "text": text}
+    return (f"DRAFT, NOTHING CHANGED YET: {text}\n" + "\n".join(lines)
+            + "\nAsk the user to confirm («Confermi?»). Only if their NEXT message is a yes, call "
+            f"camera_privacy again with confirm_id=\"{d_id}\" (valid 10 minutes).")
+
+
+async def _privacy_apply(ctx: ToolContext, c: HaCreds, cid: str) -> str:
+    d = PRIV_DRAFTS.get(cid)
+    if d is None or d.user != getattr(ctx.principal, "user_id", ""):
+        return "Draft expired or unknown: prepare a new one (call camera_privacy with state)."
+    if d.turn_id and d.turn_id == ctx.turn_id:
+        return "Do not confirm on your own: ask the user and wait for their answer."
+    if not mail_rules.is_confirmation(ctx.user_text):
+        return ("Nothing changed: the user's message is not an explicit confirmation (yes). "
+                "Ask again or prepare a new draft.")
+    PRIV_DRAFTS.pop(cid, None)          # one draft, one change: even if it fails
+    _STATES.pop(_ckey(c), None)
+    states = await _states(c)
+    areas = await _areas(c)
+    by_id = {e["entity_id"]: e for e in states}
+    # the switches may have changed since the draft: checked again
+    targets = [by_id[e] for e in d.switches if e in by_id and privacy_controllable(by_id[e])]
+    errs = await asyncio.gather(*(_set_switch(c, s["entity_id"], d.on) for s in targets))
+    _STATES.pop(_ckey(c), None)
+    try:
+        after = {e["entity_id"]: e for e in await _states(c)}
+    except Exception:  # noqa: BLE001 — the commands went out; say the check failed
+        after = {}
+    lines, ok = [], 0
+    want = "on" if d.on else "off"
+    for s, err in zip(targets, errs):
+        lab = _cam_label(s, _cam_of(s, states), areas)
+        now = (after.get(s["entity_id"]) or {}).get("state")
+        if err:
+            lines.append(f"- {lab}: {err}, NON cambiata")
+        elif now == want:
+            ok += 1
+            lines.append(f"- {lab}: {_what(d.on)} (verificato)")
+        elif now in ("unavailable", "unknown", None):
+            lines.append(f"- {lab}: comando inviato, ma non raggiungibile per la verifica")
+        else:
+            lines.append(f"- {lab}: comando inviato, ma lo stato letto è ancora «{now}»")
+    for e in d.switches:
+        if e not in {s["entity_id"] for s in targets}:
+            lines.append(f"- {e}: non più disponibile, NON cambiata")
+    log.info("camera_privacy: user=%s privacy=%s %s", d.user, want,
+             ", ".join(f"{s['entity_id']}={err or (after.get(s['entity_id']) or {}).get('state')}"
+                       for s, err in zip(targets, errs)))
+    report(results=ok, err=None if ok == len(d.switches) else "camera_privacy.partial")
+    return (f"Done, {ok} of {len(d.switches)} cameras verified:\n" + "\n".join(lines)
+            + "\nTell the user which cameras changed and which did not, in a few words.")
+
+
+register(ServerTool(
+    "camera_privacy",
+    "Switch the home cameras' privacy mode (asks the user to confirm first). state 'on' = privacy "
+    "on: camera off, not recording, not notifying, saves battery (e.g. «sono a casa», «metti le "
+    "telecamere in privacy», «disattiva le telecamere»). state 'off' = privacy off: camera active, "
+    "recording and notifying (e.g. «esco, attiva tutte le telecamere»). cameras: 'all' (default) or "
+    "room/camera names. Two steps: the first call returns a draft; only after the user's yes call "
+    "again with confirm_id. Sirens, locks and the alarm are NOT controllable.",
+    {"type": "object", "properties": {
+        "state": {"type": "string", "enum": ["on", "off"],
+                  "description": "privacy mode: on = cameras off; off = cameras active and recording"},
+        "cameras": {"type": "string",
+                    "description": "'all' (default) or comma-separated room/camera names"},
+        "confirm_id": {"type": "string", "description": "only after the user's yes, from the draft"}}},
+    _camera_privacy, source="home-assistant", feature="home",
+    # offered to the home's owners only (HOME_OWNERS, `all` tokens): the owner's
+    # decision, and the restricted perimeter would refuse it anyway
+    allow=full_home, ability="camera privacy mode on/off"))

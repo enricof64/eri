@@ -28,7 +28,8 @@ def test_offers_all_server_and_device_tools():
                         "estrai_da_documenti",  # structured extraction (SPEC §120)
                         "save_skill",  # procedural memory (SPEC §159)
                         "python",  # exact calculations (SPEC §158)
-                        "leggi_documento"]  # reading inside one document (SPEC §163)
+                        "leggi_documento",  # reading inside one document (SPEC §163)
+                        "camera_privacy"]  # camera privacy mode (SPEC §187)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

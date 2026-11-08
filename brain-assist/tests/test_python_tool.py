@@ -88,12 +88,13 @@ def test_off_switch(runner, monkeypatch):
 
 def test_offered_last_of_the_canonical_block(runner, client, fake):
     """Prompt cache: `python` was the LAST canonical tool, so the prefix up to it
-    is unchanged; it changes once, for what comes after it (leggi_documento, §163)."""
-    assert tools.CANONICAL[-2:] == ["python", "leggi_documento"]
+    is unchanged; it changes once, for what comes after it (leggi_documento, §163;
+    camera_privacy, §187)."""
+    assert tools.CANONICAL[-3:] == ["python", "leggi_documento", "camera_privacy"]
     fake.llm_reply("ok")
     assert _post(client, "ciao").status_code == 200
     names = _offered(fake)
-    canon = [n for n in names if n in tools.CANONICAL]
+    canon = [n for n in names if n in tools.CANONICAL and n != "camera_privacy"]   # owners only
     assert canon[-2:] == ["python", "leggi_documento"]
 
 

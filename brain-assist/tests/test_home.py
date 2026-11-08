@@ -176,7 +176,7 @@ def test_alarm_states_in_italian(fake):
 def test_cameras_status_and_privacy_visible(fake):
     _mock(fake)
     out = run("home_state", {"query": "telecamere"})
-    assert "Telecamere (1, tutte in modalità privacy; sola lettura):" in out
+    assert "Telecamere (1, tutte in modalità privacy):" in out
     assert "Cam_Kitchen HD Stream [camera.cam_kitchen_hd_stream_direct]: accesa, in attesa" in out
     assert "modalità privacy ATTIVA (non inquadra)" in out
     _no_hidden(out)

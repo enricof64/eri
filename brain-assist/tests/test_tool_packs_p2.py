@@ -319,7 +319,8 @@ def test_p2_sets_carry_no_personal_data_and_name_only_known_tools():
         raw = runner.set_path(name).read_text()
         assert not re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|@(?!example\.com)|https?://(?!example\.com)", raw), name
         data = cases.load(runner.set_path(name))
-        assert data["here"] and 12 <= len(data["cases"]) <= 22, name
+        # home: 23 since the camera privacy and alarm cases (SPEC §187)
+        assert data["here"] and 12 <= len(data["cases"]) <= 24, name
         cats = {c["category"] for c in data["cases"]}
         assert {"multi_turn", "router_miss", "negative"} <= cats, name
         for c in data["cases"]:

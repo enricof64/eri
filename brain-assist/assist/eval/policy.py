@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterable
 # azione_server, paperless/nextcloud_upload, deep_research, delegate_task,
 # piano_lavoro (a background job), artifact, timer,
 # follow_up, mostra_ui, save_skill, code_task, whatsapp_trust, camera_look
-# (wakes battery cameras), terapia_*.
+# (wakes battery cameras), camera_privacy (SPEC §187), terapia_*.
 READ_ONLY = frozenset({
     "ask_brain", "task_list", "calendar_list", "calendar_free", "agenda_brief",
     "contact_info", "home_state", "weather", "web_search", "read_url",

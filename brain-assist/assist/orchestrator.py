@@ -64,6 +64,7 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "home_state": "Guardo la casa…", "home_control": "Eseguo…",
                "calendar_list": "Guardo l'agenda…", "task_list": "Guardo i task…",
                "contact_info": "Cerco in rubrica…", "camera_look": "Guardo le telecamere…",
+               "camera_privacy": "Telecamere…",
                "stato_server": "Controllo il server…",
                "azione_server": "Chiedo l'approvazione "
                                 + _owner.with_prep("a", _owner.static_name()) + "…",

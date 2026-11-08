@@ -197,6 +197,10 @@ object TierRouter {
         "souvenir", "rappel", "facture", "rendez vous", "reminder", "remember", "memory", "meeting", "birthday",
         // casa (Home Assistant)
         "luce ", "luci ", "lampad", "termostat", "riscaldament", "condizionator", "tapparell", "allarme di casa",
+        // telecamere e allarme di casa (SPEC §187): privacy on/off and «l'allarme è inserito?»
+        // live in Home Assistant, never on the phone (the phone alarm is «sveglia», L0)
+        "telecamer", "videocamer", "antifurt", "modalita privacy", "allarme e inserit", "allarme inserit",
+        "allarme e attiv", "allarme di casa e",
         "lumiere", "chauffage", "volet", "lights", "thermostat", "heating",
         // web, meteo, notizie
         "meteo", "che tempo", "piove", "pioggia", "notizi", "cerca ", "cercami", "google", "internet", "web",

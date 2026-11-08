@@ -25,7 +25,7 @@ CALL = {"name": "call", "description": "Telefona.", "risk": "high",
 DEVICE = [TIMER, CALL]
 # the pill's core as registered in the test install (no Kiwix, no Python here)
 PILL_CORE = ["ask_brain", "remember", "journal_note", "contact_info", "home_state", "home_control",
-             "weather", "web_search", "read_url", "camera_look", "load_skill"]
+             "weather", "web_search", "read_url", "camera_look", "camera_privacy", "load_skill"]
 
 
 @pytest.fixture
@@ -263,7 +263,7 @@ def test_pill_router_keeps_core_requests_in_the_core(q):
 
 def test_pill_eval_set_preloads_where_it_says():
     data = cases.load(runner.set_path("pill"))
-    assert data["client"] == "assist" and data["here"] and 22 <= len(data["cases"]) <= 30
+    assert data["client"] == "assist" and data["here"] and 22 <= len(data["cases"]) <= 32   # §187: +5
     names = [d["name"] for d in data["device_tools"]]
     assert names[:3] == ["set_timer", "set_alarm", "open_app"] and "current_location" in names
     known = (set(REGISTRY) | set(CANONICAL) | set(names) | set(packs.PILL_CORE)

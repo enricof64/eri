@@ -135,6 +135,9 @@ DAY_PLAN = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cos
                r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
                r"la mia giornata")
 _ON = _rx(r"acces[aeio]", r"accese", r"spent[aeio]", r"spente", r"stato", r"quali", r"c'[eè]")
+# SPEC §187: «l'allarme è inserito?» reads the alarm panel straight away (read-only)
+_ALARM = _rx(r"allarm[ei](?! alle)", r"antifurt")
+_ALARM_Q = _rx(r"inserit", r"disinserit", r"attiv", r"armat", r"scattat", r"stato", r"acces", r"spent")
 
 
 def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tuple[str, Dict[str, Any]]]:
@@ -147,7 +150,9 @@ def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tup
         return [("agenda_brief", {}), ("task_list", {})]
     if "tasks" in groups and not writes:
         out.append(("task_list", {}))
-    if "home" in groups and not writes and _ON.search(t) and HOME_DEVICE.search(t):
+    if "home" in groups and _ALARM.search(t) and _ALARM_Q.search(t):
+        out.append(("home_state", {"domain": "alarm_control_panel"}))
+    elif "home" in groups and not writes and _ON.search(t) and HOME_DEVICE.search(t):
         args: Dict[str, Any] = {"only_on": bool(re.search(r"acces|spent", t, re.I))}
         if _LIGHT.search(t):
             args["domain"] = "light"
