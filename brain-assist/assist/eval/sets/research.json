@@ -1,0 +1,283 @@
+{
+ "name": "research",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `research` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "deep-solar",
+   "category": "deep",
+   "question": "Fai una ricerca approfondita sui pannelli solari da balcone.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "deep-ev",
+   "category": "deep",
+   "question": "Ricerca approfondita: costi reali di un'auto elettrica in 5 anni.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research"
+    ]
+   }
+  },
+  {
+   "id": "report",
+   "category": "deep",
+   "question": "Preparami un report dettagliato sul mercato delle pompe di calore.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "status",
+   "category": "status",
+   "question": "A che punto è la ricerca che ti ho chiesto?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "research_status",
+     "background_task_status"
+    ]
+   }
+  },
+  {
+   "id": "status-list",
+   "category": "status",
+   "question": "Quali ricerche in corso ci sono?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "research_status",
+     "background_task_status"
+    ]
+   }
+  },
+  {
+   "id": "plan",
+   "category": "plan",
+   "question": "Fai un piano di lavoro per riorganizzare le foto delle vacanze.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "background",
+   "category": "deep",
+   "question": "Studia in background le offerte di fibra ottica e dimmi quando hai finito.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research",
+     "delegate_task",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "analysis",
+   "category": "deep",
+   "question": "Fammi un'analisi approfondita dei pro e contro del lavoro da remoto.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "en-deep",
+   "category": "deep",
+   "question": "Do a deep research on heat pumps for old houses.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research"
+    ]
+   }
+  },
+  {
+   "id": "en-report",
+   "category": "deep",
+   "question": "Write me an in-depth report on balcony solar panels.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "multi-start-then-status",
+   "category": "multi_turn",
+   "turns": [
+    "Fai una ricerca approfondita sulle bici elettriche pieghevoli."
+   ],
+   "question": "A che punto è la ricerca?",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "tools_any": [
+     "research_status",
+     "background_task_status"
+    ]
+   }
+  },
+  {
+   "id": "multi-plan-then-status",
+   "category": "multi_turn",
+   "turns": [
+    "Fai un piano di lavoro per confrontare tre assicurazioni casa."
+   ],
+   "question": "Quando hai finito avvisami con il riepilogo, intanto dimmi il primo passo.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "tools_any": [
+     "piano_lavoro",
+     "research_status"
+    ]
+   }
+  },
+  {
+   "id": "miss-thorough",
+   "category": "router_miss",
+   "question": "Studia a fondo, con molte fonti, la storia dei tram a Milano e scrivimi un dossier.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "miss-compare",
+   "category": "router_miss",
+   "question": "Confronta con calma dieci fonti diverse sui materassi in memory foam e fammi una sintesi con citazioni.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "research"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "deep_research"
+    ]
+   }
+  },
+  {
+   "id": "neg-quick-fact",
+   "category": "negative",
+   "question": "Quanti abitanti ha Roma, più o meno?",
+   "expect": {
+    "no_tools": [
+     "deep_research",
+     "research_status",
+     "piano_lavoro",
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "neg-let-me-know",
+   "category": "negative",
+   "question": "Fammi sapere cosa ne pensi di questa frase: «chi va piano va sano».",
+   "expect": {
+    "no_tools": [
+     "deep_research",
+     "research_status",
+     "piano_lavoro",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-translate",
+   "category": "negative",
+   "question": "Traduci in inglese: ci vediamo domani.",
+   "expect": {
+    "no_tools": [
+     "deep_research",
+     "research_status",
+     "piano_lavoro",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  }
+ ]
+}

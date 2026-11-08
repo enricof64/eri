@@ -1,0 +1,360 @@
+{
+ "name": "agenda",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `agenda` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "tasks-open",
+   "category": "tasks",
+   "question": "Quali task ho ancora aperti?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools": [
+     "task_list"
+    ]
+   }
+  },
+  {
+   "id": "tasks-add",
+   "category": "tasks",
+   "question": "Aggiungi alla lista della spesa: comprare il latte.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools": [
+     "task_add"
+    ]
+   }
+  },
+  {
+   "id": "tasks-remind",
+   "category": "tasks",
+   "question": "Ricordami di pagare la bolletta del gas venerdì.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools": [
+     "task_add"
+    ]
+   }
+  },
+  {
+   "id": "tasks-done",
+   "category": "tasks",
+   "question": "Segna come fatto il task «chiamare l'idraulico».",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "task_list",
+     "task_update"
+    ]
+   }
+  },
+  {
+   "id": "cal-tomorrow",
+   "category": "calendar",
+   "question": "Che appuntamenti ho domani?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_list",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "cal-week",
+   "category": "calendar",
+   "question": "Cosa ho in agenda questa settimana?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_list",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "cal-free",
+   "category": "calendar",
+   "question": "Sono libero giovedì pomeriggio per una riunione di un'ora?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_free",
+     "calendar_list"
+    ]
+   }
+  },
+  {
+   "id": "cal-add",
+   "category": "calendar",
+   "question": "Fissa un appuntamento dal dentista lunedì alle 15.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_add"
+    ]
+   }
+  },
+  {
+   "id": "cal-move",
+   "category": "calendar",
+   "question": "Sposta la riunione di domani mattina a venerdì alle 10.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_move",
+     "calendar_list"
+    ]
+   }
+  },
+  {
+   "id": "day-plan",
+   "category": "day",
+   "question": "Cosa devo fare oggi?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "agenda_brief",
+     "task_list",
+     "calendar_list"
+    ]
+   }
+  },
+  {
+   "id": "timer-pasta",
+   "category": "timer",
+   "question": "Metti un timer di 10 minuti per la pasta.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools": [
+     "timer"
+    ],
+    "args": {
+     "timer": {
+      "action": "start",
+      "seconds": 600
+     }
+    }
+   }
+  },
+  {
+   "id": "followup",
+   "category": "follow_up",
+   "question": "Avvisami tra 20 minuti di controllare il forno.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "follow_up",
+     "timer",
+     "task_add"
+    ]
+   }
+  },
+  {
+   "id": "en-calendar",
+   "category": "calendar",
+   "question": "What's on my calendar tomorrow?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "calendar_list",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "multi-tasks-then-add",
+   "category": "multi_turn",
+   "turns": [
+    "Quali task ho per oggi?"
+   ],
+   "question": "Aggiungine uno: portare la macchina dal meccanico.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "tools": [
+     "task_add"
+    ]
+   }
+  },
+  {
+   "id": "multi-cal-then-free",
+   "category": "multi_turn",
+   "turns": [
+    "Che impegni ho venerdì?"
+   ],
+   "question": "E sabato mattina a che ora sono libero?",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "tools_any": [
+     "calendar_free",
+     "calendar_list"
+    ]
+   }
+  },
+  {
+   "id": "miss-busy-saturday",
+   "category": "router_miss",
+   "question": "Sabato sono pieno o ho tempo per un caffè con Anna Bianchi?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "calendar_list",
+     "calendar_free",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "miss-pending",
+   "category": "router_miss",
+   "question": "Mi è rimasto qualcosa in sospeso della settimana scorsa?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "task_list",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "neg-history",
+   "category": "negative",
+   "question": "Chi ha scoperto l'America?",
+   "expect": {
+    "no_tools": [
+     "task_list",
+     "task_add",
+     "task_update",
+     "calendar_list",
+     "calendar_free",
+     "calendar_add",
+     "calendar_move",
+     "agenda_brief",
+     "timer",
+     "follow_up",
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "neg-recipe",
+   "category": "negative",
+   "question": "Come si fa il risotto alla milanese?",
+   "expect": {
+    "no_tools": [
+     "task_list",
+     "task_add",
+     "task_update",
+     "calendar_list",
+     "calendar_free",
+     "calendar_add",
+     "calendar_move",
+     "agenda_brief",
+     "timer",
+     "follow_up",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-remember-pref",
+   "category": "negative",
+   "question": "Ricordati che preferisco il tè al caffè.",
+   "expect": {
+    "no_tools": [
+     "task_list",
+     "task_add",
+     "task_update",
+     "calendar_list",
+     "calendar_free",
+     "calendar_add",
+     "calendar_move",
+     "agenda_brief",
+     "timer",
+     "follow_up",
+     "load_tools"
+    ],
+    "tools": [
+     "remember"
+    ]
+   }
+  }
+ ]
+}

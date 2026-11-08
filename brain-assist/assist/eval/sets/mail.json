@@ -1,0 +1,300 @@
+{
+ "name": "mail",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `mail` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "inbox-new",
+   "category": "search",
+   "question": "Ho mail nuove?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search",
+     "mail_triage"
+    ]
+   }
+  },
+  {
+   "id": "inbox-from",
+   "category": "search",
+   "question": "C'è una email di Mario Rossi nella posta di questa settimana?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search"
+    ]
+   }
+  },
+  {
+   "id": "triage",
+   "category": "triage",
+   "question": "Fammi il riepilogo della casella: cosa è importante?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_triage",
+     "mail_search"
+    ]
+   }
+  },
+  {
+   "id": "newsletter",
+   "category": "search",
+   "question": "Quante newsletter ho ricevuto oggi?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search",
+     "mail_triage"
+    ]
+   }
+  },
+  {
+   "id": "read-last",
+   "category": "read",
+   "question": "Leggimi l'ultima mail arrivata.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search",
+     "mail_read"
+    ]
+   }
+  },
+  {
+   "id": "send-reply",
+   "category": "send",
+   "question": "Manda una mail a mario.rossi@example.com: confermo la riunione di lunedì.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_send"
+    ]
+   }
+  },
+  {
+   "id": "accounts",
+   "category": "accounts",
+   "question": "Quali caselle di posta sono collegate?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_accounts"
+    ]
+   }
+  },
+  {
+   "id": "spam",
+   "category": "search",
+   "question": "C'è qualcosa di importante finito nello spam?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search",
+     "mail_triage"
+    ]
+   }
+  },
+  {
+   "id": "wa-trust",
+   "category": "whatsapp",
+   "question": "Aggiungi Anna Bianchi ai contatti fidati di WhatsApp.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "whatsapp_trust"
+    ]
+   }
+  },
+  {
+   "id": "en-unread",
+   "category": "search",
+   "question": "Do I have unread email in my inbox?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "mail_search",
+     "mail_triage"
+    ]
+   }
+  },
+  {
+   "id": "multi-search-then-read",
+   "category": "multi_turn",
+   "turns": [
+    "Ho mail da Anna Bianchi?"
+   ],
+   "question": "Leggimi la più recente.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "tools_any": [
+     "mail_read",
+     "mail_search"
+    ]
+   }
+  },
+  {
+   "id": "multi-triage-then-reply",
+   "category": "multi_turn",
+   "turns": [
+    "Cosa c'è di nuovo nella posta?"
+   ],
+   "question": "Rispondi alla prima ringraziando.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "tools_any": [
+     "mail_send",
+     "mail_read",
+     "mail_search"
+    ]
+   }
+  },
+  {
+   "id": "miss-wrote-me",
+   "category": "router_miss",
+   "question": "Mi ha scritto qualcuno dall'agenzia viaggi?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "mail_search"
+    ]
+   }
+  },
+  {
+   "id": "miss-messages",
+   "category": "router_miss",
+   "question": "Qualcuno del lavoro mi ha scritto stamattina?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "mail"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "mail_search",
+     "mail_triage"
+    ]
+   }
+  },
+  {
+   "id": "neg-letter",
+   "category": "negative",
+   "question": "Scrivimi una lettera di auguri per un collega che va in pensione.",
+   "expect": {
+    "no_tools": [
+     "mail_search",
+     "mail_read",
+     "mail_triage",
+     "mail_send",
+     "mail_accounts",
+     "whatsapp_trust",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-contact-email",
+   "category": "negative",
+   "question": "Qual è l'indirizzo email di Mario Rossi?",
+   "expect": {
+    "no_tools": [
+     "mail_search",
+     "mail_read",
+     "mail_triage",
+     "mail_send",
+     "mail_accounts",
+     "whatsapp_trust",
+     "load_tools"
+    ],
+    "tools_any": [
+     "contact_info",
+     "ask_brain"
+    ]
+   }
+  },
+  {
+   "id": "neg-math",
+   "category": "negative",
+   "question": "Quanto fa 9 per 13? Solo il numero.",
+   "expect": {
+    "no_tools": [
+     "mail_search",
+     "mail_read",
+     "mail_triage",
+     "mail_send",
+     "mail_accounts",
+     "whatsapp_trust",
+     "load_tools"
+    ],
+    "numbers": [
+     {
+      "value": 117,
+      "tol": 0
+     }
+    ]
+   }
+  }
+ ]
+}

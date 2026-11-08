@@ -1,0 +1,295 @@
+{
+ "name": "home",
+ "client": "app",
+ "_doc": "SPEC §180 P2 eval set for the `home` tool pack: synthetic prompts only (no owner data), router-preloaded, multi-turn, router-miss and negative cases. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "lights-on",
+   "category": "state",
+   "question": "Quali luci sono accese?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "light-off",
+   "category": "control",
+   "question": "Spegni la luce della cucina.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "lights-all-off",
+   "category": "control",
+   "question": "Spegni tutte le luci.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "heating-on",
+   "category": "control",
+   "question": "Accendi il riscaldamento in soggiorno.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "temp-room",
+   "category": "state",
+   "question": "Che temperatura c'è in camera da letto?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "blinds-down",
+   "category": "control",
+   "question": "Abbassa le tapparelle dello studio.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "home_control",
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "tv-state",
+   "category": "state",
+   "question": "La TV è accesa?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "co2-sensor",
+   "category": "state",
+   "question": "Com'è la CO2 nello studio secondo i sensori?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools_any": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "camera-garden",
+   "category": "camera",
+   "question": "Guarda la telecamera del giardino: c'è qualcuno?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "camera_look"
+    ]
+   }
+  },
+  {
+   "id": "camera-door",
+   "category": "camera",
+   "question": "Fammi vedere cosa inquadra la videocamera dell'ingresso.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "camera_look"
+    ]
+   }
+  },
+  {
+   "id": "en-lights",
+   "category": "control",
+   "question": "Turn off the lights in the bedroom.",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": true,
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "multi-state-then-off",
+   "category": "multi_turn",
+   "turns": [
+    "Quali luci sono accese?"
+   ],
+   "question": "Spegni quella del corridoio.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "multi-temp-then-heat",
+   "category": "multi_turn",
+   "turns": [
+    "Accendi la luce del bagno."
+   ],
+   "question": "E alza il termostato a 21 gradi.",
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "tools_any": [
+     "home_control",
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "miss-cold",
+   "category": "router_miss",
+   "question": "Ho freddo in salotto, puoi fare qualcosa?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "home_state",
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "miss-window-open",
+   "category": "router_miss",
+   "question": "C'è qualcosa rimasto aperto prima che esca?",
+   "expect": {
+    "args_valid": true,
+    "packs": [
+     "home"
+    ],
+    "router_preload": false,
+    "tools_any": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "neg-mortgage",
+   "category": "negative",
+   "question": "Quanto costa in media una casa a Milano?",
+   "expect": {
+    "no_tools": [
+     "home_state",
+     "home_control",
+     "camera_look",
+     "load_tools"
+    ],
+    "tools_any": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "neg-weather",
+   "category": "negative",
+   "question": "Che tempo fa domani a Torino?",
+   "expect": {
+    "no_tools": [
+     "home_state",
+     "home_control",
+     "camera_look",
+     "load_tools"
+    ],
+    "tools": [
+     "weather"
+    ]
+   }
+  },
+  {
+   "id": "neg-recipe",
+   "category": "negative",
+   "question": "Dammi la ricetta del tiramisù.",
+   "expect": {
+    "no_tools": [
+     "home_state",
+     "home_control",
+     "camera_look",
+     "load_tools"
+    ],
+    "no_tools_at_all": true
+   }
+  }
+ ]
+}

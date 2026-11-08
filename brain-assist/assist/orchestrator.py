@@ -613,18 +613,6 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # Strumenti del solo proprietario (posta): fuori per gli altri profili.
         # Strumenti di una funzione non collegata (SearXNG, casa...): fuori.
         r.server_tools = await enabled(visible(r.server_tools, p), p)
-        # SPEC §180: tool packs, plain ERI in the chat only. The pack tools leave
-        # the declared block (load_tools/use_tool instead). TOOL_PACKS off (the
-        # default), another surface or no pack the profile may see: unchanged.
-        pk: Optional[packs_mod.TurnPacks] = None
-        pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
-                                   input_kind=input_kind, closed=allowed_tools is not None,
-                                   agent=agent, space=p.space, consult=consult)
-        if pmode != "off":
-            avail = packs_mod.available(r.server_tools)
-            if avail:
-                r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
-                pk = packs_mod.TurnPacks(pmode, avail, session=sess)
         # Artifacts (SPEC §18): only chat clients have a panel to show them in.
         if allowed_tools is None:
             # SPEC §117: consult_agent right after the built-in tools, only for
@@ -701,9 +689,29 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # here, last: every other prefix is unchanged
         ticket_names += [n for n in code_task_tool.offer(p, allowed_tools, history.channel_of(sess, channel))
                          if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §180: tool packs, plain ERI in the chat only. The pack tools (built-in,
+        # per-client offers such as timer/follow_up/code_task, and every MCP/OpenAPI
+        # server) leave the declared block, load_tools/use_tool take their place.
+        # Applied last, so routing, prefetch and offers saw the same list as with
+        # packs off. TOOL_PACKS off, another surface or no pack the profile may
+        # see: the block is unchanged.
+        pk: Optional[packs_mod.TurnPacks] = None
+        pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
+                                   input_kind=input_kind, closed=allowed_tools is not None,
+                                   agent=agent, space=p.space, consult=consult)
+        declared_mcp = mcp
+        if pmode != "off":
+            avail = packs_mod.available(r.server_tools + ticket_names, mcp)
+            if avail:
+                r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
+                packed = {t for ts in avail.values() for t in ts}
+                ticket_names = [n for n in ticket_names if n not in packed]
+                declared_mcp = [t for t in mcp if t.name not in packed]
+                pk = packs_mod.TurnPacks(pmode, avail, session=sess)
+                r.packs = _turn_preloads(r, text, avail, bool(files or held), long_cmd)
         tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
                  + schemas(ticket_names)
-                 + [t.schema() for t in mcp] + [t.schema() for t in proj_tools])
+                 + [t.schema() for t in declared_mcp] + [t.schema() for t in proj_tools])
         pinned = ""
         if pk is not None:
             pinned = _packs_for_turn(pk, sess, r, binding)
@@ -714,7 +722,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         timings: Dict[str, Any] = {"route": round((time.perf_counter() - tr) * 1000, 1),
                                    "model": model,
                                    "tools_offered": r.server_tools + r.device_tools + ticket_names
-                                   + [t.name for t in mcp]
+                                   + [t.name for t in declared_mcp]
                                    + [t.name for t in proj_tools],
                                    "llm": [], "tools": []}
         if extra_timings:
@@ -757,9 +765,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             p, prompt_variant, clarify=ask_user.NAME in r.server_tools,
             client=history.channel_of(sess, channel),
             offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
-            device=r.device_tools, mcp=mcp, cite=ctx.sources is not None,
+            device=r.device_tools, mcp=declared_mcp, cite=ctx.sources is not None,
             irony=_ironic(speaker, sess, channel, input_kind, prompt_variant),
-            packs_index=packs_mod.index_block(pk.avail, pk.mode) if pk is not None else ""))
+            packs_index=packs_mod.index_block(pk.avail, pk.mode) if pk is not None else "",
+            packed=sorted(pk.tools()) if pk is not None else ()))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
         proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
@@ -932,6 +941,22 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         note_interrupted(st, client=client, sess=sess, binding=binding,
                          text=text, input_kind=input_kind)
         raise
+
+
+def _turn_preloads(r: Route, text: str, avail: Dict[str, List[str]], attached: bool,
+                   long_cmd: bool) -> List[str]:
+    """SPEC §180.5: the packs this turn preloads. The router's (rules, words),
+    the pack of every prefetched read-only tool (`task_list` → agenda: its
+    result is in the turn, its pack must be too), the server packs named in
+    the text, files attached (`filing`, `documents`) and «/lavoro» (`research`)."""
+    out = list(r.packs)
+    out += [pid for pid in packs_mod.preload(text, (), avail) if pid not in packs_mod.PACKS]
+    out += [packs_mod.pack_id_of(n) for n, _a in r.prefetch if packs_mod.pack_id_of(n)]
+    if attached:
+        out += ["filing", "documents"]
+    if long_cmd:
+        out.append("research")
+    return [pid for pid in dict.fromkeys(out) if pid in avail]
 
 
 def _packs_for_turn(pk: "packs_mod.TurnPacks", sess: Session, r: Route,
@@ -2134,13 +2159,6 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     s = settings()
     r = route("", list(sess.device_tools))
     names = await enabled(visible(r.server_tools, p), p)
-    # SPEC §180: the same declared block and index as a typed turn of this session
-    index = ""
-    pmode = packs_mod.mode_for(p.user_id, history.channel_of(sess, None), space=p.space)
-    avail = packs_mod.available(names) if pmode != "off" else {}
-    if avail:
-        names = packs_mod.core(names, avail, pmode)
-        index = packs_mod.index_block(avail, pmode)
     names = consult_mod.offer(names, p)
     names = artifact_tool.offer(names, sess.client or "assist")
     names = ask_user.offer(names, sess.client or "assist")
@@ -2149,6 +2167,15 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     names = openui.offer(names, sess.client or "assist")
     dev = timers.hide_device_timer(names, r.device_tools)
     mcp = mcp_tools_for(p, None)
+    # SPEC §180: the same declared block and index as a typed turn of this session
+    index, packed = "", []
+    pmode = packs_mod.mode_for(p.user_id, history.channel_of(sess, None), space=p.space)
+    avail = packs_mod.available(names, mcp) if pmode != "off" else {}
+    if avail:
+        names = packs_mod.core(names, avail, pmode)
+        index = packs_mod.index_block(avail, pmode)
+        packed = sorted({t for ts in avail.values() for t in ts})
+        mcp = [t for t in mcp if t.name not in packed]
     tools = (schemas(names) + [_device_schema(sess.device_tools[n]) for n in dev]
              + [t.schema() for t in mcp])
     client = history.channel_of(sess, None)
@@ -2156,7 +2183,7 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     system = await prompt.system_prompt(
         p, clarify=ask_user.NAME in names, client=client, offered=names, device=dev, mcp=mcp,
         cite=sources.enabled_for(client), irony=_ironic(p, sess, None, "text", "assistant"),
-        packs_index=index)
+        packs_index=index, packed=packed)
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": "ciao"}]
     t0 = time.perf_counter()
     try:

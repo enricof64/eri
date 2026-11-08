@@ -248,16 +248,18 @@ def test_native_arm_model_load_declares_from_the_next_step(people, client, monke
 def test_router_preloads_the_pilot_cases_and_not_the_misses_or_negatives():
     from assist.router import route
     data = cases.load(runner.set_path("places"))
+    # P2 added other packs: only `places` is checked here (the others: test_tool_packs_p2)
     for c in data["cases"]:
-        got = route(c["question"]).packs
+        got = "places" in route(c["question"]).packs
         if c["category"] in ("router_miss", "negative"):
-            assert got == [], c["id"]
+            assert not got, c["id"]
         elif c["category"] != "multi_turn":
-            assert got == ["places"], c["id"]
+            assert got, c["id"]
         for q in c.get("turns") or []:
-            assert route(q).packs == ["places"], (c["id"], q)
+            assert "places" in route(q).packs, (c["id"], q)
     for q in ("Ciao", "Che tempo fa domani?", "Ricordami di chiamare Bob"):
-        assert route(q).packs == []
+        assert "places" not in route(q).packs
+    assert route("Ciao").packs == [] and route("Che tempo fa domani?").packs == []
 
 
 def test_load_tools_answers_already_loaded_and_unknown():
