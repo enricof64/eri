@@ -1,0 +1,117 @@
+# =============================================================================
+#  Contacts — overlay of docker-compose.yml: Monica CRM + vdirsyncer
+#
+#      docker compose -f docker-compose.yml -f docker-compose.contacts.yml up -d
+#
+#  Optional. Use it if you want ERI's contacts layer (the `crm` layer of
+#  /v1/ask, birthdays, «Contatti») on a Monica that this stack runs, kept in
+#  sync with your Nextcloud address book. If you already run Monica
+#  elsewhere, do not add this file: set MONICA_URL / MONICA_TOKEN in .env.
+#
+#    monica-db   MariaDB for Monica (internal network only)
+#    monica      Monica 4 (Laravel). Published on SB_MONICA_PORT (loopback by
+#                default): put your reverse proxy in front for the web UI.
+#    vdirsyncer  CardDAV sync Nextcloud (master, «a wins») ⇄ Monica. Its
+#                config.tmpl points at http://monica:80, i.e. the service here.
+#
+#  Required in .env: MONICA_APP_KEY (base64:… from `php artisan key:generate
+#  --show`), MONICA_DB_PASSWORD, MONICA_DB_ROOT_PASSWORD, MONICA_APP_URL.
+#  For the sync, also: NEXTCLOUD_URL, NC_DAV_USER, NC_DAV_APP_PASSWORD (a
+#  Nextcloud app password), MONICA_DAV_EMAIL and MONICA_TOKEN (a Monica API
+#  token of that account). Without NC_DAV_APP_PASSWORD vdirsyncer idles and
+#  says so in its log. Then point ERI at it: MONICA_URL=http://monica:80.
+# =============================================================================
+
+services:
+
+  monica-db:
+    image: mariadb:11.8.8@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      MYSQL_DATABASE: monica
+      MYSQL_USER: monica
+      MYSQL_PASSWORD: ${MONICA_DB_PASSWORD:?password of the Monica database}
+      MYSQL_ROOT_PASSWORD: ${MONICA_DB_ROOT_PASSWORD:?root password of the Monica database}
+    volumes:
+      - monica-db:/var/lib/mysql
+    networks: [contacts]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  monica:
+    image: monica:4.1.2@sha256:5f284189a14792883675e15f03c04446b6947209f8006417b9f935136e19b73a
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      APP_ENV: production
+      APP_KEY: ${MONICA_APP_KEY:?php artisan key:generate --show}
+      # The URL you actually open Monica on (links and redirects are built
+      # from it; a mismatch with the proxy's scheme breaks them).
+      APP_URL: ${MONICA_APP_URL:?public URL of Monica}
+      APP_TRUSTED_PROXIES: ${MONICA_TRUSTED_PROXIES:-*}
+      DB_CONNECTION: mysql
+      DB_HOST: monica-db
+      DB_PORT: "3306"
+      DB_DATABASE: monica
+      DB_USERNAME: monica
+      DB_PASSWORD: ${MONICA_DB_PASSWORD}
+      # Monica's default 60/min throttles the first CardDAV seed of a large
+      # address book (hundreds of 429s).
+      RATE_LIMIT_PER_MINUTE_API: "600"
+    volumes:
+      - monica-storage:/var/www/html/storage
+    ports:
+      - "${SB_MONICA_PORT:-127.0.0.1:8092}:80"
+    depends_on:
+      monica-db:
+        condition: service_healthy
+    # contacts: its database and vdirsyncer; default: mem0-api and mem0-ingest.
+    networks: [contacts, default]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80 >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+  vdirsyncer:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/vdirsyncer:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: vdirsyncer/Dockerfile
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      # Names the pair and its storages; vdirsyncer binds its state to it, so
+      # keep the value an instance started with.
+      VDIR_PROFILE: ${VDIR_PROFILE:-owner}
+      TZ: ${TZ:-UTC}
+      NEXTCLOUD_URL: ${NEXTCLOUD_URL:-}
+      NC_DAV_USER: ${NC_DAV_USER:-}
+      NC_DAV_APP_PASSWORD: ${NC_DAV_APP_PASSWORD:-}
+      MONICA_TOKEN: ${MONICA_TOKEN:-}
+      MONICA_DAV_EMAIL: ${MONICA_DAV_EMAIL:-}
+    volumes:
+      - vdirsyncer-status:/data/status
+    depends_on:
+      monica:
+        condition: service_healthy
+    # contacts reaches Monica; default reaches your Nextcloud.
+    networks: [contacts, default]
+
+volumes:
+  monica-db:
+  monica-storage:
+  vdirsyncer-status:
+
+networks:
+  contacts:
+    internal: true

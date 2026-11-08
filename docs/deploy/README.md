@@ -1,6 +1,6 @@
 # Deployment documentation
 
-Operational documentation for running Second Brain on a machine that is not the
+Operational documentation for running ERI on a machine that is not the
 author's: exposing it safely, wiring it to an identity provider, and getting it
 back after a disaster.
 
@@ -11,10 +11,50 @@ back after a disaster.
 | [`backup-restore.md`](backup-restore.md) | What is stateful, what the shipped scripts protect, what they do **not** protect, how to back up and restore, and how to prove the restore works. |
 | [`tracker-webhooks.md`](tracker-webhooks.md) | Optional: GitHub webhooks for tracker sync — the one public path, routed around the login proxy (no `--skip-auth-route`), the Cloudflare rule, the self-test. Polling works without it. |
 | [`../operate/`](../operate/README.md) | upgrades, rollback, troubleshooting, configuration reference |
+| [below](#what-is-in-the-compose-files-and-what-is-optional) | which services are optional, which profile or overlay turns each on |
 
 Read them in that order if you are deploying from scratch: the reverse proxy is
 a precondition for OIDC being meaningful, and both are worth having in place
 before you have data worth restoring.
+
+## What is in the compose files, and what is optional
+
+`docker-compose.yml` is the core: PostgreSQL, mem0-api, eri-rag-api, mem0-mcp,
+eri-coding-mcp, brain-assist, mem0-dashboard, mem0-ingest. Everything else is
+off until you ask for it.
+
+| How you turn it on | Services | What for |
+|---|---|---|
+| `--profile auth` | `brain-auth`, `brain-mcp-oauth`, `coding-mcp-oauth` | OIDC login, MCP over OAuth ([`oidc.md`](oidc.md)) |
+| `--profile rerank` | `reranker` | cross-encoder rerank of search results |
+| `--profile code` | `codegraph` | code graph for the coding MCP |
+| `--profile whatsapp` | `wa-bridge` | WhatsApp channel ([`../brain-assist/whatsapp-pairing.md`](../brain-assist/whatsapp-pairing.md)) |
+| `--profile convert` | `gotenberg` | office/HTML → PDF conversion |
+| `--profile browser` | `browser-agent`, `browser-egress` | ERI's browser (SPEC §157) |
+| `--profile chef` / `finance` / `health` | `chef-agent` / `finance-agent` / `health-agent` | packaged agents, experimental |
+| `--profile agentmemory` | `agentmemory-gateway` | per-person door to an agentmemory you build yourself ([`../agentmemory.md`](../agentmemory.md)) |
+| `-f docker-compose.code.yml` | `code-docker-proxy`, `code-runner`, `code-egress`; `code-hostd` with `--profile code-host`; `code-sandbox` image with `--profile code-image` | **ERI Code**, experimental (SPEC §25, §27). Needs two host folders and four secrets: see the file's header |
+| `-f docker-compose.contacts.yml` | `monica`, `monica-db`, `vdirsyncer` | a Monica run by this stack, synced with your Nextcloud contacts. Skip it if you already run Monica: set `MONICA_URL` |
+
+Overlays combine: `docker compose -f docker-compose.yml -f docker-compose.code.yml
+-f docker-compose.contacts.yml --profile auth up -d`.
+
+Not shipped: `agentmemory` itself (image not published, the iii engine's
+licence), LiteLLM, the model servers, and the services ERI reads from
+(Nextcloud, Paperless, Immich, Home Assistant…).
+
+**Names in the reference installation.** The author's machine predates this
+file and keeps some historical container names: `postgresql16-mem0` for
+`postgres`, `sb-reranker` for `reranker`, compose project `second_brain`, and
+secrets as files instead of env values. They are the same services. Some
+defaults still carry the historical names: the compose overrides the one that
+matters at run time (`RERANK_URL` → `http://reranker:7997`), but a few
+maintenance scripts (`scripts/backup-db.sh`, `scripts/insights.py`,
+`scripts/backfill-*.py`) `docker exec` into `postgresql16-mem0`; on a fresh
+install point them at your container (`PG_CONTAINER` / `SRC_CONTAINER` where
+they read one) or run the dump as in [`backup-restore.md`](backup-restore.md).
+The compose project name `second_brain` is kept here too (volume names
+`second_brain_*` depend on it).
 
 ## Pin the versions of the services you bring
 

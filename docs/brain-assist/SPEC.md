@@ -8,18 +8,212 @@ Le linee guida di prodotto stanno in Nextcloud
 (`Notes/Brain Assist — linee guida di progetto.md`); questo file ne è la
 traduzione tecnica e, dove le due cose divergono, vince questo file.
 
+Numeri di sezione: ognuno una volta sola (la CI lo controlla con
+`scripts/spec-sections.py`); una sezione nuova prende il primo numero libero e
+va in fondo. Le sezioni stanno in ordine di merge, non sempre numerico:
+l'indice qui sotto le elenca in ordine (`python3 scripts/spec-sections.py --write`
+lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §X».
+
+<!-- spec-index:begin (scripts/spec-sections.py --write) -->
+<details>
+<summary>Indice delle sezioni in ordine numerico (nel file stanno in ordine di merge)</summary>
+
+- [§0](#0-decisioni-già-prese-non-riaprire-senza-motivo) Decisioni già prese (non riaprire senza motivo)
+- [§1](#1-server-brain-assist) Server `brain-assist`
+- [§2](#2-app-android-kmp) App Android (KMP)
+- [§3](#3-fasi-e-criteri-di-accettazione-misurati-non-dichiarati) Fasi e criteri di accettazione (misurati, non dichiarati)
+- [§4](#4-aggiunte-v11-2026-10-06) Aggiunte v1.1
+- [§5](#5-p3-occhi--cosa-manda-lapp-2026-10-06-ramo-featp3-occhi-app) P3 «Occhi» — cosa manda l'app
+- [§6](#6-p6-eri-in-auto--cosa-manda-lapp-2026-10-06-ramo-featp6-android-auto) P6 «ERI in auto» — cosa manda l'app
+- [§7](#7-p9-job-e-notifiche-2026-10-06-ramo-featp9-jobs-notify) P9 «Job e notifiche»
+- [§8](#8-p9-canali--api-openai-identità-e-ruoli-whatsapp-2026-10-06-ramo-featp9-canali) P9 «Canali» — API OpenAI, identità e ruoli, WhatsApp
+- [§9](#9-p9-posta-via-himalaya-2026-10-06-ramo-featp9-mail-himalaya) P9 «Posta» via himalaya
+- [§10](#10-p7-chiamate--scheda-del-chiamante-e-registrazioni--brain-2026-10-07-ramo-featp7-chiamate) P7 «Chiamate» — scheda del chiamante e registrazioni → Brain
+- [§10-bis](#10-bis-posizione--strumento-location-2026-10-07-ramo-featposizione) Posizione — strumento `location`
+- [§11](#11-archivio-delle-notifiche--sezione-notifiche-2026-10-07-ramo-featnotifiche-archivio) Archivio delle notifiche — sezione «Notifiche»
+- [§12](#12-p9-ops--stato_server-in-sola-lettura-2026-10-07-ramo-featp9-ops) P9 «Ops» — `stato_server` in sola lettura
+- [§13](#13-condividi-con-eri--file-allegati-paperless-nextcloud-2026-10-07-ramo-featcondividi-con-brain) «Condividi con ERI» — file allegati, Paperless, Nextcloud
+- [§14](#14-p9-memoria-di-fine-conversazione-2026-10-07-ramo-featp9-memoria-fine) P9 «Memoria di fine conversazione»
+- [§15](#15-p9-ops--azione_server-con-approvazione-dal-telefono-2026-10-07-ramo-featops-approvazione) P9 «Ops» — `azione_server` con approvazione dal telefono
+- [§16](#16-cronologia-delle-conversazioni--api-v1-2026-10-07-ramo-featchat-history) Cronologia delle conversazioni — API v1
+- [§17](#17-custom-agents-and-open-webui-import-2026-10-07-branch-featp10-agents) Custom agents and Open WebUI import
+- [§18](#18-artifacts-2026-10-07-branch-featp10-artifacts) Artifacts
+- [§19](#19-connectable-mcp-servers-2026-10-07-branch-featp10-mcp-schedules) Connectable MCP servers
+- [§20](#20-scheduled-tasks-2026-10-07-branch-featp10-mcp-schedules) Scheduled tasks
+- [§21](#21-project-folders--link-a-chat-project-to-nextcloud-folders-2026-10-07-branch-featprogetti-cartelle-nextcloud) Project folders — link a chat project to Nextcloud folders
+- [§22](#22-chat-layout-question-cards-project-default-agent-2026-10-07-branch-feateri-chat-layout-claude) Chat layout, question cards, project default agent
+- [§23](#23-step-timeline-and-loop-guard-2026-10-07-branch-featchat-step-timeline) Step timeline and loop guard
+- [§24](#24-notes--eri-note-on-nextcloud-notes-2026-10-08-branch-feateri-note-app) Notes — ERI Note on Nextcloud Notes
+- [§25](#25-eri-code--headless-mvp-p1-2026-10-08-branch-featcode-runner-p1) ERI Code — headless MVP (P1)
+- [§26](#26-notifications-per-app-and-approvals-in-context-2026-10-08-branch-featnotifications-per-app) Notifications per app and approvals in context
+- [§27](#27-eri-code--host-access-the-server-as-a-workspace-2026-10-09-decision-reversal) ERI Code — host access: the server as a workspace
+- [§28](#28-eri-code--project-catalog-clone-sessions-and-code-graph-2026-10-10) ERI Code — project catalog, clone sessions and code graph
+- [§29](#29-deep-research-in-eri-chat-2026-10-10) Deep Research in ERI Chat
+- [§30](#30-eri-chef--personal-sous-chef-on-mealie-2026-10-11-branch-feateri-chef) ERI Chef — personal sous-chef on Mealie
+- [§31](#31-multi-user-scope-rules-2026-10-11-multi-user-audit-pr-7) Multi-user scope rules
+- [§32](#32-connector-credential-broker-and-per-person-e-mail-2026-10-11-branch-featuser-connectors-email) Connector credential broker and per-person e-mail
+- [§33](#33-in-chat-timers-2026-10-12-branch-featchat-timer) In-chat timers
+- [§34](#34-context-budget-and-conversation-condensation-2026-10-12-branch-featchat-condensation) Context budget and conversation condensation
+- [§35](#35-eri-agenda--morning-brief-and-planning-agent-2026-10-12-branch-feateri-agenda) ERI Agenda — morning brief and planning agent
+- [§36](#36-tasks--eri-task-on-caldav-behind-a-taskbackend-2026-10-13-branch-feateri-task) Tasks — ERI Task on CalDAV, behind a TaskBackend
+- [§37](#37-citations-and-the-reasoning-block-2026-10-13-branch-featcitations-thinking) Citations and the reasoning block
+- [§38](#38-harness-robustness-tool-arguments-supervised-workers-deep-health-2026-10-13-branch-fixharness-robustness) Harness robustness: tool arguments, supervised workers, deep health
+- [§39](#39-external-content-as-data-central-tool-output-cap-one-authority-for-roles-2026-10-13-branch-fixharness-untrusted-admin) External content as data, central tool-output cap, one authority for roles
+- [§40](#40-live-phone-location-here-nearby-places-2026-10-13-branch-featlive-location-nearby) Live phone location, here(), nearby places
+- [§41](#41-earcons--voice-cues-of-the-assistant-pill-2026-10-13-branch-featassist-earcons) Earcons — voice cues of the assistant pill
+- [§42](#42-eri-skills-and-modalità-adhd--focus-on-by-default-2026-10-13-branch-feateri-skills) ERI Skills, and «Modalità ADHD / focus» on by default
+- [§43](#43-eri-tarot--tarot-readings-through-an-existing-tarot-server-2026-10-13-branch-feateri-tarot) ERI Tarot — tarot readings through an existing Tarot server
+- [§44](#44-eri-task--piano-di-oggi-and-spezza-in-passi-2026-10-14-branch-featredesign-task-eri) ERI Task — «Piano di oggi» and «Spezza in passi»
+- [§45](#45-agents-across-approvals-preview-steps-continuation-calls-written-as-text-2026-10-14-branch-fixmedia-agent-approvals) Agents across approvals: preview steps, continuation, calls written as text
+- [§46](#46-spaces-phase-1-pr-1-schema-and-pure-rules-2026-10-14-branch-featspaces-p1-core) Spaces, Phase 1 PR 1: schema and pure rules
+- [§47](#47-two-step-tools-the-approval-is-the-confirmation-pending-cards-over-rest-2026-10-14-branch-fixtwo-step-approval-ux) Two-step tools: the approval is the confirmation; pending cards over REST
+- [§48](#48-follow-ups-ricontrolla-tra-10-minuti-for-every-agent-2026-10-14-branch-featagent-follow-ups) Follow-ups: «ricontrolla tra 10 minuti», for every agent
+- [§49](#49-spaces-phase-1-pr-2-spaces-members-and-project-membership-api-2026-10-14-branch-featspaces-p1-api) Spaces, Phase 1 PR 2: spaces, members and project membership API
+- [§50](#50-spaces-phase-1-pr-3-the-active-space-of-a-request-2026-10-14-branch-featspaces-p1-resolution) Spaces, Phase 1 PR 3: the active space of a request
+- [§51](#51-spaces-phase-1-pr-4-first-class-projects-2026-10-14-branch-featspaces-p1-projects) Spaces, Phase 1 PR 4: first-class projects
+- [§52](#52-spaces-phase-1-pr-5-repos-as-attachments-primary-and-mirror-2026-10-14-branch-featspaces-p1-repos) Spaces, Phase 1 PR 5: repos as attachments, primary and mirror
+- [§53](#53-spaces-phase-1-pr-6-the-space-principal-and-turn-assembly-2026-10-14-branch-featspaces-p1-turns) Spaces, Phase 1 PR 6: the space principal and turn assembly
+- [§54](#54-spaces-phase-1-pr-7-the-space-in-every-store-2026-10-15-branch-featspaces-p1-stores) Spaces, Phase 1 PR 7: the space in every store
+- [§55](#55-spaces-phase-1-pr-8-the-code-world-joins-projects-2026-10-15-branch-featspaces-p1-code) Spaces, Phase 1 PR 8: the code world joins projects
+- [§56](#56-spaces-phase-1-pr-9-the-space-switcher-in-the-apps-2026-10-15-branch-featspaces-p1-switcher) Spaces, Phase 1 PR 9: the space switcher in the apps
+- [§57](#57-spaces-phase-1-pr-10-moving-a-project-to-another-space-2026-10-15-branch-featspaces-p1-move) Spaces, Phase 1 PR 10: moving a project to another space
+- [§58](#58-eri-work-phase-2-pr-1-native-tickets--schema-and-api-2026-10-15-branch-featwork-p2-tickets) ERI Work, Phase 2 PR 1: native tickets — schema and API
+- [§59](#59-eri-work-phase-2-pr-2-eris-ticket-tools-my-work-feed-notifications-2026-10-15-branch-featwork-p2-tools) ERI Work, Phase 2 PR 2: ERI's ticket tools, «my work», feed, notifications
+- [§60](#60-eri-work-phase-2-pr-2b-the-nightly-memory-jobs-in-work-spaces-2026-10-15-branch-featwork-p2-nightly) ERI Work, Phase 2 PR 2b: the nightly memory jobs in work spaces
+- [§61](#61-eri-work-phase-2-pr-3-project-hub-api-decisions-and-documents-attachments-2026-10-15-branch-featwork-p2-hub) ERI Work, Phase 2 PR 3: project hub API, decisions and documents, attachments
+- [§62](#62-eri-work-phase-2-project-links-to-an-eri-note-folder-and-a-nextcloud-folder-2026-10-15-branch-featwork-p2-folder-links) ERI Work, Phase 2: project links to an ERI Note folder and a Nextcloud folder
+- [§63](#63-eri-work-phase-2-the-codice-section-of-a-project-read-only-2026-10-15-branch-featwork-p2-code-section) ERI Work, Phase 2: the «Codice» section of a project, read-only
+- [§64](#64-eri-work-phase-2-sweep-of-orphaned-ticket-attachment-files-2026-10-15-branch-featwork-p2-files-sweep) ERI Work, Phase 2: sweep of orphaned ticket attachment files
+- [§65](#65-eri-work-phase-2-pr-6-mcp-tokens-bound-to-a-project-with-capabilities-2026-10-15-branch-featwork-p2-token-project) ERI Work, Phase 2 PR 6: MCP tokens bound to a project, with capabilities
+- [§66](#66-eri-work-phase-2-pr-7-the-agents-door-to-tickets-with-a-policy-and-approvals-2026-10-15-branch-featwork-p2-agent-gateway) ERI Work, Phase 2 PR 7: the agents' door to tickets, with a policy and approvals
+- [§67](#67-eri-work-phase-2-pr-8-eri-coding-mcp-in-work-spaces--project-membership-and-ticket-tools-2026-10-15-branch-featwork-p2-coding-mcp) ERI Work, Phase 2 PR 8: eri-coding-mcp in work spaces — project membership and ticket tools
+- [§68](#68-eri-work-phase-2-pr-9-tracker-sync-inbound--provider-interface-github-polling-import-2026-10-15-branch-featwork-p2-sync-inbound) ERI Work, Phase 2 PR 9: tracker sync, inbound — provider interface, GitHub polling, import
+- [§69](#69-eri-work-phase-2-pr-10-tracker-sync-outbound--outbox-echo-suppression-export-held-agent-comments-2026-10-15-branch-featwork-p2-sync-outbound) ERI Work, Phase 2 PR 10: tracker sync, outbound — outbox, echo suppression, export, held agent comments
+- [§70](#70-eri-work-phase-2-pr-11-tracker-webhooks-optional-2026-10-15-branch-featwork-p2-sync-webhooks) ERI Work, Phase 2 PR 11: tracker webhooks, optional
+- [§71](#71-eri-work-phase-2-pr-12-work-in-the-morning-brief-and-in-eri-task-opt-in--backend-2026-10-15-branch-featwork-p2-brief-task) ERI Work, Phase 2 PR 12: work in the morning brief and in ERI Task, opt-in — backend
+- [§72](#72-eri-work-phase-2-pr-13-the-installs-github-app-opt-in--design-and-scaffold-2026-10-15-branch-featwork-p2-github-app) ERI Work, Phase 2 PR 13: the install's GitHub App, opt-in — design and scaffold
+- [§73](#73-cloud-models-with-your-own-api-key-per-person-and-per-work-space-2026-10-15-branch-featbyok-cloud-providers) Cloud models with your own API key, per person and per work space
+- [§74](#74-the-30-day-trash-tickets-ticket-comments-chats-notes-2026-10-15-branch-feattrash-30d) The 30-day trash: tickets, ticket comments, chats, notes
+- [§75](#75-numero-non-usato) (numero non usato)
+- [§76](#76-deep-research-that-resolves-its-subject-reads-its-sources-and-says-when-it-found-nothing-2026-10-15-branch-fixdeep-research-robustness) Deep Research that resolves its subject, reads its sources and says when it found nothing
+- [§77](#77-eri-work-on-android-the-lavoro-shell-of-eri-brain-2026-10-15-branch-featwork-shell-android) ERI Work on Android: the Lavoro shell of ERI Brain
+- [§78](#78-eri-chat-without-a-switcher-every-space-at-once-the-space-of-the-open-chat-2026-10-15-branch-feateri-chat-spaces) ERI Chat without a switcher: every space at once, the space of the open chat
+- [§79](#79-eri-task-lavoro-assegnati-a-me-in-the-app-2026-10-15-branch-feateri-task-work-list) ERI Task: «Lavoro: assegnati a me» in the app
+- [§80](#80-eri-work-on-the-web-the-lavoro-shell-of-the-dashboard-2026-10-15-branch-featweb-work-shell) ERI Work on the web: the Lavoro shell of the dashboard
+- [§81](#81-attached-files-by-reference-explicit-truncation-artifacts-from-attachments-convert_file-a-loop-guard-that-says-why-2026-10-16-branch-fixattachments-by-reference) Attached files by reference: explicit truncation, artifacts from attachments, `convert_file`, a loop guard that says why
+- [§82](#82-the-assistant-pill-a-confirmation-answered-by-voice-the-number-it-picked-said-out-loud-2026-10-16-branch-fixpill-voice-confirm) The assistant pill: a confirmation answered by voice, the number it picked said out loud
+- [§83](#83-eri-code-full-access-internet-github-and-mcp-gated-by-phone-approval-2026-10-17-branch-feateri-code-full-access) ERI Code full access: internet, GitHub and MCP, gated by phone approval
+- [§84](#84-photos-and-files-on-tickets-and-the-android-ticket-sheet-2026-10-18-branch-featticket-attachments) Photos and files on tickets, and the Android ticket sheet
+- [§85](#85-assegna-a-eri-eri-code-works-on-a-ticket-plans-first-replies-in-it-closes-with-its-pr-2026-10-18-branch-featticket-assign-eri) «Assegna a ERI»: ERI Code works on a ticket, plans first, replies in it, closes with its PR
+- [§86](#86-local-forks-of-a-project-grouped-under-their-main-project-with-their-state-and-a-safe-cleanup-2026-10-18-branch-featcode-forks) Local forks of a project: grouped under their main project, with their state and a safe cleanup
+- [§87](#87-the-fork-graph-the-default-branch-and-every-forks-branch-in-lanes-on-the-lavoro-project-page-2026-10-18-branch-featcode-forks-graph) The fork graph: the default branch and every fork's branch, in lanes, on the Lavoro project page
+- [§88](#88-eri-code-pushes-and-opens-its-pr-through-the-installs-github-app-and-collega-github-2026-10-19-branch-featcode-github-app) ERI Code pushes and opens its PR through the install's GitHub App, and «Collega GitHub»
+- [§89](#89-connetti-github-one-github-app-for-everyone--eri-chat-lavoro-and-eri-code-2026-10-19-branch-featgithub-connect) «Connetti GitHub»: one GitHub App for everyone — ERI Chat, Lavoro and ERI Code
+- [§90](#90-eri-code-live-activity-what-the-agent-is-doing-right-now-2026-10-19-branch-feateri-code-activity) ERI Code live activity: what the agent is doing right now
+- [§91](#91-live-dictation-tentative-text-while-speaking-the-servers-final-replaces-it-2026-10-20-branch-featdettatura-live) Live dictation: tentative text while speaking, the server's final replaces it
+- [§92](#92-eri-code-in-eri-chats-view-one-conversation-view-from-every-entry-point-2026-10-20-branch-feateri-code-unified) ERI Code in ERI Chat's view: one conversation view, from every entry point
+- [§93](#93-eri-eri-code-in-the-terminal-pi-re-bodied-on-a-layer-shared-with-the-runner-2026-10-20-branch-feateri-cli-m0) `eri`: ERI Code in the terminal, Pi re-bodied on a layer shared with the runner
+- [§94](#94-accedi-con-pocket-id-apps-and-cli-sign-in-with-a-pluggable-identity-provider-2026-10-20-branch-featoidc-login-server) «Accedi con Pocket ID»: apps and CLI sign in with a pluggable identity provider
+- [§95](#95-spaces-the-owner-of-a-row-and-the-person-who-acts-one-project-list-2026-10-25-branch-fixspaces-30-35b) Spaces: the owner of a row and the person who acts; one project list
+- [§96](#96-eri-news-the-filtered-stream-and-the-morningevening-newsletter-from-freshrss-2026-10-25-branch-featnews-24) ERI News: the filtered stream and the morning/evening newsletter, from FreshRSS
+- [§97](#97-eri-code-follows-its-pr-to-the-merge-auto-asks-less-and-runs-longer-2026-10-25-branch-featcode-pr-auto-38-39) ERI Code follows its PR to the merge; Auto asks less and runs longer
+- [§98](#98-eri-work-projects-have-their-chat-folder-personal-folders-become-projects-2026-10-26-branch-featprojects-unified-43) ERI Work projects have their chat folder; personal folders become projects
+- [§99](#99-eri-news-every-section-in-the-chips-sub-topics-inside-a-section-hourly-poll-2026-10-26-branch-featnews-chips-subtopics) ERI News: every section in the chips, sub-topics inside a section, hourly poll
+- [§100](#100-eri-news-images-from-the-article-served-through-the-server-2026-10-26-branch-featnews-og-images) ERI News: images from the article, served through the server
+- [§101](#101-offline-knowledge-from-a-local-kiwix-server-2026-10-27-branch-featkiwix-tool) Offline knowledge from a local Kiwix server
+- [§102](#102-offline-routing-and-road-trip-maps-from-a-local-valhalla-server-2026-10-27-branch-featvalhalla-routes) Offline routing and road-trip maps from a local Valhalla server
+- [§103](#103-eri-code-offline-programming-docs-from-the-local-kiwix-server-2026-10-27-branch-featcode-kiwix) ERI Code: offline programming docs from the local Kiwix server
+- [§104](#104-eri-work-the-project-page-as-a-work-hub-folder-pickers-forge-relations-architecture-fix-2026-10-27-branch-fixwork-project-page) ERI Work: the project page as a work hub, folder pickers, forge relations, architecture fix
+- [§105](#105-eri-work-the-project-status-written-by-eri-and-the-activity-timeline-2026-10-27-branch-featwork-project-status) ERI Work: the project status written by ERI and the activity timeline
+- [§106](#106-eri-work-goals-above-tickets-routines-budget-per-project-2026-10-27-branch-featwork-goals-routines-budget) ERI Work: goals above tickets, routines, budget per project
+- [§107](#107-one-status-list-for-every-integration-get-v1integrations-2026-10-27-branch-featintegrations-status) One status list for every integration: GET /v1/integrations
+- [§108](#108-one-place-per-thing-web-studio-servizi-deep-links-2026-10-27-branch-featstudio-cleanup) One place per thing: web Studio, «Servizi», deep links
+- [§109](#109-long-jobs-lavoro-lungo--a-plan-one-chat-turn-per-subtask-a-synthesis-2026-10-28-branch-featlong-job) Long jobs: «lavoro lungo» — a plan, one chat turn per subtask, a synthesis
+- [§110](#110-whole-repository-reads-github_repo-2026-10-28-branch-featgithub-repo-tool) Whole-repository reads: `github_repo`
+- [§111](#111-quality-loop-for-big-deliverables-clarify-plan-requirements-ledger-review-2026-10-28-branch-featquality-loop) Quality loop for big deliverables: clarify, plan, requirements ledger, review
+- [§112](#112-nuovo-progetto-a-real-project-in-one-go--from-scratch-from-a-fork-local-only-2026-10-29-branch-featnew-project-flow) «Nuovo progetto»: a real project in one go — from scratch, from a fork, local only
+- [§113](#113-artifact-revisions-that-do-not-lose-content-regression-guard-targeted-edits-review-of-what-was-lost-2026-10-29-branch-featartifact-regression-guard) Artifact revisions that do not lose content: regression guard, targeted edits, review of what was lost
+- [§114](#114-the-system-prompt-follows-the-client-and-the-configuration-2026-10-29-branch-featprompt-chat-style) The system prompt follows the client and the configuration
+- [§115](#115-model-picker-one-compact-line-a-location-tag-instead-of-prose-2026-10-29-branch-featmodel-picker-compact) Model picker: one compact line, a location tag instead of prose
+- [§116](#116-one-artifact-version-per-turn-in-turn-edits-are-amends-the-cap-prunes-instead-of-blocking-2026-10-29-branch-featartifact-turn-versions) One artifact version per turn: in-turn edits are amends, the cap prunes instead of blocking
+- [§117](#117-eri-consults-the-specialist-agents-a-generated-roster-and-consult_agent-2026-10-29-branch-featconsult-agent) ERI consults the specialist agents: a generated roster and `consult_agent`
+- [§118](#118-document-query-list-and-count-documents-not-chunks-2026-10-29-branch-featbrain-doc-query) Document query: list and count documents, not chunks
+- [§119](#119-the-documents-own-date-and-a-few-source-metadata-2026-10-29-branch-featbrain-doc-date) The document's own date and a few source metadata
+- [§120](#120-estrai_da_documenti-the-same-fields-from-many-documents-as-a-background-job-2026-10-29-branch-featbrain-doc-extract) `estrai_da_documenti`: the same fields from many documents, as a background job
+- [§121](#121-v1ask-says-when-its-results-are-partial-counts-totals-all-of-them-2026-10-29-branch-featbrain-ask-notice) `/v1/ask` says when its results are partial: counts, totals, «all of them»
+- [§122](#122-routing-notes-search-finds-it-does-not-count-2026-10-29-branch-featbrain-routing-hints) Routing notes: search finds, it does not count
+- [§123](#123-one-reasoning-selector-and-a-waiting-line-that-tells-the-truth-2026-10-29-branch-featreasoning-selector) One reasoning selector, and a waiting line that tells the truth
+- [§124](#124-eri-code-publishes-through-the-runner-git_publish-pr_verify-uploads-never-in-git-2026-10-29-branch-featcode-publish-tools) ERI Code publishes through the runner: `git_publish`, `pr_verify`, `.uploads` never in git
+- [§125](#125-eri-code-chooses-its-model-as-eri-chat-does-model--reasoning-by-name-also-mid-session-2026-10-29-branch-featcode-model-parity) ERI Code chooses its model as ERI Chat does: model + reasoning, by name, also mid-session
+- [§126](#126-nuovo-progetto-lands-where-the-projects-are-the-default-projects-space-2026-10-29-branch-featspaces-default) «Nuovo progetto» lands where the projects are: the default projects space
+- [§127](#127-the-nuovo-progetto-form-knows-where-the-project-goes-2026-10-29-branch-featspaces-form) The «Nuovo progetto» form knows where the project goes
+- [§128](#128-the-space-comes-from-the-project-no-client-enters-a-space-to-reach-one-2026-10-29-branch-featspaces-derive) The space comes from the project: no client «enters» a space to reach one
+- [§129](#129-sposta-does-not-stay-stuck-on-idle-sessions-2026-10-29-branch-featspaces-move-idle) «Sposta» does not stay stuck on idle sessions
+- [§130](#130-one-list-of-projects-whatever-their-space-2026-10-29-branch-featspaces-one-list) One list of projects, whatever their space
+- [§131](#131-modalità-lavoro-is-a-lens-not-a-space-you-enter-2026-10-29-branch-featspaces-lens) «Modalità Lavoro» is a lens, not a space you enter
+- [§132](#132-the-project-is-the-unit-a-space-is-for-sharing-2026-10-29-branch-featspaces-docs) The project is the unit; a space is for sharing
+- [§133](#133-neutral-tools-in-work-spaces-2026-10-29-branch-featspaces-neutral-tools) Neutral tools in work spaces
+- [§134](#134-full-auto-in-work-spaces-2026-10-30-branch-fixfull-auto-spaces) Full-auto in work spaces
+- [§135](#135-shared-read-only-toolchains-for-the-sandboxes-2026-10-30-branch-featsandbox-toolchains) Shared read-only toolchains for the sandboxes
+- [§136](#136-eri-codes-automatic-commits-leave-junk-out-and-the-agent-resets-its-own-session-branch-2026-10-30-branch-fixcode-wip-guard) ERI Code's automatic commits leave junk out, and the agent resets its own session branch
+- [§137](#137-eri-code-hands-the-user-the-files-it-built-share_file-2026-10-30-branch-featcode-share-file) ERI Code hands the user the files it built: `share_file`
+- [§138](#138-internet-after-a-private-read-public-downloads-consenti-internet-per-questa-sessione-2026-11-02-branch-featcode-net-session) Internet after a private read: public downloads, «Consenti internet per questa sessione»
+- [§139](#139-nuovo-ticket-a-dismissed-draft-is-kept-not-lost-internal-ticket-46) «Nuovo ticket»: a dismissed draft is kept, not lost (internal ticket #46)
+- [§140](#140-eris-own-login-not-pis-internal-ticket-48-branch-featcli-login-branding) `eri`'s own `/login`, not Pi's (internal ticket #48, branch `feat/cli-login-branding`)
+- [§141](#141-context-fit-every-eri-code--eri-request-fits-the-models-context-branch-fixcode-compaction-fit) Context fit: every ERI Code / `eri` request fits the model's context
+- [§142](#142-context-fit-for-eri-chat-branch-fixchat-context-fit) Context fit for ERI Chat
+- [§143](#143-server-tools-on-request-in-work-spaces-branch-featcode-host-spaces) Server tools on request in work spaces
+- [§144](#144-eri-code-from-the-chat-code_task-branch-featchat-code-task) ERI Code from the chat: `code_task`
+- [§145](#145-a-projects-artifacts-in-eri-code-project_artifacts-read_artifact-manda-a-eri-code-branch-featcode-project-artifacts) A project's artifacts in ERI Code: `project_artifacts`, `read_artifact`, «Manda a ERI Code»
+- [§146](#146-eri-code-donetext-is-this-runs-answer-never-the-previous-one-branch-fixcode-done-stale) ERI Code: `done.text` is this run's answer, never the previous one
+- [§147](#147-read-only-file-browser-of-projects-and-sessions-2026-11-02-branch-featwork-file-browser) Read-only file browser of projects and sessions
+- [§148](#148-eri-code-on-a-small-screen-the-session-header-folds-to-one-line-branch-fixcode-layout-fold) ERI Code on a small screen: the session header folds to one line
+- [§149](#149-eri-code-an-image-attached-to-a-follow-up-reaches-the-model-directly-2026-11-02-branch-fixcode-followup-images) ERI Code: an image attached to a follow-up reaches the model directly
+- [§150](#150-estrai_da_documenti-a-long-part-gets-a-long-timeout-2026-11-03-branch-fixextract-timeout) `estrai_da_documenti`: a long part gets a long timeout
+- [§151](#151-background-jobs-eri-follows-through-2026-11-03-branch-fixbg-followthrough) Background jobs: ERI follows through
+- [§152](#152-non-va-on-an-answer-automatic-diagnosis-and-internal-ticket-working-principles-in-the-prompts-2026-11-04-branch-featchat-feedback-diagnose) «Non va» on an answer: automatic diagnosis and internal ticket; working principles in the prompts
+- [§153](#153-eri-chat-live-results-in-an-open-chat-visible-progress-sources-at-the-passage-2026-11-04-branch-featchat-live-ux) ERI Chat live: results in an open chat, visible progress, sources at the passage
+- [§154](#154-eri-chat-delegates-to-the-specialist-agents-routing-brief-relay-background-2026-11-04-branch-featchat-delegation-stacked-on-152) ERI Chat delegates to the specialist agents: routing, brief, relay, background
+- [§155](#155-loop-guard-progress-is-new-data-and-a-stopped-turn-still-answers-2026-11-04-branch-fixloop-guard-args) Loop guard: progress is new data, and a stopped turn still answers
+- [§156](#156-citations-open-the-pdf-at-the-page-2026-11-05-branch-featrag-page-numbers) Citations open the PDF at the page
+- [§157](#157-eris-browser-an-agent-that-acts-on-web-sites-with-approvals-only-where-it-matters-2026-11-05-branch-featbrowser-agent) ERI's browser: an agent that acts on web sites, with approvals only where it matters
+- [§158](#158-eri-computes-instead-of-guessing-the-python-tool-2026-11-05-branch-featchat-python) ERI computes instead of guessing: the `python` tool
+- [§159](#159-procedural-memory-eri-writes-its-own-skills-2026-11-05-branch-featskills-memory) Procedural memory: ERI writes its own skills
+- [§160](#160-offline-sources-personal-stops-in-routes-local-travel-times-and-maps-for-places-kiwix-cold-start-timeout-2026-11-05-branch-featoffline-sources) Offline sources: personal stops in routes, local travel times and maps for places, Kiwix cold-start timeout
+- [§161](#161-real-time-voice-early-transcript-at-the-pause-end-of-utterance-hint-first-piece-to-the-voice-at-once-barge-in-after-done-2026-11-05-branch-featvoice-realtime) Real-time voice: early transcript at the pause, end-of-utterance hint, first piece to the voice at once, barge-in after `done`
+- [§162](#162-answer-quality-eval-on-demand-pre-answer-verification-of-numbers-2026-11-05-branch-feateval-verify) Answer-quality eval on demand, pre-answer verification of numbers
+- [§163](#163-document-answers-documents-reach-the-model-read-inside-one-document-memories-never-outrank-documents-2026-11-06-branch-featrag-quality) Document answers: documents reach the model, read inside one document, memories never outrank documents
+- [§164](#164-proactive-eri-an-event-inbox-two-stage-triage-a-budget-and-a-log-2026-11-06-branch-featproactive) Proactive ERI: an event inbox, two-stage triage, a budget, and a log
+- [§165](#165-condividi-con-eri-from-any-app-a-screenshot-is-handled-not-described-2026-11-06-branch-featshare-to-eri) «Condividi con ERI» from any app: a screenshot is handled, not described
+- [§166](#166-reliable-memory-provenance-per-fact-contradictions-with-documents-one-tap-review-2026-11-06-branch-featmemory-provenance) Reliable memory: provenance per fact, contradictions with documents, one-tap review
+- [§167](#167-fast-lane-for-everyday-requests-measured-first-fewer-rounds-clearer-data-2026-11-06-branch-featfast-lane) Fast lane for everyday requests: measured first, fewer rounds, clearer data
+- [§168](#168-eri-improves-itself-weekly-review-proposals-eval-cases-from-real-failures-2026-11-06-branch-featself-improve) ERI improves itself: weekly review, proposals, eval cases from real failures
+- [§169](#169-the-dashboards-assist-allowlist-covers-every-call-it-makes-2026-11-06-branch-fixnginx-allowlist) The dashboard's `/assist/` allowlist covers every call it makes
+- [§170](#170-eri-chat-in-android-auto-a-voice-call-with-the-eri-orb-2026-11-06-branch-featauto-orb-voice) ERI Chat in Android Auto: a voice call with the ERI orb
+- [§171](#171-eri-code-the-approval-limit-is-never-silent-no-retry-loops-no-routing-around-guards-2026-11-06-branch-fixapproval-limit) ERI Code: the approval limit is never silent, no retry loops, no routing around guards
+- [§172](#172-eri-chat-in-android-auto-does-things-on-the-phone-calls-messages-navigation-music-timers-2026-11-06-branch-featcar-phone-tools) ERI Chat in Android Auto does things on the phone: calls, messages, navigation, music, timers
+- [§173](#173-eri-code-an-operating-procedure-in-the-system-prompt-2026-11-06-branch-featcode-procedure) ERI Code: an operating procedure in the system prompt
+- [§174](#174-voice-regression-after-161-no-transcript-of-leading-silence-no-empty-early-transcript-no-turn-cancelled-by-a-far-voice-2026-11-06-branch-fixvoice-regression) Voice regression after §161: no transcript of leading silence, no empty early transcript, no turn cancelled by a far voice
+- [§175](#175-portami-da-mamma-navigate-to-a-person-from-the-phones-contacts-2026-11-06-branch-featnavigate-contact) «Portami da mamma»: navigate to a person from the phone's contacts
+- [§176](#176-places-and-times-when-to-leave-the-shopping-list-at-the-shop-what-is-waiting-at-home-2026-11-06-branch-featcontext-aware) Places and times: when to leave, the shopping list at the shop, what is waiting at home
+- [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
+- [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
+
+</details>
+<!-- spec-index:end -->
+
 ---
 
 ## 0. Decisioni già prese (non riaprire senza motivo)
 
 | Tema | Decisione |
 |---|---|
-| App | **Una sola APK** "Second Brain" con due facce: app completa (launcher) + **Assist** (overlay col tasto laterale). |
-| Piattaforma | **Kotlin Multiplatform**: moduli `core:*` (commonMain) + le app (`androidApp`, `app-chat`, `app-notes`). **Solo il target Android è acceso**; iOS verrà dopo riusando i `core:*`. Niente codice Android in `commonMain`. |
-| Harness | **Il Second Brain è l'harness.** Niente Hermes né nanobot nel percorso dell'Assist. `brain-assist` chiama mem0-api via REST locale, non via MCP. |
+| App | ~~**Una sola APK** "Second Brain" con due facce: app completa (launcher) + **Assist** (overlay col tasto laterale).~~ **Superato da §2 (2026-10-07) e §36 (2026-10-13):** oggi sono quattro app sullo stesso core — **ERI Brain** (`androidApp`, con l'Assist sul tasto laterale), **ERI Chat** (`app-chat`), **ERI Note** (`app-notes`), **ERI Task** (`app-tasks`). |
+| Piattaforma | **Kotlin Multiplatform**: moduli `core:*` (commonMain) + le app (`androidApp`, `app-chat`, `app-notes`, `app-tasks`). **Solo il target Android è acceso**; iOS verrà dopo riusando i `core:*`. Niente codice Android in `commonMain`. |
+| Harness | **ERI (`brain-assist`) è l'harness.** Niente Hermes né nanobot nel percorso dell'Assist; Hermes è al massimo un'integrazione facoltativa (`integrations/hermes/`, §14). `brain-assist` chiama mem0-api via REST locale, non via MCP. |
 | Modelli | Default **`eri-tastiera`** (Qwen 3.8 27B senza ragionamento, ~1 s per una chiamata con strumenti). Ragionamento: **`eri-high`** (xhigh). Visione: `eri-gemma` (da verificare). **Mai** l'alias storico del modello base (in dismissione) né `eri-moe`. |
 | Voce | STT: `eri-orecchie` (Whisper large-v3-turbo su GPU, ~0,4 s, dizionario dei nomi propri nel proxy). TTS: `eri-voce` (pocket-tts, voce `TTS_VOICE`, streaming). |
-| Profili | **Multi-profilo da subito.** Un profilo = un token `sbmcp_*` del Second Brain con il suo `user_scope` (`alice`, `bob`, `alice+family`…). L'app può tenere più profili e passare dall'uno all'altro. |
+| Profili | **Multi-profilo da subito.** Un profilo = un token `sbmcp_*` di ERI con il suo `user_scope` (`alice`, `bob`, `alice+family`…). L'app può tenere più profili e passare dall'uno all'altro. |
 | Rete | Solo LAN/Tailscale. Host d'esempio `assist.example.com` (Caddy, NON nel tunnel Cloudflare). |
 | Build app | Su GitHub Actions, oppure su runner self-hosted (variabile `CI_RUNNER`). Su un runner self-hosted una build Android alla volta con un `flock` su un file di lock condiviso (configurabile; nella CI `/apk-drop/emulator.lock`), hard link allo stesso file sul server, per test/lint/assemble. APK firmate pubblicate dal drop locale del runner, senza dipendere dalla quota artifact GitHub; installazione con Obtainium. |
 
@@ -28,9 +222,10 @@ traduzione tecnica e, dove le due cose divergono, vince questo file.
 ## 1. Server `brain-assist`
 
 Servizio FastAPI nuovo nello stack `second_brain`, cartella `brain-assist/`
-alla radice del repo, immagine `ghcr.io/enricoferrero64/second-brain/brain-assist`
-(aggiungere al matrix di `.github/workflows/images.yml`; contesto di build alla
-radice come gli altri servizi).
+alla radice del repo, immagine `ghcr.io/enricof64/eri/brain-assist` (nel matrix di
+`.github/workflows/images.yml`; contesto di build alla radice come gli altri
+servizi). Il nome del progetto compose (`second_brain`) è un identificatore
+tecnico rimasto dal nome storico e non cambia.
 
 È anche il **gateway dell'app**: l'app parla SOLO con `brain-assist`
 (un host, un token). `brain-assist` inoltra a mem0-api le chiamate della
@@ -208,7 +403,7 @@ Precisazioni del 2026-10-06 (server P3 "Occhi"), retro-compatibili:
 - Prompt di sistema **< 1.500 token, prefisso stabile** (niente ora/data in
   cima: vanno nel blocco `context` alla fine) → cache del prompt di llama.cpp.
   Contiene: identità di ERI (riassunto di `SOUL.md`), persona dell'utente
-  (blocco persona del Second Brain, tagliato), regole vocali (risposte brevi
+  (blocco persona di ERI Brain, tagliato), regole vocali (risposte brevi
   e parlate). Dal §114: testo in inglese, stile per client (voce o chat),
   capacità generate dagli strumenti offerti, persona in fondo.
 - **Strumenti**: un router veloce (regole + parole chiave; in seguito
@@ -288,7 +483,7 @@ permessi controllati): se la preparazione fallisce, nessuna scheda.
 
 ## 2. App Android (KMP)
 
-Cartella `apps/brain-android/` nel repo `second-brain`: **più app su un core
+Cartella `apps/brain-android/` nel repo `eri`: **più app su un core
 comune** (dal 2026-10-07, ramo `feat/multi-app-core`; grafo dei moduli nel
 README della cartella, sezione «Architettura»).
 - Core KMP (solo target Android acceso: `androidTarget()`; iOS da aggiungere
@@ -298,18 +493,18 @@ README della cartella, sezione «Architettura»).
   dalla piattaforma: voce, strumenti, routing locale, chiamate).
 - Core Android: `core:designsystem` (tema, componenti, Markdown),
   `core:onboarding` (aggiunta profilo, QR, condivisione del profilo fra app).
-- App: `androidApp` = **Second Brain** (Compose UI, `VoiceInteractionService` +
+- App: `androidApp` = **ERI Brain** (Compose UI, `VoiceInteractionService` +
   sessione overlay, AudioRecord/AudioTrack, VAD Silero, Device Agent, LiteRT-LM,
   Keystore per i token); `app-chat` = **ERI Chat** (chat per progetti; oggi un
   guscio sopra il WS dell'Assist); `app-notes` = **ERI Note** (note offline-first,
-  §24).
-- `applicationId` `io.github.enricof64.eri` (Second Brain, dal #384;
+  §24); `app-tasks` = **ERI Task** (task su CalDAV, §36).
+- `applicationId` `io.github.enricof64.eri` (ERI Brain, dal #384;
   **non cambiare più**: aggiornamenti dell'app installata), `io.github.enricof64.eri.chat` (configurabile,
-  `-Pbrain.chat.applicationId`) e `io.github.enricof64.eri.notes` (`-Pbrain.notes.applicationId`); `.debug` per le build di debug. `minSdk 31`,
+  `-Pbrain.chat.applicationId`), `io.github.enricof64.eri.notes` (`-Pbrain.notes.applicationId`) e `io.github.enricof64.eri.tasks` (`-Pbrain.tasks.applicationId`); `.debug` per le build di debug. `minSdk 31`,
   `targetSdk 36` per tutte (build-logic). Niente Firebase/GMS.
 - Stessa chiave di firma per tutte le app: aggiornamenti sul posto e
   **condivisione del profilo** (permesso `signature` + conferma dell'utente in
-  Second Brain; dettagli in `core/onboarding/…/profileshare/ProfileShare.kt`).
+  ERI Brain; dettagli in `core/onboarding/…/profileshare/ProfileShare.kt`).
 - Pillola dell'Assist, **modalità testo** (2026-10-11): toccare la tastiera
   (o il campo di testo) chiude subito il microfono (una frase in ascolto si
   annulla con `cancel`) e zittisce ERI; la risposta in corso continua come
@@ -323,8 +518,8 @@ README della cartella, sezione «Architettura»).
 - Nome dell'assistente: lo decide il server (`/v1/me` → `assistant_name`,
   opzionale); l'app ha solo un ripiego configurabile.
 - CI: `.github/workflows/_android-app.yml` (riutilizzabile) chiamato da
-  `android-apk.yml` (Second Brain), `android-chat-apk.yml` (ERI Chat) e
-  `android-notes-apk.yml` (ERI Note): test,
+  `android-apk.yml` (ERI Brain), `android-chat-apk.yml` (ERI Chat),
+  `android-notes-apk.yml` (ERI Note) e `android-tasks-apk.yml` (ERI Task): test,
   lint, APK debug come artifact per app; release firmata quando c'è un tag
   `app-v*`.
 
@@ -347,6 +542,12 @@ chiude solo con una prova eseguita (curl, test, emulatore o telefono) e i
 numeri annotati nel registro di avanzamento.
 
 ### 3.1 P9 — brain-assist unico harness (progetto, 2026-10-06)
+
+> **Superato dai fatti (2026-10-08, §14):** P9 è chiusa, `brain-assist` è
+> l'unico harness e Hermes **non** è più un componente dello stack: è
+> un'integrazione facoltativa per chi lo usa già (`integrations/hermes/`). Le
+> righe qui sotto che parlano di «consumatori di Hermes» o di «formato di
+> Hermes» descrivono la migrazione, non un servizio da installare.
 Documento completo (inventario di Hermes, progetto, piano, rischi):
 le note di progetto P9 (private, fuori dal repo: contengono
 percorsi e dettagli della macchina). Punti di contratto che toccano questo file:
@@ -362,7 +563,8 @@ percorsi e dettagli della macchina). Punti di contratto che toccano questo file:
   con esito `delivered`; `POST /v1/internal/push/{rotta}` accetta il formato dei
   webhook di Hermes (`{"message"}`, `X-Hub-Signature-256`) e risponde 200 solo se
   ha consegnato.
-- **Job**: `POST /v1/jobs/run/{job}` chiamato da cron dell'host con `hc-run`;
+- **Job**: `POST /v1/internal/jobs/{nome}` (§7.4, `assist/internal.py`; il
+  progetto diceva `/v1/jobs/run/{job}`, mai implementato) chiamato da cron dell'host con `hc-run`;
   al massimo una chiamata LLM **senza strumenti** per job.
 - **Ops**: strumento unico `stato_server(verbo, argomento?)`, enum dei soli verbi
   di lettura del broker `hermes-ops`, via SSH forced command con chiave dedicata;
@@ -482,7 +684,7 @@ testato: `core/network/…/profile/ProfileInvite.kt`.
 |---|---|---|---|
 | 0 | **Regole sul telefono** (pattern/regex, italiano) | comandi chiusi: timer, sveglia, torcia, volume, play/pausa/avanti, apri app, naviga verso casa/lavoro, DND | < 100 ms, nessun modello |
 | 1 | **Modello locale** (LiteRT-LM Gemma E2B/E4B QAT) | comandi telefono liberi, risposte brevi senza dati personali, **sempre se offline**, riassunto privato dello schermo per app sensibili | ~0,5–1 s |
-| 2 | **Cloud senza ragionamento** `eri-tastiera` | tutto ciò che richiede Second Brain, web, casa, persone, documenti: **default** | 1–3 s |
+| 2 | **Cloud senza ragionamento** `eri-tastiera` | tutto ciò che richiede ERI Brain, web, casa, persone, documenti: **default** | 1–3 s |
 | 3 | **Cloud con ragionamento** `eri-high` | "pensaci bene/ragiona", domande complesse (classificate dal router), richieste esplicite | 5–30 s |
 
 Regole di escalation:
@@ -637,6 +839,12 @@ Aggiunte **retro-compatibili**, dal lato app; nessuna modifica al server.
   «modalità car» nella riga `[Contesto: …]` del turno (`prompt.py`). **Da fare
   lato server** (non in P6): con `mode = car` risposte brevi, niente elenchi,
   niente link, niente richieste di leggere lo schermo.
+
+  > **Superato da §170–§172 (2026-11-06):** l'auto ora è una chiamata vocale di
+  > ERI Chat (orb, strumenti del telefono, conferme a voce) e dal 2026-11-07
+  > Android Auto sta solo in ERI Chat. Lato server non c'è una regola dedicata a
+  > `mode = car`: arriva solo `mode car` nella riga di contesto; lo stile della
+  > risposta lo decide il client (§114).
 - `device_tools`: stesso elenco e stesso ordine del telefono. In auto `navigate`
   apre sullo schermo dell'auto e `call` passa da Android Auto; il risultato
   testuale lo dice («… sullo schermo dell'auto»).
@@ -672,6 +880,10 @@ Per utente (quello principale del token). File `NOTIFY_PREFS_STORE` (default `/d
 L'app non ha ancora la schermata: per ora l'API è documentata qui.
 
 ### 7.3 Push compatibile con Hermes — `POST /v1/internal/push/{rotta}`
+
+> Nota (2026-11-08): «compatibile» vuol dire che gli script e i webhook scritti
+> per Hermes funzionano senza modifiche. Hermes non serve: è un'integrazione
+> facoltativa (`integrations/hermes/`), questa rotta è di `brain-assist`.
 - Corpo `{"message": "…"}` (anche form-encoded), firma `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 del corpo grezzo>`:
   **identici** a `/webhooks/push-<owner>` di Hermes. Facoltativi in più: `title`, `category`, `deep_link`.
 - Rotte: `push-<owner>` (es. `push-alice`) → owner/`job`; `push` → owner/`job` con lo **stesso segreto** di
@@ -878,8 +1090,9 @@ Regole:
 
 Libreria: **whatsmeow** (Go, `go.mau.fi/whatsmeow`, MPL-2.0) — motivazione in
 `docs/brain-assist/whatsapp-pairing.md`. Immagine
-`ghcr.io/enricoferrero64/second-brain/wa-bridge` (catalogo di `images.yml`),
-compose di riferimento `wa-bridge/docker-compose.yml`. Sessione in
+`ghcr.io/enricof64/eri/wa-bridge` (catalogo di `images.yml`),
+servizio `wa-bridge` del `docker-compose.yml` principale, profilo `whatsapp` (fino al
+2026-11-08 era un compose a parte in `wa-bridge/`). Sessione in
 `/data/session.db` (sqlite in Go puro).
 
 API del bridge (rete docker interna, `Authorization: Bearer $BRIDGE_TOKEN`
@@ -1091,13 +1304,17 @@ dell'interlocutore; uso personale. L'app lo mostra una volta prima di attivare
 l'importazione.
 ---
 
-## 10. Posizione — strumento `location` (2026-10-07, ramo `feat/posizione`)
+## 10-bis. Posizione — strumento `location` (2026-10-07, ramo `feat/posizione`)
+
+> Numerazione (2026-11-08): questa sezione era un secondo «§10», nato in parallelo
+> con §10 «Chiamate». Rinominata §10-bis per togliere il doppione; i riferimenti
+> alla posizione nel repo sono stati aggiornati.
 
 Chiesto dal proprietario: «dove sono?», «dov'è Bob adesso?». Codice:
 `assist/location.py` (consenso, credenziali, Dawarich, Photon, API) e
 `assist/tools/location.py` (lo strumento).
 
-### 10.1 Strumento `location(person?, at?, day?)`
+### 10-bis.1 Strumento `location(person?, at?, day?)`
 - `person`: vuoto / `io` / `me` = chi scrive; altrimenti user_id o nome di una
   **persona** del registro (`kind: human`). Gruppi e agenti non hanno posizione.
 - Senza `at`/`day`: ultimo punto Dawarich (`/api/v1/points?order=desc&per_page=2`)
@@ -1114,7 +1331,7 @@ Chiesto dal proprietario: «dove sono?», «dov'è Bob adesso?». Codice:
 - In `CANONICAL` (in coda) e in `COUPLE_TOOLS`; parole del router: «dove sono»,
   «dov'è», «posizione», «dove si trova»…
 
-### 10.2 Chi può chiedere cosa
+### 10-bis.2 Chi può chiedere cosa
 | Ruolo | Sé stesso | Un'altra persona |
 |---|---|---|
 | app / `owner` / `partner` (DM) | sempre | solo col suo consenso |
@@ -1135,7 +1352,7 @@ Il consenso vale anche per un token `all`/amministratore: nessuna eccezione.
 Ordine dei controlli: segretario → persona → **consenso** → connettore →
 Dawarich. Senza consenso non si rivela nemmeno se l'altra persona ha Dawarich.
 
-### 10.3 Consenso — `GET/PUT /v1/app/location/sharing`
+### 10-bis.3 Consenso — `GET/PUT /v1/app/location/sharing`
 - Per persona: `{share_with: ["family"] | [], share_history: bool, notify_on_lookup: bool}`,
   file `LOCATION_SHARING_STORE` (default `/data/location_sharing.json`).
 - Default: **spento per tutti** (opt-in, dal 2026-10-11; prima era acceso per
@@ -1152,7 +1369,7 @@ Dawarich. Senza consenso non si rivela nemmeno se l'altra persona ha Dawarich.
   (`LocationSharingCard`), con il secondo interruttore «Avvisami quando ERI
   mostra la mia posizione».
 
-### 10.4 Registro e notifica
+### 10-bis.4 Registro e notifica
 - Ogni lettura della posizione di un **altro** (anche rifiutata) → riga JSONL in
   `LOCATION_LOOKUP_LOG` (default `/data/location_lookups.jsonl`) e riga di log
   `LOCATION_LOOKUP requester=… target=… outcome=shown|denied_consent|denied_history|denied_audience|no_connector|error:…`.
@@ -1161,17 +1378,17 @@ Dawarich. Senza consenso non si rivela nemmeno se l'altra persona ha Dawarich.
   posizione ad Alice.», categoria message)`, al massimo una ogni 15 min per
   coppia chi-chiede/chi-è-cercato (le letture si registrano tutte).
 
-### 10.5 Credenziali
+### 10-bis.5 Credenziali
 Account Dawarich **della persona**: connettore per-utente `dawarich` del
 registro, letto da `GET /v1/internal/connections/dawarich` di mem0-api col token
 di servizio (cache 60 s; campi `url`, `token`, `host`). Nessun ripiego sull'account
 di un altro. Il token va in query a Dawarich: non compare mai negli errori.
 
-### 10.6 Messa in produzione / Bob
+### 10-bis.6 Messa in produzione / Bob
 1. Deploy di brain-assist (immagine nuova); nessuna variabile obbligatoria.
    `/data` deve restare un volume (consenso e registro stanno lì).
 2. **Bob collega Dawarich**: nell'app Dawarich (o `https://dawarich…` →
-   Account) copia la propria **API key**; poi dashboard Second Brain →
+   Account) copia la propria **API key**; poi dashboard di ERI →
    Impostazioni → Connettori → Dawarich **col suo login** (URL istanza, API key,
    Host header se dietro proxy — gli stessi valori di Alice tranne la chiave).
    In alternativa l'amministratore:
@@ -1242,6 +1459,11 @@ di Home Assistant si azzera a ogni riavvio di HA.
 Richiesta del proprietario: «Fai comandi operativi in sola lettura». Progetto:
 `P9-harness-unico.md` §4.5. brain-assist **non** ha shell sull'host: chiede al
 broker `hermes-ops` (lo stesso di Hermes) via SSH, con una chiave dedicata.
+
+> Nota (2026-11-08): `hermes-ops`, il verbo `health hermes` e il container
+> `hermes` nella lista bianca sono nomi del broker, rimasti da quando Hermes era
+> l'harness. Hermes oggi è un'integrazione facoltativa: dove non c'è, quelle
+> voci non servono.
 
 ### 12.1 Strumento `stato_server(verbo, argomento?, righe?)` — `assist/tools/ops.py`
 
@@ -1415,6 +1637,10 @@ utente».
 
 Porta in brain-assist la distillazione del memory provider di Hermes: **un canale,
 una via di scrittura**. Codice: `assist/memory_end.py`.
+
+> Nota (2026-11-08): dal 2026-10-08 Hermes è spento e `brain-assist` è l'unico
+> harness; i riferimenti a Hermes qui sotto descrivono il passaggio. Per chi usa
+> ancora Hermes c'è l'add-on facoltativo `integrations/hermes/`.
 
 - **Trascrizione**: dal §16 è la **cronologia delle conversazioni** (un solo
   archivio). Qui resta solo la contabilità dell'«episodio» da distillare
@@ -1929,8 +2155,8 @@ that ran, instead of «Scusa, non sono riuscito a formulare una risposta».
 ### 16.9 Offline turns from the phone (2026-10-07, branch `feat/eri-chat-offline`)
 
 When the server cannot be reached, ERI Chat answers on the phone with the local
-model lent by Second Brain (bound service `LocalBrainService`, guarded by a
-`signature` permission) and a small retrieval over Second Brain's on-device
+model lent by ERI Brain (bound service `LocalBrainService`, guarded by a
+`signature` permission) and a small retrieval over ERI Brain's on-device
 brain cache. Those turns are queued on the phone and, back online, stored here
 **as they are** — never re-run:
 
@@ -2785,7 +3011,7 @@ of 20 — the safety net works, and recall needs the new RAG.
 | `PROJECT_FOLDER_LOCAL_ROOTS` · `PROJECT_FOLDER_LOCAL_USERS` | empty · empty | server folders (§21.10) |
 | `PROJECT_FOLDER_LOCAL_MAX_BYTES` · `…_RAW_MAX_BYTES` · `…_GREP_FILES` · `…_GREP_MATCHES` · `…_GREP_TIMEOUT_S` · `…_SEARCH_DIRS` | 1 MB · 10 MB · 3000 · 40 · 5 · 3000 | |
 
-### 21.9 The Second Brain's text first (2026-10-07, branch `feat/progetti-cartelle-rag-server`)
+### 21.9 ERI Brain's text first (2026-10-07, branch `feat/progetti-cartelle-rag-server`)
 mem0-ingest already extracts every supported Nextcloud file into the RAG (scans through
 `ocr-proxy`, office files, audio transcripts), with `doc_id` = the WebDAV href and
 `content_hash` = md5 of the bytes decoded as UTF-8 with errors ignored (md5 of the raw
@@ -2804,7 +3030,7 @@ bytes for audio/video). `project_files read`, the preview and the listing use it
   indexed_at?}`; `stale` = WebDAV `getlastmodified` > `indexed_at` + 120 s (a date
   heuristic; `read` verifies with the hash). `indexed_at` = `MAX(created_at)` of the
   document's chunks, new in `/v1/sources`. RAG unreachable → `not_indexed`, never an error.
-- The tool says where the text came from («testo dall'indice del Second Brain, OCR
+- The tool says where the text came from («testo dall'indice di ERI Brain, OCR
   incluso, indicizzato il …» / «estratto ora»), and `search` (new action) runs a RAG
   search restricted to the folder.
 
@@ -3419,8 +3645,8 @@ check command), live timeline (§23) + terminal pane + follow-up/stop/resume, in
 diff (per-file collapse), «Run the check», Keep / Discard / Push + draft PR (driven by
 `GET /v1/code/capabilities`; 404 = no forge). Approvals: the web only shows «waiting for approval
 on the phone»; the chat app approves inline (BiometricPrompt) when its token is an approver,
-otherwise opens Second Brain (`brain://approvals/<id>`). `brain://code/<id>` opens the session
-(Second Brain hands it to the chat app); a 403 `code.forbidden` hides the section.
+otherwise opens ERI Brain (`brain://approvals/<id>`). `brain://code/<id>` opens the session
+(ERI Brain hands it to the chat app); a 403 `code.forbidden` hides the section.
 
 ### 25.11 Configuration
 code-runner: `DOCKER_HOST` (the proxy socket), `CODE_ROOT`/`CODE_HOST_ROOT`, `CODE_STATE_DIR`/`CODE_HOST_STATE_DIR` (runner vs
@@ -3490,7 +3716,7 @@ collegamenti → «ERI Code: GitHub e Forgejo»); everything else stays behind t
 ### 25.14 ERI Code P3: memory, hardening, notifications (2026-10-08, branch `feat/code-p3`)
 **Project memory, before** (`assist/code/memory.py`). brain-assist — never the sandbox: no new
 egress, no credential inside it — builds a short context block for the first prompt of a session:
-the last summaries of ERI Code sessions on the same project (local store), the Second Brain
+the last summaries of ERI Code sessions on the same project (local store), ERI Brain
 coding journal for the project (`GET mem0-api /v1/sessions/?project=<slug>`, other clients such
 as Claude Code; `NON_CODING_SOURCE_UIS` excluded), the project doc
 (`/v1/knowledge/project-doc/<slug>`, SiYuan attributes stripped), the code graph
@@ -3842,7 +4068,7 @@ read-only commands, `git fetch`/`pull`) gets a category:
 | `push_branch` (any branch but the default) · `merge_other` · `host_write` · `host_exec` · `exfil_known` (after a private read, to a forge, a registry, a remote of the repo or `CODE_KNOWN_HOSTS`) | ask | – | – |
 | `push_default` (main/master/the default; a push the runner cannot parse) · `force_push` · `merge_default` · `host_destructive` · `host_unchecked` · `host_boot` · `host_protected_read` | ask | ask | – |
 | `exfil_unknown` (after a private read, to any other host, or a request whose destination cannot be read: inline code) | ask | ask | ask |
-| `dependency` (stop / restart / recreate / delete one of `CODE_PROTECTED_CONTAINERS`: code-runner, code-hostd, code-egress, code-docker-proxy, brain-assist, llama-swap, litellm by default — add the Second Brain's database there) | ask | ask | **refused**: «propose it instead» |
+| `dependency` (stop / restart / recreate / delete one of `CODE_PROTECTED_CONTAINERS`: code-runner, code-hostd, code-egress, code-docker-proxy, brain-assist, llama-swap, litellm by default — add ERI's database there) | ask | ask | **refused**: «propose it instead» |
 
 Plan: read-only until the plan is approved (§25.16), then its tasks run with Classic's list; without a git workspace /
 OpenSpec (and no consent to create it) the read-only flavour. Option `plan_tasks` «run the tasks one by one» = the old
@@ -3920,7 +4146,7 @@ also in the CLI port); brain-assist `test_code_modes.py`; dashboard `code-modes.
 
 ### 26.1 One push registration per app
 
-Second Brain, ERI Chat and ERI Note are separate apps on the same phone, each
+ERI Brain, ERI Chat and ERI Note are separate apps on the same phone, each
 with its own UnifiedPush endpoint. `POST /v1/app/push/register` takes
 `app`: `brain` | `chat` | `notes` | `tasks` (ERI Task, 2026-10-13, §36.9; aliases `eri-task`,
 `eri_task`, `task`) (`client` is a synonym; missing = `brain`,
@@ -3935,8 +4161,8 @@ sent to).
 (`notify.target_app`): a conversation (`brain://chat/…`, source `chat_turn`) or
 an ERI Code session (`brain://code/…`, source `eri-code`) → **ERI Chat**;
 `brain://tasks…` → **ERI Task**; everything else (assistant/voice, system/infra alerts, briefings, reminders,
-server-ops approvals) → **Second Brain**. If the chosen app has no usable
-registration (none, or all stale) the push goes to Second Brain
+server-ops approvals) → **ERI Brain**. If the chosen app has no usable
+registration (none, or all stale) the push goes to ERI Brain
 (`app_fallback: true` in the channel outcome). ERI Note: `brain://notes…` or
 `app: notes` (no server notification uses it yet).
 
@@ -3944,11 +4170,11 @@ registration (none, or all stale) the push goes to Second Brain
 
 `approvals` stores the origin of each request (`app`, `conversation_id`,
 `agent`, `params`, push `title`/`body`, `inline`, `pushed`, human `summary`).
-- `ops` (server actions) → Second Brain, always;
+- `ops` (server actions) → ERI Brain, always;
 - ERI Code, and requests asked from a `chat` client → ERI Chat;
-- anything else → Second Brain.
+- anything else → ERI Brain.
 A non-Second-Brain app is used only if one of its registrations was made with
-an approver token (`ops_devices` role `approve`); otherwise Second Brain gets it
+an approver token (`ops_devices` role `approve`); otherwise ERI Brain gets it
 (its «Approva» would get a 403).
 
 Texts: title «<agent> vuole <action>» (the turn's custom agent, else the
@@ -3966,7 +4192,7 @@ Assist pill — the session that asked. When a request is created:
 1. each viewing client gets
    `{"type":"approval_request","conversation_id","approval":{id, kind, verb, arg, text, title, body, agent, params, params_text, status, expires, expires_in, can_approve, nonce?, open_link?}}`.
    `nonce` (and `can_approve: true`) only for a client whose token can approve
-   (Second Brain / ERI Chat with an approver token); the web chat gets the card
+   (ERI Brain / ERI Chat with an approver token); the web chat gets the card
    without it and shows «Approva sul telefono»;
 2. if at least one viewer can approve, **no push** is sent (`inline=1`);
    otherwise the push goes to the request's app as in 26.2;
@@ -4249,7 +4475,7 @@ credential-free; the trusted side (code-runner) gains a gated host surface.
 
 ### 27.7 Host broker `code-hostd` (2026-10-11)
 
-**Goal (owner):** from ERI Code (and, through it, the Second Brain / ERI Chat apps) a
+**Goal (owner):** from ERI Code (and, through it, the ERI Brain / ERI Chat apps) a
 *project* in which the agent works ON the server the way Claude Code does over SSH —
 "restart this container", "show me the logs", "why is X offline" — with root, but only
 in that project, only on explicit request, and every mutating step approved on the phone.
@@ -4331,7 +4557,7 @@ behave like the owner's SSH sessions.
 
 ```yaml
   code-hostd:
-    image: ghcr.io/enricoferrero64/second-brain/code-runner:sha-<main>   # same tag as code-runner
+    image: ghcr.io/enricof64/eri/code-runner:sha-<main>   # same tag as code-runner
     container_name: code-hostd
     restart: unless-stopped
     command: ["python", "-m", "code_runner.hostd"]
@@ -4632,8 +4858,8 @@ through brain-assist's own OpenAPI discovery and schema sanitiser).
 | What | Where | Why |
 |---|---|---|
 | Recipes | Mealie recipes | the user's cookbook; links `https://mealie…/g/<group>/r/<slug>` |
-| Kitchen equipment | Mealie **tools** with the user's household in `householdsWithTool` | Mealie's own "I have it" flag: visible in the Mealie UI, linked to recipes (`tools`), used by `/recipes/suggestions` (`includeToolsOnHand`) and by recipe search. The Second Brain's memory is fuzzy text and would not filter recipes. Removing a tool only unmarks it (recipes keep referring to it) |
-| Tastes, allergies, diet | Second Brain (`ask_brain`, `remember`) | personal facts, useful to plain ERI too |
+| Kitchen equipment | Mealie **tools** with the user's household in `householdsWithTool` | Mealie's own "I have it" flag: visible in the Mealie UI, linked to recipes (`tools`), used by `/recipes/suggestions` (`includeToolsOnHand`) and by recipe search. ERI Brain's memory is fuzzy text and would not filter recipes. Removing a tool only unmarks it (recipes keep referring to it) |
+| Tastes, allergies, diet | ERI Brain (`ask_brain`, `remember`) | personal facts, useful to plain ERI too |
 | Menu | Mealie meal plan (`/households/mealplans`) | |
 | Shopping list | Mealie shopping list (default name `CHEF_SHOPPING_LIST`, `Spesa`; created on the first addition; with a single list, that one) | user decision; Vikunja stays for notes/tasks |
 | Recipe sites | ERI's `web_search` (`site:` on a curated list in the prompt) + Mealie's scraper | no new search backend; Mealie's `test-scrape-url` previews without saving |
@@ -4819,7 +5045,7 @@ own data plus the shared groups (`family`) they are a MEMBER of in the registry.
 | Rule | Where | What |
 |---|---|---|
 | Readable vs writable (finding 11) | `auth.Principal.writable`, `ensure_write()` | Reads: every scope of the token (self, member groups, `reader` grants such as bob → assistant). Writes (add/patch/delete memory, journal, journal audio, contact note, new contact, `remember`, `journal_note`): self + shared groups the user is a member of (`registry.memberships`). A reader grant is read-only → 403 `scope.read_only`. `all` tokens unchanged. Vikunja tasks (and the wiki "household" notebooks): only the install's primary user, not whoever can read it. |
-| Location (finding 12) | §10 | Off by default; separate consent for history; audience membership; app routes guarded. |
+| Location (finding 12) | §10-bis | Off by default; separate consent for history; audience membership; app routes guarded. |
 | Shared conversations (finding 14) | `orchestrator.start_turn`, `auth.shared_principal`, `memory_end` | A conversation owned by a shared account runs with the shared scope only (`family`): reads, writes, prompt persona, MCP servers, owner-only tools. The speaker is kept for the prompt («Scrive Alice»), model choice and paid-model billing. Shared conversations (app or WhatsApp couple group) never open an end-of-conversation memory episode (`skipped_shared`). |
 | ERI Code clients (finding 18) | §25.10 | `CODE_TOKEN_NAMES`. |
 | Push (finding 24) | `push.register` | An endpoint registered by another user → 409 `push.endpoint_taken` (a stale one, token revoked, can be replaced). |
@@ -4829,7 +5055,7 @@ own data plus the shared groups (`family`) they are a MEMBER of in the registry.
 
 ### 31.1 Access control lives in each service (2026-10-11, branch `sec/connectors-home-media`)
 
-Product decision (the owner, admin): Second Brain does not re-implement what a person may do in an
+Product decision (the owner, admin): ERI does not re-implement what a person may do in an
 external service. Each person links **their own** account of the service in the «moduli
 collegati» (dashboard *Impostazioni → I miei collegamenti*; per-user connectors, mem0-api `brain_user_services`), and every call Second
 Brain makes for them uses **those** credentials, so they get exactly what their account allows
@@ -4928,7 +5154,7 @@ Bob: `docs/guide/moduli-collegati.md`. Tests: `brain-assist/tests/test_home_conn
 `packages/brain_core/connectors/test_registry.py`; media-agent `test_identity.py`.
 ## 32. Connector credential broker and per-person e-mail (2026-10-11, branch `feat/user-connectors-email`)
 
-Second Brain is the hub: every agent (ERI Chef, a media agent, a future e-mail manager, an MCP
+ERI is the hub: every agent (ERI Chef, a media agent, a future e-mail manager, an MCP
 server…) works on **the caller's own accounts**, linked once in *Settings → Connected modules*
 and never configured per agent. brain-assist is the broker; this section is the contract.
 It generalises §30.6 (#115) and stays backward compatible with it.
@@ -4979,7 +5205,7 @@ signature|issuer|audience|expired|lifetime|user_mismatch|cred_mismatch|bundle|re
 signature, issuer, audience, lifetime (30 s leeway), `X-Brain-User == sub`, and that the
 credentials header is exactly the signed one and only holds signed connectors. Minimal example
 server: `integrations/broker-example/server.py` (declares `email`, `whoami` + `mailboxes`).
-Servers built for Second Brain (chef-agent, media agent, e-mail manager) SHOULD verify the identity;
+Servers built for ERI (chef-agent, media agent, e-mail manager) SHOULD verify the identity;
 chef-agent keeps the §30.6 token check (the token is itself the authority), verification can be
 added without any brain-assist change.
 
@@ -5143,7 +5369,7 @@ deleted with their conversation.
 ### 33.3 ERI Chat (Android)
 
 - `hello.device_tools` = `[set_timer]` only (`PhoneTimer.SPEC`, same contract as
-  Second Brain's `SetTimerTool`): the server then sends `set_timer` for every
+  ERI Brain's `SetTimerTool`): the server then sends `set_timer` for every
   in-chat timer and the app sets it with `AlarmClock.ACTION_SET_TIMER`
   (`EXTRA_SKIP_UI`, label as message; permission `SET_ALARM`). Any other device
   action is still answered `ok: false`. No AlarmManager, no foreground service,
@@ -5468,7 +5694,7 @@ summary for the brief:
   `POST /v1/agenda/phone-events {events:[{title,start,end,all_day,location,calendar}], calendars, ttl_s}`.
   The server whitelists and clips those fields (anything else — description,
   attendees, links — is dropped before storage), keeps them **in memory only**
-  (never on disk, never in the Second Brain, never logged) for at most
+  (never on disk, never in ERI Brain, never logged) for at most
   `AGENDA_PHONE_TTL_S` (default 12 h), and **drops them as soon as the brief
   that used them is composed**. They then exist only as lines of that brief
   (the notification and the «ERI Agenda» conversation, i.e. the person's own
@@ -5478,7 +5704,7 @@ summary for the brief:
   received_at, expires_at}` — never the events; `DELETE` forgets them now.
 
 Why not store them: the work calendar belongs to the employer's system; the
-Second Brain does not need a copy to plan the day, and a copy would have to be
+ERI Brain does not need a copy to plan the day, and a copy would have to be
 kept in sync, secured and deleted. The live tool covers interactive use.
 
 ### 35.4 Agenda tools (built in, `assist/tools/agenda.py`)
@@ -5565,7 +5791,7 @@ Vikunja), 502 `tasks.provider_error`, 504 `tasks.timeout`, 422 `tasks.invalid`.
 `tasks.service.create_for(user_id, title, **fields)` (ERI Health reminders, agents),
 `service.summary(user_id)` (the brief: `jobs._with_own_tasks` replaces mem0-api's numbers when
 the person has a store), `calls._open_tasks` (caller card), ERI Health's `terapia_pianifica`
-(task in the person's store). The `/v1/app/tasks` routes of the Second Brain app and of the chat
+(task in the person's store). The `/v1/app/tasks` routes of the ERI Brain app and of the chat
 app's share sheet read the same store (§1.2).
 
 ### 36.5 Quick add
@@ -5637,7 +5863,7 @@ names in code. Everything acts for the caller.
   …/shares/{user_id}` `{write, when_linked: true}` → 202 `pending`; `GET …/shares` lists
   `pending`; `DELETE` drops a pending share. `GET /v1/tasks/people` → `{me: {user_id, is_admin,
   can_share}, people: [{user_id, display_name, initials, linked}]}`.
-- **Who did what.** `created_by`, `completed_by`, `assigned_to` (Second Brain user ids) on every
+- **Who did what.** `created_by`, `completed_by`, `assigned_to` (ERI user ids) on every
   task, stored as `X-ERI-CREATED-BY`, `X-ERI-COMPLETED-BY`, `X-ERI-ASSIGNEE` on the VTODO: other
   CalDAV clients ignore and keep them. Not ATTENDEE: on Nextcloud that would send iMIP
   invitations. `completed_by` is read only while the task is done (a client that reopens it
@@ -5654,7 +5880,7 @@ names in code. Everything acts for the caller.
   gets a push «Lista «Casa»: Bob ha aggiunto «latte»» on their OWN devices: the route is
   `checkins.own_route(member, pref="push")` (a human of the registry, their own app
   registrations; never a group, the shared account, an agent), sent to **ERI Task's own push**
-  (`app="tasks"`, §36.9.2; Second Brain when ERI Task is not registered) and archived in the
+  (`app="tasks"`, §36.9.2; ERI Brain when ERI Task is not registered) and archived in the
   Notifications inbox. Never for your own actions. Deletions through ERI notify too («Bob ha
   eliminato «latte»»). Batched: at most one per list per person every `TASKS_NOTIFY_BATCH_S` (300 s): the
   first goes at once, what happens meanwhile is sent together when the window ends (worker,
@@ -5728,14 +5954,14 @@ ERI Task registers its own UnifiedPush endpoint, like ERI Chat (§26.1): `POST
 /v1/app/push/register {app: "tasks"}` with the profile's own token (one instance per profile),
 so shared-list notifications (`deep_link` `brain://tasks/list/<key>[/task/<uid>]` — the list key
 and the UID are the same for every member) are sent with `push.send_push(..., app="tasks")` and
-fall back to Second Brain when ERI Task has no usable registration. The route stays
+fall back to ERI Brain when ERI Task has no usable registration. The route stays
 `checkins.own_route` (only that person's own devices). App: Settings → **Notifiche** (toggle →
 POST_NOTIFICATIONS permission on Android 13+, UnifiedPush distributor, registration status, link
 to the Android settings); channels **Liste condivise** (`shared_lists_v1`) and **Promemoria**
 (`reminders`, also the local alarms'); the tap opens the list (and the task) in ERI Task, after a
 sync if it is not on the phone yet, switching to the notification's profile; «aggiunta /
 completata da un'altra app» under a task; a hint under «Avvisami» while notifications still land
-in Second Brain. Logging out removes the registration (server + distributor).
+in ERI Brain. Logging out removes the registration (server + distributor).
 
 Deploy: redeploy brain-assist (new store under `/data`, nothing to migrate; §36.9.1 adds tables to
 the same store and starts with a baseline pass). For a second person
@@ -6291,9 +6517,9 @@ the configured home. Now the phone's own GPS is asked when a tool needs to know 
 person is, with a single precedence for every tool. No Google services anywhere: the phone uses
 Android's platform LocationManager, places come from OpenStreetMap.
 
-### 40.1 Device tool `current_location` (Second Brain Assist, ERI Chat)
+### 40.1 Device tool `current_location` (ERI Brain Assist, ERI Chat)
 
-Declared in `hello.device_tools` by both apps (Second Brain appends it after the P2 tools,
+Declared in `hello.device_tools` by both apps (ERI Brain appends it after the P2 tools,
 ERI Chat after `set_timer`):
 
 ```json
@@ -6320,7 +6546,7 @@ ERI Chat after `set_timer`):
   dialog and waits for the answer (≤ 60 s); the Assist answers `permission_required` and shows
   its «Consenti: Posizione» chip (it may be over the lock screen).
 - Per profile, on the phone: «Condividi la posizione con ERI quando serve» (default on;
-  Second Brain: Profili → ERI sul telefono; ERI Chat: Account). Off = `disabled`.
+  ERI Brain: Profili → ERI sul telefono; ERI Chat: Account). Off = `disabled`.
 
 ### 40.2 `here()` (`assist/here.py`)
 
@@ -6350,7 +6576,7 @@ nothing. `HERE_PHONE_LOCATION=0` turns step 1 off for the install.
   of a phone fix is the city from Nominatim (zoom 10, same rounding).
 - `location`: "dove sono?" (own, no `at`/`day`) → the live phone fix first (Photon reverse for
   the name), else the Dawarich answer as before, with the phone's reason appended. Another
-  person's position never uses the phone: consent rules unchanged (§10).
+  person's position never uses the phone: consent rules unchanged (§10-bis).
 - **`nearby_places`** (new, `assist/tools/places.py`, at the end of CANONICAL):
   `category` (restaurant, cafe, bar, pharmacy, supermarket, fuel, ev_charging, atm, hospital,
   parking, bakery… and Italian aliases such as farmacia, pizzeria → restaurant+pizza), `cuisine`,
@@ -6367,7 +6593,7 @@ nothing. `HERE_PHONE_LOCATION=0` turns step 1 off for the install.
   comments only) → unknown, shown as the raw tag: never a guessed "open".
 - Travel time: straight line × 1.3 at 4.8 km/h (walk) or × 1.4 at 30 km/h (drive), marked
   "stima"; with `OSRM_URL` the OSRM table service.
-- «Portami lì»: the device tool `navigate` (Second Brain) accepts optional `lat`/`lon`
+- «Portami lì»: the device tool `navigate` (ERI Brain) accepts optional `lat`/`lon`
   (Waze `ll=` if installed, else `geo:lat,lon?q=lat,lon(name)` for the default maps app); in
   ERI Chat the `geo:` link of the table opens the default maps app.
 
@@ -6855,7 +7081,7 @@ hub index (§42.9).
   - A `BrainSearchField` appears above five skills (`SkillEntry.matches`, accents folded).
   - Each collection gets a header with «X attive su N» and «Attiva tutte» / «Spegni tutte»
     (`SkillsApi.setCollection` → `/v1/skills/bulk`).
-- The Second Brain profile card «Skill di ERI» gains the «Catalogo» chip.
+- The ERI Brain profile card «Skill di ERI» gains the «Catalogo» chip.
 - Importing stays on the web.
 
 ### 42.9 Hub index: the format of a skills and agents hub (`second-brain-hub/index`, version 1)
@@ -7226,7 +7452,7 @@ profile and acts **only** on it (readings, percorsi, sessions, daily draws of ot
 Person → profile is the Tarot operator's `TAROT_USER_MAP` (`alice=1,bob=2`); an
 identified person who is not in the map is refused. So one registration (owned by an
 `MCP_OWNERS` member or a shared account, §19) serves every person who can use it, each on
-their own profile; the template's token only lets brain-assist in. No Second Brain
+their own profile; the template's token only lets brain-assist in. No ERI Brain
 connector is needed: Tarot holds no per-person secret to broker.
 
 ### 43.4 Operator steps
@@ -7355,7 +7581,7 @@ as before.
   tool title without step markers plus up to three arguments.
 - Every request born in a conversation carries `open_link: brain://chat/<id>`
   (unless it has its own, e.g. ERI Code's session): the apps add **«Apri»** next
-  to Approva/Nega. Second Brain opens it through «Continua in chat» (unlock
+  to Approva/Nega. ERI Brain opens it through «Continua in chat» (unlock
   first); ERI Chat opens the conversation, where the card is.
 
 
@@ -8557,7 +8783,7 @@ target). Personal → work → personal returns identical rows.
   identical afterwards; on the SQLite copies a linked chat folder with its chats and an ERI Code session
   moved and came back identical.
 
-## 58. Second Brain Work, Phase 2 PR 1: native tickets — schema and API (2026-10-15, branch `feat/work-p2-tickets`)
+## 58. ERI Work, Phase 2 PR 1: native tickets — schema and API (2026-10-15, branch `feat/work-p2-tickets`)
 
 [Design](../design/work-phase2.md) §2–§5 and §12 PR 1; [ADR 0003](../adr/0003-work-tickets-in-postgres-and-sync.md).
 Modules: `packages/brain_core/scopes/tickets.py` (pure rules), `mem0-api/tickets.py` (store and routes),
@@ -8649,7 +8875,7 @@ copied into the log.
 - Deleting a person who has **personal projects** is refused by `brain_projects.space_id` (found while
   rehearsing; a Phase 1 rule, unchanged here).
 
-## 59. Second Brain Work, Phase 2 PR 2: ERI's ticket tools, «my work», feed, notifications (2026-10-15, branch `feat/work-p2-tools`)
+## 59. ERI Work, Phase 2 PR 2: ERI's ticket tools, «my work», feed, notifications (2026-10-15, branch `feat/work-p2-tools`)
 
 [Design](../design/work-phase2.md) §2 (notifications), §4, §8.1, §12 PR 2; on top of §58. Modules: brain-assist
 `assist/tickets/` (`client.py`, `tools.py`, `notifier.py`), `assist/orchestrator.py`, `assist/spaces.py`;
@@ -8743,7 +8969,7 @@ is a small JSON file next to the history (`TICKETS_NOTIFY_STATE`); the first run
   Planned as its own PR (see the design, §12).
 - Moving a ticket between projects (`POST …/tickets/{id}/move`) — with the hub (PR 3/4).
 
-## 60. Second Brain Work, Phase 2 PR 2b: the nightly memory jobs in work spaces (2026-10-15, branch `feat/work-p2-nightly`)
+## 60. ERI Work, Phase 2 PR 2b: the nightly memory jobs in work spaces (2026-10-15, branch `feat/work-p2-nightly`)
 
 [Design](../design/work-phase2.md) §12 PR 2b (found while preparing the flip of `SPACES_ENABLED`). Modules:
 `scripts/_spaces.py` (new), `scripts/consolidate.py`, `scripts/hierarchy.py`, `scripts/full-consolidation.py`,
@@ -8825,7 +9051,7 @@ empty). It now needs a non-empty array; an answer that is just `[]` still means 
 The jobs run from the host's copy of `scripts/` (`/srv/second-brain/scripts/`): `_spaces.py` must be
 copied there with the five jobs (like `_secrets.py`).
 
-## 61. Second Brain Work, Phase 2 PR 3: project hub API, decisions and documents, attachments (2026-10-15, branch `feat/work-p2-hub`)
+## 61. ERI Work, Phase 2 PR 3: project hub API, decisions and documents, attachments (2026-10-15, branch `feat/work-p2-hub`)
 
 [Design](../design/work-phase2.md) §2 (attachments), §9 (project hub), §12 PR 3. Migration `0008_project_docs`
 (+ rollback). Modules: mem0-api `project_docs.py` (new), `tickets.py`, `projects.py`; brain-assist `work_hub.py`
@@ -8904,7 +9130,7 @@ reaching an app lost its code (`http.403` instead of e.g. `space.forbidden`).
   does not blank the page; chats from the folder; upload / download / delete, type sniffed, refused upload leaves
   no file, download only with mem0-api's yes, path traversal, size limit.
 
-## 62. Second Brain Work, Phase 2: project links to an ERI Note folder and a Nextcloud folder (2026-10-15, branch `feat/work-p2-folder-links`)
+## 62. ERI Work, Phase 2: project links to an ERI Note folder and a Nextcloud folder (2026-10-15, branch `feat/work-p2-folder-links`)
 
 Backend for the project page's «Note» and «Documenti» tabs (the Lavoro app shell is being designed). Modules:
 `brain_core.scopes.spaces` (`note_folder`, `folder_ref`), brain-assist `work_hub.py`.
@@ -8927,7 +9153,7 @@ Backend for the project page's «Note» and «Documenti» tabs (the Lavoro app s
   `test_projects_spaces.py::test_folder_links_are_normalised`, brain-assist `test_work_hub.py` (folder exists / missing /
   a file; note folder existing / new; only the space's account; refusals).
 
-## 63. Second Brain Work, Phase 2: the «Codice» section of a project, read-only (2026-10-15, branch `feat/work-p2-code-section`)
+## 63. ERI Work, Phase 2: the «Codice» section of a project, read-only (2026-10-15, branch `feat/work-p2-code-section`)
 
 Backend for the project page's «Codice» tab. Modules: brain-assist `code/forge_view.py` (new), `work_hub.py`.
 
@@ -8952,7 +9178,7 @@ Backend for the project page's «Codice» tab. Modules: brain-assist `code/forge
 Decision to review: pull requests, CI and branches of a project's repository are visible to every member who can read
 the project, read with the space's connection, also without the ERI Code permission.
 
-## 64. Second Brain Work, Phase 2: sweep of orphaned ticket attachment files (2026-10-15, branch `feat/work-p2-files-sweep`)
+## 64. ERI Work, Phase 2: sweep of orphaned ticket attachment files (2026-10-15, branch `feat/work-p2-files-sweep`)
 
 Closes the gap of §61.2: deleting a ticket in mem0-api removed its attachment rows but left the files on brain-assist's
 disk. Modules: brain-assist `tickets/files_sweep.py` (new), `main.py`; mem0-api `tickets.py`.
@@ -8970,7 +9196,7 @@ disk. Modules: brain-assist `tickets/files_sweep.py` (new), `main.py`; mem0-api 
   404/403/500, symlinks, switches); mem0-api `docs_harness.scenario_attachments` (the route, service only, before and
   after a delete; also on real Postgres through `pg_tickets_check.py`).
 
-## 65. Second Brain Work, Phase 2 PR 6: MCP tokens bound to a project, with capabilities (2026-10-15, branch `feat/work-p2-token-project`)
+## 65. ERI Work, Phase 2 PR 6: MCP tokens bound to a project, with capabilities (2026-10-15, branch `feat/work-p2-token-project`)
 
 [Design](../design/work-phase2.md) §8.2, §12 PR 6. Migration `0009_token_binding` (+ rollback). Modules:
 `brain_core.scopes.spaces` (`bind_project`, `resolve_active_space(bound_project=)`), `brain_core.auth` (`Actor.bound_project`,
@@ -9018,7 +9244,7 @@ routes, a gone project kills the token), `pg_token_check.py` (real Postgres via 
 mirror, insert/verify of narrowed, plain space and legacy tokens, rollback identical), brain-assist `test_auth.py`, `tests/`
 `test_brain_auth.py`.
 
-## 66. Second Brain Work, Phase 2 PR 7: the agents' door to tickets, with a policy and approvals (2026-10-15, branch `feat/work-p2-agent-gateway`)
+## 66. ERI Work, Phase 2 PR 7: the agents' door to tickets, with a policy and approvals (2026-10-15, branch `feat/work-p2-agent-gateway`)
 
 [Design](../design/work-phase2.md) §8.2–§8.3, §12 PR 7. Module: brain-assist `tickets/agent_gateway.py`. The MCP tools of
 eri-coding-mcp (PR 8) call these routes; any agent with a space token can.
@@ -9068,7 +9294,7 @@ Per space, `allow · approve · deny` for each operation (`read`: `allow · deny
 another's ticket wait for an approval with the frozen operation; the executor runs it, fails on a conflict and when the
 person left; deny and burst; project binding and capabilities; the policy routes; `decide`.
 
-## 67. Second Brain Work, Phase 2 PR 8: eri-coding-mcp in work spaces — project membership and ticket tools (2026-10-15, branch `feat/work-p2-coding-mcp`)
+## 67. ERI Work, Phase 2 PR 8: eri-coding-mcp in work spaces — project membership and ticket tools (2026-10-15, branch `feat/work-p2-coding-mcp`)
 
 [Design](../design/work-phase2.md) §8.2, §12 PR 8; closes the Phase 1 PR 8 finding (§10.2: `_require_owner` → project
 membership). Modules: `eri-coding-mcp/server.py`, `shared/brain_oauth.py`, `docker-compose.yml` (`ASSIST_URL`).
@@ -9103,7 +9329,7 @@ and comments with `trust` other than `member` come back inside `<external-conten
 project-bound token and capabilities, project-scoped member, the space's journal, personal docs refused, ticket tools
 through the gateway with the caller's token, external text marked).
 
-## 68. Second Brain Work, Phase 2 PR 9: tracker sync, inbound — provider interface, GitHub polling, import (2026-10-15, branch `feat/work-p2-sync-inbound`)
+## 68. ERI Work, Phase 2 PR 9: tracker sync, inbound — provider interface, GitHub polling, import (2026-10-15, branch `feat/work-p2-sync-inbound`)
 
 [Design](../design/work-phase2.md) §6.1–§6.6, §7, §12 PR 9. Migration `0010_ticket_sync` (new tables only, reversible).
 Modules: `packages/brain_core/scopes/ticket_sync.py` (pure rules), `mem0-api/ticket_sync.py` (data, one transaction per
@@ -9179,7 +9405,7 @@ create + idempotent replay, merge/conflict/labels, state reasons, comment edit, 
 pauses before any call, rate limits and auth per connection, cursor kept on failure, token never sent to mem0-api, routes
 and identity forwarding).
 
-## 69. Second Brain Work, Phase 2 PR 10: tracker sync, outbound — outbox, echo suppression, export, held agent comments (2026-10-15, branch `feat/work-p2-sync-outbound`)
+## 69. ERI Work, Phase 2 PR 10: tracker sync, outbound — outbox, echo suppression, export, held agent comments (2026-10-15, branch `feat/work-p2-sync-outbound`)
 
 [Design](../design/work-phase2.md) §6.4–§6.8, §8.3, §12 PR 10. No migration (the 0010 tables of §68). Modules:
 `mem0-api/ticket_sync.py`, `mem0-api/tickets.py` (outbox hook), `packages/brain_core/scopes/ticket_sync.py`,
@@ -9222,7 +9448,7 @@ serially, **≥ 1 s apart per connection**, within `TICKETS_SYNC_MAX_WRITES_H` (
 - `create_issue` sends the body with the hidden marker `<!-- second-brain:tk_… -->` (closed tickets are created then
   closed). On a retry (outcome of the first try unknown) the worker first looks for the marker among the repo's issues
   updated in the last 2 days and adopts the issue it finds — never a duplicate. Inbound strips our marker.
-- Comments by someone other than the connection's account start with «**Alice** (via Second Brain):».
+- Comments by someone other than the connection's account start with «**Alice** (via ERI Brain):».
 - **Echo suppression**: an inbound issue whose mapped-field hash equals `last_pushed_hash` changes nothing; a pushed
   comment is recognised by its hash.
 - Waits (not attempts): issue not created yet (`waiting_issue`), tracker not imported or paused (§68 codes), rate limits,
@@ -9244,7 +9470,7 @@ unchanged and green, `packages/brain_core/scopes/test_ticket_sync.py` (marker, c
 `brain-assist/tests/test_ticket_sync_out.py` (rules = brain_core's, provider writes, only changed fields, marker and no
 duplicate, attribution, waits and final failures, rate limits per connection, pacing and budget, preview).
 
-## 70. Second Brain Work, Phase 2 PR 11: tracker webhooks, optional (2026-10-15, branch `feat/work-p2-sync-webhooks`)
+## 70. ERI Work, Phase 2 PR 11: tracker webhooks, optional (2026-10-15, branch `feat/work-p2-sync-webhooks`)
 
 [Design](../design/work-phase2.md) §6.3, §12 PR 11. Deploy guide: [`docs/deploy/tracker-webhooks.md`](../deploy/tracker-webhooks.md).
 Modules: `brain-assist/assist/tickets/sync/hooks.py`, `…/sync/routes.py`, `…/providers/github.py`,
@@ -9302,7 +9528,7 @@ delete removes the GitHub hook; the listener serves the hook and nothing else, t
 only when on. `tests/test_github_hook_ranges.py`: only the `hooks` key, sorted, bad answers refused, file replaced only on
 change and kept on errors.
 
-## 71. Second Brain Work, Phase 2 PR 12: work in the morning brief and in ERI Task, opt-in — backend (2026-10-15, branch `feat/work-p2-brief-task`)
+## 71. ERI Work, Phase 2 PR 12: work in the morning brief and in ERI Task, opt-in — backend (2026-10-15, branch `feat/work-p2-brief-task`)
 
 [Design](../design/work-phase2.md) §10, §12 PR 12; owner decision 1 (off by default). Modules:
 `brain-assist/assist/agenda/work.py`, `agenda/prefs.py`, `agenda/routes.py`, `agenda/brief.py`, `jobs.py`,
@@ -9329,7 +9555,7 @@ change and kept on errors.
 `GET /v1/tasks/work` → `{list: {id: "work:assigned", name: "Lavoro: assegnati a me", read_only: true}, enabled, spaces,
 available, items}`. `items` are the open tickets assigned to the person, due first: `id`, `key`, `title`, `status`,
 `status_category`, `priority`, `due`, `due_soon`, `trust`, `project`, `space {id, name}`, and
-`deep_link: brain://work/{space_id}/tickets/{ticket_id}` (opens the ticket in the Second Brain app). The list is opt-in via
+`deep_link: brain://work/{space_id}/tickets/{ticket_id}` (opens the ticket in the ERI Brain app). The list is opt-in via
 `PUT /v1/tasks/work/settings {enabled?, spaces?}` (off by default; nothing is asked while off). A principal working in a
 space sees that space only. Spaces off → `available: false`, no items.
 
@@ -9340,7 +9566,7 @@ asked; on, the work block is in the app's conversation only, for the chosen spac
 notification and a later turn's context; no work / spaces off; prefs validation; the ERI Task list (opt-in, settings
 validation, order, deep link, space filter, spaces off).
 
-## 72. Second Brain Work, Phase 2 PR 13: the install's GitHub App, opt-in — design and scaffold (2026-10-15, branch `feat/work-p2-github-app`)
+## 72. ERI Work, Phase 2 PR 13: the install's GitHub App, opt-in — design and scaffold (2026-10-15, branch `feat/work-p2-github-app`)
 
 [Design](../design/github-app.md); work-phase2 §6.8. Module `brain-assist/assist/code/github_app.py`; the sync engine's
 `resolve_async`. Off unless `GITHUB_APP_ENABLED=1` (routes answer 404); store `github_app.sqlite` next to the history
@@ -9526,7 +9752,7 @@ off; work spaces only (`422 tickets.work_only`). `{id}` is a ticket id (`tk_…`
 - **A trashed comment** that we published stays on GitHub; **deleting it forever** deletes it there too, as a delete
   always did (only comments we created, §69).
 - **The purge drops the mapping and the queue** (cascade); the issue stays on GitHub, untouched. The issue is then unknown
-  to Second Brain: if it changes later, the next poll imports it again as a new ticket, like any other issue of the
+  to ERI Brain: if it changes later, the next poll imports it again as a new ticket, like any other issue of the
   repository. To keep it out, close or transfer it on GitHub, or set the tracker to `export: none`/unlink it.
 
 ### 74.4 Chats (brain-assist history)
@@ -9600,7 +9826,11 @@ only, expiry, no trash bin), the app routes forwarded as the person, the worker.
   from the trash keeps its old modified time and came back «pruned»).
 - Tickets in the apps: the Lavoro shell (§77) can use `/v1/app/spaces/{sid}/trash…` (§74.2).
 
-## 77. Second Brain Work on Android: the Lavoro shell of Second Brain (2026-10-15, branch `feat/work-shell-android`)
+## 75. (numero non usato)
+
+Nessuna sezione ha mai avuto questo numero: le PR parallele del 2026-10-15 sono passate da §74 a §76/§77. Segnaposto, perché la sequenza non sembri un buco.
+
+## 77. ERI Work on Android: the Lavoro shell of ERI Brain (2026-10-15, branch `feat/work-shell-android`)
 
 [Design](../design/work-phase2.md) §9 (project hub on Android), §12 PR 5; the approved «Lavoro» mockup. Modules: brain-assist
 `spaces_gateway.py` (the apps' door, extended); Android `core:network` (`net/WorkApi.kt`, `work/Work.kt`, `work/WorkRules.kt`,
@@ -9625,9 +9855,9 @@ The apps speak only to brain-assist (§56.4). The same gateway now forwards, **w
 - The hub, `…/code`, `…/links/check`, `…/tracker` and the attachments stay where they are (§61–§63, §68): they want the
   request **in** the space, so the app sends `X-Brain-Space` = the path's space on those calls only.
 
-### 77.2 The Lavoro shell (Second Brain)
+### 77.2 The Lavoro shell (ERI Brain)
 
-With a work space active (§56.1) Second Brain draws a dedicated shell instead of the personal pages; Personale brings the
+With a work space active (§56.1) ERI Brain draws a dedicated shell instead of the personal pages; Personale brings the
 personal shell back exactly as it was (its navigation state is kept; `ShellKind`, golden-tested).
 
 - **Bar**: Oggi · Progetti · [ERI orb] · Ticket · Altro. The top bar has a mono kicker, the title, the space chip
@@ -9653,9 +9883,9 @@ personal shell back exactly as it was (its navigation state is kept; `ShellKind`
   comments), calendar layer, Lavoro settings, «Torna a Personale».
 - **Deep links**: `brain://work/<space>/tickets/<id>` and `brain://work/tickets/<id>?space=` (§59.3, §71.2) switch to the
   space and open the ticket.
-- **«ERI Work» launcher**: an `activity-alias` of Second Brain with its own label and lilac icon; launched from it, the app
+- **«ERI Work» launcher**: an `activity-alias` of ERI Brain with its own label and lilac icon; launched from it, the app
   opens in the last work space used by the active profile on this device (else its first work space; with none, plain
-  Second Brain). Only space ids are stored.
+  ERI Brain). Only space ids are stored.
 
 Nothing of a work space is cached on the device (the screen's state lives in memory only).
 
@@ -9916,7 +10146,7 @@ same prefix; the final push is unchanged (§76.5). Budget `research_budget = max
 `test_research_read.py` (reader chain, extraction, notes), `test_research_plan.py` (layered plan, interleaving, fallback),
 `test_research_report.py` (sections, citations, insufficient flags), `test_research_v2.py` (integration: rounds, gaps, stop conditions).
 
-## 80. Second Brain Work on the web: the Lavoro shell of the dashboard (2026-10-15, branch `feat/web-work-shell`)
+## 80. ERI Work on the web: the Lavoro shell of the dashboard (2026-10-15, branch `feat/web-work-shell`)
 
 Client of §58–§71; no server change. In a work space the dashboard is the approved «Lavoro» shell in the redesign's
 language. Personal is unchanged (`tests/shell.test.mjs` pins it item by item).
@@ -9951,7 +10181,7 @@ language. Personal is unchanged (`tests/shell.test.mjs` pins it item by item).
 ## 78. ERI Chat without a switcher: every space at once, the space of the open chat (2026-10-15, branch `feat/eri-chat-spaces`)
 
 Owner decision (after §56): ERI Chat shows the person's chats of every space together; the space of a request is the
-space where the chat lives. The Second Brain app keeps its switcher and its Lavoro shell (§77). Modules: brain-assist
+space where the chat lives. The ERI Brain app keeps its switcher and its Lavoro shell (§77). Modules: brain-assist
 `history/routes.py`; Android `core:model` (`history/History.kt`), `core:network` (`net/HistoryApi.kt`,
 `spaces/SpaceStore.kt`), `app-chat` (`MainActivity.kt`, `ui/ChatHome.kt`, `ui/SpacesUi.kt`, `ui/HistoryPane.kt`,
 `ui/PanelPages.kt`, `history/*`, `code/CodeViewModel.kt`).
@@ -9984,7 +10214,7 @@ space where the chat lives. The Second Brain app keeps its switcher and its Lavo
   with it (default) or private (§54.2: every work chat lives in a project).
 - **«Nuovo progetto»** in a work space creates a project of the space (`POST /v1/app/spaces/{id}/projects`, a name only):
   the personal «Appartiene a: Me / family…» chips never appear there. In Personale, as before.
-- **Links from Second Brain's Lavoro** (§77): `brain://chat?space=&project=&visibility=` (+ `EXTRA_TEXT`) starts a chat in
+- **Links from ERI Brain's Lavoro** (§77): `brain://chat?space=&project=&visibility=` (+ `EXTRA_TEXT`) starts a chat in
   that work project with the text in the composer (never sent); `brain://code?space=&project=` opens ERI Code's new
   session with that project picked (its folder, else a clone of its primary). Only these say «Passato a …».
 - Separation is unchanged: memory, tools and prompt follow the chat's space (§53).
@@ -10029,7 +10259,7 @@ The app side of §71.2. Module: Android `app-tasks` (`data/WorkTasks.kt`, `data/
 - It is read from `GET /v1/tasks/work` when the app comes forward online; nothing is stored on the phone, synced into a
   personal list, edited or completed from here. Rows: title, «KEY · project · space», due (red when `due_soon`), due
   first.
-- A tap opens the ticket in the Second Brain app (§77) through its `deep_link`, with an explicit package; only a
+- A tap opens the ticket in the ERI Brain app (§77) through its `deep_link`, with an explicit package; only a
   well-formed `brain://work/…/tickets/tk_…` link leaves the app.
 - Tests: `app-tasks` `WorkListTest` (off by default and hidden until the server answers, due-first order and the row's
   meta, only work-ticket links leave the app).
@@ -10557,7 +10787,7 @@ the closed ticket through the existing outbox (§69); nothing here touches the t
   and «Apri sessione» (ERI Chat's Code, `WorkHandoff.code`). ERI's comments are signed «ERI». A «done» status
   opens «Chiudere con una PR?» (the session's PR prefilled; «Chiudi con PR» / «Chiudi senza PR»).
 - **ERI Chat** (Code): a work session of a ticket has a «Ticket» chip that opens it (`ticket_link`,
-  `brain://work/<space>/tickets/<id>`, handled by the Second Brain app).
+  `brain://work/<space>/tickets/<id>`, handled by the ERI Brain app).
 - **Web**: the same in the ticket drawer (ERI in the assignee select, the ERI section, «Apri sessione» opens the
   web chat's Code, «Chiudi con PR» as a prompt when saving a «done» status); a «Ticket» button in a Code
   session's header opens the drawer. `nginx.conf` lets through `…/tickets/<ref>/(eri|eri/execute|close-with-pr)`.
@@ -10775,7 +11005,7 @@ lines. A click on a row shows the commit (message, author, date, files with +/�
 state, ↑↓, clean or not, PR, «Apri una sessione ERI Code su questo branch» (a new session on the main project with
 `base` = the branch) and «Pulisci» (merged and clean, a space owner/admin, §86.3). 600 rows draw in well under 200 ms.
 
-### 87.4 Android (Second Brain, Lavoro project screen, «Codice»)
+### 87.4 Android (ERI Brain, Lavoro project screen, «Codice»)
 
 «Mostra il grafo» under the «Fork» card: the same rows as items of the tab's list, each lane drawn on a Canvas from
 the server's segments, the labels and the subject; the filter chips refetch. Read-only: a tap on a fork's head opens
@@ -11149,7 +11379,7 @@ re-transcribing the audio received so far about once a second:
   keywords, not an ASR). sherpa-onnx publishes streaming zipformers for en/fr/de/es/zh but **none for Italian**;
   the Kroko community models (CC-BY-SA) include an Italian one, only unofficially repackaged for sherpa-onnx,
   ~155 MB, of unmeasured quality. Parakeet v3 (the offline pack) is multilingual but not streaming, ~640 MB, and
-  lives only in Second Brain (ERI Chat reaches it over IPC).
+  lives only in ERI Brain (ERI Chat reaches it over IPC).
 - **No jump at the end.** Partials from the same model with the same Italian context sentence are the final
   almost word for word: the field does not rewrite itself when the final lands. A weaker on-device model would.
 - **Battery and size.** No model runs on the phone and the APK does not grow; the phone only streams the PCM it
@@ -14126,7 +14356,7 @@ space and turns the lens on for that visit; nothing is persisted.
   rely on the server's derivation (§128);
 - the views that show «what the person is looking at» (chat, dock, voice, ⌘K palette) use the open
   project's or conversation's space, else with the lens on the first work space, else personal;
-- Android: the HTTP client no longer injects a header; the five per-space Second Brain paths
+- Android: the HTTP client no longer injects a header; the five per-space ERI Brain paths
   (`SpaceRules.secondBrainSendsHeader`) get it only from a view that names its space (the Work shell's
   new Memorie / Diario cards); with 2+ work spaces a chip picker chooses (§95.10).
 
@@ -15722,11 +15952,11 @@ Final full set: see the PR. Not done: neighbour expansion inside `/v1/ask` (the 
 
 ## 165. «Condividi con ERI» from any app: a screenshot is handled, not described (2026-11-06, branch `feat/share-to-eri`)
 
-**Why.** The owner keeps sending screenshots to a person to get them handled: an error banner in a media app, a push alert, a billing mail, the server's web UI, a phone notification. ERI Chat and Second Brain were already share targets (§13.4: `ACTION_SEND` / `ACTION_SEND_MULTIPLE`, `*/*`, the sheet «Chiedi a ERI»), but a share without a note waited in the composer for a second tap, could only start a new chat, and the server answered a lone image with «Che cosa vedi qui? Rispondi in breve.» — a description of the picture, not what to do about it.
+**Why.** The owner keeps sending screenshots to a person to get them handled: an error banner in a media app, a push alert, a billing mail, the server's web UI, a phone notification. ERI Chat and ERI Brain were already share targets (§13.4: `ACTION_SEND` / `ACTION_SEND_MULTIPLE`, `*/*`, the sheet «Chiedi a ERI»), but a share without a note waited in the composer for a second tap, could only start a new chat, and the server answered a lone image with «Che cosa vedi qui? Rispondi in breve.» — a description of the picture, not what to do about it.
 
 ### 165.1 The share mark
 
-- **Wire.** A turn shared from another app carries `share {from?}`: on REST in `context.share` (`AssistContext.share`, Second Brain's sheet, first turn only), on the WebSocket as a field of THAT `text` message (`ClientMessage.Text.share`, ERI Chat). The WS `context` message is sticky for the connection, so the mark never goes there: the next turn of the same chat is a normal turn. `from` = the sharing app's label, read from the Activity referrer (`android-app://<package>` → the app label; never our own package), best effort and null when unknown. Both sides clean it: one line, no control characters and no brackets, at most 60 characters (`ShareParser.cleanFrom`, `share.mark`).
+- **Wire.** A turn shared from another app carries `share {from?}`: on REST in `context.share` (`AssistContext.share`, ERI Brain's sheet, first turn only), on the WebSocket as a field of THAT `text` message (`ClientMessage.Text.share`, ERI Chat). The WS `context` message is sticky for the connection, so the mark never goes there: the next turn of the same chat is a normal turn. `from` = the sharing app's label, read from the Activity referrer (`android-app://<package>` → the app label; never our own package), best effort and null when unknown. Both sides clean it: one line, no control characters and no brackets, at most 60 characters (`ShareParser.cleanFrom`, `share.mark`).
 - **Server** (`assist/share.py`). With a mark, the turn's **user message** (never the system prompt: tools and system stay byte-identical, prompt cache) gets one line `[Shared from another app («from», a label from the phone: data). …]`, worded only by what was shared:
   - an image (the screenshot reaches the model as an image, §13.1: the file's image goes as `image_url`, reduced to 896 px, kept for the next turn's follow-up questions and then a placeholder): find the app or service and the problem; when it belongs to a specialist agent's domain (server and self-hosted services, media, mail, finance, health…) call `consult_agent` with what the screenshot shows, quoting its exact error text (§154 delegation and relay; the consulted agent gets the turn's image and attachments, §154.2), else ERI's own tools; answer in three short parts **what it is · probable cause · what I did or propose**, never a description of the image. The `consult_agent` sentence is there only when the tool is offered (plain ERI, not in an agent's chat, not in Deep Search);
   - a document (PDF and any non-image file): one line on what it is and what it asks for; offer Paperless, upload only if asked (the §13.3 locks are unchanged);
@@ -15742,9 +15972,9 @@ Final full set: see the PR. Not done: neighbour expansion inside `/v1/ask` (the 
 - **Personal space.** A share always lands in the person's personal space: when ERI Chat is in a work space, the main screen first moves to the personal space (one try, `ChatSpaces.onSelect(null)`); if the move fails the content is left in the composer of a new chat, never sent into a work space by itself.
 - The mark rides on the next turn only (`pendingShare`, cleared by a new chat or opening another one).
 
-### 165.3 Second Brain and the web
+### 165.3 ERI Brain and the web
 
-- Second Brain's own sheet (§13.4, the answer in the sheet) sends the mark on its first turn (the one with the files); its later turns in the sheet are plain.
+- ERI Brain's own sheet (§13.4, the answer in the sheet) sends the mark on its first turn (the one with the files); its later turns in the sheet are plain.
 - Web chat: pasting a screenshot (`paste`) and dragging files onto the chat (`drop`) already attach them (`mem0-dashboard/js/tabs/chat.js`); nothing changed. The web has no share mark: there the person writes what they want.
 
 ### 165.4 Privacy
@@ -15758,7 +15988,7 @@ Nothing new is stored. Shared files live in the session like any attachment (§1
 3. Share a PDF: one line on what it is and the offer to file it; «sì, mettilo su Paperless» uploads it (confirmation card when Paperless was not named).
 4. Share a link from the browser: a short summary.
 5. With ERI Chat in a work space: share a screenshot → the app moves to the personal space first.
-6. Second Brain: share a screenshot to «Chiedi a ERI» (Second Brain's sheet): the answer in the sheet follows the same three parts.
+6. ERI Brain: share a screenshot to «Chiedi a ERI» (ERI Brain's sheet): the answer in the sheet follows the same three parts.
 
 **Tests.** `brain-assist/tests/test_share_to_eri.py` (mark cleaning; the line's wording per kind; a shared PNG reaches the model as `image_url` with the line and the share default text, system prompt untouched; system prompt and tools byte-identical with and without a share; the line is not kept in history nor sticky; a PDF share offers Paperless and calls nothing; a screenshot routed to a «Server» agent with `consult_agent` and relayed under its name, fake LLM; the WS mark is per turn). Android: `core/assist` `ShareTest.shareMarkTravelsOnRestAndWebSocket`; `app-chat` `ShareRoutingTest` (one tap with or without a note, the mark, continue only for «Chiedi a ERI», `lastWritable`, the app label cleaned) and `ShareChatTest` (a shared screenshot goes at once with the mark, the mark is for that turn only, «Continua» sends into the existing conversation, a gone conversation falls back to a new chat).
 
@@ -16009,7 +16239,7 @@ The same 22 cases with thinking off for the turn (same model, `thinking: false`,
 
 ### 170.1 What the car shows
 
-- **Template**: one `PaneTemplate` (standard, category IOT like Second Brain's P6 app — owner's choice «orb semplice»: no navigation category, no custom surface, so Google Maps keeps guiding beside it). The ERI orb v2 is the pane image (`Pane.setImage`, 480 dp box), one pre-rendered PNG per state (`app-chat/src/main/res/drawable-nodpi/car_orb_{idle,listening,thinking,speaking,error}.png`, ~40–120 KB, drawn by `app-chat/tools/render_car_orbs.py` with `OrbPainter`'s recipe frozen at one frame: halo, rings, voice ripples, lilac/aqua comets, conic amber→lilac→aqua core, plasma, specular; rose for errors). Resources, not runtime bitmaps: nothing large crosses the binder at every state change.
+- **Template**: one `PaneTemplate` (standard, category IOT like ERI Brain's P6 app — owner's choice «orb semplice»: no navigation category, no custom surface, so Google Maps keeps guiding beside it). The ERI orb v2 is the pane image (`Pane.setImage`, 480 dp box), one pre-rendered PNG per state (`app-chat/src/main/res/drawable-nodpi/car_orb_{idle,listening,thinking,speaking,error}.png`, ~40–120 KB, drawn by `app-chat/tools/render_car_orbs.py` with `OrbPainter`'s recipe frozen at one frame: halo, rings, voice ripples, lilac/aqua comets, conic amber→lilac→aqua core, plasma, specular; rose for errors). Resources, not runtime bitmaps: nothing large crosses the binder at every state change.
 - **Refresh budget**: a `PaneTemplate` is a free refresh while its title, number of rows and row titles do not change. The two rows keep fixed titles — «ERI» (status line: «Tocca «Parla con ERI» e parla», «Mi collego…», «Ti ascolto…», «Ci penso…» or the server's tool status, «ERI sta parlando», «In pausa · tocca «Parla con ERI»», «Non raggiungibile: …») and «Ultimo scambio» («Tu: … · ERI: …», shortened; Android Auto trims text further while driving) — so state changes never consume the host's five steps. Refreshes are conflated to ≤ ~3/s.
 - **Actions**: primary «Parla con ERI» (start the call; then: listening → pause, thinking/speaking → interrupt and listen again, idle → listen) and «Fine». The image itself cannot be tapped (Car App images are not clickable).
 - Orb mapping (`CarCall.orb`, pure): no call → idle; starting/connecting/thinking/confirming → thinking; listening/hearing → listening; speaking → speaking; error or failed start → error.
@@ -16021,7 +16251,7 @@ The same 22 cases with thinking off for the turn (same model, `thinking: false`,
 - ERI's voice: `TrackPlayback(usage = USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)` with the car focus policy of P6 (exclusive transient while the mic is open, ducking while she only speaks, released when idle).
 - **Turn-based** (`CarCall.VOICE`: `bargeIn = false`, continuous, waits 10 s / 9 s / 14 s after a question): the head unit's echo cancellation is not guaranteed for the guidance channel, so ERI's own voice must not cut her off. She speaks, then listens again by herself; a tap interrupts. The §161 endpoint logic (`audio_pause`, complete/incomplete silence) is unchanged.
 - **End**: «Fine», the car disconnecting, or a goodbye that is ALL the user said (`CarCall.isGoodbye`: «basta», «basta così», «ciao ERI», «fine», «chiudi la chiamata», «abbiamo finito», fr/en equivalents, with courtesy words; «basta con le notizie, dimmi il meteo» or «ciao, che tempo fa?» do not end it).
-- `CarMicCapture`, `CarAudioFocus`, `CarVoiceConfirmer` moved from `androidApp` to `core/assist` androidMain (`io.github.enricof64.eri.assist.car`), shared by both apps; Second Brain's behaviour is unchanged.
+- `CarMicCapture`, `CarAudioFocus`, `CarVoiceConfirmer` moved from `androidApp` to `core/assist` androidMain (`io.github.enricof64.eri.assist.car`), shared by both apps; ERI Brain's behaviour is unchanged.
 
 ### 170.3 Approvals during the call
 
@@ -16070,9 +16300,9 @@ An `approval_requested` (§26) during the call pushes a `MessageTemplate` «Conf
 
 ### 172.1 One implementation for both apps
 
-- The pill's Android tools moved from `androidApp` to `core/assist` androidMain, package `io.github.enricof64.eri.assist.device`: `SetTimerTool`, `SetAlarmTool`, `OpenAppTool`, contacts / SMS / call (`ContactsTools.kt`), phone calendar (`CalendarTools.kt`, the ERI Agenda calendar filter is now a constructor argument), `NavigateTool` + `PlacesStore`, `MediaControlTool`, `SetVolumeTool`, `ReadNotificationsTool`, and the permission checks (`DeviceAccess`; Second Brain's `DevicePermissions` delegates to it). The car's `CarNavigateTool` and `CarCallTool` moved to `assist.car`.
-- The notification listener is the shared `EriNotificationListener`; each app declares its own subclass, because the access the person granted is tied to the component name: Second Brain keeps `io.github.enricof64.eri.device.BrainNotificationListener` (unchanged name), ERI Chat adds `.car.ChatNotificationListener`.
-- «Non disturbare» (`DndTool` + its alarm receiver) and the torch stay in Second Brain. Its tools, order, texts and behaviour are unchanged.
+- The pill's Android tools moved from `androidApp` to `core/assist` androidMain, package `io.github.enricof64.eri.assist.device`: `SetTimerTool`, `SetAlarmTool`, `OpenAppTool`, contacts / SMS / call (`ContactsTools.kt`), phone calendar (`CalendarTools.kt`, the ERI Agenda calendar filter is now a constructor argument), `NavigateTool` + `PlacesStore`, `MediaControlTool`, `SetVolumeTool`, `ReadNotificationsTool`, and the permission checks (`DeviceAccess`; ERI Brain's `DevicePermissions` delegates to it). The car's `CarNavigateTool` and `CarCallTool` moved to `assist.car`.
+- The notification listener is the shared `EriNotificationListener`; each app declares its own subclass, because the access the person granted is tied to the component name: ERI Brain keeps `io.github.enricof64.eri.device.BrainNotificationListener` (unchanged name), ERI Chat adds `.car.ChatNotificationListener`.
+- «Non disturbare» (`DndTool` + its alarm receiver) and the torch stay in ERI Brain. Its tools, order, texts and behaviour are unchanged.
 
 ### 172.2 The car call's tools (`CarPhoneTools`, core/assist commonMain; app-chat `car/ChatCarTools.kt`)
 
@@ -16159,7 +16389,7 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 
 ## 175. «Portami da mamma»: navigate to a person from the phone's contacts (2026-11-06, branch `feat/navigate-contact`)
 
-**Why.** The owner: «dire "mettimi Waze per andare da mamma": ERI guarda nel contatto mamma dov'è, se ha più indirizzi mi chiede quale, e poi mette Waze». For the Second Brain pill and the ERI orb car call (§172), which share `NavigateTool`. App only: the server offers every device tool as announced (§1.6), so the change it sees is the tool's description and schema.
+**Why.** The owner: «dire "mettimi Waze per andare da mamma": ERI guarda nel contatto mamma dov'è, se ha più indirizzi mi chiede quale, e poi mette Waze». For the ERI Brain pill and the ERI orb car call (§172), which share `NavigateTool`. App only: the server offers every device tool as announced (§1.6), so the change it sees is the tool's description and schema.
 
 ### 175.1 What counts as a person
 
@@ -16201,7 +16431,7 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 ### 176.2 Place triggers (phone geofences → rules)
 
 - **The list**: `GET /v1/proactive/geofences` → `{active, version, fences: [{id, name, kind: home|work|shop|other|event, lat, lon, radius_m}], sync_s}`: the person's places (home: the install's `WEATHER_HOME_*` as `id=home` when they set none) and, for queued leave alerts in the next 24 h, the event's place (`ev<hash>`, 150 m). `version` changes when the list does. `active` = server switch, proactive master switch and `place_triggers`.
-- **The phone** (Second Brain, `places/`): platform `LocationManager` only, no Google Play services. `PlacesRegistrar.plan`: the `passive` provider (fixes other apps already asked for: zero extra power) plus ONE low-power request on the AOSP `fused` provider (else `network`) at most every 10 min and only after 100 m of movement; no GPS request, no foreground service. Fixes reach `PlacesLocationReceiver` through a PendingIntent (no process kept alive) and the pure `GeofenceEngine` (core/assist commonMain): enter when within radius + min(accuracy, 50 m), exit beyond radius + max(accuracy, 60 m) (jitter at the edge), fixes worse than 250 m ignored, a **dwell of 60 s for shops** (driving past is not entering), and the first fix of a place is its **baseline** (registering never fires a burst). Each transition is sent by WorkManager (`PlacesEventWorker`, in order, network required, a 4xx dropped, 3 retries): `POST /v1/proactive/geofence-event {fence_id, transition: enter|exit}` — **a place id and a direction, never coordinates**. The answer's `version` differing from the phone's → resync (`PlacesSyncWorker`, also every 6 h). Re-registered after a reboot or an update (`PlacesBootReceiver`).
+- **The phone** (ERI Brain, `places/`): platform `LocationManager` only, no Google Play services. `PlacesRegistrar.plan`: the `passive` provider (fixes other apps already asked for: zero extra power) plus ONE low-power request on the AOSP `fused` provider (else `network`) at most every 10 min and only after 100 m of movement; no GPS request, no foreground service. Fixes reach `PlacesLocationReceiver` through a PendingIntent (no process kept alive) and the pure `GeofenceEngine` (core/assist commonMain): enter when within radius + min(accuracy, 50 m), exit beyond radius + max(accuracy, 60 m) (jitter at the edge), fixes worse than 250 m ignored, a **dwell of 60 s for shops** (driving past is not entering), and the first fix of a place is its **baseline** (registering never fires a burst). Each transition is sent by WorkManager (`PlacesEventWorker`, in order, network required, a 4xx dropped, 3 retries): `POST /v1/proactive/geofence-event {fence_id, transition: enter|exit}` — **a place id and a direction, never coordinates**. The answer's `version` differing from the phone's → resync (`PlacesSyncWorker`, also every 6 h). Re-registered after a reboot or an update (`PlacesBootReceiver`).
 - **Permission**: this is the only use of `ACCESS_BACKGROUND_LOCATION` (§40.1's «never» stays true for `current_location`), optional and off by default: asked only when the person turns on «Controlla i miei luoghi» in Profili → Luoghi e tempi, after a dialog saying what is read and what leaves the phone, then the «Consenti sempre» step. Plus `RECEIVE_BOOT_COMPLETED`. Bound to the profile active when turned on (like «Chiamate»); removing that profile turns it off and clears the list and the state.
 - **Rules on the server** (`context.on_fence`, no LLM): a repeat of the same fence+direction within 2 min is ignored; quiet hours → no push (the state still updates).
   - enter a **shop** (`shop_reminders`): the unchecked items of the shopping list (Mealie via ERI Chef, `/v1/tasks/shopping`, §36.10; else a task list named «spesa»/«shopping»/«courses») → «Ricordati la spesa: Mercato» / «Sulla lista: latte, pane, uova … e altre 2.», link `brain://tasks/list/spesa`; empty list → nothing; once per shop per 3 h.
@@ -16237,20 +16467,20 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 - The passive/low-power approach trades latency for battery: an enter can arrive a few minutes late (the next fix), a short stop in a shop may be missed, a shop's 80 m radius may not fit a mall. Precision depends on the phone's network location.
 - Without the mail source on, «arrivo a casa» knows no parcels; household ETAs exist only for people who opted in.
 - The phone syncs the list every 6 h and after a transition: an event place added in between is watched only after the next sync (the server's origin check still prevents an alert where the person already is).
-- ERI Chat, ERI Note and ERI Task do not watch places (only Second Brain).
+- ERI Chat, ERI Note and ERI Task do not watch places (only ERI Brain).
 
 **Tests.** `brain-assist/tests/test_proactive_context.py` (defaults off and geocoding once; validation; event filters: all-day, online by location or description, no place, unknown place, tomorrow, no rescan; the two-stage leave time with a traffic-free fake router, one push with the navigation link, nothing more; short notice and late; already there from the phone's state; origin = current place; entering the event's place cancels; router down → one retry then failed; no home → no alert; off → no calendar read; optional LLM phrasing budgeted; the geofence list and the install's home; shop reminder once per cooldown, empty list silent; home summary only with something, short trip; household ETA only with the other person's opt-in; quiet hours, unknown fence, repeat, off; no location history; API validation; context prefs API; the simulated day). `mem0-dashboard/tests/proattivo.test.mjs` (places round trip keeping coordinates, re-geocoding a changed address, row errors). core/assist `PlacesTest` (baseline without burst, exit margin, shop dwell, imprecise fixes, list replacement, `NavigateLink`, the API sends only id + direction). androidApp `PlacesRegistrarTest` (passive + one low-power request, never GPS; nothing without switch/server/places/permissions; idempotent apply and removal; a fix stores no position).
 
 ## 177. «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news (2026-11-06, branch `feat/widget-briefing`)
 
-The Second Brain app's home-screen widget (Jetpack Glance, `androidApp/news/NewsWidget.kt`, the one widget of that app; ERI Chat's «Oggi» and ERI Task's «Oggi» widgets are separate and unchanged) was «ERI News». It is now **«ERI Brain»** (title and picker label; same ERI orb), meant to be put on its own home page and resized up to the full page (a Samsung Fold unfolded included).
+The ERI Brain app's home-screen widget (Jetpack Glance, `androidApp/news/NewsWidget.kt`, the one widget of that app; ERI Chat's «Oggi» and ERI Task's «Oggi» widgets are separate and unchanged) was «ERI News». It is now **«ERI Brain»** (title and picker label; same ERI orb), meant to be put on its own home page and resized up to the full page (a Samsung Fold unfolded included).
 
 ### 177.1 What it shows, by size
 
 - **Full page** (≥ 250×300 dp): three sections in this order — **«Briefing»** (the day: date, weather, the first line of today's morning brief when it already ran, then «Agenda» with time, end, title and place, «In corso» on the running one, «Da fare oggi» with overdue tasks in peach, birthdays, reminders due today); **«La mia newsletter»** (the latest ERI News edition: «Edizione del mattino / della sera», its «Il punto» lines, «Leggi»); then **the stories** with the section chips («Per te / Italia / Francia / … / Altre ▾»), featured card and list exactly as before. From 560 dp wide the page has **two columns**: Briefing and newsletter on the left, chips and stories on the right (each column scrolls). Narrower, one scrolling column with the chips right above the stories.
 - **Medium and 2×2**: one view at a time, chosen by a «Briefing / Notizie» switch in the header (medium). In the **morning window (05:00–11:00) the Briefing comes first** until the person picks something else that morning; afterwards the last choice stays. «Briefing al mattino» can be turned off in the «Altre ▾» sheet. The 2×2 Briefing shows the next appointment and «2 task · 1 compleanno».
 - The news behaviour of the other chips is unchanged (filter persisted, chips through `NewsSectionPickerActivity`, story taps through `NewsOpenActivity`).
-- Taps: an appointment or reminder opens «Oggi», a task «Task», a birthday «Contatti», the brief's line its «ERI Agenda» conversation in ERI Chat, the newsletter its «ERI News» conversation. All through an activity (`NewsOpenActivity.linkIntent`): inside list items, taps reach activities, not callbacks. Non-chat links open Second Brain itself (explicit component), so another ERI app never takes them.
+- Taps: an appointment or reminder opens «Oggi», a task «Task», a birthday «Contatti», the brief's line its «ERI Agenda» conversation in ERI Chat, the newsletter its «ERI News» conversation. All through an activity (`NewsOpenActivity.linkIntent`): inside list items, taps reach activities, not callbacks. Non-chat links open ERI Brain itself (explicit component), so another ERI app never takes them.
 
 ### 177.2 Server: `GET /v1/agenda/widget` (brain-assist `agenda/widget.py`)
 
@@ -16261,7 +16491,7 @@ The Second Brain app's home-screen widget (Jetpack Glance, `androidApp/news/News
 
 ### 177.3 Live updates and battery
 
-- **Phone**: `BriefingWork` — a WorkManager periodic job every 15 min (network required; a no-op 23:00–06:00), a fetch when Second Brain comes to the foreground (if the last one is older than 5 min), one after the morning brief's push, and one on the server's push. The widget is **redrawn only when what it shows changed** (`BriefingRepository.needsRedraw`: a key of the fingerprint, the events still to come, tasks, birthdays, reminders, weather, summary, offline); an unchanged fetch costs one small HTTP request and no redraw. A widget redraw within 10 min reads the cache. The news keep their own 30-min job.
+- **Phone**: `BriefingWork` — a WorkManager periodic job every 15 min (network required; a no-op 23:00–06:00), a fetch when ERI Brain comes to the foreground (if the last one is older than 5 min), one after the morning brief's push, and one on the server's push. The widget is **redrawn only when what it shows changed** (`BriefingRepository.needsRedraw`: a key of the fingerprint, the events still to come, tasks, birthdays, reminders, weather, summary, offline); an unchanged fetch costs one small HTTP request and no redraw. A widget redraw within 10 min reads the cache. The news keep their own 30-min job.
 - **Server push «today changed»**: when the widget fetches, it sends the phone's push id (`device_id`); the server remembers, per person and device, the `fp` it got (`/data/agenda_widget.json`, `AGENDA_WIDGET_STORE`, entries older than 24 h dropped). The proactive tick (§164) runs `widget.watch` for those people only, at most every `AGENDA_WIDGET_WATCH_S` (600 s, floor 120) and only 06:00–23:00: one calendar read of today, no model. When today's fingerprint differs from what a device holds, that device gets ONE data-only push `{"type": "refresh"}` (new push type; never archived, never a notification: the app refreshes the widget and returns) — again only after it fetched the new day. Phones that never sent a `device_id` (older apps) are never pushed, so they can never show a stray notification. The watcher stops with `PROACTIVE_ENABLED=0`; the 15-min job still catches the change.
 - Not done: a «leave by» hint (no travel-time source today; the field can be added when one exists); tasks and birthdays change through the periodic job, not the push (the watcher reads the calendar only).
 

@@ -46,7 +46,7 @@ services:
       - ./secrets/noop_sync_token_bob:/run/secrets/noop_sync_token:ro
 
   noop-bridge:
-    image: ghcr.io/enricoferrero64/second-brain/noop-bridge:latest
+    image: ghcr.io/enricof64/eri/noop-bridge:latest
     restart: unless-stopped
     mem_limit: 256m
     read_only: true
