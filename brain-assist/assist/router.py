@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .tools import CANONICAL, REGISTRY
+from .tools.packs import preload
 
 
 def _rx(*words: str) -> re.Pattern:
@@ -116,6 +117,8 @@ class Route:
     # risultato iniettato nel turno: per le domande prevedibili ("quali luci
     # sono accese") si risparmia un intero giro strumento+LLM (~1 s).
     prefetch: List[Tuple[str, Dict[str, Any]]] = field(default_factory=list)
+    # SPEC §180.5: tool packs to preload (used only when tool packs are on)
+    packs: List[str] = field(default_factory=list)
 
 
 WRITE_VERBS = _rx(r"accendi", r"spegni", r"alza", r"abbassa", r"imposta", r"regola", r"metti",
@@ -234,4 +237,4 @@ def route(text: str, device_tools: Sequence[str] = (),
     return Route(server_tools=server, device_tools=dev, groups=groups,
                  brain_intent=brain_intent,
                  deep=bool(DEEP.search(t)) or think_command(t)[1],
-                 prefetch=pre)
+                 prefetch=pre, packs=preload(t, groups))

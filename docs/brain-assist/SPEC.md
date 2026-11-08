@@ -199,7 +199,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
-- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-implemented-p1p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-and-p1-implemented-p2p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 and P1 implemented, P2–P3 design
 - [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 - [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
 - [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
@@ -16549,10 +16549,11 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 implemented, P1–P3 design
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0 and P1 implemented, P2–P3 design
 
-**Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); P1–P3 are design
-and plan only, each shipping as its own PR behind the flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+**Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); **P1 (pilot pack
+`places` behind the flag) implemented** (branch `feat/tool-packs-p1`, §180.12), default off, A/B eval pending;
+P2–P3 are design and plan only, each shipping as its own PR behind the flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
 not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency. Owner answers to the open questions
@@ -16754,7 +16755,7 @@ of the declared block) and `tool_packs` (only when not `off`); the «Non va» tr
 recorded before have none and are skipped. `GET /v1/history/telemetry?days=7[&owner=]` (administrators only,
 `feedback/telemetry.py`) aggregates them per surface: turns, p50/p90 of step 1's first-token time, steps per
 turn, turn time, step-1 prompt tokens, tool-block tokens, cache ratio (all steps and step 1). `packs` and
-`use_tool_errors` come with P1.
+`use_tool_errors` came with P1 (§180.12).
 
 ### 180.9 Evaluation and A/B
 
@@ -16783,8 +16784,14 @@ a case's `turns` run first as real turns of the same session (multi-turn cases);
 with its arguments, `use_tool` unwrapped, and checked against the tool's schema (`tools/argcheck.py`, which
 P1's `use_tool` reuses); new expectations `args`, `args_valid`, and — scored only when the arm is not
 `off` — `packs` and `router_preload`. Totals add step-1 first-token p50/p90, steps per turn, cache ratio,
-argument validity and router recall. Baseline numbers: to be recorded from the first `off` run on the
-server.
+argument validity and router recall.
+
+**Baseline (`off`, production, 2026-11-08,** runs `20261108-023635-places` and `20261108-030254-core`):
+
+| Set | Pass | Turn p50 / p95 | Step-1 first token p50 / p90 | Steps/turn | Cache ratio | Args valid | Failures |
+|---|---|---|---|---|---|---|---|
+| `places` (46) | 43/46 | 17.8 s / 98.9 s | 2.66 s / 6.7 s | 3.61 | 0.957 | 43/43 | position 3/5 (`web_search` called after `location`), negative 5/6 (`consult_agent` for a recipe) |
+| `core` (25) | 24/25 | 6.8 s / 54.6 s | 3.1 s / 9.9 s | 2.16 | 0.954 | 15/15 | routing 3/4 (`home_state` instead of `home_control`) |
 
 **Pilot set `places` (40 cases):** nearby / open now (12: «farmacia aperta vicino a me», «un bancomat qui
 vicino», «benzinaio sulla strada»…); route and travel time (10: «quanto ci metto a piedi alla stazione», «strada
@@ -16809,7 +16816,7 @@ owner with the P0 telemetry before the flag goes on for everyone.
   is still to be made.
 - **P1 — pilot pack `places` behind the flag.** `packs.py`, `load_tools`, `use_tool` with validation, router
   preload, pinned block, persistence and replay, index block; `native` arm for the eval. Default off; on for
-  the owner after the eval passes.
+  the owner after the eval passes. **Done** (§180.12); the A/B run is still to be made.
 - **P2 — more packs**, by saving and ease of testing: `documents` (2.2k), `agenda` (2.1k; the router already
   covers it), `home` (chat only), `code`, `server`, `research`, `filing`, then `mail` with its own cases on the
   fake mailbox (`tests/fake_himalaya.py`). Decide whether each MCP/OpenAPI server becomes a pack (its tools
@@ -16836,6 +16843,61 @@ owner with the P0 telemetry before the flag goes on for everyone.
 **Open questions for the owner:** `agenda` as a pack (proposed: 2 uses in 30 days of chat, router-preloaded)
 or core; `artifact` (718 tokens) and `ask_user` in the chat core; MCP/OpenAPI servers as packs in P2; the pill's
 core including home and timer.
+
+### 180.12 P1 as built
+
+- **Where.** `assist/tools/packs.py`: `PACKS` (today only `places` = `nearby_places`, `percorso`, `isocrona`,
+  `location`), the router triggers, `load_tools` and `use_tool` (registered, outside `CANONICAL`), the index
+  and pack text, `TurnPacks` (the turn's packs). The orchestrator applies them in `start_turn` right after
+  `visible`/`enabled`: the pack tools leave the block, `load_tools` + `use_tool` take their place at the end of
+  the built-in tools (before `consult_agent` and the per-client tools); `prewarm` builds the same block.
+- **When.** `packs.mode_for`: the flag for the speaker (`TOOL_PACKS`, `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE`)
+  AND plain ERI in the chat: client `chat` or `app`, typed turn (not `input_kind=voice`), no agent, no closed
+  `allowed_tools` profile, no work space, not a consult sub-turn. Anything else, or a profile that can see no
+  pack tool: the block is exactly the `off` one (tested byte for byte).
+- **Router.** `Route.packs` = the packs whose rules (`places`, `location`) or extra words hit; the router's
+  `RULES` themselves are unchanged (groups, prefetch and Brain intent stay as with packs off). The extra words:
+  «quanto ci metto/vuole», «percors», «strada per», «come arrivo», «a piedi», «in/di macchina», «in auto», «in
+  bici», «in moto», «raggiung», «isocron», «fin dove», «da qui a», «mi trovo», «in che via/città/quartiere/zona».
+  Every pilot case of the `places` set preloads, none of its router-miss or negative cases does (a test).
+- **Pinned block.** `[Tool packs loaded: places. Call these tools with use_tool(name, args), args as each schema
+  says:` + one `{"name","description","parameters"}` JSON line per tool + the tools' hints `]`, FIRST in the
+  user message. The compacted history keeps it at the head of that turn's user message; the stored message
+  does not (the person never sees it).
+- **Sources** (`timings.packs`, `meta.trace.packs`): `router`, `model` (`load_tools`, or `use_tool` on a pack
+  not loaded yet: the pack text follows the result), `history` (its text is already in the window), `replay`
+  (loaded earlier in the conversation, its text no longer in the window: pinned again with the current text).
+  The session keeps the conversation's packs (`Session.packs`); a context rebuilt from the store gets them from
+  `meta.packs` of the whole branch (`history.branch_packs`), so the first turn after a restart pins them again.
+  `meta.packs` lists the packs a turn brought in (not `history`).
+- **`use_tool`.** The orchestrator dispatches it in `_exec_tool`: `TurnPacks.resolve` checks the name (a tool of
+  a pack this profile can load) and the args (`argcheck.errors`, then `argcheck.coerce` for `"5"`/`"true"`),
+  then the inner tool runs through `_exec_tool` under its own name (eval policy, timeouts, phone position
+  reruns, log line with `via: use_tool`, steps, status text, loop guard, `meta.tools`). Errors are corrective:
+  `use_tool: nearby_places: category: missing required; radius: unknown parameter. Parameters: category
+  (string, required), …, mode (string, one of walk|drive), …. Call use_tool again with corrected args.`; an
+  unknown name lists the loaded packs' tools and the other packs. They count in `timings.use_tool_errors`.
+  A pack tool called by its own name (a provider without the tool-call grammar) runs and loads its pack.
+- **Native arm** (`TOOL_PACKS_MODE=native`, eval only): `load_tools` declared, `use_tool` not; preloaded and
+  conversation packs' schemas appended at the END of `tools`; a model load appends them from the next step.
+- **Telemetry and eval.** The trace keeps `packs`, `use_tool_errors` and `via`; `GET /v1/history/telemetry`
+  adds `pack_loads` (per source) and `use_tool_errors`. The scorer's `router_preload` and the totals'
+  `router_recall` look only at the packs a turn brought in (router vs model), so a multi-turn case whose pack
+  is already in the history does not count as a miss; totals add `use_tool_errors`. `load_tools` and `use_tool`
+  are read-only for the eval (the inner tool is checked again by its own name).
+- **A/B commands** (server, same image, read-only):
+
+```
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs off
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs dispatch --compare <places off run id>
+docker exec -w /app brain-assist python -m assist.eval run --set places --tool-packs native --compare <places off run id>
+docker exec -w /app brain-assist python -m assist.eval run --set core --tool-packs off
+docker exec -w /app brain-assist python -m assist.eval run --set core --tool-packs dispatch --compare <core off run id>
+docker exec -w /app brain-assist python -m assist.eval run --set core --tool-packs native --compare <core off run id>
+```
+
+The fresh `off` runs on the P1 image are the reference (same code, same day); the baseline runs above can be
+compared too (`python -m assist.eval compare 20261108-023635-places <run id>`).
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 

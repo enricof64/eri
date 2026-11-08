@@ -7,7 +7,7 @@ parser already coerces count as valid: `"5"` for an integer or number,
 `"true"`/`"false"` for a boolean.
 
 P0 uses it to measure the argument validity of every call in the eval;
-P1's `use_tool` reuses it to validate a pack tool's arguments. Pure
+P1's `use_tool` reuses it to validate (and `coerce`) a pack tool's arguments. Pure
 functions, no imports from the rest of the package.
 """
 from __future__ import annotations
@@ -92,3 +92,27 @@ def errors(schema: Dict[str, Any] | None, args: Any) -> List[str]:
     out: List[str] = []
     _object(args, schema, "", out)
     return out
+
+
+def _coerced(value: Any, schema: Dict[str, Any]) -> Any:
+    types = schema.get("type")
+    types = [types] if isinstance(types, str) else list(types or [])
+    if not isinstance(value, str) or "string" in types:
+        return value
+    s = value.strip()
+    if "boolean" in types and s.lower() in ("true", "false"):
+        return s.lower() == "true"
+    if "integer" in types and _INT.fullmatch(s):
+        return int(s)
+    if "number" in types and _NUM.fullmatch(s):
+        f = float(s)
+        return int(f) if f.is_integer() and "integer" in types else f
+    return value
+
+
+def coerce(schema: Dict[str, Any] | None, args: Dict[str, Any]) -> Dict[str, Any]:
+    """`args` with the top-level strings that `errors` accepts for a number or
+    a boolean turned into that type (`"5"` → 5, `"true"` → True): what the
+    XML tool-call parser does for a native call (SPEC §180.5, `use_tool`)."""
+    props = (schema or {}).get("properties") or {}
+    return {k: (_coerced(v, props[k]) if isinstance(props.get(k), dict) else v) for k, v in args.items()}

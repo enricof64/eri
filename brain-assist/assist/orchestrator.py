@@ -33,6 +33,7 @@ from . import spaces as spaces_mod
 from .tickets import tools as ticket_tools
 from .tools import code_task as code_task_tool
 from .tools import code_arch
+from .tools import packs as packs_mod
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
 from .config import settings, tool_packs_mode
@@ -135,6 +136,9 @@ class TurnState:
     # SPEC §155: the tool the loop guard stopped; the next step is the last,
     # without tools, to answer with what was found.
     loop_wrapup: Optional[str] = None
+    # SPEC §180.5: the pinned pack block at the head of this turn's user
+    # message; the compacted history keeps it (the stored message does not).
+    user_pinned: str = ""
 
 
 @dataclass
@@ -179,6 +183,11 @@ class Session:
     # SPEC §76.2: when a Deep Search asked a clarifying question (time.time()),
     # so the answer starts the research; 0 = none waiting.
     deep_pending: float = 0.0
+    # SPEC §180.5: the tool packs loaded in this conversation (`{id: source}`),
+    # kept when the turn that loaded one leaves the window, and the
+    # conversation they belong to (another conversation starts with none).
+    packs: Dict[str, str] = field(default_factory=dict)
+    packs_cid: Optional[str] = None
 
 
 @dataclass
@@ -604,6 +613,18 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # Strumenti del solo proprietario (posta): fuori per gli altri profili.
         # Strumenti di una funzione non collegata (SearXNG, casa...): fuori.
         r.server_tools = await enabled(visible(r.server_tools, p), p)
+        # SPEC §180: tool packs, plain ERI in the chat only. The pack tools leave
+        # the declared block (load_tools/use_tool instead). TOOL_PACKS off (the
+        # default), another surface or no pack the profile may see: unchanged.
+        pk: Optional[packs_mod.TurnPacks] = None
+        pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
+                                   input_kind=input_kind, closed=allowed_tools is not None,
+                                   agent=agent, space=p.space, consult=consult)
+        if pmode != "off":
+            avail = packs_mod.available(r.server_tools)
+            if avail:
+                r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
+                pk = packs_mod.TurnPacks(pmode, avail, session=sess)
         # Artifacts (SPEC §18): only chat clients have a panel to show them in.
         if allowed_tools is None:
             # SPEC §117: consult_agent right after the built-in tools, only for
@@ -683,6 +704,13 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
                  + schemas(ticket_names)
                  + [t.schema() for t in mcp] + [t.schema() for t in proj_tools])
+        pinned = ""
+        if pk is not None:
+            pinned = _packs_for_turn(pk, sess, r, binding)
+            if pk.mode == "native":
+                # SPEC §180.3 (C, eval arm): the loaded packs' schemas, last
+                tools += packs_mod.schemas_for(pk.take_native(), pk.avail,
+                                               [(t.get("function") or {}).get("name") for t in tools])
         timings: Dict[str, Any] = {"route": round((time.perf_counter() - tr) * 1000, 1),
                                    "model": model,
                                    "tools_offered": r.server_tools + r.device_tools + ticket_names
@@ -730,7 +758,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             client=history.channel_of(sess, channel),
             offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
             device=r.device_tools, mcp=mcp, cite=ctx.sources is not None,
-            irony=_ironic(speaker, sess, channel, input_kind, prompt_variant)))
+            irony=_ironic(speaker, sess, channel, input_kind, prompt_variant),
+            packs_index=packs_mod.index_block(pk.avail, pk.mode) if pk is not None else ""))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
         proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
@@ -838,7 +867,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         if (context or {}).get("untrusted_source") and text:
             said = untrusted.wrap_untrusted(str(context["untrusted_source"]), text,
                                             (context or {}).get("untrusted_note")) or text
-        user_msg = "\n".join(x for x in (ctx_block, agent_block, hist_block, brain_block, file_block,
+        # SPEC §180.5: the preloaded packs' text FIRST, so the compacted history
+        # (which keeps it) and this message share their bytes up to its end
+        user_msg = "\n".join(x for x in (pinned, ctx_block, agent_block, hist_block, brain_block, file_block,
                                          "\n".join(x for x in (img_line, said) if x)) if x)
         # Una sola immagine nel prompt: se ne arriva una nuova (videochiamata a
         # turni, nuovo screenshot) la precedente diventa subito un segnaposto.
@@ -855,6 +886,17 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         if condensed.get("condensed"):
             sess.summary_cid = cid
             await _condensed_event(on_event, turn_id, cid, condensed)
+            if pk is not None and pk.mode == "dispatch":
+                # SPEC §180.5: a pack whose text went into the summary is pinned again
+                still = packs_mod.in_window(sess.history)
+                lost = [k for k, v in pk.loaded.items() if v == "history" and k not in still]
+                if lost:
+                    for k in lost:
+                        pk.loaded[k] = "replay"
+                    fresh = packs_mod.text([k for k, v in pk.loaded.items() if v != "history"], pk.avail)
+                    user_msg = fresh + "\n" + (user_msg[len(pinned) + 1:] if pinned else user_msg)
+                    pinned = fresh
+                    user_message = {"role": "user", "content": _user_content(user_msg, image)}
         if condensed.get("reason"):
             timings["context"] = {k: condensed.get(k) for k in
                                   ("reason", "condensed", "dropped", "before", "after", "error")
@@ -868,9 +910,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                        client=client,
                        agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
                        template_kwargs=tkw, steps=step_log, ctx_window=window,
-                       ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed)
-        _offered_now = {(t.get("function") or {}).get("name") for t in tools}
-        ctx.may_call = lambda n: n in _offered_now and _agent_ok(st, n, sess)
+                       ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
+                       user_pinned=pinned)
+        ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
         timings["context_window"] = {"tokens": window, "source": wsrc}
         # SPEC §180.8 (P0): the declared tool block, sized, and the surface,
         # for the per-step telemetry kept in `meta.trace` (numbers only)
@@ -880,12 +922,51 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         _packs = tool_packs_mode(ctx.principal.user_id if ctx.principal else "")
         if _packs != "off":
             timings["tool_packs"] = _packs
+        if pk is not None:
+            ctx.packs = pk
+            timings["packs"] = pk.loaded        # the same dict: model loads land in it
+            timings["use_tool_errors"] = 0
         ctx.messages = st.messages
         return await _run_guarded(sess, st, on_delta, on_status)
     except asyncio.CancelledError:
         note_interrupted(st, client=client, sess=sess, binding=binding,
                          text=text, input_kind=input_kind)
         raise
+
+
+def _packs_for_turn(pk: "packs_mod.TurnPacks", sess: Session, r: Route,
+                    binding: Optional["history.Binding"]) -> str:
+    """SPEC §180.5: which packs this turn starts with, and the pinned block
+    (dispatch) for those whose text is not in the window yet. Sources: the
+    text is in the history (`history`), the router asked for it (`router`),
+    or the conversation loaded it earlier but its turn left the window or the
+    context was rebuilt from the store (`replay`, with the CURRENT text)."""
+    cid = binding.conversation_id if binding is not None else None
+    if sess.packs_cid != cid:
+        sess.packs, sess.packs_cid = {}, cid
+    have = packs_mod.in_window(sess.history) if pk.mode == "dispatch" else set()
+    for pid in dict.fromkeys(list(r.packs) + list(sess.packs) + sorted(have)):
+        if pid not in pk.avail:
+            continue
+        if pid in have or (pk.mode == "native" and pid in sess.packs):
+            src = "history"
+        else:
+            src = "router" if pid in r.packs else "replay"
+        pk.load(pid, src)
+    if pk.mode != "dispatch":
+        return ""
+    return packs_mod.text([pid for pid, src in pk.loaded.items() if src != "history"], pk.avail)
+
+
+def _callable(st: TurnState, name: str) -> bool:
+    """The turn may call `name`: declared now, or (SPEC §180) a tool of a
+    pack this profile may load — use_tool resolves to it."""
+    if any((t.get("function") or {}).get("name") == name for t in st.tools or []):
+        return True
+    pk = st.ctx.packs
+    return pk is not None and pk.pack_of(name) is not None
+
+
 def _sync_summary(sess: Session, binding: Optional["history.Binding"]) -> None:
     """The condensed summary that goes with `sess.history` this turn (SPEC
     §34): the stored one when the context was reloaded, or when the session
@@ -1215,6 +1296,31 @@ def _tool_output(tool: Any, name: str, out: Any, ok: bool) -> str:
     return untrusted.cap(name, out, getattr(tool, "max_chars", None) if tool is not None else None)
 
 
+async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple:
+    """SPEC §180.5: `use_tool(name, args)` → the inner pack tool, validated
+    against its schema, then run through `_exec_tool` as if native (same
+    handler, policy, log line and step, under the INNER name, `via`). A tool
+    of a pack not loaded yet loads it: its text follows the result."""
+    pk: packs_mod.TurnPacks = ctx.packs
+    inner, iargs, err = pk.resolve(args)
+    if err:
+        pk.errors += 1
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, inner or packs_mod.USE, "use_tool",
+                             args, None, 0, False, "use_tool.invalid")
+        entry["via"] = packs_mod.USE
+        return call.get("id") or "", inner or packs_mod.USE, err, False, 0, entry
+    if not spaces_mod.tool_allowed(ctx.principal, inner):
+        return await _refuse(ctx, {"id": call.get("id"), "function": {"name": inner}})
+    pid = pk.pack_of(inner)
+    loaded_now = pid is not None and pk.load(pid, "model")
+    cid, name, out, ok, ms, entry = await _exec_tool(ctx, {"id": call.get("id") or "", "function": {
+        "name": inner, "arguments": json.dumps(iargs, ensure_ascii=False)}})
+    entry["via"] = packs_mod.USE
+    if loaded_now and pk.mode == "dispatch":
+        out = f"{out}\n\n{packs_mod.text([pid], pk.avail)}"
+    return cid, name, out, ok, ms, entry
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
@@ -1223,6 +1329,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     args, why = _parse_args(call)
     if why:
         return await _reject_args(ctx, call, why)
+    if ctx.packs is not None:
+        if name == packs_mod.USE:
+            return await _use_tool(ctx, call, args)
+        pid = ctx.packs.pack_of(name)
+        if pid is not None:
+            ctx.packs.load(pid, "model")    # a pack tool called by name (native arm)
     if eval_policy.active(ctx.channel) and not eval_policy.allowed(name, ctx.channel, tool):
         # SPEC §162: refused before the handler, so no write, send, approval or job starts
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
@@ -1608,7 +1720,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                       and c["function"]["name"] not in here_mod.SERVER_ONLY_DEVICE_TOOLS
                       and _agent_ok(st, c["function"]["name"], sess) and c["id"] not in bad]
             if server and on_status:
-                await on_status(STATUS_TEXT.get(server[0]["function"]["name"], "Un attimo…"))
+                await on_status(STATUS_TEXT.get(_shown(server[0])[0], "Un attimo…"))
             # Si eseguono SOLO gli strumenti offerti in questo turno: un modello
             # che "inventa" una chiamata a uno strumento fuori dal profilo
             # (es. home_control per il segretario) riceve un rifiuto, non
@@ -1626,15 +1738,18 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.timings["loop_stopped"] = looping
                 st.loop_wrapup = looping
                 continue
-            args_of = {c["id"]: _call_args(c) for c in calls}
+            # SPEC §180.5: a use_tool call is shown and logged as its inner tool
+            shown = {c["id"]: _shown(c) for c in calls}
+            args_of = {cid_: a for cid_, (_n, a) in shown.items()}
             relays_before = len(st.ctx.relays)
             for c in server:
-                await st.steps.tool_start(f"s{st.step}-{c['id']}", c["function"]["name"], args_of[c["id"]])
+                await st.steps.tool_start(f"s{st.step}-{c['id']}", shown[c["id"]][0], args_of[c["id"]])
             for cid, name, out, ok, ms, entry in await asyncio.gather(*(
                     _reject_args(st.ctx, c, bad[c["id"]], truncated) if c["id"] in bad
-                    else _exec_tool(st.ctx, c) if (c["function"]["name"] in offered
-                                              and c["function"]["name"] not in sess.device_tools
-                                              and _agent_ok(st, c["function"]["name"], sess))
+                    else _exec_tool(st.ctx, c) if ((c["function"]["name"] in offered
+                                                    or _pack_call(st, c["function"]["name"]))
+                                                   and c["function"]["name"] not in sess.device_tools
+                                                   and _agent_ok(st, c["function"]["name"], sess))
                     else _refuse(st.ctx, c) for c in server)):
                 st.timings["tools"].append(entry)
                 await st.steps.tool_end(f"s{st.step}-{cid}", name, args_of.get(cid), ok, ms,
@@ -1650,6 +1765,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.messages.append({"role": "tool", "tool_call_id": cid, "content": out})
                 if ok:
                     st.executed[name] = True
+            if st.ctx.packs is not None and st.ctx.packs.new_native:
+                # SPEC §180.3 (C): a pack loaded in this step is declared from the next one
+                st.tools = st.tools + packs_mod.schemas_for(
+                    st.ctx.packs.take_native(), st.ctx.packs.avail,
+                    [(t.get("function") or {}).get("name") for t in st.tools])
             if st.ctx.ask is not None:
                 # SPEC §22: the card ends the turn; the answer is the next turn.
                 text = content
@@ -1809,6 +1929,29 @@ def _device_requests(st: TurnState, sess: Session, calls: List[dict]) -> List[Di
     return out
 
 
+def _shown(call: dict) -> tuple:
+    """(name, args) of a call as the steps, the status and the loop guard
+    see it: a `use_tool` call is its inner tool (SPEC §180.5)."""
+    name = (call.get("function") or {}).get("name") or ""
+    args = _call_args(call)
+    if name == packs_mod.USE and isinstance(args.get("name"), str) and args["name"].strip():
+        inner = args.get("args")
+        if isinstance(inner, str):
+            try:
+                inner = json.loads(inner)
+            except ValueError:
+                inner = {}
+        return args["name"].strip(), inner if isinstance(inner, dict) else {}
+    return name, args
+
+
+def _pack_call(st: TurnState, name: str) -> bool:
+    """SPEC §180: a pack tool called by its own name although not declared
+    (a provider without the tool-call grammar): run it, loading its pack."""
+    pk = st.ctx.packs
+    return pk is not None and pk.pack_of(name) is not None
+
+
 def _call_args(call: dict) -> Dict[str, Any]:
     try:
         a = json.loads((call.get("function") or {}).get("arguments") or "{}")
@@ -1946,17 +2089,19 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
     "timer di 3 minuti" -> "Fatto, timer avviato", alla seconda richiesta
     identica il modello rispondeva "Fatto" SENZA chiamare set_timer — imitava
     la cronologia, e il timer non partiva."""
-    first: Dict[str, Any] = {"role": "user",
-                             "content": _user_content(st.user_compact, st.user_image)}
+    # SPEC §180.5: the pinned pack block stays at the head (the stored message has none)
+    asked = "\n".join(x for x in (st.user_pinned, st.user_compact) if x)
+    first: Dict[str, Any] = {"role": "user", "content": _user_content(asked, st.user_image)}
     if st.user_image is not None:
         first["_image_source"] = st.user_image.source
     out: List[dict] = [first]
     # SPEC §42.8: a skill ERI loaded stays whole for the rest of the
-    # conversation (at the same place: the cached prefix does not move);
+    # conversation (at the same place: the cached prefix does not move), and
+    # so does a `load_tools` result (SPEC §180.5);
     # so does an on-demand prompt block (#354, prompt_blocks: the OpenUI spec)
     whole = {str(c.get("id")) for m in st.messages[st.user_index + 1:] if m.get("role") == "assistant"
              for c in m.get("tool_calls") or []
-             if (c.get("function") or {}).get("name") == skills.TOOL_NAME}
+             if (c.get("function") or {}).get("name") in (skills.TOOL_NAME, packs_mod.LOAD)}
     for m in st.messages[st.user_index + 1:]:
         if m.get("_tool_images"):
             continue
@@ -1988,7 +2133,15 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     Con il prefisso freddo il primo passo costa ~3 s, caldo ~1 s."""
     s = settings()
     r = route("", list(sess.device_tools))
-    names = consult_mod.offer(await enabled(visible(r.server_tools, p), p), p)
+    names = await enabled(visible(r.server_tools, p), p)
+    # SPEC §180: the same declared block and index as a typed turn of this session
+    index = ""
+    pmode = packs_mod.mode_for(p.user_id, history.channel_of(sess, None), space=p.space)
+    avail = packs_mod.available(names) if pmode != "off" else {}
+    if avail:
+        names = packs_mod.core(names, avail, pmode)
+        index = packs_mod.index_block(avail, pmode)
+    names = consult_mod.offer(names, p)
     names = artifact_tool.offer(names, sess.client or "assist")
     names = ask_user.offer(names, sess.client or "assist")
     names = timers.offer(names, sess.client or "assist")
@@ -2002,7 +2155,8 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     # the same prefix as a typed turn of this session (SPEC §37, §114)
     system = await prompt.system_prompt(
         p, clarify=ask_user.NAME in names, client=client, offered=names, device=dev, mcp=mcp,
-        cite=sources.enabled_for(client), irony=_ironic(p, sess, None, "text", "assistant"))
+        cite=sources.enabled_for(client), irony=_ironic(p, sess, None, "text", "assistant"),
+        packs_index=index)
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": "ciao"}]
     t0 = time.perf_counter()
     try:
@@ -2019,6 +2173,8 @@ def _finish_timings(st: TurnState) -> None:
     if firsts:
         st.timings["llm_first_token"] = firsts[0]
     st.timings["steps"] = st.step
+    if st.ctx.packs is not None:
+        st.timings["use_tool_errors"] = st.ctx.packs.errors
     st.timings["total"] = round((time.perf_counter() - st.t0) * 1000)
     _record_paid(st)
 

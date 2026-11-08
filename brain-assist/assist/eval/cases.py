@@ -227,7 +227,7 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         for pk in exp.get("packs") or []:
             add(f"pack {pk}", pk in loaded, "" if pk in loaded else f"loaded: {sorted(loaded) or 'none'}")
         if "router_preload" in exp:
-            pre = bool(loaded) and all(v == "router" for v in loaded.values())
+            pre = router_preloaded(loaded)
             add("router preload" if exp["router_preload"] else "model load", pre == bool(exp["router_preload"]),
                 json.dumps(loaded))
     if exp.get("max_ms"):
@@ -237,6 +237,18 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         j = out["judge"] or {}
         add("judge", bool(j.get("ok")), str(j.get("why") or ""))
     return {"ok": bool(checks) and all(c["ok"] for c in checks), "checks": checks}
+
+
+def _fresh(loaded: Dict[str, Any]) -> Dict[str, Any]:
+    """The packs a turn brought in itself (router or model), not those an
+    earlier turn of the conversation left in the history (`history`, `replay`)."""
+    return {k: v for k, v in (loaded or {}).items() if v in ("router", "model", "skill")}
+
+
+def router_preloaded(loaded: Dict[str, Any]) -> bool:
+    """Every pack the turn brought in came from the router (none from the model)."""
+    f = _fresh(loaded)
+    return bool(f) and all(v == "router" for v in f.values())
 
 
 def _arg_ok(got: Dict[str, Any], key: str, want: Any) -> bool:
@@ -287,9 +299,12 @@ def totals(results: List[Dict[str, Any]]) -> Dict[str, Any]:
                steps_mean=round(sum(steps) / len(steps), 2) if steps else None,
                cache_ratio=round(c_tok / p_tok, 3) if p_tok else None,
                args_valid=f"{sum(valid)}/{len(valid)}" if valid else None)
-    if loaded:
-        out["router_recall"] = round(sum(1 for x in loaded if all(v == "router" for v in x.values()))
-                                     / len(loaded), 3)
+    fresh = [x for x in loaded if _fresh(x)]
+    if fresh:
+        out["router_recall"] = round(sum(1 for x in fresh if router_preloaded(x)) / len(fresh), 3)
+    errs = [r.get("use_tool_errors") for r in results if isinstance(r.get("use_tool_errors"), int)]
+    if errs:
+        out["use_tool_errors"] = sum(errs)
     if ver:
         vms = [v.get("ms") for v in ver if v.get("ms") is not None]
         out["verify"] = {"triggered": len(ver), "flagged": sum(1 for v in ver if v.get("issues")),

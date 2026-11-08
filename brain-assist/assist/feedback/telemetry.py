@@ -56,7 +56,13 @@ def summarize(traces: Iterable[Dict[str, Any]], key: str = "surface") -> Dict[st
 def _figures(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     ttft, n_steps, turn_ms, p1, tools_tok = [], [], [], [], []
     prompt = cached = prompt1 = cached1 = 0
+    packs: Dict[str, int] = {}          # SPEC §180.8 (P1): pack loads per source
+    use_errs = 0
     for tr in rows:
+        for src in (tr.get("packs") or {}).values() if isinstance(tr.get("packs"), dict) else ():
+            packs[str(src)] = packs.get(str(src), 0) + 1
+        if isinstance(tr.get("use_tool_errors"), int):
+            use_errs += tr["use_tool_errors"]
         st = _steps(tr)
         n_steps.append(len(st))
         first = st[0]
@@ -82,7 +88,8 @@ def _figures(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "turn_ms_p50": _pct(turn_ms, 0.5), "turn_ms_p90": _pct(turn_ms, 0.9),
             "step1_prompt_tokens_p50": _pct(p1, 0.5),
             "tools_tokens_p50": _pct(tools_tok, 0.5),
-            "cache_ratio": _ratio(cached, prompt), "step1_cache_ratio": _ratio(cached1, prompt1)}
+            "cache_ratio": _ratio(cached, prompt), "step1_cache_ratio": _ratio(cached1, prompt1),
+            "pack_loads": packs, "use_tool_errors": use_errs}
 
 
 def collect(since: float, until: Optional[float] = None, owner: str = "",

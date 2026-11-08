@@ -102,6 +102,9 @@ class ToolContext:
     relays: List[Dict[str, Any]] = field(default_factory=list)
     # SPEC §151: background_task_status calls of this turn, per job id
     bg_polls: Dict[str, int] = field(default_factory=dict)
+    # SPEC §180: the turn's tool packs (`packs.TurnPacks`), None = no packs
+    # (TOOL_PACKS off, or a surface without them): every tool is declared.
+    packs: Any = None
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
@@ -356,6 +359,7 @@ from . import code_task  # noqa: E402,F401  (ERI Code from the chat, SPEC §144)
 from ..browser import tools as _browser_tools  # noqa: E402,F401  (ERI's browser, agents only, SPEC §157)
 from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
 from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
+from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.
