@@ -1,4 +1,4 @@
-"""Backups of a person's OWN agents (SPEC §185): a versioned bundle file to
+"""Backups of a person's OWN agents (SPEC §186): a versioned bundle file to
 export and import, and the automatic copy in the person's own Nextcloud.
 
 Nothing here publishes anything. The bundle is a file the person downloads

@@ -219,7 +219,7 @@ export function catalogAgentRows(hubData, presets, agents) {
       if (!item.installed_id) {
         action = bundled ? 'install' : 'review';
       } else {
-        // SPEC §185.4: «Ignora» hides that hub version (a newer one shows again)
+        // SPEC §186.4: «Ignora» hides that hub version (a newer one shows again)
         if (installed && installed.hub && installed.hub.sha256 && item.sha256 && installed.hub.sha256 !== item.sha256
             && installed.hub.ignored !== item.sha256) {
           action = 'update';
@@ -272,7 +272,7 @@ export function integratedFor(templateId, items) {
   ) || null;
 }
 
-// ── backups (SPEC §185) ─────────────────────────────────────────────────────
+// ── backups (SPEC §186) ─────────────────────────────────────────────────────
 
 export const BUNDLE_FORMAT = 'eri.agents-bundle';
 export const BUNDLE_MAX_BYTES = 2000000;

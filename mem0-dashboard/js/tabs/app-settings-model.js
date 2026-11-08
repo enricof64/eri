@@ -3,7 +3,10 @@
  * edited here first and in the apps in parity through the same API:
  * GET/PUT /v1/app/settings (wake phrase, earcon volume and «mute in Do Not
  * Disturb», calls «Wi-Fi only», the apps whose screen the Assist never reads),
- * and the phones' device-bound settings, listed read-only.
+ * and the phones' device-bound settings, listed read-only. §182.5 adds the
+ * apps' theme, the offline voice (mode, language, Wi-Fi-only download), ERI
+ * Chat (focus mode per orientation, «resume the last chat») and ERI Note
+ * (text size, «ERI reads the notes», hidden list).
  *
  * Unit-tested in tests/app-settings.test.mjs.
  */
@@ -14,7 +17,31 @@ export const DEFAULTS = Object.freeze({
   earcon_mute_in_dnd: true,
   calls_wifi_only: true,
   screen_excluded_apps: Object.freeze([]),
+  // §182.5: the other apps' preferences
+  theme: 'system',
+  voice_offline_mode: 'auto',
+  voice_offline_lang: 'auto',
+  voice_offline_wifi_only: true,
+  chat_focus_portrait: false,
+  chat_focus_landscape: false,
+  chat_gallery_resume_last: false,
+  notes_text_size: 'normal',
+  notes_eri_reads: true,
+  notes_list_hidden: false,
 });
+
+/** Fields with a fixed list of values (the server sends `choices`; these are the fallback, first = default). */
+export const CHOICES = Object.freeze({
+  wake_phrase: Object.freeze(['jarvis', 'ehi-eri']),
+  theme: Object.freeze(['system', 'light', 'dark']),
+  voice_offline_mode: Object.freeze(['auto', 'private']),
+  voice_offline_lang: Object.freeze(['auto', 'it', 'fr', 'en']),
+  notes_text_size: Object.freeze(['normal', 'small', 'large']),
+});
+
+/** On/off fields. */
+export const BOOLS = Object.freeze(['earcon_mute_in_dnd', 'calls_wifi_only', 'voice_offline_wifi_only',
+  'chat_focus_portrait', 'chat_focus_landscape', 'chat_gallery_resume_last', 'notes_eri_reads', 'notes_list_hidden']);
 
 /** The device-bound keys a phone reports, in display order (unknown keys follow, as sent). */
 export const DEVICE_KEYS = ['wake_word_on', 'calls_card', 'calls_import', 'calls_folder_set',
@@ -24,19 +51,21 @@ export const DEVICE_KEYS = ['wake_word_on', 'calls_card', 'calls_import', 'calls
 export function normalizeSettings(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const s = r.settings && typeof r.settings === 'object' ? r.settings : {};
-  const choices = Array.isArray(r.choices?.wake_phrase) && r.choices.wake_phrase.length
-    ? r.choices.wake_phrase.map(String) : ['jarvis', 'ehi-eri'];
+  const choices = {};
+  const settings = {};
+  for (const [k, fallback] of Object.entries(CHOICES)) {
+    const c = Array.isArray(r.choices?.[k]) && r.choices[k].length ? r.choices[k].map(String) : [...fallback];
+    choices[k] = c;
+    settings[k] = c.includes(s[k]) ? s[k] : (c.includes(DEFAULTS[k]) ? DEFAULTS[k] : c[0]);
+  }
+  for (const k of BOOLS) settings[k] = typeof s[k] === 'boolean' ? s[k] : DEFAULTS[k];
   const vol = Number(s.earcon_volume);
+  settings.earcon_volume = Number.isFinite(vol) && vol >= 0 && vol <= 1 ? vol : DEFAULTS.earcon_volume;
+  settings.screen_excluded_apps = Array.isArray(s.screen_excluded_apps) ? s.screen_excluded_apps.map(String) : [];
   return {
-    settings: {
-      wake_phrase: choices.includes(s.wake_phrase) ? s.wake_phrase : choices[0],
-      earcon_volume: Number.isFinite(vol) && vol >= 0 && vol <= 1 ? vol : DEFAULTS.earcon_volume,
-      earcon_mute_in_dnd: s.earcon_mute_in_dnd !== false,
-      calls_wifi_only: s.calls_wifi_only !== false,
-      screen_excluded_apps: Array.isArray(s.screen_excluded_apps) ? s.screen_excluded_apps.map(String) : [],
-    },
+    settings,
     stored: Array.isArray(r.stored) ? r.stored.map(String) : [],
-    choices: { wake_phrase: choices },
+    choices,
     maxApps: Number(r.limits?.screen_excluded_apps) || 100,
     devices: Array.isArray(r.devices) ? r.devices.filter(d => d && d.id) : [],
   };
@@ -73,8 +102,8 @@ export function parseApps(text, max = 100) {
 /** One control's change → the PUT body. */
 export function settingsPatch(field, value) {
   if (field === 'earcon_volume') return { earcon_volume: Math.min(100, Math.max(0, Number(value) || 0)) / 100 };
-  if (field === 'earcon_mute_in_dnd' || field === 'calls_wifi_only') return { [field]: value === true };
-  if (field === 'wake_phrase') return { wake_phrase: String(value) };
+  if (BOOLS.includes(field)) return { [field]: value === true };
+  if (field in CHOICES) return { [field]: String(value) };
   if (field === 'screen_excluded_apps') return { screen_excluded_apps: Array.isArray(value) ? value : parseApps(value).apps };
   throw new Error(`unknown app setting: ${field}`);
 }

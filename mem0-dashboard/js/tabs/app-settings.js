@@ -1,6 +1,6 @@
 /**
  * Impostazioni → Telefono e app (SPEC §182): the apps' settings that are the
- * person's choice, edited here first; ERI Brain shows and edits the same values
+ * person's choice, edited here first; the ERI apps show and edit the same values
  * through the same API (GET/PUT /v1/app/settings). The earcon pack's on/off is
  * the existing GET /v1/app/earcons + PUT /v1/app/earcons/prefs (SPEC §41).
  * What only a phone can decide (permissions, folders, per-phone switches) is
@@ -29,6 +29,45 @@ function wakeHtml(v) {
     + escHtml(t('tab.sistema.appset.wake.label')) + '</label>'
     + '<select id="aset-wake" class="search-input set-select" data-aset="wake_phrase">' + opts + '</select></div>'
     + note(t('tab.sistema.appset.wake.note')));
+}
+
+// A select of a field with fixed choices (labels: tab.sistema.appset.<group>.<field>.<value>)
+function selectHtml(v, field, label, prefix) {
+  const opts = v.choices[field].map(id => '<option value="' + escHtml(id) + '"' + (v.settings[field] === id ? ' selected' : '')
+    + '>' + escHtml(tr(`${prefix}.${id}`, id)) + '</option>').join('');
+  return '<div class="settings-row settings-row--center"><label class="settings-key settings-key--auto" for="aset-' + field + '">'
+    + escHtml(label) + '</label><select id="aset-' + field + '" class="search-input set-select" data-aset="' + field + '">'
+    + opts + '</select></div>';
+}
+
+function themeHtml(v) {
+  return card(t('tab.sistema.appset.theme.title'),
+    selectHtml(v, 'theme', t('tab.sistema.appset.theme.label'), 'tab.sistema.appset.theme.value')
+    + note(t('tab.sistema.appset.theme.note')));
+}
+
+function voiceHtml(v) {
+  return card(t('tab.sistema.appset.voice.title'),
+    selectHtml(v, 'voice_offline_mode', t('tab.sistema.appset.voice.mode'), 'tab.sistema.appset.voice.mode_value')
+    + selectHtml(v, 'voice_offline_lang', t('tab.sistema.appset.voice.lang'), 'tab.sistema.appset.voice.lang_value')
+    + check('voice_offline_wifi_only', t('tab.sistema.appset.voice.wifi_only'), v.settings.voice_offline_wifi_only)
+    + note(t('tab.sistema.appset.voice.note')));
+}
+
+function chatHtml(v) {
+  return card(t('tab.sistema.appset.chat.title'),
+    check('chat_focus_portrait', t('tab.sistema.appset.chat.focus_portrait'), v.settings.chat_focus_portrait)
+    + check('chat_focus_landscape', t('tab.sistema.appset.chat.focus_landscape'), v.settings.chat_focus_landscape)
+    + check('chat_gallery_resume_last', t('tab.sistema.appset.chat.resume_last'), v.settings.chat_gallery_resume_last)
+    + note(t('tab.sistema.appset.chat.note')));
+}
+
+function notesHtml(v) {
+  return card(t('tab.sistema.appset.notes.title'),
+    selectHtml(v, 'notes_text_size', t('tab.sistema.appset.notes.text_size'), 'tab.sistema.appset.notes.size')
+    + check('notes_eri_reads', t('tab.sistema.appset.notes.eri_reads'), v.settings.notes_eri_reads)
+    + check('notes_list_hidden', t('tab.sistema.appset.notes.list_hidden'), v.settings.notes_list_hidden)
+    + note(t('tab.sistema.appset.notes.note')));
 }
 
 function earconsHtml(v, earcons) {
@@ -110,8 +149,8 @@ export async function renderAppSettings(body) {
   let earcons = null;
   try { earcons = await assist('/v1/app/earcons'); } catch { /* the card says «not available» */ }
 
-  body.innerHTML = note(t('tab.sistema.appset.intro')) + wakeHtml(v) + earconsHtml(v, earcons) + callsHtml(v)
-    + screenHtml(v) + devicesHtml(v);
+  body.innerHTML = note(t('tab.sistema.appset.intro')) + themeHtml(v) + wakeHtml(v) + earconsHtml(v, earcons)
+    + voiceHtml(v) + callsHtml(v) + screenHtml(v) + chatHtml(v) + notesHtml(v) + devicesHtml(v);
   const again = () => renderAppSettings(body);     // the server's view, also after a failure
 
   body.querySelectorAll('[data-aset]').forEach(el => {

@@ -55,6 +55,11 @@ class TasksContainer(private val context: Context) {
     /** Outlives screens: a sync started by an edit finishes even if the screen closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val perProfile = HashMap<String, ProfileTasks>()
+
+    /** SPEC brain-assist §182.5: the apps' theme synced with the server (edited on the web too). */
+    val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
+        context, profiles, http, scope, listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context)),
+    )
     private var sideEffects: Job? = null
 
     fun tasksFor(profileId: String): ProfileTasks = synchronized(perProfile) {
@@ -162,6 +167,7 @@ class TasksApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = TasksContainer(this)
+        io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
         SyncScheduler.schedulePeriodic(this)
         // «Liste condivise» and «Promemoria» exist before the first notification
         TasksNotifier.createChannels(this)

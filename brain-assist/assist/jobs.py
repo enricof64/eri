@@ -509,7 +509,7 @@ async def job_self_review(params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def job_agents_backup(params: Dict[str, Any]) -> Dict[str, Any]:
-    """SPEC §185.5: each person's agents copied to their own Nextcloud; the trash's expiry."""
+    """SPEC §186.5: each person's agents copied to their own Nextcloud; the trash's expiry."""
     from .agents.backup import job
     return await job(params)
 

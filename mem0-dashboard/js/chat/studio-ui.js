@@ -59,8 +59,8 @@ const ST = {
   builder: null,       // {agent, base, selected, mode, prevInstr, busy}
   source: null,        // {server, tools}
   add: null,           // {tpl, probe}
-  trash: null,         // GET /v1/agents/trash (SPEC §185.3)
-  backup: null,        // GET /v1/agents/backup (SPEC §185.5)
+  trash: null,         // GET /v1/agents/trash (SPEC §186.3)
+  backup: null,        // GET /v1/agents/backup (SPEC §186.5)
 };
 // the builder's test chat (one at a time)
 const T = { sock: null, conv: null, msgs: [], turn: null, note: '' };
@@ -266,7 +266,7 @@ function agentsHtml() {
   return html + backupHtml() + trashHtml();
 }
 
-// ── backups (SPEC §185) ─────────────────────────────────────────────────────
+// ── backups (SPEC §186) ─────────────────────────────────────────────────────
 
 function backupHtml() {
   const b = ST.backup;

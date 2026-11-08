@@ -674,6 +674,8 @@ async function tabMaps() {
   // SPEC §181 decision 9: the person chooses the model (local or the space's
   // Claude Haiku, the code then goes to Anthropic) and the map's language, per run
   if (m.action) rows.push(mapsChoiceHtml(d, pid));
+  const autoHtml = mapsAutoHtml(d);
+  if (autoHtml) rows.push(autoHtml);
   if (d.can_manage && d.settings) {
     const local = d.settings.initial_model === 'local';
     rows.push(`<label class="wk-check"><input type="checkbox" data-maps-local${local ? ' checked' : ''}>
@@ -722,6 +724,44 @@ function mapsChoiceHtml(d, pid) {
       <label class="wk-row-meta">${escHtml(t('tab.progetti.maps.choice.language'))}
         <select class="search-input" data-maps-lang aria-label="${escHtml(t('tab.progetti.maps.choice.language'))}">${langsHtml}</select></label>
     </fieldset>`;
+}
+
+// P2 (SPEC §181.15): refreshed by itself when work lands on the default
+// branch (debounced), weekly at night as a fallback; local model unless chosen
+function mapsAutoHtml(d) {
+  const a = M.mapsAutoView(d);
+  if (!a.show && !a.enabled) return '';
+  const lines = [];
+  if (a.enabled) {
+    lines.push(note(t(a.model === 'cloud' ? 'tab.progetti.maps.auto.on_cloud' : 'tab.progetti.maps.auto.on_local')));
+    if (a.due) {
+      const when = new Date(a.due).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+      lines.push(note(t(d.meta ? 'tab.progetti.maps.auto.due' : 'tab.progetti.maps.auto.due_first', { when })));
+    } else if (!d.meta) {
+      lines.push(note(t('tab.progetti.maps.auto.first_night')));
+    }
+    if (a.last) lines.push(note(t(`tab.progetti.maps.auto.last.${a.last}`)));
+    if (a.error) lines.push(note(t('tab.progetti.maps.auto.error', { code: a.error })));
+  }
+  const cloudHtml = a.enabled && a.show && (a.cloudAvailable || a.model === 'cloud')
+    ? `<label class="wk-check"><input type="checkbox" data-maps-auto-cloud${a.model === 'cloud' ? ' checked' : ''}${a.cloudAvailable ? '' : ' disabled'}>
+        <span>${escHtml(t('tab.progetti.maps.auto.cloud'))}</span></label>` : '';
+  const linesHtml = lines.join('') + (a.enabled ? '' : note(t('tab.progetti.maps.auto.hint')));
+  return `<fieldset class="wk-maps-choice"><legend class="wk-row-meta">${escHtml(t('tab.progetti.maps.auto.title'))}</legend>
+      <label class="wk-check"><input type="checkbox" data-maps-auto${a.enabled ? ' checked' : ''}${a.show ? '' : ' disabled'}>
+        <span>${escHtml(t('tab.progetti.maps.auto.toggle'))}</span></label>
+      ${cloudHtml}
+      ${linesHtml}
+    </fieldset>`;
+}
+
+async function mapsSetAuto(on, cloud) {
+  try {
+    await W.mapsAuto(S.sid, S.pid, M.mapsAutoBody(on, cloud));
+  } catch (e) {
+    toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
+  }
+  return renderTab();
 }
 
 async function mapsSetLocal(on) {
@@ -891,6 +931,10 @@ function onChange(e) {
   if (c) setColor(c.value);
   const ml = e.target.closest && e.target.closest('[data-maps-local]');
   if (ml) mapsSetLocal(ml.checked);
+  const ma = e.target.closest && e.target.closest('[data-maps-auto]');
+  if (ma) mapsSetAuto(ma.checked, false);
+  const mc = e.target.closest && e.target.closest('[data-maps-auto-cloud]');
+  if (mc) mapsSetAuto(true, mc.checked);
   const mm = e.target.closest && e.target.closest('[data-maps-model]');
   if (mm) { mapsPick(S.pid).model = mm.value; renderTab(); }
   const mg = e.target.closest && e.target.closest('[data-maps-lang]');

@@ -1,4 +1,4 @@
-"""Three-way update of an agent installed from a hub (SPEC §185.4).
+"""Three-way update of an agent installed from a hub (SPEC §186.4).
 
 Pure functions, no I/O. Three snapshots in the portable preset format
 (`studio.to_preset`): `base` — what was installed (the `agent_versions` row

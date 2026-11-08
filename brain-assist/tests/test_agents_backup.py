@@ -1,4 +1,4 @@
-"""Backups of a person's own agents (SPEC §185): the bundle export/import with
+"""Backups of a person's own agents (SPEC §186): the bundle export/import with
 conflicts, the trash, the hub base kept from pruning, the automatic copy in
 the person's own Nextcloud, and the three-way update of an agent installed
 from a hub. Fictional users only (`alice`, `bob`, `carol`, shared `family`).

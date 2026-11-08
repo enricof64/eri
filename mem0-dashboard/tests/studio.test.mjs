@@ -213,7 +213,7 @@ test('integratedFor: returns null when not found', () => {
   assert.equal(result, null);
 });
 
-// ── backups (SPEC §185) ─────────────────────────────────────────────────────
+// ── backups (SPEC §186) ─────────────────────────────────────────────────────
 
 test('parseImport: bundle, preset, list, errors', () => {
   const b = { format: 'eri.agents-bundle', version: 1, agents: [{ preset: { name: 'A' } }] };

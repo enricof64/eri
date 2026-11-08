@@ -224,7 +224,7 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     return svc.public(a, acc)
 
 
-# ── backups (SPEC §185): bundle export/import, trash, automatic copy ───────
+# ── backups (SPEC §186): bundle export/import, trash, automatic copy ───────
 
 @router.get("/export")
 async def export_bundle(owner: Optional[str] = Query(None, max_length=64),
@@ -438,7 +438,7 @@ class HubUpdateIn(BaseModel):
 @router.get("/{aid}/hub-update")
 async def hub_update_preview(aid: str, p: Principal = Depends(require_principal)):
     """What the hub's current version changes, field by field, against the
-    installed one and the local edits (SPEC §185.4). Editors only."""
+    installed one and the local edits (SPEC §186.4). Editors only."""
     from ..hub import update
     acc = await history.access(p)
     return await update.preview(svc.editable(aid, acc), p)
@@ -504,5 +504,5 @@ async def delete_agent(aid: str, p: Principal = Depends(require_principal)):
     delete; an admin may also remove an agent published to everyone."""
     acc = await history.access(p)
     svc.deletable(aid, acc)
-    svc.store().trash(aid, p.user_id)        # SPEC §185.3: restorable for TRASH_DAYS days
+    svc.store().trash(aid, p.user_id)        # SPEC §186.3: restorable for TRASH_DAYS days
     return {"deleted": aid, "trash": True}

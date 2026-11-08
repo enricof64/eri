@@ -93,7 +93,7 @@ ALTER TABLE agents ADD COLUMN hub_version TEXT;
 ALTER TABLE agents ADD COLUMN hub_sha256 TEXT;   -- sha256 of the installed base (hub: agent.json bytes; bundled: preset JSON)
 ALTER TABLE agents ADD COLUMN hub_base INTEGER;  -- agent_versions.n holding the base snapshot
 """),
-    # Backups (SPEC §185): a deleted agent goes to the trash (its row, its
+    # Backups (SPEC §186): a deleted agent goes to the trash (its row, its
     # versions kept) and can be brought back with the same id; the per-person
     # automatic export to their own Nextcloud.
     (6, "agent_backup", """
@@ -243,7 +243,7 @@ class AgentStore:
         self._rows("DELETE FROM agent_versions WHERE agent_id=?", (aid,))
         self._rows("DELETE FROM agent_trash WHERE id=?", (aid,))
 
-    # ── trash (SPEC §185) ───────────────────────────────────────────────────
+    # ── trash (SPEC §186) ───────────────────────────────────────────────────
 
     def trash(self, aid: str, by: Optional[str] = None) -> None:
         """Moves an agent to the trash: its row is kept as JSON, its versions
@@ -323,7 +323,7 @@ class AgentStore:
             self.delete(r["id"])
         return len(old)
 
-    # ── automatic backup (SPEC §185) ────────────────────────────────────────
+    # ── automatic backup (SPEC §186) ────────────────────────────────────────
 
     def backup_prefs(self, user_id: str) -> Dict[str, Any]:
         rows = self._rows("SELECT * FROM agent_backup_prefs WHERE user_id=?", (user_id,))
@@ -360,7 +360,7 @@ class AgentStore:
                 c.execute("INSERT INTO agent_versions (agent_id, n, snapshot, created_by, created_at, note) "
                           "VALUES (?,?,?,?,?,?)",
                           (aid, n, json.dumps(snapshot, ensure_ascii=False), by, time.time(), note))
-                # the hub base (SPEC §185.4) is the merge's ancestor: never pruned
+                # the hub base (SPEC §186.4) is the merge's ancestor: never pruned
                 base = c.execute("SELECT hub_base FROM agents WHERE id=?", (aid,)).fetchone()
                 c.execute("DELETE FROM agent_versions WHERE agent_id=? AND n<=? AND n IS NOT ?",
                           (aid, n - MAX_VERSIONS, base[0] if base else None))

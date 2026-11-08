@@ -1,0 +1,224 @@
+package io.github.enricof64.eri.chat.projects
+
+import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.net.normalizeServerUrl
+import io.github.enricof64.eri.shared.spaces.SpaceRules
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * «Mappe» of a work project in ERI Chat (SPEC §181, §185): the same server API as the
+ * web's tab — `GET …/maps` (state), `POST …/maps/generate` («Genera / Aggiorna» with the
+ * person's model and language), `GET …/maps/floorplan/view` (the map as a self-contained
+ * page, shown in the artifacts' locked WebView). Read-only otherwise: the project's
+ * «solo locale» override stays on the web. Parsing is pure and unit-tested.
+ */
+data class MapsView(
+    /** none | active | ready | failed | unavailable (the web's `mapsState`). */
+    val phase: String,
+    val state: String = "",
+    val position: Int? = null,
+    val calls: Int? = null,
+    val commit: String = "",
+    /** Unix seconds of the map, null = unknown. */
+    val generatedAt: Long? = null,
+    /** Commits of the default branch since the map, null = unknown. */
+    val behind: Int? = null,
+    val model: String = "",
+    val language: String = "",
+    val error: String = "",
+    val reason: String = "",
+    /** generate | update | null (no permission, or a job is running). */
+    val action: String? = null,
+    val hasMap: Boolean = false,
+    val history: List<MapsEntry> = emptyList(),
+    val choices: MapsChoices = MapsChoices(),
+) {
+    val stale: Boolean get() = (behind ?: 0) > 0
+    val active: Boolean get() = phase == "active"
+}
+
+/** An earlier map (the server keeps a short history). */
+data class MapsEntry(val commit: String, val generatedAt: Long?, val model: String, val language: String)
+
+data class MapsChoices(
+    val cloudAvailable: Boolean = false,
+    /** no_key | policy, when the cloud model is not available. */
+    val cloudReason: String = "no_key",
+    val cloudLabel: String = "",
+    val defaultModel: String = "local",
+    val languages: List<String> = CodeMaps.LANGUAGES,
+    /** The project's last language ("" = none yet). */
+    val language: String = "",
+)
+
+/** The person's pick for the next run. */
+data class MapsPick(val model: String, val language: String)
+
+object CodeMaps {
+    val ACTIVE = listOf("queued", "waiting", "running")
+    val LANGUAGES = listOf("it", "en", "fr", "es", "de")
+
+    fun parse(d: JsonObject): MapsView {
+        val st = d.obj("status")
+        val meta = d.obj("meta")
+        val state = st?.str("state").orEmpty()
+        val active = state in ACTIVE
+        val failed = state == "failed"
+        val phase = when {
+            active -> "active"
+            meta != null -> "ready"
+            failed -> "failed"
+            d.bool("available") == false -> "unavailable"
+            else -> "none"
+        }
+        val canGenerate = d.bool("can_generate") == true
+        return MapsView(
+            phase = phase,
+            state = state,
+            position = st?.int("position")?.takeIf { active },
+            calls = st?.obj("progress")?.int("llm_calls")?.takeIf { active },
+            commit = meta?.str("commit").orEmpty().take(7),
+            generatedAt = meta?.time("generated_at"),
+            behind = d.int("behind"),
+            model = meta?.str("model").orEmpty(),
+            language = meta?.str("language").orEmpty().takeIf { it in LANGUAGES }.orEmpty(),
+            error = if (failed) st?.str("error")?.ifBlank { null } ?: "error" else "",
+            reason = d.str("reason").orEmpty(),
+            action = if (canGenerate && !active) (if (meta != null) "update" else "generate") else null,
+            hasMap = meta != null,
+            history = (d["history"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { h ->
+                MapsEntry(h.str("commit").orEmpty().take(7), h.time("generated_at"), h.str("model").orEmpty(),
+                    h.str("language").orEmpty())
+            },
+            choices = parseChoices(d.obj("choices")),
+        )
+    }
+
+    fun parseChoices(c: JsonObject?): MapsChoices {
+        if (c == null) return MapsChoices()
+        val cloud = (c["models"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.str("id") == "cloud" }
+        val langs = (c["languages"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() }
+            .filter { it in LANGUAGES }.ifEmpty { LANGUAGES }
+        val available = cloud?.bool("available") == true
+        return MapsChoices(
+            cloudAvailable = available,
+            cloudReason = if (available) "" else cloud?.str("reason")?.ifBlank { null } ?: "no_key",
+            cloudLabel = cloud?.str("label").orEmpty(),
+            defaultModel = c.str("default_model") ?: "local",
+            languages = langs,
+            language = c.str("language").orEmpty(),
+        )
+    }
+
+    /**
+     * The pick shown (the web's `mapsChoice`): model = picked, else the server's default,
+     * cloud only while available; language = picked, else the project's last, else the UI
+     * language when offered, else the first.
+     */
+    fun pick(c: MapsChoices, uiLang: String, picked: MapsPick? = null): MapsPick {
+        val want = picked?.model?.ifBlank { null } ?: c.defaultModel
+        val model = if (want == "cloud" && c.cloudAvailable) "cloud" else "local"
+        val ui = uiLang.take(2).lowercase()
+        val language = listOfNotNull(picked?.language, c.language, ui).firstOrNull { it in c.languages }
+            ?: c.languages.firstOrNull() ?: "it"
+        return MapsPick(model, language)
+    }
+
+    /** The body of «Genera / Aggiorna». */
+    fun generateBody(p: MapsPick, tool: String = "floorplan"): JsonObject = buildJsonObject {
+        put("tool", tool)
+        put("model", if (p.model == "cloud") "cloud" else "local")
+        if (p.language in LANGUAGES) put("language", p.language)
+    }
+
+    private fun JsonObject.obj(k: String) = this[k] as? JsonObject
+    private fun JsonObject.prim(k: String) = this[k] as? JsonPrimitive
+    private fun JsonObject.str(k: String): String? = prim(k)?.takeIf { it.isString }?.content
+    private fun JsonObject.bool(k: String): Boolean? = prim(k)?.booleanOrNull
+    private fun JsonObject.int(k: String): Int? = prim(k)?.takeIf { !it.isString }?.intOrNull
+
+    /** `generated_at`: unix seconds, or an ISO-8601 string (seconds then). */
+    private fun JsonObject.time(k: String): Long? {
+        val p = prim(k) ?: return null
+        if (!p.isString) return p.longOrNull ?: p.content.toDoubleOrNull()?.toLong()
+        return runCatching { java.time.OffsetDateTime.parse(p.content).toEpochSecond() }.getOrNull()
+            ?: runCatching { java.time.Instant.parse(p.content).epochSecond }.getOrNull()
+    }
+
+    private fun JsonPrimitive.contentOrNullSafe(): String? = if (isString) content else null
+
+    private fun JsonArray?.orEmpty(): List<JsonElement> = this ?: emptyList()
+
+    /** Maps exist only in work spaces (the web: «solo negli spazi di lavoro»). */
+    fun available(spaceId: String?): Boolean = SpaceRules.isWorkId(spaceId)
+}
+
+/** Client of the maps routes for ONE work space (the space header too, as WorkApi does). */
+class CodeMapsApi(serverUrl: String, private val token: String, private val http: HttpClient, private val spaceId: String) {
+    private val baseUrl = normalizeServerUrl(serverUrl)
+    private fun p(pid: String) = "$baseUrl/v1/app/spaces/${spaceId.encodeURLPathPart()}/projects/${pid.encodeURLPathPart()}/maps"
+    private fun HttpRequestBuilder.auth() { bearerAuth(token); header(SpaceRules.HEADER, spaceId) }
+
+    suspend fun state(projectId: String): MapsView =
+        CodeMaps.parse(decode(call { http.get(p(projectId)) { auth() } }))
+
+    /** The map page (self-contained HTML: inline script, no network). */
+    suspend fun viewHtml(projectId: String): String = call { http.get("${p(projectId)}/floorplan/view") { auth() } }.bodyAsText()
+
+    suspend fun generate(projectId: String, pick: MapsPick) {
+        call {
+            http.post("${p(projectId)}/generate") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(CodeMaps.generateBody(pick).toString())
+            }
+        }
+    }
+
+    private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
+        val resp = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+        if (!resp.status.isSuccess()) {
+            val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+            val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+            throw BrainApiException(resp.status.value, detail?.code ?: "http_${resp.status.value}",
+                detail?.message ?: text.take(200).ifBlank { resp.status.description })
+        }
+        return resp
+    }
+
+    private suspend fun decode(resp: HttpResponse): JsonObject = try {
+        BrainJson.parseToJsonElement(resp.bodyAsText()) as? JsonObject ?: JsonObject(emptyMap())
+    } catch (e: Exception) {
+        throw BrainApiException(resp.status.value, "decode", "Unexpected response format: ${e.message}", e)
+    }
+}

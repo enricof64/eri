@@ -120,6 +120,12 @@ class ChatContainer(private val context: Context) {
     private val buses = HashMap<String, ConversationBus>()
     fun busFor(profileId: String): ConversationBus = synchronized(buses) { buses.getOrPut(profileId) { ConversationBus() } }
 
+    /** SPEC brain-assist §182.5: the person's preferences of this app (theme, focus, gallery) synced with the server. */
+    val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
+        context, profiles, http, appScope,
+        listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context), io.github.enricof64.eri.chat.settings.ChatUiPrefs.Binding(context)),
+    )
+
     /** Stable per-install id for `hello.device_id`. */
     val deviceId: String = PrefsKeyValueStorage(context).let { kv ->
         kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
@@ -139,6 +145,8 @@ class ChatApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = ChatContainer(this)
+        io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
+        io.github.enricof64.eri.chat.settings.ChatUiPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         // channels exist before the first notification (visible in Android settings)
         io.github.enricof64.eri.chat.push.ChatNotifier.createChannels(this)
         // a conversation back on screen: its notification goes

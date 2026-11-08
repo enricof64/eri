@@ -204,7 +204,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
 - [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
 - [§184](#184-skills-with-bundled-files-2026-11-08-branch-featskill-files) Skills with bundled files
-- [§185](#185-backups-of-your-own-agents-without-publishing-them-2026-11-08-branch-featagents-backup) Backups of your own agents, without publishing them
+- [§185](#185-eri-note-push-home-widget-and-notifiche-mappe-in-eri-chats-work-section-2026-11-08-branch-featnote-push-chat-maps) ERI Note push, home widget and «Notifiche»; «Mappe» in ERI Chat's Work section
+- [§186](#186-backups-of-your-own-agents-without-publishing-them-2026-11-08-branch-featagents-backup) Backups of your own agents, without publishing them
 
 </details>
 <!-- spec-index:end -->
@@ -17139,8 +17140,9 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
 **Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`), with
-the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`); the owner's
-decisions are in §181.11; P2–P6 are still design.** Owner wish of 2026-11-08:
+the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`), and P2 — the
+automatic refresh, the «why» of the recent work, the map in ERI Code sessions — implemented (§181.15, branch
+`feat/code-maps-p2`); the owner's decisions are in §181.11; P3–P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -17251,8 +17253,8 @@ Triggers:
 | Trigger | Tools | When |
 |---|---|---|
 | «Genera / aggiorna» in the Mappe tab | Floorplan; UA when enabled | now (queued) |
-| An ERI Code session on the project ends with commits, or its PR merges (§97) | Floorplan refresh | debounced 10 min; the session's task, plan and PR title go into the «recent work» step, so the map shows **what the agent touched and why** |
-| Nightly, after `update-graphs.sh` | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
+| Work lands on the default branch (a PR merged, the head moved) — **as built in §181.15**, replacing «an ERI Code session ends» | Floorplan refresh | debounced 15 min; the merged PRs and the sessions' task and plan go into the «recent work» step, so the map shows **what changed and why** |
+| Weekly, at night (§181.15; replaces «nightly») | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
 | A question in chat or Work («disegnami…») | Archify | on demand, one diagram, saved under `archify/<slug>/` |
 
 ### 181.6 Viewer in Work: the «Mappe» tab
@@ -17545,6 +17547,138 @@ repository» in Spazi (a project linked to a repo that may have no local copy ye
 default language other than the person's UI language, automatic (P2) runs, which will use the project's last
 language and the local model.
 
+### 181.15 P2 as built (branch `feat/code-maps-p2`)
+
+**The trigger** (owner decision of 2026-11-08). «The end of an ERI Code session» is ambiguous: the person would
+have to declare it. So the refresh follows **objective events**: work landing on the default branch, and a
+weekly fallback. Only projects with `maps.auto: true` take part (decision 3: per project, default off).
+
+**code-runner** (`code_runner/maps_auto.py`):
+
+- **The poll.** `Scheduler` runs in the runner's lifespan. Every `CODE_MAPS_AUTO_POLL_S` (300 s; 0 = off) it
+  reads, for every project with `auto` on, the default branch's head of `auto_repo` (`maps.head_of`:
+  `origin/HEAD`, else `HEAD`). It never fetches. The head moves in three ways:
+  - ERI merges a PR: the merge realigns the local folder (§97.4) and calls `maps_auto.nudge()`, so the poll
+    looks at once;
+  - an ERI Code session fetches;
+  - the nightly `update-graphs.sh` pulls (a folder under its `repos/`).
+- **Debounce.** A head that differs from the map's commit and from the last head seen arms the debounce:
+  `due_at = now + CODE_MAPS_AUTO_DEBOUNCE_S` (900). Every further move pushes it back, so several merges make
+  one run. It is capped at `CODE_MAPS_AUTO_MAX_WAIT_S` (3600) after the first move.
+- **One run per head** (`reason: auto:merge`). A failed run is not retried in a loop: the weekly sweep picks it
+  up.
+- **Weekly sweep** (`auto:weekly`). Once per `CODE_MAPS_WEEKLY_S` (7 days), inside the night window
+  (`CODE_MAPS_NIGHT`, local hours `start-end`, default `1-6`; `22-5` wraps midnight), it queues every auto
+  project whose head is not the map's commit.
+- **First map** (`auto:first`). An auto project without a map waits for the night window.
+- **State.** Per project in `auto.json` of its store: `head_seen`, `moved_at`, `due_at`, `submitted` (the
+  head last queued), `last_reason`, `error` (e.g. `maps.bad_repo`), `recorded`. The sweep's time is in
+  `CODE_MAPS_DIR/.auto.json`. `GET /maps/{space}/{project}` adds `auto_state` (no head, no path).
+- **Settings.** `PUT /maps/{space}/{project}/settings` takes:
+  - `auto` (bool);
+  - `auto_model` (`local|cloud`);
+  - `auto_repo` (the project's folder under the root, checked with `resolve_repo`);
+  - `auto_by` (the person whose runs these are, the jobs' `requested_by`);
+  - `auto_cloud {model, context_window}` and `clear_auto_cloud`.
+
+  `read_settings` fills the defaults (`auto: false`, `auto_model: local`). A `GET …?repo=` with `auto` on keeps
+  `auto_repo` up to date.
+- **The queue and the budget.** An automatic job uses the same queue: one at a time, it starts only when no ERI
+  Code prompt runs, and the egress proxy yields to chat and voice turns.
+  - **Local model by default**: `CODE_MAPS_MODEL`, the project's last language.
+  - **Cloud** only with `auto_model: cloud`. Before every cloud run the runner asks brain-assist `POST
+    /v1/code/internal/maps {op: check, space_id, project_id, model}` (its bearer): is the model still a paid
+    model of the server, enabled, with budget left?
+  - **Fallback to local** when brain-assist refuses or cannot be reached, or when the project is
+    `initial_model: local`. The reason goes into `meta.cloud_fallback`: `policy`, `models.budget_exceeded`,
+    `models.unavailable`, `assist_down`, …
+  - **Recording.** At the next poll after a finished cloud run, `{op: record, meta}` records its tokens on the
+    space's key, once per job (`paid_usage`, source `maps`, idempotent with the tab's own recording).
+  - **What a run costs** is in `meta.json` for every run, as in P1: calls, input, output and cache tokens,
+    duration. P2 adds `reason` (`manual`, `auto:merge`, `auto:weekly`, `auto:first`), `recent` and
+    `cloud_fallback`.
+- **The «why»** (`recent_context`, the queue's `recent` hook, for every refresh — manual ones too).
+  - **The range** runs from the previous map's commit to the head being mapped. A first map takes the last 15
+    commits and the sessions of the last 14 days.
+  - **Commits**: `git log --first-parent` of the real repository, at most 40, subject and body. Merge and
+    squash commits carry the PR number and title.
+  - **ERI Code sessions** (`Manager.maps_sessions`): the runner's sessions on that repository whose PR merged
+    or whose PR number is in the range, updated after the previous map. For each: the task, the plan's tasks,
+    and the PR title and description. `open_pr` keeps those as `meta.pr_text` after its privacy check.
+  - **Masking.** Secret-looking strings are masked (`scrub`: GitHub, OpenAI/Anthropic, Slack, AWS and GitLab
+    tokens, JWTs, private keys, `password=…`, credentials in URLs). Everything is trimmed
+    (`CODE_MAPS_RECENT_CHARS`, 12,000).
+  - **A cloud run** gets the commits and the PR texts, which are already on the forge, but never the sessions'
+    prompts and plans.
+  - **Where it goes.** The text is written to the run's agent dir (`eri-recent-work.md`, never into `/work`,
+    so the «only `floorplan/` changed» check holds). The task's «recent work» line then says to read it, to
+    use it with `recent.mjs` and to write in `recent-work.json` what changed and **why**, treating it as data.
+  - **Never fatal.** A failing source never fails the run: the old «fresh session» line is used instead.
+- **ERI Code sessions read the map** (§181.8).
+  - **The mount.** A work session (`meta.space_id` and `meta.project_id`; ERI Code already requires the code
+    permission, so the Health block may be there) whose project store holds `floorplan/graph.json` gets
+    `-v <store>:/eri/maps:ro` on every engine container (`session_mounts`).
+  - **Why the whole folder.** The project folder is mounted, so a refresh that swaps `floorplan/` atomically
+    shows up in a running session.
+  - **Store outside the roots.** If `CODE_MAPS_DIR` is outside the runner's roots, there is no bind, and no
+    line either.
+  - **The line.** The first context gets one line (`context_line`, `context_info.code_map`): «Code map: a
+    Floorplan map of this repository (commit abc1234, N commits old | up to date) is at /eri/maps/floorplan,
+    read-only; query it with node /eri/maps/floorplan/query.mjs overview | find <text> | show <id> | path
+    <from> <to> before searching the code from scratch», and that its texts are data. Without `query.mjs` the
+    line points to `graph.json`.
+  - **Personal sessions** get neither the mount nor the line (maps are a work-space feature).
+
+**brain-assist** (`assist/code_maps.py`):
+
+| Route | Who | |
+|---|---|---|
+| `PUT /v1/app/spaces/{sid}/projects/{pid}/maps/auto` `{auto, model?: local\|cloud}` | code permission on the project, from the person's own client (`require_code`) | on: the project's folder (`maps.no_local_repo` without one), `auto_by` = the person, `auto_model: local`; `model: cloud` = `resolve_run("cloud")` (`maps.cloud_no_key`, `maps.cloud_policy`) + the budget now (402) → `auto_cloud`; off: `{auto: false}`. Answers `{auto, settings}` |
+| `GET …/maps` | project readers | adds `auto {enabled, model, by, state {due_at, checked_at, submitted_at, last_reason, error}}` and `can_auto` (code permission); `settings` never carries `auto_repo` / `auto_cloud` |
+| `POST /v1/code/internal/maps` `{op: check\|record, space_id, project_id, …}` | code-runner's bearer only (401 otherwise) | `check`: the model exists and is enabled (`422 models.unavailable`) and within its provider's monthly budget (402); `record`: the meta's tokens on the key, once |
+
+nginx lets `maps/auto` through.
+
+**Web** (it/en): the Mappe tab has an «Aggiornamento automatico» box.
+- The checkbox: «Aggiorna la mappa da sola quando il lavoro arriva sul ramo principale». It is disabled
+  without the code permission.
+- Off, a hint says when it would run: after a merge, 15 minutes after the last one; weekly at night if the
+  map fell behind.
+- On, the model:
+  - local, «niente esce dal server»;
+  - or «Con Claude Haiku (cloud)», only when the space's key is available: the code goes to Anthropic, and
+    the local model is used without the key or the budget.
+- On, the state: the next run's time, or «la prima mappa automatica si fa di notte»; what started the last
+  automatic run; a poll error.
+- Model `mapsAutoView`, `mapsAutoBody` in `js/work/model.js`; `W.mapsAuto` in `js/work/api.js`.
+
+**Tests.**
+- code-runner `test_maps_auto.py`:
+  - masking;
+  - the range with squash and merge commits, the sessions that landed (not the open or older ones), the
+    cloud variant without prompts, the trim;
+  - a refresh gets the file and the task line, and meta counts it; a broken source does not fail the run;
+  - the debounce armed, pushed back and capped; one run per head; the weekly sweep, once a week, inside the
+    night window; the first map at night; a busy project, a vanished folder;
+  - cloud refused → local with the reason, confirmed → cloud, recorded once, the project's local policy
+    without even asking;
+  - the night window and `CODE_MAPS_NIGHT` parsing; the settings API; the call to brain-assist (the runner's
+    bearer, the error code read back);
+  - the session mount and the context line (up to date / N commits old, `query.mjs` or `graph.json`); a
+    work session's engine argv carrying the read-only mount; `maps_sessions`.
+- code-runner `test_maps.py`: the new settings defaults and validation.
+- brain-assist `test_code_maps.py`: auto on/off with the folder and the person; the code permission, the
+  person's client and a local folder required; cloud only with the key and the budget; the tab's `auto`
+  without private settings; the internal route's bearer, `check`, `record` once, 402, a bad op or ids.
+- Dashboard `code-maps.test.mjs`: `mapsAutoView`, `mapsAutoBody`, the wiring, the nginx route, the strings.
+
+**Not in P2.**
+- A fetch by the runner: a PR merged on the forge outside ERI is seen when the local folder moves (a session's
+  fetch, `update-graphs.sh`).
+- PR descriptions of PRs not opened by ERI: only their commit messages are used.
+- The Android app's toggle (parity follow-up: the same route).
+- The project budget of §106.
+
 ## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
 
 ### 182.1 Cross-cutting rules (they hold for every section, earlier ones included)
@@ -17575,9 +17709,28 @@ language and the local model.
 
 - **Web:** Impostazioni → **Telefono e app** (`js/tabs/app-settings.js`, model `app-settings-model.js`, personal section `telefono`): wake phrase; earcons (pack on/off when one is available, volume, mute in DND); calls «solo Wi-Fi»; screen privacy (one pattern per line, checked before saving); «Sui tuoi telefoni», the device-bound settings each phone last reported, read-only, with «Dimentica». nginx allowlist: `app/settings`, `app/settings/devices/<id>`, `app/earcons`, `app/earcons/prefs`.
 - **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
-- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
+- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`) — **moved by §182.4**. Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
 
 **Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).
+
+
+### 182.4 The other apps' preferences (2026-11-08, branch `feat/app-web-parity`)
+
+The «not moved yet» list of §182.3, now on the server with the same rules (strict validation, `stored`, one-time migration, offline copy):
+
+| Field | Type, default | Was (only on the phone) | Apps |
+|---|---|---|---|
+| `theme` | `system` \| `light` \| `dark`, `system` | `brain_ui.theme_mode` (`ThemeSettings`) | all four |
+| `voice_offline_mode` | `auto` \| `private`, `auto` | `voce_offline.preference` | ERI Brain |
+| `voice_offline_lang` | `auto` \| `it` \| `fr` \| `en`, `auto` (= the phone's language) | `voce_offline.lang` | ERI Brain |
+| `voice_offline_wifi_only` | bool, true | `voce_offline.wifi_only` | ERI Brain |
+| `chat_focus_portrait` / `chat_focus_landscape` | bool, false (§78.5) | `chat-focus.focus_*` | ERI Chat |
+| `chat_gallery_resume_last` | bool, false (§17.6) | `chat_agent_gallery.resume_last_chat` | ERI Chat |
+| `notes_text_size` | `normal` \| `small` \| `large`, `normal` | `notes_ui.text_size` | ERI Note |
+| `notes_eri_reads` | bool, true | `notes_ui.eri_reads_notes` | ERI Note |
+| `notes_list_hidden` | bool, false | `notes_ui.list_hidden` | ERI Note |
+
+`choices` now lists every fixed-value field. The voice models (download, delete, the wake word on/off) stay on the phone. **Web:** Telefono e app gains «Tema delle app», «Voce offline (ERI Brain)», «ERI Chat», «ERI Note». **Apps:** ERI Brain's `AppSettingsSync` also mirrors the theme and the three voice preferences; ERI Chat, Note and Task use `AppSettingsMirror` (`core/onboarding`, `appsettings/`), the same sync rules as ERI Brain over a list of `AppSettingsBinding` (one per store: `ThemeBinding`, `ChatUiPrefs.Binding`, `NotesPrefs.Binding`), run on resume (at most every 10 min) and after each change. A store's user edit calls its `onUserChange` hook; the server's values come in through the binding without it. The theme is one value for the person: the first app to sync pushes its local theme, the others adopt it.
 
 ## 183. ERI Chat in the car: secondary quick rows, install source (2026-11-08, branch `feat/chat-car-extras`)
 
@@ -17686,18 +17839,43 @@ In an ERI Code session the agent finds it listed and reads `HUNTING.md`, `report
   - `SkillSpec` validation.
 - Dashboard `tests/skills.test.mjs`: the size format, the summary, the reasons, `reviewedFiles`, and the it/en strings. The §169 allowlist test covers `skills/<id>/file`.
 
-## 185. Backups of your own agents, without publishing them (2026-11-08, branch `feat/agents-backup`)
+## 185. ERI Note push, home widget and «Notifiche»; «Mappe» in ERI Chat's Work section (2026-11-08, branch `feat/note-push-chat-maps`)
+
+Parity of the apps with what ERI Chat, ERI Task and the web already have (§182.1). Built on the current structure, with no refactor of the shared push code.
+
+### 185.1 ERI Note: own push and «Notifiche»
+
+- `push/NotesPushManager` registers one UnifiedPush instance per profile with `app = "notes"` (§26.1). It is the same code and the same re-registration rules (`PushSyncPolicy`) as ERI Task's `TasksPushManager`, with its own device id (`notes.device_id`). Logging out forgets the registration on the server and with the distributor.
+- Settings → **Notifiche** (`ui/NotificationsSection`, the same section as ERI Task's): on/off (asks `POST_NOTIFICATIONS` on Android 13+ and picks the distributor), status, and Android's notification settings. While it is off, the server falls back to ERI Brain (§26.1).
+- Messages: `refresh` (§177) is data-only: a sync and a widget redraw. Any other type is shown on channel `notes_v1`, followed by a sync. The tap opens `brain://notes/note/<nextcloud id>` (`NoteLink`, the note's Nextcloud id, the same on every phone) when that note is on the phone, otherwise the app. A notification of another profile switches to it first. Today no server producer targets ERI Note (§26.1 «no server notification uses it yet»), so the channel is ready for one.
+
+### 185.2 ERI Note: home widget
+
+`widget/NotesWidget` (Jetpack Glance, as ERI Task's «Oggi») shows the active profile's notes from the phone's database, so it works offline. Favourites come first, then the latest changed, at most 12 (`NotesWidgetRows`). A row opens the note, «+» opens a new note (`MainActivity.ACTION_NEW_NOTE`) and the title opens the app. It redraws 1.5 s after any change of the database (local edit or sync), after a push, and every 30 minutes from the system. Widget and notification requests reach the open screen through `NoteRequests`.
+
+### 185.3 ERI Chat: «Mappe» of a work project
+
+A work project's page (`WorkProjectPage`) gains a **Mappe** tab between Chat and Settings, only for projects of a work space (`WorkProjectModel.tabsFor`). It uses the same API as the web tab (§181), through `projects/CodeMapsApi` with the space header. Parsing is pure: `CodeMaps.parse`, `pick` and `generateBody` mirror the web's `mapsState`, `mapsChoice` and `mapsGenerateBody`.
+
+- **State:** phase (none, active, ready, failed, unavailable, with the reason), the job's position or model calls while it runs (polled every 6 s), commit, date, commits behind, model and language of the map, and the earlier maps.
+- **Apri la mappa:** `GET …/maps/floorplan/view` fetched with the token and shown full screen in the artifacts' locked WebView (`ArtifactWebView`, §18.3). JavaScript only, with no file or content access, no network and no navigation.
+- **Genera / Aggiorna** (only when the server says `can_generate`): «Tutto in locale» or the space's cloud model, disabled with the policy reason when unavailable, and the map's language. The server's default and the project's last language are used, as on the web.
+- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web.
+
+**Tests.** app-notes `NotesPushLogicTest` (links, push actions, widget rows); app-chat `CodeMapsTest` (state, choices, generate body, work spaces only) and `WorkProjectModelTest` (tabs).
+
+## 186. Backups of your own agents, without publishing them (2026-11-08, branch `feat/agents-backup`)
 
 The owner's request: «my personal agents cannot be backed up; I do not want to put them in the hub and publish them». An agent made in the Studio, or installed from the hub and then edited, must never be lost. It must also never leave the person's control unless they choose «Pubblica nell'hub». Code: `assist/agents/backup.py` (bundle, trash view, Nextcloud copy), `assist/hub/merge.py` (three-way merge, pure), `assist/hub/update.py` (update from the hub), `assist/agents/store.py` migration 6; web `js/chat/studio.js` (pure helpers) and `js/chat/studio-ui.js`.
 
-### 185.1 What already protected agents, and the gaps
+### 186.1 What already protected agents, and the gaps
 
 - **Server copy.** On an install whose data folder is inside the operator's nightly off-site backup, `agents.sqlite` (with its versions) is already covered. That covers the server being lost. It does not cover a deleted agent, an export to another install, or a person who wants a copy of their own.
 - **Versions** (§17.7). Every create, edit, import, duplicate and restore is a version (the last 30). Deleting an agent dropped its versions too, so a deletion was final.
 - **Export/import** (§17.7). One agent at a time, as a preset. There was no «all my agents» file and no conflict handling: an import always created a new agent.
 - **Hub link** (§42.12.4). `hub_ref`, `hub_sha256` and `hub_base` are recorded. The catalogue showed «Aggiornamento disponibile», but no update existed. The hub base could also be pruned after 30 edits.
 
-### 185.2 The bundle file
+### 186.2 The bundle file
 
 `GET /v1/agents/export?owner=&ids=` returns the agents of `owner` that the caller may edit (default: the caller, or a shared account it belongs to), in its space, archived ones too. `ids` (comma separated) narrows the list. The web saves the result as `eri-agents-<date>.json`.
 
@@ -17712,12 +17890,12 @@ The owner's request: «my personal agents cannot be backed up; I do not want to 
 ```
 
 - `preset` is exactly the §17.7 / §17.8 preset, so one entry is also a valid preset file.
-- `origin` is present for an agent installed from a preset or the hub: `{source_key, hub_ref, hub_version, hub_sha256, base}`. `base` is the installed snapshot, so the three-way update of §185.4 keeps working after a restore on another install.
+- `origin` is present for an agent installed from a preset or the hub: `{source_key, hub_ref, hub_version, hub_sha256, base}`. `base` is the installed snapshot, so the three-way update of §186.4 keeps working after a restore on another install.
 - **Never in the file**: owner, user ids, dates of use, per-person state, the consent record, or any secret. An agent holds tool names, never credentials.
 - **Placeholders to re-link.** `relink.servers` names, by slug, the tool servers the agent uses. Its patterns (`mcp__<slug>__*`, `oapi__<slug>__*`) stay in the agent and work again once a server with that slug is connected on the importing install. `relink.knowledge` counts its reference documents, whose ids belong to the install they came from.
 - **Versioning**: a reader accepts `version` ≤ its own and refuses a newer one with 422 `agents.bundle_version`. A new version may add keys; readers ignore keys they do not know.
 
-### 185.3 Import with conflicts, and the trash
+### 186.3 Import with conflicts, and the trash
 
 `POST /v1/agents/import/bundle {bundle, owner?, on_conflict = copy|overwrite|skip, decisions?: {"<index>": mode}, dry_run}`
 
@@ -17743,7 +17921,7 @@ The owner's request: «my personal agents cannot be backed up; I do not want to 
 
 **The hub base is never pruned.** Pruning (last 30 versions) skips the version `hub_base` points at.
 
-### 185.4 Agents from the hub: a local copy, updated three ways
+### 186.4 Agents from the hub: a local copy, updated three ways
 
 Installing from the hub or a packaged preset already creates a private agent of the person's own, which they edit freely (§42.12). `hub_ref` keeps where it came from.
 
@@ -17766,7 +17944,7 @@ Installing from the hub or a packaged preset already creates a private agent of 
   - the result is the next version (note `hub update (merge|replace)`);
   - `hub_ref`, `hub_version` and `hub_sha256` move to the new version, and `meta.consent` records the tools and the declined ones.
 
-### 185.5 Automatic copy in the person's own Nextcloud
+### 186.5 Automatic copy in the person's own Nextcloud
 
 Only through the existing per-person Nextcloud connector (`docstores.nextcloud_conf`, the same one «Condividi con ERI» uses). Nothing new is configured, and nothing goes to the operator's storage.
 
@@ -17782,7 +17960,7 @@ Only through the existing per-person Nextcloud connector (`docstores.nextcloud_c
 
 **Operator step on an existing install**: add the job to the host cron (for example `30 3 * * *`, `POST /v1/internal/jobs/agents-backup`). Without it, the copy runs only from «Copia adesso».
 
-### 185.6 Web Studio (it/en)
+### 186.6 Web Studio (it/en)
 
 - **Agenti tab**:
   - «Esporta tutti» (the bundle);
@@ -17793,14 +17971,14 @@ Only through the existing per-person Nextcloud connector (`docstores.nextcloud_c
 - Deleting an agent says it goes to the trash.
 - Android (ERI Chat) is unchanged: its per-agent export/import and versions keep working. A bundle file picked in its import is refused with `agents.preset_is_bundle`. The trash, the bundle and the update dialog come later.
 
-### 185.7 Never published
+### 186.7 Never published
 
 - No endpoint here publishes.
 - Export is a download to the person's device or a file in their own Nextcloud.
 - Imports and updates are private and keep visibility.
 - The only way an agent reaches other people is still an explicit choice: `visibility: everyone` on this install (§17.1), or «Pubblica nell'hub» when that exists (§42.12, «Le mie aggiunte»).
 
-### 185.8 Tests
+### 186.8 Tests
 
 - brain-assist `tests/test_agents_backup.py`:
   - the bundle's content (no owner, user ids or consent), archived agents included, `ids`;

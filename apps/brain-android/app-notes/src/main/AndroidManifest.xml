@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- dictation into a note (asked the first time the mic is tapped) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- notes notifications (SPEC §185): asked when «Notifiche» is turned on (API 33+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Second Brain: «use the Second Brain profile»; ERI Chat: «ask about this note»
          (package visibility, API 30+). The signature permission that guards the
@@ -51,5 +53,27 @@
                 <data android:scheme="eri" android:host="oauth" android:path="/callback/notes" />
             </intent-filter>
         </activity>
+
+        <!-- UnifiedPush (SPEC §185): ERI Note's own endpoints and messages (instance = profile id) -->
+        <service
+            android:name=".push.NotesPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Home-screen widget (Jetpack Glance, SPEC §185): favourite and latest notes + new note -->
+        <receiver
+            android:name=".widget.NotesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_notes_info" />
+        </receiver>
     </application>
 </manifest>

@@ -1327,7 +1327,7 @@
         }
       },
       "appset": {
-        "intro": "Le impostazioni delle app che sono una tua scelta: si cambiano qui e valgono su tutti i tuoi telefoni. ERI Brain mostra e modifica gli stessi valori.",
+        "intro": "Le impostazioni delle app che sono una tua scelta: si cambiano qui e valgono su tutti i tuoi telefoni. Le app ERI mostrano e modificano gli stessi valori.",
         "error": "Impossibile caricare le impostazioni delle app: {message}",
         "saved": "Impostazioni aggiornate",
         "save": "Salva",
@@ -1376,6 +1376,52 @@
             "places_enabled": "Controllo dei luoghi",
             "push_enabled": "Notifiche push"
           }
+        },
+        "theme": {
+          "title": "Tema delle app",
+          "label": "Tema",
+          "value": {
+            "system": "Come il telefono",
+            "light": "Chiaro",
+            "dark": "Scuro"
+          },
+          "note": "Vale per ERI Brain, Chat, Note e Task. Il tema di questa pagina si sceglie nel browser."
+        },
+        "voice": {
+          "title": "Voce offline (ERI Brain)",
+          "mode": "Modalità",
+          "mode_value": {
+            "auto": "Automatica: server se risponde, telefono altrimenti",
+            "private": "Privata: tutto sul telefono"
+          },
+          "lang": "Lingua della voce",
+          "lang_value": {
+            "auto": "Quella del telefono",
+            "it": "Italiano",
+            "fr": "Français",
+            "en": "English"
+          },
+          "wifi_only": "Scarica i modelli della voce solo in Wi-Fi",
+          "note": "I modelli si scaricano e si cancellano sul telefono: qui scegli come usarli."
+        },
+        "chat": {
+          "title": "ERI Chat",
+          "focus_portrait": "Modalità focus in verticale (schermo largo)",
+          "focus_landscape": "Modalità focus in orizzontale (schermo largo)",
+          "resume_last": "Galleria degli agenti: riprendi l'ultima chat",
+          "note": "La modalità focus nasconde l'elenco delle chat e lascia solo la conversazione, sui pieghevoli aperti e sui tablet."
+        },
+        "notes": {
+          "title": "ERI Note",
+          "text_size": "Dimensione del testo",
+          "size": {
+            "small": "Piccola",
+            "normal": "Normale",
+            "large": "Grande"
+          },
+          "eri_reads": "ERI legge le note (il tasto di ERI nell'editor manda la nota al modello del server)",
+          "list_hidden": "Nascondi l'elenco delle note su schermo largo",
+          "note": "La dimensione vale per il testo delle note, non per il resto dell'app."
         }
       }
     },
@@ -4700,6 +4746,23 @@
           "fr": "Francese",
           "es": "Spagnolo",
           "de": "Tedesco"
+        },
+        "auto": {
+          "title": "Aggiornamento automatico",
+          "toggle": "Aggiorna la mappa da sola quando il lavoro arriva sul ramo principale",
+          "hint": "Spento: la mappa si aggiorna solo con «Aggiorna». Acceso: dopo un merge (15 minuti dall'ultimo, più merge insieme), e una volta a settimana di notte se è rimasta indietro.",
+          "cloud": "Con Claude Haiku (cloud): il codice del repository va ad Anthropic a ogni aggiornamento",
+          "on_local": "Acceso, con il modello locale: niente esce dal server. Le note «lavoro recente» dicono cosa è cambiato e perché (PR e sessioni di ERI Code).",
+          "on_cloud": "Acceso, con Claude Haiku (cloud): il codice del repository va ad Anthropic; se la chiave o il budget mancano, si usa il modello locale.",
+          "due": "Prossimo aggiornamento verso le {when}.",
+          "due_first": "Prima mappa automatica di notte (lavoro arrivato alle {when}).",
+          "first_night": "La prima mappa automatica si fa di notte.",
+          "error": "Controllo automatico non riuscito ({code}).",
+          "last": {
+            "merge": "L'ultimo aggiornamento è partito dopo un merge.",
+            "weekly": "L'ultimo aggiornamento è partito dal controllo settimanale.",
+            "first": "La prima mappa è partita da sola, di notte."
+          }
         }
       }
     },
