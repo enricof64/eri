@@ -7,6 +7,7 @@ import {
   presetFromAgent, parsePreset, exportFileName, draftFromBody, sourceState, groupTemplates,
   templateValues, agentsUsing, ownerChoices, serverPrefix, PRESET_KEYS,
   catalogAgentRows, integratedFor,
+  parseImport, bundleFileName, importDecisions, importCounts, updateChanges,
 } from '../js/chat/studio.js';
 
 test('SUBVIEWS contains agents, presets, sources, skills (no hub)', () => {
@@ -210,4 +211,46 @@ test('integratedFor: returns null when not found', () => {
   const items = [{ template: 'slack', state: 'connected' }];
   const result = integratedFor('github', items);
   assert.equal(result, null);
+});
+
+// ── backups (SPEC §186) ─────────────────────────────────────────────────────
+
+test('parseImport: bundle, preset, list, errors', () => {
+  const b = { format: 'eri.agents-bundle', version: 1, agents: [{ preset: { name: 'A' } }] };
+  assert.equal(parseImport(JSON.stringify(b)).count, 1);
+  assert.equal(parseImport(JSON.stringify({ name: 'Solo' })).count, 1);
+  assert.equal(parseImport(JSON.stringify([{ name: 'a' }, { name: 'b' }])).count, 2);
+  assert.equal(parseImport('{').error, 'json');
+  assert.equal(parseImport('[]').error, 'shape');
+  assert.equal(parseImport(JSON.stringify({ ...b, version: 2 })).error, 'version');
+  assert.equal(parseImport(JSON.stringify({ format: 'x', agents: [] })).error, 'shape');
+  assert.equal(parseImport(JSON.stringify({ description: 'no name' })).error, 'name');
+  assert.equal(parseImport('x'.repeat(2000001)).error, 'size');
+});
+
+test('bundleFileName uses the local date', () => {
+  assert.equal(bundleFileName(new Date(2026, 10, 8, 23, 0)), 'eri-agents-2026-11-08.json');
+});
+
+test('importDecisions only for conflicts and known modes', () => {
+  const res = [{ index: 0, target: { id: 'a' } }, { index: 1, target: null }, { index: 2, target: { id: 'b' } }];
+  assert.deepEqual(importDecisions(res, { 0: 'overwrite', 1: 'skip', 2: 'nope' }), { 0: 'overwrite' });
+  assert.deepEqual(importCounts([{ action: 'create' }, { action: 'copy', target: {} }, { action: 'error' }]),
+    { create: 1, copy: 1, overwrite: 0, skip: 0, error: 1, conflicts: 1 });
+});
+
+test('updateChanges: who changed what', () => {
+  assert.deepEqual(updateChanges([
+    { field: 'name', hub: true, mine: false, conflict: false },
+    { field: 'description', hub: false, mine: true, conflict: false },
+    { field: 'instructions', hub: true, mine: true, conflict: false },
+    { field: 'color', hub: true, mine: true, conflict: true },
+  ]).map(x => x.who), ['hub', 'mine', 'both', 'conflict']);
+});
+
+test('catalogAgentRows: an ignored hub version is not offered as an update', () => {
+  const hubData = { items: [{ kind: 'agent', id: 's', key: 'k', hub: 'h', installed_id: 'x', sha256: 'new' }], hubs: [] };
+  const inst = [{ id: 'x', hub: { sha256: 'old', ignored: 'new' } }];
+  assert.equal(catalogAgentRows(hubData, [], inst)[0].action, 'open');
+  assert.equal(catalogAgentRows(hubData, [], [{ id: 'x', hub: { sha256: 'old' } }])[0].action, 'update');
 });

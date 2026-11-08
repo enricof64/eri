@@ -278,6 +278,8 @@ def public(a: Dict[str, Any], acc: Any = None,
     if a.get("hub_ref"):
         out["hub"] = {"ref": a.get("hub_ref"), "version": a.get("hub_version"),
                       "sha256": a.get("hub_sha256"), "base": a.get("hub_base")}
+        if meta.get("hub_ignored"):       # SPEC §186.4: «Ignora» of that hub version
+            out["hub"]["ignored"] = meta["hub_ignored"]
     if meta.get("consent"):
         out["consent"] = meta["consent"]
     return out

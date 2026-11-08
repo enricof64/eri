@@ -219,7 +219,9 @@ export function catalogAgentRows(hubData, presets, agents) {
       if (!item.installed_id) {
         action = bundled ? 'install' : 'review';
       } else {
-        if (installed && installed.hub && installed.hub.sha256 && item.sha256 && installed.hub.sha256 !== item.sha256) {
+        // SPEC §186.4: «Ignora» hides that hub version (a newer one shows again)
+        if (installed && installed.hub && installed.hub.sha256 && item.sha256 && installed.hub.sha256 !== item.sha256
+            && installed.hub.ignored !== item.sha256) {
           action = 'update';
         } else {
           action = 'open';
@@ -268,4 +270,66 @@ export function integratedFor(templateId, items) {
   return (items || []).find(item =>
     item && item.template === templateId && (item.state === 'connected' || item.state === 'provided_by_server')
   ) || null;
+}
+
+// ── backups (SPEC §186) ─────────────────────────────────────────────────────
+
+export const BUNDLE_FORMAT = 'eri.agents-bundle';
+export const BUNDLE_MAX_BYTES = 2000000;
+export const IMPORT_MODES = ['copy', 'overwrite', 'skip'];
+
+/**
+ * An import file's text → `{ bundle, count }` or `{ error }` (`size`, `json`,
+ * `shape`, `version`). A bundle, a single preset or a list of presets: the
+ * server validates each entry; this only catches what is obviously not one.
+ */
+export function parseImport(text) {
+  const s = String(text ?? '');
+  if (s.length > BUNDLE_MAX_BYTES) return { error: 'size' };
+  let d;
+  try { d = JSON.parse(s); } catch { return { error: 'json' }; }
+  if (Array.isArray(d)) return d.length ? { bundle: d, count: d.length } : { error: 'shape' };
+  if (!d || typeof d !== 'object') return { error: 'shape' };
+  if ('format' in d) {
+    if (d.format !== BUNDLE_FORMAT || !Array.isArray(d.agents) || !d.agents.length) return { error: 'shape' };
+    if (typeof d.version !== 'number' || d.version > 1) return { error: 'version' };
+    return { bundle: d, count: d.agents.length };
+  }
+  if (!String(d.name || '').trim()) return { error: 'name' };
+  return { bundle: d, count: 1 };
+}
+
+/** `eri-agents-2026-11-08.json` (the date of `now`, local). */
+export function bundleFileName(now = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `eri-agents-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.json`;
+}
+
+/** The import's decisions for the server: index → mode, only for conflicts. */
+export function importDecisions(results, chosen) {
+  const out = {};
+  for (const r of results || []) {
+    if (!r || !r.target) continue;
+    const m = (chosen || {})[r.index];
+    if (IMPORT_MODES.includes(m)) out[String(r.index)] = m;
+  }
+  return out;
+}
+
+/** Counts of a plan/result: `{ create, copy, overwrite, skip, error, conflicts }`. */
+export function importCounts(results) {
+  const c = { create: 0, copy: 0, overwrite: 0, skip: 0, error: 0, conflicts: 0 };
+  for (const r of results || []) {
+    if (r.action in c) c[r.action] += 1;
+    if (r.target) c.conflicts += 1;
+  }
+  return c;
+}
+
+/** The hub update's field changes for display: `[{ field, who }]`, who = hub | mine | both | conflict. */
+export function updateChanges(changes) {
+  return (changes || []).map(c => ({
+    field: c.field,
+    who: c.conflict ? 'conflict' : (c.hub && c.mine ? 'both' : (c.hub ? 'hub' : 'mine')),
+  }));
 }
