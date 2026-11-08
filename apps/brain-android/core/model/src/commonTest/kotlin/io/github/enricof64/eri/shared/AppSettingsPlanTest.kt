@@ -60,4 +60,22 @@ class AppSettingsPlanTest {
         assertEquals("""{"label":"Phone","app":"brain","local":{"wake_word_on":true}}""",
             BrainJson.encodeToString(DeviceSettingsReport.serializer(), r))
     }
+
+    @Test fun otherAppsFieldsPushedAndApplied() {
+        // §182.5: theme, offline voice, ERI Chat and ERI Note preferences ride the same plan
+        val view = AppSettingsView(
+            settings = AppSettingsValues(theme = "dark", notesTextSize = "large", chatFocusPortrait = true, voiceOfflineLang = "fr"),
+            stored = listOf(F.THEME, F.NOTES_TEXT_SIZE, F.VOICE_OFFLINE_LANG),
+        )
+        assertEquals(setOf(F.CHAT_FOCUS_PORTRAIT, F.NOTES_ERI_READS),
+            AppSettingsPlan.push(view, dirty = emptySet(), localSet = setOf(F.THEME, F.CHAT_FOCUS_PORTRAIT, F.NOTES_ERI_READS)))
+        val a = AppSettingsPlan.apply(view, except = setOf(F.VOICE_OFFLINE_LANG))
+        assertEquals("dark", a.theme)
+        assertEquals("large", a.notesTextSize)
+        assertNull(a.chatFocusPortrait)     // not stored
+        assertNull(a.voiceOfflineLang)      // dirty here
+        val p = AppSettingsPlan.patch(AppSettingsValues(theme = "light", notesListHidden = true, voiceOfflineWifiOnly = false),
+            setOf(F.THEME, F.VOICE_OFFLINE_WIFI_ONLY))
+        assertEquals("""{"theme":"light","voice_offline_wifi_only":false}""", BrainJson.encodeToString(AppSettingsValues.serializer(), p))
+    }
 }

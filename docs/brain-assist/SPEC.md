@@ -17574,9 +17574,28 @@ language and the local model.
 
 - **Web:** Impostazioni → **Telefono e app** (`js/tabs/app-settings.js`, model `app-settings-model.js`, personal section `telefono`): wake phrase; earcons (pack on/off when one is available, volume, mute in DND); calls «solo Wi-Fi»; screen privacy (one pattern per line, checked before saving); «Sui tuoi telefoni», the device-bound settings each phone last reported, read-only, with «Dimentica». nginx allowlist: `app/settings`, `app/settings/devices/<id>`, `app/earcons`, `app/earcons/prefs`.
 - **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
-- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
+- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`) — **moved by §182.4**. Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
 
 **Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).
+
+
+### 182.4 The other apps' preferences (2026-11-08, branch `feat/app-web-parity`)
+
+The «not moved yet» list of §182.3, now on the server with the same rules (strict validation, `stored`, one-time migration, offline copy):
+
+| Field | Type, default | Was (only on the phone) | Apps |
+|---|---|---|---|
+| `theme` | `system` \| `light` \| `dark`, `system` | `brain_ui.theme_mode` (`ThemeSettings`) | all four |
+| `voice_offline_mode` | `auto` \| `private`, `auto` | `voce_offline.preference` | ERI Brain |
+| `voice_offline_lang` | `auto` \| `it` \| `fr` \| `en`, `auto` (= the phone's language) | `voce_offline.lang` | ERI Brain |
+| `voice_offline_wifi_only` | bool, true | `voce_offline.wifi_only` | ERI Brain |
+| `chat_focus_portrait` / `chat_focus_landscape` | bool, false (§78.5) | `chat-focus.focus_*` | ERI Chat |
+| `chat_gallery_resume_last` | bool, false (§17.6) | `chat_agent_gallery.resume_last_chat` | ERI Chat |
+| `notes_text_size` | `normal` \| `small` \| `large`, `normal` | `notes_ui.text_size` | ERI Note |
+| `notes_eri_reads` | bool, true | `notes_ui.eri_reads_notes` | ERI Note |
+| `notes_list_hidden` | bool, false | `notes_ui.list_hidden` | ERI Note |
+
+`choices` now lists every fixed-value field. The voice models (download, delete, the wake word on/off) stay on the phone. **Web:** Telefono e app gains «Tema delle app», «Voce offline (ERI Brain)», «ERI Chat», «ERI Note». **Apps:** ERI Brain's `AppSettingsSync` also mirrors the theme and the three voice preferences; ERI Chat, Note and Task use `AppSettingsMirror` (`core/onboarding`, `appsettings/`), the same sync rules as ERI Brain over a list of `AppSettingsBinding` (one per store: `ThemeBinding`, `ChatUiPrefs.Binding`, `NotesPrefs.Binding`), run on resume (at most every 10 min) and after each change. A store's user edit calls its `onUserChange` hook; the server's values come in through the binding without it. The theme is one value for the person: the first app to sync pushes its local theme, the others adopt it.
 
 ## 183. ERI Chat in the car: secondary quick rows, install source (2026-11-08, branch `feat/chat-car-extras`)
 

@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // SPEC brain-assist §182: the theme changed on the web reaches this phone
+        tasksContainer.appSettings.syncInBackground()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)

@@ -113,6 +113,8 @@ class AppContainer(context: Context) {
         val f = io.github.enricof64.eri.shared.appsettings.AppSettingsFields
         excludedApps.onUserChange = { appSettings.changed(f.SCREEN_EXCLUDED_APPS) }
         offlineVoice.onWakePhraseChanged = { appSettings.changed(f.WAKE_PHRASE) }
+        offlineVoice.onVoicePrefChanged = { field -> appSettings.changed(field) }
+        io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { appSettings.changed(f.THEME) }
     }
 
     /**
