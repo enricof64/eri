@@ -460,9 +460,9 @@ fun ChatHome(
     val shownText = stringResource(R.string.gallery_shown_done)
     val copyOfText = stringResource(R.string.gallery_copy_of)
     var agentPicker by remember { mutableStateOf(false) }
-    // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): this phone's choice
-    val galleryPrefs = remember { context.getSharedPreferences("chat_agent_gallery", android.content.Context.MODE_PRIVATE) }
-    var galleryResume by remember { mutableStateOf(galleryPrefs.getBoolean("resume_last_chat", false)) }
+    // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): the person's choice, on the server (§182.5)
+    val prefsRev by io.github.enricof64.eri.chat.settings.ChatUiPrefs.revision.collectAsStateWithLifecycle()
+    var galleryResume by remember(prefsRev) { mutableStateOf(io.github.enricof64.eri.chat.settings.ChatUiPrefs.galleryResume(context)) }
 
     val messageActions = MessageActions(
         onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
@@ -966,7 +966,7 @@ fun ChatHome(
                         }
                     },
                     onRetry = agents::refresh,
-                    onResume = { on -> galleryResume = on; galleryPrefs.edit().putBoolean("resume_last_chat", on).apply() },
+                    onResume = { on -> galleryResume = on; io.github.enricof64.eri.chat.settings.ChatUiPrefs.setGalleryResume(context, on) },
                 ),
                 modifier = modifier,
             )

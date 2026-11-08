@@ -10,7 +10,10 @@ test('normalizeSettings: defaults and tolerance', () => {
   for (const raw of [null, {}, { settings: null }]) {
     const v = M.normalizeSettings(raw);
     assert.deepEqual(v.settings, { wake_phrase: 'jarvis', earcon_volume: 0.35, earcon_mute_in_dnd: true,
-      calls_wifi_only: true, screen_excluded_apps: [] });
+      calls_wifi_only: true, screen_excluded_apps: [], theme: 'system', voice_offline_mode: 'auto',
+      voice_offline_lang: 'auto', voice_offline_wifi_only: true, chat_focus_portrait: false,
+      chat_focus_landscape: false, chat_gallery_resume_last: false, notes_text_size: 'normal',
+      notes_eri_reads: true, notes_list_hidden: false });
     assert.deepEqual(v.stored, []);
     assert.deepEqual(v.choices.wake_phrase, ['jarvis', 'ehi-eri']);
     assert.equal(v.maxApps, 100);
@@ -93,4 +96,28 @@ test('every label the page uses exists in both catalogues', () => {
   for (const cat of [it, en]) {
     for (const k of keys) assert.ok(k.split('.').reduce((o, p) => o?.[p], cat.appset) !== undefined, k);
   }
+});
+
+test('§182.5: the other apps\' fields normalized and patched', () => {
+  const v = M.normalizeSettings({
+    settings: { theme: 'dark', voice_offline_mode: 'private', voice_offline_lang: 'fr', voice_offline_wifi_only: false,
+      chat_focus_portrait: true, chat_gallery_resume_last: true, notes_text_size: 'large', notes_eri_reads: false,
+      notes_list_hidden: 'yes' },
+    choices: { theme: ['system', 'light', 'dark'] },
+  });
+  assert.equal(v.settings.theme, 'dark');
+  assert.equal(v.settings.voice_offline_mode, 'private');
+  assert.equal(v.settings.voice_offline_lang, 'fr');
+  assert.equal(v.settings.voice_offline_wifi_only, false);
+  assert.equal(v.settings.chat_focus_portrait, true);
+  assert.equal(v.settings.chat_focus_landscape, false);
+  assert.equal(v.settings.chat_gallery_resume_last, true);
+  assert.equal(v.settings.notes_text_size, 'large');
+  assert.equal(v.settings.notes_eri_reads, false);
+  assert.equal(v.settings.notes_list_hidden, false);         // not a boolean → default
+  assert.deepEqual(v.choices.notes_text_size, ['normal', 'small', 'large']);
+  assert.equal(M.normalizeSettings({ settings: { theme: 'neon' } }).settings.theme, 'system');
+  assert.deepEqual(M.settingsPatch('theme', 'light'), { theme: 'light' });
+  assert.deepEqual(M.settingsPatch('notes_list_hidden', true), { notes_list_hidden: true });
+  assert.deepEqual(M.settingsPatch('voice_offline_wifi_only', 'on'), { voice_offline_wifi_only: false });
 });

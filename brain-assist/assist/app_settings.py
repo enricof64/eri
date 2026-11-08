@@ -2,7 +2,10 @@
 
 Settings that used to live only in the phone's SharedPreferences although they are the
 person's choice, not the phone's: the wake phrase, the earcon volume and «muted in Do Not
-Disturb», «calls upload only on Wi-Fi», the apps whose screen the Assist never reads.
+Disturb», «calls upload only on Wi-Fi», the apps whose screen the Assist never reads; and
+(§182.5) the apps' theme, the offline voice's mode, language and «download on Wi-Fi only»,
+ERI Chat's focus mode per orientation and «resume the last chat» of the agent gallery,
+ERI Note's text size, «ERI reads the notes» and hidden list.
 
 - `GET /v1/app/settings` → `{settings, stored, defaults, choices, limits, devices}`.
   `settings` are the effective values (defaults + the person's choices); `stored` names the
@@ -41,12 +44,37 @@ MAX_DEVICES = 10
 MAX_DEVICE_KEYS = 30
 _PATTERN = re.compile(r"^[a-z0-9._*]{1,120}$")
 
+# The person's choices of the other apps (SPEC §182.5): first value = default.
+THEMES = ("system", "light", "dark")                     # every app (core:designsystem ThemeSettings)
+VOICE_MODES = ("auto", "private")                        # ERI Brain offline voice (VoicePreference)
+VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's language (VoiceLang)
+NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
+CHOICES: Dict[str, tuple] = {
+    "wake_phrase": WAKE_PHRASES,
+    "theme": THEMES,
+    "voice_offline_mode": VOICE_MODES,
+    "voice_offline_lang": VOICE_LANGS,
+    "notes_text_size": NOTES_TEXT_SIZES,
+}
+BOOLS = ("earcon_mute_in_dnd", "calls_wifi_only", "voice_offline_wifi_only", "chat_focus_portrait",
+         "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden")
+
 DEFAULTS: Dict[str, Any] = {
     "wake_phrase": WAKE_PHRASES[0],
     "earcon_volume": 0.35,
     "earcon_mute_in_dnd": True,
     "calls_wifi_only": True,
     "screen_excluded_apps": [],
+    "theme": THEMES[0],
+    "voice_offline_mode": VOICE_MODES[0],
+    "voice_offline_lang": VOICE_LANGS[0],
+    "voice_offline_wifi_only": True,
+    "chat_focus_portrait": False,
+    "chat_focus_landscape": False,
+    "chat_gallery_resume_last": False,
+    "notes_text_size": NOTES_TEXT_SIZES[0],
+    "notes_eri_reads": True,
+    "notes_list_hidden": False,
 }
 
 _LOCK = asyncio.Lock()
@@ -95,11 +123,11 @@ def normalize_patterns(raw: List[str]) -> List[str]:
 
 
 def _valid(name: str, value: Any) -> bool:
-    if name == "wake_phrase":
-        return value in WAKE_PHRASES
+    if name in CHOICES:
+        return value in CHOICES[name]
     if name == "earcon_volume":
         return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
-    if name in ("earcon_mute_in_dnd", "calls_wifi_only"):
+    if name in BOOLS:
         return isinstance(value, bool)
     if name == "screen_excluded_apps":
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
@@ -129,7 +157,7 @@ def view(user_id: str) -> Dict[str, Any]:
         "settings": settings,
         "stored": stored,
         "defaults": DEFAULTS,
-        "choices": {"wake_phrase": list(WAKE_PHRASES)},
+        "choices": {k: list(v) for k, v in CHOICES.items()},
         "limits": {"screen_excluded_apps": MAX_EXCLUDED_APPS},
         "devices": _devices(mine),
     }
@@ -174,15 +202,29 @@ async def delete_device(user_id: str, device_id: str) -> Dict[str, Any]:
 router = APIRouter(prefix="/v1/app/settings")
 
 
+def _one_of(values: tuple) -> str:
+    return "^(" + "|".join(re.escape(v) for v in values) + ")$"
+
+
 class SettingsIn(BaseModel):
     # strict: «"yes"» is not a boolean (the web and the apps send real JSON types)
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    wake_phrase: Optional[str] = Field(None, pattern="^(" + "|".join(re.escape(w) for w in WAKE_PHRASES) + ")$")
+    wake_phrase: Optional[str] = Field(None, pattern=_one_of(WAKE_PHRASES))
     earcon_volume: Optional[float] = Field(None, ge=0, le=1)
     earcon_mute_in_dnd: Optional[bool] = None
     calls_wifi_only: Optional[bool] = None
     screen_excluded_apps: Optional[List[str]] = Field(None, max_length=MAX_EXCLUDED_APPS * 2)
+    theme: Optional[str] = Field(None, pattern=_one_of(THEMES))
+    voice_offline_mode: Optional[str] = Field(None, pattern=_one_of(VOICE_MODES))
+    voice_offline_lang: Optional[str] = Field(None, pattern=_one_of(VOICE_LANGS))
+    voice_offline_wifi_only: Optional[bool] = None
+    chat_focus_portrait: Optional[bool] = None
+    chat_focus_landscape: Optional[bool] = None
+    chat_gallery_resume_last: Optional[bool] = None
+    notes_text_size: Optional[str] = Field(None, pattern=_one_of(NOTES_TEXT_SIZES))
+    notes_eri_reads: Optional[bool] = None
+    notes_list_hidden: Optional[bool] = None
 
     @field_validator("screen_excluded_apps")
     @classmethod

@@ -19,7 +19,11 @@ def users(fake, monkeypatch, tmp_path):
 def test_defaults_and_nothing_stored(client, users):
     d = client.get(URL, headers=A).json()
     assert d["settings"] == {"wake_phrase": "jarvis", "earcon_volume": 0.35, "earcon_mute_in_dnd": True,
-                             "calls_wifi_only": True, "screen_excluded_apps": []}
+                             "calls_wifi_only": True, "screen_excluded_apps": [],
+                             "theme": "system", "voice_offline_mode": "auto", "voice_offline_lang": "auto",
+                             "voice_offline_wifi_only": True, "chat_focus_portrait": False,
+                             "chat_focus_landscape": False, "chat_gallery_resume_last": False,
+                             "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["jarvis", "ehi-eri"]
     assert d["defaults"] == d["settings"]
@@ -46,6 +50,15 @@ def test_put_subset_keeps_the_rest_and_is_per_person(client, users):
     {"screen_excluded_apps": ["*"]},
     {"screen_excluded_apps": ["fr.lcl/../x"]},
     {"unknown": True},
+    {"theme": "blue"},
+    {"theme": "DARK"},
+    {"voice_offline_mode": "server"},
+    {"voice_offline_lang": "de"},
+    {"voice_offline_wifi_only": 1},
+    {"chat_focus_portrait": "true"},
+    {"chat_gallery_resume_last": 0},
+    {"notes_text_size": "huge"},
+    {"notes_eri_reads": None, "notes_list_hidden": "no"},
 ])
 def test_validation(client, users, body):
     assert client.put(URL, json=body, headers=A).status_code == 422
@@ -109,3 +122,26 @@ def test_corrupt_store_falls_back_to_defaults(client, users, tmp_path):
     (tmp_path / "app_settings.json").write_text('{"users": {"alice": {"settings": {"wake_phrase": "x"}}}}')
     d = client.get(URL, headers=A).json()
     assert d["settings"]["wake_phrase"] == "jarvis" and d["stored"] == []
+
+
+def test_other_apps_settings_round_trip(client, users):
+    """§182.5: theme, offline voice, ERI Chat and ERI Note preferences are the person's too."""
+    body = {"theme": "dark", "voice_offline_mode": "private", "voice_offline_lang": "fr",
+            "voice_offline_wifi_only": False, "chat_focus_portrait": True, "chat_focus_landscape": False,
+            "chat_gallery_resume_last": True, "notes_text_size": "large", "notes_eri_reads": False,
+            "notes_list_hidden": True}
+    d = client.put(URL, json=body, headers=A).json()
+    assert {k: d["settings"][k] for k in body} == body
+    assert set(body) <= set(d["stored"])
+    assert d["choices"]["theme"] == ["system", "light", "dark"]
+    assert d["choices"]["voice_offline_lang"] == ["auto", "it", "fr", "en"]
+    assert d["choices"]["notes_text_size"] == ["normal", "small", "large"]
+    assert client.get(URL, headers=B).json()["settings"]["theme"] == "system"
+
+
+def test_stored_value_of_a_new_field_validated_on_read(client, users, tmp_path):
+    (tmp_path / "app_settings.json").write_text(
+        '{"users": {"alice": {"settings": {"theme": "neon", "notes_eri_reads": "x", "notes_list_hidden": true}}}}')
+    d = client.get(URL, headers=A).json()
+    assert d["settings"]["theme"] == "system" and d["settings"]["notes_eri_reads"] is True
+    assert d["stored"] == ["notes_list_hidden"]

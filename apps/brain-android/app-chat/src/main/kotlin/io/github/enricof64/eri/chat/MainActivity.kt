@@ -97,6 +97,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // SPEC brain-assist §182: the settings changed on the web reach this phone
+        chatContainer.appSettings.syncInBackground()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)

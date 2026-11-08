@@ -1312,7 +1312,7 @@
         }
       },
       "appset": {
-        "intro": "The apps' settings that are your choice: change them here and they apply on all your phones. ERI Brain shows and edits the same values.",
+        "intro": "The apps' settings that are your choice: change them here and they apply on all your phones. The ERI apps show and edit the same values.",
         "error": "Could not load the app settings: {message}",
         "saved": "Settings updated",
         "save": "Save",
@@ -1361,6 +1361,52 @@
             "places_enabled": "Places check",
             "push_enabled": "Push notifications"
           }
+        },
+        "theme": {
+          "title": "App theme",
+          "label": "Theme",
+          "value": {
+            "system": "Like the phone",
+            "light": "Light",
+            "dark": "Dark"
+          },
+          "note": "Applies to ERI Brain, Chat, Note and Task. This page's theme is chosen in the browser."
+        },
+        "voice": {
+          "title": "Offline voice (ERI Brain)",
+          "mode": "Mode",
+          "mode_value": {
+            "auto": "Automatic: the server when it answers, otherwise the phone",
+            "private": "Private: everything on the phone"
+          },
+          "lang": "Voice language",
+          "lang_value": {
+            "auto": "The phone's",
+            "it": "Italiano",
+            "fr": "Français",
+            "en": "English"
+          },
+          "wifi_only": "Download the voice models on Wi-Fi only",
+          "note": "The models are downloaded and deleted on the phone: here you choose how they are used."
+        },
+        "chat": {
+          "title": "ERI Chat",
+          "focus_portrait": "Focus mode in portrait (wide screen)",
+          "focus_landscape": "Focus mode in landscape (wide screen)",
+          "resume_last": "Agent gallery: resume the last chat",
+          "note": "Focus mode hides the chat list and keeps only the conversation, on open foldables and tablets."
+        },
+        "notes": {
+          "title": "ERI Note",
+          "text_size": "Text size",
+          "size": {
+            "small": "Small",
+            "normal": "Normal",
+            "large": "Large"
+          },
+          "eri_reads": "ERI reads the notes (ERI's button in the editor sends the note to the server's model)",
+          "list_hidden": "Hide the note list on a wide screen",
+          "note": "The size applies to the notes' text, not to the rest of the app."
         }
       }
     },

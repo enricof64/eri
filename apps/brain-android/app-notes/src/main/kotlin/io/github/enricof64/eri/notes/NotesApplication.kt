@@ -52,6 +52,12 @@ class NotesContainer(private val context: Context) {
 
     private val perProfile = HashMap<String, ProfileNotes>()
 
+    /** SPEC brain-assist §182.5: the person's preferences of this app (theme, text size, ERI, list) synced with the server. */
+    val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
+        context, profiles, http, scope,
+        listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context), NotesPrefs.Binding(context)),
+    )
+
     /** The notes of [profileId] (one database file per profile, in no_backup/). */
     fun notesFor(profileId: String): ProfileNotes = synchronized(perProfile) {
         perProfile.getOrPut(profileId) {
@@ -122,6 +128,8 @@ class NotesApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = NotesContainer(this)
+        io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
+        NotesPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         SyncScheduler.schedulePeriodic(this)
     }
 }
