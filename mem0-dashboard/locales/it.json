@@ -2928,7 +2928,10 @@
           "copy": "Copia",
           "copied": "Percorso copiato",
           "open_work": "Apri il progetto",
-          "open_session_now": "Apri sessione"
+          "open_session_now": "Apri sessione",
+          "with_map": "Crea anche la mappa del codice (scheda Mappe)",
+          "map_queued": "Mappa del codice in coda: la trovi nella scheda Mappe del progetto.",
+          "map_failed": "La mappa del codice non è partita: {message}. Puoi generarla dalla scheda Mappe."
         },
         "all_sessions": "Tutte le sessioni",
         "delete": "Elimina",
@@ -4561,6 +4564,7 @@
         "queued_toast": "Mappa in coda (posizione {position}): parte appena il server è libero.",
         "waiting": "In attesa: c’è una sessione di ERI Code in corso, la mappa parte subito dopo.",
         "running": "In preparazione: {calls} chiamate al modello, {tokens} token finora.",
+        "translating": "Il modello locale traduce le descrizioni rimaste in inglese: {done} gruppi su {total}.",
         "none": "Questo progetto non ha ancora una mappa del codice.",
         "none_generate": "Questo progetto non ha ancora una mappa del codice: «Genera» la prepara in ERI Code, sul server.",
         "generate": "Genera",
@@ -4576,11 +4580,11 @@
         "coverage": "{described} file descritti su {files}",
         "health": "Salute: {count} avvisi importanti (segreti nel codice, endpoint aperti). Apri la mappa e premi «Health».",
         "health_code_only": "L’elenco «Health» (dove stanno i segreti, endpoint aperti) è visibile solo a chi ha il permesso codice.",
-        "local_hint": "La mappa resta sul server, mai nel repository. Gli aggiornamenti usano il modello locale.",
-        "next_cloud": "Prima mappa con {model} (cloud): il codice del repository viene inviato al fornitore del modello. Gli aggiornamenti successivi usano il modello locale.",
-        "next_local": "Prima mappa con il modello locale: niente esce dal server. Su un progetto grande può richiedere più di un’ora.",
-        "next_refresh": "Aggiornamento con il modello locale: rilegge solo ciò che è cambiato.",
-        "force_local": "Prima mappa solo con il modello locale (niente codice al cloud)",
+        "local_hint": "La mappa resta sul server, mai nel repository.",
+        "next_cloud": "Con {model} (cloud) il codice del repository va ad Anthropic. Le descrizioni sono più precise; un controllo finale traduce col modello locale ciò che fosse rimasto in inglese.",
+        "next_local": "Tutto in locale: niente esce dal server. Su un progetto grande la prima mappa può richiedere più di un’ora.",
+        "next_refresh": "Tutto in locale: niente esce dal server, rilegge solo ciò che è cambiato.",
+        "force_local": "Solo modello locale per questo progetto (niente codice al cloud)",
         "frame_title": "Mappa del codice",
         "generate_error": "Non è stato possibile: {message}",
         "error": {
@@ -4598,6 +4602,21 @@
           "no_repo": "Questo progetto non ha un repository collegato.",
           "no_local_repo": "Il repository del progetto non ha una copia locale sul server: la mappa si genera da lì.",
           "not_configured": "Le mappe del codice non sono configurate su questo server."
+        },
+        "choice": {
+          "model": "Modello",
+          "local": "Tutto in locale",
+          "haiku": "Claude Haiku (cloud)",
+          "language": "Lingua della mappa",
+          "cloud_no_key": "Claude Haiku non è disponibile: aggiungi una chiave Claude in Impostazioni (I miei modelli dello spazio).",
+          "cloud_policy": "Claude Haiku è disattivato: per questo progetto un amministratore ha scelto solo il modello locale."
+        },
+        "lang": {
+          "it": "Italiano",
+          "en": "Inglese",
+          "fr": "Francese",
+          "es": "Spagnolo",
+          "de": "Tedesco"
         }
       }
     },

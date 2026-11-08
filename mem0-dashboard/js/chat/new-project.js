@@ -9,6 +9,25 @@
  */
 
 import { spaces as spaceList } from '../space-state.js';
+import { mapsChoice, mapsGenerateBody } from '../work/model.js';
+
+/**
+ * SPEC §181 decision 9: «Crea anche la mappa» is offered for a fork in a work
+ * space — a repository that already has code, cloned on the server. A new
+ * repository from scratch or a local folder starts empty: nothing to map
+ * yet (the Mappe tab makes it later).
+ */
+export function mapOffer(form) {
+  const f = form || {};
+  return f.kind === 'fork' && String(f.spaceId || '').startsWith('ws_');
+}
+
+/** The «Genera» body of the new project's map, or null when not asked. */
+export function mapRequest(form, options, lang = 'it') {
+  const f = form || {};
+  if (!mapOffer(f) || !f.withMap) return null;
+  return mapsGenerateBody(mapsChoice(options, lang, { model: f.mapModel, language: f.mapLanguage }));
+}
 
 /**
  * Maps a form object to the API body, dropping fields that don't apply to the kind.
@@ -158,6 +177,8 @@ export function openNewProjectDialog(opts) {
   const { spaceId, onDone, toast, escHtml, assist } = opts;
   const t = opts.t;
   if (!assist || !t) return;
+  // the UI language (i18n.js sets it on <html>): the default language of a map
+  const uiLang = document.documentElement.lang || 'it';
 
   const dialogId = 'new-project-dialog-' + Math.random().toString(36).slice(2, 10);
   const container = document.createElement('div');
@@ -189,7 +210,50 @@ export function openNewProjectDialog(opts) {
     approval: null,
     polling: false,
     pollingKey: null,
+    withMap: false,
+    mapModel: '',
+    mapLanguage: '',
+    mapOptions: null,
+    mapOptionsFor: '',
+    mapResult: '',
   };
+
+  /** The space's map choices (its Claude model, the languages), once per space. */
+  function loadMapOptions() {
+    if (state.mapOptionsFor === state.spaceId) return;
+    const sid = state.spaceId;
+    state.mapOptionsFor = sid;
+    state.mapOptions = null;
+    assist(`/v1/app/spaces/${encodeURIComponent(sid)}/maps/options`, { spaceId: sid })
+      .then(d => { if (state.spaceId === sid) { state.mapOptions = d; render(); } })
+      .catch(() => { /* no maps here: the local choice only */ });
+  }
+
+  function mapHtml() {
+    if (!mapOffer(state)) return '';
+    loadMapOptions();
+    let html = `<div class="form-group">
+        <label class="set-check"><input type="checkbox" name="withMap" ${state.withMap ? 'checked' : ''}>
+          ${escHtml(t('tab.chat.code.newproj.with_map'))}
+        </label>`;
+    if (state.withMap) {
+      const ch = mapsChoice(state.mapOptions, uiLang, { model: state.mapModel, language: state.mapLanguage });
+      const radio = (id, label, disabled) => `<label class="set-check"><input type="radio" name="mapModel" value="${escHtml(id)}"
+          ${ch.model === id ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${escHtml(label)}</label>`;
+      const cloudLabel = ch.cloud.label || t('tab.progetti.maps.choice.haiku');
+      html += radio('local', t('tab.progetti.maps.choice.local'), false)
+        + radio('cloud', cloudLabel, !ch.cloud.available);
+      if (!ch.cloud.available) {
+        html += `<div class="form-hint">${escHtml(t(`tab.progetti.maps.choice.cloud_${ch.cloud.reason === 'policy' ? 'policy' : 'no_key'}`))}</div>`;
+      }
+      html += `<div class="form-hint">${escHtml(ch.model === 'cloud' ? t('tab.progetti.maps.next_cloud', { model: cloudLabel })
+        : t('tab.progetti.maps.next_local'))}</div>
+        <label for="map-language">${escHtml(t('tab.progetti.maps.choice.language'))}</label>
+        <select id="map-language" name="mapLanguage" class="search-input">${ch.languages.map(l =>
+    `<option value="${escHtml(l)}" ${l === ch.language ? 'selected' : ''}>${escHtml(t(`tab.progetti.maps.lang.${l}`))}</option>`).join('')}</select>`;
+    }
+    return html + '</div>';
+  }
 
   async function loadConnections() {
     try {
@@ -350,6 +414,8 @@ export function openNewProjectDialog(opts) {
       </div>`;
     }
 
+    bodyHtml += mapHtml();
+
     // Local: git init and brain project
     if (state.kind === 'local') {
       bodyHtml += `<div class="form-group">
@@ -428,6 +494,7 @@ export function openNewProjectDialog(opts) {
     if (v.projectUrl) {
       html += `<div class="np-done-row"><a class="btn" href="${escHtml(v.projectUrl)}">${escHtml(t('tab.chat.code.newproj.open_work'))}</a></div>`;
     }
+    if (state.mapResult) html += `<div class="np-done-row">${escHtml(state.mapResult)}</div>`;
     return html + '</div>';
   }
 
@@ -575,6 +642,17 @@ export function openNewProjectDialog(opts) {
         state.submitting = false;
         render();
         return;
+      }
+    }
+    // «Crea anche la mappa» (SPEC §181): queued from the person's own client, like «Genera»
+    const mapBody = mapRequest(state, state.mapOptions, uiLang);
+    if (mapBody && out.project_id && out.space_id) {
+      try {
+        await assist(`/v1/app/spaces/${encodeURIComponent(out.space_id)}/projects/${encodeURIComponent(out.project_id)}/maps/generate`,
+          { body: mapBody, spaceId: out.space_id });
+        state.mapResult = t('tab.chat.code.newproj.map_queued');
+      } catch (e) {
+        state.mapResult = t('tab.chat.code.newproj.map_failed', { message: e && e.message ? String(e.message) : '' });
       }
     }
     // the card: where it went, the folder, ERI Work and the session (SPEC §127)

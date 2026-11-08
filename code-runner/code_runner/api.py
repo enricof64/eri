@@ -918,6 +918,7 @@ class MapsJobIn(BaseModel):
     model: str = Field("", max_length=160)                 # empty = CODE_MAPS_MODEL (local)
     context_window: int = Field(0, ge=0, le=2_000_000)
     cloud: bool = False
+    language: str = Field("", max_length=8)               # SPEC §181 decision 9; empty = the project's last
 
 
 @app.post("/maps/jobs", dependencies=[Depends(_auth)])
@@ -925,13 +926,14 @@ async def maps_submit(req: MapsJobIn):
     try:
         return {"job": maps.queue().submit(req.space_id, req.project_id, req.repo, req.tool,
                                            req.requested_by, req.reason, req.model, req.context_window,
-                                           req.cloud)}
+                                           req.cloud, req.language)}
     except maps.MapsError as e:
         return _err(e.status, e.code, str(e))
 
 
 class MapsSettingsIn(BaseModel):
     initial_model: Optional[Literal["auto", "local"]] = None
+    language: Optional[str] = Field(None, max_length=8)   # checked against maps.SETTINGS
 
 
 @app.put("/maps/{space_id}/{project_id}/settings", dependencies=[Depends(_auth)])
@@ -956,7 +958,8 @@ async def maps_state(space_id: str, project_id: str, repo: str = Query("", max_l
         out: Dict[str, Any] = {"status": st, "meta": meta, "history": maps.history(space_id, project_id, n=5),
                                "enabled": settings().maps_enabled,
                                "settings": maps.read_settings(space_id, project_id),
-                               "local_model": settings().maps_model}
+                               "local_model": settings().maps_model,
+                               "languages": list(maps.maps_lang.LANGUAGES)}
         if repo:
             real = maps.resolve_repo(repo)
             head = await asyncio.to_thread(maps.head_of, real)

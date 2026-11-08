@@ -422,9 +422,82 @@ async def _submit(q, **kw):
 
 
 def test_project_settings_default_and_validation(world):
-    assert maps.read_settings(SP, PR) == {"initial_model": "auto"}
-    assert maps.write_settings(SP, PR, {"initial_model": "local"}) == {"initial_model": "local"}
-    assert maps.read_settings(SP, PR) == {"initial_model": "local"}
-    for bad in ({"initial_model": "cloud"}, {"other": 1}):
+    assert maps.read_settings(SP, PR) == {"initial_model": "auto", "language": ""}
+    assert maps.write_settings(SP, PR, {"initial_model": "local"}) == {"initial_model": "local", "language": ""}
+    assert maps.write_settings(SP, PR, {"language": "fr"})["language"] == "fr"
+    assert maps.read_settings(SP, PR) == {"initial_model": "local", "language": "fr"}
+    for bad in ({"initial_model": "cloud"}, {"other": 1}, {"language": "xx"}):
         with pytest.raises(maps.MapsError):
             maps.write_settings(SP, PR, bad)
+
+
+# ── the language of a map (SPEC §181 decision 9) ────────────────────────────
+
+def test_the_task_names_the_language_and_a_cloud_run_gets_the_no_bulk_rule():
+    assert "directly in Italian" in maps.task() and "never in English" not in maps.task()
+    t = maps.task("de", cloud=True)
+    assert "directly in German" in t and "never in English" in t and "bulk scripts" in t
+    assert "Italian" not in t
+    assert "never in English" not in maps.task("en", cloud=True)
+    assert "never in English" not in maps.task("fr", cloud=False)
+    with pytest.raises(ValueError):
+        maps.task("xx")
+
+
+EN_GRAPH = {"files": [{"p": f"m{i}.py", "n": "core", "name": f"Module {i}",
+                       "d": "Reads the settings and returns the list of models."} for i in range(4)]
+            + [{"p": "it.py", "n": "core", "name": "Avvio", "d": "Avvia il server e legge la configurazione."}],
+            "routes": [], "nodes": [{"id": "core", "label": "Core", "summary": "The core of the app."}],
+            "flows": [], "tour": []}
+
+
+def test_a_job_records_its_language_and_keeps_it_as_the_projects_choice(world):
+    eng = Engine(world["state"])
+    q = queue(world, eng)
+    run(q, SP, PR, "acme", language="es", model="p3f/claude-haiku-4-5", cloud=True)
+    assert "directly in Spanish" in eng.argvs[0][-1] and "never in English" in eng.argvs[0][-1]
+    meta = maps.read_meta(SP, PR)
+    assert meta["language"] == "es" and meta["language_check"]["target"] == "es"
+    assert maps.read_settings(SP, PR)["language"] == "es"
+    run(q, SP, PR, "acme")                                    # no language: the project's last choice
+    assert "directly in Spanish" in eng.argvs[1][-1] and maps.read_meta(SP, PR)["language"] == "es"
+    with pytest.raises(maps.MapsError) as e:
+        asyncio.run(_submit(q, language="klingon"))
+    assert e.value.code == "maps.bad_language"
+
+
+def test_an_english_map_in_an_italian_run_is_translated_by_the_local_model_before_install(world):
+    calls = []
+
+    def local(messages):
+        batch = json.loads(messages[-1]["content"])
+        calls.append(batch)
+        assert "Italian" in messages[0]["content"]
+        return json.dumps({k: {f: "Legge le impostazioni e restituisce l'elenco dei modelli." for f in v}
+                           for k, v in batch.items()})
+    eng = Engine(world["state"], act=lambda w: write_map(w, EN_GRAPH))
+    q = maps.Queue(spawn=eng, internal=_internal, poll_s=0.01, translate=local)
+    run(q, SP, PR, "acme", language="it", model="p3f/claude-haiku-4-5", cloud=True)
+    meta = maps.read_meta(SP, PR)
+    rep_ = meta["language_check"]
+    assert rep_["english"] == 4 and rep_["descriptions"] == 5 and rep_["translated"] == 5    # 4 files + the node
+    assert rep_["english_after"] == 0 and rep_["failed_batches"] == 0
+    assert len(calls) == 1 and "f:it.py" not in calls[0]                 # only what looks English
+    with open(os.path.join(maps.store_dir(SP, PR), "floorplan", "graph.json")) as f:
+        g = json.load(f)
+    assert g["files"][0]["d"].startswith("Legge") and g["files"][4]["d"] == "Avvia il server e legge la configurazione."
+    with open(os.path.join(maps.store_dir(SP, PR), "floorplan", "index.html")) as f:
+        assert "Legge le impostazioni" in f.read()
+
+
+def test_a_clean_map_needs_no_translation(world):
+    def never(messages):
+        raise AssertionError("no call expected")
+    q = maps.Queue(spawn=Engine(world["state"]), internal=_internal, poll_s=0.01, translate=never)
+    run(q, SP, PR, "acme", language="it")
+    assert maps.read_status(SP, PR)["state"] == "done"
+    assert "translated" not in maps.read_meta(SP, PR)["language_check"]
+
+
+async def _internal():
+    return True

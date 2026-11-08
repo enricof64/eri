@@ -663,6 +663,8 @@ export function mapsState(d) {
     state: st ? st.state : '',
     position: active && Number.isInteger(st.position) ? st.position : null,
     progress: active ? st.progress || null : null,
+    // SPEC §181 decision 9: the local model translating what came out in English
+    translating: active && st.translating && Number.isInteger(st.translating.total) ? st.translating : null,
     error: failed ? String(st.error || 'error') : '',
     commit: meta && meta.commit ? String(meta.commit).slice(0, 7) : '',
     behind,
@@ -688,4 +690,38 @@ export function mapsTokens(n, lang = 'en') {
   if (v >= 1e6) return `${f(v / 1e6)} M`;
   if (v >= 1e3) return `${f(Math.round(v / 1e3))} k`;
   return String(Math.round(v));
+}
+
+/** SPEC §181 decision 9: the languages a map can be written in. */
+export const MAPS_LANGUAGES = ['it', 'en', 'fr', 'es', 'de'];
+
+/**
+ * The person's choice for the next run, from the server's `choices`
+ * (GET …/maps, or GET …/maps/options for a new project) and what they
+ * picked so far (`picked` {model, language}, may be empty):
+ * `model` local | cloud (cloud only while available), `language` (picked,
+ * else the project's last, else the UI language when offered, else the
+ * first), `cloud` {available, reason, label}.
+ */
+export function mapsChoice(choices, uiLang, picked = {}) {
+  const c = choices || {};
+  const models = Array.isArray(c.models) ? c.models : [{ id: 'local', available: true }];
+  const cloudOpt = models.find(m => m && m.id === 'cloud') || { id: 'cloud', available: false, reason: 'no_key' };
+  const cloud = { available: !!cloudOpt.available, reason: cloudOpt.available ? '' : (cloudOpt.reason || 'no_key'),
+    label: cloudOpt.label || '' };
+  const langs = (Array.isArray(c.languages) && c.languages.length ? c.languages : MAPS_LANGUAGES)
+    .filter(l => MAPS_LANGUAGES.includes(l));
+  const want = (picked && picked.model) || c.default_model || 'local';
+  const model = want === 'cloud' && cloud.available ? 'cloud' : 'local';
+  const ui = String(uiLang || '').slice(0, 2).toLowerCase();
+  const language = [picked && picked.language, c.language, ui].find(l => l && langs.includes(l)) || langs[0] || 'it';
+  return { model, language, languages: langs, cloud };
+}
+
+/** The body of «Genera / Aggiorna» for a choice. */
+export function mapsGenerateBody(choice, tool = 'floorplan') {
+  const ch = choice || {};
+  const body = { tool, model: ch.model === 'cloud' ? 'cloud' : 'local' };
+  if (ch.language && MAPS_LANGUAGES.includes(ch.language)) body.language = ch.language;
+  return body;
 }

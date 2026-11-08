@@ -117,7 +117,9 @@ export const architecture = (sid, pid, level, scope) => app(sid, `${P(pid)}/arch
 /** SPEC §181: the project's code maps (state), and «Genera / Aggiorna» (queues a job now). */
 export const maps = (sid, pid) => app(sid, `${P(pid)}/maps`);
 export const mapsSettings = (sid, pid, body) => app(sid, `${P(pid)}/maps/settings`, { method: 'PUT', body });
-export const mapsGenerate = (sid, pid, tool = 'floorplan') => app(sid, `${P(pid)}/maps/generate`, { body: { tool } });
+export const mapsGenerate = (sid, pid, body = { tool: 'floorplan' }) => app(sid, `${P(pid)}/maps/generate`, { body });
+/** SPEC §181 decision 9: what a NEW project's map could run on (the space's Claude model, the languages). */
+export const mapsOptions = sid => assist(`/v1/app/spaces/${enc(sid)}/maps/options`, { spaceId: sid });
 export const forksCommit = (sid, pid, sha) => app(sid, `${P(pid)}/forks/commit${qs({ sha })}`);
 export const linkCheck = (sid, pid, kind, ref) => app(sid, `${P(pid)}/links/check${qs({ kind, ref })}`);
 export const tracker = (sid, pid) => app(sid, `${P(pid)}/tracker`);

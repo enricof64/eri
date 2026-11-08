@@ -293,3 +293,64 @@ def test_settings_are_an_owner_or_admin_choice(client, fake, maps_world):
     spaces.reset_cache()
     r = client.put(url, headers=H, json={"initial_model": "auto"})
     assert r.status_code == 403 and len(seen) == 1
+
+
+# ── the person's choice per run (SPEC §181 decision 9) ──────────────────────
+
+def test_the_tab_offers_local_or_haiku_and_the_language(client, fake, maps_world, monkeypatch, tmp_path):
+    _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, None, {"initial_model": "auto", "language": "fr"})
+    ch = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()["choices"]
+    assert ch["models"] == [{"id": "local", "available": True},
+                            {"id": "cloud", "available": True, "label": "Claude Haiku", "vendor": "anthropic"}]
+    assert ch["default_model"] == "cloud" and ch["language"] == "fr"
+    assert ch["languages"] == ["it", "en", "fr", "es", "de"]
+    _state(maps_world, fake, META)                        # a refresh: local unless chosen
+    ch = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()["choices"]
+    assert ch["default_model"] == "local" and ch["models"][1]["available"] is True and ch["language"] == ""
+
+
+def test_without_a_key_or_under_the_local_policy_haiku_is_disabled_with_the_reason(client, fake, maps_world,
+                                                                                    monkeypatch, tmp_path):
+    monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "empty.sqlite"))
+    _state(maps_world, fake, None)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps"
+    ch = client.get(url, headers=H).json()["choices"]
+    assert ch["models"][1] == {"id": "cloud", "available": False, "reason": "no_key"}
+    assert ch["default_model"] == "local"
+    r = client.post(f"{url}/generate", headers=H, json={"model": "cloud"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.cloud_no_key" and maps_world["jobs"] == []
+    _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, None, {"initial_model": "local"})
+    ch = client.get(url, headers=H).json()["choices"]
+    assert ch["models"][1]["available"] is False and ch["models"][1]["reason"] == "policy"
+    r = client.post(f"{url}/generate", headers=H, json={"model": "cloud"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.cloud_policy"
+
+
+def test_generate_runs_the_chosen_model_and_language(client, fake, maps_world, monkeypatch, tmp_path):
+    mid = _byok(monkeypatch, tmp_path)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate"
+    _state(maps_world, fake, None)
+    r = client.post(url, headers=H, json={"model": "local", "language": "de"})     # a first map, kept local
+    assert r.status_code == 200 and r.json()["run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+    job = maps_world["jobs"][-1]
+    assert job["language"] == "de" and "model" not in job and "cloud" not in job
+    _state(maps_world, fake, META)
+    r = client.post(url, headers=H, json={"model": "cloud", "language": "IT"})     # a refresh on Haiku
+    assert r.status_code == 200 and r.json()["run"]["cloud"] is True and r.json()["run"]["kind"] == "refresh"
+    job = maps_world["jobs"][-1]
+    assert job["model"] == mid and job["cloud"] is True and job["language"] == "it"
+    client.post(url, headers=H, json={})                                            # no language: the runner's
+    assert "language" not in maps_world["jobs"][-1]
+    for bad in ({"model": "gpt"}, {"language": "xx"}):
+        r = client.post(url, headers=H, json=bad)
+        assert r.status_code == 422, bad
+    assert len(maps_world["jobs"]) == 3
+
+
+def test_the_options_of_a_new_projects_map(client, fake, maps_world, monkeypatch, tmp_path):
+    _byok(monkeypatch, tmp_path)
+    d = client.get(f"/v1/app/spaces/{WS}/maps/options", headers=H).json()
+    assert d["models"][1]["available"] is True and d["default_model"] == "cloud" and d["language"] == ""
+    assert client.get("/v1/app/spaces/ws_01JZZZZZZZZZZZZZZZZZZZZZZZ/maps/options", headers=H).status_code == 404
