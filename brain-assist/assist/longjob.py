@@ -51,8 +51,8 @@ POLL_S = 1.0
 BEAT_S = 30.0
 
 CMD = re.compile(r"^\s*/lavoro\b[:\s]*", re.IGNORECASE)
-COMMAND_BLOCK = ("[Comando /lavoro: è un lavoro lungo. Chiama subito piano_lavoro con un piano di "
-                 "sotto-compiti; non svolgere il lavoro in questo turno.]")
+COMMAND_BLOCK = ("[/lavoro command: this is a long job. Call piano_lavoro right away with a plan of "
+                 "subtasks; do not do the work in this turn.]")
 
 MARKS = {"done": "✅", "failed": "⚠️", "skipped": "⏭️", "current": "▶️", None: "⬜"}
 
@@ -148,14 +148,14 @@ def step_prompt(goal: str, plan: List[Dict[str, Any]], results: List[Optional[Di
     it = plan[i]
     return "\n".join([
         f"[Lavoro lungo · passo {i + 1}/{len(plan)}]",
-        f"Obiettivo generale: {goal}",
-        "Piano:", checklist(plan, results, i),
-        "Risultati dei passi precedenti (riassunti):", _condensed(plan, results) or "nessuno",
-        f"Il tuo compito ORA, solo questo passo: {it['title']}",
-        f"Risultato atteso: {it.get('expected') or 'quello che serve al passo'}",
-        f"Usa gli strumenti che servono (al massimo {steps} passi). Alla fine scrivi il risultato del "
-        "passo, completo ma conciso: verrà passato ai passi successivi. Non svolgere gli altri passi "
-        "e non chiamare piano_lavoro."])
+        f"Overall goal: {goal}",
+        "Plan:", checklist(plan, results, i),
+        "Results of the previous steps (summarized):", _condensed(plan, results) or "none",
+        f"Your task NOW, this step only: {it['title']}",
+        f"Expected result: {it.get('expected') or 'what the step needs'}",
+        f"Use the tools you need (at most {steps} steps). At the end write the result of the "
+        "step, complete but concise, in the user's language: it will be passed on to the next steps. "
+        "Do not do the other steps and do not call piano_lavoro."])
 
 
 def synthesis_prompt(goal: str, plan: List[Dict[str, Any]],
@@ -163,21 +163,21 @@ def synthesis_prompt(goal: str, plan: List[Dict[str, Any]],
                      ledger: Optional[List[Dict[str, Any]]] = None) -> str:
     parts = [
         "[Lavoro lungo · sintesi finale]",
-        f"Obiettivo: {goal}",
-        "Esito dei passi:", checklist(plan, results),
-        "Risultati dei passi:", _condensed(plan, results, 16000) or "nessuno"]
+        f"Goal: {goal}",
+        "Outcome of the steps:", checklist(plan, results),
+        "Results of the steps:", _condensed(plan, results, 16000) or "none"]
     if ledger:
-        parts.append("Richieste esplicite dell'utente da coprire (★ = prioritarie):")
+        parts.append("The user's explicit requests to cover (★ = priority):")
         for item in ledger:
             prefix = "- ★ " if item.get("weight") == "high" else "- "
             parts.append(prefix + item.get("req", ""))
-        parts.append("Se il risultato è un documento o un piano, mettilo in un artifact markdown: "
-                     "verrà ricontrollato contro queste richieste.")
+        parts.append("If the result is a document or a plan, put it in a markdown artifact: "
+                     "it will be checked again against these requests.")
     parts.extend([
-        "Scrivi ora il risultato finale per l'utente, completo. Se è lungo (un documento, un progetto, "
-        "codice, più di ~40 righe) mettilo in un artifact con lo strumento artifact e qui scrivi un "
-        "riassunto breve. Chiudi con «Fatto:» e «Non fatto:» (i passi non riusciti o saltati e perché). "
-        "Non chiamare piano_lavoro."])
+        "Now write the final result for the user, complete, in the user's language. If it is long "
+        "(a document, a project, code, more than ~40 lines) put it in an artifact with the artifact "
+        "tool and write a short summary here. Close with «Fatto:» and «Non fatto:» (the steps that "
+        "failed or were skipped, and why). Do not call piano_lavoro."])
     return "\n".join(parts)
 
 

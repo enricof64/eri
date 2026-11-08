@@ -660,7 +660,7 @@ def test_edition_corner_instruction_only_with_corner_items(client, fake, users):
     msgs = edition.messages(items, name="Alice", label="mattina",
                             framing="Frame.", day_line="Today.")
     system_msg = msgs[0]["content"]
-    assert "Chiudi con" in system_msg  # Corner instruction present
+    assert "Close with" in system_msg  # Corner instruction present
 
     # Test without corner items
     stories_no_corner = [_s(1, "Mondo", "World", score=3)]
@@ -671,7 +671,7 @@ def test_edition_corner_instruction_only_with_corner_items(client, fake, users):
     system_msg = msgs[0]["content"]
     # Check corner instruction is not there when no corner items
     lines = system_msg.split("\n")
-    corner_lines = [ln for ln in lines if "Chiudi con" in ln]
+    corner_lines = [ln for ln in lines if "Close with" in ln]
     assert not corner_lines
 
 

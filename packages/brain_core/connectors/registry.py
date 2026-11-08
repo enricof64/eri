@@ -17,6 +17,7 @@ runs it offline.
 """
 
 import importlib
+import os
 import pkgutil
 import re
 from pathlib import Path
@@ -81,6 +82,18 @@ reload()
 
 
 # ── accesso alle classi (parte nuova, non c'era nel modulo vecchio) ──────────
+
+# Renamed environment variables: the new name wins, the old one is still read
+# so an existing deployment keeps working without touching its env file.
+LEGACY_ENV = {"ERI_PUSH_URL": "HERMES_PUSH_URL", "ERI_PUSH_SECRET": "HERMES_PUSH_SECRET"}
+
+
+def getenv(var: str, environ=None) -> str:
+    """Value of a connector's env variable (`env` of the catalog), falling back
+    to its legacy name (`LEGACY_ENV`); "" when neither is set."""
+    environ = os.environ if environ is None else environ
+    return environ.get(var, "") or environ.get(LEGACY_ENV.get(var, ""), "")
+
 
 def connector(key: str):
     """The Connector subclass for a key, or None."""

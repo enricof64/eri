@@ -19,7 +19,7 @@ from assist import context, orchestrator, workers
 
 A = bearer("sbmcp_alice")
 W = 10000                       # window: precondense 65 % = 6500, hard 75 % = 7500
-CONDENSE_MARK = "Messaggi da aggiungere al riassunto"
+CONDENSE_MARK = "Messages to add to the summary"
 
 
 @pytest.fixture(autouse=True)

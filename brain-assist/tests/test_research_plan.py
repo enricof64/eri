@@ -107,7 +107,7 @@ class TestPlanMessages:
         )
         assert "Acme GrowLamp" in messages[1]["content"]
         assert "Pothos" in messages[1]["content"]
-        assert "Soggetti specifici" in messages[1]["content"]
+        assert "Specific subjects" in messages[1]["content"]
 
     def test_no_entities(self):
         messages = plan_messages(
@@ -116,7 +116,7 @@ class TestPlanMessages:
             entities=[],
             today="2026-10-25",
         )
-        assert "Soggetti specifici" not in messages[1]["content"]
+        assert "Specific subjects" not in messages[1]["content"]
 
     def test_mentions_general_en(self):
         messages = plan_messages(
