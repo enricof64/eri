@@ -253,7 +253,7 @@ def test_pdf_without_pypdf_is_metadata_only(monkeypatch):
     monkeypatch.setattr(attachments, "_pypdf", None)
     a = attachments.from_bytes(_pdf("segreto"), "x.pdf", None)
     assert a.kind == "pdf" and a.text is None and a.pages is None
-    assert "non estraibile" in attachments.turn_block([a])
+    assert "not extractable" in attachments.turn_block([a])
 
 
 def test_caps(monkeypatch):
@@ -324,7 +324,7 @@ def test_rest_file_turn_puts_text_in_turn_not_in_history(client, fake):
     # turno dopo, senza file: il modello sa che il file c'e' ancora
     fake.llm_reply("Ok")
     _post(client, fake, "e quindi?", session_id=d["session_id"])
-    assert "ancora disponibili" in _last_user(fake)["content"]
+    assert "still available" in _last_user(fake)["content"]
 
 
 def test_rest_file_without_text_gets_default_question(client, fake):

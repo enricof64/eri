@@ -135,6 +135,8 @@ value is the name the install already uses):
 
 What keeps working without any variable:
 
+- `HERMES_PUSH_URL` / `HERMES_PUSH_SECRET` are read when `ERI_PUSH_URL` /
+  `ERI_PUSH_SECRET` are unset (mem0-api, mem0-ingest and the host scripts).
 - `MAIL_JARVIS_*` are read when the matching `MAIL_AUTOREPLY_*` is unset; the
   job still answers to `POST /v1/internal/jobs/mail-jarvis`; an existing
   `/data/mail_jarvis_state.json` is kept as the state file.

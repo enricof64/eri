@@ -2,6 +2,7 @@
 
     python -m assist.eval run [--set NAME] [--case ID ...] [--user ID] [--verify off|on|shadow]
                               [--judge] [--compare RUN_ID] [--json]
+                              [--tool-packs off|dispatch|native]   # SPEC §180.9 arm, this process only
     python -m assist.eval compare RUN_A RUN_B
     python -m assist.eval list
     python -m assist.eval verify-bench RUN_ID
@@ -34,6 +35,11 @@ def _print_case(r: Dict[str, Any]) -> None:
 def _print_totals(t: Dict[str, Any]) -> None:
     print(f"\nTOTAL {t['ok']}/{t['n']}  latency p50 {t['ms_p50']} ms  p95 {t['ms_p95']} ms  "
           f"tokens {t['prompt_tokens']} in / {t['completion_tokens']} out")
+    if t.get("step1_ttft_ms_p50") is not None or t.get("args_valid"):
+        print(f"  step 1 first token p50 {t.get('step1_ttft_ms_p50')} ms p90 {t.get('step1_ttft_ms_p90')} ms  "
+              f"steps/turn {t.get('steps_mean')}  cache ratio {t.get('cache_ratio')}  "
+              f"args valid {t.get('args_valid') or '-'}"
+              + (f"  router recall {t['router_recall']}" if t.get("router_recall") is not None else ""))
     for name, c in sorted(t["categories"].items()):
         print(f"  {name:<14} {c['ok']}/{c['n']}")
     if t.get("verify"):
@@ -55,6 +61,18 @@ def _print_compare(d: Dict[str, Any]) -> None:
     print(f"  regressions: {d['regressions'] or '-'}   improvements: {d['improvements'] or '-'}")
 
 
+def set_tool_packs(arm: str) -> None:
+    """The A/B arm of SPEC §180.9 for THIS process only (the eval runs in
+    its own `python -m`, the server keeps its configuration)."""
+    import os
+    from .. import config
+    os.environ["TOOL_PACKS"] = "off" if arm == "off" else "on"
+    if arm != "off":
+        os.environ["TOOL_PACKS_MODE"] = arm
+    os.environ.pop("TOOL_PACKS_USERS", None)    # the arm applies to the eval user whoever it is
+    config.reset()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m assist.eval", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -67,6 +85,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r.add_argument("--judge", action="store_true", help="also grade `judge` rubrics with the LLM")
     r.add_argument("--compare", default="", help="a previous run id to compare with")
     r.add_argument("--json", action="store_true")
+    r.add_argument("--tool-packs", choices=("off", "dispatch", "native"), default="",
+                   help="tool-pack arm for this run (SPEC §180.9; default: the server's TOOL_PACKS)")
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
@@ -118,6 +138,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     only: List[str] = a.case
+    if a.tool_packs:
+        set_tool_packs(a.tool_packs)
     run_ = runner.run_sync(runner.run(a.set, user=a.user, only=only or None, verify_mode=a.verify,
                                       use_judge=a.judge, on_case=None if a.json else _print_case))
     if a.json:

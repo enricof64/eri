@@ -25,10 +25,10 @@ class TestExtractMessages:
         assert result[1]["role"] == "user"
 
     def test_extract_messages_includes_topic(self):
-        """User prompt includes the topic as Domanda."""
+        """User prompt includes the topic as Question."""
         topic = "Come coltivare una pianta"
         result = extract_messages("system", topic, "title", "url", "text", 1000)
-        assert f"Domanda: {topic}" in result[1]["content"]
+        assert f"Question: {topic}" in result[1]["content"]
 
     def test_extract_messages_wraps_page_as_untrusted(self):
         """Page is wrapped as untrusted with marker."""
@@ -48,7 +48,7 @@ class TestExtractMessages:
         """User prompt mentions note_chars limit."""
         limit = 500
         result = extract_messages("system", "test", "title", "url", "text", limit)
-        assert f"al massimo {limit} caratteri" in result[1]["content"]
+        assert f"at most {limit} characters" in result[1]["content"]
 
 
 class TestParseNote:
@@ -123,8 +123,8 @@ class TestReportMessages:
         """User prompt includes data and topic."""
         result = report_messages("system", "Come coltivare orchidee", "bundle", "2026-10-25", 3, 2000)
         content = result[1]["content"]
-        assert "Data: 2026-10-25" in content
-        assert "Domanda: Come coltivare orchidee" in content
+        assert "Date: 2026-10-25" in content
+        assert "Question: Come coltivare orchidee" in content
 
     def test_report_messages_includes_four_sections(self):
         """User prompt mentions the four section names."""
@@ -143,7 +143,7 @@ class TestReportMessages:
         """With weak=True, includes weak-evidence header."""
         result = report_messages("system", "topic", "bundle", "2026-10-25", 1, 2000, weak=True)
         content = result[1]["content"]
-        assert "Le prove lette sono poche o deboli" in content
+        assert "The evidence read is scarce or weak" in content
         assert "## Cosa manca" in content
 
     def test_report_messages_gaps(self):

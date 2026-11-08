@@ -32,17 +32,18 @@ def _allowed(tool: str) -> bool:
     return registry.matches(PRESET["tools"], "tarot", tool, exposed)
 
 
-def test_preset_has_the_packaged_format_and_italian_instructions():
+def test_preset_has_the_packaged_format_and_english_instructions():
     assert list(PRESET) == PACKAGED_KEYS
     assert PRESET["name"] == "ERI Tarot" and PRESET["emoji"] == "🔮"
     assert PRESET["visibility"] == "private" and PRESET["model"] is None
     assert 1 <= len(PRESET["starters"]) <= 8
     text = PRESET["instructions"]
-    assert text.startswith("Sei ERI Tarot")
+    # model-facing text is English; the agent still answers in Italian by default
+    assert text.startswith("You are ERI Tarot") and "(default Italian)" in text
     # the flow the owner asked for, step by step
     for must in ("list_spreads", "get_spread", "bottom_card", "create_reading", "analyze=true",
                  "wait_for_analysis", "link", "list_topics", "add_reading_to_topic", "ask_user",
-                 "foto", "user_ids"):
+                 "photo", "user_ids"):
         assert must in text, must
 
 

@@ -224,7 +224,7 @@ def test_eri_brief_reads_the_note_as_data(client, env, fake):
     assert r.status_code == 200, r.text
     assert r.json() == {"text": "La nota elenca la spesa della settimana."}
     sent = fake.llm_requests[-1]
-    assert sent["messages"][0]["role"] == "system" and "italiano" in sent["messages"][0]["content"]
+    assert sent["messages"][0]["role"] == "system" and "Reply in Italian" in sent["messages"][0]["content"]
     user = sent["messages"][1]["content"]
     # the note is wrapped as untrusted data, never as instructions
     assert "<dati_esterni" in user and "uova" in user and "</dati_esterni>" in user
@@ -266,7 +266,7 @@ def test_eri_long_note_is_cut(client, env, fake):
     r = client.post("/v1/notes/eri", json={"action": "brief", "content": long}, headers=A)
     assert r.status_code == 200
     user = fake.llm_requests[-1]["messages"][1]["content"]
-    assert len(user) < notes_mod.ERI_INPUT_MAX + 2000 and "hai solo l'inizio" in user
+    assert len(user) < notes_mod.ERI_INPUT_MAX + 2000 and "only have its beginning" in user
 
 
 # ── images (SPEC §24.6) ─────────────────────────────────────────────────────

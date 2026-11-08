@@ -15,7 +15,7 @@ from assist.history import service as svc
 
 A, B, C, F = (bearer("sbmcp_alice"), bearer("sbmcp_bob"), bearer("sbmcp_carol"),
               bearer("sbmcp_family"))
-CONDENSE_MARK = "Messaggi da aggiungere al riassunto"
+CONDENSE_MARK = "Messages to add to the summary"
 
 
 @pytest.fixture
@@ -211,8 +211,8 @@ def test_summarize_is_one_call_with_a_size_cap(monkeypatch):
 
     out = asyncio.run(context.summarize("S0", recs, call=call))
     assert len(prompts) == 1 and out == "S1"
-    assert "Riassunto finora:\nS0" in prompts[0]
-    convo = prompts[0].split("Messaggi da aggiungere al riassunto:\n", 1)[1]
+    assert "Summary so far:\nS0" in prompts[0]
+    convo = prompts[0].split("Messages to add to the summary:\n", 1)[1]
     assert len(convo) <= 4000
     assert all(f"q{i} " in convo for i in range(6)) and "kept whole" in convo
 
@@ -274,7 +274,7 @@ def test_second_condensation_is_incremental(client, users):
         conversation_id=cid)
     prompts = condense_prompts(users)
     assert len(prompts) == 2
-    assert "Riassunto finora:\nS1: dough 500 g flour" in prompts[1]
+    assert "Summary so far:\nS1: dough 500 g flour" in prompts[1]
     assert "turn 6" in prompts[1] and "turn 1" not in prompts[1]
     info = client.get(f"/v1/history/conversations/{cid}/context?summary=true", headers=A).json()
     assert info["summary"].startswith("S2") and info["condensations"] == 2

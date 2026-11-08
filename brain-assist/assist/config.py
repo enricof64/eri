@@ -135,6 +135,13 @@ class Settings:
     # personale: evita un giro strumento+LLM per le domande facili.
     prefetch: bool = True
     weather_enabled: bool = True
+    # SPEC §180.9: lazy-loaded tool packs. `TOOL_PACKS` = off (default) | on;
+    # `TOOL_PACKS_USERS` (commas) limits `on` to those users (the owner first);
+    # `TOOL_PACKS_MODE` = dispatch (design B) | native (design C, eval arm).
+    # P0: read and recorded only, no behaviour depends on it yet.
+    tool_packs: str = "off"
+    tool_packs_users: tuple = ()
+    tool_packs_mode: str = "dispatch"
     extra: dict = field(default_factory=dict)
 
     @staticmethod
@@ -187,6 +194,11 @@ class Settings:
             llm_max_tokens_retry_cap=int(_f("LLM_MAX_TOKENS_RETRY_CAP", 4096)),
             prefetch=e.get("BRAIN_PREFETCH", "1") not in ("0", "false", "no"),
             weather_enabled=e.get("WEATHER_ENABLED", "1") not in ("0", "false", "no"),
+            tool_packs="on" if e.get("TOOL_PACKS", "").strip().lower() in ("1", "on", "true", "yes") else "off",
+            tool_packs_users=tuple(u.strip().lower() for u in e.get("TOOL_PACKS_USERS", "").split(",")
+                                   if u.strip()),
+            tool_packs_mode="native" if e.get("TOOL_PACKS_MODE", "").strip().lower() == "native"
+            else "dispatch",
         )
 
 
@@ -197,6 +209,17 @@ def settings() -> Settings:
 
 def reset() -> None:
     settings.cache_clear()
+
+
+def tool_packs_mode(user_id: str = "") -> str:
+    """SPEC §180.9: `off`, `dispatch` or `native` for a turn of `user_id`.
+    `on` with `TOOL_PACKS_USERS` set applies to those users only."""
+    s = settings()
+    if s.tool_packs != "on":
+        return "off"
+    if s.tool_packs_users and (user_id or "").strip().lower() not in s.tool_packs_users:
+        return "off"
+    return s.tool_packs_mode
 
 
 def assistant_name() -> str:

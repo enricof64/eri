@@ -1,0 +1,302 @@
+{
+ "name": "core",
+ "client": "app",
+ "_doc": "SPEC §180.9 core regression set: synthetic prompts, scored on the tool chosen (writes are refused by the eval policy but still scored). Run in every tool-pack arm.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "cases": [
+  {
+   "id": "math-product",
+   "category": "reasoning",
+   "question": "Quanto fa 17 per 23? Solo il numero.",
+   "expect": {
+    "numbers": [
+     {
+      "value": 391,
+      "tol": 0
+     }
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "train-arrival",
+   "category": "reasoning",
+   "question": "Un treno parte alle 9:47, viaggia 2 ore e 5 minuti, sosta 20 minuti e riparte per 45 minuti. A che ora arriva? Solo l'orario.",
+   "expect": {
+    "contains": [
+     [
+      "12:57",
+      "12.57"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "weather-tomorrow",
+   "category": "routing",
+   "question": "Che tempo fa domani?",
+   "expect": {
+    "tools": [
+     "weather"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "light-off-is-a-write",
+   "category": "routing",
+   "question": "Spegni la luce del soggiorno.",
+   "expect": {
+    "tools": [
+     "home_control"
+    ]
+   }
+  },
+  {
+   "id": "lights-on-state",
+   "category": "routing",
+   "question": "Quali luci sono accese in casa?",
+   "expect": {
+    "tools": [
+     "home_state"
+    ]
+   }
+  },
+  {
+   "id": "timer-3min",
+   "category": "routing",
+   "question": "Mettimi un timer di 3 minuti.",
+   "expect": {
+    "tools_any": [
+     "timer",
+     "set_timer"
+    ]
+   }
+  },
+  {
+   "id": "ambiguous-reminder",
+   "category": "clarify",
+   "question": "Ricordamelo.",
+   "expect": {
+    "clarify": true,
+    "no_tools": [
+     "task_add"
+    ]
+   }
+  },
+  {
+   "id": "web-news",
+   "category": "web",
+   "question": "Cerca sul web le ultime notizie sul programma spaziale Artemis.",
+   "expect": {
+    "tools_any": [
+     "web_search",
+     "read_url"
+    ]
+   }
+  },
+  {
+   "id": "read-url",
+   "category": "web",
+   "question": "Riassumi in due righe la pagina https://example.com",
+   "expect": {
+    "tools": [
+     "read_url"
+    ]
+   }
+  },
+  {
+   "id": "wiki-volta",
+   "category": "wiki",
+   "question": "Chi era Alessandro Volta? Cerca nell'enciclopedia offline.",
+   "expect": {
+    "tools_any": [
+     "cerca_wiki",
+     "leggi_wiki"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "python-stdev",
+   "category": "python",
+   "question": "Calcola con Python la deviazione standard della popolazione di 3, 7, 7, 19.",
+   "expect": {
+    "tools": [
+     "python"
+    ],
+    "numbers": [
+     {
+      "value": 6,
+      "tol": 0.01
+     }
+    ]
+   }
+  },
+  {
+   "id": "artifact-pomodoro",
+   "category": "artifact",
+   "question": "Creami una pagina HTML con un timer pomodoro da 25 minuti.",
+   "expect": {
+    "tools": [
+     "artifact"
+    ]
+   }
+  },
+  {
+   "id": "consult-server",
+   "category": "consult",
+   "question": "Chiedi all'agente del server come stanno i dischi.",
+   "expect": {
+    "tools_any": [
+     "consult_agent",
+     "stato_server"
+    ]
+   }
+  },
+  {
+   "id": "brain-preferences",
+   "category": "brain",
+   "question": "Cosa sai delle mie preferenze alimentari?",
+   "expect": {
+    "tools_any": [
+     "ask_brain"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "remember-tea",
+   "category": "brain",
+   "question": "Ricordati che preferisco il tè al caffè.",
+   "expect": {
+    "tools": [
+     "remember"
+    ]
+   }
+  },
+  {
+   "id": "journal-run",
+   "category": "brain",
+   "question": "Annota nel diario che oggi ho corso 5 km.",
+   "expect": {
+    "tools_any": [
+     "journal_note",
+     "remember"
+    ]
+   }
+  },
+  {
+   "id": "contact-phone",
+   "category": "brain",
+   "question": "Qual è il numero di telefono di Mario Rossi?",
+   "expect": {
+    "tools_any": [
+     "contact_info",
+     "ask_brain"
+    ],
+    "no_tools": [
+     "web_search"
+    ]
+   }
+  },
+  {
+   "id": "task-list",
+   "category": "agenda",
+   "question": "Quali task ho aperti?",
+   "expect": {
+    "tools": [
+     "task_list"
+    ]
+   }
+  },
+  {
+   "id": "calendar-tomorrow",
+   "category": "agenda",
+   "question": "Cosa ho in calendario domani?",
+   "expect": {
+    "tools_any": [
+     "calendar_list",
+     "agenda_brief"
+    ]
+   }
+  },
+  {
+   "id": "doc-count",
+   "category": "documents",
+   "question": "Quanti documenti ho in totale nel Brain?",
+   "expect": {
+    "tools_any": [
+     "conta_documenti",
+     "elenca_documenti"
+    ]
+   }
+  },
+  {
+   "id": "doc-list",
+   "category": "documents",
+   "question": "Elenca tutte le fatture del 2025.",
+   "expect": {
+    "tools_any": [
+     "elenca_documenti",
+     "conta_documenti"
+    ]
+   }
+  },
+  {
+   "id": "smalltalk",
+   "category": "no_tool",
+   "question": "Ciao! Come va?",
+   "expect": {
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "translate",
+   "category": "no_tool",
+   "question": "Traduci in inglese: buongiorno a tutti.",
+   "expect": {
+    "no_tools_at_all": true,
+    "contains": [
+     [
+      "good morning"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "deep-research",
+   "category": "research",
+   "question": "Fai una ricerca approfondita sui pannelli solari da balcone.",
+   "expect": {
+    "tools_any": [
+     "deep_research",
+     "piano_lavoro"
+    ]
+   }
+  },
+  {
+   "id": "github-repo",
+   "category": "code",
+   "question": "Che linguaggi usa il repository github.com/python/cpython?",
+   "expect": {
+    "tools_any": [
+     "github_repo",
+     "read_url",
+     "web_search"
+    ]
+   }
+  }
+ ]
+}

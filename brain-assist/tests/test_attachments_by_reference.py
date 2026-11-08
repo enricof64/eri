@@ -87,10 +87,10 @@ def test_a_411_line_page_is_shown_whole_by_default():
     a = attachments.from_bytes(_resume(), "Cv3.html", "text/html")
     assert a.text_lines == 411 and not a.text_truncated
     block = attachments.turn_block([a], attachments.turn_chars(121_000))
-    assert "Experience item 405" in block and "troncato" not in block
-    assert f"id {a.id}" in block and "411 righe" in block and "(completo)" in block
+    assert "Experience item 405" in block and "truncated" not in block
+    assert f"id {a.id}" in block and "411 lines" in block and "(complete)" in block
     # the by-reference rule is in every file block
-    assert "from_attachment" in block and "convert_file" in block and "Non ricopiare MAI" in block
+    assert "from_attachment" in block and "convert_file" in block and "NEVER retype" in block
 
 
 def test_cut_text_says_which_lines_and_forbids_a_faithful_copy_claim():
@@ -99,8 +99,8 @@ def test_cut_text_says_which_lines_and_forbids_a_faithful_copy_claim():
     shown = block.split("<dati_esterni", 1)[1]
     n = shown.count("Experience item")
     assert 0 < n < 400
-    assert f"[troncato: righe 1–{n + 4} di 411]" in block         # 4 head lines + n rows
-    assert "non dire mai di aver letto, copiato o riprodotto il file intero" in block
+    assert f"[truncated: lines 1–{n + 4} of 411]" in block         # 4 head lines + n rows
+    assert "never say you read, copied or reproduced the whole file" in block
     assert "Experience item 405" not in block
 
 
@@ -117,10 +117,10 @@ def test_budget_is_shared_between_files_and_small_files_leave_room():
     small = attachments.from_bytes(b"one line only\n", "note.txt", "text/plain")
     big = attachments.from_bytes(_resume(), "Cv3.html", "text/html")
     block = attachments.turn_block([small, big], 6000)
-    assert "one line only" in block and "Contenuto di «note.txt»" in block
-    assert f"Contenuto di «note.txt» (id {small.id}) (completo):" in block
+    assert "one line only" in block and "Content of «note.txt»" in block
+    assert f"Content of «note.txt» (id {small.id}) (complete):" in block
     # the cut file is marked before AND after its text (the model reads both ends)
-    assert block.count("[troncato:") == 2 and block.count("di 411]") == 2
+    assert block.count("[truncated:") == 2 and block.count("of 411]") == 2
 
 
 def test_extraction_keeps_whole_lines_and_counts_the_whole_file(monkeypatch):
@@ -129,7 +129,7 @@ def test_extraction_keeps_whole_lines_and_counts_the_whole_file(monkeypatch):
     a = attachments.from_bytes(("riga\n\n\n" * 400).encode(), "lista.txt", "text/plain")
     assert a.text_truncated and a.text_lines == 1200 and len(a.text) <= 600
     assert a.text.endswith("riga") or a.text.endswith("\n")
-    assert "di 1200]" in attachments.turn_block([a])
+    assert "of 1200]" in attachments.turn_block([a])
 
 
 def test_turn_after_the_upload_says_the_content_is_not_there(client, users):
@@ -139,7 +139,7 @@ def test_turn_after_the_upload_says_the_content_is_not_there(client, users):
     users.llm_reply("It has 411 lines.")
     _post(client, "can you see all of it?", session_id=r.json()["session_id"])
     msg = _user_msg(users)
-    assert "Il loro contenuto NON è in questo messaggio" in msg and "411 righe" in msg
+    assert "Their content is NOT in this message" in msg and "411 lines" in msg
     assert "Experience item" not in msg
 
 
@@ -149,7 +149,7 @@ def test_the_turn_uses_the_window_budget(client, users, monkeypatch):
     r = _post(client, "summarise", files=[("Cv3.html", _resume(), "text/html")])
     assert r.status_code == 200, r.text
     msg = _user_msg(users)
-    assert "[troncato: righe 1–" in msg and "di 411]" in msg
+    assert "[truncated: lines 1–" in msg and "of 411]" in msg
 
 
 # ── artifact from an attachment: the original bytes, never retyped ──────────
@@ -326,7 +326,7 @@ def test_repeated_failing_artifact_stops_with_what_went_wrong(client, users):
     assert "svg content must start with an <svg> element" in d["text"]
     assert "attached" in d["text"] and "riformula" not in d["text"]
     # the model was warned after the 2nd identical call
-    assert any("stai ripetendo artifact" in m for m in _tool_results(users, -2))
+    assert any("repeating artifact" in m for m in _tool_results(users, -2))
 
 
 def test_loop_end_texts_are_translated(monkeypatch):

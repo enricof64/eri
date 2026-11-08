@@ -48,8 +48,8 @@ from .errors import ApiError
 router = APIRouter(prefix="/v1")
 
 MODELS = ("eri", "eri-high")
-CHANNEL_NOTE = ("chat testuale (API OpenAI), non letta ad alta voce: puoi usare elenchi brevi, "
-                "markdown leggero e link")
+CHANNEL_NOTE = ("text chat (OpenAI API), not read aloud: you may use short lists, "
+                "light markdown and links")
 KEEPALIVE_S = 15.0
 _SID_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 

@@ -88,8 +88,8 @@ WAIT_TOOLS = {"background_task_status": 10}
 RESULT_KEYED = ("read", "list", "get", "update")
 REASON_CHARS = 240
 
-LOOP_NOTE = ("[Nota di sistema: stai ripetendo {tool} senza ottenere nulla di nuovo. "
-             "Fermati: rispondi con quello che hai già, oppure chiedi all'utente.]")
+LOOP_NOTE = ("[System note: you are repeating {tool} without getting anything new. "
+             "Stop: answer with what you already have, or ask the user.]")
 # Phrases of a tool result that speak to the MODEL: cut from the reason the person reads.
 _MODEL_TAILS = re.compile(r"\s*(Fix it and call the tool again\.?|Do not call \w+ again.*|"
                           r"The user sees it.*|Do NOT .*|Ask the user .*)$", re.S)
@@ -99,7 +99,7 @@ def _reason(result: str) -> str:
     """The first line of a tool result, without our data-block tags and the
     instructions meant for the model, for the person to read."""
     line = next((x.strip() for x in str(result or "").splitlines()
-                 if x.strip() and not x.strip().startswith(("<", "[Nota di sistema"))), "")
+                 if x.strip() and not x.strip().startswith(("<", "[System note", "[Nota di sistema"))), "")
     line = _MODEL_TAILS.sub("", line).strip()
     return _one_line(line, REASON_CHARS)
 

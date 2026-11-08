@@ -78,6 +78,35 @@ def _deep_redact(v: Any) -> Any:
 
 # ── capture (at record time) ─────────────────────────────────────────────────
 
+#: SPEC §180.8: per-step telemetry kept on the message, first steps only
+MAX_LLM_STEPS = 12
+_STEP_NUM = ("ms", "first_token_ms", "prompt_tokens", "cached_tokens", "completion_tokens")
+
+
+def _int(v: Any) -> Optional[int]:
+    try:
+        return None if v is None else int(round(float(v)))
+    except (TypeError, ValueError):
+        return None
+
+
+def llm_steps(llm: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One compact row per LLM step (numbers, finish reason, tool names)."""
+    rows = []
+    for e in llm[:MAX_LLM_STEPS]:
+        d: Dict[str, Any] = {}
+        for k in _STEP_NUM:
+            n = _int(e.get(k))
+            if n is not None:
+                d[k] = n
+        if e.get("finish_reason"):
+            d["finish_reason"] = str(e["finish_reason"])[:20]
+        if e.get("tools"):
+            d["tools"] = [str(t)[:80] for t in e["tools"]][:8]
+        rows.append(d)
+    return rows
+
+
 def capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str = "") -> Dict[str, Any]:
     """`meta.trace` of an assistant message: compact, never raises."""
     try:
@@ -114,6 +143,10 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
         out["llm"] = {"steps": len(llm), "ms": round(sum(float(e.get("ms") or 0) for e in llm)),
                       "prompt_tokens": max((int(e.get("prompt_tokens") or 0) for e in llm), default=0),
                       "completion_tokens": sum(int(e.get("completion_tokens") or 0) for e in llm)}
+        out["llm_steps"] = llm_steps(llm)
+    for k in ("model", "surface", "tools_offered", "tools_tokens", "tool_packs"):
+        if timings.get(k) not in (None, ""):         # SPEC §180.8: numbers and names only
+            out[k] = timings[k]
     limits: Dict[str, Any] = {}
     for k in ("loop_stopped", "loops", "truncated", "length_retry", "context_retry",
               "context_condensing", "summary_step", "resumed"):
@@ -266,6 +299,7 @@ def build(st: Any, conv: Dict[str, Any], msg: Dict[str, Any], note: str = "") ->
         "answer_after_s": round(answered - asked, 1),
         "timings": meta.get("timings"),
         "llm": tr.get("llm"),
+        "llm_steps": tr.get("llm_steps"),
         "limits": tr.get("limits"),
         "loop_guard": loops or None,
         "tools": tools,
