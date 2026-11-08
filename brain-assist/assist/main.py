@@ -17,6 +17,7 @@ from .errors import ApiError, body
 from .gateway import router as app_router
 from .spaces_gateway import router as app_spaces_router
 from .work_hub import router as work_hub_router
+from .code_maps import internal as code_maps_internal
 from .code_maps import router as code_maps_router
 from .work_status import router as work_status_router
 from .work_budget import router as work_budget_router
@@ -205,6 +206,7 @@ app.include_router(app_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)
 app.include_router(code_maps_router)  # code maps of a work project, the «Mappe» tab (SPEC §181)
+app.include_router(code_maps_internal)  # code-runner's checks of automatic cloud maps (SPEC §181.15)
 app.include_router(work_status_router)  # project status written by ERI + activity timeline (SPEC §105)
 app.include_router(work_budget_router)  # per-project LLM budget (SPEC §106.3)
 app.include_router(routines_router)     # project routines on the scheduler (SPEC §3)

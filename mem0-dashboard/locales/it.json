@@ -4663,6 +4663,23 @@
           "fr": "Francese",
           "es": "Spagnolo",
           "de": "Tedesco"
+        },
+        "auto": {
+          "title": "Aggiornamento automatico",
+          "toggle": "Aggiorna la mappa da sola quando il lavoro arriva sul ramo principale",
+          "hint": "Spento: la mappa si aggiorna solo con «Aggiorna». Acceso: dopo un merge (15 minuti dall'ultimo, più merge insieme), e una volta a settimana di notte se è rimasta indietro.",
+          "cloud": "Con Claude Haiku (cloud): il codice del repository va ad Anthropic a ogni aggiornamento",
+          "on_local": "Acceso, con il modello locale: niente esce dal server. Le note «lavoro recente» dicono cosa è cambiato e perché (PR e sessioni di ERI Code).",
+          "on_cloud": "Acceso, con Claude Haiku (cloud): il codice del repository va ad Anthropic; se la chiave o il budget mancano, si usa il modello locale.",
+          "due": "Prossimo aggiornamento verso le {when}.",
+          "due_first": "Prima mappa automatica di notte (lavoro arrivato alle {when}).",
+          "first_night": "La prima mappa automatica si fa di notte.",
+          "error": "Controllo automatico non riuscito ({code}).",
+          "last": {
+            "merge": "L'ultimo aggiornamento è partito dopo un merge.",
+            "weekly": "L'ultimo aggiornamento è partito dal controllo settimanale.",
+            "first": "La prima mappa è partita da sola, di notte."
+          }
         }
       }
     },

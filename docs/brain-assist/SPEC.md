@@ -17138,8 +17138,9 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
 **Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`), with
-the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`); the owner's
-decisions are in §181.11; P2–P6 are still design.** Owner wish of 2026-11-08:
+the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`), and P2 — the
+automatic refresh, the «why» of the recent work, the map in ERI Code sessions — implemented (§181.15, branch
+`feat/code-maps-p2`); the owner's decisions are in §181.11; P3–P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -17250,8 +17251,8 @@ Triggers:
 | Trigger | Tools | When |
 |---|---|---|
 | «Genera / aggiorna» in the Mappe tab | Floorplan; UA when enabled | now (queued) |
-| An ERI Code session on the project ends with commits, or its PR merges (§97) | Floorplan refresh | debounced 10 min; the session's task, plan and PR title go into the «recent work» step, so the map shows **what the agent touched and why** |
-| Nightly, after `update-graphs.sh` | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
+| Work lands on the default branch (a PR merged, the head moved) — **as built in §181.15**, replacing «an ERI Code session ends» | Floorplan refresh | debounced 15 min; the merged PRs and the sessions' task and plan go into the «recent work» step, so the map shows **what changed and why** |
+| Weekly, at night (§181.15; replaces «nightly») | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
 | A question in chat or Work («disegnami…») | Archify | on demand, one diagram, saved under `archify/<slug>/` |
 
 ### 181.6 Viewer in Work: the «Mappe» tab
@@ -17543,6 +17544,138 @@ repository» in Spazi (a project linked to a repo that may have no local copy ye
 **Not in this change**: the Android app (parity follow-up: the same `choices` and `generate` body), a per-space
 default language other than the person's UI language, automatic (P2) runs, which will use the project's last
 language and the local model.
+
+### 181.15 P2 as built (branch `feat/code-maps-p2`)
+
+**The trigger** (owner decision of 2026-11-08). «The end of an ERI Code session» is ambiguous: the person would
+have to declare it. So the refresh follows **objective events**: work landing on the default branch, and a
+weekly fallback. Only projects with `maps.auto: true` take part (decision 3: per project, default off).
+
+**code-runner** (`code_runner/maps_auto.py`):
+
+- **The poll.** `Scheduler` runs in the runner's lifespan. Every `CODE_MAPS_AUTO_POLL_S` (300 s; 0 = off) it
+  reads, for every project with `auto` on, the default branch's head of `auto_repo` (`maps.head_of`:
+  `origin/HEAD`, else `HEAD`). It never fetches. The head moves in three ways:
+  - ERI merges a PR: the merge realigns the local folder (§97.4) and calls `maps_auto.nudge()`, so the poll
+    looks at once;
+  - an ERI Code session fetches;
+  - the nightly `update-graphs.sh` pulls (a folder under its `repos/`).
+- **Debounce.** A head that differs from the map's commit and from the last head seen arms the debounce:
+  `due_at = now + CODE_MAPS_AUTO_DEBOUNCE_S` (900). Every further move pushes it back, so several merges make
+  one run. It is capped at `CODE_MAPS_AUTO_MAX_WAIT_S` (3600) after the first move.
+- **One run per head** (`reason: auto:merge`). A failed run is not retried in a loop: the weekly sweep picks it
+  up.
+- **Weekly sweep** (`auto:weekly`). Once per `CODE_MAPS_WEEKLY_S` (7 days), inside the night window
+  (`CODE_MAPS_NIGHT`, local hours `start-end`, default `1-6`; `22-5` wraps midnight), it queues every auto
+  project whose head is not the map's commit.
+- **First map** (`auto:first`). An auto project without a map waits for the night window.
+- **State.** Per project in `auto.json` of its store: `head_seen`, `moved_at`, `due_at`, `submitted` (the
+  head last queued), `last_reason`, `error` (e.g. `maps.bad_repo`), `recorded`. The sweep's time is in
+  `CODE_MAPS_DIR/.auto.json`. `GET /maps/{space}/{project}` adds `auto_state` (no head, no path).
+- **Settings.** `PUT /maps/{space}/{project}/settings` takes:
+  - `auto` (bool);
+  - `auto_model` (`local|cloud`);
+  - `auto_repo` (the project's folder under the root, checked with `resolve_repo`);
+  - `auto_by` (the person whose runs these are, the jobs' `requested_by`);
+  - `auto_cloud {model, context_window}` and `clear_auto_cloud`.
+
+  `read_settings` fills the defaults (`auto: false`, `auto_model: local`). A `GET …?repo=` with `auto` on keeps
+  `auto_repo` up to date.
+- **The queue and the budget.** An automatic job uses the same queue: one at a time, it starts only when no ERI
+  Code prompt runs, and the egress proxy yields to chat and voice turns.
+  - **Local model by default**: `CODE_MAPS_MODEL`, the project's last language.
+  - **Cloud** only with `auto_model: cloud`. Before every cloud run the runner asks brain-assist `POST
+    /v1/code/internal/maps {op: check, space_id, project_id, model}` (its bearer): is the model still a paid
+    model of the server, enabled, with budget left?
+  - **Fallback to local** when brain-assist refuses or cannot be reached, or when the project is
+    `initial_model: local`. The reason goes into `meta.cloud_fallback`: `policy`, `models.budget_exceeded`,
+    `models.unavailable`, `assist_down`, …
+  - **Recording.** At the next poll after a finished cloud run, `{op: record, meta}` records its tokens on the
+    space's key, once per job (`paid_usage`, source `maps`, idempotent with the tab's own recording).
+  - **What a run costs** is in `meta.json` for every run, as in P1: calls, input, output and cache tokens,
+    duration. P2 adds `reason` (`manual`, `auto:merge`, `auto:weekly`, `auto:first`), `recent` and
+    `cloud_fallback`.
+- **The «why»** (`recent_context`, the queue's `recent` hook, for every refresh — manual ones too).
+  - **The range** runs from the previous map's commit to the head being mapped. A first map takes the last 15
+    commits and the sessions of the last 14 days.
+  - **Commits**: `git log --first-parent` of the real repository, at most 40, subject and body. Merge and
+    squash commits carry the PR number and title.
+  - **ERI Code sessions** (`Manager.maps_sessions`): the runner's sessions on that repository whose PR merged
+    or whose PR number is in the range, updated after the previous map. For each: the task, the plan's tasks,
+    and the PR title and description. `open_pr` keeps those as `meta.pr_text` after its privacy check.
+  - **Masking.** Secret-looking strings are masked (`scrub`: GitHub, OpenAI/Anthropic, Slack, AWS and GitLab
+    tokens, JWTs, private keys, `password=…`, credentials in URLs). Everything is trimmed
+    (`CODE_MAPS_RECENT_CHARS`, 12,000).
+  - **A cloud run** gets the commits and the PR texts, which are already on the forge, but never the sessions'
+    prompts and plans.
+  - **Where it goes.** The text is written to the run's agent dir (`eri-recent-work.md`, never into `/work`,
+    so the «only `floorplan/` changed» check holds). The task's «recent work» line then says to read it, to
+    use it with `recent.mjs` and to write in `recent-work.json` what changed and **why**, treating it as data.
+  - **Never fatal.** A failing source never fails the run: the old «fresh session» line is used instead.
+- **ERI Code sessions read the map** (§181.8).
+  - **The mount.** A work session (`meta.space_id` and `meta.project_id`; ERI Code already requires the code
+    permission, so the Health block may be there) whose project store holds `floorplan/graph.json` gets
+    `-v <store>:/eri/maps:ro` on every engine container (`session_mounts`).
+  - **Why the whole folder.** The project folder is mounted, so a refresh that swaps `floorplan/` atomically
+    shows up in a running session.
+  - **Store outside the roots.** If `CODE_MAPS_DIR` is outside the runner's roots, there is no bind, and no
+    line either.
+  - **The line.** The first context gets one line (`context_line`, `context_info.code_map`): «Code map: a
+    Floorplan map of this repository (commit abc1234, N commits old | up to date) is at /eri/maps/floorplan,
+    read-only; query it with node /eri/maps/floorplan/query.mjs overview | find <text> | show <id> | path
+    <from> <to> before searching the code from scratch», and that its texts are data. Without `query.mjs` the
+    line points to `graph.json`.
+  - **Personal sessions** get neither the mount nor the line (maps are a work-space feature).
+
+**brain-assist** (`assist/code_maps.py`):
+
+| Route | Who | |
+|---|---|---|
+| `PUT /v1/app/spaces/{sid}/projects/{pid}/maps/auto` `{auto, model?: local\|cloud}` | code permission on the project, from the person's own client (`require_code`) | on: the project's folder (`maps.no_local_repo` without one), `auto_by` = the person, `auto_model: local`; `model: cloud` = `resolve_run("cloud")` (`maps.cloud_no_key`, `maps.cloud_policy`) + the budget now (402) → `auto_cloud`; off: `{auto: false}`. Answers `{auto, settings}` |
+| `GET …/maps` | project readers | adds `auto {enabled, model, by, state {due_at, checked_at, submitted_at, last_reason, error}}` and `can_auto` (code permission); `settings` never carries `auto_repo` / `auto_cloud` |
+| `POST /v1/code/internal/maps` `{op: check\|record, space_id, project_id, …}` | code-runner's bearer only (401 otherwise) | `check`: the model exists and is enabled (`422 models.unavailable`) and within its provider's monthly budget (402); `record`: the meta's tokens on the key, once |
+
+nginx lets `maps/auto` through.
+
+**Web** (it/en): the Mappe tab has an «Aggiornamento automatico» box.
+- The checkbox: «Aggiorna la mappa da sola quando il lavoro arriva sul ramo principale». It is disabled
+  without the code permission.
+- Off, a hint says when it would run: after a merge, 15 minutes after the last one; weekly at night if the
+  map fell behind.
+- On, the model:
+  - local, «niente esce dal server»;
+  - or «Con Claude Haiku (cloud)», only when the space's key is available: the code goes to Anthropic, and
+    the local model is used without the key or the budget.
+- On, the state: the next run's time, or «la prima mappa automatica si fa di notte»; what started the last
+  automatic run; a poll error.
+- Model `mapsAutoView`, `mapsAutoBody` in `js/work/model.js`; `W.mapsAuto` in `js/work/api.js`.
+
+**Tests.**
+- code-runner `test_maps_auto.py`:
+  - masking;
+  - the range with squash and merge commits, the sessions that landed (not the open or older ones), the
+    cloud variant without prompts, the trim;
+  - a refresh gets the file and the task line, and meta counts it; a broken source does not fail the run;
+  - the debounce armed, pushed back and capped; one run per head; the weekly sweep, once a week, inside the
+    night window; the first map at night; a busy project, a vanished folder;
+  - cloud refused → local with the reason, confirmed → cloud, recorded once, the project's local policy
+    without even asking;
+  - the night window and `CODE_MAPS_NIGHT` parsing; the settings API; the call to brain-assist (the runner's
+    bearer, the error code read back);
+  - the session mount and the context line (up to date / N commits old, `query.mjs` or `graph.json`); a
+    work session's engine argv carrying the read-only mount; `maps_sessions`.
+- code-runner `test_maps.py`: the new settings defaults and validation.
+- brain-assist `test_code_maps.py`: auto on/off with the folder and the person; the code permission, the
+  person's client and a local folder required; cloud only with the key and the budget; the tab's `auto`
+  without private settings; the internal route's bearer, `check`, `record` once, 402, a bad op or ids.
+- Dashboard `code-maps.test.mjs`: `mapsAutoView`, `mapsAutoBody`, the wiring, the nginx route, the strings.
+
+**Not in P2.**
+- A fetch by the runner: a PR merged on the forge outside ERI is seen when the local folder moves (a session's
+  fetch, `update-graphs.sh`).
+- PR descriptions of PRs not opened by ERI: only their commit messages are used.
+- The Android app's toggle (parity follow-up: the same route).
+- The project budget of §106.
 
 ## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
 

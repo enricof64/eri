@@ -66,7 +66,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, maps, paths, pyexec, sandbox, tokens, workspace
+from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
@@ -104,6 +104,7 @@ async def _lifespan(_app):
         # fails the jobs it interrupted
         q = maps.queue()
         q.busy = m.any_busy
+        q.recent = maps_auto.recent_source(m.maps_sessions)     # P2: the «why» of the recent work
         n = await asyncio.to_thread(q.recover)
         if n:
             log.warning("maps jobs interrupted by the restart: %d", n)
@@ -112,6 +113,9 @@ async def _lifespan(_app):
     loop_task = None
     if m.engine_factory == m._docker_engine and settings().reconcile_s > 0:
         loop_task = asyncio.get_running_loop().create_task(m.maintenance_loop())
+    if m.engine_factory == m._docker_engine:
+        # SPEC §181.15: the automatic refresh of `maps.auto` projects
+        maps_auto.scheduler().start()
     if m.engine_factory == m._docker_engine and settings().py_enabled:
         # SPEC §158: prepare the package environment and the warm worker now,
         # so the first `python` call of the day does not pay for them
@@ -119,6 +123,7 @@ async def _lifespan(_app):
     yield
     if loop_task is not None:
         loop_task.cancel()
+    maps_auto.reset()
     await pyexec.pool().shutdown()
 
 
@@ -931,17 +936,37 @@ async def maps_submit(req: MapsJobIn):
         return _err(e.status, e.code, str(e))
 
 
+class MapsCloudIn(BaseModel):
+    model: str = Field(min_length=1, max_length=160)
+    context_window: int = Field(0, ge=0, le=2_000_000)
+
+
 class MapsSettingsIn(BaseModel):
     initial_model: Optional[Literal["auto", "local"]] = None
     language: Optional[str] = Field(None, max_length=8)   # checked against maps.SETTINGS
+    # P2 (SPEC §181.15): the automatic refresh, its model, the project's folder, who turned it on
+    auto: Optional[bool] = None
+    auto_model: Optional[Literal["local", "cloud"]] = None
+    auto_repo: Optional[str] = Field(None, max_length=400)
+    auto_by: Optional[str] = Field(None, max_length=80)
+    auto_cloud: Optional[MapsCloudIn] = None
+    clear_auto_cloud: bool = False
 
 
 @app.put("/maps/{space_id}/{project_id}/settings", dependencies=[Depends(_auth)])
 async def maps_settings(space_id: str, project_id: str, req: MapsSettingsIn):
+    patch = req.model_dump(exclude_none=True, exclude={"clear_auto_cloud"})
+    if req.clear_auto_cloud:
+        patch["auto_cloud"] = None
     try:
-        return {"settings": maps.write_settings(space_id, project_id, req.model_dump(exclude_none=True))}
+        if patch.get("auto_repo"):
+            maps.resolve_repo(patch["auto_repo"])          # a folder of the root, a git repository
+        out = maps.write_settings(space_id, project_id, patch)
     except maps.MapsError as e:
         return _err(e.status, e.code, str(e))
+    if out.get("auto"):
+        maps_auto.nudge()
+    return {"settings": out}
 
 
 @app.get("/maps/{space_id}/{project_id}", dependencies=[Depends(_auth)])
@@ -959,9 +984,13 @@ async def maps_state(space_id: str, project_id: str, repo: str = Query("", max_l
                                "enabled": settings().maps_enabled,
                                "settings": maps.read_settings(space_id, project_id),
                                "local_model": settings().maps_model,
-                               "languages": list(maps.maps_lang.LANGUAGES)}
+                               "languages": list(maps.maps_lang.LANGUAGES),
+                               "auto_state": maps_auto.public_state(maps_auto.read_state(space_id, project_id))}
         if repo:
             real = maps.resolve_repo(repo)
+            if out["settings"].get("auto") and out["settings"].get("auto_repo") != repo:
+                # the project's folder moved (brain-assist resolves it at every read)
+                out["settings"] = maps.write_settings(space_id, project_id, {"auto_repo": repo})
             head = await asyncio.to_thread(maps.head_of, real)
             out["head"] = head
             if meta and meta.get("commit"):
