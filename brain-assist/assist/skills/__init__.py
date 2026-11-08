@@ -177,7 +177,7 @@ CREATE TABLE skill_usage (
   PRIMARY KEY (user_id, skill_id)
 );
 """),
-    # Files a skill bundles (SPEC §180): text resources next to its SKILL.md,
+    # Files a skill bundles (SPEC §184): text resources next to its SKILL.md,
     # kept as data. Additive only: existing skills simply have none.
     (7, "skill_files", """
 CREATE TABLE skill_files (
@@ -709,7 +709,7 @@ def set_hub(sid: str, ref: Optional[str], version: Optional[str], base_sha256: O
         (ref, version, base_sha256, base_body, sid))
 
 
-# ── bundled files (SPEC §180) ───────────────────────────────────────────────
+# ── bundled files (SPEC §184) ───────────────────────────────────────────────
 
 def set_files(sid: str, files: Any) -> List[Dict[str, str]]:
     """Replaces the files a skill bundles with `files` ([{path, content}]),
@@ -1090,7 +1090,7 @@ FILES_LIST_MAX = 64
 
 
 def files_line(sid: str) -> str:
-    """One line naming the files a skill bundles (SPEC §180), or "" for none.
+    """One line naming the files a skill bundles (SPEC §184), or "" for none.
     Paths are checked (`files.safe_path`): a fixed charset, no markup."""
     meta = [] if not sid else files_meta(sid)
     if not meta:
@@ -1107,7 +1107,7 @@ def load_text(s: Skill) -> str:
 
 
 def load_file_text(s: Skill, path: str, max_chars: int) -> str:
-    """One bundled file of a skill, as data (SPEC §180), cut at `max_chars`."""
+    """One bundled file of a skill, as data (SPEC §184), cut at `max_chars`."""
     content = None if s.builtin else file_content(s.id, path)
     if content is None:
         meta = files_meta(s.id) if not s.builtin else []
@@ -1163,7 +1163,7 @@ def replay(user_id: str, ids: Sequence[str], tag: str = "") -> List[dict]:
 
 CODE_MAX_SKILLS = 500
 CODE_MAX_CHARS = 2_000_000
-# SPEC §180: bytes of bundled files sent with one session (inline in the
+# SPEC §184: bytes of bundled files sent with one session (inline in the
 # request, a snapshot like the bodies); past it a skill goes without its files
 CODE_MAX_FILES_BYTES = 8 * 1024 * 1024
 
@@ -1248,7 +1248,7 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False,
         out["stale"] = stale_state(s, u)
     if body:
         out["body"] = with_body(s).body
-        # SPEC §180: the files it bundles (content: GET /v1/skills/{id}/file)
+        # SPEC §184: the files it bundles (content: GET /v1/skills/{id}/file)
         out["files"] = [] if s.builtin else files_meta(s.id)
         out["files_sha256"] = _files.digest(out["files"]) if out["files"] else None
     # Hub metadata (SPEC §42.12): only present when hub_ref is set

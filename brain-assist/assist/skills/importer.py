@@ -6,7 +6,7 @@ folder, or a raw `SKILL.md`.
   deadline), then cut at `SKILLS_IMPORT_MAX_BYTES`.
 - The `SKILL.md` text (and, for GitHub, the repository's LICENSE file to
   record the licence) is downloaded; for a skill in a GitHub folder, also the
-  text files next to it (SPEC §180: references, schemas, scripts — as DATA,
+  text files next to it (SPEC §184: references, schemas, scripts — as DATA,
   within `files.limits()`, binaries and symlinks skipped). Nothing is ever
   run; `allowed-tools` in the front matter is ignored (a skill grants nothing).
 - Nothing is stored by `preview`: the person reads the text first; `import`
@@ -168,7 +168,7 @@ async def _discover_one(url: str) -> Optional[str]:
 
 
 async def bundle(src: str) -> Dict[str, Any]:
-    """The text files next to a GitHub `SKILL.md` (SPEC §180), pinned to the
+    """The text files next to a GitHub `SKILL.md` (SPEC §184), pinned to the
     ref's current commit: `{files: [{path, content, sha256, bytes}], skipped:
     [{path, reason}], commit, error}`. Best effort: a listing that fails
     gives no files and an `error` code (the skill imports as text only)."""
@@ -245,7 +245,7 @@ async def bundle(src: str) -> Dict[str, Any]:
 
 async def fetch(url: str, with_files: bool = True) -> Dict[str, Any]:
     """Preview of the skill at `url` (nothing stored). `with_files`: also the
-    files a GitHub skill folder bundles (SPEC §180)."""
+    files a GitHub skill folder bundles (SPEC §184)."""
     p = plan(url)
     text, src = None, ""
     for cand in p.candidates:
@@ -295,7 +295,7 @@ async def fetch(url: str, with_files: bool = True) -> Dict[str, Any]:
             "licence_from": licence_from, "version": version or None,
             "fits_always": len(body) <= limits()["always"], "notes": notes,
             "target": infer_target(name, meta.get("target") or meta.get("targets")),
-            # SPEC §180: what the folder bundles, for review (content included)
+            # SPEC §184: what the folder bundles, for review (content included)
             "files": b["files"], "files_skipped": b["skipped"][:200],
             "files_sha256": _files.digest(b["files"]) if b["files"] else None,
             "files_bytes": sum(f["bytes"] for f in b["files"]), "files_commit": b["commit"]}

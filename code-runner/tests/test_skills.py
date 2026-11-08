@@ -77,7 +77,7 @@ def test_command_appends_the_always_file():
 
 
 def test_write_skills_bundled_files(tmp_path):
-    """SPEC §180: bundled text files next to SKILL.md, plain 0644, unsafe
+    """SPEC §184: bundled text files next to SKILL.md, plain 0644, unsafe
     paths and over-limit files dropped, the SKILL.md says they are there."""
     from code_runner import sessions
     big = "x" * (sessions.SKILL_FILE_MAX_BYTES + 1)

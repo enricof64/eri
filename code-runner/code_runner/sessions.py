@@ -89,7 +89,7 @@ from .workspace import Workspace
 
 SKILL_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 SKILLS_MAX_TOTAL = 2_000_000      # characters of all bodies of one session
-# SPEC §180: the files skills bundle (text, data): per skill and per session
+# SPEC §184: the files skills bundle (text, data): per skill and per session
 SKILL_FILES_MAX = 64
 SKILL_FILE_MAX_BYTES = 512 * 1024
 SKILL_FILES_MAX_BYTES = 2 * 1024 * 1024
@@ -117,7 +117,7 @@ def skill_file_path(skill_dir: str, rel: str) -> Optional[str]:
 
 
 def _write_skill_files(skill_dir: str, files: Any, budget: int) -> Tuple[List[str], int]:
-    """Writes a skill's bundled files (SPEC §180) next to its SKILL.md: plain
+    """Writes a skill's bundled files (SPEC §184) next to its SKILL.md: plain
     0644 files (never executable, no symlink followed: O_NOFOLLOW + O_EXCL),
     within the per-skill limits and the session's remaining `budget` bytes.
     Returns (paths written, bytes used). A refused file is skipped."""

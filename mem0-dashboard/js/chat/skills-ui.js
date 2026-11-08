@@ -235,7 +235,7 @@ const NOTE_KEYS = { scripts_ignored: 'tab.chat.studio.sk.imp.note_scripts',
 const NOTE_WARN = ['no_licence', 'files_bundled', 'files_unavailable'];
 
 /**
- * SPEC §180: the files a skill bundles. In a preview (`files` carry their
+ * SPEC §184: the files a skill bundles. In a preview (`files` carry their
  * content) each opens in place for review; on a stored skill «Mostra» reads
  * one from the server. Always text in a <pre>: nothing is rendered or run.
  */

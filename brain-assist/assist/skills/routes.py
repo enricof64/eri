@@ -325,7 +325,7 @@ async def export_skills(which: str = Query("mine"), p: Principal = Depends(requi
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for e in es:
             z.writestr(f"{e.skill.id}/SKILL.md", skill_md(e))
-            for f in files_with_content(e.skill.id):      # SPEC §180
+            for f in files_with_content(e.skill.id):      # SPEC §184
                 z.writestr(f"{e.skill.id}/{f['path']}", f["content"])
     name = f"eri-skills-{which}-{time.strftime('%Y%m%d')}.zip"
     return Response(buf.getvalue(), media_type="application/zip",
@@ -389,7 +389,7 @@ async def get_skill(sid: str, p: Principal = Depends(require_principal)):
 @router.get("/{sid}/file")
 async def get_skill_file(sid: str, path: str = Query(..., max_length=200),
                          p: Principal = Depends(require_principal)):
-    """One file a skill bundles (SPEC §180), read-only, for whoever sees the
+    """One file a skill bundles (SPEC §184), read-only, for whoever sees the
     skill. Returned as JSON text: the browser never renders it."""
     _person(p)
     e = next((x for x in entries(p.user_id) if x.skill.id == sid), None)
@@ -602,7 +602,7 @@ async def import_preview(req: ImportPreviewIn, p: Principal = Depends(require_pr
 class ImportIn(BaseModel):
     url: str
     sha256: str                   # of the text the person reviewed
-    # SPEC §180: digest of the bundled files the person reviewed; none = text only
+    # SPEC §184: digest of the bundled files the person reviewed; none = text only
     files_sha256: Optional[str] = None
     mode: Optional[str] = None
     enabled: bool = False         # imported skills start off unless asked
@@ -641,7 +641,7 @@ async def import_skill(req: ImportIn, p: Principal = Depends(require_principal))
 
 
 def _files_reviewed(pv: Dict[str, Any], reviewed: Optional[str]) -> None:
-    """SPEC §180: the bundled files are the ones the person reviewed (same
+    """SPEC §184: the bundled files are the ones the person reviewed (same
     digest), or 409. `reviewed` None = the caller takes the text only."""
     if reviewed is None:
         return
@@ -654,7 +654,7 @@ def _files_reviewed(pv: Dict[str, Any], reviewed: Optional[str]) -> None:
 class UpdateIn(BaseModel):
     apply: bool = False
     sha256: Optional[str] = None  # required with apply: the new text the person reviewed
-    files_sha256: Optional[str] = None  # SPEC §180: with apply, the files reviewed (none = keep the stored ones)
+    files_sha256: Optional[str] = None  # SPEC §184: with apply, the files reviewed (none = keep the stored ones)
 
 
 @router.post("/{sid}/update")

@@ -124,7 +124,7 @@ test('nginx forwards the versions, undo, revert and export routes, nothing more'
     assert.ok(!rx.test(`/assist/v1/${p}`), p);
 });
 
-test('bundled files (§180): sizes, summary, reasons, reviewed digest', async () => {
+test('bundled files (§184): sizes, summary, reasons, reviewed digest', async () => {
   const { fmtBytes, filesSummary, fileReason, reviewedFiles } = await import('../js/chat/skills.js');
   assert.equal(fmtBytes(512), '512 B');
   assert.equal(fmtBytes(14 * 1024), '14 KB');
@@ -140,7 +140,7 @@ test('bundled files (§180): sizes, summary, reasons, reviewed digest', async ()
   assert.equal(reviewedFiles(null), null);
 });
 
-test('bundled files (§180): every reason and note has an it/en string', async () => {
+test('bundled files (§184): every reason and note has an it/en string', async () => {
   const { FILE_REASONS } = await import('../js/chat/skills.js');
   for (const l of ['it', 'en']) {
     const sk = JSON.parse(readFileSync(new URL(`../locales/${l}.json`, import.meta.url))).tab.chat.studio.sk;

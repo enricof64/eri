@@ -69,7 +69,7 @@ def test_preview_records_licence_and_ignores_scripts(client, web, monkeypatch):
     assert d["name"] == "meal-planner" and d["description"] == "Plans the week's dinners."
     assert d["licence"] == "MIT License" and d["licence_from"] == "file"
     assert d["source_url"] == f"https://{RAW}/acme/meal/HEAD/SKILL.md" and d["ref"] == "HEAD"
-    # SPEC §180: the folder's files are looked up on GitHub's API; here it is not
+    # SPEC §184: the folder's files are looked up on GitHub's API; here it is not
     # mocked, so the skill comes as text only (and the scripts are not fetched)
     assert set(d["notes"]) == {"allowed_tools_ignored", "scripts_ignored", "files_unavailable"}
     assert d["files"] == [] and d["files_sha256"] is None

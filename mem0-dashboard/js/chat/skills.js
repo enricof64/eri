@@ -182,7 +182,7 @@ export function undoConfirmKey(s) {
     ? 'tab.chat.studio.sk.learn.undo_confirm_delete' : 'tab.chat.studio.sk.learn.undo_confirm';
 }
 
-// ── bundled files (SPEC §180) ───────────────────────────────────────────────
+// ── bundled files (SPEC §184) ───────────────────────────────────────────────
 
 /** Bytes for people: 512 B, 14 KB, 1.2 MB. */
 export function fmtBytes(n) {

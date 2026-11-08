@@ -56,7 +56,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     exact = next((x for x in mine if x.skill.id == sid.lower()), None) if sid else None
     path = str(args.get("file") or "").strip()
     if path:
-        # SPEC §180: one file the skill bundles, as data
+        # SPEC §184: one file the skill bundles, as data
         if exact is None:
             return "To read a skill's file, give the skill's exact id together with `file`."
         return load_file_text(exact.skill, path, limits()["body"])

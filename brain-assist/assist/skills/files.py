@@ -1,4 +1,4 @@
-"""Files a skill bundles (SPEC §180): text resources next to its `SKILL.md`.
+"""Files a skill bundles (SPEC §184): text resources next to its `SKILL.md`.
 
 An Agent Skills folder often holds more than `SKILL.md`: references the text
 tells the agent to read (`HUNTING.md`, `report-schema.json`), templates, small
