@@ -198,6 +198,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§176](#176-places-and-times-when-to-leave-the-shopping-list-at-the-shop-what-is-waiting-at-home-2026-11-06-branch-featcontext-aware) Places and times: when to leave, the shopping list at the shop, what is waiting at home
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
+- [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
+- [§180](#180-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
 </details>
 <!-- spec-index:end -->
@@ -16540,15 +16542,14 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
+## 180. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
 **Status: research and design only.** Nothing in the code changes with this section. Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
-outputs and the code graph; ERI Code sessions on the project can read them too. Numbered 181 because two open PRs both
-claim 180 (tool packs, car extras).
+outputs and the code graph; ERI Code sessions on the project can read them too.
 
-### 181.1 What each tool really is (read from the sources, 2026-11-08)
+### 180.1 What each tool really is (read from the sources, 2026-11-08)
 
 All three are **agent skills/plugins, not services**: deterministic Node scripts do the mechanical part (parsing,
 layout, validation, rendering) and the coding agent the skill runs in (Claude Code, Codex, Pi, …) does the semantic part
@@ -16570,7 +16571,7 @@ layout, validation, rendering) and the coding agent the skill runs in (Claude Co
 Measured here (throwaway copy of a public repo, no LLM): Floorplan's `scan.mjs` on 1,189 files / 600 code files took
 **3.7 s**, `scan.json` 352 KB. Archify's sample repository diagram is one 845 KB HTML file, no external resources.
 
-### 181.2 Overlap with graphify and recommendation
+### 180.2 Overlap with graphify and recommendation
 
 - **graphify stays the structural backbone**: nightly, every repo, already behind the chat, ERI Code and Work tools.
   Nothing below replaces it.
@@ -16590,7 +16591,7 @@ Measured here (throwaway copy of a public repo, no LLM): Floorplan's `scan.mjs` 
   generation image fetches pinned commits at build and `THIRD_PARTY_NOTICES.md` lists them (plus elkjs EPL-2.0 and the
   bundled fonts' OFL that Floorplan copies into every map).
 
-### 181.3 Cost on the local model (estimates for a mid repository, ~300 code files / ~40k LOC)
+### 180.3 Cost on the local model (estimates for a mid repository, ~300 code files / ~40k LOC)
 
 Estimates from the skills' workflows, not measured with an LLM yet (P0 measures them). Reference speeds: prefill
 ~900 tok/s, generation ~55 tok/s on the everyday driver.
@@ -16604,10 +16605,10 @@ Estimates from the skills' workflows, not measured with an LLM yet (P0 measures 
 
 Pi has no native sub-agents: UA's 5 parallel analyzers run sequentially, and its 936-line orchestration skill is the
 riskiest for a 27B model. The everyday driver serves chat on the same two slots, so long jobs run one at a time,
-by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) is allowed only when
+by default in the night window, and yield to interactive turns (§180.5). A BYOK cloud model (§73) is allowed only when
 the project's owner picks it explicitly for maps, with the warning that the code then leaves the server.
 
-### 181.4 Where the artefacts live
+### 180.4 Where the artefacts live
 
 **Server-side store, not the repository.** Floorplan and UA write into the repo folder (`floorplan/`, `.ua/`) and
 ignore themselves from git; Archify writes `.archify/`. In ERI those folders are produced inside a throwaway worktree
@@ -16631,7 +16632,7 @@ CODE_MAPS_DIR/<space_id>/<project_id>/
   N commit fa».
 - Size cap per project (`CODE_MAPS_MAX_MB`, default 50); the artifact store (§18, 300 KB per version) is not used.
 
-### 181.5 Generation: a `maps` job in code-runner
+### 180.5 Generation: a `maps` job in code-runner
 
 Code analysis of a repository is untrusted input (comments and READMEs can carry instructions), so generation runs
 **inside the ERI Code sandbox** (§25), never in brain-assist:
@@ -16658,7 +16659,7 @@ Triggers:
 | Nightly, after `update-graphs.sh` | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
 | A question in chat or Work («disegnami…») | Archify | on demand, one diagram, saved under `archify/<slug>/` |
 
-### 181.6 Viewer in Work: the «Mappe» tab
+### 180.6 Viewer in Work: the «Mappe» tab
 
 - A tab on the Lavoro project page (web and app), next to «Codice» (§63): cards per tool with status, commit,
   staleness, «Apri», «Aggiorna», «Chiedi a ERI», and Archify's diagrams as a list.
@@ -16674,7 +16675,7 @@ Triggers:
 - Permissions: the tab follows the project's read permission; the Health list and UA's per-function summaries need the
   code permission there (§55.1) — open question 1.
 
-### 181.7 «Parla del progetto»: ERI Chat bound to a project
+### 180.7 «Parla del progetto»: ERI Chat bound to a project
 
 Every Work project already has its chat folder (§98). A conversation started from «Chiedi a ERI» in the Mappe tab (or
 any conversation in that folder) is **about that project**:
@@ -16682,13 +16683,13 @@ any conversation in that folder) is **about that project**:
 - **Context, small and fixed**: one line in the pinned block of the user message, not the system prompt: `Project:
   <name> (repo <primary>, maps: floorplan @abc1234 3 days old, graph @def5678). Use the progetto tools before
   answering about its code.` The base prompt does not grow.
-- **Tools: a `progetto` pack** (§180): `project_map_overview` (parts, flows, tour of Floorplan), `project_map_find
+- **Tools: a `progetto` pack** (lazy-loaded tool packs, open design PR): `project_map_overview` (parts, flows, tour of Floorplan), `project_map_find
   {query}` (fuzzy over names, descriptions, paths, endpoints of `graph.json` + `descriptions/`), `project_map_show {id}`
   (one card with its connections and «recent work» note), `project_map_recent`, `project_health` (code permission
   only), `project_diagrams {query}` (Archify candidates: the JSON IR, compact and structured, not the HTML),
   `project_explain {path}` (UA, when present), plus the existing graph tools (`code_arch`, `query_graph`,
   `explain_node`) for what the map does not hold. Router preload: the conversation's folder is a work project with maps.
-  Until §180 ships, the same tools are offered only in conversations of a work project folder (as `code_arch` is today).
+  Until tool packs ship, the same tools are offered only in conversations of a work project folder (as `code_arch` is today).
 - **Retrieval**: plain JSON lookups (no embedding of HTML); results are **external data** (§39 untrusted wrapper),
   because a hostile repository can write its own descriptions. Answers cite the card (`floorplan:<id>`) and the
   commit; the Mappe tab opens a map at a card where the tool supports a deep link (Archify `#focus=`).
@@ -16697,7 +16698,7 @@ any conversation in that folder) is **about that project**:
 - Optional: index Floorplan descriptions into the RAG as a `code_maps` source scoped to the space, for `ask_brain`
   outside the project folder. Off by default.
 
-### 181.8 ERI Code sessions on the project
+### 180.8 ERI Code sessions on the project
 
 - At session start the runner mounts the project's store **read-only** at `/eri/maps` in the sandbox and adds one line
   to the first context (next to the graph overview, §28.4): `Code maps: /eri/maps/floorplan (commit abc1234, N behind).
@@ -16705,13 +16706,13 @@ any conversation in that folder) is **about that project**:
   already ships `query.mjs` for exactly this.
 - UA, when present: its MCP server as a lazy MCP of the session (as the pinned ones in `sessions.py`), read-only, over
   `/eri/maps/ua`.
-- The session never writes the maps; its end triggers the refresh of §181.5. Alternative kept open: the session itself
+- The session never writes the maps; its end triggers the refresh of §180.5. Alternative kept open: the session itself
   runs the refresh at the end while its context is warm (cheaper, but lengthens the person's session).
 
-### 181.9 Privacy and security
+### 180.9 Privacy and security
 
 - Nothing leaves the server by default: tools run in the sandbox with LLM-only egress to the local LiteLLM; BYOK only by
-  explicit project choice (§181.3).
+  explicit project choice (§180.3).
 - The tools are pinned, checksum-verified and baked into the image; never `curl | bash`, never `npx -y` at run time.
 - Generated HTML is untrusted (it embeds model-written text from repository content): opaque-origin frame, no
   network, no storage.
@@ -16719,19 +16720,19 @@ any conversation in that folder) is **about that project**:
   only and never exported or committed.
 - Logs: ids, counts, durations, tokens; never paths of private repositories in user-visible errors beyond the project.
 
-### 181.10 Phases
+### 180.10 Phases
 
 | Phase | Content | Effort |
 |---|---|---|
 | P0 | Tools pinned in a `code-sandbox` layer, NOTICE entries; a manual `maps` run on two public repos with the local model: does Pi on `qwen38-27b` complete Floorplan's skill (valid `architecture.json`, >90 % files assigned, Italian descriptions)? Real tokens and minutes. **Gate** for everything else | 1–2 days |
 | P1 | Store + `maps` session mode + queue (Floorplan only), «Genera / aggiorna», Mappe tab with the CSP viewer, staleness | 3–4 days |
 | P2 | Triggers: after ERI Code sessions (recent work with the why) and nightly; ERI Code read-only mount + context line | 2 days |
-| P3 | «Parla del progetto»: the `progetto` tools (pack when §180 lands), pinned project line, untrusted wrapper, citations | 3 days |
+| P3 | «Parla del progetto»: the `progetto` tools (pack when tool packs land), pinned project line, untrusted wrapper, citations | 3 days |
 | P4 | Archify on demand from chat and Work, Chromium decision, diagrams list in Mappe | 2–3 days |
 | P5 | UA pilot on one repo: dashboard in the frame, MCP in ERI Code, compare with graphify; keep or drop | 3 days |
 | P6 | Floorplan Ask bar through ERI; optional RAG source | 2 days |
 
-### 181.11 Open questions for the owner
+### 180.11 Open questions for the owner
 
 1. Who sees maps in a work space: every project reader, or only members with the code permission (Health, function
    summaries)?
