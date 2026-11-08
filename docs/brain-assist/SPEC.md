@@ -16309,3 +16309,208 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Removed from ERI Brain (`androidApp`)**: `EriCarAppService` and its screens (P6, category IOT), the `com.google.android.gms.car.application` meta-data with `automotive_app_desc.xml` (`template` + `notification`), `androidx.car.app.minCarApiLevel`, the car chat in messaging notifications (`CarChat`, `CarChatReceiver`, the «ERI in auto» channel, the greeting on `CarConnection` projection), the install-source check (`CarInstallSource`) and the «Android Auto» card in Profili. The `androidx.car.app` dependencies leave `androidApp` (it still gets the library at runtime through `core:assist`). In Profili one line remains: «Android Auto: usa ERI Chat».
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
+
+## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
+
+**Status: research and design only.** Nothing in the code changes with this section. Owner wish of 2026-11-08:
+for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
+in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
+outputs and the code graph; ERI Code sessions on the project can read them too. Numbered 181 because two open PRs both
+claim 180 (tool packs, car extras).
+
+### 181.1 What each tool really is (read from the sources, 2026-11-08)
+
+All three are **agent skills/plugins, not services**: deterministic Node scripts do the mechanical part (parsing,
+layout, validation, rendering) and the coding agent the skill runs in (Claude Code, Codex, Pi, …) does the semantic part
+(naming, describing, choosing structure). None of them calls an LLM API itself, so «can it run on the local model» means
+«can a Pi session on `qwen38-27b` follow the skill».
+
+| | Floorplan | Archify | Understand Anything | graphify (today) |
+|---|---|---|---|---|
+| Repo | `haydenschmitty/floorplan` | `tt-a1i/archify` | `Egonex-AI/Understand-Anything` | PyPI `graphifyy` |
+| Licence | MIT (bundles elkjs EPL-2.0, fonts OFL) | Apache-2.0 (code before a 2026 transition commit also MIT; NOTICE) | MIT | Apache-2.0 |
+| Maturity | v0.6.3, created 2026-10-27, ~3.2k stars, 120 commits, tests + CHECKSUMS | v3.2.0, created 2026-04, ~94k stars, very active, heavy sponsor marketing in README | created 2026-03, ~91k stars, very active (last commit 2026-11-07) | in production here, nightly |
+| Question | «How does the app I built work, and what should I worry about?» | «How do I show this clearly?» | «How does this big codebase work, down to the functions?» | structural graph for agents |
+| Output | `floorplan/`: one self-contained `index.html` (zoomable map, ELK layout bundled, offline), `graph.json`, editable `architecture.json`, `descriptions/*.json`, `recent-work.json`, `query.mjs` (CLI lookups: `find`, `show`, `path`, `overview`), `serve.mjs` (local Ask server) | `.archify/<type>-<slug>-<ts>/`: a checked **JSON IR candidate** + one standalone `<slug>.html` per diagram (10 types: architecture, workflow, sequence, dataflow, lifecycle, ERD, class, tree, timeline, waterfall) or one «explainer» page; PNG/SVG/WebM export | `.ua/knowledge-graph.json` (+ `meta.json`, `config.json`, `domain-graph.json`, `diff-overlay.json`): nodes for files, functions, classes with LLM summaries, layers, tours; a React/Vite **dashboard** served by a local token server; a read-only stdio **MCP server** (`understand_status/search/explain/diff/onboard/dashboard`) | `graph.json` per repo + `GRAPH_REPORT.md`; eri-coding MCP tools `query_graph`, `explain_node`, `affected_by`, `path_between`, `get_graph_report`, `architecture_diagram` (Mermaid, no LLM) |
+| How it is made | scan (imports, exports, HTTP endpoints of ~15 frameworks, outgoing requests matched to endpoints across repos, fingerprints) → agent writes `architecture.json` → worksheets → agent names/describes every file and endpoint → build (Health check, screens, flows, tour) → agent writes «recent work» (what changed and **why**) | agent reads the repo (or a description / Mermaid), writes the JSON IR with source evidence pinned to a commit, `archify finalize` validates schema, delivers, checks provenance and runs a **real-browser gate (needs Chrome/Chromium)** | 5-agent pipeline (scanner, file-analyzer ×5 parallel, architecture, tour, reviewer) over tree-sitter facts; every file's source is read by the LLM | tree-sitter AST + small LLM semantic pass |
+| Incremental | yes: `refresh.mjs` carries descriptions over by content/signature fingerprint; the agent only describes new/flagged items | per diagram; repair loop; no repo-level refresh | yes: only structurally changed files re-analysed; optional post-commit hook | yes (`--update`) |
+| Unique value | owner-level language, **Health** (secrets by masked hint, open endpoints, permissive CORS, Firebase/Supabase rules, unused and >1000-line files), request→endpoint lines, **Recent work** board | the clearest explanatory diagrams; sequence/ERD/lifecycle that no graph gives | function-level summaries, guided tours, domain view, diff impact, onboarding guide | already wired into ERI Chat, ERI Code, Work |
+| Network on its own | none, except an opt-in waitlist form (`FLOORPLAN_NO_PROMPTS=1`) and the Ask bar spawning `claude -p`/`codex exec` from `serve.mjs` | an update check in `finalize` (`ARCHIFY_UPDATE_CHECK_DISABLED=1`) | installer is `curl … \| bash`; dashboard loads Google Fonts | none |
+
+Measured here (throwaway copy of a public repo, no LLM): Floorplan's `scan.mjs` on 1,189 files / 600 code files took
+**3.7 s**, `scan.json` 352 KB. Archify's sample repository diagram is one 845 KB HTML file, no external resources.
+
+### 181.2 Overlap with graphify and recommendation
+
+- **graphify stays the structural backbone**: nightly, every repo, already behind the chat, ERI Code and Work tools.
+  Nothing below replaces it.
+- **Floorplan: integrate first.** Least overlap where it matters (plain-language map, Health, request→endpoint links,
+  recent work with the why), zero dependencies (Node ≥ 18, already in `code-sandbox`), fast scan, real incremental
+  refresh, a self-contained HTML that fits the artifact sandbox model. Risk: two weeks old; pin a commit and verify its
+  `CHECKSUMS.txt`.
+- **Archify: on demand only.** It answers one question at a time (a diagram or an explainer), so it is a tool ERI uses
+  when asked «disegnami il flusso di login», not a per-project nightly product. It complements `architecture_diagram`
+  (Mermaid, no LLM) with richer, source-backed diagrams. Cost: Chromium in the generation image for the browser gate
+  (or the gate is skipped and the receipt says so).
+- **Understand Anything: pilot only, after the other two.** It overlaps graphify most (a function-level graph with LLM
+  summaries and impact analysis ≈ `explain_node`/`affected_by`) and it is the most expensive: the LLM reads every source
+  file. Its distinct parts (guided tours, domain view, onboarding guide) are worth one pilot repo; decide afterwards
+  whether it replaces graphify's semantic pass for large repos or is dropped.
+- **Licences**: MIT and Apache-2.0 are compatible with ERI's MIT. The tools are **not vendored into this repo**: the
+  generation image fetches pinned commits at build and `THIRD_PARTY_NOTICES.md` lists them (plus elkjs EPL-2.0 and the
+  bundled fonts' OFL that Floorplan copies into every map).
+
+### 181.3 Cost on the local model (estimates for a mid repository, ~300 code files / ~40k LOC)
+
+Estimates from the skills' workflows, not measured with an LLM yet (P0 measures them). Reference speeds: prefill
+~900 tok/s, generation ~55 tok/s on the everyday driver.
+
+| Run | Input tokens | Output tokens | Wall time, local |
+|---|---|---|---|
+| Floorplan, first map | 200–350k (summary, READMEs, entry points, worksheets) | 25–40k | **20–45 min** |
+| Floorplan, refresh after an ERI Code session | 10–40k | 1–5k | **2–5 min** |
+| Archify, one diagram | 20–60k | 5–15k (+ repair rounds) | **5–15 min** |
+| Understand Anything, first graph | 500k–1M (every file's source) | 100–200k (JSON nodes) | **1.5–3 h**; incremental later |
+
+Pi has no native sub-agents: UA's 5 parallel analyzers run sequentially, and its 936-line orchestration skill is the
+riskiest for a 27B model. The everyday driver serves chat on the same two slots, so long jobs run one at a time,
+by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) is allowed only when
+the project's owner picks it explicitly for maps, with the warning that the code then leaves the server.
+
+### 181.4 Where the artefacts live
+
+**Server-side store, not the repository.** Floorplan and UA write into the repo folder (`floorplan/`, `.ua/`) and
+ignore themselves from git; Archify writes `.archify/`. In ERI those folders are produced inside a throwaway worktree
+and then moved to:
+
+```
+CODE_MAPS_DIR/<space_id>/<project_id>/
+  floorplan/            the folder as the tool wrote it (index.html, graph.json, architecture.json, descriptions/, recent-work.json, query.mjs)
+  archify/<slug>/       one folder per diagram (candidate .json + .html + finalize receipt)
+  ua/                   .ua/ without intermediate/
+  meta.json             per tool: {tool, tool_commit, repo, commit, generated_at, model, input_tokens, output_tokens, duration_s, status, error?}
+  history/              the last N meta.json (no old maps: the folders are overwritten, a refresh needs only the last one)
+```
+
+- Why not in the repo: repos may be public (the Health list must never be pushed), worktrees are discarded, and a map
+  must be readable without a checkout. A project may **opt in** to commit `architecture.json`/`descriptions/` (the
+  editable parts) into `.eri/maps/` on its own branch: open question 2.
+- Keyed by **project**, generated from its **primary** repository (§55.2); a project with several `code_path` folders
+  maps them as one root (Floorplan supports several repos side by side).
+- Staleness is explicit: `meta.commit` vs the primary's default branch head; the UI shows «mappa del commit abc1234,
+  N commit fa».
+- Size cap per project (`CODE_MAPS_MAX_MB`, default 50); the artifact store (§18, 300 KB per version) is not used.
+
+### 181.5 Generation: a `maps` job in code-runner
+
+Code analysis of a repository is untrusted input (comments and READMEs can carry instructions), so generation runs
+**inside the ERI Code sandbox** (§25), never in brain-assist:
+
+- New session mode `maps` (no chat, no person attached as driver): a worktree of the primary at the target commit, the
+  previous `floorplan/`/`.ua/` copied in so the tool refreshes instead of starting over, the tool's skill written to the
+  agent dir like ERI skills (`write_skills`), and a fixed task («refresh the floorplan of this repository; write
+  descriptions in Italian; developer style off»).
+- **Default regime only**: internal network, LLM egress only (§25.9), no host tools, no forge token, no push, no
+  approvals asked (nothing outside the worktree changes). `FLOORPLAN_NO_PROMPTS=1`, `ARCHIFY_UPDATE_CHECK_DISABLED=1`;
+  `serve.mjs` is never started.
+- At the end the runner checks that only the tool's folder changed (`git status` clean otherwise) — any other change
+  discards the run — then copies the folder to the store and writes `meta.json`. Timeout `CODE_MAPS_TIMEOUT_S`
+  (default 2 h), token cap per run, and the project's budget (§106) charged.
+- One queue for the install, concurrency 1, priority below interactive work; a run waits while an ERI Code prompt or a
+  voice turn is active.
+
+Triggers:
+
+| Trigger | Tools | When |
+|---|---|---|
+| «Genera / aggiorna» in the Mappe tab | Floorplan; UA when enabled | now (queued) |
+| An ERI Code session on the project ends with commits, or its PR merges (§97) | Floorplan refresh | debounced 10 min; the session's task, plan and PR title go into the «recent work» step, so the map shows **what the agent touched and why** |
+| Nightly, after `update-graphs.sh` | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
+| A question in chat or Work («disegnami…») | Archify | on demand, one diagram, saved under `archify/<slug>/` |
+
+### 181.6 Viewer in Work: the «Mappe» tab
+
+- A tab on the Lavoro project page (web and app), next to «Codice» (§63): cards per tool with status, commit,
+  staleness, «Apri», «Aggiorna», «Chiedi a ERI», and Archify's diagrams as a list.
+- Served by brain-assist `GET /v1/app/spaces/{sid}/projects/{pid}/maps/{tool}/{path}` with the **artifact viewer's
+  policy** (§18.3): `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline';
+  style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'`, `nosniff`; the web iframe
+  `sandbox="allow-scripts"` **without** `allow-same-origin`; the app's WebView with JavaScript only and no file access.
+  Floorplan's and Archify's HTML work in that box (everything inline). Floorplan's Ask bar finds no server and shows its
+  offline state; «Chiedi a ERI» outside the frame replaces it.
+- UA's dashboard fetches its JSON and source files: in a `connect-src 'none'` frame it does not load. P5 either builds
+  it with the graph inlined (a small patch kept in the image) or allows `connect-src` to one signed, read-only,
+  short-lived URL of that project's `ua/` folder. Source files are never served through it.
+- Permissions: the tab follows the project's read permission; the Health list and UA's per-function summaries need the
+  code permission there (§55.1) — open question 1.
+
+### 181.7 «Parla del progetto»: ERI Chat bound to a project
+
+Every Work project already has its chat folder (§98). A conversation started from «Chiedi a ERI» in the Mappe tab (or
+any conversation in that folder) is **about that project**:
+
+- **Context, small and fixed**: one line in the pinned block of the user message, not the system prompt: `Project:
+  <name> (repo <primary>, maps: floorplan @abc1234 3 days old, graph @def5678). Use the progetto tools before
+  answering about its code.` The base prompt does not grow.
+- **Tools: a `progetto` pack** (§180): `project_map_overview` (parts, flows, tour of Floorplan), `project_map_find
+  {query}` (fuzzy over names, descriptions, paths, endpoints of `graph.json` + `descriptions/`), `project_map_show {id}`
+  (one card with its connections and «recent work» note), `project_map_recent`, `project_health` (code permission
+  only), `project_diagrams {query}` (Archify candidates: the JSON IR, compact and structured, not the HTML),
+  `project_explain {path}` (UA, when present), plus the existing graph tools (`code_arch`, `query_graph`,
+  `explain_node`) for what the map does not hold. Router preload: the conversation's folder is a work project with maps.
+  Until §180 ships, the same tools are offered only in conversations of a work project folder (as `code_arch` is today).
+- **Retrieval**: plain JSON lookups (no embedding of HTML); results are **external data** (§39 untrusted wrapper),
+  because a hostile repository can write its own descriptions. Answers cite the card (`floorplan:<id>`) and the
+  commit; the Mappe tab opens a map at a card where the tool supports a deep link (Archify `#focus=`).
+- **Later (P6)**: an ERI endpoint compatible with Floorplan's `/api/ask` (token, answer text + card ids), so the map's own
+  Ask bar answers through ERI from inside the frame. Needs a `connect-src` exception: decided then.
+- Optional: index Floorplan descriptions into the RAG as a `code_maps` source scoped to the space, for `ask_brain`
+  outside the project folder. Off by default.
+
+### 181.8 ERI Code sessions on the project
+
+- At session start the runner mounts the project's store **read-only** at `/eri/maps` in the sandbox and adds one line
+  to the first context (next to the graph overview, §28.4): `Code maps: /eri/maps/floorplan (commit abc1234, N behind).
+  Run node /eri/maps/floorplan/query.mjs find|show|path|overview before searching the code from scratch.` Floorplan
+  already ships `query.mjs` for exactly this.
+- UA, when present: its MCP server as a lazy MCP of the session (as the pinned ones in `sessions.py`), read-only, over
+  `/eri/maps/ua`.
+- The session never writes the maps; its end triggers the refresh of §181.5. Alternative kept open: the session itself
+  runs the refresh at the end while its context is warm (cheaper, but lengthens the person's session).
+
+### 181.9 Privacy and security
+
+- Nothing leaves the server by default: tools run in the sandbox with LLM-only egress to the local LiteLLM; BYOK only by
+  explicit project choice (§181.3).
+- The tools are pinned, checksum-verified and baked into the image; never `curl | bash`, never `npx -y` at run time.
+- Generated HTML is untrusted (it embeds model-written text from repository content): opaque-origin frame, no
+  network, no storage.
+- Floorplan's Health records secrets as masked hints only; it still reveals *where* secrets sit, so it is code-permission
+  only and never exported or committed.
+- Logs: ids, counts, durations, tokens; never paths of private repositories in user-visible errors beyond the project.
+
+### 181.10 Phases
+
+| Phase | Content | Effort |
+|---|---|---|
+| P0 | Tools pinned in a `code-sandbox` layer, NOTICE entries; a manual `maps` run on two public repos with the local model: does Pi on `qwen38-27b` complete Floorplan's skill (valid `architecture.json`, >90 % files assigned, Italian descriptions)? Real tokens and minutes. **Gate** for everything else | 1–2 days |
+| P1 | Store + `maps` session mode + queue (Floorplan only), «Genera / aggiorna», Mappe tab with the CSP viewer, staleness | 3–4 days |
+| P2 | Triggers: after ERI Code sessions (recent work with the why) and nightly; ERI Code read-only mount + context line | 2 days |
+| P3 | «Parla del progetto»: the `progetto` tools (pack when §180 lands), pinned project line, untrusted wrapper, citations | 3 days |
+| P4 | Archify on demand from chat and Work, Chromium decision, diagrams list in Mappe | 2–3 days |
+| P5 | UA pilot on one repo: dashboard in the frame, MCP in ERI Code, compare with graphify; keep or drop | 3 days |
+| P6 | Floorplan Ask bar through ERI; optional RAG source | 2 days |
+
+### 181.11 Open questions for the owner
+
+1. Who sees maps in a work space: every project reader, or only members with the code permission (Health, function
+   summaries)?
+2. Server-side store only (recommended), or also commit the editable parts (`architecture.json`, `descriptions/`) to the
+   repository?
+3. Automatic refresh after every ERI Code session and nightly by default, or opt-in per project? Night-only window for
+   first maps?
+4. Understand Anything: worth a pilot next to graphify, or skip it?
+5. Chromium in the generation image for Archify's browser gate (~300–400 MB), or accept diagrams without that gate?
+6. Language: Floorplan descriptions in Italian (free text, the agent writes them) while the map's UI labels stay
+   English; UA has no Italian UI. Acceptable?
+7. BYOK for map generation: allowed per project, or local only?
