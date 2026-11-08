@@ -690,7 +690,8 @@ async def assist_ws(websocket: WebSocket):
         if (hello.get("audio_format") or "pcm16_16k") != "pcm16_16k":
             raise ApiError(400, "ws.audio_format", "only pcm16_16k is supported")
         # Prefisso in cache mentre l'utente parla (in background, best effort).
-        conn.prewarm = asyncio.create_task(orchestrator.prewarm(conn.p, conn.sess))
+        conn.prewarm = asyncio.create_task(orchestrator.prewarm(
+            conn.p, conn.sess, car=conn.context.get("mode") == "car"))
         await conn.send({"type": "ready", "session_id": conn.sess.id,
                          "conversation_id": conn.conversation_id or conn.sess.conversation_id,
                          "profile": {"user_id": conn.p.user_id,

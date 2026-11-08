@@ -16549,12 +16549,14 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
 
-## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1 and P2 implemented, P3 design
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1, P2 and P3 implemented
 
 **Status: P0 (telemetry, eval sets, flag) implemented** (branch `feat/tool-packs-p0`, §180.10); **P1 (pilot pack
 `places` behind the flag) implemented** (branch `feat/tool-packs-p1`, §180.12), default off, A/B eval pending;
 **P2 (all the packs of §180.4 plus one pack per MCP/OpenAPI server) implemented** (branch `feat/tool-packs-p2`,
-§180.13), same flag, A/B eval pending; P3 (the pill) is design only. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+§180.13), same flag, A/B eval pending; **P3 (the pill's profile, voice and car) implemented** (branch
+`feat/tool-packs-p3`, §180.14), behind a second switch `TOOL_PACKS_SURFACES` (default `chat`), A/B eval
+and on-device latency pending. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
 small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
 (`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
 not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency. Owner answers to the open questions
@@ -16826,7 +16828,9 @@ owner with the P0 telemetry before the flag goes on for everyone.
   **Done** (§180.13), except embedding triggers and agents on packs (agents keep their own tool lists, owner
   decision); the A/B runs are still to be made.
 - **P3 — the pill.** Voice profile of §180.7, router preload only, the latency budget measured on device
-  before and after (first audio ≤ today's + 0.2 s, else the pack stays native in the voice core).
+  before and after (first audio ≤ today's + 0.2 s, else the pack stays native in the voice core). **Done** (§180.14):
+  the profile, its core and packs, the switch and the `pill` set; the eval and the device measurement are
+  still to be made.
 
 ### 180.11 Risks and rollback
 
@@ -17001,6 +17005,103 @@ docker exec -w /app brain-assist python -m assist.eval run --set agenda --tool-p
 docker exec -w /app brain-assist python -m assist.eval run --set agenda --tool-packs native --compare <agenda off run id>
 # … the same two lines for each set
 ```
+
+### 180.14 P3 as built
+
+- **Profiles.** `assist/tools/packs.py` has two pack profiles, chosen by `packs.surface(client, input_kind,
+  car)`: `chat` (a typed turn of `chat`/`app`: P1–P2, unchanged) and `pill` (client `assist`, typed or spoken:
+  the phone assistant over `/v1/assist/ws`; and **car mode**, `mode=car` in the context on any client: ERI in
+  the car, §170/§172, runs on the chat client with the phone's tools and is hands-free like the pill). ERI
+  Chat's voice mode (client `chat`, spoken, no car mode) keeps the full block, as before. `PROFILES` maps
+  each profile to its pack table; `pack_id_of`, `pack`, `preload`, `available`, `index_block` and
+  `TurnPacks` take the profile (default `chat`). Server packs (`mcp-…`/`api-…`) are the same in both.
+- **Switch.** `mode_for` needs the flag for the speaker (`TOOL_PACKS=on`, `TOOL_PACKS_USERS`) **and** the
+  turn's surface in `TOOL_PACKS_SURFACES` (comma list of `chat`, `pill`; default `chat`), so turning P3 on is
+  its own decision: `TOOL_PACKS_SURFACES=chat,pill`. Agents, consult sub-turns, closed profiles and work
+  spaces stay off on every surface. With the pill surface off (or the flag off) the pill's and the car's
+  blocks are exactly the `off` ones (tested byte for byte, tools + system prompt + user message).
+- **The pill's core** (`PILL_CORE`, `CANONICAL` order kept): `ask_brain`, `remember`, `journal_note`,
+  `contact_info`, `home_state`, `home_control`, `weather`, `web_search`, `read_url`, `camera_look`,
+  `load_skill`, `cerca_wiki`, `leggi_wiki`, then `load_tools`, `use_tool`, then `timer` where the client
+  offers it (car mode: the chat client; the pill's timer is the phone's `set_timer`), then the phone's tools.
+  Owner decisions: home (the whole §180.4 `home` pack, the camera included: «chi c'è alla porta» is a voice
+  request) and timers stay core. `load_skill` stays core because the system prompt's skill list tells the
+  model to call it, and an undeclared tool cannot be called (§180.3).
+- **Wiki: core, not a pack** (measured: `cerca_wiki` 238 + `leggi_wiki` 136 = **374 tokens**). General
+  knowledge is the voice question no keyword predicts («chi era…», «come si fa…»): as a pack it would be a
+  mid-turn `load_tools` on most of them (+0.4–2 s on a warm cache), while 374 tokens cost ~0.4 s only when
+  the prefix is cold. The pill thus reaches the offline library (Wikipedia, Stack Exchange, DevDocs… §101)
+  whenever Kiwix is configured.
+- **Phone tools: all native in the core, no `phone` pack** (decided with the data). The recorded pill turns
+  (30 days, read-only copy of `history.sqlite`, 104 assistant turns of client `assist`, 81 spoken) called:
+  `home_state` 10, `home_control` 9, `weather` 5, `read_url` 4, `web_search` 4, `set_timer` 2,
+  `calendar_create` 1, `location` 1 — phone tools 3 times in all. That is not a ranking: the app's level-0
+  rules (§4.B) already run the predictable phone commands (timer, alarm, torch, volume, music, navigation,
+  «non disturbare», open an app) without the server, so what reaches it is the unpredictable remainder (a
+  compound request, a person to call, an SMS to write) — exactly what a keyword preload would miss and pay
+  as a mid-turn load. The phone block is small (1,545 tokens for the 14 tools of the main app; 1,035 for the
+  car's 9) and its high-risk tools (`call`, `send_sms`) keep their grammar-constrained arguments. The phone
+  tools also have their own dispatch path (device actions, confirmations): `use_tool` stays server-only.
+- **The pill's packs** (`PILL_PACKS`): the chat's packs without the core tools (`home` disappears, `agenda`
+  loses `timer` and its index line its «timers»), plus four for the chat core's tools that are not the
+  pill's — packs, never dropped: `agents` (`consult_agent`, `delegate_task`, `background_task_status`),
+  `skills` (`save_skill`), `python`, `cards` (`artifact`, `ask_user`, `mostra_ui`: offered only by the chat
+  client, i.e. car mode). A test checks that every `CANONICAL` tool and per-client offer is either pill core
+  or in exactly one pill pack.
+- **Router preload, Italian** (before the first model call; `_turn_preloads(..., profile)` computes the
+  pill's own triggers from the router's groups, the router's `packs` being the chat's). Same rules and words
+  as P2 except: `agenda` without the timer words («timer», «sveglia», «tra N minuti», «avvisami tra»: the
+  phone timer is core, so «scrivi a Bob che arrivo tra dieci minuti» preloads nothing); `agents` on «agente»,
+  «delega», «in background», «lavori in corso», and when the agents' keyword hint of §154 fires (that hint
+  is kept in the user message when `agents` is loaded); `skills` on «skill», «procedura»; `python` on
+  «python», «script», «calcola esattamente/con precisione», «radice quadrata», «logaritmo»; `cards` on
+  «grafico», «mostrami una tabella». A prefetched tool implies its pack as in chat (`calendar_list` →
+  `agenda`; `home_state` is core, so nothing). Tests list core requests that must preload nothing (timer,
+  alarm, lights, camera, call, SMS, wiki, weather, smalltalk).
+- **Where.** `start_turn`: `car = context.mode == "car"`; the profile goes into `available`, `TurnPacks` and
+  `index_block`; `prewarm(…, car)` (the WS hello's `mode`) builds the same pill block. The phone's tools are
+  appended after the server tools exactly as before. `timings.pack_profile` (and the «Non va» trace) records
+  the profile; the telemetry's `surface` already separates `assist/voice`.
+- **Sizes** (model tokenizer, same method as §180.13; owner profile, every feature connected):
+
+| Block | Tokens |
+|---|---|
+| Pill today, packs off: 46 server tools + 14 phone tools | **12,185** (10,640 + 1,545) |
+| Pill, P3: core 13 + `load_tools`/`use_tool` (2,074) + index of 11 packs (182) + phone (1,545) | **3,801** (−8.4k, −69 %) |
+| Car today: 50 server tools + 9 phone tools | 13,243 (12,208 + 1,035) |
+| Car, P3: core 14 incl. `timer` (2,290) + index of 12 packs (198) + phone (1,035) | **3,523** (−9.7k, −73 %) |
+
+| Pill pack | Tokens (text when loaded) |
+|---|---|
+| `places` | 1,126 |
+| `agenda` | 1,621 (car: 2,006 with `follow_up`) |
+| `documents` | 2,167 |
+| `mail` / `server` / `research` | 767 / 537 / 561 |
+| `code` | 406 (`github_repo`; `code_task` only on chat clients) |
+| `filing` | 338 |
+| `agents` / `skills` / `python` | 666 / 294 / 298 |
+| `cards` (car only) | 967 |
+
+- **Eval set `pill`** (`assist/eval/sets/pill.json`, 26 synthetic voice-like Italian cases, client `assist`,
+  the `places` set's public position, a set-level `device_tools` list of fake phone specs shaped like the
+  app's — the runner now takes `device_tools` from the set when a case has none): phone (8: call, SMS,
+  navigation, music, volume, notifications, «non disturbare», open an app), timers (2: `set_timer`,
+  `set_alarm`), home (3), knowledge (3: `cerca_wiki`, Stack Exchange), weather, router preloads (4: calendar,
+  reminder, pharmacy, route), multi-turn (1), router miss (1), negatives (3). Every core case expects no
+  `load_tools`; a test checks that every preloaded case preloads its pack and no core/miss/negative case
+  preloads anything. The eval's `--tool-packs dispatch|native` turns every surface on for its process.
+- **A/B** (server, same image, read-only; do not run while another eval uses the model):
+
+```
+docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-packs off
+docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-packs dispatch --compare <pill off run id>
+docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-packs native --compare <pill off run id>
+```
+
+  Then on the phone, for the owner only: `TOOL_PACKS=on`, `TOOL_PACKS_USERS=<owner>`,
+  `TOOL_PACKS_SURFACES=chat,pill`; compare the telemetry of `assist/voice` before and after
+  (`GET /v1/history/telemetry?days=7`: step-1 first token p50/p90, cache ratio, `pack_loads.model`) and the
+  first audio on device (§180.10: ≤ today's + 0.2 s). Rollback: `TOOL_PACKS_SURFACES=chat`.
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 

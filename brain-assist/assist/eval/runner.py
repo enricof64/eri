@@ -244,13 +244,15 @@ def _step_figures(llm: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
                    verify_mode: str, prefs: Dict[str, Any],
-                   here: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   here: Optional[Dict[str, Any]] = None,
+                   device_tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     from .. import orchestrator as o
     from ..config import tool_packs_mode
     sess = o.Session(id="eval-" + uuid.uuid4().hex[:10], user_id=p.user_id, token_name=p.token_name)
     sess.client = case.get("client") or client
     sess.history = [{"role": m["role"], "content": m["content"]} for m in case.get("setup") or []]
-    o.set_device_tools(sess, case.get("device_tools"))
+    # the phone's tools: the case's, else the set's (SPEC §180.7: the pill set's fake specs)
+    o.set_device_tools(sess, case.get("device_tools") if case.get("device_tools") is not None else device_tools)
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
                "verify": verify_mode}
     here = case.get("here") or here
@@ -379,7 +381,7 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     for c in todo:
         r = await run_case(p, c, client=data.get("client") or "app",
                            allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs,
-                           here=here)
+                           here=here, device_tools=data.get("device_tools"))
         if use_judge and c.get("judge") and not r.get("error"):
             r["judge"] = await judge(c, r.get("text") or "")
         sc = cases_mod.score(c, r)
