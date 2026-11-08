@@ -250,3 +250,45 @@ def test_extract_in_an_eval_turn_runs_inline_without_a_job(fake, monkeypatch, tm
         ctx, {"fields": [{"name": "amount"}], "source": "paperless"}))
     assert "1 document(s), 1 field(s) extracted." in out and "42" in out
     assert bgtasks._exec("SELECT id FROM bg_tasks") == []      # no job was queued
+
+
+# ── the simulated phone (SPEC §180.9) ──────────────────────────────────────
+
+_DEV = [{"name": "contacts_search", "description": "Cerca in rubrica.", "risk": "low",
+         "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+        {"name": "call", "description": "Telefona.", "risk": "high",
+         "parameters": {"type": "object", "properties": {"to": {"type": "string"}}, "required": ["to"]}}]
+
+
+def test_runner_answers_device_actions_and_scores_their_arguments(fake, tmp_path, monkeypatch):
+    monkeypatch.setenv("EVAL_DIR", str(tmp_path))
+    (tmp_path / "cases").mkdir()
+    (tmp_path / "cases" / "ph.json").write_text(json.dumps({
+        "name": "ph", "client": "assist", "device_tools": _DEV,
+        "device_results": {"contacts_search": {"contacts": [{"name": "Bob Esempio", "phone": "+39 000"}]}},
+        "cases": [{"id": "call", "category": "phone", "question": "Chiama Bob.",
+                   "expect": {"tools": ["call"], "args": {"call": {"to": ["bob", "bob esempio"]}}, "args_valid": True}}]}),
+        encoding="utf-8")
+    fake.llm_reply("", tool_calls=[("contacts_search", {"query": "Bob"})])
+    fake.llm_reply("", tool_calls=[("call", {"to": "Bob Esempio"})])
+    fake.llm_reply("Chiamo Bob.")
+    r = asyncio.run(runner.run("ph", user="erin"))["results"][0]
+    assert r["ok"], r["checks"]
+    assert [a["name"] for a in r["device_actions"]] == ["contacts_search", "call"]
+    assert r["text"] == "Chiamo Bob." and r["tools"][:2] == ["contacts_search", "call"]
+    # the canned phone result reached the model as the tool result
+    tool_msgs = [m for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
+    assert tool_msgs and "Bob Esempio" in tool_msgs[-1]["content"]
+
+
+def test_device_args_are_checked_against_the_phone_spec_and_any_of():
+    calls = runner.turn_calls([{"role": "assistant", "tool_calls": [
+        {"function": {"name": "call", "arguments": "{}"}}]}], {d["name"]: d for d in _DEV})
+    assert calls[0]["errors"]
+    case = {"expect": {"any_of": [{"tools": ["home_control"]},
+                                  {"tools": ["home_state"], "contains": ["già", "spent"]}]}}
+    assert cases.score(case, {"tools": ["home_state"], "text": "Sono già spente."})["ok"]
+    bad = cases.score(case, {"tools": ["home_state"], "text": "Fatto."})
+    assert not bad["ok"] and "home_control" in bad["checks"][0]["detail"]
+    with pytest.raises(ValueError):
+        cases.validate({"cases": [{"question": "x", "expect": {"any_of": [1]}}]})

@@ -199,7 +199,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
-- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-p1-and-p2-implemented-p3-design) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1 and P2 implemented, P3 design
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--p0-p1-p2-and-p3-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — P0, P1, P2 and P3 implemented
 - [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 - [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
 - [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
@@ -17102,6 +17102,38 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
   `TOOL_PACKS_SURFACES=chat,pill`; compare the telemetry of `assist/voice` before and after
   (`GET /v1/history/telemetry?days=7`: step-1 first token p50/p90, cache ratio, `pack_loads.model`) and the
   first audio on device (§180.10: ≤ today's + 0.2 s). Rollback: `TOOL_PACKS_SURFACES=chat`.
+- **The simulated phone (branch `fix/pill-eval`).** The first A/B (2026-11-08, off vs dispatch) failed 8
+  cases identically in both arms, and 5 of them were the runner, not the model: a phone tool pauses the turn
+  (`device_actions`), the runner stopped there, so the call never reached `sess.history` and every `args`
+  check read «not called» although the model had picked the right tool (`send_sms`, `media_control`, `dnd`,
+  `set_timer`, `set_alarm`). The runner now answers each device action with the set's canned
+  `device_results[tool]` (a case may override; default `{"done": true}`, i.e. the user confirmed on the
+  phone, which is where `call`/`send_sms` are confirmed; `current_location` gets the set's `here`) and
+  resumes the turn, up to 4 phone rounds; the device calls and their arguments are recorded
+  (`device_actions`, `calls`, checked against the fake specs). The scorer gained `any_of` (alternative
+  `expect` objects): `light-off` passes by switching off **or** by reading the router's `home_state`
+  prefetch and saying it is already off (the live house state decides which is right); `multi-atm-walk`
+  passes by `percorso` **or** `nearby_places` with `mode=walk` (it returns walking times). Runs saved before
+  this cannot be rescored on device arguments (none recorded): rerun the set. `call` stays a real miss in
+  both arms (the model reached for `calendar_events`/`contacts_search`, which says it is not for calls).
+- **Latency guard of the pill rollout** (owner decision 2026-11-08: pill packs on for the owner since ~15:50;
+  kept only while the spoken pill's first response stays within today's baseline + 0.2 s). On the host,
+  read-only on the history store (standard library only, not in the image):
+
+```
+/usr/local/bin/python3 brain-assist/scripts/packs_latency_report.py \
+    --db /mnt/cache/appdata/brain-assist/data/history.sqlite --split 2026-11-08T15:50 [--owner enrico] \
+    [--baseline-ms <p50 ms>] [--budget-ms 200] [--json]
+```
+
+  It prints per surface (`assist/voice`, `assist`, `app`…) × pack mode (`off`, or the recorded `tool_packs`
+  when the turn carried a `pack_profile`) × before/after the split the p50/p90 of the step-1 first token and
+  of the turn time (`meta.trace`: `llm_steps[0].first_token_ms`, `total_ms`), then a verdict on
+  `assist/voice`: after-split p50 with packs vs before-split p50 with packs off (or `--baseline-ms` when the
+  history has no such turns, e.g. the eval's off-arm figure). Over budget → roll back:
+  `TOOL_PACKS_SURFACES=chat` in `/mnt/cache/appdata/brain-assist/.env`, then recreate the container
+  (`docker compose up -d --force-recreate brain-assist` in the `second_brain` project). The step-1 first
+  token is the server's share of the first audio; the on-device figure (§180.10) is still the final word.
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
