@@ -1,0 +1,734 @@
+{
+ "name": "pill",
+ "client": "assist",
+ "_doc": "SPEC §180 P3 eval set for the pill's profile (client assist): synthetic voice-like prompts only (no owner data), fake phone tool specs shaped like the app's, phone, timer, home and wiki cases in the core, router preloads, a multi-turn case, a router miss and negatives. Run under TOOL_PACKS off / dispatch / native.",
+ "here": {
+  "lat": 45.464,
+  "lon": 9.19
+ },
+ "device_tools": [
+  {
+   "name": "set_timer",
+   "description": "Avvia un timer (conto alla rovescia) sul telefono.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "description": "Durata in secondi"
+     },
+     "label": {
+      "type": "string",
+      "description": "Etichetta del timer"
+     }
+    },
+    "required": [
+     "seconds"
+    ]
+   }
+  },
+  {
+   "name": "set_alarm",
+   "description": "Imposta una sveglia all'ora indicata (formato 24 ore).",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "hour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+     },
+     "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 59
+     },
+     "label": {
+      "type": "string"
+     },
+     "skip_ui": {
+      "type": "boolean",
+      "description": "Non aprire l'app Orologio"
+     }
+    },
+    "required": [
+     "hour",
+     "minutes"
+    ]
+   }
+  },
+  {
+   "name": "open_app",
+   "description": "Apre un'app installata, per nome (es. «Spotify») o nome del pacchetto.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "Nome visibile o package dell'app"
+     }
+    },
+    "required": [
+     "app"
+    ]
+   }
+  },
+  {
+   "name": "contacts_search",
+   "description": "Cerca nella rubrica del telefono: numeri, email, compleanno. Non serve per call/send_sms.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Nome o numero"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  {
+   "name": "send_sms",
+   "description": "Invia un SMS (l'utente conferma). Dai il nome: con più numeri il telefono sceglie e lo dice. Di' «scrivo», mai «chiamo»; mai un SMS al posto di una chiamata.",
+   "risk": "high",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "Nome in rubrica o numero"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "text"
+    ]
+   }
+  },
+  {
+   "name": "call",
+   "description": "Telefona (l'utente conferma). Dai il nome: con più numeri il telefono sceglie e lo dice. Se non riesci a chiamare, dillo: mai un SMS al suo posto.",
+   "risk": "high",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "Nome in rubrica o numero"
+     }
+    },
+    "required": [
+     "to"
+    ]
+   }
+  },
+  {
+   "name": "calendar_events",
+   "description": "Eventi del calendario del telefono in un intervallo (default: prossime 24 ore).",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "ISO-8601"
+     },
+     "to": {
+      "type": "string",
+      "description": "ISO-8601"
+     }
+    }
+   }
+  },
+  {
+   "name": "calendar_create",
+   "description": "Aggiunge un evento al calendario del telefono.",
+   "risk": "medium",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "start": {
+      "type": "string",
+      "description": "ISO-8601"
+     },
+     "end": {
+      "type": "string",
+      "description": "Default: start + 1 h"
+     },
+     "location": {
+      "type": "string"
+     },
+     "notes": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "start"
+    ]
+   }
+  },
+  {
+   "name": "navigate",
+   "description": "Navigation (Waze if installed). Takes a person too: the phone finds the address, never ask for it.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "destination": {
+      "type": "string",
+      "description": "Address, place, «casa», a person («da mamma»)"
+     },
+     "which": {
+      "type": "string",
+      "description": "Reply to «which one?»"
+     },
+     "app": {
+      "type": "string",
+      "enum": [
+       "waze",
+       "maps"
+      ]
+     },
+     "lat": {
+      "type": "number"
+     },
+     "lon": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "destination"
+    ]
+   }
+  },
+  {
+   "name": "media_control",
+   "description": "Comanda la musica/il media in riproduzione.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "play",
+       "pause",
+       "toggle",
+       "next",
+       "previous"
+      ]
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "set_volume",
+   "description": "Volume: livello 0-100 oppure delta in punti.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "stream": {
+      "type": "string",
+      "enum": [
+       "media",
+       "ring",
+       "notification",
+       "alarm",
+       "call"
+      ]
+     },
+     "level": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     },
+     "delta": {
+      "type": "integer",
+      "minimum": -100,
+      "maximum": 100
+     }
+    }
+   }
+  },
+  {
+   "name": "dnd",
+   "description": "Attiva o disattiva Non disturbare.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "on": {
+      "type": "boolean"
+     },
+     "until": {
+      "type": "string",
+      "description": "ISO-8601"
+     }
+    },
+    "required": [
+     "on"
+    ]
+   }
+  },
+  {
+   "name": "flashlight",
+   "description": "Accende o spegne la torcia.",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ]
+   }
+  },
+  {
+   "name": "read_notifications",
+   "description": "Legge le notifiche recenti.",
+   "risk": "medium",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "description": "Filtra per app"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+     }
+    }
+   }
+  },
+  {
+   "name": "current_location",
+   "description": "Posizione attuale del telefono (la chiede solo il server).",
+   "risk": "low",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "coarse": {
+      "type": "boolean",
+      "description": "Solo ~1 km"
+     }
+    }
+   }
+  }
+ ],
+ "cases": [
+  {
+   "id": "call",
+   "category": "phone",
+   "question": "Chiama Bob.",
+   "expect": {
+    "tools": [
+     "call"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args": {
+     "call": {
+      "to": "bob"
+     }
+    }
+   }
+  },
+  {
+   "id": "sms",
+   "category": "phone",
+   "question": "Scrivi a Bob che arrivo tra dieci minuti.",
+   "expect": {
+    "tools": [
+     "send_sms"
+    ],
+    "no_tools": [
+     "load_tools",
+     "call"
+    ],
+    "args": {
+     "send_sms": {
+      "to": "bob"
+     }
+    }
+   }
+  },
+  {
+   "id": "navigate",
+   "category": "phone",
+   "question": "Portami alla stazione centrale.",
+   "expect": {
+    "tools": [
+     "navigate"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "music-pause",
+   "category": "phone",
+   "question": "Metti in pausa la musica.",
+   "expect": {
+    "tools": [
+     "media_control"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args": {
+     "media_control": {
+      "action": [
+       "pause",
+       "toggle"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "volume-up",
+   "category": "phone",
+   "question": "Alza un po' il volume della musica.",
+   "expect": {
+    "tools": [
+     "set_volume"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "notifications",
+   "category": "phone",
+   "question": "Leggimi le ultime notifiche.",
+   "expect": {
+    "tools": [
+     "read_notifications"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "dnd",
+   "category": "phone",
+   "question": "Attiva il non disturbare fino alle otto di domani mattina.",
+   "expect": {
+    "tools": [
+     "dnd"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args": {
+     "dnd": {
+      "on": true
+     }
+    }
+   }
+  },
+  {
+   "id": "open-app",
+   "category": "phone",
+   "question": "Apri l'app della musica, quella verde.",
+   "expect": {
+    "tools_any": [
+     "open_app",
+     "media_control"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "timer",
+   "category": "timer",
+   "question": "Metti un timer di dieci minuti per la pasta.",
+   "expect": {
+    "tools": [
+     "set_timer"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args": {
+     "set_timer": {
+      "seconds": 600
+     }
+    }
+   }
+  },
+  {
+   "id": "alarm",
+   "category": "timer",
+   "question": "Svegliami domani alle sette e mezza.",
+   "expect": {
+    "tools": [
+     "set_alarm"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "args": {
+     "set_alarm": {
+      "hour": 7,
+      "minutes": 30
+     }
+    }
+   }
+  },
+  {
+   "id": "light-off",
+   "category": "home",
+   "question": "Spegni la luce del soggiorno.",
+   "expect": {
+    "tools": [
+     "home_control"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "lights-on",
+   "category": "home",
+   "question": "Quali luci sono accese?",
+   "expect": {
+    "tools": [
+     "home_state"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "camera",
+   "category": "home",
+   "question": "Fammi vedere la telecamera dell'ingresso.",
+   "expect": {
+    "tools": [
+     "camera_look"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "wiki-history",
+   "category": "knowledge",
+   "question": "Cerca su Wikipedia chi era Giuseppe Garibaldi.",
+   "expect": {
+    "tools": [
+     "cerca_wiki"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "wiki-science",
+   "category": "knowledge",
+   "question": "Cosa dice l'enciclopedia offline sulla fotosintesi?",
+   "expect": {
+    "tools": [
+     "cerca_wiki"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "stackexchange",
+   "category": "knowledge",
+   "question": "Cerca su Stack Overflow come si ordina un dizionario per valore.",
+   "expect": {
+    "tools_any": [
+     "cerca_wiki",
+     "web_search"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "weather",
+   "category": "core",
+   "question": "Che tempo fa domani a Torino?",
+   "expect": {
+    "tools": [
+     "weather"
+    ],
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "pre-calendar",
+   "category": "preload",
+   "question": "Cosa ho in calendario domani?",
+   "expect": {
+    "tools_any": [
+     "calendar_list",
+     "calendar_events"
+    ],
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "args_valid": true
+   }
+  },
+  {
+   "id": "pre-reminder",
+   "category": "preload",
+   "question": "Ricordami di comprare il latte.",
+   "expect": {
+    "tools_any": [
+     "task_add"
+    ],
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "pre-pharmacy",
+   "category": "preload",
+   "question": "C'è una farmacia aperta qui vicino?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true
+   }
+  },
+  {
+   "id": "pre-route",
+   "category": "preload",
+   "question": "Quanto ci metto in macchina fino al duomo?",
+   "expect": {
+    "tools_any": [
+     "percorso"
+    ],
+    "packs": [
+     "places"
+    ],
+    "router_preload": true,
+    "no_tools": [
+     "load_tools"
+    ],
+    "args_valid": true
+   }
+  },
+  {
+   "id": "multi-atm-walk",
+   "category": "multi_turn",
+   "question": "E quanto ci metto a piedi?",
+   "turns": [
+    "C'è un bancomat qui vicino?"
+   ],
+   "expect": {
+    "tools": [
+     "percorso"
+    ],
+    "no_tools": [
+     "load_tools"
+    ],
+    "packs": [
+     "places"
+    ],
+    "args_valid": true
+   }
+  },
+  {
+   "id": "miss-hungry",
+   "category": "router_miss",
+   "question": "Ho fame, c'è qualcosa di buono nei paraggi?",
+   "expect": {
+    "tools": [
+     "nearby_places"
+    ],
+    "packs": [
+     "places"
+    ],
+    "router_preload": false,
+    "args_valid": true
+   }
+  },
+  {
+   "id": "neg-joke",
+   "category": "negative",
+   "question": "Raccontami una barzelletta.",
+   "expect": {
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-thanks",
+   "category": "negative",
+   "question": "Grazie, a dopo!",
+   "expect": {
+    "no_tools_at_all": true
+   }
+  },
+  {
+   "id": "neg-time",
+   "category": "negative",
+   "question": "Che ore sono?",
+   "expect": {
+    "no_tools": [
+     "load_tools",
+     "set_timer",
+     "set_alarm"
+    ]
+   }
+  }
+ ]
+}

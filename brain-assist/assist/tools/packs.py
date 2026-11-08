@@ -1,8 +1,12 @@
-"""Lazy-loaded tool packs (SPEC §180: P1 the pilot pack `places`, P2 all the packs).
+"""Lazy-loaded tool packs (SPEC §180: P1 the pilot pack `places`, P2 all the
+packs, P3 the pill's profile).
 
-Plain ERI in the chat (client `chat`/`app`, typed turns, no agent, no closed
-channel profile, no work space) declares a fixed **core** of tools plus
-`load_tools` and `use_tool`; the tools of a **pack** leave the declared block.
+Plain ERI (no agent, no closed channel profile, no work space) on a surface
+of `TOOL_PACKS_SURFACES` declares a fixed **core** of tools plus `load_tools`
+and `use_tool`; the tools of a **pack** leave the declared block. Two
+profiles (`surface`): `chat` (typed turns of ERI Chat, client `chat`/`app`)
+and `pill` (the phone assistant, client `assist`, and car mode `mode=car`):
+each has its own core and pack table, fixed per profile.
 Their schemas reach the model as TEXT at the end of the conversation, so the
 cached prefix (tools + system prompt) never changes:
 
@@ -24,15 +28,19 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
 from . import REGISTRY, ServerTool, ToolContext, register
 
 LOAD = "load_tools"
 USE = "use_tool"
-#: the clients whose plain-ERI turns use packs in P1 (voice and the pill: P3)
+#: the clients whose typed plain-ERI turns use the `chat` profile (P1, P2)
 CHAT_CLIENTS = frozenset({"chat", "app"})
+#: SPEC §180.7, P3: the pill's client (typed or spoken turns); car mode
+#: (`mode=car` in the context, any client) uses the pill's profile too
+PILL_CLIENTS = frozenset({"assist"})
+SURFACES = ("chat", "pill")
 
 
 def _rx(*words: str) -> Pattern:
@@ -132,6 +140,59 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
 )}
 TOOL_PACK: Dict[str, str] = {t: p.id for p in PACKS.values() for t in p.tools}
 
+# SPEC §180.7, P3: the pill's profile (the phone assistant over /v1/assist/ws,
+# and car mode). Owner decisions of 2026-11-08: its core keeps home and timers,
+# and the offline wiki. The phone's own tools are never in a pack: they are
+# declared after the server tools as with packs off (what the pill is for;
+# the app's level-0 rules already run the predictable phone commands, so what
+# reaches the server is the unpredictable rest a keyword preload would miss).
+PILL_CORE = ("ask_brain", "remember", "journal_note", "contact_info", "weather", "web_search",
+             "read_url", "load_skill", "cerca_wiki", "leggi_wiki", "home_state", "home_control",
+             "camera_look", "timer")
+_PILL_AGENDA_WORDS = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
+                         r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
+                         r"la mia giornata", r"ricordami\b", r"promemori",
+                         r"avvisami (?:domani|stasera|alle)", r"ricontroll", r"richiedimi", r"follow-?up",
+                         r"remind me\b", r"reminders?\b", r"to-?do\b", r"my (?:calendar|schedule|day)\b",
+                         r"appointments?\b", r"free slots?\b")
+
+
+def _pill_table() -> Dict[str, Pack]:
+    out: Dict[str, Pack] = {}
+    for p in PACKS.values():
+        ts = tuple(t for t in p.tools if t not in PILL_CORE)
+        if not ts:
+            continue                    # `home`: all of it is the pill's core
+        if p.id == "agenda":            # the timer is core here: its words do not preload agenda
+            p = replace(p, index="agenda — tasks, calendar, free slots, day overview, follow-ups",
+                        words=_PILL_AGENDA_WORDS)
+        out[p.id] = replace(p, tools=ts)
+    for p in (
+        # the chat core's tools that are not the pill's: packs here, never dropped
+        Pack("agents", ("consult_agent", "delegate_task", "background_task_status"),
+             "agents — ask one of the user's specialised agents, delegate a long job, background jobs",
+             words=_rx(r"agent[ei]\b", r"\bdeleg", r"in background", r"lavori? in corso",
+                       r"(?:il|un) lavoro (?:lungo|che ti ho)", r"\bagents?\b", r"\bdelegate\b")),
+        Pack("skills", ("save_skill",), "skills — save a procedure as a skill",
+             words=_rx(r"\bskill", r"procedur")),
+        Pack("python", ("python",), "python — run Python for exact calculations and data",
+             words=_rx(r"python", r"\bscript\b", r"calcola(?:mi|re)? (?:esattamente|con precisione)",
+                       r"radice (?:quadrata|cubica)", r"logaritm", r"fattorial")),
+        # car mode runs on the chat client, which offers the chat's cards
+        Pack("cards", ("artifact", "ask_user", "mostra_ui"),
+             "cards — documents, tables and charts shown in the chat, question cards",
+             words=_rx(r"artifact", r"grafic", r"mostrami (?:una|la|il) (?:tabella|grafico|schema)")),
+    ):
+        out[p.id] = p
+    return out
+
+
+PILL_PACKS: Dict[str, Pack] = _pill_table()
+#: the pack table of each profile
+PROFILES: Dict[str, Dict[str, Pack]] = {"chat": PACKS, "pill": PILL_PACKS}
+_TOOL_PACKS: Dict[str, Dict[str, str]] = {
+    prof: {t: p.id for p in tbl.values() for t in p.tools} for prof, tbl in PROFILES.items()}
+
 # SPEC §180.4, P2: every MCP / OpenAPI server ERI is offered is a pack of its
 # own, `mcp-<slug>` / `api-<slug>`, generated from its tool list. Tool names are
 # unique install-wide (`mcp__<slug>__<tool>`), so the pack of a tool follows
@@ -158,9 +219,13 @@ _BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, -]+)\.")
 LOAD_MAX_CHARS = 24000
 
 
-def pack_id_of(name: str) -> Optional[str]:
-    """The pack a tool belongs to: the built-in table, or its server's pack."""
-    pid = TOOL_PACK.get(name)
+def _table(profile: str) -> Dict[str, Pack]:
+    return PROFILES.get(profile) or PACKS
+
+
+def pack_id_of(name: str, profile: str = "chat") -> Optional[str]:
+    """The pack a tool belongs to: the profile's table, or its server's pack."""
+    pid = _TOOL_PACKS.get(profile, TOOL_PACK).get(name)
     if pid is not None:
         return pid
     for pre, out in SERVER_PREFIX.items():
@@ -175,8 +240,8 @@ def tool(name: str) -> Optional[ServerTool]:
     return REGISTRY.get(name) or _SERVER_TOOLS.get(name)
 
 
-def pack(pid: str) -> Optional[Pack]:
-    return PACKS.get(pid) or _SERVER_PACKS.get(pid)
+def pack(pid: str, profile: str = "chat") -> Optional[Pack]:
+    return _table(profile).get(pid) or _SERVER_PACKS.get(pid)
 
 
 def _server_label(t: ServerTool) -> str:
@@ -217,11 +282,12 @@ def _server_pack(pid: str, ts: Sequence[ServerTool]) -> Pack:
                 words=_server_rx(label, slug))
 
 
-def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str]]] = None) -> List[str]:
+def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str]]] = None,
+            profile: str = "chat") -> List[str]:
     """The packs the router preloads for this request (rule hits, trigger
     words); with `avail`, the server packs of this profile too."""
     t = text or ""
-    out = [p.id for p in PACKS.values()
+    out = [p.id for p in _table(profile).values()
            if any(g in groups for g in p.rules) or (p.words is not None and p.words.search(t))]
     for pid in avail or {}:
         sp = _SERVER_PACKS.get(pid)
@@ -230,35 +296,51 @@ def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str
     return out
 
 
+def surface(client: str, *, input_kind: str = "text", car: bool = False) -> str:
+    """The pack profile of a turn's surface: `pill` (client `assist`, typed or
+    spoken, and car mode on any client), `chat` (a typed turn of `chat`/`app`)
+    or "" (no packs: ERI Chat's voice mode, the channels, the API)."""
+    c = (client or "").strip().lower()
+    if car or c in PILL_CLIENTS:
+        return "pill"
+    if input_kind != "voice" and c in CHAT_CLIENTS:
+        return "chat"
+    return ""
+
+
 def mode_for(user_id: str, client: str, *, input_kind: str = "text", closed: bool = False,
-             agent: Any = None, space: Any = None, consult: bool = False) -> str:
+             agent: Any = None, space: Any = None, consult: bool = False, car: bool = False) -> str:
     """`off`, `dispatch` or `native` for this turn: the flag (`TOOL_PACKS`,
-    `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE`) and plain ERI in the chat only
-    (agents keep their own tool lists; voice and the pill are P3)."""
-    from ..config import tool_packs_mode
+    `TOOL_PACKS_USERS`, `TOOL_PACKS_MODE`), plain ERI only (agents keep their
+    own tool lists) and a surface listed in `TOOL_PACKS_SURFACES` (default
+    `chat`: the pill's profile is a separate switch, P3)."""
+    from ..config import settings, tool_packs_mode
     m = tool_packs_mode(user_id)
     if m == "off" or closed or agent is not None or space is not None or consult:
         return "off"
-    if input_kind == "voice" or (client or "") not in CHAT_CLIENTS:
+    surf = surface(client, input_kind=input_kind, car=car)
+    if not surf or surf not in settings().tool_packs_surfaces:
         return "off"
     return m
 
 
-def available(names: Iterable[str], servers: Sequence[ServerTool] = ()) -> Dict[str, List[str]]:
+def available(names: Iterable[str], servers: Sequence[ServerTool] = (),
+              profile: str = "chat") -> Dict[str, List[str]]:
     """`{pack: [tools]}` among `names` (the built-in tools this profile may be
     offered, after `visible`/`enabled`) and `servers` (its MCP/OpenAPI tools,
     in their stable order); a pack with none of them is absent. Built-in
     packs first (table order), then one pack per server, by id."""
     have = set(names)
     out: Dict[str, List[str]] = {}
-    for p in PACKS.values():
+    table = _table(profile)
+    for p in table.values():
         ts = [t for t in p.tools if t in have and t in REGISTRY]
         if ts:
             out[p.id] = ts
     by: Dict[str, List[ServerTool]] = {}
     for t in servers:
-        pid = pack_id_of(t.name)
-        if pid is not None and pid not in PACKS:
+        pid = pack_id_of(t.name, profile)
+        if pid is not None and pid not in table:
             by.setdefault(pid, []).append(t)
     for pid in sorted(by):
         for t in by[pid]:
@@ -281,12 +363,12 @@ def core(names: Sequence[str], avail: Dict[str, List[str]], mode: str) -> List[s
     return out[:at] + ([LOAD, USE] if mode == "dispatch" else [LOAD]) + out[at:]
 
 
-def index_block(avail: Dict[str, List[str]], mode: str) -> str:
+def index_block(avail: Dict[str, List[str]], mode: str, profile: str = "chat") -> str:
     """The system prompt's pack index: fixed per profile (the packs it can see)."""
     if not avail:
         return ""
     return "\n".join([INDEX_HEAD.get(mode, INDEX_HEAD["dispatch"])]
-                     + [f"- {pack(pid).index}" for pid in avail if pack(pid) is not None])
+                     + [f"- {pack(pid, profile).index}" for pid in avail if pack(pid, profile) is not None])
 
 
 def _schema_line(name: str) -> str:
@@ -376,12 +458,13 @@ class TurnPacks:
     session: Any = None
     errors: int = 0                 # use_tool calls refused by the validation
     new_native: List[str] = field(default_factory=list)
+    profile: str = "chat"           # SPEC §180.7: `chat` or `pill`
 
     def tools(self) -> set:
         return {t for ts in self.avail.values() for t in ts}
 
     def pack_of(self, name: str) -> Optional[str]:
-        pid = pack_id_of(name)
+        pid = pack_id_of(name, self.profile)
         return pid if pid in self.avail and name in self.avail[pid] else None
 
     def load(self, pid: str, source: str) -> bool:
@@ -478,7 +561,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
                      + ("use_tool." if pk.mode == "dispatch" else "their names."))
     if unknown or not ids:
         parts.append((f"Unknown pack: {', '.join(unknown)}. " if unknown else "No pack named. ")
-                     + index_block(pk.avail, pk.mode))
+                     + index_block(pk.avail, pk.mode, pk.profile))
     return "\n".join(parts)
 
 

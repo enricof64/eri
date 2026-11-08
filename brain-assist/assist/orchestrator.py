@@ -695,20 +695,28 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # Applied last, so routing, prefetch and offers saw the same list as with
         # packs off. TOOL_PACKS off, another surface or no pack the profile may
         # see: the block is unchanged.
+        # SPEC §180.7 (P3): the pill (client `assist`) and car mode use the pill's
+        # profile (its own core and packs), behind TOOL_PACKS_SURFACES.
         pk: Optional[packs_mod.TurnPacks] = None
+        car = (context or {}).get("mode") == "car"
         pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
                                    input_kind=input_kind, closed=allowed_tools is not None,
-                                   agent=agent, space=p.space, consult=consult)
+                                   agent=agent, space=p.space, consult=consult, car=car)
         declared_mcp = mcp
         if pmode != "off":
-            avail = packs_mod.available(r.server_tools + ticket_names, mcp)
+            prof = packs_mod.surface(history.channel_of(sess, channel), input_kind=input_kind, car=car)
+            avail = packs_mod.available(r.server_tools + ticket_names, mcp, prof)
             if avail:
                 r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
                 packed = {t for ts in avail.values() for t in ts}
                 ticket_names = [n for n in ticket_names if n not in packed]
                 declared_mcp = [t for t in mcp if t.name not in packed]
-                pk = packs_mod.TurnPacks(pmode, avail, session=sess)
-                r.packs = _turn_preloads(r, text, avail, bool(files or held), long_cmd)
+                pk = packs_mod.TurnPacks(pmode, avail, session=sess, profile=prof)
+                r.packs = _turn_preloads(r, text, avail, bool(files or held), long_cmd, prof)
+                if (prof == "pill" and "agents" in avail and not deep
+                        and consult_mod.NAME in avail["agents"] and consult_mod.hint_block(p, text)):
+                    # the agents this request may belong to (SPEC §154): their pack too
+                    r.packs.append("agents")
         tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
                  + schemas(ticket_names)
                  + [t.schema() for t in declared_mcp] + [t.schema() for t in proj_tools])
@@ -767,7 +775,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
             device=r.device_tools, mcp=declared_mcp, cite=ctx.sources is not None,
             irony=_ironic(speaker, sess, channel, input_kind, prompt_variant),
-            packs_index=packs_mod.index_block(pk.avail, pk.mode) if pk is not None else "",
+            packs_index=packs_mod.index_block(pk.avail, pk.mode, pk.profile) if pk is not None else "",
             packed=sorted(pk.tools()) if pk is not None else ()))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
@@ -815,7 +823,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             hint = quality.hint_block(text)
             if hint:
                 blocks.append(hint)
-        if agent is None and consult_mod.NAME in r.server_tools and not deep:
+        if agent is None and not deep and (consult_mod.NAME in r.server_tools or (
+                pk is not None and pk.pack_of(consult_mod.NAME) in pk.loaded)):
             # SPEC §154: the agents this request may belong to (their keywords),
             # in the user message: the system prompt stays constant
             hb = consult_mod.hint_block(p, text)
@@ -933,6 +942,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             timings["tool_packs"] = _packs
         if pk is not None:
             ctx.packs = pk
+            timings["pack_profile"] = pk.profile
             timings["packs"] = pk.loaded        # the same dict: model loads land in it
             timings["use_tool_errors"] = 0
         ctx.messages = st.messages
@@ -944,14 +954,19 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
 
 
 def _turn_preloads(r: Route, text: str, avail: Dict[str, List[str]], attached: bool,
-                   long_cmd: bool) -> List[str]:
+                   long_cmd: bool, profile: str = "chat") -> List[str]:
     """SPEC §180.5: the packs this turn preloads. The router's (rules, words),
     the pack of every prefetched read-only tool (`task_list` → agenda: its
     result is in the turn, its pack must be too), the server packs named in
-    the text, files attached (`filing`, `documents`) and «/lavoro» (`research`)."""
-    out = list(r.packs)
-    out += [pid for pid in packs_mod.preload(text, (), avail) if pid not in packs_mod.PACKS]
-    out += [packs_mod.pack_id_of(n) for n, _a in r.prefetch if packs_mod.pack_id_of(n)]
+    the text, files attached (`filing`, `documents`) and «/lavoro» (`research`).
+    The pill's profile (P3) has its own table: its triggers are computed here
+    (the router's `packs` are the chat's)."""
+    if profile == "chat":
+        out = list(r.packs)
+        out += [pid for pid in packs_mod.preload(text, (), avail) if pid not in packs_mod.PACKS]
+    else:
+        out = packs_mod.preload(text, r.groups, avail, profile)
+    out += [packs_mod.pack_id_of(n, profile) for n, _a in r.prefetch if packs_mod.pack_id_of(n, profile)]
     if attached:
         out += ["filing", "documents"]
     if long_cmd:
@@ -2152,7 +2167,7 @@ def _trim_history(hist: List[dict], turns: int) -> List[dict]:
     return hist[starts[-turns]:]
 
 
-async def prewarm(p: Principal, sess: Session) -> Optional[int]:
+async def prewarm(p: Principal, sess: Session, car: bool = False) -> Optional[int]:
     """Porta in cache il prefisso (strumenti + prompt di sistema) mentre
     l'utente sta ancora parlando: si chiama all'apertura della sessione WS.
     Con il prefisso freddo il primo passo costa ~3 s, caldo ~1 s."""
@@ -2169,11 +2184,12 @@ async def prewarm(p: Principal, sess: Session) -> Optional[int]:
     mcp = mcp_tools_for(p, None)
     # SPEC §180: the same declared block and index as a typed turn of this session
     index, packed = "", []
-    pmode = packs_mod.mode_for(p.user_id, history.channel_of(sess, None), space=p.space)
-    avail = packs_mod.available(names, mcp) if pmode != "off" else {}
+    pmode = packs_mod.mode_for(p.user_id, history.channel_of(sess, None), space=p.space, car=car)
+    prof = packs_mod.surface(history.channel_of(sess, None), car=car)
+    avail = packs_mod.available(names, mcp, prof) if pmode != "off" else {}
     if avail:
         names = packs_mod.core(names, avail, pmode)
-        index = packs_mod.index_block(avail, pmode)
+        index = packs_mod.index_block(avail, pmode, prof)
         packed = sorted({t for ts in avail.values() for t in ts})
         mcp = [t for t in mcp if t.name not in packed]
     tools = (schemas(names) + [_device_schema(sess.device_tools[n]) for n in dev]

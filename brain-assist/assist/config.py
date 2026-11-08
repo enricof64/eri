@@ -138,10 +138,13 @@ class Settings:
     # SPEC §180.9: lazy-loaded tool packs. `TOOL_PACKS` = off (default) | on;
     # `TOOL_PACKS_USERS` (commas) limits `on` to those users (the owner first);
     # `TOOL_PACKS_MODE` = dispatch (design B) | native (design C, eval arm).
-    # P0: read and recorded only, no behaviour depends on it yet.
+    # Used by `tools/packs.mode_for` (P1-P3).
     tool_packs: str = "off"
     tool_packs_users: tuple = ()
     tool_packs_mode: str = "dispatch"
+    # SPEC §180.7, P3: the surfaces whose turns use packs (`chat`, `pill`);
+    # `TOOL_PACKS_SURFACES`, default `chat` only: the pill is its own switch.
+    tool_packs_surfaces: tuple = ("chat",)
     extra: dict = field(default_factory=dict)
 
     @staticmethod
@@ -199,6 +202,9 @@ class Settings:
                                    if u.strip()),
             tool_packs_mode="native" if e.get("TOOL_PACKS_MODE", "").strip().lower() == "native"
             else "dispatch",
+            tool_packs_surfaces=tuple(x for x in dict.fromkeys(
+                v.strip().lower() for v in (e.get("TOOL_PACKS_SURFACES") or "chat").split(","))
+                if x in ("chat", "pill")),
         )
 
 

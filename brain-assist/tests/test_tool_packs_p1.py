@@ -366,7 +366,7 @@ def test_eval_dispatch_arm_scores_the_inner_tool_and_the_router_preload(fake, tm
         r = asyncio.run(runner.run("p", user="erin"))["results"][0]
     finally:
         import os
-        for k in ("TOOL_PACKS", "TOOL_PACKS_MODE"):     # set by set_tool_packs, not by monkeypatch
+        for k in ("TOOL_PACKS", "TOOL_PACKS_MODE", "TOOL_PACKS_SURFACES"):  # set by set_tool_packs
             os.environ.pop(k, None)
         config.reset()
     assert r["ok"], r["checks"]

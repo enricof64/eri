@@ -69,6 +69,8 @@ def set_tool_packs(arm: str) -> None:
     os.environ["TOOL_PACKS"] = "off" if arm == "off" else "on"
     if arm != "off":
         os.environ["TOOL_PACKS_MODE"] = arm
+        # every surface: the set's client picks the profile (`assist` = the pill, P3)
+        os.environ["TOOL_PACKS_SURFACES"] = "chat,pill"
     os.environ.pop("TOOL_PACKS_USERS", None)    # the arm applies to the eval user whoever it is
     config.reset()
 
