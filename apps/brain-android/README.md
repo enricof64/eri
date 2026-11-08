@@ -211,7 +211,7 @@ conversazioni aperte da una copia locale, in sola lettura.
 ## ERI Note
 
 Offline-first notes (SPEC §24). The notes live in the user's **Nextcloud Notes**
-(the `Notes/` folder, already in the Second Brain RAG via mem0-ingest); the app
+(the `Notes/` folder, already in the ERI RAG via mem0-ingest); the app
 talks only to `brain-assist` (`/v1/notes`), never to Nextcloud.
 
 - **Local database = source of truth for the UI**: framework SQLite + FTS4

@@ -779,7 +779,7 @@ async def assist_artifacts(assist_url: str, runner_token: str, session_id: str,
                              json={"session_id": session_id, **body})
     except Exception as e:  # noqa: BLE001
         log.warning("artifacts: brain-assist unreachable (%s)", type(e).__name__)
-        return False, "the Second Brain cannot be reached right now; try again later"
+        return False, "ERI cannot be reached right now; try again later"
     try:
         data = r.json() or {}
     except ValueError:
