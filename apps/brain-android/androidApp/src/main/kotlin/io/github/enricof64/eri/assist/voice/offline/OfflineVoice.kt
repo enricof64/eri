@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import io.github.enricof64.eri.download.AndroidDownloadIo
 import io.github.enricof64.eri.download.DownloadCenter
+import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
 import io.github.enricof64.eri.shared.assist.voice.offline.EchoOfflineBrain
 import io.github.enricof64.eri.shared.assist.voice.offline.HybridAssistConnector
 import io.github.enricof64.eri.shared.assist.voice.offline.LocalAssistTransport
@@ -138,11 +139,45 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         write(_settings.value.copy(wakePhrase = id))
     }
 
+    /**
+     * SPEC §182.5: the mode, the language and «download on Wi-Fi only» are the person's
+     * choice too (`voice_offline_mode`, `voice_offline_lang`, `voice_offline_wifi_only`);
+     * called with the field changed here. The wake word on/off and the models stay here.
+     */
+    var onVoicePrefChanged: ((String) -> Unit)? = null
+
+    /** The voice preferences this phone has of its own (the first sync pushes them). */
+    val voicePrefsSet: Set<String> get() = buildSet {
+        if (prefs.contains("preference")) add(AppSettingsFields.VOICE_OFFLINE_MODE)
+        if (prefs.contains("lang")) add(AppSettingsFields.VOICE_OFFLINE_LANG)
+        if (prefs.contains("wifi_only")) add(AppSettingsFields.VOICE_OFFLINE_WIFI_ONLY)
+    }
+
+    /** The wire values of [OfflineVoiceSettings.preference] and [OfflineVoiceSettings.lang] (`auto` = the phone's language). */
+    fun wireMode(): String = _settings.value.preference.name.lowercase()
+    fun wireLang(): String = _settings.value.lang?.code ?: "auto"
+
+    /** The server's voice preferences (null = not stored); unknown values ignored, nothing pushed back. */
+    fun applyServerVoice(mode: String?, lang: String?, wifiOnly: Boolean?) {
+        val cur = _settings.value
+        var next = cur
+        mode?.let { m -> VoicePreference.entries.firstOrNull { it.name.equals(m, ignoreCase = true) }?.let { next = next.copy(preference = it) } }
+        when {
+            lang == "auto" -> next = next.copy(lang = null)
+            lang != null -> VoiceLang.fromCode(lang)?.let { next = next.copy(lang = it) }
+        }
+        wifiOnly?.let { next = next.copy(wifiOnly = it) }
+        if (next != cur) write(next)
+    }
+
     fun update(f: (OfflineVoiceSettings) -> OfflineVoiceSettings) {
         val before = _settings.value
         val s = f(before)
         write(s)
         if (s.wakePhrase != before.wakePhrase) onWakePhraseChanged?.invoke()
+        if (s.preference != before.preference) onVoicePrefChanged?.invoke(AppSettingsFields.VOICE_OFFLINE_MODE)
+        if (s.lang != before.lang) onVoicePrefChanged?.invoke(AppSettingsFields.VOICE_OFFLINE_LANG)
+        if (s.wifiOnly != before.wifiOnly) onVoicePrefChanged?.invoke(AppSettingsFields.VOICE_OFFLINE_WIFI_ONLY)
     }
 
     private fun write(s: OfflineVoiceSettings) {

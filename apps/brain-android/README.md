@@ -90,7 +90,7 @@ non dipendono l'una dall'altra, a runtime si parlano solo via intent):
 ```
 androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsystem, core:push
 app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push
-app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:sync
+app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push, core:sync
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
 
 core:onboarding   (Android) ──► core:network, core:designsystem
@@ -215,7 +215,7 @@ conversazioni aperte da una copia locale, in sola lettura.
 ## ERI Note
 
 Offline-first notes (SPEC §24). The notes live in the user's **Nextcloud Notes**
-(the `Notes/` folder, already in the Second Brain RAG via mem0-ingest); the app
+(the `Notes/` folder, already in the ERI RAG via mem0-ingest); the app
 talks only to `brain-assist` (`/v1/notes`), never to Nextcloud.
 
 - **Local database = source of truth for the UI**: framework SQLite + FTS4

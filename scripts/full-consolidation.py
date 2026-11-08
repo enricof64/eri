@@ -94,7 +94,7 @@ urllib.request.install_opener(urllib.request.build_opener(_BrainAuth))
 # ── Postgres (same pattern as backfill-categories.py: docker exec psql) ──────
 def sql(query):
     return subprocess.run(
-        ["docker", "exec", "-i", "postgresql16-mem0", "psql", "-U", "mem0",
+        ["docker", "exec", "-i", _secrets.pg_container(), "psql", "-U", "mem0",
          "-d", "mem0", "-t", "-A", "-F", "\t"],
         input=query, capture_output=True, text=True, check=True).stdout
 
@@ -361,7 +361,7 @@ def main():
     except Exception as e:
         print(f"report journal failed: {e}")
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "Second Brain — full consolidation",
+                    "-s", "ERI — full consolidation",
                     "-d", f"{total_merged} memorie duplicate marcate superseded",
                     "-i", "normal"], check=False)
 

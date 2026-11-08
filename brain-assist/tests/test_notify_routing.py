@@ -353,7 +353,7 @@ def test_ops_tool_reports_inline(env, monkeypatch):
     ctx = ToolContext(principal=ALICE, session=sess, channel={})
     ctx.conversation = {"id": "c-7", "owner": "alice"}
     text = run(ops_azione._azione_server(ctx, {"verbo": "restart", "argomento": "litellm"}))
-    assert "comparsa in questa conversazione" in text and env["notify"].sent == []
+    assert "appeared in this conversation" in text and env["notify"].sent == []
     a = conn.sent[-1]["approval"]
     assert a["kind"] == "ops" and a["can_approve"] and a["title"] == "ERI vuole riavviare litellm"
     turns.drop_conn(conn)

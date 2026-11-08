@@ -20,13 +20,16 @@ fi
 BRAIN_DIR="${BRAIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BACKUP_DIR="${BACKUP_DIR:-$BRAIN_DIR/backups}"
 DRILL_DB=mem0_drill
+# The postgres container: PG_CONTAINER, otherwise the name Compose gives the
+# repo's `postgres` service. Reference install: PG_CONTAINER=postgresql16-mem0.
+PG_CONTAINER="${PG_CONTAINER:-second_brain-postgres-1}"
 TOLERANCE=50   # live grows between dump and drill (esp. RAG ingest); only a
                # gross shortfall (truncated/corrupt dump) should fail the drill
 
 _START=$(date +%s)
 cron_start "second_brain_restore_drill"
 
-_cleanup() { docker exec postgresql16-mem0 dropdb -U mem0 --if-exists "$DRILL_DB" 2>/dev/null || true; }
+_cleanup() { docker exec "$PG_CONTAINER" dropdb -U mem0 --if-exists "$DRILL_DB" 2>/dev/null || true; }
 _exit_handler() {
     local rc=$?
     _cleanup
@@ -42,13 +45,13 @@ echo "restore-drill: using $LATEST"
 
 # fresh scratch DB, then restore into it
 _cleanup
-docker exec postgresql16-mem0 createdb -U mem0 "$DRILL_DB"
-if ! gunzip -c "$LATEST" | docker exec -i postgresql16-mem0 psql -U mem0 -d "$DRILL_DB" -q >/dev/null; then
+docker exec "$PG_CONTAINER" createdb -U mem0 "$DRILL_DB"
+if ! gunzip -c "$LATEST" | docker exec -i "$PG_CONTAINER" psql -U mem0 -d "$DRILL_DB" -q >/dev/null; then
     echo "restore-drill: psql restore FAILED"; exit 1
 fi
 
 _count() {  # $1 = db, $2 = table
-    docker exec postgresql16-mem0 psql -U mem0 -d "$1" -tAc \
+    docker exec "$PG_CONTAINER" psql -U mem0 -d "$1" -tAc \
         "SELECT count(*) FROM $2" 2>/dev/null | tr -d '[:space:]' || echo 0
 }
 

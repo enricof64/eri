@@ -129,7 +129,7 @@ def test_without_brain_assist(env, monkeypatch):
 
 
 def test_texts():
-    assert "not on a project" in artifacts_text({"project": None, "artifacts": []})
+    assert "not on an ERI project" in artifacts_text({"project": None, "artifacts": []})
     assert "No artifacts" in artifacts_text({"project": {"id": "p"}, "artifacts": []})
     last = artifact_text({**READ, "next_offset": None, "offset": 0, "versions": [1], "binary": True})
     assert "continues" not in last and "from 0" not in last and "text summary" in last

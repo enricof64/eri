@@ -4,7 +4,7 @@
 
 | App | Module | Glyph |
 |---|---|---|
-| Second Brain | `androidApp` | orb + gradient ring |
+| ERI Brain | `androidApp` | orb + gradient ring |
 | ERI Chat | `app-chat` | orb with a speech-bubble tail |
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
@@ -63,7 +63,7 @@ changing the artwork).
 
 It also regenerates `<app>/playstore-512.png` (full tile) and
 `<app>/ic_launcher-512.png` (rounded), the dashboard
-favicon/PWA icons in `mem0-dashboard/icons/` (from Second Brain) and
+favicon/PWA icons in `mem0-dashboard/icons/` (from ERI Brain) and
 `eri-chat/web/`, plus previews in `--previews` (every launcher mask and the
 themed icon, light and dark). `previews/` holds those renders for the active
 option plus an emulator screenshot (Android 15 launcher).

@@ -420,7 +420,7 @@ def test_task_text_includes_goal_when_present():
     # Ticket without goal
     t_no_goal = {"key": "ACME-1", "title": "Task 1", "type": "task", "priority": "none"}
     text = task_text(t_no_goal, "Acme Care", [], [])
-    assert "Obiettivo del progetto" not in text
+    assert "Project goal" not in text
 
     # Ticket with goal
     t_with_goal = {
@@ -431,7 +431,7 @@ def test_task_text_includes_goal_when_present():
         "goal": {"title": "Complete Phase 1", "description": "Finish the core features"}
     }
     text = task_text(t_with_goal, "Acme Care", [], [])
-    assert "Obiettivo del progetto" in text
+    assert "Project goal" in text
     assert "Complete Phase 1" in text
     assert "Finish the core features" in text
 

@@ -93,9 +93,34 @@ ALTER TABLE agents ADD COLUMN hub_version TEXT;
 ALTER TABLE agents ADD COLUMN hub_sha256 TEXT;   -- sha256 of the installed base (hub: agent.json bytes; bundled: preset JSON)
 ALTER TABLE agents ADD COLUMN hub_base INTEGER;  -- agent_versions.n holding the base snapshot
 """),
+    # Backups (SPEC §186): a deleted agent goes to the trash (its row, its
+    # versions kept) and can be brought back with the same id; the per-person
+    # automatic export to their own Nextcloud.
+    (6, "agent_backup", """
+CREATE TABLE agent_trash (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  space_id TEXT,
+  name TEXT NOT NULL DEFAULT '',
+  row TEXT NOT NULL,                -- the agents row as JSON
+  deleted_at REAL NOT NULL,
+  deleted_by TEXT
+);
+CREATE INDEX ix_agent_trash_owner ON agent_trash(owner, deleted_at DESC);
+CREATE TABLE agent_backup_prefs (
+  user_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  folder TEXT NOT NULL DEFAULT '',
+  last_at REAL,
+  last_sha TEXT,
+  last_status TEXT,
+  last_path TEXT
+);
+"""),
 ]
 
 MAX_VERSIONS = 30
+TRASH_DAYS = 30
 
 UPDATABLE = ("name", "description", "emoji", "color", "instructions", "model", "tools",
              "knowledge", "starters", "visibility", "meta", "archived", "owner")
@@ -212,9 +237,115 @@ class AgentStore:
                    (*sets.values(), aid))
 
     def delete(self, aid: str) -> None:
+        """Gone for good: the agent, its per-person rows and its versions."""
         self._rows("DELETE FROM agents WHERE id=?", (aid,))
         self._rows("DELETE FROM agent_prefs WHERE agent_id=?", (aid,))
         self._rows("DELETE FROM agent_versions WHERE agent_id=?", (aid,))
+        self._rows("DELETE FROM agent_trash WHERE id=?", (aid,))
+
+    # ── trash (SPEC §186) ───────────────────────────────────────────────────
+
+    def trash(self, aid: str, by: Optional[str] = None) -> None:
+        """Moves an agent to the trash: its row is kept as JSON, its versions
+        stay; the per-person rows (gallery) go. `untrash` brings it back."""
+        c = self._connect()
+        try:
+            with c:
+                row = c.execute("SELECT * FROM agents WHERE id=?", (aid,)).fetchone()
+                if row is None:
+                    return
+                d = dict(row)
+                c.execute("INSERT OR REPLACE INTO agent_trash (id, owner, space_id, name, row, deleted_at, "
+                          "deleted_by) VALUES (?,?,?,?,?,?,?)",
+                          (aid, d["owner"], d.get("space_id"), d.get("name") or "",
+                           json.dumps(d, ensure_ascii=False), time.time(), by))
+                c.execute("DELETE FROM agents WHERE id=?", (aid,))
+                c.execute("DELETE FROM agent_prefs WHERE agent_id=?", (aid,))
+        finally:
+            c.close()
+
+    def trashed(self, owners: Sequence[str]) -> List[Dict[str, Any]]:
+        """The trash of `owners`, newest first; each entry is the decoded
+        agent row plus `deleted_at` / `deleted_by`."""
+        owners = list(owners)
+        if not owners:
+            return []
+        out = []
+        for r in self._rows(f"SELECT * FROM agent_trash WHERE owner IN ({','.join('?' * len(owners))}) "
+                            "ORDER BY deleted_at DESC", owners):
+            try:
+                row = json.loads(r["row"])
+            except (TypeError, ValueError):
+                continue
+            for k in JSON_FIELDS:
+                if isinstance(row.get(k), str):
+                    try:
+                        row[k] = json.loads(row[k])
+                    except ValueError:
+                        row[k] = None
+            row["deleted_at"], row["deleted_by"] = r["deleted_at"], r["deleted_by"]
+            out.append(row)
+        return out
+
+    def trashed_one(self, aid: str) -> Optional[Dict[str, Any]]:
+        r = self._rows("SELECT owner FROM agent_trash WHERE id=?", (aid,))
+        if not r:
+            return None
+        return next((x for x in self.trashed([r[0]["owner"]]) if x["id"] == aid), None)
+
+    def untrash(self, aid: str) -> Optional[Dict[str, Any]]:
+        """Puts a trashed agent back with its id (bound conversations find it
+        again). None when it is not in the trash or the id is taken."""
+        c = self._connect()
+        try:
+            with c:
+                t = c.execute("SELECT row FROM agent_trash WHERE id=?", (aid,)).fetchone()
+                if t is None or c.execute("SELECT 1 FROM agents WHERE id=?", (aid,)).fetchone():
+                    return None
+                d = json.loads(t["row"])
+                cols = [k for k in d if k in {r[1] for r in c.execute("PRAGMA table_info(agents)")}]
+                if d.get("source_key") and c.execute(
+                        "SELECT 1 FROM agents WHERE owner=? AND source_key=?",
+                        (d["owner"], d["source_key"])).fetchone():
+                    d["source_key"] = None          # installed again meanwhile: keep both
+                d["updated_at"] = time.time()
+                c.execute(f"INSERT INTO agents ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                          [d[k] for k in cols])
+                c.execute("DELETE FROM agent_trash WHERE id=?", (aid,))
+        finally:
+            c.close()
+        return self.get(aid)
+
+    def expire_trash(self, days: float = TRASH_DAYS) -> int:
+        """Deletes for good what has been in the trash longer than `days`."""
+        old = self._rows("SELECT id FROM agent_trash WHERE deleted_at<?", (time.time() - days * 86400,))
+        for r in old:
+            self.delete(r["id"])
+        return len(old)
+
+    # ── automatic backup (SPEC §186) ────────────────────────────────────────
+
+    def backup_prefs(self, user_id: str) -> Dict[str, Any]:
+        rows = self._rows("SELECT * FROM agent_backup_prefs WHERE user_id=?", (user_id,))
+        if rows:
+            d = rows[0]
+            d["enabled"] = bool(d["enabled"])
+            return d
+        return {"user_id": user_id, "enabled": False, "folder": "", "last_at": None, "last_sha": None,
+                "last_status": None, "last_path": None}
+
+    def set_backup_prefs(self, user_id: str, **kw: Any) -> Dict[str, Any]:
+        cur = self.backup_prefs(user_id)
+        cur.update({k: v for k, v in kw.items() if k in cur and k != "user_id"})
+        self._rows("INSERT OR REPLACE INTO agent_backup_prefs (user_id, enabled, folder, last_at, last_sha, "
+                   "last_status, last_path) VALUES (?,?,?,?,?,?,?)",
+                   (user_id, 1 if cur["enabled"] else 0, cur["folder"] or "", cur["last_at"], cur["last_sha"],
+                    cur["last_status"], cur["last_path"]))
+        return self.backup_prefs(user_id)
+
+    def backup_users(self) -> List[str]:
+        return [r["user_id"] for r in self._rows("SELECT user_id FROM agent_backup_prefs WHERE enabled=1 "
+                                                 "ORDER BY user_id")]
 
     # ── versions (Agent Studio) ─────────────────────────────────────────────
 
@@ -229,7 +360,10 @@ class AgentStore:
                 c.execute("INSERT INTO agent_versions (agent_id, n, snapshot, created_by, created_at, note) "
                           "VALUES (?,?,?,?,?,?)",
                           (aid, n, json.dumps(snapshot, ensure_ascii=False), by, time.time(), note))
-                c.execute("DELETE FROM agent_versions WHERE agent_id=? AND n<=?", (aid, n - MAX_VERSIONS))
+                # the hub base (SPEC §186.4) is the merge's ancestor: never pruned
+                base = c.execute("SELECT hub_base FROM agents WHERE id=?", (aid,)).fetchone()
+                c.execute("DELETE FROM agent_versions WHERE agent_id=? AND n<=? AND n IS NOT ?",
+                          (aid, n - MAX_VERSIONS, base[0] if base else None))
             return n
         finally:
             c.close()

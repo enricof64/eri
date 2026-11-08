@@ -69,7 +69,8 @@ node --test mem0-dashboard/tests/*.test.mjs
 (cd mem0-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
 for d in mem0-api brain-assist code-runner code-docker-proxy chef-agent \
-         finance-agent health-agent agentmemory-gateway noop-bridge browser-agent; do
+         finance-agent health-agent agentmemory-gateway noop-bridge browser-agent \
+         mem0-mcp eri-coding-mcp; do
   (cd $d && python -m pytest tests -q) || break
 done
 

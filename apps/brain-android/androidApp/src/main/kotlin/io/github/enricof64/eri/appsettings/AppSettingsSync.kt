@@ -17,6 +17,7 @@ import io.github.enricof64.eri.shared.appsettings.AppSettingsValues
 import io.github.enricof64.eri.shared.appsettings.DeviceSettingsReport
 import io.github.enricof64.eri.shared.net.AppSettingsApi
 import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.ui.theme.ThemeSettings
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,7 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * The phone's side of SPEC brain-assist §182: the person's app settings live on the
  * server (`/v1/app/settings`, edited on the web first); the stores on the phone
- * (offline voice, earcons, calls, screen privacy) are the local copy, valid offline.
+ * (offline voice, earcons, calls, screen privacy, theme) are the local copy, valid offline.
  *
  * - A change made in the app marks the field «dirty» and pushes it; offline it stays
  *   dirty and goes at the next sync (the phone's last change wins over an older one).
@@ -91,6 +92,11 @@ class AppSettingsSync(context: Context, private val c: AppContainer) {
         earconMuteInDnd = EarconStore.get(app).muteInDnd,
         callsWifiOnly = CallSettings.get(app).wifiOnly,
         screenExcludedApps = c.excludedApps.patterns.value,
+        // §182.5
+        theme = ThemeSettings.wire(app),
+        voiceOfflineMode = c.offlineVoice.wireMode(),
+        voiceOfflineLang = c.offlineVoice.wireLang(),
+        voiceOfflineWifiOnly = c.offlineVoice.settings.value.wifiOnly,
     )
 
     private fun localSet(): Set<String> = buildSet {
@@ -98,6 +104,8 @@ class AppSettingsSync(context: Context, private val c: AppContainer) {
         addAll(EarconStore.get(app).localSet())
         if (CallSettings.get(app).wifiOnlySet) add(AppSettingsFields.CALLS_WIFI_ONLY)
         if (c.excludedApps.isSet) add(AppSettingsFields.SCREEN_EXCLUDED_APPS)
+        if (ThemeSettings.isSet(app)) add(AppSettingsFields.THEME)
+        addAll(c.offlineVoice.voicePrefsSet)
     }
 
     private fun apply(v: AppSettingsValues) {
@@ -112,6 +120,8 @@ class AppSettingsSync(context: Context, private val c: AppContainer) {
         EarconStore.get(app).applyServer(v.earconVolume, v.earconMuteInDnd)
         v.callsWifiOnly?.let { CallSettings.get(app).applyServerWifiOnly(it) }
         v.screenExcludedApps?.let { c.excludedApps.applyServer(it) }
+        v.theme?.let { ThemeSettings.applyServer(app, it) }
+        c.offlineVoice.applyServerVoice(v.voiceOfflineMode, v.voiceOfflineLang, v.voiceOfflineWifiOnly)
     }
 
     /** What only this phone can decide (permissions, folders, per-phone switches). Never a path or a URI. */

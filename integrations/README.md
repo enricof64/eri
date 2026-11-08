@@ -1,6 +1,6 @@
 # integrations/
 
-Codice che il Second Brain **non esegue**: lo esegue un altro programma.
+Codice che ERI **non esegue**: lo esegue un altro programma.
 
 Le directory di primo livello (`mem0-api/`, `mem0-mcp/`, `mem0-dashboard/`,
 `mem0-ingest/`, `eri-rag-api/`) sono servizi di questo progetto — hanno un
@@ -12,7 +12,7 @@ Un livello per host:
 
 ```
 integrations/
-├── hermes/            add-on facoltativo: il Second Brain come memoria di Hermes
+├── hermes/            add-on facoltativo: ERI come memoria di Hermes
 │   ├── second-brain/  il plugin (esattamente ciò che si installa in Hermes)
 │   ├── tests/
 │   ├── sync.sh        installa / controlla la deriva della copia installata
@@ -20,10 +20,10 @@ integrations/
 └── broker-example/    tool server minimo (contratto del broker, SPEC §32)
 ```
 
-Sono tutti **facoltativi**: nessun servizio del Second Brain ne dipende e il
+Sono tutti **facoltativi**: nessun servizio di ERI ne dipende e il
 compose non li avvia. [`hermes/`](hermes/README.md) serve a chi usa
 [Hermes Agent](https://github.com/NousResearch/hermes-agent) e vuole che legga e
-scriva nel proprio Second Brain. Non è l'assistente predefinito di ERI: quello è
+scriva nel proprio ERI. Non è l'assistente predefinito di ERI: quello è
 brain-assist, che fa già da sé memoria di fine conversazione, notifiche e canali
 (SPEC §14); Hermes resta un'opzione per chi lo preferisce.
 

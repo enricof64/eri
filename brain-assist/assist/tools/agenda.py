@@ -29,9 +29,9 @@ from .brain_tools import _tasks_ctx, not_linked
 
 DRAFT_TTL_S = 600
 MAX_DAYS = 14
-CAL_NOT_LINKED = ("Nessun calendario collegato per te: evento NON creato e nessuna bozza preparata. "
-                  "Dillo all'utente così, senza chiedere conferme: può collegare Nextcloud/CalDAV "
-                  "in Impostazioni → Moduli collegati.")
+CAL_NOT_LINKED = ("No calendar is linked for this user: event NOT created and no draft prepared. "
+                  "Tell the user so, without asking for confirmation: they can link Nextcloud/CalDAV "
+                  "in «Impostazioni → Moduli collegati».")
 
 
 def _tz() -> ZoneInfo:
@@ -71,13 +71,13 @@ async def _free(ctx: ToolContext, args: Dict[str, Any]) -> str:
     while day < b:
         if not (args.get("skip_weekend") and day.weekday() >= 5):
             free = slots.free_slots(day, busy, tz, t0, t1, mins, not_before=now if day == now.date() else None)
-            got = ", ".join(slots.fmt_slot(x, y) for x, y in free) or "nessuno spazio libero"
+            got = ", ".join(slots.fmt_slot(x, y) for x, y in free) or "no free slot"
             lines.append(f"- {dates.giorno(day)} ({day.isoformat()}): {got}")
         day += timedelta(days=1)
-    note = ("" if extra else "\nNota: il calendario di lavoro del telefono NON è incluso; se serve, "
-            "leggilo con calendar_events e passa i suoi eventi in busy.")
-    return (f"Spazi liberi di almeno {mins} min fra {t0:%H:%M} e {t1:%H:%M} "
-            f"(eventi «tutto il giorno» non bloccano):\n" + "\n".join(lines) + note)
+    note = ("" if extra else "\nNote: the phone's work calendar is NOT included; if needed, "
+            "read it with calendar_events and pass its events in busy.")
+    return (f"Free slots of at least {mins} min between {t0:%H:%M} and {t1:%H:%M} "
+            f"(all-day events do not block):\n" + "\n".join(lines) + note)
 
 
 register(ServerTool(
@@ -123,9 +123,9 @@ def _draft(ctx: ToolContext, tool: str, fields: Dict[str, Any], text: str, uid: 
     DRAFTS[d.id] = d
     ctx.confirm = {"id": d.id, "tool": tool, "text": text}
     report(source="caldav:draft", results=0)
-    return (f"BOZZA, NON ANCORA SCRITTA: {text}\nChiedi conferma all'utente. Solo se nel suo "
-            f"PROSSIMO messaggio risponde sì, richiama {tool} con confirm_id=\"{d.id}\" "
-            "(vale 10 minuti). Se chiede modifiche, prepara una nuova bozza.")
+    return (f"DRAFT, NOT WRITTEN YET: {text}\nAsk the user to confirm. Only if their "
+            f"NEXT message is a yes, call {tool} again with confirm_id=\"{d.id}\" "
+            "(valid 10 minutes). If they ask for changes, prepare a new draft.")
 
 
 def _take(ctx: ToolContext, tool: str, cid: str) -> Any:
@@ -133,12 +133,12 @@ def _take(ctx: ToolContext, tool: str, cid: str) -> Any:
     _purge()
     d = DRAFTS.get(cid.strip())
     if d is None or d.tool != tool or d.user_id != ctx.principal.user_id:
-        return "Bozza scaduta o sconosciuta: preparane una nuova."
+        return "Draft expired or unknown: prepare a new one."
     if d.turn_id and d.turn_id == ctx.turn_id:
-        return "Non confermare da solo: chiedi all'utente e aspetta la sua risposta."
+        return "Do not confirm on your own: ask the user and wait for their answer."
     if not mail_rules.is_confirmation(ctx.user_text):
-        return ("Non scritto: il messaggio dell'utente non è una conferma esplicita (sì). "
-                "Chiedi di nuovo o prepara una nuova bozza.")
+        return ("Not written: the user's message is not an explicit confirmation (yes). "
+                "Ask again or prepare a new draft.")
     DRAFTS.pop(d.id, None)            # one draft, one write: even if it fails
     return d
 
@@ -175,16 +175,16 @@ async def _add(ctx: ToolContext, args: Dict[str, Any]) -> str:
         try:
             ev = await brain.calendar_create(ctx.principal.user_id, d.fields)
         except ApiError as e:
-            return f"Evento non creato ({e.code}): {e.message}"
-        return f"Creato in «{ev.get('calendar') or 'calendario'}»: {d.text}."
+            return f"Event not created ({e.code}): {e.message}"
+        return f"Created in «{ev.get('calendar') or 'calendar'}»: {d.text}."
     summary = str(args.get("summary") or "").strip()[:200]
     start = str(args.get("start") or "").strip()
     end = str(args.get("end") or "").strip()
     all_day = bool(args.get("all_day")) or len(start) == 10
     if not summary or not start:
-        return "Servono summary e start."
+        return "summary and start are required."
     if not _iso_ok(start, all_day) or (end and not _iso_ok(end, all_day)):
-        return "start/end: YYYY-MM-DD per tutto il giorno, YYYY-MM-DDTHH:MM altrimenti."
+        return "start/end: YYYY-MM-DD for all day, YYYY-MM-DDTHH:MM otherwise."
     fields = {"summary": summary, "start": start, "all_day": all_day}
     for k in ("end", "location", "description", "calendar"):
         v = str(args.get(k) or "").strip()
@@ -225,30 +225,30 @@ async def _move(ctx: ToolContext, args: Dict[str, Any]) -> str:
         try:
             await brain.calendar_update(uid_user, d.uid, d.fields)
         except ApiError as e:
-            return f"Evento non modificato ({e.code}): {e.message}"
-        return f"Fatto: {d.text}."
+            return f"Event not changed ({e.code}): {e.message}"
+        return f"Done: {d.text}."
     title = str(args.get("title") or "").strip()
     on = _day(args.get("date"), datetime.now(_tz()).date())
     if not title:
-        return "Indica il titolo (anche parziale) dell'evento da spostare e la sua data attuale (date)."
+        return "Give the (even partial) title of the event to move and its current date (date)."
     evs = (await brain.calendar_events(uid_user, on.isoformat(),
                                        (on + timedelta(days=1)).isoformat())).get("events") or []
     hits = [e for e in evs if _matches(e, title) and e.get("uid")]
     report(results=len(hits))
     if not hits:
-        names = "; ".join(f"{e.get('summary')}" for e in evs[:10]) or "nessuno"
-        return f"Nessun evento «{title}» il {on.isoformat()}. Eventi di quel giorno: {names}."
+        names = "; ".join(f"{e.get('summary')}" for e in evs[:10]) or "none"
+        return f"No event «{title}» on {on.isoformat()}. Events of that day: {names}."
     if len(hits) > 1:
-        return "Più eventi corrispondono: " + "; ".join(
+        return "Several events match: " + "; ".join(
             f"«{e.get('summary')}» {_when_text(e.get('start') or '', e.get('end') or '', bool(e.get('all_day')))}"
-            for e in hits[:5]) + ". Precisa il titolo."
+            for e in hits[:5]) + ". Narrow down the title."
     ev = hits[0]
     fields: Dict[str, Any] = {}
     start, end = str(args.get("start") or "").strip(), str(args.get("end") or "").strip()
     all_day = bool(ev.get("all_day")) if args.get("all_day") is None else bool(args.get("all_day"))
     if start:
         if not _iso_ok(start, all_day) or (end and not _iso_ok(end, all_day)):
-            return "start/end: YYYY-MM-DD per tutto il giorno, YYYY-MM-DDTHH:MM altrimenti."
+            return "start/end: YYYY-MM-DD for all day, YYYY-MM-DDTHH:MM otherwise."
         fields["start"] = start
         if not end and not all_day:      # keep the duration
             a0, b0 = slots.to_local(ev.get("start") or "", _tz()), slots.to_local(ev.get("end") or "", _tz())
@@ -263,7 +263,7 @@ async def _move(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if args.get(k) is not None:
             fields[k] = str(args[k]).strip()[:200]
     if not fields:
-        return "Cosa cambio? Indica start (e se serve end), summary o location."
+        return "What should change? Give start (and end if needed), summary or location."
     old = _when_text(ev.get("start") or "", ev.get("end") or "", bool(ev.get("all_day")))
     new = _when_text(fields.get("start") or ev.get("start") or "", fields.get("end") or "",
                      all_day) if start else old

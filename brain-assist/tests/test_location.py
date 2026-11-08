@@ -102,10 +102,10 @@ def _lookups(tmp_log):
 
 def test_self_latest_point(loc, fake):
     out = call(_p("erin"), {"person": "io"})
-    assert out.startswith("Erin: ultima posizione 3 minuti fa")
-    assert "Stazione Porta Nuova" in out and "precisione ~12 m" in out.lower()
-    assert "batteria 64% (in carica)" in out.lower()
-    assert "in movimento, ~31 km/h" in out
+    assert out.startswith("Erin: last position 3 minutes ago")
+    assert "Stazione Porta Nuova" in out and "accuracy ~12 m" in out.lower()
+    assert "battery 64% (charging)" in out.lower()
+    assert "moving, ~31 km/h" in out
     assert "ATTENZIONE" not in out
     # niente consenso, niente registro, niente notifica per se stessi
     assert loc["notified"] == []
@@ -146,12 +146,12 @@ def test_other_with_consent_is_shown_logged_and_notified(loc, fake, tmp_path):
     loc["connectors"]["cleo"] = {"url": "http://daw", "token": "tok-cleo", "host": "d.example"}
     run(location.set_sharing("cleo", "cleo", ["family"]))
     out = call(_p("erin"), {"person": "cleo"})
-    assert out.startswith("Cleo: ultima posizione 2 ore fa")
+    assert out.startswith("Cleo: last position 2 hours ago")
     # punto senza nome in Dawarich -> Photon
     assert "Parco del Valentino" in out and loc["photon_calls"] == 1
-    assert "ATTENZIONE" in out                       # 2 ore: non dire "e' li' adesso"
-    assert "in movimento" not in out and "fermo" not in out   # velocita' di un punto vecchio: taciuta
-    assert "batteria 20%" in out.lower()
+    assert "WARNING" in out                       # 2 ore: non dire "e' li' adesso"
+    assert "moving" not in out and "not moving" not in out   # velocita' di un punto vecchio: taciuta
+    assert "battery 20%" in out.lower()
     rec = _lookups(tmp_path / "lookups.jsonl")[-1]
     assert (rec["requester"], rec["target"], rec["outcome"]) == ("erin", "cleo", "shown")
     # without `ts`: a float timestamp can contain "45.05" by chance (flaky in CI)
@@ -182,7 +182,7 @@ def test_nobody_shares_by_default(loc, fake, tmp_path):
     # Erin opts in: from then on Cleo sees the CURRENT position
     run(location.set_sharing("erin", "erin", ["family"]))
     out = call(_p("cleo"), {"person": "erin"})
-    assert out.startswith("Erin: ultima posizione") and loc["notified"][0][0] == "erin"
+    assert out.startswith("Erin: last position") and loc["notified"][0][0] == "erin"
     # ... and he turns it off again
     run(location.set_sharing("erin", "erin", []))
     assert "does not share" in call(_p("cleo"), {"person": "erin"})
@@ -193,7 +193,7 @@ def test_default_users_env_shares_current_only(loc, fake, monkeypatch):
     monkeypatch.setenv("LOCATION_SHARE_DEFAULT_USERS", "erin")
     s = run(location.sharing("erin"))
     assert s["share_with"] == ["family"] and s["share_history"] is False and s["explicit"] is False
-    assert call(_p("cleo"), {"person": "erin"}).startswith("Erin: ultima posizione")
+    assert call(_p("cleo"), {"person": "erin"}).startswith("Erin: last position")
     assert "shares only current position" in call(_p("cleo"), {"person": "erin", "day": "ieri"})
 
 
@@ -255,7 +255,7 @@ def test_secretary_never(loc, fake):
     # anche se arrivasse allo handler, rifiuta senza toccare nulla
     out = call(secretary_principal(ChannelsConf()), {"person": "erin"},
                channel={"channel": "whatsapp", "role": "secretary"})
-    assert out == "Strumento non disponibile." and loc["daw_calls"] == []
+    assert out == "Tool not available." and loc["daw_calls"] == []
 
 
 def test_secretary_on_whatsapp_cannot_run_location(loc, wa, fake):  # noqa: F811
@@ -272,7 +272,7 @@ def test_couple_group_self_is_the_sender(loc, wa, fake):  # noqa: F811
     fake.llm_reply("Sei sulla Promenade.")
     run(wa.handle(msg(COUPLE, CLEO, "@eri dove sono?", mentions_me=True)))
     tool_out = [m["content"] for m in fake.llm_requests[1]["messages"] if m["role"] == "tool"]
-    assert tool_out and tool_out[0].startswith("Cleo: ultima posizione"), tool_out
+    assert tool_out and tool_out[0].startswith("Cleo: last position"), tool_out
     assert loc["notified"] == []          # la propria: nessuna notifica
 
 
@@ -324,7 +324,7 @@ def test_at_time_and_day_summary(loc, fake):
     out = call(_p("erin"), {"day": day})
     assert "08:00–09:05 Casa, Bologna" in out and "09:30–10:30 Ufficio, Milano" in out
     out = call(_p("erin"), {"at": "10:00", "day": day})
-    assert "alle 10:00" in out and "Ufficio, Milano" in out and "punto piu' vicino: 09:30" in out
+    assert "10:00" in out and "Ufficio, Milano" in out and "closest point: 09:30" in out
     p = loc["daw_calls"][-1].url.params
     assert p["order"] == "asc" and p["start_at"].endswith("Z")
 
@@ -332,10 +332,10 @@ def test_at_time_and_day_summary(loc, fake):
 # ── formattazione dell'eta' ─────────────────────────────────────────────────
 
 @pytest.mark.parametrize("secs,txt", [
-    (30, "adesso"), (100, "2 minuti fa"), (59 * 60 + 50, "1 ora fa"), (5 * 60, "5 minuti fa"),
-    (3600 + 20 * 60, "1 ora e 20 minuti fa"), (2 * 3600 + 58 * 60, "3 ore fa"),
-    (7 * 3600 + 40 * 60, "8 ore fa"), (30 * 3600, "1 giorno fa"), (3 * 86400, "3 giorni fa"),
-    (None, "in un momento sconosciuto")])
+    (30, "just now"), (100, "2 minutes ago"), (59 * 60 + 50, "1 hour ago"), (5 * 60, "5 minutes ago"),
+    (3600 + 20 * 60, "1 hour and 20 minutes ago"), (2 * 3600 + 58 * 60, "3 hours ago"),
+    (7 * 3600 + 40 * 60, "8 hours ago"), (30 * 3600, "1 day ago"), (3 * 86400, "3 days ago"),
+    (None, "at an unknown time")])
 def test_ago(secs, txt):
     from assist.location import ago
     assert ago(secs) == txt

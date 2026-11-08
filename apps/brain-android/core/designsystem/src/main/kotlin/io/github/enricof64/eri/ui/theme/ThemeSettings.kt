@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The theme chosen in Settings (system / light / dark), kept on the phone
- * (per app). Default: follow the system.
+ * The theme chosen in Settings (system / light / dark). Default: follow the system.
+ * The person's choice lives on the server since SPEC §182.5 (`theme` of
+ * `/v1/app/settings`, the same for every app): this is the phone's copy, valid offline.
+ * A change made here calls [onUserChange] (the app pushes it); the server's value comes
+ * in through [applyServer], which does not.
  */
 object ThemeSettings {
     private const val PREFS = "brain_ui"
@@ -29,7 +32,28 @@ object ThemeSettings {
         return _mode.asStateFlow()
     }
 
+    /** Set by the app (its settings sync): called after a change made by the person here. */
+    @Volatile var onUserChange: (() -> Unit)? = null
+
     fun set(context: Context, mode: ThemeMode) {
+        write(context, mode)
+        onUserChange?.invoke()
+    }
+
+    /** This phone has a theme of its own (the first sync pushes it). */
+    fun isSet(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY)
+
+    /** The server's theme (`system` | `light` | `dark`); unknown values ignored, nothing pushed back. */
+    fun applyServer(context: Context, wire: String) {
+        val mode = ThemeMode.entries.firstOrNull { it.name.equals(wire, ignoreCase = true) } ?: return
+        if (mode != mode(context).value || !isSet(context)) write(context, mode)
+    }
+
+    /** The wire value of the current choice. */
+    fun wire(context: Context): String = (mode(context).value ?: ThemeMode.SYSTEM).name.lowercase()
+
+    private fun write(context: Context, mode: ThemeMode) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
         _mode.value = mode
     }

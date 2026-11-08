@@ -1,6 +1,6 @@
 # brain_core.scopes — chi vede cosa
 
-Risoluzione della visibilità per un Second Brain **multi-tenant**. Sostituisce
+Risoluzione della visibilità per ERI, **multi-tenant**. Sostituisce
 la regola implicita che oggi vive sparsa in `mem0-api/server.py`
 (`merge_scopes()`, il blocco dentro `verify_mcp_token()`, `/v1/users/by-email`)
 e in `brain_core.auth.actor.Registry.expand_scopes()`.

@@ -111,3 +111,38 @@ test('the tab shows the choice and sends it; translating has its line', () => {
   assert.match(it.tab.progetti.maps.next_cloud, /Anthropic/);
   assert.equal(it.tab.progetti.maps.choice.local, 'Tutto in locale');
 });
+
+// ── P2: the automatic refresh (SPEC §181.15) ────────────────────────────────
+test('mapsAutoView: off, on with the local model, a scheduled run, the cloud option', () => {
+  assert.deepEqual(M.mapsAutoView(null), { show: false, enabled: false, model: 'local', cloudAvailable: false,
+    by: '', due: null, last: '', error: '' });
+  const d = { can_auto: true, auto: { enabled: true, model: 'local', by: 'alice',
+    state: { due_at: 1700000000.5, last_reason: 'auto:merge', error: 'maps.bad_repo' } },
+  choices: { models: [{ id: 'local', available: true }, { id: 'cloud', available: true }] } };
+  const a = M.mapsAutoView(d);
+  assert.equal(a.show, true); assert.equal(a.enabled, true); assert.equal(a.by, 'alice');
+  assert.equal(a.due, 1700000000500); assert.equal(a.last, 'merge'); assert.equal(a.error, 'maps.bad_repo');
+  assert.equal(a.cloudAvailable, true);
+  assert.equal(M.mapsAutoView({ auto: { enabled: true, model: 'cloud' } }).model, 'cloud');
+  assert.equal(M.mapsAutoView({ auto: { state: { last_reason: 'auto:whatever' } } }).last, '');
+});
+
+test('mapsAutoBody: off, on local, on cloud', () => {
+  assert.deepEqual(M.mapsAutoBody(false, true), { auto: false });
+  assert.deepEqual(M.mapsAutoBody(true), { auto: true, model: 'local' });
+  assert.deepEqual(M.mapsAutoBody(true, true), { auto: true, model: 'cloud' });
+});
+
+test('the tab wires the automatic refresh and nginx lets its route through', () => {
+  const src = read('../js/tabs/progetti.js');
+  assert.match(src, /data-maps-auto\b/);
+  assert.match(src, /data-maps-auto-cloud/);
+  assert.match(src, /W\.mapsAuto\(S\.sid, S\.pid, M\.mapsAutoBody\(/);
+  assert.match(read('../js/work/api.js'), /\/maps\/auto`, \{ method: 'PUT'/);
+  assert.match(read('../nginx.conf'), /\|maps\/settings\|maps\/auto\|maps\/floorplan\/view\|/);
+  for (const k of ['title', 'toggle', 'hint', 'cloud', 'on_local', 'on_cloud', 'due', 'due_first', 'first_night', 'error']) {
+    assert.ok(it.tab.progetti.maps.auto[k], k); assert.ok(en.tab.progetti.maps.auto[k], k);
+  }
+  assert.match(it.tab.progetti.maps.auto.cloud, /Anthropic/);
+  assert.match(it.tab.progetti.maps.auto.due, /\{when\}/);
+});

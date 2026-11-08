@@ -1,6 +1,6 @@
 # Security and privacy rules
 
-Second Brain holds the most private data a person has: documents, health,
+ERI holds the most private data a person has: documents, health,
 money, mail, location, and family members' data. It serves several people from
 one installation. These rules apply to every change, and they are what a
 reviewer checks first. Report vulnerabilities privately through GitHub's

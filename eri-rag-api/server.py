@@ -673,7 +673,7 @@ def about():
     return {
         "name": "ERI RAG API",
         "description": (
-            "Document knowledge base for the Second Brain. Documents from "
+            "Document knowledge base for ERI. Documents from "
             "Paperless (scanned/archived docs), Nextcloud (personal files), AFFiNE "
             "(notes), SiYuan (wiki), HiNotes (transcripts), Monica (CRM) and other "
             "ingested sources are chunked (~800 chars, paragraph-aware), embedded "

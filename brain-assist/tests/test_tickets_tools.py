@@ -191,8 +191,8 @@ def test_list_and_get_go_as_the_person(client, fake, world):
           tool_calls=[("ticket_list", {"project": "acme", "assignee": "me"}),
                       ("ticket_get", {"key": "ACME-1"})])
     out = _tool_msgs(fake)
-    assert "ACME-1" in out[0] and "«Login lento»" in out[0] and "alta" in out[0]
-    assert "Otto secondi." in out[1] and "versione 3" in out[1]
+    assert "ACME-1" in out[0] and "«Login lento»" in out[0] and "priority high" in out[0]
+    assert "Otto secondi." in out[1] and "version 3" in out[1]
     for method, path, params, _b, headers in world["calls"]:
         assert params.get("as_user") == "alice" and params.get("via") == "eri", path
         assert SC not in params.values()
@@ -224,12 +224,12 @@ def test_create_is_two_step_and_idempotent(client, fake, world):
     _turn(client, fake, h, text="apri un ticket", tool_calls=[
         ("ticket_create", {"project": "ACME", "title": "Esporta PDF", "type": "feature",
                            "assignee": "me"})])
-    assert "BOZZA" in _tool_msgs(fake)[0]
+    assert "DRAFT" in _tool_msgs(fake)[0]
     assert not [c for c in world["calls"] if c[0] == "POST"]          # nothing written yet
     cid = _draft_id()
     # not in the same turn as the draft, not without a «sì», not by someone else
     _turn(client, fake, h, text="boh forse", tool_calls=[("ticket_create", {"confirm_id": cid})])
-    assert "non è una conferma" in _tool_msgs(fake)[0]
+    assert "not an explicit confirmation" in _tool_msgs(fake)[0]
     assert not [c for c in world["calls"] if c[0] == "POST"]
 
 
@@ -240,9 +240,9 @@ def test_create_confirmed_by_the_same_person(client, fake, world):
     cid = _draft_id()
     _turn(client, fake, {**H_BOB, "X-Brain-Space": WS}, text="sì",
           tool_calls=[("ticket_create", {"confirm_id": cid})])
-    assert "scaduta o sconosciuta" in _tool_msgs(fake)[0]               # bob cannot confirm alice's
+    assert "expired or unknown" in _tool_msgs(fake)[0]               # bob cannot confirm alice's
     _turn(client, fake, h, text="sì", tool_calls=[("ticket_create", {"confirm_id": cid})])
-    assert "Creato ACME-2" in _tool_msgs(fake)[0]
+    assert "Created ACME-2" in _tool_msgs(fake)[0]
     post = [c for c in world["calls"] if c[0] == "POST"]
     assert len(post) == 1 and post[0][2]["as_user"] == "alice"
     assert post[0][3] == {"title": "Esporta PDF"}
@@ -253,7 +253,7 @@ def test_create_asks_for_the_project_when_ambiguous(client, fake, world):
     _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS},
           tool_calls=[("ticket_create", {"title": "Senza progetto"})])
     out = _tool_msgs(fake)[0]
-    assert "In quale progetto?" in out and "ACME (Acme Care)" in out and not tt.DRAFTS
+    assert "Which project?" in out and "ACME (Acme Care)" in out and not tt.DRAFTS
 
 
 def test_update_carries_the_version_and_reports_conflicts(client, fake, world):
@@ -264,7 +264,7 @@ def test_update_carries_the_version_and_reports_conflicts(client, fake, world):
     cid = _draft_id()
     world["patch_status"] = 409
     _turn(client, fake, h, text="sì", tool_calls=[("ticket_update", {"confirm_id": cid})])
-    assert "modificato nel frattempo" in _tool_msgs(fake)[0]
+    assert "changed meanwhile" in _tool_msgs(fake)[0]
     patch = [c for c in world["calls"] if c[0] == "PATCH"][0]
     assert patch[3] == {"status": "done", "version": 3}
     # again, without the conflict
@@ -274,7 +274,7 @@ def test_update_carries_the_version_and_reports_conflicts(client, fake, world):
                                                                          "priority": "low"})])
     cid = _draft_id()
     _turn(client, fake, h, text="sì", tool_calls=[("ticket_update", {"confirm_id": cid})])
-    assert "Aggiornato ACME-1" in _tool_msgs(fake)[0]
+    assert "Updated ACME-1" in _tool_msgs(fake)[0]
     assert [c for c in world["calls"] if c[0] == "PATCH"][-1][3] == \
         {"assignee": None, "priority": "low", "version": 3}
 
@@ -283,7 +283,7 @@ def test_unknown_status_lists_the_workflow(client, fake, world):
     _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS},
           tool_calls=[("ticket_update", {"key": "ACME-1", "status": "boh"})])
     out = _tool_msgs(fake)[0]
-    assert "Stato sconosciuto" in out and "in_progress (In corso)" in out and not tt.DRAFTS
+    assert "Unknown status" in out and "in_progress (In corso)" in out and not tt.DRAFTS
 
 
 def test_comment_two_step(client, fake, world):
@@ -292,7 +292,7 @@ def test_comment_two_step(client, fake, world):
                                                                           "body": "Visto anche io."})])
     cid = _draft_id()
     _turn(client, fake, h, text="sì, procedi", tool_calls=[("ticket_comment", {"confirm_id": cid})])
-    assert "Commento aggiunto a ACME-1" in _tool_msgs(fake)[0]
+    assert "Comment added to ACME-1" in _tool_msgs(fake)[0]
     c = [x for x in world["calls"] if x[0] == "POST" and x[1].endswith("/comments")][0]
     assert c[3] == {"body": "Visto anche io."} and c[2]["as_user"] == "alice"
 
@@ -301,7 +301,7 @@ def test_mem0_errors_become_plain_answers(client, fake, world):
     fake.routes[f"GET {BASE}/tickets/ACME-9"] = lambda req: httpx.Response(
         404, json={"detail": "ticket not found"}, headers={"X-Error-Code": "tickets.not_found"})
     _turn(client, fake, {**H_ALICE, "X-Brain-Space": WS}, tool_calls=[("ticket_get", {"key": "ACME-9"})])
-    assert "Ticket non trovato" in _tool_msgs(fake)[0]
+    assert "Ticket not found" in _tool_msgs(fake)[0]
 
 
 # ── notifications ──────────────────────────────────────────────────────────────

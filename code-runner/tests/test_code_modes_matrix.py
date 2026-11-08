@@ -314,6 +314,49 @@ def test_hostd_rechecks_the_mode_ids():
         assert r["ok"] is False and "refused by code-hostd" in r["error"], (approval, req)
 
 
+def test_protected_by_compose_service_label():
+    """A clean install has no container_name: Compose names the container
+    `<project>-<service>-1`, and a command may use an id. Both are protected."""
+    fake = {"3f2a9c": ["stack-brain-assist-1", "brain-assist"], "assistant": ["assistant", "brain-assist"],
+            "app": ["app", "app"]}
+    resolve = lambda ref: fake.get(ref, [])  # noqa: E731
+    assert fullauto.host_exec_class("docker restart stack-brain-assist-1")[0] == "dependency"
+    assert fullauto.host_exec_class("docker compose -p stack restart brain-assist")[0] == "dependency"
+    assert fullauto.host_exec_class("docker stop 3f2a9c")[0] == "host_exec"          # no resolver: name only
+    for cmd in ("docker stop 3f2a9c", "docker restart -t 5 assistant", "docker container rm -f assistant"):
+        cat, why = fullauto.host_exec_class(cmd, resolve=resolve)
+        assert cat == "dependency" and "brain-assist" in why, cmd
+    assert fullauto.host_exec_class("docker restart app", resolve=resolve) == ("host_exec", "")
+    assert fullauto.host_exec_class("docker logs 3f2a9c", resolve=resolve)[0] == "host_exec"  # not a verb
+    boom = lambda ref: (_ for _ in ()).throw(RuntimeError("docker down"))  # noqa: E731
+    assert fullauto.host_exec_class("docker restart app", resolve=boom) == ("host_exec", "")
+
+
+def test_hostd_resolves_container_ids(monkeypatch):
+    from code_runner import hostd, hostops
+    monkeypatch.setattr(hostops, "container_identity",
+                        lambda ref, timeout=5.0: ["stack-litellm-1", "litellm"] if ref == "9e1d" else [])
+    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "docker restart 9e1d"},
+                      "meta": {"approval": "fullauto:a"}})
+    assert r["ok"] is False and "litellm" in r["error"]
+
+
+def test_container_identity_parses_docker_inspect(monkeypatch):
+    from code_runner import hostops
+    seen = {}
+
+    def run(argv, **kw):
+        seen["argv"] = argv
+        return pytypes.SimpleNamespace(returncode=0, stdout="/stack-brain-assist-1|brain-assist\n")
+    monkeypatch.setattr(hostops.subprocess, "run", run)
+    assert hostops.container_identity("3f2a9c") == ["stack-brain-assist-1", "brain-assist"]
+    assert "3f2a9c" in seen["argv"][-1]
+    assert hostops.container_identity("x; rm -rf /") == []                # never reaches a shell
+    monkeypatch.setattr(hostops.subprocess, "run",
+                        lambda argv, **kw: pytypes.SimpleNamespace(returncode=1, stdout=""))
+    assert hostops.container_identity("nope") == []
+
+
 # ── caps: none by default; the failures pause ─────────────────────────────
 
 def test_no_caps_by_default_in_semi_and_full_auto(env):

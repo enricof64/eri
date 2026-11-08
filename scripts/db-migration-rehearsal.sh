@@ -17,7 +17,8 @@
 # columns, deleting a person) → apply rollback/VERSION.sql → dump «rolled back»
 # and diff it with «before» (must be identical) → apply again.
 #
-# Env: SRC_CONTAINER (default postgresql16-mem0), SRC_DB / SRC_USER (default
+# Env: SRC_CONTAINER (default PG_CONTAINER, then second_brain-postgres-1; the reference
+# install sets postgresql16-mem0), SRC_DB / SRC_USER (default
 # mem0), MEM_LIMIT (default 1g), REHEARSAL_CHECK (a command run against the
 # migrated copy, see below), MIGRATE_FLAGS (extra migrate.py flags, e.g.
 # --allow-checksum-drift when the live database recorded an older text of an
@@ -26,7 +27,7 @@
 set -euo pipefail
 
 VERSION="${1:-0006_spaces}"
-SRC_CONTAINER="${SRC_CONTAINER:-postgresql16-mem0}"
+SRC_CONTAINER="${SRC_CONTAINER:-${PG_CONTAINER:-second_brain-postgres-1}}"
 SRC_DB="${SRC_DB:-mem0}"
 SRC_USER="${SRC_USER:-mem0}"
 MEM_LIMIT="${MEM_LIMIT:-1g}"

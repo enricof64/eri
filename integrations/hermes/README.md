@@ -1,4 +1,4 @@
-# integrations/hermes — Second Brain memory for Hermes (optional add-on)
+# integrations/hermes — ERI memory for Hermes (optional add-on)
 
 A native **memory provider** plugin for
 [Hermes Agent](https://github.com/NousResearch/hermes-agent): plug your Second
@@ -6,7 +6,7 @@ Brain into Hermes so every conversation starts with what the brain knows about
 the person talking, each question is answered with relevant memories and
 documents, and durable facts from the conversation flow back into the brain.
 
-It is an add-on, not a service: nothing in the Second Brain depends on it, the
+It is an add-on, not a service: nothing in ERI depends on it, the
 compose file does not start it, and it does nothing until you install it into a
 Hermes instance and configure it.
 
@@ -70,7 +70,7 @@ does not export its `.env` to plugins, so the plugin reads the file itself).
 | Variable | Required | Meaning |
 |---|---|---|
 | `SECOND_BRAIN_URL` | yes | base URL of `mem0-api`, e.g. `http://mem0-api:8050` |
-| `SECOND_BRAIN_TOKEN` | yes | a Second Brain token (see below) |
+| `SECOND_BRAIN_TOKEN` | yes | an ERI token (see below) |
 | `SECOND_BRAIN_SCOPE_MAP` | yes, to do anything | JSON: platform identity → scopes (see below). Empty = nobody is recognised, nothing personal is read or written |
 | `SECOND_BRAIN_SOUL_SCOPE` | no | scope holding the agent's own memories with `category: soul` (e.g. `alice-agents`). Empty = no soul section |
 | `SECOND_BRAIN_LLM_URL`, `SECOND_BRAIN_LLM_MODEL` | no | OpenAI-compatible endpoint (`…/v1`) and model for fact distillation. Unset = no distillation (the conversation log is still archived) |
@@ -116,7 +116,7 @@ person's data — avoid it.
 
 **Network.** `mem0-api` must be reachable from Hermes but not from the
 internet (see [`docs/deploy/reverse-proxy.md`](../../docs/deploy/reverse-proxy.md)):
-attach Hermes to the Second Brain's Docker network and use
+attach Hermes to ERI's Docker network and use
 `http://mem0-api:8050`, or bind port 8050 to a private interface (LAN/VPN).
 The public `/api` path is behind the OIDC login and does not accept the plugin.
 

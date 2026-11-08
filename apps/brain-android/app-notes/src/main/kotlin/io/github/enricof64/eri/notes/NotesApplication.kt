@@ -22,6 +22,9 @@ import io.github.enricof64.eri.shared.profile.SessionWatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +55,12 @@ class NotesContainer(private val context: Context) {
 
     private val perProfile = HashMap<String, ProfileNotes>()
 
+    /** SPEC brain-assist §182.5: the person's preferences of this app (theme, text size, ERI, list) synced with the server. */
+    val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
+        context, profiles, http, scope,
+        listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context), NotesPrefs.Binding(context)),
+    )
+
     /** The notes of [profileId] (one database file per profile, in no_backup/). */
     fun notesFor(profileId: String): ProfileNotes = synchronized(perProfile) {
         perProfile.getOrPut(profileId) {
@@ -67,8 +76,26 @@ class NotesContainer(private val context: Context) {
                 untitled = context.getString(R.string.untitled),
                 newId = { UUID.randomUUID().toString() },
             )
+            // SPEC §185: the home widget follows the database (local edits and syncs alike)
+            widgetRedraw(store)
             ProfileNotes(store, SyncCoordinator(store, engine, reachability, scope))
         }
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun widgetRedraw(store: SqliteNoteStore) {
+        scope.launch {
+            store.changes.drop(1).debounce(1_500).collect { io.github.enricof64.eri.notes.widget.NotesWidget.refresh(context) }
+        }
+    }
+
+    /** Stable per-install id for the push registration (SPEC §185). */
+    val deviceId: String = PrefsKeyValueStorage(context).let { kv ->
+        kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
+    }
+
+    private companion object {
+        const val KEY_DEVICE_ID = "notes.device_id"
     }
 
     private fun dbFile(profileId: String) = File(notesDir, profileId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".db")
@@ -87,6 +114,8 @@ class NotesContainer(private val context: Context) {
         }
 
         override suspend fun cleanup(profile: Profile, keepLocal: Boolean) {
+            // ERI Note's push registration of this profile (server + distributor)
+            runCatching { io.github.enricof64.eri.notes.push.NotesPushManager.forgetProfile(context, profile) }
             val notes = synchronized(perProfile) { perProfile.remove(profile.id) }
             notes?.sync?.stop()
             notes?.store?.close()
@@ -122,7 +151,12 @@ class NotesApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = NotesContainer(this)
+        io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
+        NotesPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         SyncScheduler.schedulePeriodic(this)
+        // SPEC §185: the channel exists before the first notification; the connector wants a re-registration at every start
+        io.github.enricof64.eri.notes.push.NotesNotifier.createChannels(this)
+        io.github.enricof64.eri.notes.push.NotesPushManager.registerAll(this)
     }
 }
 

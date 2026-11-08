@@ -310,7 +310,7 @@ async def gateway(full: str, request: Request):
 
     status, pol = await policy(request)
     if status == 401:
-        return _deny(401, "auth.missing", "a Second Brain token is required (Authorization: Bearer sbmcp_…)")
+        return _deny(401, "auth.missing", "an ERI token is required (Authorization: Bearer sbmcp_…)")
     if status == 403:
         return _deny(403, "auth.denied", "token not valid for agent memory")
     if status != 200:

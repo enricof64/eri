@@ -148,7 +148,7 @@ def test_accounts_enabled_progressively(mbox, monkeypatch):
     assert "assistant@example.com" in out and "work:" not in out and "gmail" not in out
     monkeypatch.delenv("MAIL_ACCOUNTS_ENABLED")
     out = run(mail._mail_accounts(_ctx(), {}))
-    assert "work: owner@example.com (predefinita" in out and "conferma" in out
+    assert "work: owner@example.com (default" in out and "confirmation" in out
     assert "MAIL_PW" not in out and "printenv" not in out
 
 
@@ -159,8 +159,8 @@ def test_search_builds_safe_query_and_lists(mbox):
               "gmail": {"INBOX": [_m(3, ("Mario", "mario@x.it"), "Cena", flags=["Seen"])]},
               "eri": {"INBOX": []}})
     out = run(mail._mail_search(_ctx(), {"query": 'relevé" or flag seen) (', "since": "2026-10-01"}))
-    assert "2 messaggi dal 2026-10-01" in out
-    assert "[work #7" in out and "Votre relevé" in out and "(non letta)" in out and "(allegati)" in out
+    assert "2 messages since 2026-10-01" in out
+    assert "[work #7" in out and "Votre relevé" in out and "(unread)" in out and "(attachments)" in out
     assert "[gmail #3" in out
     lists = [c["argv"] for c in mbox.calls() if "list" in c["argv"]]
     assert len(lists) == 3
@@ -180,7 +180,7 @@ def test_search_output_is_truncated(mbox):
 def test_search_reports_unreachable_without_leaking(mbox, monkeypatch):
     monkeypatch.setenv("MAIL_FAKE_FAIL_ACCOUNT", "gmail")
     out = run(mail._mail_search(_ctx(), {"account": "gmail"}))
-    assert "non raggiungibili: gmail" in out and "cannot authenticate" in out
+    assert "unreachable: gmail" in out and "cannot authenticate" in out
     assert "SEGRETO" not in out          # solo l'ultima riga di stderr, mai il "Caused by"
 
 
@@ -192,8 +192,8 @@ def test_read_peeks_truncates_and_lists_attachments(mbox):
     out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5"}))
     assert "From: Fisco <a@impots.fr>" in out and "Subject: Avviso" in out
     assert "<p>" not in out and "Gentile Erin" in out
-    assert "[testo troncato]" in out and len(out) < mail.READ_CHARS + 900
-    assert "Allegati (non scaricati): fattura.pdf" in out and "<#part" not in out
+    assert "[text truncated]" in out and len(out) < mail.READ_CHARS + 900
+    assert "Attachments (not downloaded): fattura.pdf" in out and "<#part" not in out
     reads = [c["argv"] for c in mbox.calls() if "read" in c["argv"]]
     assert reads and all("--preview" in a for a in reads)
     assert mbox.flags()["5"] == []                      # nessun \Seen
@@ -266,7 +266,7 @@ def test_triage_heuristics_then_one_llm_call(mbox, fake):
     assert not fake.llm_requests[0].get("tools")
     assert out.index("Importanti (1)") < out.index("Personali (1)") < out.index("Lavoro (1)")
     assert "Newsletter (1)" in out and "Spam (1)" in out and "Notifiche (1)" in out
-    assert "mittente in rubrica" in out and "nessuno segnato come letto" in out
+    assert "mittente in rubrica" in out and "none marked as read" in out
     assert all(f == [] for f in mbox.flags().values())
 
 
@@ -288,39 +288,39 @@ ARGS = {"account": "work", "to": "mario@x.it", "subject": "Cena", "body": "Ci ve
 def test_send_refused_without_explicit_order(mbox):
     for text in ("che mail ho ricevuto oggi?", "riassumi la posta", ""):
         out = run(mail._mail_send(_ctx(text=text, session=SESS), dict(ARGS)))
-        assert "Non invio mail di mia iniziativa" in out
+        assert "only when the user explicitly asks" in out
     out = run(mail._mail_send(_ctx(text="manda la mail", session=None), dict(ARGS)))
-    assert "non disponibile" in out
+    assert "not available" in out
     assert mbox.sent() == [] and mail.DRAFTS == {}
 
 
 def test_send_from_erin_needs_confirmation_next_turn(mbox):
     out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS), dict(ARGS)))
-    assert "BOZZA NON INVIATA" in out and "rischio alto" in out and "mario@x.it" in out
+    assert "DRAFT NOT SENT" in out and "high risk" in out and "mario@x.it" in out
     cid = next(iter(mail.DRAFTS))
     assert mbox.sent() == []
     # il modello non puo' confermare da se' nello stesso turno
     out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS),
                               {"confirm_id": cid}))
-    assert "PROSSIMO messaggio" in out and mbox.sent() == []
+    assert "NEXT message" in out and mbox.sent() == []
     # turno dopo, ma Erin non conferma
     out = run(mail._mail_send(_ctx(text="no aspetta, cambia l'orario", turn="t2", session=SESS),
                               {"confirm_id": cid}))
-    assert "non è una conferma" in out and mbox.sent() == []
+    assert "not an explicit confirmation" in out and mbox.sent() == []
     # altra sessione: la bozza non e' sua
     other = Session(id="s2", user_id="erin", token_name="tok")
     out = run(mail._mail_send(_ctx(text="sì", turn="t3", session=other), {"confirm_id": cid}))
-    assert "inesistente" in out and mbox.sent() == []
+    assert "Unknown" in out and mbox.sent() == []
     # conferma vera
     out = run(mail._mail_send(_ctx(text="sì, mandala", turn="t4", session=SESS), {"confirm_id": cid}))
-    assert out.startswith("Inviata da owner@example.com")
+    assert out.startswith("Sent from owner@example.com")
     s = mbox.sent()
     assert len(s) == 1 and s[0]["account"] == "work"
     assert "To: mario@x.it" in s[0]["raw"] and "From: owner@example.com" in s[0]["raw"]
     assert "Auto-Submitted" not in s[0]["raw"]
     # una bozza, un invio
     out = run(mail._mail_send(_ctx(text="sì", turn="t5", session=SESS), {"confirm_id": cid}))
-    assert "inesistente" in out and len(mbox.sent()) == 1
+    assert "Unknown" in out and len(mbox.sent()) == 1
 
 
 def test_draft_expires(mbox):
@@ -328,7 +328,7 @@ def test_draft_expires(mbox):
     cid = next(iter(mail.DRAFTS))
     mail.DRAFTS[cid].created = time.time() - mail.DRAFT_TTL_S - 1
     out = run(mail._mail_send(_ctx(text="sì", turn="t2", session=SESS), {"confirm_id": cid}))
-    assert "scaduta" in out and mbox.sent() == []
+    assert "expired" in out and mbox.sent() == []
 
 
 def test_send_from_eri_drafts_by_default(mbox, monkeypatch):
@@ -337,15 +337,15 @@ def test_send_from_eri_drafts_by_default(mbox, monkeypatch):
     monkeypatch.delenv("MAIL_AUTOREPLY_DIRECT_SEND", raising=False)
     args = dict(ARGS, account="eri")
     out = run(mail._mail_send(_ctx(text="rispondi a mario dalla casella eri", session=SESS), args))
-    assert out.startswith("BOZZA NON INVIATA") and mbox.sent() == []
+    assert out.startswith("DRAFT NOT SENT") and mbox.sent() == []
     cid = next(iter(mail.DRAFTS))
     # same turn: refused; not a confirmation: refused
-    assert "PROSSIMO" in run(mail._mail_send(_ctx(text="sì", session=SESS), {"confirm_id": cid}))
-    assert "non è una conferma" in run(mail._mail_send(
+    assert "NEXT message" in run(mail._mail_send(_ctx(text="sì", session=SESS), {"confirm_id": cid}))
+    assert "not an explicit confirmation" in run(mail._mail_send(
         _ctx(text="rispondi anche a luigi", turn="t2", session=SESS), {"confirm_id": cid}))
     assert mbox.sent() == []
     out = run(mail._mail_send(_ctx(text="sì", turn="t3", session=SESS), {"confirm_id": cid}))
-    assert out.startswith("Inviata da assistant@example.com") and len(mbox.sent()) == 1
+    assert out.startswith("Sent from assistant@example.com") and len(mbox.sent()) == 1
 
 
 def test_low_level_send_refuses_autoreply_box_without_job_or_opt_in(mbox, monkeypatch):
@@ -363,9 +363,9 @@ def test_send_from_eri_immediate_with_order_when_opted_in(mbox, monkeypatch):
     monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
     args = dict(ARGS, account="eri")
     out = run(mail._mail_send(_ctx(text="rispondi a mario dalla casella eri", session=SESS), args))
-    assert out.startswith("Inviata da assistant@example.com") and len(mbox.sent()) == 1
+    assert out.startswith("Sent from assistant@example.com") and len(mbox.sent()) == 1
     out = run(mail._mail_send(_ctx(text="cosa dice mario?", session=SESS), args))
-    assert "di mia iniziativa" in out and len(mbox.sent()) == 1
+    assert "explicitly asks" in out and len(mbox.sent()) == 1
 
 
 def test_low_level_send_lock(mbox):
@@ -382,7 +382,7 @@ def test_reply_to_id_threads_and_validates(mbox):
               "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
     out = run(mail._mail_send(_ctx(text="rispondigli che va bene", session=SESS),
                               {"account": "work", "reply_to_id": "9", "body": "Va bene!"}))
-    assert "A: m.rossi@x.it" in out and "Oggetto: Re: Cena" in out
+    assert "To: m.rossi@x.it" in out and "Subject: Re: Cena" in out
     cid = next(iter(mail.DRAFTS))
     run(mail._mail_send(_ctx(text="ok", turn="t2", session=SESS), {"confirm_id": cid}))
     raw = mbox.sent()[0]["raw"]
@@ -390,14 +390,14 @@ def test_reply_to_id_threads_and_validates(mbox):
     assert all("--preview" in c["argv"] for c in mbox.calls() if "read" in c["argv"])
     bad = run(mail._mail_send(_ctx(text="manda", session=SESS),
                               dict(ARGS, to=["mario@x.it\nBcc: tutti@x.it"])))
-    assert "non valido" in bad
+    assert "Invalid address" in bad
 
 
 def test_send_failure_is_not_retried(mbox, monkeypatch):
     monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
     monkeypatch.setenv("MAIL_FAKE_SEND_FAIL", "1")
     out = run(mail._mail_send(_ctx(text="manda", session=SESS), dict(ARGS, account="eri")))
-    assert "NON confermato" in out and "non riprovare" in out
+    assert "NOT confirmed" in out and "do not retry" in out
 
 
 def test_sent_but_copy_not_saved_is_reported_as_sent(mbox, monkeypatch):
@@ -405,7 +405,7 @@ def test_sent_but_copy_not_saved_is_reported_as_sent(mbox, monkeypatch):
     monkeypatch.setenv("MAIL_AUTOREPLY_DIRECT_SEND", "1")
     monkeypatch.setenv("MAIL_FAKE_COPY_FAIL", "1")
     out = run(mail._mail_send(_ctx(text="manda", session=SESS), dict(ARGS, account="eri")))
-    assert out.startswith("Inviata da assistant@example.com") and "Non rimandarla" in out
+    assert out.startswith("Sent from assistant@example.com") and "Do not send it again" in out
     assert len(mbox.sent()) == 1
 
 

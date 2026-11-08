@@ -325,13 +325,12 @@ def task_text(t: Dict[str, Any], project_name: str, files: List[str], left: List
     """The session's first message: the ticket, its comments, its files. Text
     written outside the space's members reaches the model as data (§39)."""
     from ..code.texts import t as tt
-    from .tools import PRIORITY_IT, TYPE_IT
     names = names or {}
     key = t.get("key") or ""
-    prio = PRIORITY_IT.get(t.get("priority") or "", "")
+    prio = t.get("priority") if t.get("priority") not in (None, "", "none") else ""
     lines = [f"{key} · {t.get('title') or ''}".strip(" ·"), "",
-             tt("task_intro", project=project_name, kind=TYPE_IT.get(t.get("type"), t.get("type") or ""),
-                priority=f", priorità {prio}" if prio else ""),
+             tt("task_intro", project=project_name, kind=t.get("type") or "task",
+                priority=f", priority {prio}" if prio else ""),
              tt("task_rules")]
     if "eri-miglioramento" in (t.get("labels") or []):   # SPEC §168: the eval command goes in the PR
         lines.append(tt("task_self_improve"))
@@ -355,7 +354,7 @@ def task_text(t: Dict[str, Any], project_name: str, files: List[str], left: List
             who = _author(c, names)
             text = str(c.get("body") or "")[:COMMENT_MAX]
             if (c.get("trust") or "member") != "member" or c.get("author_external"):
-                text = wrap_untrusted(f"commento · {key} · {who}", text)
+                text = wrap_untrusted(f"comment · {key} · {who}", text)
             lines.append(f"- {who} ({str(c.get('created_at') or '')[:16]}): {text}")
     if files:
         lines += ["", tt("task_files", names=", ".join(files))]

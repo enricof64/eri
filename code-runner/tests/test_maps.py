@@ -421,12 +421,18 @@ async def _submit(q, **kw):
     return q.submit(SP, "pr_9", "acme", **kw)
 
 
+AUTO_OFF = {"auto": False, "auto_model": "local", "auto_repo": None, "auto_by": None, "auto_cloud": None}
+
+
 def test_project_settings_default_and_validation(world):
-    assert maps.read_settings(SP, PR) == {"initial_model": "auto", "language": ""}
-    assert maps.write_settings(SP, PR, {"initial_model": "local"}) == {"initial_model": "local", "language": ""}
+    assert maps.read_settings(SP, PR) == {"initial_model": "auto", "language": "", **AUTO_OFF}
+    assert maps.write_settings(SP, PR, {"initial_model": "local"}) == {"initial_model": "local", "language": "",
+                                                                       **AUTO_OFF}
     assert maps.write_settings(SP, PR, {"language": "fr"})["language"] == "fr"
-    assert maps.read_settings(SP, PR) == {"initial_model": "local", "language": "fr"}
-    for bad in ({"initial_model": "cloud"}, {"other": 1}, {"language": "xx"}):
+    assert maps.read_settings(SP, PR) == {"initial_model": "local", "language": "fr", **AUTO_OFF}
+    for bad in ({"initial_model": "cloud"}, {"other": 1}, {"language": "xx"}, {"auto": "yes"},
+                {"auto_model": "gpt"}, {"auto_repo": "../x"}, {"auto_repo": "/abs"},
+                {"auto_cloud": {"model": "bad model;"}}):
         with pytest.raises(maps.MapsError):
             maps.write_settings(SP, PR, bad)
 

@@ -106,6 +106,7 @@ fun SettingsScreen(
         onTheme = { ThemeSettings.set(ctx, it) },
         onTextSize = { NotesPrefs.setTextSize(ctx, it) },
         onEri = { NotesPrefs.setEriReadsNotes(ctx, it) },
+        notifications = { NotificationsSection() },
         account = {
             // Profile, server, token prefix, connection; change token, log out (core:onboarding, shared with ERI Chat).
             AccountSection(account, online, lastSyncAt = status.lastSyncAt?.let { it * 1000 })
@@ -129,6 +130,8 @@ internal fun SettingsContent(
     onEri: (Boolean) -> Unit,
     account: @Composable () -> Unit,
     initiallyOpen: String? = null,
+    /** SPEC §185: ERI Note's own push (the same section as ERI Chat's and ERI Task's). */
+    notifications: (@Composable () -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     var open by rememberSaveable { mutableStateOf(initiallyOpen) }
@@ -181,6 +184,7 @@ internal fun SettingsContent(
                 stringResource(if (eriReads) R.string.eri_setting_on else R.string.eri_setting_off), divider = false,
                 onClick = { onEri(!eriReads) }, trailing = { BrainSwitch(eriReads, onCheckedChange = onEri) })
         }
+        notifications?.let { n -> Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { n() } }
         Box(Modifier.padding(16.dp)) { account() }
     }
 }

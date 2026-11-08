@@ -187,6 +187,19 @@ fun NotesHome(
         onShareHandled()
     }
 
+    // SPEC §185: a widget «+»/row or a notification asked for a note
+    val request by io.github.enricof64.eri.notes.NoteRequests.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(request, pid) {
+        val r = io.github.enricof64.eri.notes.NoteRequests.take() ?: return@LaunchedEffect
+        when (r) {
+            io.github.enricof64.eri.notes.NoteRequest.New -> selected = list.newNote()
+            is io.github.enricof64.eri.notes.NoteRequest.Local -> selected = r.localId
+            is io.github.enricof64.eri.notes.NoteRequest.Remote -> notes.store.byRemoteId(r.remoteId)?.let { selected = it.localId }
+        }
+        settings = false
+        trash = false
+    }
+
     fun newNote(category: String? = null) = scope.launch { selected = list.newNote(category = category); settings = false }
 
     BackHandler(enabled = settings) { settings = false }

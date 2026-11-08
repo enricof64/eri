@@ -75,7 +75,7 @@ import httpx
 
 from . import asklist, autorules, merging, netguard
 from . import engine as engines
-from . import forges, forks, fullauto, hostd, hostops, maps, modes, pyexec, readonly, sandbox, shared, tokens, toolchains, workspace
+from . import forges, forks, fullauto, hostd, hostops, maps, maps_auto, modes, pyexec, readonly, sandbox, shared, tokens, toolchains, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
@@ -729,7 +729,7 @@ def artifacts_text(d: Dict[str, Any]) -> str:
     rows = d.get("artifacts") or []
     if not rows:
         if not d.get("project"):
-            return ("This session is not on a project of the Second Brain, so it has no project artifacts "
+            return ("This session is not on an ERI project, so it has no project artifacts "
                     "(only an artifact sent to it with «Manda a ERI Code» would be listed).")
         return "No artifacts in this project's chats yet."
     lines = [f"{len(rows)} artifact(s) of this project, newest first (read one with read_artifact(id)):"]
@@ -1672,6 +1672,9 @@ class Manager:
         has_skills = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, "INDEX.md"))
         has_always = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, engines.SKILLS_ALWAYS))
         tc_view, tc_args = await self._toolchains(sess)
+        # SPEC §181.15: the project's code map, read-only at /eri/maps (a work
+        # session: the person driving it has the code permission)
+        tc_args = list(tc_args) + await asyncio.to_thread(maps_auto.session_mounts, sess.meta, self.s)
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir,
                                    cls.command(model, sess.id, reply_language=self.s.reply_language,
                                                host_tools=self.host_allowed(sess),
@@ -1745,7 +1748,14 @@ class Manager:
             pass
         if n:
             sess.context_info = {**sess.context_info, "specs": n}
-        ctx = "\n\n".join(x for x in (ctx, specs.strip()) if x)
+        try:
+            # SPEC §181.15: one line about the project's code map, when it has one
+            cmap = maps_auto.context_line(sess.meta, sess.ws.repo or sess.ws.path, self.s)
+        except Exception:  # noqa: BLE001 - the context never fails a run
+            cmap = ""
+        if cmap:
+            sess.context_info = {**sess.context_info, "code_map": True}
+        ctx = "\n\n".join(x for x in (ctx, specs.strip(), cmap) if x)
         return f"{CONTEXT_HEAD}{ctx}{CONTEXT_TAIL}{text}" if ctx else text
 
     async def _prepare_start(self, sess: Session) -> None:
@@ -2844,6 +2854,7 @@ class Manager:
             out["worktree"] = {"removed": False, "reason": "the session is still open: closing it removes it"}
         out["local"] = await asyncio.to_thread(merging.realign, sess.ws, f, pr.get("base") or "main")
         self.save(sess)
+        maps_auto.nudge()           # SPEC §181.15: work landed, the code map's poll looks now
         await self.emit(sess, {"type": "merged", **out})
         return out
 
@@ -3387,6 +3398,8 @@ class Manager:
                                           "Do not retry; stop and explain."}
         if url:
             sess.pr_url = url
+        # SPEC §181.15: the «why» of the code map's recent work (privacy-checked above)
+        sess.meta["pr_text"] = {"title": title, "body": _clip(body, 1500)}
         self.save(sess)
         return {"ok": True, "output": (f"Done by the runner: {self._wip_note(sha, pushed.get('wip'))}pushed {ws.branch} and {verb}: "
                                        f"{url or '(no URL returned)'}. Follow its CI with pr_status.")}
@@ -4509,6 +4522,26 @@ class Manager:
         self.sessions.pop(sid, None)
 
     # ── maintenance (P3): orphans, stale worktrees ──────────────────────────
+    def maps_sessions(self, repo: str) -> List[Dict[str, Any]]:
+        """SPEC §181.15: this runner's ERI Code sessions on `repo` (a real
+        path) that have a PR, for the «why» of the code map's recent work."""
+        real = os.path.realpath(repo)
+        out = []
+        for sess in list(self.sessions.values()):
+            if os.path.realpath(sess.ws.repo or sess.ws.path or "/nonexistent") != real:
+                continue
+            pr = sess.meta.get("pr") if isinstance(sess.meta.get("pr"), dict) else {}
+            n = pr.get("number") or maps_auto.pr_number_of(sess.pr_url)
+            if not (n or pr.get("merged")):
+                continue
+            text = sess.meta.get("pr_text") if isinstance(sess.meta.get("pr_text"), dict) else {}
+            plan = [str(t.get("text") or "") for t in (sess.plan.get("tasks") or []) if isinstance(t, dict)]
+            out.append({"id": sess.id, "title": sess.title, "task": sess.task, "plan": plan,
+                        "pr_number": int(n) if n else None, "pr_title": text.get("title") or "",
+                        "pr_body": text.get("body") or "", "merged": bool(pr.get("merged")),
+                        "updated": sess.updated})
+        return out
+
     def any_busy(self) -> bool:
         """An ERI Code prompt (or check) is running: maps jobs wait (SPEC §181)."""
         return any(self._busy(x) for x in list(self.sessions.values()))

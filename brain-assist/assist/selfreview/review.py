@@ -303,10 +303,10 @@ def proposal_body(p: Dict[str, Any], week: str) -> str:
         lines += ["Nessun caso di eval copre ancora questo problema: aggiungerne uno al set dei casi "
                   "(`python -m assist.eval check`) prima di correggere, e farlo fallire."]
     lines += ["", "## Evidenze"] + p["evidence"]
-    lines += ["", "## Per ERI Code",
-              "Se lavori su questo ticket con «Assegna a ERI»: correggi il problema in modo generale (una regola, "
-              "un comportamento di uno strumento, un limite), non per una sola domanda. Nella descrizione della PR "
-              "copia la sezione «Verifica»: il comando e i casi attesi. Non fare merge."]
+    lines += ["", "## For ERI Code",
+              "If you work on this ticket through «Assegna a ERI»: fix the problem in general (a rule, a tool's "
+              "behaviour, a limit), not for a single question. Copy the «Verifica» section into the PR "
+              "description: the command and the expected cases. Do not merge."]
     return "\n".join(lines)[:12000]
 
 
