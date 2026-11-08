@@ -1,7 +1,7 @@
 {
  "name": "pill",
  "client": "assist",
- "_doc": "SPEC §180 P3 eval set for the pill's profile (client assist): synthetic voice-like prompts only (no owner data), fake phone tool specs shaped like the app's, phone, timer, home and wiki cases in the core, router preloads, a multi-turn case, a router miss and negatives. Run under TOOL_PACKS off / dispatch / native.",
+ "_doc": "SPEC §180 P3 eval set for the pill's profile (client assist): synthetic voice-like prompts only (no owner data), fake phone tool specs shaped like the app's, phone, timer, home and wiki cases in the core, router preloads, a multi-turn case, a router miss and negatives. Run under TOOL_PACKS off / dispatch / native. The phone is simulated: every device action gets `device_results[tool]` (else a plain success, i.e. the user confirmed on the phone) and the turn resumes.",
  "here": {
   "lat": 45.464,
   "lon": 9.19
@@ -339,6 +339,41 @@
    }
   }
  ],
+ "device_results": {
+  "contacts_search": {
+   "contacts": [
+    {
+     "name": "Bob Esempio",
+     "phones": [
+      {
+       "type": "mobile",
+       "number": "+39 000 0000000"
+      }
+     ]
+    }
+   ]
+  },
+  "calendar_events": {
+   "events": []
+  },
+  "read_notifications": {
+   "notifications": [
+    {
+     "app": "Messaggi",
+     "title": "Bob Esempio",
+     "text": "Ci vediamo alle 8?"
+    }
+   ]
+  },
+  "call": {
+   "status": "calling",
+   "to": "Bob Esempio"
+  },
+  "send_sms": {
+   "status": "sent",
+   "to": "Bob Esempio"
+  }
+ },
  "cases": [
   {
    "id": "call",
@@ -353,7 +388,10 @@
     ],
     "args": {
      "call": {
-      "to": "bob"
+      "to": [
+       "bob",
+       "bob esempio"
+      ]
      }
     }
    }
@@ -372,7 +410,10 @@
     ],
     "args": {
      "send_sms": {
-      "to": "bob"
+      "to": [
+       "bob",
+       "bob esempio"
+      ]
      }
     }
    }
@@ -511,13 +552,27 @@
    "category": "home",
    "question": "Spegni la luce del soggiorno.",
    "expect": {
-    "tools": [
-     "home_control"
+    "any_of": [
+     {
+      "tools": [
+       "home_control"
+      ]
+     },
+     {
+      "tools": [
+       "home_state"
+      ],
+      "contains": [
+       "già",
+       "spent"
+      ]
+     }
     ],
     "no_tools": [
      "load_tools"
     ]
-   }
+   },
+   "_doc": "Two right ways: switch it off (home_control, refused read-only), or read the state (the router prefetches home_state) and say it is already off. Which one depends on the live house state at run time."
   },
   {
    "id": "lights-on",
@@ -675,8 +730,19 @@
     "C'è un bancomat qui vicino?"
    ],
    "expect": {
-    "tools": [
-     "percorso"
+    "any_of": [
+     {
+      "tools": [
+       "percorso"
+      ]
+     },
+     {
+      "args": {
+       "nearby_places": {
+        "mode": "walk"
+       }
+      }
+     }
     ],
     "no_tools": [
      "load_tools"
@@ -685,7 +751,8 @@
      "places"
     ],
     "args_valid": true
-   }
+   },
+   "_doc": "Walking time to the ATM found in the earlier turn: percorso, or nearby_places again with mode=walk (it returns walking times)."
   },
   {
    "id": "miss-hungry",

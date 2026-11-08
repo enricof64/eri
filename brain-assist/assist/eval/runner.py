@@ -207,11 +207,13 @@ def _args(raw: Any) -> Any:
     return raw if raw is not None else {}
 
 
-def turn_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def turn_calls(messages: List[Dict[str, Any]],
+               device: Optional[Dict[str, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """The model's tool calls in `messages`, `use_tool` unwrapped to the inner
     tool (`via: use_tool`), each with its argument problems against the
-    tool's schema (`argcheck`; [] = valid; no schema = a device or unknown
-    tool, accepted)."""
+    tool's schema (`argcheck`; [] = valid): a server tool's, else the phone
+    tool's spec in `device` (the session's `device_tools`); no schema = an
+    unknown tool, accepted."""
     from ..tools import argcheck, packs
     out: List[Dict[str, Any]] = []
     for m in messages or []:
@@ -223,12 +225,28 @@ def turn_calls(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if name == USE_TOOL and isinstance(args, dict):
                 via, name, args = USE_TOOL, str(args.get("name") or ""), _args(args.get("args"))
             t = packs.tool(name)        # built-in, or an MCP/OpenAPI tool seen this run
-            d: Dict[str, Any] = {"name": name, "args": args,
-                                 "errors": argcheck.errors(t.parameters if t else None, args)}
+            schema = t.parameters if t else ((device or {}).get(name) or {}).get("parameters")
+            d: Dict[str, Any] = {"name": name, "args": args, "errors": argcheck.errors(schema, args)}
             if via:
                 d["via"] = via
             out.append(d)
     return out
+
+
+#: phone rounds simulated per case before the turn is left paused
+DEVICE_ROUNDS = 4
+
+
+def device_result(name: str, args: Any, canned: Dict[str, Any],
+                  here: Optional[Dict[str, Any]] = None) -> Any:
+    """What the simulated phone answers to a device action (SPEC §180.9): the
+    set's canned `device_results[name]`, else the fixed `here` for
+    `current_location`, else a plain success (the user confirmed on the phone)."""
+    if name in canned:
+        return canned[name]
+    if name == "current_location" and here:
+        return {"lat": float(here["lat"]), "lon": float(here["lon"]), "accuracy_m": 30}
+    return {"done": True}
 
 
 def _step_figures(llm: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -245,7 +263,8 @@ def _step_figures(llm: List[Dict[str, Any]]) -> Dict[str, Any]:
 async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
                    verify_mode: str, prefs: Dict[str, Any],
                    here: Optional[Dict[str, Any]] = None,
-                   device_tools: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+                   device_tools: Optional[List[Dict[str, Any]]] = None,
+                   device_results: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from .. import orchestrator as o
     from ..config import tool_packs_mode
     sess = o.Session(id="eval-" + uuid.uuid4().hex[:10], user_id=p.user_id, token_name=p.token_name)
@@ -291,11 +310,31 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
         res = await o.start_turn(p, sess, case["question"], client=sess.client, channel=channel,
                                  on_delta=_delta, turn_id="eval-" + uuid.uuid4().hex[:8],
                                  thinking=thinking, reasoning_level=level if thinking else None)
+        # SPEC §180.9: the phone is simulated. Each device action gets the set's
+        # canned result and the turn resumes, as when the app answers: the
+        # model's follow-up step (call after contacts_search, the spoken
+        # confirmation…) happens. Nothing ever reaches a real phone.
+        canned = {**(device_results or {}), **(case.get("device_results") or {})}
+        actions: List[Dict[str, Any]] = []
+        for _ in range(DEVICE_ROUNDS):
+            pending = [a for a in res.device_actions or [] if a.get("id") and a.get("name")]
+            if not pending:
+                break
+            actions += [{"name": a["name"], "args": a.get("args") or {}} for a in pending]
+            for a in pending:
+                res = await o.resume_turn(sess, a["id"], True,
+                                          result=device_result(a["name"], a.get("args"), canned, here),
+                                          on_delta=_delta)
         tm = res.timings or {}
-        calls = turn_calls(sess.history[n_before:])
-        tools, agents = _steps_tools(res.steps)
+        calls = turn_calls(sess.history[n_before:], sess.device_tools)
+        seen = {(c["name"], json.dumps(c["args"], sort_keys=True, default=str)) for c in calls}
+        for a in actions:       # a turn still paused: its device calls are not in the history yet
+            if (a["name"], json.dumps(a["args"], sort_keys=True, default=str)) not in seen:
+                calls += turn_calls([{"role": "assistant", "tool_calls": [{"function": {
+                    "name": a["name"], "arguments": a["args"]}}]}], sess.device_tools)
+        tools, agents = _steps_tools(res.steps)  # the final result carries the whole turn's steps
         tools = [c["name"] for c in calls if c["name"]] + [t for t in tools if t != USE_TOOL]
-        tools += [a.get("name") for a in res.device_actions or [] if a.get("name")]
+        tools += [a["name"] for a in actions]
         # the router's prefetch (weather, home state…) counts as the tool used: its
         # result is already in the prompt, so the model rightly does not call it again
         pre = [t.get("tool") for t in tm.get("tools") or [] if t.get("prefetch") and t.get("ok")]
@@ -312,7 +351,7 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                                                "completion_tokens", "finish_reason", "tools", "prefix_fp")}
                         for x in tm.get("llm") or []],
                    # SPEC §180.9: the calls with their arguments and schema problems
-                   calls=calls,
+                   calls=calls, device_actions=actions,
                    args_valid=all(not c["errors"] for c in calls) if calls else None,
                    packs=tm.get("packs") or {}, tools_tokens=tm.get("tools_tokens"),
                    tools_offered=tm.get("tools_offered"), use_tool_errors=tm.get("use_tool_errors"),
@@ -381,7 +420,8 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     for c in todo:
         r = await run_case(p, c, client=data.get("client") or "app",
                            allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs,
-                           here=here, device_tools=data.get("device_tools"))
+                           here=here, device_tools=data.get("device_tools"),
+                           device_results=data.get("device_results"))
         if use_judge and c.get("judge") and not r.get("error"):
             r["judge"] = await judge(c, r.get("text") or "")
         sc = cases_mod.score(c, r)

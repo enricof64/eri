@@ -22,7 +22,11 @@ first call of that tool, strings compared case-insensitively, `null` = only
 present), `args_valid` (every call passes its schema check) and, scored only
 when the run's tool-pack mode is not `off`, `packs` (pack ids loaded) and
 `router_preload` (all of them preloaded by the router). `tools` names the
-INNER tool of a `use_tool` call.
+INNER tool of a `use_tool` call. `any_of` is a list of alternative `expect`
+objects: it passes when every check of ONE of them passes (two right ways
+to serve a request, e.g. switching a light off or seeing it is already off).
+A set may carry `device_results` (`{phone tool: canned result}`, a case may
+override): the runner answers each phone action with it and resumes the turn.
 """
 from __future__ import annotations
 
@@ -64,6 +68,9 @@ def validate(data: Dict[str, Any], name: str = "") -> Dict[str, Any]:
                 raise ValueError(f"case {c['id']}: setup messages need role user|assistant")
         if not all(isinstance(q, str) and q.strip() for q in c.get("turns") or []):
             raise ValueError(f"case {c['id']}: `turns` is a list of questions")
+        alts = c["expect"].get("any_of", [])
+        if not (isinstance(alts, list) and all(isinstance(a, dict) for a in alts)):
+            raise ValueError(f"case {c['id']}: `expect.any_of` is a list of expect objects")
         if not isinstance(c["expect"].get("args", {}), dict):
             raise ValueError(f"case {c['id']}: `expect.args` is {{tool: {{param: value}}}}")
     here = data.get("here")
@@ -216,12 +223,22 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         got = (call or {}).get("args") if isinstance((call or {}).get("args"), dict) else {}
         bad = [k for k, v in (want or {}).items() if not _arg_ok(got, k, v)]
         add(f"args {tool}", call is not None and not bad,
-            "not called" if call is None else (f"{', '.join(bad)}: got {json.dumps({k: got.get(k) for k in bad}, ensure_ascii=False)}"
+            ("called, arguments not recorded (run predates device-action capture)"
+             if tool in tools and "device_actions" not in out else "not called") if call is None else (f"{', '.join(bad)}: got {json.dumps({k: got.get(k) for k in bad}, ensure_ascii=False)}"
                                                if bad else ""))
     if "args_valid" in exp:
         errs = [f"{c.get('name')}: {'; '.join(c['errors'])}" for c in calls if c.get("errors")]
         ok = (not errs) == bool(exp["args_valid"])
         add("arguments valid", ok, "; ".join(errs)[:300])
+    alts = exp.get("any_of") or []
+    if alts:
+        plain = {k: v for k, v in out.items() if k != "judge"}
+        subs = [score({"expect": a}, plain) for a in alts]
+        good = next((i for i, x in enumerate(subs) if x["ok"]), None)
+        add("any of alternatives", good is not None,
+            f"alternative {good + 1}" if good is not None else
+            " | ".join(", ".join(f"{c['check']}: {c['detail']}" for c in x["checks"] if not c["ok"])
+                       for x in subs)[:400])
     if out.get("tool_packs") not in (None, "", "off"):
         loaded = out.get("packs") or {}
         for pk in exp.get("packs") or []:
