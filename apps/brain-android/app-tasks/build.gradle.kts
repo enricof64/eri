@@ -79,8 +79,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.core.ktx)
-    // ERI Task's own push for shared lists (SPEC §36.9): same UnifiedPush connector as the other apps
-    implementation(libs.unifiedpush.connector)
+    // ERI Task's own push for shared lists (SPEC §36.9): the shared UnifiedPush registration (:core:push)
+    implementation(project(":core:push"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

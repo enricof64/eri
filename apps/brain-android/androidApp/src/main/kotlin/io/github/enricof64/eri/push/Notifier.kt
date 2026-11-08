@@ -1,20 +1,17 @@
 package io.github.enricof64.eri.push
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import io.github.enricof64.eri.MainActivity
 import io.github.enricof64.eri.R
+import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.shared.push.ChannelImportance
 import io.github.enricof64.eri.shared.push.ChannelMigration
 import io.github.enricof64.eri.shared.push.PushChannel
@@ -100,22 +97,12 @@ object Notifier {
             .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channelId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun importanceOf(i: ChannelImportance): Int = when (i) {
-        ChannelImportance.HIGH -> NotificationManager.IMPORTANCE_HIGH
-        ChannelImportance.DEFAULT -> NotificationManager.IMPORTANCE_DEFAULT
-    }
+    fun importanceOf(i: ChannelImportance): Int = AppNotifications.importanceOf(i)
 
-    /**
-     * POST_NOTIFICATIONS esiste solo da Android 13: prima il permesso è
-     * implicito, e `checkSelfPermission` su un permesso sconosciuto direbbe
-     * DENIED — su Android 12 (minSdk 31) nessuna notifica uscirebbe mai.
-     */
-    fun hasPermission(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    /** Implicit before Android 13 (see [AppNotifications.hasPermission]). */
+    fun hasPermission(context: Context): Boolean = AppNotifications.hasPermission(context)
 
-    fun canNotify(context: Context): Boolean =
-        hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun canNotify(context: Context): Boolean = AppNotifications.canNotify(context)
 
     /**
      * L'intent che apre l'app sul deep link (o su «Oggi»). Con `notificationId`

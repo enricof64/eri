@@ -1,20 +1,15 @@
 package io.github.enricof64.eri.chat.push
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import io.github.enricof64.eri.chat.MainActivity
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.shared.model.ApprovalLogic
 import io.github.enricof64.eri.shared.model.ApprovalPush
 import io.github.enricof64.eri.shared.push.ChannelImportance
@@ -44,26 +39,19 @@ object ChatNotifier {
     }
 
     fun createChannels(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        ChatPushChannel.entries.forEach { ch ->
+        AppNotifications.createChannels(context, ChatPushChannel.entries.map { ch ->
             val (name, desc) = when (ch) {
                 ChatPushChannel.ANSWERS -> R.string.notif_channel_answers to R.string.notif_channel_answers_desc
                 ChatPushChannel.APPROVALS -> R.string.notif_channel_approvals to R.string.notif_channel_approvals_desc
                 ChatPushChannel.OTHER -> R.string.notif_channel_other to R.string.notif_channel_other_desc
             }
-            val importance = if (ch.importance == ChannelImportance.HIGH) NotificationManager.IMPORTANCE_HIGH
-            else NotificationManager.IMPORTANCE_DEFAULT
-            nm.createNotificationChannel(NotificationChannel(ch.id, context.getString(name), importance).apply {
-                description = context.getString(desc)
-            })
-        }
+            AppNotifications.Channel(ch.id, context.getString(name), context.getString(desc), ch.importance)
+        })
     }
 
-    fun hasPermission(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    fun hasPermission(context: Context): Boolean = AppNotifications.hasPermission(context)
 
-    fun canNotify(context: Context): Boolean = hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun canNotify(context: Context): Boolean = AppNotifications.canNotify(context)
 
     private fun openIntent(context: Context, link: String): Intent =
         Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
@@ -226,11 +214,5 @@ object ChatNotifier {
         NotificationManagerCompat.from(context).cancel(timerReadyId(timerId))
     }
 
-    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) {
-        try {
-            NotificationManagerCompat.from(context).notify(id, b.build())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "notify refused: ${e.message}")
-        }
-    }
+    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) = AppNotifications.post(context, id, b, TAG)
 }

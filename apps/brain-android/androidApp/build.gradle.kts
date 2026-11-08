@@ -146,7 +146,7 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     // Notifiche (UnifiedPush, distributore = app ntfy) e QR del profilo (ZXing).
-    implementation(libs.unifiedpush.connector)
+    implementation(project(":core:push"))
     implementation(libs.zxing.android.embedded)
     // Voce (P1): VAD sul telefono per fine del parlato e barge-in.
     implementation(libs.android.vad.silero)

@@ -9,6 +9,7 @@
 //   :core:assist       Assist logic: voice, tools, local tiers, calls       (KMP)
 //   :core:designsystem theme, components, Markdown                          (Android)
 //   :core:onboarding   add a profile (token/QR)                             (Android)
+//   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
 // docs/brain-assist/SPEC.md at the repository root.
@@ -41,6 +42,7 @@ include(":core:network")
 include(":core:assist")
 include(":core:designsystem")
 include(":core:onboarding")
+include(":core:push")
 include(":androidApp")
 include(":app-chat")
 include(":app-notes")
