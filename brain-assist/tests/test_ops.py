@@ -79,7 +79,8 @@ def test_in_canonical_last_so_prefix_changes_once():
                "elenca_documenti", "conta_documenti", "estrai_da_documenti",
                "save_skill",  # procedural memory (SPEC §159)
                "python",
-               "leggi_documento"])  # reading inside one document (SPEC §163)
+               "leggi_documento",  # reading inside one document (SPEC §163)
+               "camera_privacy"])  # camera privacy mode (SPEC §187)
     # ERI Agenda (SPEC §35), nearby_places (§40), load_skill (§42), whatsapp_trust (2026-10-22)
     # offline knowledge (Kiwix), offline routing (Valhalla), document listing/count (RAG)
     assert CANONICAL[-len(tail):] == tail

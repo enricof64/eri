@@ -112,6 +112,20 @@ class TierRouterTest {
         assertEquals(Tier.RULES, route("accendi la torcia").tier)
     }
 
+    @Test fun camerasAndHouseAlarmGoToTheServer() {
+        // SPEC §187: camera privacy and the house alarm are Home Assistant's, never a phone rule
+        listOf(
+            "attivami tutte le telecamere", "metti le telecamere in modalità privacy", "disattiva le telecamere",
+            "l'allarme è inserito?",
+        ).forEach {
+            val d = route(it)
+            assertEquals(Tier.CLOUD, d.tier, it)
+            assertEquals("dati_server", d.reason, it)
+            assertTrue(route(it, online = false).deferred, it)   // offline: queued, the phone model never guesses
+        }
+        assertEquals(Tier.RULES, route("metti la sveglia alle 7").tier)
+    }
+
     @Test fun serverNotRespondingIsLikeOfflineWithItsOwnReason() {
         val d = TierRouter.route(
             RouteInput("Ciao", online = false, localModelReady = true, offlineCause = OfflineCause.SERVER_NOT_RESPONDING),

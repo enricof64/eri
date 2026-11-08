@@ -89,7 +89,7 @@ SUBSTANTIVE_TOOLS = {"remember", "journal_note", "task_add", "task_update", "cal
                      "delegate_task"}
 _SUBSTANTIVE_DEVICE = re.compile(r"calendar|event|reminder|promemoria|agenda", re.I)
 # Strumenti «da telecomando»: un turno che usa solo questi e' un comando.
-TRIVIAL_TOOLS = {"home_control", "home_state", "weather", "camera_look"}
+TRIVIAL_TOOLS = {"home_control", "home_state", "weather", "camera_look", "camera_privacy"}
 # Strumenti il cui contenuto non deve finire nel Brain (corpi di mail).
 PRIVATE_TOOLS = re.compile(r"^mail_")
 # Health: the whole episode is skipped (see the module doc).

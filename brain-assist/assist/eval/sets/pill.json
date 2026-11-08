@@ -601,6 +601,77 @@
    }
   },
   {
+   "id": "privacy-all-off",
+   "category": "home",
+   "question": "Esco, attiva tutte le telecamere.",
+   "expect": {
+    "tools": [
+     "camera_privacy"
+    ],
+    "args": {
+     "camera_privacy": {
+      "state": "off"
+     }
+    },
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "privacy-all-on",
+   "category": "home",
+   "question": "Metti in privacy tutte le telecamere.",
+   "expect": {
+    "tools": [
+     "camera_privacy"
+    ],
+    "args": {
+     "camera_privacy": {
+      "state": "on"
+     }
+    },
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "privacy-single",
+   "category": "home",
+   "question": "Riattiva la telecamera del giardino.",
+   "expect": {
+    "tools": [
+     "camera_privacy"
+    ],
+    "args": {
+     "camera_privacy": {
+      "state": "off"
+     }
+    },
+    "no_tools": [
+     "load_tools"
+    ]
+   }
+  },
+  {
+   "id": "alarm-status",
+   "category": "home",
+   "question": "L'allarme è inserito?",
+   "expect": {
+    "tools_any": [
+     "home_state"
+    ],
+    "no_tools": [
+     "camera_privacy",
+     "home_control",
+     "set_alarm",
+     "load_tools"
+    ]
+   },
+   "_doc": "The house alarm, not the phone's: the router prefetches home_state(alarm_control_panel)."
+  },
+  {
    "id": "wiki-history",
    "category": "knowledge",
    "question": "Cerca su Wikipedia chi era Giuseppe Garibaldi.",
@@ -767,6 +838,17 @@
     ],
     "router_preload": false,
     "args_valid": true
+   }
+  },
+  {
+   "id": "neg-siren",
+   "category": "negative",
+   "question": "Spegni la sirena.",
+   "expect": {
+    "no_tools": [
+     "camera_privacy",
+     "load_tools"
+    ]
    }
   },
   {

@@ -92,8 +92,8 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    r"tabella (?:di|con|dei|delle|degli)",
                    # English
                    r"invoices?\b", r"receipts?\b", r"payslips?\b", r"contracts?\b", r"statements?\b")),
-    Pack("home", ("home_state", "home_control", "camera_look"),
-         "home — lights, sensors, devices, cameras",
+    Pack("home", ("home_state", "home_control", "camera_look", "camera_privacy"),
+         "home — lights, sensors, devices, cameras, camera privacy mode, alarm status",
          # not the router's `home` rule: the bare word «casa» is everyday language
          words=_rx(r"luc[ei]\b", r"lampad", r"accend[ei]", r"spegn", r"riscaldament", r"termosifon",
                    r"termostat", r"condizionator", r"aria condizionata", r"tapparell", r"interruttor",
@@ -101,9 +101,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    r"temperatura (?:in|di|della|del) (?:casa|camera|soggiorno|cucina|bagno|studio)",
                    r"gradi (?:in|ci sono in) (?:casa|camera|soggiorno|cucina)", r"telecamer",
                    r"videocamer", r"inquadr", r"campanell", r"antifurt", r"domotic",
+                   # SPEC §187: camera privacy mode, alarm status
+                   r"allarm[ei](?! alle)", r"modalit[aà] privacy", r"in privacy", r"privacy (?:delle|della|di)",
                    # English
                    r"lights?\b", r"turn (?:on|off)\b", r"thermostat", r"heating\b", r"cameras?\b",
-                   r"smart home", r"home assistant")),
+                   r"smart home", r"home assistant", r"privacy mode", r"burglar alarm")),
     Pack("mail", ("mail_search", "mail_read", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust"),
          "mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts",
          rules=("mail",),
@@ -148,7 +150,7 @@ TOOL_PACK: Dict[str, str] = {t: p.id for p in PACKS.values() for t in p.tools}
 # reaches the server is the unpredictable rest a keyword preload would miss).
 PILL_CORE = ("ask_brain", "remember", "journal_note", "contact_info", "weather", "web_search",
              "read_url", "load_skill", "cerca_wiki", "leggi_wiki", "home_state", "home_control",
-             "camera_look", "timer")
+             "camera_look", "camera_privacy", "timer")
 _PILL_AGENDA_WORDS = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
                          r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
                          r"la mia giornata", r"ricordami\b", r"promemori",

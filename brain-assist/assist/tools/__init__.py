@@ -211,7 +211,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # exact calculations in a network-less sandbox (SPEC §158): in coda
              "python",
              # read inside one known document, with neighbouring chunks (SPEC §163): in coda
-             "leggi_documento"]
+             "leggi_documento",
+             # camera privacy on/off with confirmation (SPEC §187): in coda
+             "camera_privacy"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
