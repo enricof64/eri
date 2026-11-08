@@ -1090,8 +1090,9 @@ Regole:
 
 Libreria: **whatsmeow** (Go, `go.mau.fi/whatsmeow`, MPL-2.0) — motivazione in
 `docs/brain-assist/whatsapp-pairing.md`. Immagine
-`ghcr.io/enricoferrero64/second-brain/wa-bridge` (catalogo di `images.yml`),
-compose di riferimento `wa-bridge/docker-compose.yml`. Sessione in
+`ghcr.io/enricof64/eri/wa-bridge` (catalogo di `images.yml`),
+servizio `wa-bridge` del `docker-compose.yml` principale, profilo `whatsapp` (fino al
+2026-11-08 era un compose a parte in `wa-bridge/`). Sessione in
 `/data/session.db` (sqlite in Go puro).
 
 API del bridge (rete docker interna, `Authorization: Bearer $BRIDGE_TOKEN`
@@ -4556,7 +4557,7 @@ behave like the owner's SSH sessions.
 
 ```yaml
   code-hostd:
-    image: ghcr.io/enricoferrero64/second-brain/code-runner:sha-<main>   # same tag as code-runner
+    image: ghcr.io/enricof64/eri/code-runner:sha-<main>   # same tag as code-runner
     container_name: code-hostd
     restart: unless-stopped
     command: ["python", "-m", "code_runner.hostd"]
