@@ -154,7 +154,7 @@ def test_multi_round_gap_queries_and_round_progress(fake):
     assert searched(fake) == ["piante appartamento", "piante appartamento inverno"]
     assert "2 giri" in report and "4 pagine lette" in report
     gaps_prompt = fake.llm_requests[1]["messages"][-1]["content"]
-    assert "Query già fatte" in gaps_prompt and "piante appartamento" in gaps_prompt
+    assert "Queries already run" in gaps_prompt and "piante appartamento" in gaps_prompt
     assert "inverno" in fake.llm_requests[-1]["messages"][-1]["content"]   # gaps reach the report
 
 

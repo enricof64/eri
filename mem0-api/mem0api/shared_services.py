@@ -25,7 +25,7 @@ def list_connectors(act = Depends(any_actor)):
         # Quali campi arrivano oggi dall'ambiente: la UI lo dice all'utente,
         # invece di mostrare un campo vuoto per un connettore che funziona.
         entry["env_fallback"] = sorted(k for k, var in (c.get("env") or {}).items()
-                                       if os.getenv(var, ""))
+                                       if conn_catalog.getenv(var))
         out[key] = entry
     return {"connectors": out, "actor": _actor_dict(act),
             "derived_sources": sorted(conn_catalog.DERIVED_SOURCES)}

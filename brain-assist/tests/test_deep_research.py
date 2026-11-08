@@ -412,7 +412,7 @@ def test_deep_search_question_then_answer_starts_the_research(client, fake, monk
     rows = bgtasks._exec("SELECT * FROM bg_tasks")
     assert len(rows) == 1 and "Acme Robotics" in rows[0]["goal"]
     assert "pending" in json.dumps(fake.llm_requests[-2], ensure_ascii=False) or \
-        "in sospeso" in fake.llm_requests[-2]["messages"][-1]["content"]
+        "was pending" in fake.llm_requests[-2]["messages"][-1]["content"]
     # a third, unrelated message starts nothing
     fake.llm_reply("Ok.")
     client.post("/v1/assist", json={"text": "che ore sono?", "session_id": d["session_id"],

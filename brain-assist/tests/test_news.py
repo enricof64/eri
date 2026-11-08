@@ -1013,7 +1013,7 @@ def test_classify_system_prompt_includes_topics_hint(users, fake):
 
     body = fake.llm_requests[-1]
     system_msg = body["messages"][0]["content"]
-    assert "Argomenti facoltativi" in system_msg
+    assert "Optional topics" in system_msg
     assert "Sport: Team A, Team B" in system_msg
 
 
@@ -1029,7 +1029,7 @@ def test_classify_system_prompt_without_subtopics(users, fake):
 
     body = fake.llm_requests[-1]
     system_msg = body["messages"][0]["content"]
-    assert "Argomenti facoltativi" not in system_msg
+    assert "Optional topics" not in system_msg
 
 
 def test_group_topics_reorders_by_configured_order(users, fake):

@@ -139,6 +139,8 @@ variabili (il valore è il nome che l'installazione già usa):
 
 Cosa continua a funzionare senza variabili:
 
+- `HERMES_PUSH_URL` / `HERMES_PUSH_SECRET` si leggono quando `ERI_PUSH_URL` /
+  `ERI_PUSH_SECRET` non sono impostate (mem0-api, mem0-ingest e gli script dell'host);
 - le `MAIL_JARVIS_*` si leggono quando la `MAIL_AUTOREPLY_*` corrispondente
   non è impostata; il job risponde ancora a `POST /v1/internal/jobs/mail-jarvis`;
   un `/data/mail_jarvis_state.json` esistente resta il file di stato;

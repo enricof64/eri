@@ -1,4 +1,9 @@
-"""Hermes push — outbound webhook for proactive notifications.
+"""Push webhook — outbound webhook for proactive notifications.
+
+The key stays `hermes-push` (rows in the user registry use it). The webhook can
+be brain-assist's `/v1/internal/push/<route>` or, for whoever runs the optional
+Hermes integration (integrations/hermes), Hermes's own push route: same body
+and same HMAC signature.
 
 L'unico connettore che *scrive verso l'esterno* invece di leggere: non ha
 documenti da importare, quindi list/fetch restano non implementate per sempre.
@@ -15,7 +20,7 @@ class HermesPush(Connector):
     icon = "🔔"
     category = "notifiche"
     scope = SCOPE_PER_USER
-    summary = "Recapito delle notifiche proattive (es. WhatsApp via Hermes)."
+    summary = "Recapito delle notifiche proattive (webhook push di ERI, o di Hermes se usato)."
     docs = "https://github.com/NousResearch/hermes-agent"
     unlocks = "Proactive notifications (reminders, the brief) sent to your phone."
     order = 80
@@ -24,7 +29,8 @@ class HermesPush(Connector):
         field("url", "URL webhook", "url", required=True),
         field("secret", "HMAC secret", "secret"),
     ]
-    env = {"url": "HERMES_PUSH_URL", "secret": "HERMES_PUSH_SECRET"}
+    # Legacy names HERMES_PUSH_URL / HERMES_PUSH_SECRET still read (registry.LEGACY_ENV).
+    env = {"url": "ERI_PUSH_URL", "secret": "ERI_PUSH_SECRET"}
     consumers = ["mem0-api", "mem0-ingest"]
 
     # TODO: connettore in uscita — se un giorno servirà un'interfaccia `send()`,

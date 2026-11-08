@@ -35,8 +35,8 @@ AGENT_NAME = "ERI News"
 CHANNEL = "news"
 CHANNEL_KEY = "news:digest"
 LABEL = {"morning": "mattina", "evening": "sera"}
-FRAMING = {"morning": "La mattina racconta cosa è successo stanotte e cosa aspettarsi oggi.",
-           "evening": "La sera racconta com'è andata la giornata."}
+FRAMING = {"morning": "The morning edition tells what happened overnight and what to expect today.",
+           "evening": "The evening edition tells how the day went."}
 _LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 
 

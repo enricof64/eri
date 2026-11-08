@@ -200,6 +200,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
 - [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
 - [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+- [§181](#181-code-maps-in-eri-work-floorplan-archify-understand-anything-and-parla-del-progetto-2026-11-08-branch-docswork-code-maps--design-not-implemented) Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
+- [§182](#182-settings-are-edited-on-the-web-first-the-apps-in-parity-cross-cutting-rules-and-v1appsettings-2026-11-08-branch-featapp-settings-web) Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings`
 - [§183](#183-eri-chat-in-the-car-secondary-quick-rows-install-source-2026-11-08-branch-featchat-car-extras) ERI Chat in the car: secondary quick rows, install source
 
 </details>
@@ -6706,7 +6708,7 @@ voice transcripts (§41.5).
   so it comes out of the same device and the phone's echo canceller (whose reference is
   that stream) keeps it out of the microphone. Otherwise (the preview in Profili, a cue
   after the microphone closed) `USAGE_ASSISTANT`. Transient audio focus with ducking,
-  volume 0.35 by default (Profili, per phone).
+  volume 0.35 by default (Profili, per phone). *Since 2026-11-08 the volume and «mute in DND» are the person's, on the server (§182).*
   **Silent mode and Do Not Disturb** (changed 2026-10-13 after a test on a phone
   kept on silent, where the earlier `USAGE_ASSISTANCE_SONIFICATION` cues and even
   the preview were muted while ERI's answers played): the app no longer checks the ringer
@@ -12880,7 +12882,7 @@ highlights the item (agent id, catalogue `key`, tool server slug); `focus` ≤ 8
 server add-ons («da ambiente», from `/v1/integrations` kind `addon`) and the ingest pipelines. `?settings=connettori`
 and `?settings=sorgenti` (and stored choices) open «Servizi». `settings.connectors` links to `servizi`.
 
-**Apps show, the web edits.** ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
+**Apps show, the web edits.** *Superseded on 2026-11-08 by §182.1: settings are edited on the web first and the apps are in parity — they show AND edit the same values through the same server API; what follows stays valid for the integrations' configuration, which needs the web's forms.* ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
 (summary from `/v1/integrations`, rows «Configurato in … ›» to the web); device-only cards stay. ERI Work → Altro
 shows read-only «Connessioni dello spazio» (`/v1/integrations` in the space, kind `space`) and «Agenti dello
 spazio» (`GET /v1/agents` in the space) with links to `/?space=<id>&settings=spazi` and
@@ -16446,6 +16448,9 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 
 ### 176.3 Controls (web-first; Android in parity, same API)
 
+This is the rule of §182.1 (web first, apps in parity through the same API); §108's «apps show, the web edits» does not apply here.
+
+
 - `GET/PUT /v1/proactive/context` — `{leave_alerts, leave_margin_min (0-60, 10), leave_mode, place_triggers, shop_reminders, home_summary, announce_return, llm_phrasing, places: [{id, name, kind, address, lat, lon, radius_m (50-1000; 150 home/work, 80 shop, 120 other)}]}` plus `defaults`, `kinds`, `modes`, `limits`, `active {leave, places}`, `home_configured`, `router_configured`, `today` (counters). Block `proactive_context` of the notification preferences file. A place's address is geocoded once on save (`context.place_not_found` 422 when not found; unchanged address = coordinates kept); at most 20 places. Defaults: everything off (`leave_alerts`, `place_triggers` false).
 - Web: **Impostazioni → ERI proattivo → Luoghi e tempi** (`proattivo.js`, model `contextForm` / `contextFromForm` in `proattivo-model.js`): the two triggers and their options, margin and travel mode, the editable list of places (name, kind, address, radius), today's counters. nginx allowlist: `proactive/context`.
 - Android: Profili → **Luoghi e tempi** (`places/PlacesSettingsCard.kt`): the same switches and margin, this phone's «Controlla i miei luoghi» (with the permission flow), the places (add with name/address/kind, remove), today's transitions sent. A leave-time notification opens any maps app on the destination (`geo:`, `Navigation.geoUri`) and carries «Portami lì» (`NavigateLink`).
@@ -16508,7 +16513,7 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 
 - The switch reads «“Jarvis” per chiamare ERI» / «“Ehi ERI” per chiamare ERI» (the phrase in use). Under it, «Parola di attivazione» with two chips: «Jarvis (consigliata)» and «Ehi ERI», and one line: with the default «Il modello del telefono è inglese: «Jarvis» è la parola che sente meglio.», with «Ehi ERI» «In prova: … la sente meno spesso; se non risponde, ripetila o torna a «Jarvis».».
 - Switching rebuilds the spotter at the next audio frame (`SherpaWakeWord` compares the keywords it was built for with the current choice): nothing is downloaded, the service is not stopped; the service is re-started only to refresh its notification text («ERI ti ascolta per «…»»).
-- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
+- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. *Since 2026-11-08 the phrase is the person's and lives on the server (`wake_phrase` of `/v1/app/settings`, §182); the `voce_offline` copy is the phone's offline cache. The on/off switch stays per phone.* Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
 - A build that sets `brain.wakeWord.keywords` imposes its own phrase (`VoicePacks.buildWakeWord`) and the chips are hidden; `brain.wakeWord.label` alone only renames the chosen phrase in the UI.
 
 ### 178.2 Keywords (`VoicePacks.JARVIS`, `VoicePacks.EHI_ERI`)
@@ -16796,6 +16801,244 @@ owner with the P0 telemetry before the flag goes on for everyone.
 **Open questions for the owner:** `agenda` as a pack (proposed: 2 uses in 30 days of chat, router-preloaded)
 or core; `artifact` (718 tokens) and `ask_user` in the chat core; MCP/OpenAPI servers as packs in P2; the pill's
 core including home and timer.
+
+## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
+
+**Status: research and design only.** Nothing in the code changes with this section. Owner wish of 2026-11-08:
+for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
+in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
+outputs and the code graph; ERI Code sessions on the project can read them too.
+
+### 181.1 What each tool really is (read from the sources, 2026-11-08)
+
+All three are **agent skills/plugins, not services**: deterministic Node scripts do the mechanical part (parsing,
+layout, validation, rendering) and the coding agent the skill runs in (Claude Code, Codex, Pi, …) does the semantic part
+(naming, describing, choosing structure). None of them calls an LLM API itself, so «can it run on the local model» means
+«can a Pi session on `qwen38-27b` follow the skill».
+
+| | Floorplan | Archify | Understand Anything | graphify (today) |
+|---|---|---|---|---|
+| Repo | `haydenschmitty/floorplan` | `tt-a1i/archify` | `Egonex-AI/Understand-Anything` | PyPI `graphifyy` |
+| Licence | MIT (bundles elkjs EPL-2.0, fonts OFL) | Apache-2.0 (code before a 2026 transition commit also MIT; NOTICE) | MIT | Apache-2.0 |
+| Maturity | v0.6.3, created 2026-10-27, ~3.2k stars, 120 commits, tests + CHECKSUMS | v3.2.0, created 2026-04, ~94k stars, very active, heavy sponsor marketing in README | created 2026-03, ~91k stars, very active (last commit 2026-11-07) | in production here, nightly |
+| Question | «How does the app I built work, and what should I worry about?» | «How do I show this clearly?» | «How does this big codebase work, down to the functions?» | structural graph for agents |
+| Output | `floorplan/`: one self-contained `index.html` (zoomable map, ELK layout bundled, offline), `graph.json`, editable `architecture.json`, `descriptions/*.json`, `recent-work.json`, `query.mjs` (CLI lookups: `find`, `show`, `path`, `overview`), `serve.mjs` (local Ask server) | `.archify/<type>-<slug>-<ts>/`: a checked **JSON IR candidate** + one standalone `<slug>.html` per diagram (10 types: architecture, workflow, sequence, dataflow, lifecycle, ERD, class, tree, timeline, waterfall) or one «explainer» page; PNG/SVG/WebM export | `.ua/knowledge-graph.json` (+ `meta.json`, `config.json`, `domain-graph.json`, `diff-overlay.json`): nodes for files, functions, classes with LLM summaries, layers, tours; a React/Vite **dashboard** served by a local token server; a read-only stdio **MCP server** (`understand_status/search/explain/diff/onboard/dashboard`) | `graph.json` per repo + `GRAPH_REPORT.md`; eri-coding MCP tools `query_graph`, `explain_node`, `affected_by`, `path_between`, `get_graph_report`, `architecture_diagram` (Mermaid, no LLM) |
+| How it is made | scan (imports, exports, HTTP endpoints of ~15 frameworks, outgoing requests matched to endpoints across repos, fingerprints) → agent writes `architecture.json` → worksheets → agent names/describes every file and endpoint → build (Health check, screens, flows, tour) → agent writes «recent work» (what changed and **why**) | agent reads the repo (or a description / Mermaid), writes the JSON IR with source evidence pinned to a commit, `archify finalize` validates schema, delivers, checks provenance and runs a **real-browser gate (needs Chrome/Chromium)** | 5-agent pipeline (scanner, file-analyzer ×5 parallel, architecture, tour, reviewer) over tree-sitter facts; every file's source is read by the LLM | tree-sitter AST + small LLM semantic pass |
+| Incremental | yes: `refresh.mjs` carries descriptions over by content/signature fingerprint; the agent only describes new/flagged items | per diagram; repair loop; no repo-level refresh | yes: only structurally changed files re-analysed; optional post-commit hook | yes (`--update`) |
+| Unique value | owner-level language, **Health** (secrets by masked hint, open endpoints, permissive CORS, Firebase/Supabase rules, unused and >1000-line files), request→endpoint lines, **Recent work** board | the clearest explanatory diagrams; sequence/ERD/lifecycle that no graph gives | function-level summaries, guided tours, domain view, diff impact, onboarding guide | already wired into ERI Chat, ERI Code, Work |
+| Network on its own | none, except an opt-in waitlist form (`FLOORPLAN_NO_PROMPTS=1`) and the Ask bar spawning `claude -p`/`codex exec` from `serve.mjs` | an update check in `finalize` (`ARCHIFY_UPDATE_CHECK_DISABLED=1`) | installer is `curl … \| bash`; dashboard loads Google Fonts | none |
+
+Measured here (throwaway copy of a public repo, no LLM): Floorplan's `scan.mjs` on 1,189 files / 600 code files took
+**3.7 s**, `scan.json` 352 KB. Archify's sample repository diagram is one 845 KB HTML file, no external resources.
+
+### 181.2 Overlap with graphify and recommendation
+
+- **graphify stays the structural backbone**: nightly, every repo, already behind the chat, ERI Code and Work tools.
+  Nothing below replaces it.
+- **Floorplan: integrate first.** Least overlap where it matters (plain-language map, Health, request→endpoint links,
+  recent work with the why), zero dependencies (Node ≥ 18, already in `code-sandbox`), fast scan, real incremental
+  refresh, a self-contained HTML that fits the artifact sandbox model. Risk: two weeks old; pin a commit and verify its
+  `CHECKSUMS.txt`.
+- **Archify: on demand only.** It answers one question at a time (a diagram or an explainer), so it is a tool ERI uses
+  when asked «disegnami il flusso di login», not a per-project nightly product. It complements `architecture_diagram`
+  (Mermaid, no LLM) with richer, source-backed diagrams. Cost: Chromium in the generation image for the browser gate
+  (or the gate is skipped and the receipt says so).
+- **Understand Anything: pilot only, after the other two.** It overlaps graphify most (a function-level graph with LLM
+  summaries and impact analysis ≈ `explain_node`/`affected_by`) and it is the most expensive: the LLM reads every source
+  file. Its distinct parts (guided tours, domain view, onboarding guide) are worth one pilot repo; decide afterwards
+  whether it replaces graphify's semantic pass for large repos or is dropped.
+- **Licences**: MIT and Apache-2.0 are compatible with ERI's MIT. The tools are **not vendored into this repo**: the
+  generation image fetches pinned commits at build and `THIRD_PARTY_NOTICES.md` lists them (plus elkjs EPL-2.0 and the
+  bundled fonts' OFL that Floorplan copies into every map).
+
+### 181.3 Cost on the local model (estimates for a mid repository, ~300 code files / ~40k LOC)
+
+Estimates from the skills' workflows, not measured with an LLM yet (P0 measures them). Reference speeds: prefill
+~900 tok/s, generation ~55 tok/s on the everyday driver.
+
+| Run | Input tokens | Output tokens | Wall time, local |
+|---|---|---|---|
+| Floorplan, first map | 200–350k (summary, READMEs, entry points, worksheets) | 25–40k | **20–45 min** |
+| Floorplan, refresh after an ERI Code session | 10–40k | 1–5k | **2–5 min** |
+| Archify, one diagram | 20–60k | 5–15k (+ repair rounds) | **5–15 min** |
+| Understand Anything, first graph | 500k–1M (every file's source) | 100–200k (JSON nodes) | **1.5–3 h**; incremental later |
+
+Pi has no native sub-agents: UA's 5 parallel analyzers run sequentially, and its 936-line orchestration skill is the
+riskiest for a 27B model. The everyday driver serves chat on the same two slots, so long jobs run one at a time,
+by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) is allowed only when
+the project's owner picks it explicitly for maps, with the warning that the code then leaves the server.
+
+### 181.4 Where the artefacts live
+
+**Server-side store, not the repository.** Floorplan and UA write into the repo folder (`floorplan/`, `.ua/`) and
+ignore themselves from git; Archify writes `.archify/`. In ERI those folders are produced inside a throwaway worktree
+and then moved to:
+
+```
+CODE_MAPS_DIR/<space_id>/<project_id>/
+  floorplan/            the folder as the tool wrote it (index.html, graph.json, architecture.json, descriptions/, recent-work.json, query.mjs)
+  archify/<slug>/       one folder per diagram (candidate .json + .html + finalize receipt)
+  ua/                   .ua/ without intermediate/
+  meta.json             per tool: {tool, tool_commit, repo, commit, generated_at, model, input_tokens, output_tokens, duration_s, status, error?}
+  history/              the last N meta.json (no old maps: the folders are overwritten, a refresh needs only the last one)
+```
+
+- Why not in the repo: repos may be public (the Health list must never be pushed), worktrees are discarded, and a map
+  must be readable without a checkout. A project may **opt in** to commit `architecture.json`/`descriptions/` (the
+  editable parts) into `.eri/maps/` on its own branch: open question 2.
+- Keyed by **project**, generated from its **primary** repository (§55.2); a project with several `code_path` folders
+  maps them as one root (Floorplan supports several repos side by side).
+- Staleness is explicit: `meta.commit` vs the primary's default branch head; the UI shows «mappa del commit abc1234,
+  N commit fa».
+- Size cap per project (`CODE_MAPS_MAX_MB`, default 50); the artifact store (§18, 300 KB per version) is not used.
+
+### 181.5 Generation: a `maps` job in code-runner
+
+Code analysis of a repository is untrusted input (comments and READMEs can carry instructions), so generation runs
+**inside the ERI Code sandbox** (§25), never in brain-assist:
+
+- New session mode `maps` (no chat, no person attached as driver): a worktree of the primary at the target commit, the
+  previous `floorplan/`/`.ua/` copied in so the tool refreshes instead of starting over, the tool's skill written to the
+  agent dir like ERI skills (`write_skills`), and a fixed task («refresh the floorplan of this repository; write
+  descriptions in Italian; developer style off»).
+- **Default regime only**: internal network, LLM egress only (§25.9), no host tools, no forge token, no push, no
+  approvals asked (nothing outside the worktree changes). `FLOORPLAN_NO_PROMPTS=1`, `ARCHIFY_UPDATE_CHECK_DISABLED=1`;
+  `serve.mjs` is never started.
+- At the end the runner checks that only the tool's folder changed (`git status` clean otherwise) — any other change
+  discards the run — then copies the folder to the store and writes `meta.json`. Timeout `CODE_MAPS_TIMEOUT_S`
+  (default 2 h), token cap per run, and the project's budget (§106) charged.
+- One queue for the install, concurrency 1, priority below interactive work; a run waits while an ERI Code prompt or a
+  voice turn is active.
+
+Triggers:
+
+| Trigger | Tools | When |
+|---|---|---|
+| «Genera / aggiorna» in the Mappe tab | Floorplan; UA when enabled | now (queued) |
+| An ERI Code session on the project ends with commits, or its PR merges (§97) | Floorplan refresh | debounced 10 min; the session's task, plan and PR title go into the «recent work» step, so the map shows **what the agent touched and why** |
+| Nightly, after `update-graphs.sh` | Floorplan refresh (+ UA when enabled) | only projects with `maps.auto: true` and a moved default branch |
+| A question in chat or Work («disegnami…») | Archify | on demand, one diagram, saved under `archify/<slug>/` |
+
+### 181.6 Viewer in Work: the «Mappe» tab
+
+- A tab on the Lavoro project page (web and app), next to «Codice» (§63): cards per tool with status, commit,
+  staleness, «Apri», «Aggiorna», «Chiedi a ERI», and Archify's diagrams as a list.
+- Served by brain-assist `GET /v1/app/spaces/{sid}/projects/{pid}/maps/{tool}/{path}` with the **artifact viewer's
+  policy** (§18.3): `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline';
+  style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'`, `nosniff`; the web iframe
+  `sandbox="allow-scripts"` **without** `allow-same-origin`; the app's WebView with JavaScript only and no file access.
+  Floorplan's and Archify's HTML work in that box (everything inline). Floorplan's Ask bar finds no server and shows its
+  offline state; «Chiedi a ERI» outside the frame replaces it.
+- UA's dashboard fetches its JSON and source files: in a `connect-src 'none'` frame it does not load. P5 either builds
+  it with the graph inlined (a small patch kept in the image) or allows `connect-src` to one signed, read-only,
+  short-lived URL of that project's `ua/` folder. Source files are never served through it.
+- Permissions: the tab follows the project's read permission; the Health list and UA's per-function summaries need the
+  code permission there (§55.1) — open question 1.
+
+### 181.7 «Parla del progetto»: ERI Chat bound to a project
+
+Every Work project already has its chat folder (§98). A conversation started from «Chiedi a ERI» in the Mappe tab (or
+any conversation in that folder) is **about that project**:
+
+- **Context, small and fixed**: one line in the pinned block of the user message, not the system prompt: `Project:
+  <name> (repo <primary>, maps: floorplan @abc1234 3 days old, graph @def5678). Use the progetto tools before
+  answering about its code.` The base prompt does not grow.
+- **Tools: a `progetto` pack** (§180): `project_map_overview` (parts, flows, tour of Floorplan), `project_map_find
+  {query}` (fuzzy over names, descriptions, paths, endpoints of `graph.json` + `descriptions/`), `project_map_show {id}`
+  (one card with its connections and «recent work» note), `project_map_recent`, `project_health` (code permission
+  only), `project_diagrams {query}` (Archify candidates: the JSON IR, compact and structured, not the HTML),
+  `project_explain {path}` (UA, when present), plus the existing graph tools (`code_arch`, `query_graph`,
+  `explain_node`) for what the map does not hold. Router preload: the conversation's folder is a work project with maps.
+  Until §180 ships, the same tools are offered only in conversations of a work project folder (as `code_arch` is today).
+- **Retrieval**: plain JSON lookups (no embedding of HTML); results are **external data** (§39 untrusted wrapper),
+  because a hostile repository can write its own descriptions. Answers cite the card (`floorplan:<id>`) and the
+  commit; the Mappe tab opens a map at a card where the tool supports a deep link (Archify `#focus=`).
+- **Later (P6)**: an ERI endpoint compatible with Floorplan's `/api/ask` (token, answer text + card ids), so the map's own
+  Ask bar answers through ERI from inside the frame. Needs a `connect-src` exception: decided then.
+- Optional: index Floorplan descriptions into the RAG as a `code_maps` source scoped to the space, for `ask_brain`
+  outside the project folder. Off by default.
+
+### 181.8 ERI Code sessions on the project
+
+- At session start the runner mounts the project's store **read-only** at `/eri/maps` in the sandbox and adds one line
+  to the first context (next to the graph overview, §28.4): `Code maps: /eri/maps/floorplan (commit abc1234, N behind).
+  Run node /eri/maps/floorplan/query.mjs find|show|path|overview before searching the code from scratch.` Floorplan
+  already ships `query.mjs` for exactly this.
+- UA, when present: its MCP server as a lazy MCP of the session (as the pinned ones in `sessions.py`), read-only, over
+  `/eri/maps/ua`.
+- The session never writes the maps; its end triggers the refresh of §181.5. Alternative kept open: the session itself
+  runs the refresh at the end while its context is warm (cheaper, but lengthens the person's session).
+
+### 181.9 Privacy and security
+
+- Nothing leaves the server by default: tools run in the sandbox with LLM-only egress to the local LiteLLM; BYOK only by
+  explicit project choice (§181.3).
+- The tools are pinned, checksum-verified and baked into the image; never `curl | bash`, never `npx -y` at run time.
+- Generated HTML is untrusted (it embeds model-written text from repository content): opaque-origin frame, no
+  network, no storage.
+- Floorplan's Health records secrets as masked hints only; it still reveals *where* secrets sit, so it is code-permission
+  only and never exported or committed.
+- Logs: ids, counts, durations, tokens; never paths of private repositories in user-visible errors beyond the project.
+
+### 181.10 Phases
+
+| Phase | Content | Effort |
+|---|---|---|
+| P0 | Tools pinned in a `code-sandbox` layer, NOTICE entries; a manual `maps` run on two public repos with the local model: does Pi on `qwen38-27b` complete Floorplan's skill (valid `architecture.json`, >90 % files assigned, Italian descriptions)? Real tokens and minutes. **Gate** for everything else | 1–2 days |
+| P1 | Store + `maps` session mode + queue (Floorplan only), «Genera / aggiorna», Mappe tab with the CSP viewer, staleness | 3–4 days |
+| P2 | Triggers: after ERI Code sessions (recent work with the why) and nightly; ERI Code read-only mount + context line | 2 days |
+| P3 | «Parla del progetto»: the `progetto` tools (pack when §180 P1 lands), pinned project line, untrusted wrapper, citations | 3 days |
+| P4 | Archify on demand from chat and Work, Chromium decision, diagrams list in Mappe | 2–3 days |
+| P5 | UA pilot on one repo: dashboard in the frame, MCP in ERI Code, compare with graphify; keep or drop | 3 days |
+| P6 | Floorplan Ask bar through ERI; optional RAG source | 2 days |
+
+### 181.11 Open questions for the owner
+
+1. Who sees maps in a work space: every project reader, or only members with the code permission (Health, function
+   summaries)?
+2. Server-side store only (recommended), or also commit the editable parts (`architecture.json`, `descriptions/`) to the
+   repository?
+3. Automatic refresh after every ERI Code session and nightly by default, or opt-in per project? Night-only window for
+   first maps?
+4. Understand Anything: worth a pilot next to graphify, or skip it?
+5. Chromium in the generation image for Archify's browser gate (~300–400 MB), or accept diagrams without that gate?
+6. Language: Floorplan descriptions in Italian (free text, the agent writes them) while the map's UI labels stay
+   English; UA has no Italian UI. Acceptable?
+7. BYOK for map generation: allowed per project, or local only?
+
+## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
+
+### 182.1 Cross-cutting rules (they hold for every section, earlier ones included)
+
+- **Settings: web first, apps in parity (owner's rule of 2026-10-27).** Every setting that is the person's choice lives on the server and is edited on the web (mem0-dashboard, Impostazioni). The apps (ERI Brain, Chat, Note, Task) read the same server API and, when they offer the setting, write it there too: an edit in an app is never only local. The apps keep a local copy so they work offline (last known value) and push their changes when they can. §108's «apps show, the web edits» is superseded by this; §176.3 already follows it.
+- **Device-bound settings stay on the device.** What depends on the phone — permissions, the calendars or folders chosen on it, switches that must differ between two phones (wake word listening on/off, caller card, recordings import, phone calendar upload, places check, push) — is set on the phone. The web may list it read-only, per device (§182.3).
+- **Language.** Text the model reads (prompts, tool descriptions, agent instructions) is in English; replies and UI text are in Italian, with the en/it catalogues on the web.
+- **Product name.** The product is **ERI** (never «Jarvis», except as one of the wake phrases); the apps are ERI Brain, ERI Chat, ERI Note, ERI Task.
+
+### 182.2 API (`assist/app_settings.py`)
+
+- `GET /v1/app/settings` → `{settings, stored, defaults, choices {wake_phrase}, limits {screen_excluded_apps}, devices}`. `settings` = defaults + the person's choices; `stored` = the fields the person has actually set (an empty list is a choice too).
+- `PUT /v1/app/settings` — any subset, omitted/null = unchanged, unknown field or wrong type (strict: `"yes"` is not a boolean) → 422.
+
+| Field | Type, default | Was (only on the phone) |
+|---|---|---|
+| `wake_phrase` | `jarvis` \| `ehi-eri`, `jarvis` (§178) | `voce_offline.wake_phrase` |
+| `earcon_volume` | 0..1, 0.35 (§41) | `brain_earcons.volume` |
+| `earcon_mute_in_dnd` | bool, true (§41.6) | `brain_earcons.mute_in_dnd` |
+| `calls_wifi_only` | bool, true (P7) | `brain_calls.wifi_only` |
+| `screen_excluded_apps` | package patterns, ≤ 100, `[]` (P3 «Occhi») | `brain_profiles.assist.excluded_apps` |
+
+  Patterns are normalised as on the phone (`ExcludedApps.normalizePattern`: lowercase, no spaces, `[a-z0-9._*]`, ≤ 120 chars, `*` alone refused, duplicates dropped). The earcon pack's on/off stays where it was (`PUT /v1/app/earcons/prefs`, already on the server).
+- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person, the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
+- Storage: one JSON file, `APP_SETTINGS_STORE` (default `/data/app_settings.json`), like the chat preferences.
+
+### 182.3 Web and apps
+
+- **Web:** Impostazioni → **Telefono e app** (`js/tabs/app-settings.js`, model `app-settings-model.js`, personal section `telefono`): wake phrase; earcons (pack on/off when one is available, volume, mute in DND); calls «solo Wi-Fi»; screen privacy (one pattern per line, checked before saving); «Sui tuoi telefoni», the device-bound settings each phone last reported, read-only, with «Dimentica». nginx allowlist: `app/settings`, `app/settings/devices/<id>`, `app/earcons`, `app/earcons/prefs`.
+- **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
+- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
+
+**Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).
 
 ## 183. ERI Chat in the car: secondary quick rows, install source (2026-11-08, branch `feat/chat-car-extras`)
 

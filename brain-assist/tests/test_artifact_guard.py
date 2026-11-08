@@ -243,7 +243,7 @@ def test_review_on_update_gets_lost_items(client, users, monkeypatch):
     client.post("/v1/assist", json={"text": "shorter please", "conversation_id": cid}, headers=A)
     review_req = users.llm_requests[n + 2]["messages"][1]["content"]
     assert "Mantenere dalla versione precedente: Large files over 2 GB" in review_req
-    assert "| Richiesta |" not in review_req.split("BOZZA:")[1]     # stale table stripped
+    assert "| Richiesta |" not in review_req.split("DRAFT:")[1]     # stale table stripped
     v2 = client.get(f"/v1/artifacts/{aid}", headers=A).json()["content"]
     assert v2.count("## Richieste coperte") == 1
     assert "★ Mantenere dalla versione precedente: Large files over 2 GB" in v2

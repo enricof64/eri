@@ -73,6 +73,7 @@ os.environ.update({
     "BG_WORKER": "0", "BG_STORE": os.path.join(_P9_DIR, "bg.sqlite"),
     "NOTIFY_PREFS_STORE": os.path.join(_P9_DIR, "prefs.json"),
     "CHAT_PREFS_STORE": os.path.join(_P9_DIR, "chat_prefs.json"),
+    "APP_SETTINGS_STORE": os.path.join(_P9_DIR, "app_settings.json"),
     "SKILLS_STORE": os.path.join(_P9_DIR, "skills.sqlite"),
     "JOBS_STATE": os.path.join(_P9_DIR, "jobs.json"),
     "PUSH_STORE": os.path.join(_P9_DIR, "push.json"),
