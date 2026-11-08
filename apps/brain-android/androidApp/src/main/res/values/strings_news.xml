@@ -20,7 +20,7 @@
 
     <!-- States -->
     <string name="news_loading">Loading news…</string>
-    <string name="news_no_profile">Open Second Brain and set up a profile.</string>
+    <string name="news_no_profile">Open ERI Brain and set up a profile.</string>
     <string name="news_empty">No news. Link FreshRSS on the web dashboard: Settings → My links.</string>
     <string name="news_empty_filter">No news in this section.</string>
 

@@ -219,7 +219,7 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <!-- Minimum car API 1, like the Brain app: Android Auto silently hides an app whose
+        <!-- Minimum car API 1: Android Auto silently hides an app whose
              minimum is above the host's level. The car's microphone (API 5) and the orb
              image of the pane (API 4) are checked at runtime, with the phone mic as fallback. -->
         <meta-data

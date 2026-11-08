@@ -1294,7 +1294,7 @@
         },
         "help": {
           "leave": "Trip computed 90 minutes before and checked again shortly before leaving: one notification, with «Take me there». All-day, online events and events where you already are are skipped. It also arrives during quiet hours: you set the appointment.",
-          "places": "Needs the «Allow all the time» location permission in the Second Brain app (Settings → Places and times). At night (quiet hours) places send no notifications.",
+          "places": "Needs the «Allow all the time» location permission in the ERI Brain app (Settings → Places and times). At night (quiet hours) places send no notifications.",
           "phrasing": "By default notifications are fixed sentences: no model use.",
           "places_list": "Home, work and the shops where you want ERI to remind you of the shopping. The address is looked up with the server's geocoder; the radius is in metres (empty = default)."
         },
@@ -2416,7 +2416,7 @@
         "count": "{n} conversations",
         "no_description": "No description",
         "has_instructions": "Has instructions",
-        "managed_note": "Name, colour and folders follow the ERI Work project: change them there.",
+        "managed_note": "Name, colour and folders follow the project in the work space: change them there.",
         "no_chats": "No conversations in this project yet.",
         "brain": "Project",
         "brain_none": "— none —",
@@ -2808,7 +2808,7 @@
           "folder": "Folder",
           "copy": "Copy",
           "copied": "Path copied",
-          "open_work": "Open in ERI Work",
+          "open_work": "Open the project",
           "open_session_now": "Open session"
         },
         "all_sessions": "All sessions",

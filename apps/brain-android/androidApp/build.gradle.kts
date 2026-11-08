@@ -168,9 +168,8 @@ dependencies {
     // statico dentro la sua .so) + estrazione dei pacchetti dei modelli.
     implementation(fileTree(rootProject.file("third_party")) { include("sherpa-onnx-static-link-onnxruntime-*.aar") })
     implementation(libs.commons.compress)
-    // P6 «ERI in auto»: Car App Library (template + CarAudioRecord) per Android Auto
-    implementation(libs.androidx.car.app)
-    implementation(libs.androidx.car.app.projected)
+    // Guava in compilazione: ListenableFuture di CameraX (CameraFrames.kt). Android Auto
+    // vive solo in ERI Chat (SPEC §179); car-app arriva qui solo a runtime via core:assist.
     implementation(libs.guava.android)
     // P7 «Chiamate»: recupero periodico delle registrazioni (WorkManager)
     implementation(libs.androidx.work.runtime.ktx)

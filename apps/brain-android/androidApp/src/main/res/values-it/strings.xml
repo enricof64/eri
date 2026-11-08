@@ -534,4 +534,9 @@
     <string name="work_np_err_source">Incolla l\'URL del repository da cui fare il fork</string>
     <string name="work_np_err_connection">Scegli una connessione</string>
     <string name="work_np_err_git">Una sessione richiede git</string>
+    <!-- SPEC §179: Android Auto lives only in ERI Chat -->
+    <string name="profile_android_auto_hint">Android Auto: usa ERI Chat</string>
+    <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
+    <string name="places_always_title">«Consenti sempre»</string>
+    <string name="places_always_body">Android apre le impostazioni della posizione di %1$s: scegli «Consenti sempre» e torna qui.</string>
 </resources>

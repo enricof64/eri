@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# App Android "Second Brain" (apps/brain-android/androidApp) on MAIN → test, lint, APK.
+# App Android "ERI Brain" (apps/brain-android/androidApp) on MAIN → test, lint, APK.
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
 # there for versioning, signing and «build once, reuse on merge».
@@ -12,11 +12,11 @@
 # the PR touches in one job, after the fast gates. Here: push on main (promote
 # the PR's APK or rebuild, then publish) and workflow_dispatch.
 #
-# Rebuilt when Second Brain or anything it uses changes (core/, build-logic/,
+# Rebuilt when ERI Brain or anything it uses changes (core/, build-logic/,
 # gradle/, root Gradle files) — not for changes to the other apps only nor for
 # .md files. Same scope as its entry in .github/android-apps.json.
 # ─────────────────────────────────────────────────────────────────────────────
-name: 📱 Android app (Second Brain)
+name: 📱 Android app (ERI Brain)
 
 on:
   # (GitHub limit: the filter looks at the first 300 files of the diff; for a
@@ -50,7 +50,7 @@ concurrency:
 
 jobs:
   second-brain:
-    name: Second Brain
+    name: ERI Brain
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
     with:
