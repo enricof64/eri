@@ -1,68 +1,17 @@
 package io.github.enricof64.eri.shared.assist.car
 
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
-import io.github.enricof64.eri.shared.assist.voice.VoiceState
 import io.github.enricof64.eri.shared.device.PhoneTools
 import io.github.enricof64.eri.shared.device.string
 import io.github.enricof64.eri.shared.model.DeviceAction
 
 /**
- * P6 «ERI in auto»: ciò che lo schermo dell'auto mostra, ricavato dallo stato
- * della sessione voce comune. Funzione pura: la UI (template della Car App
- * Library) la disegna e basta.
- *
- * I template dell'auto contano i «passi»: un nuovo template con titoli diversi
- * è un passo, uno con gli stessi titoli e solo testi diversi è un aggiornamento
- * gratuito. Per questo lo stato va nei TESTI delle righe, mai nei titoli.
+ * Car text helpers (ERI Chat in Android Auto, SPEC §170/§172): rows are short,
+ * confirmations are spoken and shown. Pure functions.
  */
-enum class CarPhase { READY, CONNECTING, LISTENING, THINKING, SPEAKING, CONFIRMING, ERROR }
-
-data class CarView(
-    val phase: CarPhase,
-    /** Riga di stato breve: «Ti ascolto», «Penso…», «Parlo». */
-    val status: String,
-    /** Ultima risposta di ERI, accorciata per l'auto (vuota se non ce n'è). */
-    val answer: String,
-    /** Ciò che ERI ha capito, accorciato. */
-    val heard: String,
-    /** Il microfono si può usare (permesso concesso, cattura disponibile). */
-    val micAvailable: Boolean,
-)
-
 object CarDisplay {
     /** Limite pratico di una riga di testo nei template (oltre, l'host tronca comunque). */
     const val MAX_ROW_TEXT = 120
-
-    fun phaseOf(p: VoicePhase): CarPhase = when (p) {
-        VoicePhase.IDLE -> CarPhase.READY
-        VoicePhase.CONNECTING -> CarPhase.CONNECTING
-        VoicePhase.LISTENING, VoicePhase.HEARING -> CarPhase.LISTENING
-        VoicePhase.THINKING -> CarPhase.THINKING
-        VoicePhase.SPEAKING -> CarPhase.SPEAKING
-        VoicePhase.CONFIRMING -> CarPhase.CONFIRMING
-        VoicePhase.ERROR -> CarPhase.ERROR
-    }
-
-    fun label(phase: CarPhase): String = when (phase) {
-        CarPhase.READY -> "Pronta"
-        CarPhase.CONNECTING -> "Mi collego…"
-        CarPhase.LISTENING -> "Ti ascolto"
-        CarPhase.THINKING -> "Penso…"
-        CarPhase.SPEAKING -> "Parlo"
-        CarPhase.CONFIRMING -> "Aspetto la conferma"
-        CarPhase.ERROR -> "Non raggiungibile"
-    }
-
-    fun view(s: VoiceState): CarView {
-        val phase = phaseOf(s.phase)
-        val status = when {
-            phase == CarPhase.ERROR -> label(phase) + (s.error?.let { ": " + shorten(it, 60) } ?: "")
-            !s.micAvailable && phase == CarPhase.READY -> "Microfono non disponibile"
-            phase == CarPhase.THINKING && !s.status.isNullOrBlank() -> shorten(s.status, 60)
-            else -> label(phase)
-        }
-        return CarView(phase, status, shorten(s.answer, MAX_ROW_TEXT), shorten(s.transcript, 80), s.micAvailable)
-    }
 
     /**
      * Accorcia per l'auto: spazi compattati, simboli di markdown tolti, taglio
@@ -103,7 +52,7 @@ object CarDisplay {
     }
 }
 
-/** Quale focus audio chiedere in auto (vedi CarAudioFocus in androidApp). */
+/** Quale focus audio chiedere in auto (vedi CarAudioFocus in core:assist). */
 enum class FocusNeed { NONE, EXCLUSIVE, DUCK }
 
 object CarFocusPolicy {

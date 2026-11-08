@@ -1,4 +1,4 @@
-# apps/brain-android — app "ERI Brain" (formerly Second Brain) + Brain Assist, "ERI Chat", "ERI Note"
+# apps/brain-android — app "ERI Brain" (formerly Second Brain) + Brain Assist, "ERI Chat", "ERI Note", "ERI Task"
 
 Una build Gradle, **più app su un core comune** (vedi «Architettura» sotto):
 
@@ -7,7 +7,10 @@ Una build Gradle, **più app su un core comune** (vedi «Architettura» sotto):
 - **ERI Chat** (`app-chat`): chat per progetti sulla cronologia del server
   (SPEC §16) — vedi «ERI Chat» sotto;
 - **ERI Note** (`app-notes`): note offline-first sul Nextcloud Notes dell'utente
-  (SPEC §24) — vedi «ERI Note» sotto.
+  (SPEC §24) — vedi «ERI Note» sotto;
+- **ERI Task** (`app-tasks`): attività offline-first — vedi «ERI Task» sotto.
+
+Android Auto: solo **ERI Chat** (SPEC §179); ERI Brain non compare nell'auto.
 Contratto con il server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).
 
 ## Stato reale — leggere prima del resto
@@ -33,7 +36,7 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | Notifiche UnifiedPush (distributore ntfy) | ✅ | payload/canali/API ✅ (4 test) | ✅ emulatore + ntfy 1.25.2: endpoint registrato, notifica cifrata ricevuta e decifrata, tap → ERI, rimozione profilo → DELETE sul server |
 | Deep link `brain://` (Oggi, ERI, profili; il resto → Oggi) | ✅ | ✅ | ✅ emulatore |
 | Profili: rinomina, rimozione che spegne le notifiche | ✅ | — | rimozione ✅ emulatore; rinomina non provata a mano |
-| ERI Chat + ERI Note: «Account / Profilo» (nome, server, prefisso del token, stato), «Cambia token» (incolla/QR/Second Brain, verificato con `/v1/me`, il vecchio resta se fallisce o è di un altro utente), «Esci» (token cancellato dal Keystore; Note: modifiche non sincronizzate → sincronizza prima / tienile sul telefono / eliminale esplicitamente; Chat: coda offline mostrata prima di cancellare la cache), banner «Token non valido o revocato» su qualunque 401 (`SessionWatch` nel client HTTP) | ✅ | ✅ `AccountTest` (20), `KeptNotesTest` | ✅ emulatore con server finto: revoca → banner → cambio token; logout Note con nota non sincronizzata tenuta e riadottata; logout Chat |
+| ERI Chat + ERI Note: «Account / Profilo» (nome, server, prefisso del token, stato), «Cambia token» (incolla/QR/ERI Brain, verificato con `/v1/me`, il vecchio resta se fallisce o è di un altro utente), «Esci» (token cancellato dal Keystore; Note: modifiche non sincronizzate → sincronizza prima / tienile sul telefono / eliminale esplicitamente; Chat: coda offline mostrata prima di cancellare la cache), banner «Token non valido o revocato» su qualunque 401 (`SessionWatch` nel client HTTP) | ✅ | ✅ `AccountTest` (20), `KeptNotesTest` | ✅ emulatore con server finto: revoca → banner → cambio token; logout Note con nota non sincronizzata tenuta e riadottata; logout Chat |
 | Voce in tempo reale (WS, Silero VAD, AudioTrack, barge-in) | ✅ | ✅ 11 test | ✅ emulatore con WAV al posto del microfono |
 | Assist a pillola, vetro, bagliore sui bordi | ✅ | — | ✅ emulatore; telefono di prova ❌ |
 | P2 «Mani»: `contacts_search`, `send_sms`, `call`, `calendar_events`, `calendar_create`, `navigate`, `media_control`, `set_volume`, `dnd`, `flashlight`, `read_notifications` (SPEC §1.6.1) | ✅ | logica comune ✅ (`PhoneToolsTest` + 2 in `VoiceSessionTest`) | ❌ mai eseguiti |
@@ -53,8 +56,8 @@ automatici verdi), **eseguito** (girato davvero, con prova).
 | ERI Chat **Deep Search** (SPEC §29.1): chip on/off nel composer, vale per il prossimo messaggio (`mode: "deep_research"` sul WS), si spegne dopo l'invio; messaggio marcato «Deep Search» | ✅ | ✅ `ConversationViewModelTest`, `ConversationReducerTest`, server `test_deep_research.py` | ❌ non provato a mano |
 | ERI Chat **live** (SPEC §153): risultati dei lavori in background e turno di continuazione mostrati nella chat aperta (`conversation_updated` + controllo di `…/turn` mentre `bg_pending > 0`), «Lavoro in background finito» come chip, riga «cosa sta facendo ERI» con tempo che scorre, passaggi ripiegati «N passaggi · 2m 10s», fonte del Brain aperta al passaggio/citazione | ✅ | ✅ `ChatLiveTest`, server `test_chat_live.py` | ❌ non provato a mano |
 | ERI Chat «Code»: nuova sessione stile Claude Code (SPEC §28.5) — progetto dal catalogo (badge GitHub/Forgejo/grafo) → sorgente (locale, aggiornato dalla forge, clone, nuovo) → sessione vuota con «Ambiente pronto», primo messaggio scritto dentro; impostazioni ripiegate | ✅ | ✅ `CodeViewModelTest`, server `test_code.py`, runner `test_sessions.py` | ❌ non provato a mano |
-| ERI Chat **offline** (SPEC §16.9): modello locale e cache del brain prestati da Second Brain (`LocalBrainService`, permesso `signature`), coda dei turni offline sincronizzata al ritorno online (`POST …/offline-turns`) | ✅ | ✅ `OfflineChatTest`, `LocalBrainTest`, `ServerReachabilityTest`, `LocalBrainManifestTest`, server `test_history_offline.py` | ✅ emulatore con un modello di prova piccolo (Qwen3 0.6B `.litertlm`) e una cache finta; Gemma 4 E2B mai eseguito |
-| P6 «ERI in auto»: app Android Auto (Car App Library, categoria IOT), microfono dell'auto (CarAudioRecord), navigazione sullo schermo dell'auto, conferma a voce | ✅ | ✅ parti pure (`CarModeTest`, 12 test) | ❌ niente DHU qui; provata in auto a mano |
+| ERI Chat **offline** (SPEC §16.9): modello locale e cache del brain prestati da ERI Brain (`LocalBrainService`, permesso `signature`), coda dei turni offline sincronizzata al ritorno online (`POST …/offline-turns`) | ✅ | ✅ `OfflineChatTest`, `LocalBrainTest`, `ServerReachabilityTest`, `LocalBrainManifestTest`, server `test_history_offline.py` | ✅ emulatore con un modello di prova piccolo (Qwen3 0.6B `.litertlm`) e una cache finta; Gemma 4 E2B mai eseguito |
+| P6 «ERI in auto» in ERI Brain: **tolto il 2026-11-08** (SPEC §179), Android Auto solo in ERI Chat; restano in `core:assist` i pezzi comuni (microfono dell'auto, conferma a voce, navigazione sull'auto) | — | ✅ parti pure (`CarModeTest`) | — |
 | §170 ERI Chat in auto: chiamata a voce con l'orb v2 (PaneTemplate, microfono e casse dell'auto, a turni, «basta» chiude, approvazioni a voce) | ✅ | ✅ parti pure (`CarCallTest`: stati dell'orb, turni, saluto, microfono finto) | ❌ niente DHU qui; da provare in auto |
 | §172 ERI Chat in auto fa cose sul telefono: chiamate in vivavoce (ERI in pausa durante la telefonata), SMS, «leggimi i messaggi», navigazione sullo schermo dell'auto, musica, volume, timer, rubrica, calendario; conferma a voce; pagina «ERI in auto» per i permessi | ✅ | ✅ `CarPhoneToolsTest` (ordine, conferme, permessi, pausa in chiamata) + 3 in `VoiceSessionTest` | ❌ niente DHU qui; da provare in auto (passi sotto) |
 
@@ -84,9 +87,9 @@ Grafo delle dipendenze di build (una freccia = «usa»; nessun ciclo; le app
 non dipendono l'una dall'altra, a runtime si parlano solo via intent):
 
 ```
-androidApp (Second Brain) ──► core:assist, core:onboarding, core:designsystem
-app-chat   (ERI Chat)     ──► core:onboarding, core:designsystem, core:network
-app-notes  (ERI Note)     ──► core:onboarding, core:designsystem, core:network
+androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsystem
+app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network
+app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network
 
 core:onboarding   (Android) ──► core:network, core:designsystem
@@ -100,11 +103,11 @@ core:model        (KMP)     ──► solo kotlinx.serialization
 |---|---|---|
 | `core:model` | KMP | modelli REST/WS (SPEC §1.2/§1.3), `BrainJson`, parser puri (Oggi, Markdown, condivisione), interfacce `KeyValueStorage`/`SecretStorage` |
 | `core:network` | KMP | `BrainApi`, `SectionsApi`, `AssistSocket` (Ktor/OkHttp), `ProfileStore` + su Android `KeystoreSecretStorage`/`PrefsKeyValueStorage`, link `brain://`, `BrainRepository` |
-| `core:assist` | KMP | logica dell'Assist: turno testuale + device_action, voce (P1, P4b), Occhi (P3), routing locale (P4), auto (P6), chiamate (P7), scaricamenti |
+| `core:assist` | KMP | logica dell'Assist: turno testuale + device_action, voce (P1, P4b), Occhi (P3), routing locale (P4), auto (ERI Chat, §170/§172), chiamate (P7), scaricamenti |
 | `core:designsystem` | Android | `BrainTheme`, colori/spazi/forme, componenti (orb, card, grafici), `MarkdownText` |
 | `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, scansione QR, `humanMessage()`, **condivisione del profilo** (`profileshare/`) |
-| `androidApp` | app | Second Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifiche, auto, chiamate |
-| `app-chat` | app | ERI Chat: onboarding (anche «Usa il profilo di Second Brain») + cronologia (`history/`), conversazione (`conversation/`), dati e cache offline (`data/`), UI (`ui/`) |
+| `androidApp` | app | ERI Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifiche, chiamate |
+| `app-chat` | app | ERI Chat: onboarding (anche «Usa il profilo di ERI Brain») + cronologia (`history/`), conversazione (`conversation/`), dati e cache offline (`data/`), UI (`ui/`) |
 | `app-tasks` | app | ERI Task: SQLite locale (`data/`), sync + merge (`sync/`), parser e viste (`domain/`), promemoria (`reminders/`), widget Glance (`widget/`), UI (`ui/`) |
 | `app-notes` | app | ERI Note: SQLite locale + FTS (`data/`), motore di sync + WorkManager (`sync/`), lista/editor/impostazioni (`ui/`), «Chiedi a ERI» (`eri/`) |
 
@@ -129,9 +132,9 @@ Regole:
 
 ### Condivisione del profilo fra le app
 
-ERI Chat (e domani Notes) può usare il profilo attivo di Second Brain senza
-reincollare il token: tocco su «Usa il profilo di Second Brain» → intent
-esplicito al pacchetto di Second Brain → `ShareProfileActivity`, esportata
+ERI Chat, ERI Note ed ERI Task possono usare il profilo attivo di ERI Brain senza
+reincollare il token: tocco su «Usa il profilo di ERI Brain» → intent
+esplicito al pacchetto di ERI Brain → `ShareProfileActivity`, esportata
 **solo** dietro un permesso `signature` (lo hanno solo le app firmate con la
 nostra chiave) → ricontrolla la firma del chiamante → **chiede all'utente**
 (il dialogo nomina l'app che chiede; tocchi filtrati se c'è una finestra
@@ -187,7 +190,7 @@ conversazioni aperte da una copia locale, in sola lettura.
   contenuto suggerisce — ricetta/reel → chef, scontrino → finanza, referto →
   salute — poi i recenti) aprono una chat nuova con i file allegati (copiati in
   `cache/shared/`, il permesso dell'URI finisce col foglio) e la frase: con una
-  frase parte subito, senza resta nel compositore. «Salva nel Second Brain» /
+  frase parte subito, senza resta nel compositore. «Salva in ERI Brain» /
   «Aggiungi come attività»: testo e link vanno a `/v1/app/memories` e
   `/v1/app/tasks`; con file diventano un turno Assist multipart. Più profili:
   si sceglie nel foglio.
@@ -196,8 +199,8 @@ conversazioni aperte da una copia locale, in sola lettura.
   (pressione lunga sull'icona) e bersagli nel foglio di sistema
   (`res/xml/shortcuts.xml`); l'id porta profilo e agente.
 - **Widget** (Jetpack Glance, colori Material You, 2x1 → 4x2):
-  «ERI rapido» — microfono (la pillola dell'Assist di Second Brain via
-  `assist.AssistLaunchActivity`, permesso di firma; senza Second Brain la voce
+  «ERI rapido» — microfono (la pillola dell'Assist di ERI Brain via
+  `assist.AssistLaunchActivity`, permesso di firma; senza ERI Brain la voce
   di ERI Chat), «Chiedi a ERI…» (chat nuova con la tastiera aperta: un widget
   non ospita campi di testo) e tre agenti recenti. «Oggi» — prossimi impegni,
   attività scadute o di oggi (`/v1/app/today`) e la cena di stasera
@@ -297,7 +300,7 @@ optional integration, the person's own Vikunja; the app talks only to `/v1/tasks
   a draft naming the task's ref («[a1b2c3]»), which ERI's `task_*` tools understand.
   **Voice**: the 44 dp orb of the quick-add bar is dictation — the phone's speech recogniser
   fills the line (the orb listens; the parse chips show what was understood); without a
-  recogniser it opens Second Brain's Assist pill (ERI's `task_add`), which a long press on
+  recogniser it opens ERI Brain's Assist pill (ERI's `task_add`), which a long press on
   the orb always does.
 - **Quick-add bar** (sticky): live chips above the field (date, time, the target list with
   its dot, priority — `!` or «urgente» = high —, labels, repeat, reminder); the recognised
@@ -332,7 +335,7 @@ colonne adattive (340 dp).
 In CI: `.github/workflows/_android-app.yml` (app e task in
 `.github/android-apps.json`; sulle PR tutte le app toccate in un solo job, da
 `pr.yml`), chiamato su main da `android-apk.yml`
-(Second Brain → artifact `brain-android-debug`, file
+(ERI Brain → artifact `brain-android-debug`, file
 `second-brain-<ver>-debug.apk`) e da `android-chat-apk.yml` (ERI Chat →
 `eri-chat-debug`, `eri-chat-<ver>-debug.apk`) e da `android-notes-apk.yml` (ERI Note →
 `eri-note-debug`, `eri-note-<ver>-debug.apk`). Test → lint → `assembleDebug`
@@ -361,7 +364,7 @@ android.app.role.ASSISTANT io.github.enricof64.eri.debug 0` e poi
 `adb shell input keyevent KEYCODE_ASSIST`.
 
 Sul telefono: Impostazioni → App → App predefinite → **Assistente digitale** →
-Second Brain; su One UI poi Funzioni avanzate → Tasto laterale → Tieni premuto →
+ERI Brain; su One UI poi Funzioni avanzate → Tasto laterale → Tieni premuto →
 Assistente digitale.
 
 ## Scelte
@@ -410,10 +413,10 @@ sostituisce il modello scaricato.
 
 ## ERI Chat offline (SPEC §16.9)
 
-Senza server ERI Chat **prende in prestito** da Second Brain il modello sul
+Senza server ERI Chat **prende in prestito** da ERI Brain il modello sul
 telefono e la **cache del brain** — niente copia del modello nell'altra app:
 
-- **Second Brain** espone `localbrain/LocalBrainService` (Messenger, protocollo in
+- **ERI Brain** espone `localbrain/LocalBrainService` (Messenger, protocollo in
   `core:model/…/localbrain/LocalBrainProtocol.kt`): `status`, `search` sulla cache,
   `generate` in streaming e annullabile. Esportato solo dietro il permesso
   `signature` `…permission.LOCAL_BRAIN` (definito in `core:onboarding`, nome da
@@ -486,58 +489,47 @@ in `core:model` (`AgendaPlan`, test JVM), client in `core:network` (`AgendaApi`)
 - L'app Android di Home Assistant (Apache-2.0) è stata solo **riferimento** per
   lo schema assistente/streaming audio: nessun codice copiato.
 
-## Auto (P6)
+## Auto: solo ERI Chat (SPEC §170, §172, §179)
 
-Logica comune in `core/assist/…/assist/car/` (sì/no a voce, stato per l'auto,
-intent di navigazione, frame del microfono, chiamata di ERI Chat); Android
-comune in `core/assist/src/androidMain/…/assist/car/` (`CarMicCapture`, focus
-audio, conferma a voce), usato da Second Brain (`androidApp/…/car/`,
-`EriCarAppService`) e da ERI Chat (`app-chat/…/chat/car/`, `ChatCarAppService`).
+Dal 2026-11-08 (SPEC §179) in Android Auto c'è **una sola ERI: ERI Chat**.
+ERI Brain non ha più la sua app per l'auto (`EriCarAppService`, P6) né la chat
+nelle notifiche dell'auto (`CarChat`): due ERI nel launcher dell'auto
+confondevano. Nel foglio Profili di ERI Brain resta una riga: «Android Auto:
+usa ERI Chat».
+
+Logica comune in `core/assist/…/assist/car/` (sì/no a voce, intent di
+navigazione, frame del microfono, chiamata di ERI Chat); Android comune in
+`core/assist/src/androidMain/…/assist/car/` (`CarMicCapture`, focus audio,
+conferma a voce), usato da ERI Chat (`app-chat/…/chat/car/`, `ChatCarAppService`).
 Log: `adb logcat -s BrainCar`.
 
-**Perché ERI può non comparire in Android Auto.** Android Auto mostra le app
+**Perché ERI Chat può non comparire in Android Auto.** Android Auto mostra le app
 della Car App Library solo se installate da una fonte fidata (Google Play,
 anche Internal App Sharing / Internal test track). L'opzione sviluppatore
 **Origini sconosciute** di Android Auto vale solo per app media, notifiche di
-messaggistica e app da fermo, **non** per le app a template come ERI
+messaggistica e app da fermo, **non** per le app a template come ERI Chat
 ([documentazione](https://developer.android.com/training/cars/testing#unknown-sources)).
 Android Auto guarda chi ha *avviato* l'installazione: `pm install -i
 com.android.vending` non basta. Funziona un'installazione via Shizuku che apre
 la sessione a nome di Play:
 
 1. Shizuku attivo; in Obtainium → Impostazioni attiva **«Utilizzare Shizuku o
-   Sui per installare»** e, nelle opzioni dell'app ERI, **«Impostare Google
+   Sui per installare»** e, nelle opzioni dell'app ERI Chat, **«Impostare Google
    Play come fonte di installazione (se si usa Shizuku o Root)»**
    (`shizukuPretendToBeGooglePlay`). Va usato Shizuku, non Root: l'installer
    Root usa `pm install -i`, che non basta.
-2. Reinstalla/aggiorna ERI da Obtainium (stessa firma: niente disinstallazione).
+2. Reinstalla/aggiorna ERI Chat da Obtainium (stessa firma: niente disinstallazione).
 3. In Android Auto: opzioni sviluppatore → *Origini sconosciute* attivo,
    poi scollega/ricollega l'auto (o arresta Android Auto) e controlla
    *Personalizza launcher*.
 
 Ogni aggiornamento deve passare dallo stesso installer, altrimenti l'origine
-torna «non Play». La scheda **Android Auto** nel foglio Profili mostra l'origine
-attuale (`CarInstallSource`).
+torna «non Play».
 
 **Tasto voce del volante / «Hey Google».** Restano a Gemini (ex Assistente
 Google): Android Auto non permette di sostituirli con un VoiceInteractionService
-di terze parti, anche se ERI è l'assistente predefinito del telefono. ERI si
-apre dal launcher dell'auto e si parla toccando «Parla con ERI».
-
-**Escamotage: ERI come chat nelle notifiche (`car/CarChat`).** Quando Android
-Auto si collega (`CarConnection`, proiezione) ERI pubblica una notifica
-MessagingStyle «ERI: Sono qui…» con l'azione *Rispondi* (RemoteInput,
-`SEMANTIC_ACTION_REPLY`) e *Segna come letto*. In auto la voce di Gemini legge
-il messaggio e detta la risposta; Android Auto consegna il testo a
-`CarChatReceiver`, che lo manda al server come turno scritto (`tts=false`,
-`mode=car`, senza strumenti del telefono: niente schermo per confermarli) e
-pubblica la risposta come nuovo messaggio, che l'auto legge. Gemini fa solo da
-microfono e lettore. Non serve l'installazione «da Play»: le notifiche di
-messaggistica sono coperte da *Origini sconosciute* (`<uses name="notification"/>`
-in `automotive_app_desc.xml`). Interruttore e «Apri la chat ora» nella scheda
-**Android Auto** del foglio Profili. Si prova anche senza auto: «Apri la chat
-ora» e rispondi dalla notifica sul telefono; in auto/DHU tocca la notifica o di'
-«Hey Google, leggi i messaggi» → «rispondi».
+di terze parti. ERI Chat si apre dal launcher dell'auto e si parla toccando
+«Parla con ERI».
 
 ### ERI Chat in auto: la chiamata con l'orb (SPEC §170)
 
@@ -559,14 +551,12 @@ consumano i cinque passi dell'host (stesso titolo, stesse righe). Le
 approvazioni chieste da ERI si leggono ad alta voce e si risponde «sì»/«no»
 (o «Approva»/«Nega» sullo schermo). Serve un host con API dell'auto ≥ 5
 (qualsiasi Android Auto recente). Per vederla nel launcher dell'auto vale la
-stessa procedura di installazione «da Play» qui sopra, fatta per **ERI Chat**
-(opzione «Impostare Google Play come fonte di installazione» nelle opzioni
-dell'app ERI Chat in Obtainium).
+procedura di installazione «da Play» qui sopra.
 
 ### ERI Chat in auto fa cose sul telefono (SPEC §172)
 
 Nella chiamata con l'orb ERI usa gli strumenti del telefono della pillola di
-Second Brain (stesso codice, in `core/assist` `assist.device`): telefonare
+ERI Brain (stesso codice, in `core/assist` `assist.device`): telefonare
 (sul vivavoce dell'auto, ERI resta in pausa finché telefoni e poi riascolta),
 mandare SMS, leggere i messaggi (notifiche recenti: mittente e testo, solo a
 voce), navigare (sullo schermo dell'auto, Waze se lo chiedi), musica

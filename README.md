@@ -69,7 +69,7 @@ a side service).
 | Photos | Immich | — |
 | Contacts | Monica | — |
 | E-mail | IMAP + SMTP | any mail provider |
-| WhatsApp | `wa-bridge` (its own compose) | — |
+| WhatsApp | `whatsapp` profile (`wa-bridge`) | — |
 | Home (lights, climate, cameras) | Home Assistant | — |
 | Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
 | Finance *(experimental)* | `finance` profile + Wealthfolio | — |
@@ -77,7 +77,7 @@ a side service).
 | Web search, deep research | SearXNG | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
 | Better ranking of search results | `rerank` profile | — |
-| ERI Code *(experimental)* | `code-runner` stack, not in the compose file | — |
+| ERI Code *(experimental)* | overlay `docker-compose.code.yml` | — |
 | Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider (Pocket ID, Keycloak, Authentik…) |
 
 Without OIDC the apps and the `eri` CLI still pair with a code from the
@@ -238,9 +238,10 @@ component that talks to agent tool servers on a person's behalf.
 | `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
 | `chef-agent`, `finance-agent`, `health-agent` *(profiles)* | Tool servers of the packaged agents, **experimental** — see [Agents](#agents) |
 | `agentmemory-gateway` *(profile `agentmemory`)* | Per-owner authentication and namespacing in front of an agentmemory instance shared by coding agents ([`docs/identity/agent-memory.md`](docs/identity/agent-memory.md)) |
-| `wa-bridge` | WhatsApp sidecar (Go, whatsmeow); own reference compose in [`wa-bridge/`](wa-bridge/) |
+| `wa-bridge` *(profile `whatsapp`)* | WhatsApp sidecar (Go, whatsmeow), [`docs/brain-assist/whatsapp-pairing.md`](docs/brain-assist/whatsapp-pairing.md) |
 | `noop-bridge` | Optional: wearable data from the NOOP app into Open Wearables ([`noop-bridge/README.md`](noop-bridge/README.md)) |
-| `code-runner`, `code-docker-proxy`, `code-sandbox` | **ERI Code**, experimental — see below |
+| `code-runner`, `code-egress`, `code-docker-proxy`, `code-sandbox`, `code-hostd` *(overlay `docker-compose.code.yml`)* | **ERI Code**, experimental — see below |
+| `monica`, `monica-db`, `vdirsyncer` *(overlay `docker-compose.contacts.yml`)* | Optional: a Monica CRM run by this stack, synced with your Nextcloud address book |
 
 Every ingested document is also mirrored as Markdown with YAML frontmatter, so
 your corpus stays greppable and portable even if you throw the vector database
@@ -398,8 +399,8 @@ apps on a shared core — [`apps/brain-android/`](apps/brain-android/README.md):
 
 | App | What it is |
 |---|---|
-| **ERI Brain** | The full app (Today view, profiles, QR pairing) plus the **Assist**: a voice pill over the current app, opened with the side key as the device's digital assistant, with phone tools (timers, calls, messages, navigation…), screen and camera context on request, an **Android Auto** mode, and an experimental fully offline mode (on-device model and voice) |
-| **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue |
+| **ERI Brain** | The full app (Today view, profiles, QR pairing) plus the **Assist**: a voice pill over the current app, opened with the side key as the device's digital assistant, with phone tools (timers, calls, messages, navigation…), screen and camera context on request, and an experimental fully offline mode (on-device model and voice) |
+| **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue, and **Android Auto** (a voice call with ERI; the only ERI app in the car) |
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
 
@@ -631,7 +632,7 @@ writes only its own namespace. Plugins for third-party agent hosts live in
 
 | Add-on | What it does |
 |---|---|
-| [Hermes memory provider](integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. For those who prefer Hermes as their agent: ERI's own assistant (the default harness) is brain-assist, which needs none of this. Installed into a Hermes instance, never started by the compose |
+| [Hermes memory provider](integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. Installed into a Hermes instance, never started by the compose. **ERI does not need Hermes**: `brain-assist` is the assistant harness; this add-on is only for people who already run Hermes |
 
 **Optional / side services** — not published as images; you build them from
 upstream on your machine, and ERI Brain works without them.
@@ -716,9 +717,10 @@ agentmemory itself is a side service you build locally: see
 
 Each agent profile then needs its `scripts/register.py` run once, and its URL
 trusted in brain-assist (`MCP_BROKER_TRUSTED` / `MCP_USER_CONNECTORS`, documented
-in [`.env.example`](.env.example)). `wa-bridge`, `noop-bridge` and ERI Code are
-not in the main compose file: their own folders (and, for ERI Code, SPEC §25.11)
-say how to run them.
+in [`.env.example`](.env.example)). `wa-bridge` is the `whatsapp` profile; ERI
+Code and the contacts stack are the overlays `docker-compose.code.yml` and
+`docker-compose.contacts.yml` ([`docs/deploy/README.md`](docs/deploy/README.md));
+`noop-bridge` has its own folder.
 
 For anything reachable from outside your LAN, read
 [`docs/deploy/`](docs/deploy/README.md) first: reverse proxy (Caddy, nginx,

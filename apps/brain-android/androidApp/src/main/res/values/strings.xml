@@ -538,4 +538,9 @@
     <string name="work_np_err_source">Paste the URL of the repository to fork</string>
     <string name="work_np_err_connection">Choose a connection</string>
     <string name="work_np_err_git">A session needs git</string>
+    <!-- SPEC §179: Android Auto lives only in ERI Chat -->
+    <string name="profile_android_auto_hint">Android Auto: use ERI Chat</string>
+    <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
+    <string name="places_always_title">“Allow all the time”</string>
+    <string name="places_always_body">Android opens the location settings of %1$s: choose “Allow all the time” and come back here.</string>
 </resources>

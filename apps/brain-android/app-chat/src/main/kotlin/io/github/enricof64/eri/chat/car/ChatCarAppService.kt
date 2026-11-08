@@ -29,8 +29,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * SPEC §170: ERI Chat in Android Auto — tap «Parla con ERI» and talk.
  *
- * Category IOT, like Second Brain's car app (P6): there is no «voice
- * assistant» category, and IOT only uses generic templates (pane, message),
+ * Category IOT: there is no «voice assistant» category,
+ * and IOT only uses generic templates (pane, message),
  * so it never takes the navigation surface and Google Maps keeps guiding.
  * Android Auto lists Car App Library apps only when Google Play installed them:
  * see the README («ERI in auto») for the sideload route.

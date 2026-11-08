@@ -43,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.device.PhoneToolsSettingsCard
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.ProfilesState
@@ -143,8 +145,12 @@ fun ProfileSheet(
                 }
             }
             Spacer(Modifier.height(Space.md))
-            // P6: ERI nel launcher di Android Auto (serve l'installazione «da Google Play»)
-            AndroidAutoCard()
+            // SPEC §179: Android Auto lives only in ERI Chat
+            Text(
+                stringResource(R.string.profile_android_auto_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg + Space.lg),
+            )
             Spacer(Modifier.height(Space.md))
             // Guida al routing: quando ERI ragiona e come chiederlo
             RoutingHelpCard()

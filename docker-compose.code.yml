@@ -1,0 +1,184 @@
+# =============================================================================
+#  ERI Code — overlay of docker-compose.yml (SPEC §25, §27, §83)
+#
+#      docker compose -f docker-compose.yml -f docker-compose.code.yml up -d
+#
+#  Experimental and OFF unless you add this file. What it starts:
+#
+#    code-docker-proxy  the ONLY holder of /var/run/docker.sock; allowlisted
+#                       Docker API calls (sandbox image, sandbox network, bind
+#                       mounts under the two roots below). No network at all.
+#    code-runner        workspaces, sandbox lifecycle, policy, diff, commit/PR.
+#                       Inbound only from brain-assist (CODE_RUNNER_TOKEN).
+#    code-egress        the sandboxes' only peer: holds the real model key,
+#                       checks the per-session token (CODE_EGRESS_KEY).
+#    code-hostd         ONLY with `--profile code-host`: root broker for the
+#                       server tools (pid host, privileged, no network). Leave
+#                       it off unless you want ERI Code to operate this host
+#                       (every mutating step asks for a phone approval, §27).
+#
+#  The sandbox image is started by code-runner through the proxy, which does
+#  not allow `docker pull`: pull it once (and after every SB_TAG change):
+#
+#      docker compose -f docker-compose.yml -f docker-compose.code.yml \
+#        --profile code-image pull code-sandbox
+#
+#  Required in .env (the overlay refuses to start without them):
+#    ERI_CODE_ROOT    host folder with the projects ERI Code may open; mounted
+#                     at the SAME path inside (the sandboxes' bind mounts are
+#                     host paths). Never a FUSE user share (Unraid: /mnt/user).
+#    ERI_CODE_STATE   host folder for the runner state (Pi sessions, shadow
+#                     copies), same rule.
+#    CODE_RUNNER_TOKEN, CODE_EGRESS_KEY, CODE_PRIORITY_TOKEN  openssl rand -hex 32
+#    CODE_LLM_KEY     key of your OpenAI-compatible endpoint for ERI Code
+#                     (a dedicated LiteLLM key is best; LLM_API_KEY works)
+#  And in brain-assist.env: CODE_OWNERS=<your user id> (nobody by default).
+#  All the other knobs: .env.example («ERI Code») and SPEC §25.11.
+#
+#  The reference installation runs the same services with host paths and
+#  secret files instead of env values; that difference is local, not a
+#  different design.
+# =============================================================================
+
+services:
+
+  # brain-assist gains the runner's address and the shared tokens. CODE_OWNERS
+  # stays in brain-assist.env on purpose: a value here would override it.
+  brain-assist:
+    environment:
+      CODE_RUNNER_URL: http://code-runner:8000
+      CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
+      CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
+
+  code-docker-proxy:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-docker-proxy/Dockerfile
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    environment:
+      ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
+      DOCKER_PROXY_LISTEN: unix:///run/docker-proxy/docker.sock
+      DOCKER_PROXY_IMAGES: "${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:"
+      DOCKER_PROXY_NETWORKS: code-sandbox
+      DOCKER_PROXY_BIND_ROOTS: ${ERI_CODE_ROOT:?host folder of the projects},${ERI_CODE_STATE:?host folder of the runner state}
+      # >= the runner's CODE_SANDBOX_* below, or the proxy refuses the sandbox.
+      DOCKER_PROXY_MAX_MEMORY: ${CODE_SANDBOX_MEM:-6g}
+      DOCKER_PROXY_MAX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
+      DOCKER_PROXY_MAX_PIDS: "512"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Read-only at the same path: the proxy checks every bind source.
+      - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}:ro
+      - ${ERI_CODE_STATE}:${ERI_CODE_STATE}:ro
+      - code-docker-proxy-sock:/run/docker-proxy
+
+  code-runner:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-runner/Dockerfile
+    restart: unless-stopped
+    depends_on: [code-docker-proxy]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1g
+    environment:
+      ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
+      DOCKER_HOST: unix:///run/docker-proxy/docker.sock
+      CODE_ROOT: ${ERI_CODE_ROOT}
+      CODE_STATE_DIR: ${ERI_CODE_STATE}
+      CODE_FILE_UID: "${CODE_FILE_UID:-1000}"
+      CODE_FILE_GID: "${CODE_FILE_GID:-1000}"
+      CODE_SANDBOX_IMAGE: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:${SB_TAG:-latest}
+      CODE_SANDBOX_NETWORK: code-sandbox
+      CODE_SANDBOX_MEM: ${CODE_SANDBOX_MEM:-6g}
+      CODE_SANDBOX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
+      CODE_EGRESS_URL: http://code-egress:8080/v1
+      CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
+      CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
+      CODE_ASSIST_URL: http://brain-assist:8000
+      CODE_GRAPH_MCP_URL: http://eri-coding-mcp:8766/mcp
+      # Server tools through code-hostd (only with --profile code-host; without
+      # it the runner reports them unavailable).
+      CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
+      CODE_HOST_PROJECTS: ${CODE_HOST_PROJECTS:-}
+    volumes:
+      - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}
+      - ${ERI_CODE_STATE}:${ERI_CODE_STATE}
+      - code-docker-proxy-sock:/run/docker-proxy
+      - code-hostd-sock:/run/code-hostd
+
+  code-egress:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
+    pull_policy: missing
+    restart: unless-stopped
+    command: ["python", "-m", "code_runner.egress"]
+    # code-sandbox: the sandboxes' internal network; default: the model
+    # endpoint, brain-assist (priority) and the MCP servers.
+    networks: [code-sandbox, default]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    environment:
+      CODE_LLM_UPSTREAM: ${CODE_LLM_UPSTREAM:-http://litellm:4000/v1}
+      CODE_LLM_KEY: ${CODE_LLM_KEY:?key of the model endpoint for ERI Code}
+      CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
+      CODE_PRIORITY_URL: http://brain-assist:8000/v1/code/internal/priority
+      CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
+      CODE_MCP_BRAIN_URL: http://mem0-mcp:8766/mcp
+      CODE_MCP_CODING_URL: http://eri-coding-mcp:8766/mcp
+
+  # Root broker for ERI Code's server tools (SPEC §27.7). pid host +
+  # privileged, NO network, no bind of /: files via /proc/1/root, commands via
+  # nsenter -t 1. Audit: its logs. Kill switch: stop it.
+  code-hostd:
+    profiles: ["code-host"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
+    pull_policy: missing
+    restart: unless-stopped
+    command: ["python", "-m", "code_runner.hostd"]
+    network_mode: none
+    pid: host
+    privileged: true
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    environment:
+      ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
+      CODE_SERVER_ROOT: /proc/1/root
+      CODE_HOST_EXEC: nsenter
+      CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
+      CODE_PROTECTED_CONTAINERS: ${CODE_PROTECTED_CONTAINERS:-}
+    volumes:
+      - code-hostd-sock:/run/code-hostd
+
+  # Never started: only here so `--profile code-image pull code-sandbox` (or
+  # `build code-sandbox`) puts the sandbox image on the host.
+  code-sandbox:
+    profiles: ["code-image"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-sandbox/Dockerfile
+    command: ["true"]
+    restart: "no"
+
+volumes:
+  code-docker-proxy-sock:
+  code-hostd-sock:
+
+networks:
+  # Fixed name (no project prefix): code-runner passes it to `docker run` and
+  # the proxy allows exactly this name.
+  code-sandbox:
+    name: code-sandbox
+    internal: true

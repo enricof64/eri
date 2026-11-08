@@ -9,8 +9,9 @@
 # docker-compose.yml documents pinning it (`SB_TAG=sha-<commit>`) for any
 # install that restarts on its own; `latest` is only the try-it-out default.
 docker-compose.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
-noop-bridge/compose.example.yml | image-floating | second-brain/noop-bridge:latest | example snippet of an own image; production uses sha- tags (SB_TAG)
-wa-bridge/docker-compose.yml | image-floating | second-brain/wa-bridge:latest | example snippet of an own image; the line itself says production uses sha- tags
+docker-compose.code.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
+docker-compose.contacts.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
+noop-bridge/compose.example.yml | image-floating | eri/noop-bridge:latest | example snippet of an own image; production uses sha- tags (SB_TAG)
 
 # Opt-in build arg, empty by default: the operator chooses the packages (and
 # the Dockerfile comment shows them pinned). Nothing floats in the published image.

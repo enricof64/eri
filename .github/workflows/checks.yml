@@ -209,6 +209,19 @@ jobs:
       - name: pin-check
         run: python3 .github/scripts/pin-check.py --list
 
+  # docs/brain-assist/SPEC.md is referenced as «§NN» from code and docs: a
+  # number used twice (two «## 10.» once happened) makes those references
+  # ambiguous. Fails on duplicates only; a stale section index is a warning
+  # (parallel PRs append sections at the end). Standard library, seconds.
+  spec:
+    name: SPEC section numbers
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: spec-sections
+        run: python3 scripts/spec-sections.py
+
   lint:
     name: Lint
     needs: piano

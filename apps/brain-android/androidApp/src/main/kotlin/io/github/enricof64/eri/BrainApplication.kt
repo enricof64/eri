@@ -139,30 +139,7 @@ class BrainApplication : Application() {
         // ERI Brain widget: the Briefing every 15 min (no-op at night), redrawn only on change
         io.github.enricof64.eri.news.BriefingWork.ensure(this)
         OfflineQueueRunner.start(this, container)
-        // «ERI in auto» come chat nelle notifiche: saluto quando Android Auto si collega.
-        io.github.enricof64.eri.car.CarChat.createChannel(this)
-        watchAndroidAuto()
         container.brainCache.start()
-    }
-
-    /**
-     * Android Auto collegato (proiezione) → ERI apre la sua chat nelle notifiche
-     * dell'auto ([io.github.enricof64.eri.car.CarChat]). Funziona finché il processo è vivo
-     * (di solito sì: il NotificationListener lo tiene su); altrimenti la chat si
-     * apre da Profili → Android Auto.
-     */
-    private fun watchAndroidAuto() {
-        val projection = androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION
-        var last = androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
-        runCatching {
-            androidx.car.app.connection.CarConnection(this).type.observeForever { type ->
-                if (type == projection && last != projection && io.github.enricof64.eri.car.CarChat.autoGreet(this)) {
-                    android.util.Log.i("BrainCar", "Android Auto collegato: apro la chat di ERI nelle notifiche")
-                    io.github.enricof64.eri.car.CarChat.greet(this)
-                }
-                last = type
-            }
-        }.onFailure { android.util.Log.w("BrainCar", "stato di Android Auto non leggibile", it) }
     }
 
     override fun onTrimMemory(level: Int) {

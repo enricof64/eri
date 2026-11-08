@@ -25,8 +25,8 @@ import kotlinx.serialization.json.JsonObject
  * the Car App Library cannot start a phone activity from the background
  * (Android drops it), so navigation and calls go through
  * `CarContext.startCarApp`: the host opens the car's navigation app, or places
- * the call on the car's hands-free. Shared by Second Brain (P6) and ERI Chat's
- * car call (SPEC §172). Description and schema are the phone's ([base]).
+ * the call on the car's hands-free. Used by ERI Chat's car call (SPEC §172;
+ * ERI Brain left Android Auto in §179). Description and schema are the phone's ([base]).
  */
 
 /** Navigazione sullo schermo dell'auto. Descrizione e schema sono quelli del telefono ([base]). */
