@@ -411,12 +411,31 @@ def native_text(ids: Sequence[str]) -> str:
     return f"{HEAD}{', '.join(ids)}. Their tools are now declared: call them directly.]"
 
 
-def in_window(messages: Iterable[Dict[str, Any]]) -> set:
+def place(body: str, block: str, placement: str = "head") -> str:
+    """The user message with the pinned block: FIRST (`head`, SPEC §180.5) or
+    LAST (`tail`, the §180.15 experiment), one newline between."""
+    if not block:
+        return body
+    if not body:
+        return block
+    return f"{body}\n{block}" if placement == "tail" else f"{block}\n{body}"
+
+
+def _tail_block(c: str) -> Optional[re.Match]:
+    """A pinned block that ENDS a user message (tail placement, SPEC §180.15)."""
+    i = c.rfind("\n" + HEAD)
+    if i < 0 or not c.endswith("]"):
+        return None
+    return _BLOCK.match(c, i + 1)
+
+
+def in_window(messages: Iterable[Dict[str, Any]], tail: bool = False) -> set:
     """Packs whose text is in `messages` already: a `load_tools` result (it
     STARTS with the block), or a pinned block at the head of a user message
     (an old image's placeholder may precede it on its line). A block anywhere
     else does not count: a shortened tool result may keep only its head, and
-    the person may type anything."""
+    the person may type anything. `tail` (SPEC §180.15): a block that ends a
+    user message counts too."""
     out: set = set()
     for m in messages or []:
         role = m.get("role")
@@ -425,6 +444,11 @@ def in_window(messages: Iterable[Dict[str, Any]]) -> set:
         c = m.get("content")
         if isinstance(c, list):
             c = " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+        if tail and role == "user" and isinstance(c, str):
+            hit = _tail_block(c)
+            if hit:
+                out.update(x.strip() for x in hit.group(1).split(",") if x.strip())
+                continue
         i = c.find(HEAD) if isinstance(c, str) else -1
         if i < 0 or (i > 0 and (role == "tool" or i > 80 or "\n" in c[:i])):
             continue

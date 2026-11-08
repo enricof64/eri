@@ -3,6 +3,7 @@
     python -m assist.eval run [--set NAME] [--case ID ...] [--user ID] [--verify off|on|shadow]
                               [--judge] [--compare RUN_ID] [--json]
                               [--tool-packs off|dispatch|native]   # SPEC §180.9 arm, this process only
+                              [--packs-placement head|tail]        # SPEC §180.15, this process only
     python -m assist.eval compare RUN_A RUN_B
     python -m assist.eval list
     python -m assist.eval verify-bench RUN_ID
@@ -75,6 +76,15 @@ def set_tool_packs(arm: str) -> None:
     config.reset()
 
 
+def set_packs_placement(where: str) -> None:
+    """SPEC §180.15: the pinned pack block at the head or the tail of the
+    user message, for THIS process only."""
+    import os
+    from .. import config
+    os.environ["TOOL_PACKS_PLACEMENT"] = where
+    config.reset()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m assist.eval", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -89,6 +99,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r.add_argument("--json", action="store_true")
     r.add_argument("--tool-packs", choices=("off", "dispatch", "native"), default="",
                    help="tool-pack arm for this run (SPEC §180.9; default: the server's TOOL_PACKS)")
+    r.add_argument("--packs-placement", choices=("head", "tail"), default="",
+                   help="pinned pack block placement for this run (SPEC §180.15; default: the server's)")
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
@@ -142,6 +154,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     only: List[str] = a.case
     if a.tool_packs:
         set_tool_packs(a.tool_packs)
+    if a.packs_placement:
+        set_packs_placement(a.packs_placement)
     run_ = runner.run_sync(runner.run(a.set, user=a.user, only=only or None, verify_mode=a.verify,
                                       use_judge=a.judge, on_case=None if a.json else _print_case))
     if a.json:

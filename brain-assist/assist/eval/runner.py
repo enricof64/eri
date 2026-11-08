@@ -436,7 +436,8 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
                        "thinking": prefs.get("reasoning_default"), "level": prefs.get("reasoning_level"),
                        "label": os.getenv("ASSIST_MODEL_LABEL", ""), "verify": vm,
                        "image": os.getenv("IMAGE_TAG", "") or os.getenv("GIT_SHA", ""),
-                       "tool_packs": tool_packs_mode(user)},
+                       "tool_packs": tool_packs_mode(user),
+                       "packs_placement": s.tool_packs_placement},
             "results": results, "totals": cases_mod.totals(results)}
     run_["pollution"] = pollution(started, [c["question"] for c in todo])
     run_["path"] = str(eval_dir() / "runs" / f"{run_id}.json")
