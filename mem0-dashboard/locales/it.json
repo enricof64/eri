@@ -1310,7 +1310,7 @@
         },
         "help": {
           "leave": "Tragitto calcolato 90 minuti prima e ricontrollato poco prima di partire: una sola notifica, con «Portami lì». Saltati gli eventi di tutto il giorno, quelli online e quelli dove sei già. Arriva anche nelle ore di quiete: l'appuntamento l'hai fissato tu.",
-          "places": "Serve il permesso di posizione «Sempre» nell'app Second Brain (Impostazioni → Luoghi e tempi). Di notte (ore di quiete) i luoghi non mandano notifiche.",
+          "places": "Serve il permesso di posizione «Sempre» nell'app ERI Brain (Impostazioni → Luoghi e tempi). Di notte (ore di quiete) i luoghi non mandano notifiche.",
           "phrasing": "Di base le notifiche sono frasi fisse: nessun uso del modello.",
           "places_list": "Casa, lavoro e i negozi dove vuoi che ERI ti ricordi la spesa. L'indirizzo si cerca con il geocoder del server; il raggio è in metri (vuoto = predefinito)."
         },
@@ -1374,8 +1374,7 @@
             "calls_folder_set": "Cartella delle registrazioni scelta",
             "agenda_phone_upload": "Invio del calendario del telefono",
             "places_enabled": "Controllo dei luoghi",
-            "push_enabled": "Notifiche push",
-            "car_auto_greet": "Saluto in Android Auto"
+            "push_enabled": "Notifiche push"
           }
         }
       }
@@ -2536,7 +2535,7 @@
         "count": "{n} conversazioni",
         "no_description": "Nessuna descrizione",
         "has_instructions": "Ha istruzioni",
-        "managed_note": "Nome, colore e cartelle seguono il progetto di ERI Work: si cambiano lì.",
+        "managed_note": "Nome, colore e cartelle seguono il progetto nello spazio di lavoro: si cambiano lì.",
         "no_chats": "Ancora nessuna conversazione in questo progetto.",
         "brain": "Progetto",
         "brain_none": "— nessuno —",
@@ -2928,7 +2927,7 @@
           "folder": "Cartella",
           "copy": "Copia",
           "copied": "Percorso copiato",
-          "open_work": "Apri in ERI Work",
+          "open_work": "Apri il progetto",
           "open_session_now": "Apri sessione"
         },
         "all_sessions": "Tutte le sessioni",

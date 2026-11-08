@@ -6477,7 +6477,7 @@ voice transcripts (§41.5).
   so it comes out of the same device and the phone's echo canceller (whose reference is
   that stream) keeps it out of the microphone. Otherwise (the preview in Profili, a cue
   after the microphone closed) `USAGE_ASSISTANT`. Transient audio focus with ducking,
-  volume 0.35 by default (Profili, per phone). *Since 2026-11-08 the volume and «mute in DND» are the person's, on the server (§179).*
+  volume 0.35 by default (Profili, per phone). *Since 2026-11-08 the volume and «mute in DND» are the person's, on the server (§180).*
   **Silent mode and Do Not Disturb** (changed 2026-10-13 after a test on a phone
   kept on silent, where the earlier `USAGE_ASSISTANCE_SONIFICATION` cues and even
   the preview were muted while ERI's answers played): the app no longer checks the ringer
@@ -12647,7 +12647,7 @@ highlights the item (agent id, catalogue `key`, tool server slug); `focus` ≤ 8
 server add-ons («da ambiente», from `/v1/integrations` kind `addon`) and the ingest pipelines. `?settings=connettori`
 and `?settings=sorgenti` (and stored choices) open «Servizi». `settings.connectors` links to `servizi`.
 
-**Apps show, the web edits.** *Superseded on 2026-11-08 by §179.1: settings are edited on the web first and the apps are in parity — they show AND edit the same values through the same server API; what follows stays valid for the integrations' configuration, which needs the web's forms.* ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
+**Apps show, the web edits.** *Superseded on 2026-11-08 by §180.1: settings are edited on the web first and the apps are in parity — they show AND edit the same values through the same server API; what follows stays valid for the integrations' configuration, which needs the web's forms.* ERI Brain's profile drops the Skill and GitHub cards for one «Collegamenti» card
 (summary from `/v1/integrations`, rows «Configurato in … ›» to the web); device-only cards stay. ERI Work → Altro
 shows read-only «Connessioni dello spazio» (`/v1/integrations` in the space, kind `space`) and «Agenti dello
 spazio» (`GET /v1/agents` in the space) with links to `/?space=<id>&settings=spazi` and
@@ -16213,7 +16213,7 @@ Deploy: the server part alone fixes the leading-silence and empty-early cases an
 
 ### 176.3 Controls (web-first; Android in parity, same API)
 
-This is the rule of §179.1 (web first, apps in parity through the same API); §108's «apps show, the web edits» does not apply here.
+This is the rule of §180.1 (web first, apps in parity through the same API); §108's «apps show, the web edits» does not apply here.
 
 
 - `GET/PUT /v1/proactive/context` — `{leave_alerts, leave_margin_min (0-60, 10), leave_mode, place_triggers, shop_reminders, home_summary, announce_return, llm_phrasing, places: [{id, name, kind, address, lat, lon, radius_m (50-1000; 150 home/work, 80 shop, 120 other)}]}` plus `defaults`, `kinds`, `modes`, `limits`, `active {leave, places}`, `home_configured`, `router_configured`, `today` (counters). Block `proactive_context` of the notification preferences file. A place's address is geocoded once on save (`context.place_not_found` 422 when not found; unchanged address = coordinates kept); at most 20 places. Defaults: everything off (`leave_alerts`, `place_triggers` false).
@@ -16278,7 +16278,7 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 
 - The switch reads «“Jarvis” per chiamare ERI» / «“Ehi ERI” per chiamare ERI» (the phrase in use). Under it, «Parola di attivazione» with two chips: «Jarvis (consigliata)» and «Ehi ERI», and one line: with the default «Il modello del telefono è inglese: «Jarvis» è la parola che sente meglio.», with «Ehi ERI» «In prova: … la sente meno spesso; se non risponde, ripetila o torna a «Jarvis».».
 - Switching rebuilds the spotter at the next audio frame (`SherpaWakeWord` compares the keywords it was built for with the current choice): nothing is downloaded, the service is not stopped; the service is re-started only to refresh its notification text («ERI ti ascolta per «…»»).
-- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. *Since 2026-11-08 the phrase is the person's and lives on the server (`wake_phrase` of `/v1/app/settings`, §179); the `voce_offline` copy is the phone's offline cache. The on/off switch stays per phone.* Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
+- Stored as `wake_phrase` (`jarvis` | `ehi-eri`) next to `wake_word` in the `voce_offline` preferences. *Since 2026-11-08 the phrase is the person's and lives on the server (`wake_phrase` of `/v1/app/settings`, §180); the `voce_offline` copy is the phone's offline cache. The on/off switch stays per phone.* Migration (`VoicePacks.migrateWakeWordId`): a stored known choice wins; no choice yet and the wake word already on → `jarvis` (it was in use with «Jarvis»; a silent switch would leave the user talking to a deaf phone, even if the default changes later); otherwise the default. The on/off state is never touched.
 - A build that sets `brain.wakeWord.keywords` imposes its own phrase (`VoicePacks.buildWakeWord`) and the chips are hidden; `brain.wakeWord.label` alone only renames the chosen phrase in the UI.
 
 ### 178.2 Keywords (`VoicePacks.JARVIS`, `VoicePacks.EHI_ERI`)
@@ -16305,16 +16305,24 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 
 **Tests.** core/assist `WakeWordSpecTest`: Jarvis default and the order of the choice; every keyword line well formed (`▁tokens :boost #threshold @NAME`); no «Ehi ERI» line shorter than three tokens; unknown or missing choice = default; the migration (on without a choice keeps Jarvis, off = default, a stored choice wins, an unknown stored id = default); build keywords override the choice, a label alone renames.
 
-## 179. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
+## 179. Android Auto only in ERI Chat (2026-11-08, branch `fix/auto-chat-only`)
 
-### 179.1 Cross-cutting rules (they hold for every section, earlier ones included)
+Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172) declaring a Car App Library service, Android Auto listed **two ERIs**. From now on **ERI Chat is the only ERI app in the car**.
+
+- **Removed from ERI Brain (`androidApp`)**: `EriCarAppService` and its screens (P6, category IOT), the `com.google.android.gms.car.application` meta-data with `automotive_app_desc.xml` (`template` + `notification`), `androidx.car.app.minCarApiLevel`, the car chat in messaging notifications (`CarChat`, `CarChatReceiver`, the «ERI in auto» channel, the greeting on `CarConnection` projection), the install-source check (`CarInstallSource`) and the «Android Auto» card in Profili. The `androidx.car.app` dependencies leave `androidApp` (it still gets the library at runtime through `core:assist`). In Profili one line remains: «Android Auto: usa ERI Chat».
+- **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
+- **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
+
+## 180. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
+
+### 180.1 Cross-cutting rules (they hold for every section, earlier ones included)
 
 - **Settings: web first, apps in parity (owner's rule of 2026-10-27).** Every setting that is the person's choice lives on the server and is edited on the web (mem0-dashboard, Impostazioni). The apps (ERI Brain, Chat, Note, Task) read the same server API and, when they offer the setting, write it there too: an edit in an app is never only local. The apps keep a local copy so they work offline (last known value) and push their changes when they can. §108's «apps show, the web edits» is superseded by this; §176.3 already follows it.
-- **Device-bound settings stay on the device.** What depends on the phone — permissions, the calendars or folders chosen on it, switches that must differ between two phones (wake word listening on/off, caller card, recordings import, phone calendar upload, places check, push) — is set on the phone. The web may list it read-only, per device (§179.3).
+- **Device-bound settings stay on the device.** What depends on the phone — permissions, the calendars or folders chosen on it, switches that must differ between two phones (wake word listening on/off, caller card, recordings import, phone calendar upload, places check, push) — is set on the phone. The web may list it read-only, per device (§180.3).
 - **Language.** Text the model reads (prompts, tool descriptions, agent instructions) is in English; replies and UI text are in Italian, with the en/it catalogues on the web.
 - **Product name.** The product is **ERI** (never «Jarvis», except as one of the wake phrases); the apps are ERI Brain, ERI Chat, ERI Note, ERI Task.
 
-### 179.2 API (`assist/app_settings.py`)
+### 180.2 API (`assist/app_settings.py`)
 
 - `GET /v1/app/settings` → `{settings, stored, defaults, choices {wake_phrase}, limits {screen_excluded_apps}, devices}`. `settings` = defaults + the person's choices; `stored` = the fields the person has actually set (an empty list is a choice too).
 - `PUT /v1/app/settings` — any subset, omitted/null = unchanged, unknown field or wrong type (strict: `"yes"` is not a boolean) → 422.
@@ -16331,10 +16339,10 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 - `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person, the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
 - Storage: one JSON file, `APP_SETTINGS_STORE` (default `/data/app_settings.json`), like the chat preferences.
 
-### 179.3 Web and apps
+### 180.3 Web and apps
 
 - **Web:** Impostazioni → **Telefono e app** (`js/tabs/app-settings.js`, model `app-settings-model.js`, personal section `telefono`): wake phrase; earcons (pack on/off when one is available, volume, mute in DND); calls «solo Wi-Fi»; screen privacy (one pattern per line, checked before saving); «Sui tuoi telefoni», the device-bound settings each phone last reported, read-only, with «Dimentica». nginx allowlist: `app/settings`, `app/settings/devices/<id>`, `app/earcons`, `app/earcons/prefs`.
-- **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`, `car_auto_greet`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
-- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`), Android Auto greeting (`car_chat`, reported read-only for now). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
+- **ERI Brain** (`appsettings/AppSettingsSync.kt`, plan in `core/model` `AppSettingsPlan`): a sync runs when the app comes to the foreground (at most every 10 min) and after each change. It GETs; pushes the fields changed on the phone and not yet accepted («dirty», kept across restarts, so an offline edit goes later) and — the **migration** — once, every field the phone has a value of its own for that the server has never stored; then writes the server's stored values into the phone's stores without pushing them back (a field changed during the sync keeps the phone's value), and reports the device-bound settings (`wake_word_on`, `calls_card`, `calls_import`, `calls_folder_set`, `agenda_phone_upload`, `places_enabled`, `push_enabled`). A 4xx on the push drops the dirty mark (the server's value wins). Only the active profile is synced: those stores are per phone. The existing cards (Voce offline, Suoni, Chiamate, Privacy dello schermo) keep editing in the app, now through the server.
+- **Not moved yet** (user preferences still only on the phone; next steps): ERI Chat focus mode per orientation (`chat-focus`), the agent gallery's «riprendi l'ultima chat» (`chat_agent_gallery`), ERI Note text size / «ERI legge le note» / list hidden (`NotesPrefs`), the apps' theme (`ThemeSettings`; the web's theme is per browser), the offline voice mode / language / downloads on Wi-Fi only (`voce_offline`). Caches and per-device state (widget data, outboxes, seen markers, push endpoints, places' fence state, offline queue) are not settings and stay local.
 
 **Tests.** brain-assist `test_app_settings.py` (defaults, per person, subset PUT, strict validation, pattern normalisation and limit, device reports, limit and forget, corrupt store); dashboard `app-settings.test.mjs` (normalisation, pattern parsing as on the phone, patches, device rows, every label in both catalogues) and the nginx allowlist test; Android `AppSettingsPlanTest` (migration pushes only what the server lacks, dirty wins, patch JSON leaves nulls out, apply takes only stored fields), `VisionTest` (user edits notify, server values do not).

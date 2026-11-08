@@ -375,11 +375,6 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_news_info" />
         </receiver>
-        <!-- «ERI in auto» come chat nelle notifiche (car/CarChat): «Rispondi» dettato in
-             Android Auto e «Segna come letto». Solo dai PendingIntent della notifica. -->
-        <receiver
-            android:name=".car.CarChatReceiver"
-            android:exported="false" />
         <!-- ERI News: the widget's tap on a story (Custom Tabs + mark read), no UI of its own -->
         <activity android:name=".news.NewsOpenActivity" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:taskAffinity="" android:theme="@style/Theme.Brain.Translucent" />
@@ -433,33 +428,5 @@
                 android:name="android.speech"
                 android:resource="@xml/recognition_service" />
         </service>
-        <!-- ── P6 «ERI in auto»: app della Car App Library per Android Auto ──
-             Categoria IOT: non esiste una categoria «assistente vocale»; IOT è
-             quella delle app che fanno azioni su cose collegate (ERI comanda casa,
-             telefono, navigazione) e usa solo template generici (lista, messaggio).
-             Android Auto mostra le app della Car App Library SOLO se installate da
-             Google Play: «Origini sconosciute» (opzioni sviluppatore di AA) NON vale
-             per loro. Da sideload serve un'installazione avviata «a nome» di Play
-             (Obtainium con Shizuku e «Impostare Google Play come fonte di installazione»): vedi
-             car/CarInstallSource.kt e il README (sezione Auto). Il tasto voce del
-             volante resta a Gemini/Assistente Google. -->
-        <service
-            android:name=".car.EriCarAppService"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.IOT" />
-            </intent-filter>
-        </service>
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
-        <!-- Livello minimo dell'API dell'auto: 1. Il microfono dell'auto
-             (CarAudioRecord) chiede il livello 5 e si controlla a runtime; sotto,
-             si usa il microfono del telefono. -->
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
     </application>
 </manifest>

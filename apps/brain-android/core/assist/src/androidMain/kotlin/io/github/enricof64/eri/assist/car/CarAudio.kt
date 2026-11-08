@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
-/** Log tag of everything «ERI in auto», in Second Brain and in ERI Chat (one `adb logcat -s BrainCar`). */
+/** Log tag of everything «ERI in auto» in ERI Chat (one `adb logcat -s BrainCar`). */
 const val CAR_TAG = "BrainCar"
 
 /**
@@ -38,8 +38,8 @@ fun CarContext.hasCarMicrophone(): Boolean = carAppApiLevel >= CarAppApiLevels.L
  * L'eco della voce di ERI la toglie l'auto: niente modalità comunicazione.
  *
  * Il permesso è RECORD_AUDIO del telefono (chiesto con CarContext.requestPermissions).
- * Il focus audio lo gestisce [CarAudioFocus], fuori da qui. Shared by
- * Second Brain (P6) and ERI Chat in the car (SPEC §170).
+ * Il focus audio lo gestisce [CarAudioFocus], fuori da qui. Used by
+ * ERI Chat in the car (SPEC §170; ERI Brain left Android Auto in §179).
  */
 class CarMicCapture(private val carContext: CarContext) : AudioCapture {
     @SuppressLint("MissingPermission") // controllato sotto, con un errore leggibile

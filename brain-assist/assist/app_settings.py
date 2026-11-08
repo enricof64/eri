@@ -1,4 +1,4 @@
-"""App settings of a person, edited on the web and in the apps through one API (SPEC §179).
+"""App settings of a person, edited on the web and in the apps through one API (SPEC §180).
 
 Settings that used to live only in the phone's SharedPreferences although they are the
 person's choice, not the phone's: the wake phrase, the earcon volume and «muted in Do Not
@@ -7,7 +7,7 @@ Disturb», «calls upload only on Wi-Fi», the apps whose screen the Assist neve
 - `GET /v1/app/settings` → `{settings, stored, defaults, choices, limits, devices}`.
   `settings` are the effective values (defaults + the person's choices); `stored` names the
   fields the person has actually set — an app with a local value for a field that is not
-  stored pushes it once (the migration of SPEC §179.3).
+  stored pushes it once (the migration of SPEC §180.3).
 - `PUT /v1/app/settings` accepts any subset; omitted or null = unchanged. Unknown fields 422.
 - `PUT /v1/app/settings/devices/{device_id}` — a phone reports its device-bound settings
   (permissions, folders, per-phone switches) so the web can list them read-only;

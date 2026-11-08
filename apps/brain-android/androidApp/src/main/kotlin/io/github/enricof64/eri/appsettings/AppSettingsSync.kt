@@ -9,7 +9,6 @@ import io.github.enricof64.eri.agenda.AgendaSettings
 import io.github.enricof64.eri.assist.earcons.EarconStore
 import io.github.enricof64.eri.assist.voice.offline.WakeWordService
 import io.github.enricof64.eri.calls.CallSettings
-import io.github.enricof64.eri.car.CarChat
 import io.github.enricof64.eri.places.PlacesSettings
 import io.github.enricof64.eri.push.PushManager
 import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
@@ -24,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The phone's side of SPEC brain-assist §179: the person's app settings live on the
+ * The phone's side of SPEC brain-assist §180: the person's app settings live on the
  * server (`/v1/app/settings`, edited on the web first); the stores on the phone
  * (offline voice, earcons, calls, screen privacy) are the local copy, valid offline.
  *
@@ -129,7 +128,6 @@ class AppSettingsSync(context: Context, private val c: AppContainer) {
                 "agenda_phone_upload" to JsonPrimitive(AgendaSettings.get(app).phoneUpload),
                 "places_enabled" to JsonPrimitive(PlacesSettings.get(app).enabled),
                 "push_enabled" to JsonPrimitive(PushManager.state.value.enabled),
-                "car_auto_greet" to JsonPrimitive(CarChat.autoGreet(app)),
             ),
         )
     }

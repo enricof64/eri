@@ -74,7 +74,7 @@ object ExcludedApps {
 /**
  * L'elenco delle app escluse. È una scelta della persona, non del telefono: dal
  * 2026-11-08 vive sul server (`screen_excluded_apps` di `/v1/app/settings`, SPEC
- * brain-assist §179), si modifica sul web e qui in parità; questa è la copia del
+ * brain-assist §180), si modifica sul web e qui in parità; questa è la copia del
  * telefono, che vale anche offline. [onUserChange] avvisa la sincronizzazione di
  * una modifica fatta qui; [applyServer] scrive il valore del server senza avvisarla.
  */

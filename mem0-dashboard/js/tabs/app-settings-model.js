@@ -1,5 +1,5 @@
 /**
- * App settings model (no DOM) — SPEC §179. The person's settings of the apps,
+ * App settings model (no DOM) — SPEC §180. The person's settings of the apps,
  * edited here first and in the apps in parity through the same API:
  * GET/PUT /v1/app/settings (wake phrase, earcon volume and «mute in Do Not
  * Disturb», calls «Wi-Fi only», the apps whose screen the Assist never reads),
@@ -18,7 +18,7 @@ export const DEFAULTS = Object.freeze({
 
 /** The device-bound keys a phone reports, in display order (unknown keys follow, as sent). */
 export const DEVICE_KEYS = ['wake_word_on', 'calls_card', 'calls_import', 'calls_folder_set',
-  'agenda_phone_upload', 'places_enabled', 'push_enabled', 'car_auto_greet'];
+  'agenda_phone_upload', 'places_enabled', 'push_enabled'];
 
 /** GET /v1/app/settings → a tolerant view (missing keys = defaults). */
 export function normalizeSettings(raw) {

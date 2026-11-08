@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
         // Badge delle notifiche: al ritorno in primo piano (una push può essere
         // arrivata ad app chiusa, o letta da un altro dispositivo).
         io.github.enricof64.eri.inbox.Inbox.refreshAsync(container)
-        // SPEC brain-assist §179: the settings changed on the web reach this phone
+        // SPEC brain-assist §180: the settings changed on the web reach this phone
         container.appSettings.syncInBackground()
         // The widget's Briefing: the app opening is a cheap moment to catch up (SPEC §177).
         io.github.enricof64.eri.news.BriefingWork.onAppOpen(this)

@@ -20,7 +20,7 @@
 
     <!-- States -->
     <string name="news_loading">Carico le notizie…</string>
-    <string name="news_no_profile">Apri Second Brain e configura un profilo.</string>
+    <string name="news_no_profile">Apri ERI Brain e configura un profilo.</string>
     <string name="news_empty">Nessuna notizia. Collega FreshRSS dalla dashboard web: Impostazioni → I miei collegamenti.</string>
     <string name="news_empty_filter">Nessuna notizia in questa sezione.</string>
 

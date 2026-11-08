@@ -1,5 +1,5 @@
 /**
- * Impostazioni → Telefono e app (SPEC §179): the apps' settings that are the
+ * Impostazioni → Telefono e app (SPEC §180): the apps' settings that are the
  * person's choice, edited here first; ERI Brain shows and edits the same values
  * through the same API (GET/PUT /v1/app/settings). The earcon pack's on/off is
  * the existing GET /v1/app/earcons + PUT /v1/app/earcons/prefs (SPEC §41).

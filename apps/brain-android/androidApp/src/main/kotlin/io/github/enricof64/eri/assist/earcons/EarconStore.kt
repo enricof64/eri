@@ -42,7 +42,7 @@ class EarconStore private constructor(private val context: Context) {
 
     /**
      * 0..1, applied on top of the stream volume. The person's choice, on the
-     * server since SPEC §179 (`earcon_volume`): a change here is pushed there.
+     * server since SPEC §180 (`earcon_volume`): a change here is pushed there.
      */
     var volume: Float
         get() = prefs.getFloat("volume", DEFAULT_VOLUME).coerceIn(0f, 1f)
@@ -54,7 +54,7 @@ class EarconStore private constructor(private val context: Context) {
     /**
      * Silence the cues while the phone is in Do Not Disturb (§41.6), on by
      * default. ERI's spoken answers are not affected. On the server since
-     * SPEC §179 (`earcon_mute_in_dnd`).
+     * SPEC §180 (`earcon_mute_in_dnd`).
      */
     var muteInDnd: Boolean
         get() = prefs.getBoolean("mute_in_dnd", true)
@@ -69,7 +69,7 @@ class EarconStore private constructor(private val context: Context) {
         if (prefs.contains("mute_in_dnd")) add(AppSettingsFields.EARCON_MUTE_IN_DND)
     }
 
-    /** The server's values (SPEC §179): written without pushing them back. */
+    /** The server's values (SPEC §180): written without pushing them back. */
     fun applyServer(volume: Float?, muteInDnd: Boolean?) {
         if (volume == null && muteInDnd == null) return
         prefs.edit {

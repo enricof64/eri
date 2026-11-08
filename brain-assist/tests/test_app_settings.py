@@ -1,4 +1,4 @@
-"""App settings (SPEC §179): web-first, the apps in parity through the same API."""
+"""App settings (SPEC §180): web-first, the apps in parity through the same API."""
 import pytest
 
 from conftest import bearer
