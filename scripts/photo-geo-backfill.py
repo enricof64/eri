@@ -13,7 +13,7 @@ Usage:
   photo-geo-backfill.py [--dry-run] [--limit N] [--no-push]
 
 Appends one summary line per run to scripts/logs/photo-geo.log.
-Sends a WhatsApp one-liner (Hermes push) when at least one asset was updated.
+Sends a WhatsApp one-liner (brain-assist push route) when at least one asset was updated.
 
 Tokens are read from the running containers (same source of truth as the
 ingest stack), so nothing secret lives in this file.
@@ -35,7 +35,9 @@ import requests
 IMMICH_URL = "http://localhost:2283"
 DAWARICH_URL = "http://localhost:3750"
 DAWARICH_HEADERS = {"X-Forwarded-Proto": "https", "Host": os.getenv("DAWARICH_HOST", "")}
-HERMES_PUSH_URL = "http://localhost:8644/webhooks/push"
+# brain-assist push endpoint (docker-compose.yml publishes it on 127.0.0.1:8790);
+# ERI_PUSH_URL (or the legacy HERMES_PUSH_URL) in the env file overrides it.
+DEFAULT_PUSH_URL = "http://127.0.0.1:8790/v1/internal/push/push"
 SECOND_BRAIN_ENV = os.environ.get("SECOND_BRAIN_ENV_FILE", "/etc/second-brain/second_brain.env")
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs", "photo-geo.log")
 
@@ -53,27 +55,37 @@ def container_env(container: str, var: str) -> str:
     return out
 
 
-def hermes_secret() -> str | None:
+def _env_file_value(*names: str) -> str | None:
+    """First non-empty value among `names` in the Second Brain env file."""
+    found: dict = {}
     try:
         with open(SECOND_BRAIN_ENV) as f:
             for line in f:
-                if line.startswith("HERMES_PUSH_SECRET="):
-                    return line.split("=", 1)[1].strip()
+                k, sep, v = line.partition("=")
+                if sep and k in names and v.strip():
+                    found.setdefault(k, v.strip())
     except OSError:
         pass
-    return None
+    return next((found[n] for n in names if n in found), None)
+
+
+def push_target() -> tuple[str, str | None]:
+    """(url, secret): ERI_PUSH_* first, legacy HERMES_PUSH_* as fallback."""
+    url = _env_file_value("ERI_PUSH_URL", "HERMES_PUSH_URL") or DEFAULT_PUSH_URL
+    return url, _env_file_value("ERI_PUSH_SECRET", "HERMES_PUSH_SECRET")
 
 
 def push_whatsapp(message: str) -> bool:
-    """HMAC one-liner via Hermes deliver-only route. Never raises."""
+    """HMAC one-liner via the brain-assist push route. Never raises."""
     try:
-        secret = hermes_secret()
+        url, secret = push_target()
         if not secret:
+            print("WARNING: ERI_PUSH_SECRET not set: notification NOT sent", file=sys.stderr)
             return False
         body = json.dumps({"message": message}, ensure_ascii=False).encode()
         sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
         r = requests.post(
-            HERMES_PUSH_URL, data=body, timeout=10,
+            url, data=body, timeout=10,
             headers={"Content-Type": "application/json",
                      "X-Hub-Signature-256": f"sha256={sig}"},
         )

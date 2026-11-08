@@ -328,7 +328,7 @@ _ENV_OWNER = {"dawarich": "DAWARICH_OWNER", "immich": "IMMICH_OWNER",
 
 def _env_config(service: str) -> dict:
     env_map = (conn_catalog.CONNECTORS.get(service) or {}).get("env") or {}
-    return {k: os.getenv(var, "") for k, var in env_map.items() if os.getenv(var, "")}
+    return {k: conn_catalog.getenv(var) for k, var in env_map.items() if conn_catalog.getenv(var)}
 
 def _env_owner(service: str) -> str:
     return os.getenv(_ENV_OWNER.get(service, ""), "").strip().lower() or INGEST_USER

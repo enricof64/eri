@@ -140,6 +140,15 @@ class TestDiscovery(unittest.TestCase):
             for f in meta["fields"]:
                 self.assertIn(f["type"], FIELD_TYPES, f"{key}.{f['key']}")
 
+    def test_renamed_env_reads_the_legacy_name(self):
+        self.assertEqual(registry.CONNECTORS["hermes-push"]["env"],
+                         {"url": "ERI_PUSH_URL", "secret": "ERI_PUSH_SECRET"})
+        old = {"HERMES_PUSH_URL": "http://old", "HERMES_PUSH_SECRET": "s"}
+        self.assertEqual(registry.getenv("ERI_PUSH_URL", old), "http://old")
+        self.assertEqual(registry.getenv("ERI_PUSH_URL", {**old, "ERI_PUSH_URL": "http://new"}), "http://new")
+        self.assertEqual(registry.getenv("ERI_PUSH_SECRET", {}), "")
+        self.assertEqual(registry.getenv("MEALIE_TOKEN", {"MEALIE_TOKEN": "t"}), "t")
+
     def test_env_keys_reference_real_fields(self):
         for key, meta in registry.CONNECTORS.items():
             known = {f["key"] for f in meta["fields"]}

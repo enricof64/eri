@@ -30,7 +30,9 @@ import requests
 
 IMMICH_URL = "http://localhost:2283"
 MONICA_URL = "http://localhost:8092"
-HERMES_PUSH_URL = "http://localhost:8644/webhooks/push"
+# brain-assist push endpoint (docker-compose.yml publishes it on 127.0.0.1:8790);
+# ERI_PUSH_URL (or the legacy HERMES_PUSH_URL) in the env file overrides it.
+DEFAULT_PUSH_URL = "http://127.0.0.1:8790/v1/internal/push/push"
 SECOND_BRAIN_ENV = os.environ.get("SECOND_BRAIN_ENV_FILE", "/etc/second-brain/second_brain.env")
 REPORT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "avatar-proposals.md")
 
@@ -42,16 +44,21 @@ def container_env(container: str, var: str) -> str:
 
 def push_whatsapp(message: str) -> bool:
     try:
-        secret = None
+        # ERI_PUSH_* first; the legacy HERMES_PUSH_* names still work.
+        env = {}
         with open(SECOND_BRAIN_ENV) as f:
             for line in f:
-                if line.startswith("HERMES_PUSH_SECRET="):
-                    secret = line.split("=", 1)[1].strip()
+                k, sep, v = line.partition("=")
+                if sep and v.strip():
+                    env.setdefault(k, v.strip())
+        url = env.get("ERI_PUSH_URL") or env.get("HERMES_PUSH_URL") or DEFAULT_PUSH_URL
+        secret = env.get("ERI_PUSH_SECRET") or env.get("HERMES_PUSH_SECRET")
         if not secret:
+            print("WARNING: ERI_PUSH_SECRET not set: notification NOT sent", file=sys.stderr)
             return False
         body = json.dumps({"message": message}, ensure_ascii=False).encode()
         sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        r = requests.post(HERMES_PUSH_URL, data=body, timeout=10,
+        r = requests.post(url, data=body, timeout=10,
                           headers={"Content-Type": "application/json",
                                    "X-Hub-Signature-256": f"sha256={sig}"})
         return r.status_code == 200

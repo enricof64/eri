@@ -10,6 +10,18 @@ It is an add-on, not a service: nothing in the Second Brain depends on it, the
 compose file does not start it, and it does nothing until you install it into a
 Hermes instance and configure it.
 
+It is **not** ERI's default assistant. ERI's harness is `brain-assist` (app,
+voice, WhatsApp, OpenAI-compatible API, scheduled jobs, end-of-conversation
+memory): it already does what this plugin does, without Hermes. Use this
+integration only if you run Hermes and want it to read and write your Second
+Brain. Its tests stay in CI (`.github/workflows/tests.yml`) so it keeps working.
+
+Proactive notifications: scripts and jobs post to the push webhook configured
+by `ERI_PUSH_URL` / `ERI_PUSH_SECRET` (legacy names `HERMES_PUSH_URL` /
+`HERMES_PUSH_SECRET` still read). By default that is brain-assist's
+`/v1/internal/push/<route>`; it accepts the same body and HMAC signature as
+Hermes's push webhook, so a Hermes install can be pointed at either.
+
 ## What it does
 
 | Hermes hook | What happens |

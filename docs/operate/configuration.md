@@ -81,8 +81,8 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `HINOTES_URL` | no | (empty) | HiNotes URL (voice transcripts) |
 | `HINOTES_EMAIL` | no | (empty) | HiNotes account e-mail |
 | `HINOTES_PASSWORD` | no | (empty) | HiNotes account password |
-| `HERMES_PUSH_URL` | no | (empty) | Webhook URL for proactive notifications |
-| `HERMES_PUSH_SECRET` | no | (empty) | Secret of the proactive notification webhook |
+| `ERI_PUSH_URL` | no | (empty) | Webhook URL for proactive notifications (brain-assist `/v1/internal/push/<route>`; legacy name `HERMES_PUSH_URL` still read) |
+| `ERI_PUSH_SECRET` | no | (empty) | HMAC secret of the proactive notification webhook (legacy name `HERMES_PUSH_SECRET` still read) |
 
 ## Shared connectors (one instance for the whole deployment)
 
