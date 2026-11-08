@@ -1,11 +1,11 @@
-# Second Brain Work, Phase 2 — tickets, sync, project hub, agents
+# ERI Work, Phase 2 — tickets, sync, project hub, agents
 
 - Status: **proposed** (2026-10-15). Implementation starts with Phase 2 PR 1 (ticket schema and
   CRUD API in mem0-api, §12).
 - Decision record: [ADR 0003](../adr/0003-work-tickets-in-postgres-and-sync.md), which amends
   [ADR 0002](../adr/0002-spaces-and-native-ticketing.md) decision 3 (where tickets live) and the
   phase of GitHub sync.
-- Builds on: [Spaces and Second Brain Work](spaces-and-work.md) (Phase 1, merged: SPEC §46,
+- Builds on: [Spaces and ERI Work](spaces-and-work.md) (Phase 1, merged: SPEC §46,
   §49–§57) — especially §4 (ticketing sketch), §3.1 (roles matrix), §3.2 (approvals), §10.2 (what
   each Phase 1 PR found). Where this document and the Phase 1 sketch disagree, this document wins
   and says why.
@@ -378,12 +378,12 @@ Field by field, three-way, with `synced` as the base:
 | comments | append / edit own | append / edit | never conflict (append-only); a remote delete removes the local copy, a local delete deletes the remote one only for comments we created |
 | priority, workflow status within a category, estimate, due, parent, links | native only (optionally mirrored as `priority:*` / `status:*` labels, a tracker setting) | — | — |
 
-Why «remote wins» for shared fields: outsiders work on GitHub and cannot see Second Brain; a
+Why «remote wins» for shared fields: outsiders work on GitHub and cannot see ERI; a
 member who loses an edit still has it in the timeline.
 
 ### 6.6 Mapping rules (GitHub)
 
-| GitHub | Second Brain |
+| GitHub | ERI |
 |---|---|
 | `open` | keeps the local status if its category is `backlog · unstarted · started · review`; a reopened issue goes to the project's first `unstarted` status |
 | `closed`, `state_reason: completed` | first `done` status |
@@ -399,7 +399,7 @@ GitHub connection when they have one, or confirmed by a space owner/admin. Unmap
 never members.
 
 **Outbound authorship**: writes are made by the connection's account (later the App's bot).
-Comments by someone other than that account start with «**Alice** (via Second Brain):».
+Comments by someone other than that account start with «**Alice** (via ERI Brain):».
 
 ### 6.7 What goes out (export) and privacy
 
@@ -592,7 +592,7 @@ without the tickets tab later if wanted):
 - **Web**: dashboard `js/tabs/project.js` + `js/tickets/*` (no build step, as today), i18n in
   `locales/{it,en}.json`, opened from the space switcher's project list and from Recenti's
   project chip.
-- **Android**: Second Brain app — «Progetti» in a work space opens the hub (Panoramica, Ticket,
+- **Android**: ERI Brain app — «Progetti» in a work space opens the hub (Panoramica, Ticket,
   Decisioni, Collegamenti read-only); ERI Chat — the project's side panel gains «Ticket» (list,
   detail, comment, create) next to its chats. Both through `core:network` (`TicketsApi`,
   `ProjectHubApi`), offline read cache of the last hub, the existing outbox for comments
@@ -618,7 +618,7 @@ without the tickets tab later if wanted):
   when the person is not (or no longer) a member — the call is made at brief time with the
   person's current membership.
 - **ERI Task**: an optional read-only list «Lavoro: assegnati a me» (same endpoint, opt-in in the
-  app's settings), tap → opens the ticket in the Second Brain app.
+  app's settings), tap → opens the ticket in the ERI Brain app.
 
 ---
 
@@ -652,7 +652,7 @@ existing surface, and a real-Postgres check (`pg_*_check.py` through
 | 2 | `feat(mem0-api,brain-assist): ERI ticket tools, /v1/me/work, feed, notifications` | `assist/tickets/` (client + tools, two-step), `SPACE_TOOLS`, `notify`; mem0-api `/v1/me/work`, feed, ticket move; bound-token check on spaces/projects routes; move preview counts tickets | canary tests: no ticket tool in Personal; untrusted wrapping; second person 404 |
 | 3 | `feat(mem0-api,brain-assist): project hub API, decisions and docs, attachments` | `0008_project_docs`, mem0-api docs routes, brain-assist `/v1/app/projects/{pid}/hub`, attachments | partial sections; selected member sees only their projects |
 | 4 | `feat(dashboard): project hub and tickets on the web` | `mem0-dashboard/js/tabs/project.js`, `js/tickets/*`, locales; admin read-only ticket view (`admin_read_all`) | node tests; ui-lint; i18n-lint |
-| 5 | `feat(android): project hub and tickets` | `core:network` `TicketsApi`/`ProjectHubApi`, Second Brain «Progetti», ERI Chat project panel | unit tests; deep links with `?space=` |
+| 5 | `feat(android): project hub and tickets` | `core:network` `TicketsApi`/`ProjectHubApi`, ERI Brain «Progetti», ERI Chat project panel | unit tests; deep links with `?space=` |
 | 6 | `feat(mem0-api,dashboard): MCP tokens bound to a project, with capabilities` | `0009_token_binding`, token mint/verify, «Collega un agente» (space + project + capabilities) | project-scoped members can mint for their projects; bound token outside its project 403 |
 | 7 | `feat(brain-assist): agent gateway, ticket approvals and per-space policy` | `assist/tickets/agent_gateway.py`, approvals kind `tickets`, policy settings + UI | frozen-op replay; conflict after approval; burst rule; deny; approvals only by the token's person |
 | 8 | `feat(eri-coding-mcp): ticket tools, project-membership gate` | `eri-coding-mcp/server.py` (`_require_coding(repo)`), tools of §8.2 | owner path unchanged (golden); member without code flag refused; graph of another project refused |

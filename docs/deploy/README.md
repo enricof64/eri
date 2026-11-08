@@ -1,6 +1,6 @@
 # Deployment documentation
 
-Operational documentation for running Second Brain on a machine that is not the
+Operational documentation for running ERI on a machine that is not the
 author's: exposing it safely, wiring it to an identity provider, and getting it
 back after a disaster.
 

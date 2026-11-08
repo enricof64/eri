@@ -1,6 +1,6 @@
 # Developer guides
 
-These guides are task-oriented and written for people who fork Second Brain,
+These guides are task-oriented and written for people who fork ERI,
 and for the AI coding agents they work with. Read [`AGENTS.md`](../../AGENTS.md)
 first: it has the repo map, the exact CI commands and the hard rules. These
 pages assume you have read it.

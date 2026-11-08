@@ -631,7 +631,7 @@ writes only its own namespace. Plugins for third-party agent hosts live in
 
 | Add-on | What it does |
 |---|---|
-| [Hermes memory provider](integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. Installed into a Hermes instance, never started by the compose |
+| [Hermes memory provider](integrations/hermes/README.md) | Plugs ERI Brain into [Hermes Agent](https://github.com/NousResearch/hermes-agent) as its native memory: persona and relevant memories in every conversation, durable facts and conversation logs written back, identity→scope mapping fail-closed. Installed into a Hermes instance, never started by the compose. **ERI does not need Hermes**: `brain-assist` is the assistant harness; this add-on is only for people who already run Hermes |
 
 **Optional / side services** — not published as images; you build them from
 upstream on your machine, and ERI Brain works without them.
