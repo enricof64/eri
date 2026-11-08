@@ -3,10 +3,14 @@ package io.github.enricof64.eri.chat.projects
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.spaces.Space
 
-enum class WorkTab { CHAT, SETTINGS }
+enum class WorkTab { CHAT, MAPS, SETTINGS }
 
 object WorkProjectModel {
-    val TABS: List<WorkTab> = listOf(WorkTab.CHAT, WorkTab.SETTINGS)
+    val TABS: List<WorkTab> = listOf(WorkTab.CHAT, WorkTab.MAPS, WorkTab.SETTINGS)
+
+    /** The tabs of [p]: «Mappe» (SPEC §185) only for a project of a work space. */
+    fun tabsFor(p: HistoryProject): List<WorkTab> =
+        if (workRef(p)?.let { CodeMaps.available(it.first) } == true) TABS else TABS - WorkTab.MAPS
 
     /**
      * Extract space and project reference from a HistoryProject.

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Mappe» of a work project (SPEC §181, §185): the web's texts, read-only view + Genera/Aggiorna. -->
+<resources>
+    <string name="work_project_tab_maps">Maps</string>
+    <string name="maps_floorplan">Code map (Floorplan)</string>
+    <string name="maps_ready">Ready.</string>
+    <string name="maps_failed">The last run failed.</string>
+    <string name="maps_none">This project has no code map yet.</string>
+    <string name="maps_none_generate">This project has no code map yet: «Generate» prepares it in ERI Code, on the server.</string>
+    <string name="maps_queued">Queued (position %1$d).</string>
+    <string name="maps_waiting">Waiting: an ERI Code session is running, the map starts right after.</string>
+    <string name="maps_running">Being prepared (model calls so far: %1$d).</string>
+    <string name="maps_reason_no_repo">This project has no linked repository.</string>
+    <string name="maps_reason_no_local_repo">The project\'s repository has no local copy on the server: the map is generated from there.</string>
+    <string name="maps_reason_not_configured">Code maps are not configured on this server.</string>
+    <string name="maps_commit">Map of commit %1$s (%2$s)</string>
+    <string name="maps_behind">commits behind: %1$d</string>
+    <string name="maps_current">up to date with the last commit</string>
+    <string name="maps_last_failed">The last run did not succeed (%1$s).</string>
+    <string name="maps_open">Open the map</string>
+    <string name="maps_generate">Generate</string>
+    <string name="maps_update">Update</string>
+    <string name="maps_choice_model">Model</string>
+    <string name="maps_choice_local">Everything local</string>
+    <string name="maps_choice_haiku">Claude Haiku (cloud)</string>
+    <string name="maps_choice_language">Language of the map</string>
+    <string name="maps_cloud_policy">Claude Haiku is off: for this project an administrator chose the local model only.</string>
+    <string name="maps_next_local">Everything local: nothing leaves the server. On a large project the first map can take more than an hour.</string>
+    <string name="maps_next_refresh">Everything local: nothing leaves the server, it rereads only what changed.</string>
+    <string name="maps_next_cloud">With %1$s (cloud) the repository\'s code goes to Anthropic.</string>
+    <string name="maps_history">Earlier maps</string>
+    <string name="maps_error_load">Could not load the maps: %1$s</string>
+    <string name="maps_web_note">The project\'s «local only» setting is changed on the web (Projects → Maps).</string>
+</resources>

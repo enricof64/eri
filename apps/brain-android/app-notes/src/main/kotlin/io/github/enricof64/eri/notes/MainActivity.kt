@@ -43,6 +43,7 @@ import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Text shared from another app, waiting to become a new note. */
@@ -79,11 +80,39 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         // Back from «Accedi con <provider>»: the onboarding finishes it (SPEC §94.6).
         if (io.github.enricof64.eri.ui.oidc.OidcRedirects.offer(intent?.dataString)) return
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent == null) return
+        // SPEC §185: the home widget («+», a row) and a notification's tap
+        val request = when {
+            intent.action == ACTION_NEW_NOTE -> NoteRequest.New
+            intent.getStringExtra(EXTRA_NOTE) != null -> NoteRequest.Local(intent.getStringExtra(EXTRA_NOTE)!!)
+            else -> io.github.enricof64.eri.notes.push.NoteLink.parse(intent.dataString)?.remoteId?.let { NoteRequest.Remote(it) }
+        }
+        if (request != null) {
+            // the notification of another profile: switch to it first
+            val pid = intent.getStringExtra(EXTRA_PROFILE)
+            val st = notesContainer.profiles.state.value
+            if (pid != null && st.active?.id != pid && st.profiles.any { it.id == pid }) {
+                notesContainer.scope.launch { notesContainer.profiles.setActive(pid); NoteRequests.offer(request) }
+            } else NoteRequests.offer(request)
+            return
+        }
+        if (intent.action != Intent.ACTION_SEND) return
         sharedText(intent)?.let { shareRequests.value = it }
     }
 
     companion object {
+        const val EXTRA_NOTE = "io.github.enricof64.eri.notes.NOTE"
+        const val EXTRA_PROFILE = "io.github.enricof64.eri.notes.PROFILE"
+        const val ACTION_NEW_NOTE = "io.github.enricof64.eri.notes.NEW_NOTE"
+
+        fun newNoteIntent(context: android.content.Context): Intent =
+            Intent(context, MainActivity::class.java).setAction(ACTION_NEW_NOTE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        fun openNoteIntent(context: android.content.Context, localId: String): Intent =
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_NOTE, localId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         /** Subject (if any) as a heading, then the text. Null when nothing usable was shared. */
         fun sharedText(intent: Intent): String? {
             val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()

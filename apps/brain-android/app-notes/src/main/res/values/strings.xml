@@ -200,4 +200,22 @@
     <string name="drawing_offline">Saving a drawing needs the connection: it stays here, try again when online</string>
     <string name="drawing_needs_sync">The note is not on the server yet: try again in a moment</string>
     <string name="drawing_failed">Drawing not saved: %1$s</string>
+    <!-- notifications and widget (SPEC §185) -->
+    <string name="channel_notes">Notes</string>
+    <string name="channel_notes_desc">Notifications about your notes</string>
+    <string name="notif_settings_title">Notifications</string>
+    <string name="notif_settings_toggle">Notes notifications in ERI Note</string>
+    <string name="notif_settings_body">What ERI and the server tell you about your notes. Off: they arrive in ERI Brain.</string>
+    <string name="notif_settings_no_distributor">Install a UnifiedPush distributor (the ntfy app) to receive notifications.</string>
+    <string name="notif_settings_error">Registration failed: %1$s</string>
+    <string name="notif_settings_ok">Active on this phone.</string>
+    <string name="notif_settings_pending">Registering this phone…</string>
+    <string name="notif_settings_denied">Notifications are blocked for ERI Note: allow them in Android settings.</string>
+    <string name="notif_settings_system">Android notification settings</string>
+    <string name="widget_label">Notes</string>
+    <string name="widget_description">Your favourite and latest notes, and a new one.</string>
+    <string name="widget_title">Notes</string>
+    <string name="widget_empty">No notes yet</string>
+    <string name="widget_no_profile">Open ERI Note to connect a profile</string>
+    <string name="widget_new_note">New note</string>
 </resources>

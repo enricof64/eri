@@ -49,8 +49,9 @@ data class WorkProjectActions(
 )
 
 /**
- * The page of an ERI Work project in ERI Chat: Chat and Settings tabs only.
- * Code, Architecture, Tickets, and Folders tabs live in ERI Work (ERI Brain app and dashboard).
+ * The page of an ERI Work project in ERI Chat: Chat, Mappe (read-only code maps with
+ * «Genera / Aggiorna», SPEC §185) and Settings. Code, Architecture, Tickets and Folders
+ * live in ERI Work (ERI Brain app and dashboard).
  */
 @Composable
 fun WorkProjectPage(
@@ -61,19 +62,21 @@ fun WorkProjectPage(
 ) {
     val c = BrainTheme.colors
     var tab by rememberSaveable(p.id) { mutableStateOf(WorkTab.CHAT) }
+    val tabs = WorkProjectModel.tabsFor(p)
 
     Column(modifier.fillMaxSize().background(c.bg)) {
         PageTopBar(p.name, actions.onBack, subtitle = stringResource(R.string.work_project_managed))
 
         TabRow(
-            selectedTabIndex = WorkProjectModel.TABS.indexOf(tab),
+            selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0),
             containerColor = c.bg,
             contentColor = c.t1,
             divider = {},
         ) {
-            WorkProjectModel.TABS.forEach { t ->
+            tabs.forEach { t ->
                 val label = when (t) {
                     WorkTab.CHAT -> stringResource(R.string.work_project_tab_chat)
+                    WorkTab.MAPS -> stringResource(R.string.work_project_tab_maps)
                     WorkTab.SETTINGS -> stringResource(R.string.work_project_tab_settings)
                 }
                 Tab(selected = t == tab, onClick = { tab = t },
@@ -81,6 +84,11 @@ fun WorkProjectPage(
             }
         }
 
+        val ref = WorkProjectModel.workRef(p)
+        if (tab == WorkTab.MAPS && ref != null) {
+            CodeMapsPane(ref.first, ref.second)
+            return@Column
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
@@ -94,7 +102,7 @@ fun WorkProjectPage(
                     }
                     chats()
                 }
-                WorkTab.SETTINGS -> settingsItems(p, actions)
+                WorkTab.SETTINGS, WorkTab.MAPS -> settingsItems(p, actions)
             }
         }
     }
