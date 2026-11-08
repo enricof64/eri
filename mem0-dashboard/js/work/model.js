@@ -629,3 +629,63 @@ export function parseDraft(json) {
   };
   return draftIsBlank(draft) ? null : draft;
 }
+
+// ── «Mappe» (SPEC §181): the project's code maps ────────────────────────────
+
+export const MAPS_ACTIVE = ['queued', 'waiting', 'running'];
+
+/** The map page for a sandboxed iframe and «Apri» (the space from the path). */
+export function mapsViewUrl(sid, pid) {
+  const enc = encodeURIComponent;
+  return `/assist/v1/app/spaces/${enc(sid)}/projects/${enc(pid)}/maps/floorplan/view`;
+}
+
+/**
+ * The tab's state from `GET …/maps`:
+ * `phase` none | active | ready | failed | unavailable; the job's `state`,
+ * `position` and `progress` while active; for a map, its short `commit`,
+ * `behind` (null = unknown), `stale`; the last job's `error` when it failed
+ * (a map may still be there); `action` generate | update | null.
+ */
+export function mapsState(d) {
+  const st = (d && d.status) || null;
+  const meta = (d && d.meta) || null;
+  const active = !!st && MAPS_ACTIVE.includes(st.state);
+  const failed = !!st && st.state === 'failed';
+  let phase = 'none';
+  if (active) phase = 'active';
+  else if (meta) phase = 'ready';
+  else if (failed) phase = 'failed';
+  else if (d && d.available === false) phase = 'unavailable';
+  const behind = d && Number.isInteger(d.behind) ? d.behind : null;
+  return {
+    phase,
+    state: st ? st.state : '',
+    position: active && Number.isInteger(st.position) ? st.position : null,
+    progress: active ? st.progress || null : null,
+    error: failed ? String(st.error || 'error') : '',
+    commit: meta && meta.commit ? String(meta.commit).slice(0, 7) : '',
+    behind,
+    stale: behind !== null && behind > 0,
+    reason: (d && d.reason) || '',
+    action: d && d.can_generate && !active ? (meta ? 'update' : 'generate') : null,
+  };
+}
+
+/** «12 min» / «1 h 5 min» from seconds ('' when unknown). */
+export function mapsDuration(sec) {
+  const s = Number(sec);
+  if (!Number.isFinite(s) || s <= 0) return '';
+  const m = Math.max(1, Math.round(s / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+/** «1,2 M» / «850 k» / «900» tokens. */
+export function mapsTokens(n, lang = 'en') {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  const f = x => x.toLocaleString(lang, { maximumFractionDigits: 1 });
+  if (v >= 1e6) return `${f(v / 1e6)} M`;
+  if (v >= 1e3) return `${f(Math.round(v / 1e3))} k`;
+  return String(Math.round(v));
+}

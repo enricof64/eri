@@ -219,6 +219,25 @@ class Settings:
     py_packages: Tuple[str, ...] = ("numpy", "pandas", "python-dateutil", "matplotlib",
                                     "numpy-financial", "openpyxl", "tzdata")
     py_scratch_days: float = 7.0
+    # Code maps (SPEC §181): Floorplan runs in a `maps` job of the sandbox.
+    # `maps_dir`: the server-side store (CODE_MAPS_DIR, default <state>/maps);
+    # `maps_network`: an INTERNAL network whose only peer is the egress proxy,
+    # in every regime (default: the sandbox network, refused when not
+    # internal); the model (a local alias, SPEC §181 decision 7); the wall
+    # time and the token cap of one run (input + output, cache reads not
+    # counted); the store's size cap per project; how many runs of the
+    # history are kept.
+    maps_enabled: bool = True
+    maps_dir: str = ""
+    maps_network: str = ""
+    maps_model: str = "eri-nothink"
+    maps_context: int = 122880
+    maps_timeout_s: float = 7200.0
+    maps_max_tokens: int = 3_000_000
+    maps_max_mb: float = 50.0
+    maps_history: int = 10
+    maps_mem: str = "6g"
+    maps_cpus: str = "4"
 
     @staticmethod
     def from_env() -> "Settings":
@@ -338,6 +357,18 @@ class Settings:
                 "CODE_PYTHON_PACKAGES", "numpy,pandas,python-dateutil,matplotlib,numpy-financial,openpyxl,tzdata"
             ).split(",") if x.strip()),
             py_scratch_days=max(0.1, _num("CODE_PYTHON_SCRATCH_DAYS", 7)),
+            maps_enabled=e.get("CODE_MAPS", "1").strip().lower() not in ("0", "false", "no", "off"),
+            maps_dir=(e.get("CODE_MAPS_DIR", "").strip().rstrip("/") or os.path.join(state, "maps")),
+            maps_network=(e.get("CODE_MAPS_NETWORK", "").strip()
+                          or e.get("CODE_SANDBOX_NETWORK", "code-sandbox")),
+            maps_model=e.get("CODE_MAPS_MODEL", "").strip() or "eri-nothink",
+            maps_context=max(8192, _int("CODE_MAPS_CONTEXT", 122880)),
+            maps_timeout_s=max(60.0, _num("CODE_MAPS_TIMEOUT_S", 7200)),
+            maps_max_tokens=max(10_000, _int("CODE_MAPS_MAX_TOKENS", 3_000_000)),
+            maps_max_mb=max(1.0, _num("CODE_MAPS_MAX_MB", 50)),
+            maps_history=max(1, _int("CODE_MAPS_HISTORY", 10)),
+            maps_mem=e.get("CODE_MAPS_MEM", "").strip() or "6g",
+            maps_cpus=e.get("CODE_MAPS_CPUS", "").strip() or "4",
         )
 
     def host_path(self, runner_path: str) -> str:

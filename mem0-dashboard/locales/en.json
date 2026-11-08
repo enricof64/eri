@@ -4315,7 +4315,8 @@
         "note": "Notes",
         "documenti": "Documents",
         "chat": "Chat",
-        "membri": "Members"
+        "membri": "Members",
+        "mappe": "Maps"
       },
       "stat": {
         "open": "open tickets",
@@ -4453,7 +4454,59 @@
       "color": "Project colour",
       "color_clear": "No colour",
       "color_hint": "The project's chat folder takes this colour too",
-      "color_unavailable": "Colour is not available on this server yet"
+      "color_unavailable": "Colour is not available on this server yet",
+      "maps": {
+        "title": "Maps",
+        "floorplan": "Code map (Floorplan)",
+        "phase": {
+          "none": "No map",
+          "active": "Running",
+          "ready": "Ready",
+          "failed": "Failed",
+          "unavailable": "Unavailable"
+        },
+        "queued": "Queued (position {position}).",
+        "queued_toast": "Map queued (position {position}): it starts as soon as the server is free.",
+        "waiting": "Waiting: an ERI Code session is running, the map starts right after.",
+        "running": "Being made: {calls} model calls, {tokens} tokens so far.",
+        "none": "This project has no code map yet.",
+        "none_generate": "This project has no code map yet: «Generate» makes one in ERI Code, on the server.",
+        "generate": "Generate",
+        "update": "Update",
+        "open": "Open",
+        "commit": "Map of commit {commit} ({when})",
+        "behind_one": "the main branch is {count} commit ahead",
+        "behind_other": "the main branch is {count} commits ahead",
+        "current": "up to date with the latest commit",
+        "model": "made with {model}",
+        "tokens": "{tokens} tokens",
+        "coverage": "{described} of {files} files described",
+        "health": "Health: {count} important warnings (secrets in the code, open endpoints). Open the map and press «Health».",
+        "health_code_only": "The «Health» list (where secrets sit, open endpoints) is shown only to people with the code permission.",
+        "local_hint": "The map stays on the server, never in the repository. Updates use the local model.",
+        "next_cloud": "First map with {model} (cloud): the repository's code is sent to the model's provider. Later updates use the local model.",
+        "next_local": "First map with the local model: nothing leaves the server. On a large project it can take more than an hour.",
+        "next_refresh": "Update with the local model: it re-reads only what changed.",
+        "force_local": "First map with the local model only (no code to the cloud)",
+        "frame_title": "Code map",
+        "generate_error": "That did not work: {message}",
+        "error": {
+          "timeout": "The last run went over the time limit.",
+          "token_cap": "The last run went over the token limit.",
+          "outside_changes": "The last run touched files outside the map and was discarded.",
+          "head_moved": "The last run made a commit and was discarded.",
+          "no_map": "The last run produced no map.",
+          "engine_failed": "The last run stopped.",
+          "interrupted": "The last run was interrupted by a server restart.",
+          "maps.network": "The maps network is not isolated: run refused.",
+          "other": "The last run failed ({code})."
+        },
+        "reason": {
+          "no_repo": "This project has no linked repository.",
+          "no_local_repo": "The project's repository has no local copy on the server: the map is made from it.",
+          "not_configured": "Code maps are not configured on this server."
+        }
+      }
     },
     "ticket": {
       "title": "Tickets",

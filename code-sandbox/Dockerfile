@@ -50,6 +50,23 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r /
 COPY eri-pi/core/package.json /opt/eri/eri-pi/package.json
 COPY eri-pi/core/src /opt/eri/eri-pi/src
 COPY eri-pi/core/policy/platforms.json /opt/eri/eri-pi/policy/platforms.json
+# Code maps (SPEC §181): Floorplan's skill folder at a pinned commit for the
+# runner's `maps` jobs (code_runner/maps.py FLOORPLAN_COMMIT must match; a test
+# checks it). Its own CHECKSUMS.txt is verified file by file, and that file's
+# hash is pinned here, so neither a moved tag nor a changed file goes through.
+# Never fetched at run time. MIT; it bundles elkjs (EPL-2.0) and fonts (OFL)
+# into every map: THIRD_PARTY_NOTICES.md.
+ARG FLOORPLAN_COMMIT=70be3f40f9c2e061290b76027f180d9ff892edd6
+ARG FLOORPLAN_CHECKSUMS_SHA256=92b147aac5e6d254396699802242b2cff302a6fe1da722ac1d6a695136137da5
+RUN git init --quiet /tmp/floorplan && cd /tmp/floorplan \
+ && git fetch --quiet --depth 1 https://github.com/haydenschmitty/floorplan.git "$FLOORPLAN_COMMIT" \
+ && git -c advice.detachedHead=false checkout --quiet FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$FLOORPLAN_COMMIT" \
+ && echo "$FLOORPLAN_CHECKSUMS_SHA256  CHECKSUMS.txt" | sha256sum -c --quiet \
+ && grep -v '^#' CHECKSUMS.txt | sha256sum -c --quiet \
+ && mkdir -p /opt/eri/maps && cp -r skills/floorplan /opt/eri/maps/floorplan \
+ && cp LICENSE /opt/eri/maps/floorplan/LICENSE \
+ && cd / && rm -rf /tmp/floorplan
 ENV PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1 \
     OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1
 WORKDIR /work

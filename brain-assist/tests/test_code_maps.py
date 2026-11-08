@@ -1,0 +1,295 @@
+"""Code maps of a work project, the «Mappe» tab (SPEC §181 P1).
+
+* the tab follows the project's READ permission; generating needs the code
+  permission from the person's own client; outside the space: 404;
+* the runner is asked for the project's folder (code_path first, else a
+  remote that is the primary), never a path from the client;
+* the map page: the artifacts' `html` CSP (opaque origin, no network),
+  Floorplan's export shape (no folder path, no git remotes, no Ask bar), and
+  the Health block only with the code permission (removed, not hidden);
+* the meta a reader gets has no Health counts and no agent report.
+Fictional people and projects only."""
+import json
+
+import httpx
+import pytest
+
+from assist import code_maps, spaces
+from test_work_hub import BASE, H, PID, WS, _ctx, world  # noqa: F401
+
+RUNNER_MAPS = f"runner/maps/{WS}/{PID}"
+GRAPH = {"project": {"name": "Acme"}, "meta": {"root": "/srv/projects/acme", "repos": [
+    {"name": "acme", "remote": "https://user:tok@example.com/acme/care.git", "head": "abc"}]},
+    "files": [{"p": "app.py", "note": "x"}], "flows": [], "tour": [],
+    "health": {"summary": {"high": 2}, "issues": [{"id": "secret:app.py", "severity": "high"}]}}
+HTML = ('<!doctype html><html><head></head><body><script>window.FLOORPLAN = '
+        + json.dumps(GRAPH) + ';</script><script>render()</script></body></html>')
+META = {"tool": "floorplan", "commit": "a" * 40, "generated_at": "2026-11-08T01:00:00Z", "model": "eri-nothink",
+        "stats": {"files": 10, "files_described": 10, "health_high": 2}, "summary": "Report: 2 high"}
+
+
+@pytest.fixture
+def maps_world(fake, world, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CODE_RUNNER_URL", "http://runner")
+    monkeypatch.setenv("CODE_RUNNER_TOKEN", "rt")
+    box = {"calls": [], "jobs": [], "code": True, "status": {"state": "done", "id": "j1"}, "meta": META,
+           "folders": [{"path": "acme-care", "remotes": [{"name": "origin", "url": "git@github.com:acme/care.git"}]},
+                       {"path": "other", "remotes": [{"name": "origin", "url": "https://github.com/acme/other"}]}]}
+
+    def ctx(r):
+        res = _ctx(r.url.params.get("as_user"))
+        if res.status_code != 200:
+            return res
+        body = json.loads(res.content)
+        body["code"] = box["code"]
+        return httpx.Response(200, json=body)
+    fake.routes[f"GET mem0/v1/internal/spaces/{WS}/context"] = ctx
+    spaces.reset_cache()
+    fake.routes[f"GET {BASE}/projects"] = lambda r: httpx.Response(200, json={"projects": [
+        {"id": PID, "slug": "acme-care", "key": "ACME", "name": "Acme Care", "status": "active",
+         "has_repo": True, "links": [
+             {"kind": "repo", "ref": "https://github.com/acme/care", "role": "primary", "meta": {}}]}]})
+
+    def projects(r):
+        assert r.headers["authorization"] == "Bearer rt"
+        return httpx.Response(200, json={"results": box["folders"]})
+
+    def state(r):
+        box["calls"].append(dict(r.url.params))
+        return httpx.Response(200, json={"status": box["status"], "meta": box["meta"], "history": [box["meta"]],
+                                         "enabled": True, "head": {"branch": "main", "commit": "b" * 40},
+                                         "behind": 3})
+
+    def jobs(r):
+        body = json.loads(r.content)
+        box["jobs"].append(body)
+        return httpx.Response(200, json={"job": {"id": "j2", "state": "queued", "position": 1}})
+
+    def file_(r):
+        box["file"] = r.url.params.get("path")
+        return httpx.Response(200, content=HTML.encode(), headers={"content-type": "text/html"})
+    fake.routes["GET runner/projects"] = projects
+    fake.routes[f"GET {RUNNER_MAPS}"] = state
+    fake.routes["POST runner/maps/jobs"] = jobs
+    fake.routes[f"GET {RUNNER_MAPS}/file"] = file_
+    return box
+
+
+def _set_code(box, on):
+    box["code"] = on
+    spaces.reset_cache()
+
+
+def test_the_tab_state_with_the_folder_and_staleness(client, maps_world):
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["available"] is True and d["can_generate"] is True and d["health"] is True
+    assert d["behind"] == 3 and d["head"]["commit"] == "b" * 40
+    assert d["meta"]["summary"] == "Report: 2 high" and d["meta"]["stats"]["health_high"] == 2
+    # the folder whose remote IS the primary, not the other one
+    assert maps_world["calls"] == [{"repo": "acme-care"}]
+
+
+def test_a_reader_without_the_code_permission_sees_no_health(client, maps_world):
+    _set_code(maps_world, False)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["available"] is True and d["can_generate"] is False and d["health"] is False
+    assert "summary" not in d["meta"] and "health_high" not in d["meta"]["stats"]
+    assert d["meta"]["stats"]["files"] == 10
+    assert all("summary" not in m for m in d["history"])
+
+
+def test_generate_queues_a_job_for_the_projects_folder(client, maps_world):
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["job"]["state"] == "queued"
+    assert maps_world["jobs"] == [{"space_id": WS, "project_id": PID, "repo": "acme-care", "tool": "floorplan",
+                                   "requested_by": "alice", "reason": "manual"}]
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={"tool": "archify"})
+    assert r.status_code == 422
+
+
+def test_generate_needs_the_code_permission_and_the_persons_client(client, fake, maps_world):
+    _set_code(maps_world, False)
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert r.status_code == 403 and maps_world["jobs"] == []
+    _set_code(maps_world, True)
+    fake.add_token("sbmcp_cron", "alice", ["alice"], name="hermes-cron")
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate",
+                    headers={"Authorization": "Bearer sbmcp_cron", "X-Brain-Space": WS}, json={})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "code.client_forbidden"
+    assert maps_world["jobs"] == []
+
+
+def test_no_local_folder_cannot_generate(client, maps_world):
+    maps_world["folders"] = [maps_world["folders"][1]]
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["reason"] == "no_local_repo" and d["can_generate"] is False
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.no_local_repo"
+
+
+def test_outside_the_space_is_404(client, maps_world):
+    for method, url in (("get", f"/v1/app/spaces/{WS}/projects/{PID}/maps"),
+                        ("post", f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate")):
+        r = getattr(client, method)(url, headers={"Authorization": "Bearer sbmcp_bob", "X-Brain-Space": WS},
+                                    **({"json": {}} if method == "post" else {}))
+        assert r.status_code == 404
+    r = client.get(f"/v1/app/spaces/{WS}/projects/pr_01JZZZZZZZZZZZZZZZZZZZZZZZ/maps", headers=H)
+    assert r.status_code == 404
+
+
+def test_the_map_page_is_sandboxed_and_exported(client, maps_world):
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/floorplan/view"
+    r = client.get(url, headers={"Authorization": "Bearer sbmcp_alice"})      # an iframe: no X-Brain-Space
+    assert r.status_code == 200, r.text
+    csp = r.headers["content-security-policy"]
+    assert csp.startswith("sandbox allow-scripts") and "connect-src 'none'" in csp
+    assert "default-src 'none'" in csp and "allow-same-origin" not in csp
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["cache-control"] == "private, no-store"
+    assert maps_world["file"] == "floorplan/index.html"
+    g = _graph(r.text)
+    assert g["meta"]["root"] is None and g["meta"]["repos"] == [{"name": "acme", "head": "abc"}]
+    assert g["meta"]["exported"]["include"] == ["flows", "notes", "recent", "health"]
+    assert g["health"]["summary"]["high"] == 2
+    assert "tok@" not in r.text and "/srv/projects" not in r.text
+    assert client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify/view", headers=H).status_code == 404
+    r = client.get(url, headers={"Authorization": "Bearer sbmcp_bob"})
+    assert r.status_code == 404
+
+
+def test_the_map_page_of_a_reader_has_no_health_block(client, maps_world):
+    _set_code(maps_world, False)
+    r = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps/floorplan/view", headers=H)
+    g = _graph(r.text)
+    assert "health" not in g and "secret:app.py" not in r.text
+    assert g["meta"]["exported"]["include"] == ["flows", "notes", "recent"]
+
+
+def _graph(page):
+    a = page.index(code_maps.MARK) + len(code_maps.MARK)
+    return json.loads(page[a:page.index(code_maps.END, a)])
+
+
+def test_floorplan_view_keeps_the_page_and_escapes_the_data():
+    g = {"meta": {}, "project": {"name": "</script><script>alert(1)</script>"}}
+    html = "<p>x</p><script>window.FLOORPLAN = " + json.dumps(g) + ";</script><p>y</p>"
+    out = code_maps.floorplan_view(html, health=False, now=0)
+    assert out.startswith("<p>x</p>") and out.endswith("<p>y</p>")
+    assert "</script><script>alert" not in out
+    assert _graph(out)["project"]["name"] == "</script><script>alert(1)</script>"
+    from assist.errors import ApiError
+    for bad in ("<html></html>", "<script>window.FLOORPLAN = {nope;</script>", "<script>window.FLOORPLAN = [1];</script>"):
+        with pytest.raises(ApiError):
+            code_maps.floorplan_view(bad, health=True)
+
+
+# ── the model of a run (owner decisions 7 and 8) ────────────────────────────
+
+SC = "w-7k2m9q4z"
+
+
+def _byok(monkeypatch, tmp_path, upstream="claude-haiku-4-5-20251001", budget=10.0, enabled=1):
+    import time as _t
+
+    from assist import model_registry, paid_models
+    monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "paid.sqlite"))
+    now = _t.time()
+    paid_models._q("INSERT INTO paid_providers (id, owner, kind, label, key_enc, key_hint, monthly_budget, currency,"
+                   " created, updated, last_check, space_id, added_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   ("p3f", SC, "anthropic", "Anthropic", "x", "…abcd", budget, "USD", now, now, now, WS, "alice"))
+    paid_models._q("INSERT INTO paid_models (id, provider_id, owner, upstream, label, uses, code_roles, cost,"
+                   " context_window, max_tokens, enabled, synced, litellm_id, note, created)"
+                   " VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)",
+                   (f"p3f/{upstream}", "p3f", SC, upstream, "Claude Haiku", '["chat"]', "[]",
+                    '{"input_per_mtok": 1, "output_per_mtok": 5, "currency": "USD"}', 200000, 16384, enabled,
+                    "lid", "", now))
+    model_registry.reset()
+    return f"p3f/{upstream}"
+
+
+def _state(maps_world, fake, meta, settings=None):
+    def state(r):
+        return httpx.Response(200, json={"status": None, "meta": meta, "history": [], "enabled": True,
+                                         "settings": settings or {"initial_model": "auto"},
+                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40}, "behind": 0})
+    fake.routes[f"GET {RUNNER_MAPS}"] = state
+
+
+def test_the_first_map_runs_on_the_spaces_haiku_and_refreshes_run_locally(client, fake, maps_world,
+                                                                         monkeypatch, tmp_path):
+    mid = _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, None)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["next_run"]["kind"] == "initial" and d["next_run"]["cloud"] is True
+    assert d["next_run"]["model"] == mid and d["next_run"]["vendor"] == "anthropic"
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert r.status_code == 200, r.text
+    job = maps_world["jobs"][-1]
+    assert job["model"] == mid and job["cloud"] is True and job["context_window"] == 200000
+    # once a map exists: the local model, nothing leaves the server
+    _state(maps_world, fake, META)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["next_run"] == {"kind": "refresh", "model": "eri-nothink", "cloud": False}
+    client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert "model" not in maps_world["jobs"][-1] and "cloud" not in maps_world["jobs"][-1]
+
+
+def test_a_project_can_force_the_local_model_and_without_byok_it_is_local(client, fake, maps_world,
+                                                                          monkeypatch, tmp_path):
+    _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, None, {"initial_model": "local"})
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["next_run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+    monkeypatch.setenv("CODE_MAPS_INITIAL_MODEL", "local")
+    _state(maps_world, fake, None)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["next_run"]["cloud"] is False
+
+
+def test_no_byok_model_means_a_local_first_map(client, fake, maps_world, monkeypatch, tmp_path):
+    monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "empty.sqlite"))
+    _state(maps_world, fake, None)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["next_run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+
+
+def test_a_used_up_budget_refuses_a_cloud_first_map(client, fake, maps_world, monkeypatch, tmp_path):
+    from assist import paid_models
+    mid = _byok(monkeypatch, tmp_path, budget=1.0)
+    paid_models.record("alice", mid, "chat", "x", 1_000_000, 0)
+    _state(maps_world, fake, None)
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert r.status_code == 402 and maps_world["jobs"] == []
+
+
+def test_a_finished_cloud_run_is_recorded_once_on_the_spaces_key(client, fake, maps_world, monkeypatch, tmp_path):
+    from assist import paid_models
+    mid = _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, {**META, "model": mid, "cloud": True, "job_id": "j9", "requested_by": "alice",
+                              "input_tokens": 300_000, "output_tokens": 40_000})
+    for _ in range(2):
+        client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H)
+    rows = paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
+    assert len(rows) == 1 and rows[0]["ref"] == "j9" and rows[0]["amount"] == 0.5
+
+
+def test_settings_are_an_owner_or_admin_choice(client, fake, maps_world):
+    seen = []
+    fake.routes[f"PUT {RUNNER_MAPS}/settings"] = lambda r: (seen.append(json.loads(r.content)),
+                                                            httpx.Response(200, json={"settings": {
+                                                                "initial_model": "local"}}))[1]
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/settings"
+    r = client.put(url, headers=H, json={"initial_model": "local"})
+    assert r.status_code == 200 and r.json()["settings"] == {"initial_model": "local"}
+    assert seen == [{"initial_model": "local"}]
+    assert client.put(url, headers=H, json={"initial_model": "cloud"}).status_code == 422
+
+    def member(r):
+        res = _ctx(r.url.params.get("as_user"))
+        body = json.loads(res.content)
+        body["role"] = "member"
+        return httpx.Response(200, json=body)
+    fake.routes[f"GET mem0/v1/internal/spaces/{WS}/context"] = member
+    spaces.reset_cache()
+    r = client.put(url, headers=H, json={"initial_model": "auto"})
+    assert r.status_code == 403 and len(seen) == 1

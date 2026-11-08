@@ -295,6 +295,7 @@ build tools only, not shipped.
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
 | `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
 | `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |
+| [Floorplan](https://github.com/haydenschmitty/floorplan) 0.6.3 (commit `70be3f4`, © 2026 Hayden Smith), the skill folder only, fetched at build and checked against its `CHECKSUMS.txt` (not vendored in this repository) | `code-sandbox` (`/opt/eri/maps/floorplan`, run by the runner's code maps jobs, SPEC §181) | MIT (its `LICENSE` is copied next to it). It bundles [elkjs](https://github.com/kieler/elkjs) (EPL-2.0, `assets/vendor/elkjs-LICENSE.md`) and the Inter and JetBrains Mono fonts (OFL-1.1, `assets/vendor/fonts/*-LICENSE.txt`), which it inlines into every map it builds; the maps stay on the server |
 
 ### 2.6 Base images
 

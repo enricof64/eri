@@ -2,7 +2,10 @@
  * Progetti — the work space's projects, and the project page with its tabs
  * (approved Lavoro shell; design work-phase2 §9; SPEC §61–§63, §68).
  *
- *   Panoramica · Ticket · Codice · File · Architettura · Note · Documenti · Chat · Membri
+ *   Panoramica · Ticket · Codice · Mappe · File · Architettura · Note · Documenti · Chat · Membri
+ *
+ * «Mappe» (SPEC §181): the project's code maps (Floorplan), made by ERI Code's
+ * sandbox on the local model, shown in a sandboxed frame.
  *
  * «File» (SPEC §147): the project's local folder, read-only (code-files-ui.js).
  *
@@ -32,7 +35,7 @@ import { sourceOf } from '../chat/code-files.js';
 import { mountCodeFiles } from '../chat/code-files-ui.js';
 
 const KEY = 'sb-work-project';
-const TABS = ['panoramica', 'ticket', 'codice', 'file', 'architettura', 'note', 'documenti', 'chat', 'membri'];
+const TABS = ['panoramica', 'ticket', 'codice', 'mappe', 'file', 'architettura', 'note', 'documenti', 'chat', 'membri'];
 
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
@@ -41,6 +44,7 @@ let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '
   all: [], multi: false };
 
 let archRefreshTimer = null;
+let mapsTimer = null;
 let archMessageListenerInstalled = false;
 let currentArchIframe = null;
 let archExportTimer = null;
@@ -209,10 +213,11 @@ async function renderTab() {
   const tab = S.tab;
   const pid = S.pid;
   archStopRefresh();
+  mapsStop();
   let contentHtml;
   try {
     contentHtml = await ({
-      panoramica: tabOverview, ticket: tabTickets, codice: tabCode, file: tabFiles, architettura: tabArchitecture, note: tabNotes,
+      panoramica: tabOverview, ticket: tabTickets, codice: tabCode, mappe: tabMaps, file: tabFiles, architettura: tabArchitecture, note: tabNotes,
       documenti: tabDocs, chat: tabChats, membri: tabMembers,
     }[tab])();
   } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
@@ -601,6 +606,120 @@ async function tabArchitecture() {
     </section>`;
 }
 
+// Mappe (SPEC §181): the code maps of the project's primary repository.
+// Floorplan's map in a sandboxed frame (opaque origin, no network); its
+// Health list only with the code permission (the server leaves it out).
+function mapsStop() {
+  if (mapsTimer) { clearTimeout(mapsTimer); mapsTimer = null; }
+}
+
+function mapsPoll(pid) {
+  mapsStop();
+  mapsTimer = setTimeout(() => {
+    mapsTimer = null;
+    if (root && root.isConnected && S.tab === 'mappe' && S.pid === pid) renderTab();
+  }, 10000);
+}
+
+async function tabMaps() {
+  if (M.isPersonalSid(S.sid)) {
+    return card('map', t('tab.progetti.maps.title'), '', empty(t('tab.progetti.work_only')));
+  }
+  const pid = S.pid;
+  const d = await W.maps(S.sid, pid);
+  const m = M.mapsState(d);
+  const meta = d.meta || {};
+  const st = meta.stats || {};
+  const rows = [];
+  if (m.phase === 'active') {
+    const pr = m.progress || {};
+    rows.push(note(m.state === 'running'
+      ? t('tab.progetti.maps.running', { calls: pr.llm_calls || 0, tokens: M.mapsTokens((pr.input_tokens || 0) + (pr.output_tokens || 0), lang) || '0' })
+      : m.state === 'waiting' ? t('tab.progetti.maps.waiting')
+        : t('tab.progetti.maps.queued', { position: m.position || 1 })));
+    mapsPoll(pid);
+  }
+  if (m.error) rows.push(note(t(`tab.progetti.maps.error.${m.error}`, null, t('tab.progetti.maps.error.other', { code: m.error }))));
+  if (m.phase === 'unavailable' || (m.phase === 'none' && m.reason)) {
+    rows.push(empty(t(`tab.progetti.maps.reason.${m.reason || 'not_configured'}`, null, t('tab.progetti.maps.reason.not_configured'))));
+  } else if (!d.meta && m.phase !== 'active') {
+    rows.push(empty(t(d.can_generate ? 'tab.progetti.maps.none_generate' : 'tab.progetti.maps.none')));
+  }
+  let frameHtml = '';
+  if (d.meta) {
+    const when = M.archWhen(meta.generated_at, lang);
+    const facts = [
+      t('tab.progetti.maps.commit', { commit: m.commit, when }),
+      m.behind === null ? '' : m.stale ? t('tab.progetti.maps.behind', { count: m.behind }) : t('tab.progetti.maps.current'),
+    ].filter(Boolean).join(' · ');
+    const made = [
+      meta.model ? t('tab.progetti.maps.model', { model: meta.model }) : '',
+      M.mapsDuration(meta.duration_s),
+      M.mapsTokens((meta.input_tokens || 0) + (meta.output_tokens || 0), lang) ? t('tab.progetti.maps.tokens', { tokens: M.mapsTokens((meta.input_tokens || 0) + (meta.output_tokens || 0), lang) }) : '',
+    ].filter(Boolean).join(' · ');
+    const cover = st.files ? t('tab.progetti.maps.coverage', { described: st.files_described || 0, files: st.files }) : '';
+    rows.push(`<p class="wk-row-meta">${escHtml(facts)}</p>`);
+    if (made) rows.push(`<p class="wk-row-meta">${escHtml(made)}</p>`);
+    if (cover) rows.push(`<p class="wk-row-meta">${escHtml(cover)}</p>`);
+    if (d.health && Number.isInteger(st.health_high)) rows.push(note(t('tab.progetti.maps.health', { count: st.health_high })));
+    if (!d.health) rows.push(note(t('tab.progetti.maps.health_code_only')));
+    const url = M.mapsViewUrl(S.sid, pid);
+    frameHtml = `<div class="wk-arch-body">
+        <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+          title="${escHtml(t('tab.progetti.maps.frame_title'))}" src="${escHtml(url)}"></iframe></div>`;
+  }
+  // SPEC §181 decisions 7/8: a first map may run on the space's Claude Haiku
+  // (the code goes to the provider); every refresh runs on the local model
+  const nr = d.next_run || null;
+  if (nr && m.action) {
+    rows.push(note(nr.cloud
+      ? t('tab.progetti.maps.next_cloud', { model: nr.label || nr.model })
+      : t(nr.kind === 'refresh' ? 'tab.progetti.maps.next_refresh' : 'tab.progetti.maps.next_local')));
+  }
+  if (d.can_manage && !d.meta && d.settings) {
+    const local = d.settings.initial_model === 'local';
+    rows.push(`<label class="wk-check"><input type="checkbox" data-maps-local${local ? ' checked' : ''}>
+      <span>${escHtml(t('tab.progetti.maps.force_local'))}</span></label>`);
+  }
+  const actions = [];
+  if (m.action) {
+    actions.push(`<button type="button" class="wk-btn wk-btn--primary" data-act="maps-generate">${icon(m.action === 'update' ? 'refresh' : 'add', { size: 17 })} ${escHtml(t(`tab.progetti.maps.${m.action}`))}</button>`);
+  }
+  if (d.meta) {
+    actions.push(`<a class="wk-btn wk-btn--ghost" href="${escHtml(M.mapsViewUrl(S.sid, pid))}" target="_blank" rel="noopener noreferrer">${icon('open_in_new', { size: 16 })} ${escHtml(t('tab.progetti.maps.open'))}</a>`);
+  }
+  const actionsHtml = actions.join('');
+  const bodyHtml = rows.join('') + (actionsHtml ? `<div class="wk-actions">${actionsHtml}</div>` : '')
+    + note(t('tab.progetti.maps.local_hint'));
+  return `<section class="wk-card wk-arch">
+      <header class="wk-card-head">${icon('map', { size: 19, cls: 'wk-card-icon' })}
+        <h2 class="wk-card-title">${escHtml(t('tab.progetti.maps.floorplan'))}</h2>
+        <span class="wk-meta">${escHtml(t(`tab.progetti.maps.phase.${m.phase}`))}</span></header>
+      ${bodyHtml}${frameHtml}
+    </section>`;
+}
+
+async function mapsSetLocal(on) {
+  try {
+    await W.mapsSettings(S.sid, S.pid, { initial_model: on ? 'local' : 'auto' });
+  } catch (e) {
+    toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
+  }
+  return renderTab();
+}
+
+async function mapsGenerate(btn) {
+  btn.disabled = true;
+  try {
+    const r = await W.mapsGenerate(S.sid, S.pid);
+    const job = (r && r.job) || {};
+    toast(t('tab.progetti.maps.queued_toast', { position: job.position || 1 }));
+  } catch (e) {
+    toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
+  }
+  return renderTab();
+}
+
 // «Grafo» (SPEC §87): the fork graph, laid out by the server; filters, search, a commit's detail
 function graphState() {
   if (!S.graph || S.graph.pid !== S.pid) {
@@ -744,6 +863,8 @@ async function setColor(color) {
 function onChange(e) {
   const c = e.target.closest && e.target.closest('[data-act-color]');
   if (c) setColor(c.value);
+  const ml = e.target.closest && e.target.closest('[data-maps-local]');
+  if (ml) mapsSetLocal(ml.checked);
 }
 
 function onInput(e) {
@@ -990,6 +1111,7 @@ async function onClick(e) {
   if (a === 'fork-session') return openInChat({ codeNew: true, project: graphState().data && graphState().data.project, base: act.dataset.branch, space: S.sid });
   if (a === 'fork-clean-all') return cleanForks(null);
   if (a === 'tickets-move') return moveToTickets();
+  if (a === 'maps-generate') return mapsGenerate(act);
 }
 
 function reloadTab() { S.hub = null; return renderTab(); }

@@ -66,7 +66,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, paths, pyexec, sandbox, tokens, workspace
+from . import __version__, browse, forkgraph, forks, maps, paths, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .forges import ForgeError
 from .modes import PlanError
@@ -99,6 +99,16 @@ async def _lifespan(_app):
                 log.warning("leftover sandboxes killed: %d", k)
     except Exception:  # noqa: BLE001
         log.exception("startup recovery")
+    try:
+        # SPEC §181: maps jobs wait while an ERI Code prompt runs; a restart
+        # fails the jobs it interrupted
+        q = maps.queue()
+        q.busy = m.any_busy
+        n = await asyncio.to_thread(q.recover)
+        if n:
+            log.warning("maps jobs interrupted by the restart: %d", n)
+    except Exception:  # noqa: BLE001
+        log.exception("maps recovery")
     loop_task = None
     if m.engine_factory == m._docker_engine and settings().reconcile_s > 0:
         loop_task = asyncio.get_running_loop().create_task(m.maintenance_loop())
@@ -894,6 +904,79 @@ async def gc(req: GcIn):
 @app.post("/maintenance/reconcile", dependencies=[Depends(_auth)])
 async def reconcile():
     return {"killed": await manager().reconcile_orphans()}
+
+
+# ── code maps (SPEC §181) ─────────────────────────────────────────────────────
+
+class MapsJobIn(BaseModel):
+    space_id: str = Field(min_length=1, max_length=64)
+    project_id: str = Field(min_length=1, max_length=64)
+    repo: str = Field(min_length=1, max_length=400)      # the project's folder, relative to the root
+    tool: Literal["floorplan"] = "floorplan"
+    requested_by: str = Field("", max_length=80)
+    reason: str = Field("manual", max_length=40)
+    model: str = Field("", max_length=160)                 # empty = CODE_MAPS_MODEL (local)
+    context_window: int = Field(0, ge=0, le=2_000_000)
+    cloud: bool = False
+
+
+@app.post("/maps/jobs", dependencies=[Depends(_auth)])
+async def maps_submit(req: MapsJobIn):
+    try:
+        return {"job": maps.queue().submit(req.space_id, req.project_id, req.repo, req.tool,
+                                           req.requested_by, req.reason, req.model, req.context_window,
+                                           req.cloud)}
+    except maps.MapsError as e:
+        return _err(e.status, e.code, str(e))
+
+
+class MapsSettingsIn(BaseModel):
+    initial_model: Optional[Literal["auto", "local"]] = None
+
+
+@app.put("/maps/{space_id}/{project_id}/settings", dependencies=[Depends(_auth)])
+async def maps_settings(space_id: str, project_id: str, req: MapsSettingsIn):
+    try:
+        return {"settings": maps.write_settings(space_id, project_id, req.model_dump(exclude_none=True))}
+    except maps.MapsError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.get("/maps/{space_id}/{project_id}", dependencies=[Depends(_auth)])
+async def maps_state(space_id: str, project_id: str, repo: str = Query("", max_length=400)):
+    """The project's maps: the current/last job, the last successful run's
+    meta, the recent history, and (with `repo`) the default branch's head and
+    how many commits the map is behind."""
+    try:
+        q = maps.queue()
+        st = maps.read_status(space_id, project_id)
+        if st and st.get("state") == "queued":
+            st["position"] = q.position(st.get("id") or "")
+        meta = maps.read_meta(space_id, project_id)
+        out: Dict[str, Any] = {"status": st, "meta": meta, "history": maps.history(space_id, project_id, n=5),
+                               "enabled": settings().maps_enabled,
+                               "settings": maps.read_settings(space_id, project_id),
+                               "local_model": settings().maps_model}
+        if repo:
+            real = maps.resolve_repo(repo)
+            head = await asyncio.to_thread(maps.head_of, real)
+            out["head"] = head
+            if meta and meta.get("commit"):
+                out["behind"] = await asyncio.to_thread(maps.behind, real, meta["commit"], head["commit"])
+        return out
+    except maps.MapsError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.get("/maps/{space_id}/{project_id}/file", dependencies=[Depends(_auth)])
+async def maps_file(space_id: str, project_id: str, path: str = Query(..., min_length=1, max_length=400)):
+    try:
+        real = maps.store_file(space_id, project_id, path)
+    except maps.MapsError as e:
+        return _err(e.status, e.code, str(e))
+    ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+    return FileResponse(real, media_type=ctype, headers={"X-Content-Type-Options": "nosniff",
+                                                         "Cache-Control": "private, no-store"})
 
 
 def main() -> None:
