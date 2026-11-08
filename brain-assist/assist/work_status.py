@@ -226,11 +226,11 @@ async def generate(
         # Prompt the LLM
         model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().model_default
         system_msg = (
-            "Sei ERI. Scrivi lo stato di un progetto di lavoro per il team: "
-            "al massimo 5 righe brevi, in italiano, senza preamboli. "
-            "Una riga per: cosa è cambiato di recente, cosa è bloccato o fallisce "
-            "(CI rossa, ticket bloccati), cosa viene dopo. Usa solo i dati forniti, "
-            "non inventare. Niente dati personali che non siano nei dati."
+            "You are ERI. Write the status of a work project for the team: "
+            "at most 5 short lines, in Italian, no preamble. "
+            "One line each for: what changed recently, what is blocked or failing "
+            "(red CI, blocked tickets), what comes next. Use only the data provided, "
+            "do not invent. No personal data that is not in the data."
         )
         messages = [
             {"role": "system", "content": system_msg},

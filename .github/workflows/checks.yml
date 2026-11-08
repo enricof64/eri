@@ -224,6 +224,12 @@ jobs:
       # Versione fissata: un ruff che si aggiorna da solo può tingere di rosso
       # una PR che non ha toccato niente, semplicemente perché è uscita una
       # regola nuova. L'aggiornamento deve essere una decisione, non un evento.
+      # Model-facing text is English (prompts, tool descriptions, agent
+      # instructions); replies and UI stay Italian. Fails on «Sei ERI…» /
+      # «Sei un assistente…» openings in brain-assist and the packaged agents.
+      - name: prompt-language-check
+        run: python3 .github/scripts/prompt-language-check.py
+
       - name: Installa ruff
         run: pip install --disable-pip-version-check ruff==0.14.2
 

@@ -356,7 +356,7 @@ def test_dedupe_remembered_in_session_and_existing_memories(client, fake, monkey
         {"text": "Erin ha adottato un gatto", "fact_key": None, "category": "personal"}])
     sweep(time.time() + IDLE + 1)
     prompt = fake.llm_requests[n]["messages"][0]["content"]
-    assert "NON ripeterli): Erin ha prenotato Lisbona per maggio" in prompt
+    assert "do NOT repeat them): Erin ha prenotato Lisbona per maggio" in prompt
     assert [m["messages"][0]["content"] for m in b.end_facts()] == ["Erin ha adottato un gatto"]
     assert memory_end.STATS["facts_duplicate"] == 3
 
@@ -473,6 +473,6 @@ def test_fact_from_the_assistant_answer_is_not_written(client, fake, monkeypatch
          "category": "finance"}])
     sweep(time.time() + IDLE + 1)
     prompt = fake.llm_requests[n]["messages"][0]["content"]
-    assert "non da cio' che l'assistente ha" in prompt
+    assert "not from what the assistant" in prompt
     assert [m["messages"][0]["content"] for m in b.end_facts()] == ["Lo stipendio netto di Erin è 2.400 €"]
     assert memory_end.STATS["facts_unverified"] == 1 and memory_end.STATS["facts_written"] == 1

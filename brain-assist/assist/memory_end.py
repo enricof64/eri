@@ -352,39 +352,39 @@ def has_substance(turns: List[Dict[str, Any]]) -> bool:
 
 # ── estrazione ──────────────────────────────────────────────────────────────
 
-PROMPT = """Sei la memoria di un assistente personale. Leggi la conversazione qui sotto
-(fra {who} e l'assistente) e rispondi SOLO con un oggetto JSON:
+PROMPT = """You are the memory of a personal assistant. Read the conversation below
+(between {who} and the assistant) and answer ONLY with a JSON object:
 
-{{"summary": "<riassunto in italiano, 1-3 frasi, terza persona, senza dettagli effimeri>",
-  "facts": [{{"text": "<fatto durevole, frase autonoma in terza persona>",
-             "fact_key": "<slug snake_case del SOGGETTO se il fatto ha un valore unico, altrimenti null>",
+{{"summary": "<summary in Italian, 1-3 sentences, third person, no ephemeral details>",
+  "facts": [{{"text": "<durable fact, a self-contained sentence in Italian in the third person>",
+             "fact_key": "<snake_case slug of the SUBJECT if the fact has a single value, otherwise null>",
              "category": "<personal|finance|health|homelab|work|travel|coding>"}}],
-  "people": ["<nomi delle persone menzionate>"]}}
+  "people": ["<names of the people mentioned>"]}}
 
-Fatti DUREVOLI: decisioni, acquisti, cambi di vita, preferenze stabili, scadenze,
-dati personali. NON sono fatti: domande, chiacchiere, comandi alla casa, meteo,
-timer, ricerche sul web, cose che valgono solo oggi.
-fact_key identifica DI COSA parla il fatto, non il fatto stesso: due affermazioni
-sull'indirizzo di casa hanno lo stesso fact_key ("home_address"), cosi' la nuova
-sostituisce la vecchia. Usa null per i fatti che si accumulano legittimamente.
-Un fatto viene da cio' che {who} dice o conferma, non da cio' che l'assistente ha
-risposto: numeri, importi, date, durate e clausole che l'assistente ha letto in un
-documento o calcolato NON sono fatti da salvare (possono essere sbagliati, e il
-documento resta consultabile), a meno che {who} li abbia confermati.
-Chiavi canoniche: home_address (dove abita adesso), employer, job_title,
+DURABLE facts: decisions, purchases, life changes, stable preferences, deadlines,
+personal data. NOT facts: questions, small talk, smart-home commands, weather,
+timers, web searches, things that only hold for today.
+fact_key identifies WHAT the fact is about, not the fact itself: two statements
+about the home address have the same fact_key ("home_address"), so the new one
+replaces the old one. Use null for facts that legitimately accumulate.
+A fact comes from what {who} says or confirms, not from what the assistant
+answered: numbers, amounts, dates, durations and clauses the assistant read in a
+document or calculated are NOT facts to save (they may be wrong, and the
+document stays available), unless {who} confirmed them.
+Canonical keys: home_address (where they live now), employer, job_title,
 salary_net_monthly, salary_gross_annual, work_address, marital_status.
-Riusa una chiave gia' in uso SOLO se parla esattamente dello stesso soggetto:
-una chiave che nomina un luogo o un oggetto preciso (es. casa_<citta'>) vale solo
-per quello, e un nuovo indirizzo di casa resta home_address.
+Reuse a key already in use ONLY if it is about exactly the same subject:
+a key that names a specific place or object (e.g. casa_<city>) holds only
+for that one, and a new home address stays home_address.
 {keys}{already}
-"summary" e' una stringa VUOTA se non c'e' nulla di personale da ricordare
-(domande di servizio: ora, data, meteo, calcoli, comandi alla casa). Non
-scrivere MAI un riassunto che dice che non c'e' nulla da ricordare: in quel
-caso "summary" e' "".
-Se non ci sono fatti durevoli: "facts": [].
-"people" non contiene {who} stesso ne' l'assistente.
+"summary" is an EMPTY string if there is nothing personal to remember
+(service questions: time, date, weather, calculations, smart-home commands). NEVER
+write a summary saying there is nothing to remember: in that
+case "summary" is "".
+If there are no durable facts: "facts": [].
+"people" does not contain {who} themselves nor the assistant.
 
-Conversazione:
+Conversation:
 {conversation}
 """
 
@@ -642,8 +642,8 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     keys = await _fact_keys(uid, conversation)
     prompt = PROMPT.format(
         who=who, conversation=conversation,
-        keys=("Chiavi gia' in uso: " + ", ".join(keys[:60]) + "\n") if keys else "",
-        already=("Gia' salvati durante la conversazione (NON ripeterli): "
+        keys=("Keys already in use: " + ", ".join(keys[:60]) + "\n") if keys else "",
+        already=("Already saved during the conversation (do NOT repeat them): "
                  + "; ".join(remembered) + "\n") if remembered else "")
     # End-of-session memory extraction goes through the background lane (2026-10-25).
     with llm.background():

@@ -42,7 +42,7 @@ def test_preset_is_a_valid_agent(client, fake):
         assert not turn.allows(other)
     # the prompt keeps the safety rules
     ins = PRESET["instructions"]
-    assert "conferma=true" in ins and "MAI" in ins and "commercialista" in ins
+    assert "conferma=true" in ins and "NEVER" in ins and "tax advisor" in ins
 
 
 def test_finance_openapi_document_is_read_by_eri():

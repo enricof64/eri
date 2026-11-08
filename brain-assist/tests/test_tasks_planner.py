@@ -100,7 +100,7 @@ def test_plan_orders_today_validates_refs_and_reads_the_agenda(client, dav, fake
     user = prompt[1]["content"]
     # only today's open top-level tasks, as data; the meeting and the free slots
     assert "Ritirare il pacco" in user and "Domani: dentista" not in user and "Già fatta" not in user
-    assert "Un passo" not in user and "Riunione" in user and "SPAZI LIBERI" in user
+    assert "Un passo" not in user and "Riunione" in user and "FREE SLOTS" in user
     assert "<dati_esterni" in user
 
 

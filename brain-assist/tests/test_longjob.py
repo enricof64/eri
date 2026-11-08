@@ -86,7 +86,7 @@ def test_slash_lavoro_asks_for_a_plan(client, fake):
     assert r.status_code == 200
     msgs = fake.llm_requests[0]["messages"]
     last_user = [m for m in msgs if m["role"] == "user"][-1]["content"]
-    assert "Comando /lavoro" in last_user
+    assert "/lavoro command" in last_user
     assert "/lavoro crea un progetto" not in last_user
 
 
