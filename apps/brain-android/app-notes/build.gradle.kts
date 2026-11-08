@@ -83,7 +83,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Sync when the network comes back, also with the app closed (Apache-2.0, no GMS).
-    implementation(libs.androidx.work.runtime.ktx)
+    implementation(project(":core:sync"))  // brings WorkManager
     implementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.ui.tooling)
 

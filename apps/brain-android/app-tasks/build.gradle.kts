@@ -85,7 +85,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Sync when the network comes back, also with the app closed (Apache-2.0, no GMS).
-    implementation(libs.androidx.work.runtime.ktx)
+    implementation(project(":core:sync"))  // brings WorkManager
     // «Oggi» home-screen widget with quick add (Jetpack Glance, as ERI Chat's widgets).
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)

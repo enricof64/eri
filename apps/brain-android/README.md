@@ -90,11 +90,12 @@ non dipendono l'una dall'altra, a runtime si parlano solo via intent):
 ```
 androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsystem, core:push
 app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push
-app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network
-app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push
+app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:sync
+app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
 
 core:onboarding   (Android) ──► core:network, core:designsystem
 core:push         (Android) ──► core:network          (+ connector UnifiedPush)
+core:sync         (Android) ──► core:network          (+ WorkManager)
 core:designsystem (Android) ──► core:model            (parser Markdown)
 core:assist       (KMP)     ──► core:network, core:model
 core:network      (KMP)     ──► core:model
@@ -107,8 +108,9 @@ core:model        (KMP)     ──► solo kotlinx.serialization
 | `core:network` | KMP | `BrainApi`, `SectionsApi`, `AssistSocket` (Ktor/OkHttp), `ProfileStore` + su Android `KeystoreSecretStorage`/`PrefsKeyValueStorage`, link `brain://`, `BrainRepository` |
 | `core:assist` | KMP | logica dell'Assist: turno testuale + device_action, voce (P1, P4b), Occhi (P3), routing locale (P4), auto (ERI Chat, §170/§172), chiamate (P7), scaricamenti |
 | `core:designsystem` | Android | `BrainTheme`, colori/spazi/forme, componenti (orb, card, grafici), `MarkdownText` |
-| `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, scansione QR, `humanMessage()`, **condivisione del profilo** (`profileshare/`) |
+| `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, scansione QR, `humanMessage()`, **condivisione del profilo** (`profileshare/`), «Chiedi a ERI» verso ERI Chat da Note e Task (`family/ChatHandoff`) |
 | `core:push` | Android | notifiche di tutte le app: registrazione UnifiedPush per profilo (`PushRegistrar`, provata in JVM con finti store/distributore/server; `PushController` = `object …PushManager` di ogni app), base del servizio (`AppPushService`), canali/permesso/`post` (`AppNotifications`), base del «Nega» (`BaseApprovalDenyReceiver`). Le app tengono le loro sottoclassi (i manifest le nominano), i canali e il contenuto delle notifiche; file di preferenze e chiavi restano quelli di prima |
+| `core:sync` | Android | il contorno comune dei motori di sync offline-first (ERI Note, ERI Task): `SyncLoop` (un sync alla volta, debounce che non interrompe un sync in corso, raggiungibilità condivisa, `SyncStatus`), base del worker WorkManager e i due job unici (`SyncSchedule`, nomi dei job invariati). I motori (cosa si spinge/tira, i merge) restano nelle app |
 | `androidApp` | app | ERI Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifiche, chiamate |
 | `app-chat` | app | ERI Chat: onboarding (anche «Usa il profilo di ERI Brain») + cronologia (`history/`), conversazione (`conversation/`), dati e cache offline (`data/`), UI (`ui/`) |
 | `app-tasks` | app | ERI Task: SQLite locale (`data/`), sync + merge (`sync/`), parser e viste (`domain/`), promemoria (`reminders/`), widget Glance (`widget/`), UI (`ui/`) |
@@ -356,7 +358,7 @@ docker run --rm -e ANDROID_HOME=/sdk -e ANDROID_SDK_ROOT=/sdk -e LANG=C.UTF-8 \
   -w /src android-dev:local ./gradlew --no-daemon \
   :core:model:testDebugUnitTest :core:network:testDebugUnitTest \
   :core:assist:testDebugUnitTest :core:onboarding:testDebugUnitTest \
-  :core:push:testDebugUnitTest :app-chat:testDebugUnitTest :app-notes:testDebugUnitTest :androidApp:lintDebug \
+  :core:push:testDebugUnitTest :core:sync:testDebugUnitTest :app-chat:testDebugUnitTest :app-notes:testDebugUnitTest :androidApp:lintDebug \
   :app-chat:lintDebug :app-notes:lintDebug \
   :androidApp:assembleDebug :app-chat:assembleDebug :app-notes:assembleDebug
 ```

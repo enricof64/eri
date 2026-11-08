@@ -219,12 +219,15 @@ private fun SettingRow(
 }
 
 @Composable
-private fun problem(status: SyncStatus, server: NotesStatus?): String? = when {
-    server?.configured == false && server.reason == "shared_account" -> stringResource(R.string.error_shared_account)
-    server?.configured == false -> stringResource(R.string.error_not_linked)
-    status.error == null -> null
-    status.error == "notes.not_configured" -> stringResource(R.string.error_not_linked)
-    status.error == "notes.unavailable" -> stringResource(R.string.error_unavailable)
-    status.error.startsWith("auth.") || status.error == "no_token" -> stringResource(R.string.error_auth)
-    else -> stringResource(R.string.error_generic, status.error)
+private fun problem(status: SyncStatus, server: NotesStatus?): String? {
+    val error = status.error   // a local: SyncStatus lives in :core:sync, no smart cast across modules
+    return when {
+        server?.configured == false && server.reason == "shared_account" -> stringResource(R.string.error_shared_account)
+        server?.configured == false -> stringResource(R.string.error_not_linked)
+        error == null -> null
+        error == "notes.not_configured" -> stringResource(R.string.error_not_linked)
+        error == "notes.unavailable" -> stringResource(R.string.error_unavailable)
+        error.startsWith("auth.") || error == "no_token" -> stringResource(R.string.error_auth)
+        else -> stringResource(R.string.error_generic, error)
+    }
 }

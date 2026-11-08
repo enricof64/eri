@@ -264,12 +264,15 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun problem(status: SyncStatus, server: TasksStatus?): String? = when {
-    server?.configured == false -> stringResource(R.string.error_not_linked)
-    status.error == null -> null
-    status.error == "tasks.not_configured" -> stringResource(R.string.error_not_linked)
-    status.error.startsWith("auth.") || status.error == "no_token" -> stringResource(R.string.error_auth)
-    else -> stringResource(R.string.error_generic, status.error)
+private fun problem(status: SyncStatus, server: TasksStatus?): String? {
+    val error = status.error   // a local: SyncStatus lives in :core:sync, no smart cast across modules
+    return when {
+        server?.configured == false -> stringResource(R.string.error_not_linked)
+        error == null -> null
+        error == "tasks.not_configured" -> stringResource(R.string.error_not_linked)
+        error.startsWith("auth.") || error == "no_token" -> stringResource(R.string.error_auth)
+        else -> stringResource(R.string.error_generic, error)
+    }
 }
 
 /** Who else of this server sees the list (Nextcloud calendar sharing), read-only or editing. */
