@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_project_tab_maps">Mappe</string>
+    <string name="maps_floorplan">Mappa del codice (Floorplan)</string>
+    <string name="maps_ready">Pronta.</string>
+    <string name="maps_failed">L’ultima generazione non è riuscita.</string>
+    <string name="maps_none">Questo progetto non ha ancora una mappa del codice.</string>
+    <string name="maps_none_generate">Questo progetto non ha ancora una mappa del codice: «Genera» la prepara in ERI Code, sul server.</string>
+    <string name="maps_queued">In coda (posizione %1$d).</string>
+    <string name="maps_waiting">In attesa: c’è una sessione di ERI Code in corso, la mappa parte subito dopo.</string>
+    <string name="maps_running">In preparazione (chiamate al modello finora: %1$d).</string>
+    <string name="maps_reason_no_repo">Questo progetto non ha un repository collegato.</string>
+    <string name="maps_reason_no_local_repo">Il repository del progetto non ha una copia locale sul server: la mappa si genera da lì.</string>
+    <string name="maps_reason_not_configured">Le mappe del codice non sono configurate su questo server.</string>
+    <string name="maps_commit">Mappa del commit %1$s (%2$s)</string>
+    <string name="maps_behind">commit indietro: %1$d</string>
+    <string name="maps_current">aggiornata all’ultimo commit</string>
+    <string name="maps_last_failed">L’ultima generazione non è riuscita (%1$s).</string>
+    <string name="maps_open">Apri la mappa</string>
+    <string name="maps_generate">Genera</string>
+    <string name="maps_update">Aggiorna</string>
+    <string name="maps_choice_model">Modello</string>
+    <string name="maps_choice_local">Tutto in locale</string>
+    <string name="maps_choice_haiku">Claude Haiku (cloud)</string>
+    <string name="maps_choice_language">Lingua della mappa</string>
+    <string name="maps_cloud_policy">Claude Haiku è disattivato: per questo progetto un amministratore ha scelto solo il modello locale.</string>
+    <string name="maps_next_local">Tutto in locale: niente esce dal server. Su un progetto grande la prima mappa può richiedere più di un’ora.</string>
+    <string name="maps_next_refresh">Tutto in locale: niente esce dal server, rilegge solo ciò che è cambiato.</string>
+    <string name="maps_next_cloud">Con %1$s (cloud) il codice del repository va ad Anthropic.</string>
+    <string name="maps_history">Mappe precedenti</string>
+    <string name="maps_error_load">Impossibile caricare le mappe: %1$s</string>
+    <string name="maps_web_note">L’impostazione «solo locale» del progetto si cambia sul web (Progetti → Mappe).</string>
+</resources>
