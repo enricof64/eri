@@ -1,4 +1,4 @@
-# Spaces and Second Brain Work — one harness, two worlds
+# Spaces and ERI Work — one harness, two worlds
 
 - Status: **accepted**, being implemented: Phase 1 PR 1 (schema and pure rules,
   SPEC §46), PR 2 (spaces/members API in mem0-api, SPEC §49), PR 3 (active space in
@@ -19,10 +19,10 @@
 
 ## Riepilogo in italiano
 
-**Un solo harness, due mondi.** Second Brain resta un unico servizio (stessi container, stessa
+**Un solo harness, due mondi.** ERI resta un unico servizio (stessi container, stessa
 ERI, stesse app), ma ogni cosa vive in uno **spazio**: lo spazio **Personale** (quello di oggi,
 identico byte per byte per chi non crea altro) e uno o più spazi **Lavoro**. Un selettore in alto
-nelle app (Second Brain web, ERI Chat; più avanti ERI Task e ERI Note) cambia lo spazio attivo, e
+nelle app (ERI Brain web, ERI Chat; più avanti ERI Task e ERI Note) cambia lo spazio attivo, e
 con esso le chat, i progetti, le memorie, gli agenti, gli strumenti e le notifiche che ERI vede.
 
 - **Separazione dura.** In uno spazio Lavoro ERI non legge **mai** la memoria personale (né
@@ -66,7 +66,7 @@ con esso le chat, i progetti, le memorie, gli agenti, gli strumenti e le notific
   lavorare i ticket (ticket → ramo → PR in bozza → ticket aggiornato), sempre con approvazione dal
   telefono per ciò che esce dal server.
 - **Collaborazione**: prima ospiti sul tuo server (invito, gruppo Pocket ID, accesso per
-  progetto), poi **federazione** fra server Second Brain (progetti condivisi, domande fra agenti
+  progetto), poi **federazione** fra server ERI (progetti condivisi, domande fra agenti
   con identità firmata, come il broker di oggi).
 - **Piano**: Fase 1 spazi + appartenenze + progetti + migrazione + selettore (zero cambiamenti
   per chi ha un solo spazio), Fase 2 ticket + pagina progetto + MCP, Fase 3 GitHub Issues +
@@ -158,8 +158,8 @@ exactly what the Project entity adds (§2.4).
 | Client | Navigation today | Relevant state |
 |---|---|---|
 | Dashboard (`mem0-dashboard/js/app.js`) | `NAV` groups `giornata`, `conoscenza`, `persone`, `vita`, `sistema`; Chat tab with side panel (Projects, Code, Artifacts, Scheduled, Agents, Studio) | no build step; `js/api.js` adds headers |
-| Second Brain (Android `androidApp`) | `ShellNav`, `SectionNav`; profiles (`core/network/.../profile/Profiles.kt`: server + token) | one push registration per app (§26.1) |
-| ERI Chat (`app-chat`) | Claude-style side panel (§22), Code screens, Studio | uses the Second Brain profile (`ShareProfileActivity`) |
+| ERI Brain (Android `androidApp`) | `ShellNav`, `SectionNav`; profiles (`core/network/.../profile/Profiles.kt`: server + token) | one push registration per app (§26.1) |
+| ERI Chat (`app-chat`) | Claude-style side panel (§22), Code screens, Studio | uses the ERI Brain profile (`ShareProfileActivity`) |
 | ERI Task (`app-tasks`), ERI Note (`app-notes`) | CalDAV tasks, Nextcloud Notes, both strictly personal | — |
 
 ---
@@ -179,7 +179,7 @@ exactly what the Project entity adds (§2.4).
 | **Ticket** | A unit of work in a project: bug, feature, task, chore, question. Native store, optionally mirrored to an external tracker by a **sync plugin** (GitHub Issues first). |
 | **Automation** | A schedule (§20) or an event rule (ticket created/labelled, PR merged…) in a space that runs ERI, an agent or an ERI Code session as a **service** principal, under guardrails and approvals. |
 | **Link (cross-space)** | An explicit, audited operation that copies or moves *one* item across spaces (a project moved from Personal to Work, a memory copied, a chat moved). Nothing crosses spaces implicitly. |
-| **Federation link** | A trust relationship between two Second Brain servers (keys exchanged out of band) that lets a work space share projects with members of another server, and lets agents query across with signed, scoped identity. |
+| **Federation link** | A trust relationship between two ERI servers (keys exchanged out of band) that lets a work space share projects with members of another server, and lets agents query across with signed, scoped identity. |
 
 ---
 
@@ -678,9 +678,9 @@ class TrackerProvider(Protocol):
   key, so no long-lived personal token to leak) and webhooks configured once for all installed
   repos; actions appear as «second-brain[bot]». Each install creates **its own** App, because
   the App's private key and webhook secret must stay on that server. GitHub's **manifest flow**
-  makes that one click: Second Brain posts a manifest (name, permissions, webhook URL) to
+  makes that one click: ERI posts a manifest (name, permissions, webhook URL) to
   github.com, the owner confirms in the browser **once** (this step cannot be automated: GitHub
-  requires the logged-in owner), GitHub redirects back with a code, and Second Brain exchanges it
+  requires the logged-in owner), GitHub redirects back with a code, and ERI exchanges it
   for the App id, private key and webhook secret, stored encrypted like other secrets. Then the
   owner installs the App on the repos they want.
 - **Inbound, webhooks.** `POST /hooks/github/{hook_id}` — the **only** new unauthenticated route:
@@ -694,7 +694,7 @@ class TrackerProvider(Protocol):
   `GET /repos/{o}/{r}/issues?state=all&since=<cursor>&per_page=100` with `If-None-Match` (a 304
   costs no rate limit), then comments `since`. Pull requests returned by that endpoint are skipped
   (they become links, not tickets).
-- **Outbound.** Changes made in Second Brain to a synced ticket are pushed by a worker from
+- **Outbound.** Changes made in ERI to a synced ticket are pushed by a worker from
   `ticket_events` (at-least-once, idempotent by stored `remote_id`). Writes we made are recorded
   (like `task_eri_writes` in §36.9.1) so the echo webhook is recognised and ignored.
 - **Conflicts.** Field-level: each mapped field (title, body, state, labels, assignees, milestone)
@@ -711,7 +711,7 @@ class TrackerProvider(Protocol):
   own GitHub connector when present, else claimed + confirmed by an admin). Unknown remote users
   are `external` (`reporter_external = github:<login>`), never members; their text is untrusted.
   Outbound writes are made **as the connection's account**; text authored by someone else is
-  prefixed «Alice (via Second Brain):».
+  prefixed «Alice (via ERI Brain):».
 - **Scope.** One repo ↔ one project (a project may link several repos; each issue lands in the
   project of its repo). Issues of an unlinked repo never enter.
 

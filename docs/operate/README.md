@@ -1,4 +1,4 @@
-# Operating Second Brain
+# Operating ERI
 
 Day-two documentation for a running instance: how to change its version, what
 to do when something breaks, and what every setting means. For exposing the

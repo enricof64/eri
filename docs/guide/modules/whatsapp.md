@@ -27,8 +27,8 @@ runbook (in Italian) is [`docs/brain-assist/whatsapp-pairing.md`](../../brain-as
 ## Setup (summary)
 
 1. Create the data folder (`/srv/second-brain/wa-bridge`, owner 10001) and the secret.
-2. Add the `wa-bridge/docker-compose.yml` service to the stack. It is not in the main compose
-   file, and it publishes no port.
+2. Start the `wa-bridge` service: it is in the main `docker-compose.yml` under the `whatsapp`
+   profile (`docker compose --profile whatsapp up -d wa-bridge`), and it publishes no port.
 3. Pair the number: `docker exec -it wa-bridge wa-bridge pair-code +<ERI number>` (a code, valid
    about 2.5 minutes), or `docker exec -it wa-bridge wa-bridge qr`.
 4. Check `"state":"connected"` on the bridge health endpoint. Then set `"enabled": true` for
