@@ -34,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.places.ContextPlace
@@ -186,8 +188,8 @@ fun PlacesSettingsCard(activeProfileId: String?, modifier: Modifier = Modifier) 
     if (askAlways) {
         AlertDialog(
             onDismissRequest = { askAlways = false },
-            title = { Text("«Consenti sempre»") },
-            text = { Text("Android apre le impostazioni della posizione di Second Brain: scegli «Consenti sempre» e torna qui.") },
+            title = { Text(stringResource(R.string.places_always_title)) },
+            text = { Text(stringResource(R.string.places_always_body, stringResource(R.string.app_name))) },
             confirmButton = {
                 TextButton(onClick = {
                     askAlways = false

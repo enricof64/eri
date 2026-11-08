@@ -50,7 +50,6 @@ Cosa fa:
   quando serve, nei tuoi documenti e nelle tue note.
 • **Senza rete**: un modello che gira sul telefono (facoltativo, da scaricare)
   risponde anche offline.
-• **In auto**: funziona con Android Auto.
 • **Notifiche** con UnifiedPush: nessun servizio Google necessario.
 
 I tuoi dati restano fra il telefono e il tuo server. Niente pubblicità, niente
@@ -81,7 +80,6 @@ What it does:
   when it matters, across your documents and notes.
 • **Offline**: an optional on-device model (a separate download) still
   answers without a network.
-• **In the car**: works with Android Auto.
 • **Notifications** through UnifiedPush: no Google services needed.
 
 Your data stays between your phone and your server. No ads, no usage

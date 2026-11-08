@@ -398,8 +398,8 @@ apps on a shared core — [`apps/brain-android/`](apps/brain-android/README.md):
 
 | App | What it is |
 |---|---|
-| **ERI Brain** | The full app (Today view, profiles, QR pairing) plus the **Assist**: a voice pill over the current app, opened with the side key as the device's digital assistant, with phone tools (timers, calls, messages, navigation…), screen and camera context on request, an **Android Auto** mode, and an experimental fully offline mode (on-device model and voice) |
-| **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue |
+| **ERI Brain** | The full app (Today view, profiles, QR pairing) plus the **Assist**: a voice pill over the current app, opened with the side key as the device's digital assistant, with phone tools (timers, calls, messages, navigation…), screen and camera context on request, and an experimental fully offline mode (on-device model and voice) |
+| **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue, and **Android Auto** (a voice call with ERI; the only ERI app in the car) |
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
 

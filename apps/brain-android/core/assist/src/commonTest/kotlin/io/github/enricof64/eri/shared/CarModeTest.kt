@@ -3,13 +3,11 @@ package io.github.enricof64.eri.shared
 import io.github.enricof64.eri.shared.assist.car.CarDisplay
 import io.github.enricof64.eri.shared.assist.car.CarFocusPolicy
 import io.github.enricof64.eri.shared.assist.car.CarNavigation
-import io.github.enricof64.eri.shared.assist.car.CarPhase
 import io.github.enricof64.eri.shared.assist.car.FocusNeed
 import io.github.enricof64.eri.shared.assist.car.PcmFramer
 import io.github.enricof64.eri.shared.assist.car.VoiceConfirmation
 import io.github.enricof64.eri.shared.assist.car.YesNo
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
-import io.github.enricof64.eri.shared.assist.voice.VoiceState
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.DeviceAction
@@ -68,31 +66,13 @@ class CarModeTest {
     // ── Stato sullo schermo dell'auto ───────────────────────────────────────
 
     @Test
-    fun phaseMapping() {
-        assertEquals(CarPhase.READY, CarDisplay.phaseOf(VoicePhase.IDLE))
-        assertEquals(CarPhase.LISTENING, CarDisplay.phaseOf(VoicePhase.LISTENING))
-        assertEquals(CarPhase.LISTENING, CarDisplay.phaseOf(VoicePhase.HEARING))
-        assertEquals(CarPhase.THINKING, CarDisplay.phaseOf(VoicePhase.THINKING))
-        assertEquals(CarPhase.SPEAKING, CarDisplay.phaseOf(VoicePhase.SPEAKING))
-        assertEquals(CarPhase.CONFIRMING, CarDisplay.phaseOf(VoicePhase.CONFIRMING))
-        assertEquals(CarPhase.ERROR, CarDisplay.phaseOf(VoicePhase.ERROR))
-        // ogni fase della sessione ha una fase dell'auto e un'etichetta
-        VoicePhase.entries.forEach { assertTrue(CarDisplay.label(CarDisplay.phaseOf(it)).isNotBlank()) }
-    }
-
-    @Test
-    fun viewShortensAndExplains() {
+    fun shortenForTheCar() {
         val long = "**Domani** a Lione ci saranno 18 gradi con qualche nuvola al mattino e sole nel pomeriggio, " +
             "vento debole da nord e nessuna pioggia prevista fino a sera, quindi puoi partire tranquillo."
-        val v = CarDisplay.view(VoiceState(phase = VoicePhase.SPEAKING, answer = long, transcript = "che tempo fa domani a Lione"))
-        assertEquals("Parlo", v.status)
-        assertTrue(v.answer.length <= CarDisplay.MAX_ROW_TEXT, v.answer)
-        assertTrue(v.answer.endsWith("…"))
-        assertFalse(v.answer.contains("*"))
-        assertEquals("Penso…", CarDisplay.view(VoiceState(phase = VoicePhase.THINKING)).status)
-        assertEquals("Cerco sul web…", CarDisplay.view(VoiceState(phase = VoicePhase.THINKING, status = "Cerco sul web…")).status)
-        assertEquals("Microfono non disponibile", CarDisplay.view(VoiceState(micAvailable = false)).status)
-        assertTrue(CarDisplay.view(VoiceState(phase = VoicePhase.ERROR, error = "Connessione con ERI persa")).status.startsWith("Non raggiungibile"))
+        val short = CarDisplay.shorten(long)
+        assertTrue(short.length <= CarDisplay.MAX_ROW_TEXT, short)
+        assertTrue(short.endsWith("…"))
+        assertFalse(short.contains("*"))
         assertEquals("", CarDisplay.shorten(null))
         assertEquals("ciao", CarDisplay.shorten("  ciao \n "))
     }

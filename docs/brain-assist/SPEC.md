@@ -16301,3 +16301,11 @@ The owner asked for «Ehi ERI» as the default wake phrase, with «Jarvis» kept
 - Why «Ehi ERI» does badly: the model is English (GigaSpeech); «eri» with an open e and a tapped r is not an English word, and «Ehi ERI» sounds like the common «e ieri».
 
 **Tests.** core/assist `WakeWordSpecTest`: Jarvis default and the order of the choice; every keyword line well formed (`▁tokens :boost #threshold @NAME`); no «Ehi ERI» line shorter than three tokens; unknown or missing choice = default; the migration (on without a choice keeps Jarvis, off = default, a stored choice wins, an unknown stored id = default); build keywords override the choice, a label alone renames.
+
+## 179. Android Auto only in ERI Chat (2026-11-08, branch `fix/auto-chat-only`)
+
+Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172) declaring a Car App Library service, Android Auto listed **two ERIs**. From now on **ERI Chat is the only ERI app in the car**.
+
+- **Removed from ERI Brain (`androidApp`)**: `EriCarAppService` and its screens (P6, category IOT), the `com.google.android.gms.car.application` meta-data with `automotive_app_desc.xml` (`template` + `notification`), `androidx.car.app.minCarApiLevel`, the car chat in messaging notifications (`CarChat`, `CarChatReceiver`, the «ERI in auto» channel, the greeting on `CarConnection` projection), the install-source check (`CarInstallSource`) and the «Android Auto» card in Profili. The `androidx.car.app` dependencies leave `androidApp` (it still gets the library at runtime through `core:assist`). In Profili one line remains: «Android Auto: usa ERI Chat».
+- **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
+- **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.

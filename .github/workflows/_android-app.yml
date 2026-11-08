@@ -441,7 +441,7 @@ jobs:
       # the merge will reuse instead of rebuilding. On main/dispatch it is
       # `<artifact>` (3 days), what the server's APK publish script downloads
       # when the host drop folder below is missing.
-      - name: Upload APK — Second Brain
+      - name: Upload APK — ERI Brain
         if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
