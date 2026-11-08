@@ -198,6 +198,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§176](#176-places-and-times-when-to-leave-the-shopping-list-at-the-shop-what-is-waiting-at-home-2026-11-06-branch-featcontext-aware) Places and times: when to leave, the shopping list at the shop, what is waiting at home
 - [§177](#177-eri-brain-the-home-screen-widget-becomes-the-persons-home-page--briefing-newsletter-news-2026-11-06-branch-featwidget-briefing) «ERI Brain»: the home-screen widget becomes the person's home page — Briefing, newsletter, news
 - [§178](#178-wake-word-jarvis-or-ehi-eri-chosen-in-the-settings-measured-before-choosing-2026-11-07-branch-featwake-ehi-eri) Wake word: «Jarvis» or «Ehi ERI», chosen in the settings, measured before choosing
+- [§179](#179-android-auto-only-in-eri-chat-2026-11-08-branch-fixauto-chat-only) Android Auto only in ERI Chat
+- [§180](#180-lazy-loaded-tool-packs-a-small-fixed-core-the-rest-on-demand-2026-11-08-branch-docstool-packs--design-not-implemented) Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
 
 </details>
 <!-- spec-index:end -->
@@ -16539,3 +16541,257 @@ Owner decision (2026-11-07): with both ERI Brain (P6) and ERI Chat (§170/§172)
 - **Removed from ERI Brain (`androidApp`)**: `EriCarAppService` and its screens (P6, category IOT), the `com.google.android.gms.car.application` meta-data with `automotive_app_desc.xml` (`template` + `notification`), `androidx.car.app.minCarApiLevel`, the car chat in messaging notifications (`CarChat`, `CarChatReceiver`, the «ERI in auto» channel, the greeting on `CarConnection` projection), the install-source check (`CarInstallSource`) and the «Android Auto» card in Profili. The `androidx.car.app` dependencies leave `androidApp` (it still gets the library at runtime through `core:assist`). In Profili one line remains: «Android Auto: usa ERI Chat».
 - **Unchanged**: everything in `core:assist` that ERI Chat uses (car microphone, audio focus, spoken confirmation, navigation and call through the car). `CarDisplay.view`/`CarView`/`CarPhase`, used only by the Brain car screen, are removed.
 - **Not carried over to ERI Chat** (Brain-only, dropped with it): the car chat in Android Auto's messaging notifications (dictated «Rispondi», works from a sideload without the «install from Play» route, greeting when the car connects, switch and «Apri la chat ora»); the quick rows «Portami a casa», «Musica» (play/pause without the model) and «Leggi i messaggi»; the install-source card that says whether Android Auto will list the app. Any of these can come back as a separate change to ERI Chat.
+
+## 180. Lazy-loaded tool packs: a small fixed core, the rest on demand (2026-11-08, branch `docs/tool-packs`) — design, not implemented
+
+**Status: design and plan only.** Nothing in the code changes with this section; the phases (§180.10) each
+ship as their own PR behind a flag. Owner decisions of 2026-11-08: plain ERI (ERI Chat with no agent) keeps a
+small **core** of tools always declared and loads **packs** of tools on demand, the way skills are loaded
+(`load_skill`, §42); agents stay for long, deep domain work (§117, §154); the pilot is an easily testable pack,
+not mail; the pill (voice, §78) comes later and must keep its ~1.5 s latency.
+
+### 180.1 Why, with numbers
+
+- **Today** (14 days, ERI Chat): 52 tools offered = **12,005 tokens** of schemas, plus a ~2k system prompt. The
+  voice client offers 47 server tools plus the phone's. Prompt-cache ratio 76 % in chat, 96 % in voice;
+  `qwen38-27b` runs `--parallel 2 --kv-unified --cache-ram 7168`. Each tool's cost, tokenized with the model's
+  own tokenizer (`/tokenize`, one `\n` + schema JSON, i.e. its line in `# Tools`): 79 registered tools =
+  15,813 tokens; the built-in chat block (47 `CANONICAL` + `consult_agent`, `artifact`, `ask_user`, `timer`) =
+  51 tools, **11,764 tokens**. Largest: `estrai_da_documenti` 797, `artifact` 718, `elenca_documenti` 560,
+  `conta_documenti` 541, `nearby_places` 441, `terapia_pianifica` 434, `github_repo` 406, `task_add` 386,
+  `consult_agent` 350, `stato_server` 328.
+- **Use is concentrated.** Plain-ERI turns recorded in the last 30 days (chat, app, voice, WhatsApp; MCP/OpenAPI
+  tools excluded; one count per turn that used the tool): `artifact` 83, `read_url` 81, `web_search` 55,
+  `home_control` 34 (all voice), `elenca_documenti` 29, `ask_brain` 26, `github_repo` 22, `stato_server` 17,
+  `home_state` 17 (11 voice), `background_task_status` 15, `estrai_da_documenti` 11, `weather` 6,
+  `consult_agent` 5, then ≤ 2 each (`task_list`, `cerca_wiki`, `percorso`, `load_skill`, `delegate_task`,
+  `deep_research`, `conta_documenti`…). About 30 of the 51 tools were never called. Small sample
+  (few conversations): it sizes the core, it does not prove it — P0 telemetry (§180.8) keeps measuring.
+- **What a smaller prefix buys.** Not latency on a warm turn: a cached prefix costs the same whatever its size
+  (§17.3). It buys (1) a cold prefix (new slot, eviction, a reasoning-effort switch that rewrites byte 0, a
+  restart) of ~6k tokens instead of ~14k — at ~900 tok/s prefill, **~6.5 s instead of ~15.5 s**; (2) less KV
+  per conversation, so more prefixes fit in the two slots and the RAM cache; (3) fewer distractor tools for
+  the model to pick from (accuracy, to be measured, §180.9); (4) **room to grow**: a new pack costs one index
+  line (~15 tokens) instead of its full schema in every prompt.
+
+### 180.2 Goals and non-goals
+
+Goals: a core prefix byte-identical across turns and conversations of a surface; packs loaded without
+breaking that prefix; loads triggered by the router before the first model call whenever the request is
+predictable (no extra step) and by the model otherwise; a loaded pack stays for the conversation; skills can
+bring their packs; the decision measured by an A/B eval before anything becomes default.
+
+Non-goals: no change to agents' tool model (§17.3 allowlist stays), to closed channel profiles (WhatsApp
+secretary, service tokens: their `allowed_tools` sets stay as they are), to MCP/OpenAPI tools in P1 (§180.10
+P2 decides), to permissions (a pack only makes visible a tool the person already has: `visible()`,
+`enabled()`, spaces and agent allowlists still apply), and no unloading of packs.
+
+### 180.3 The key question: where pack schemas go (evidence)
+
+Qwen3.8's chat template (read from the running server's `/props`) renders `# Tools` **inside the first system
+message, before the system prompt**: `<|im_start|>system` → reasoning sentence (if any) → `# Tools … <tools>`
+one JSON line per tool `</tools>` + call-format instructions → the system prompt → the messages. Any change to
+the `tools` array changes every byte after it.
+
+Experiments on `qwen38-27b` (thinking off, 2-message requests, one call each, 2026-11-08):
+
+| # | Request | Result |
+|---|---|---|
+| E1b | `tools` = `[get_time]` only; `nearby_places`' schema given as text in the system message, «call it with the same format»; user: «Trova una farmacia vicino a me» | `tool_calls` = **`get_time`** (`{}`) |
+| E1-raw | same prompt via `/apply-template` + raw `/completion` (no grammar) | the model writes `<tool_call><function=nearby_places>` `category=pharmacy` … |
+| E3 | `tools` = `[web_search, load_tools]`; history: `load_tools(places)` → result with `nearby_places`' schema «callable directly by name» | `tool_calls` = **`web_search`** («farmacia») |
+| E2 | `tools` = `[web_search, load_tools, use_tool]`; same history, result says «call with use_tool(name, args)» | `use_tool` `{"name":"nearby_places","args":{"category":"pharmacy","mappa":true,"limit":5}}`: valid name, valid typed args (920–988 prompt tokens, ~1.3 s cold) |
+
+**Finding:** llama-server's tool-call grammar (lazy, triggered by `<tool_call>`) only admits the function
+names declared in `tools`. A model that wants an undeclared tool is forced onto a declared one (E1b, E3: a
+silently wrong call, the worst failure). So a pack tool can be called only if it is declared, or through a
+declared dispatcher. Inside the dispatcher the grammar still guarantees a well-formed JSON object for `args`
+(it is typed `object`); only schema-level checks (names, types, enums, required) move to the server.
+
+Designs:
+
+- **(A) Status quo — all schemas in the prefix, «lazy» as visibility only** (allowlist line, §17.3). No token
+  saving; at most accuracy. Kept for agents.
+- **(B) Native core + dispatcher.** Declared: the core plus `load_tools(packs)` and `use_tool(name, args)`.
+  A pack's schemas reach the model as **text at the end of the conversation** (a `load_tools` result, or a
+  pinned block, §180.5); the model calls them through `use_tool`. The prefix (core + system) never changes.
+  Cost: the pack text once (~0.3–2.2k tokens, §180.4), prefilled at the end of the conversation; plus one
+  LLM step when the model loads by itself (~25 generated tokens ≈ 0.5 s). Loss: grammar-constrained arguments
+  for pack tools → server-side validation with a corrective error.
+- **(C) Native append.** Pack schemas appended to the end of `tools` when loaded. Keeps grammar and native
+  calls, but every byte after `</tools>` changes: the system prompt (~2k) and the whole history are
+  prefilled again on the turn the pack appears, and each pack combination is a distinct prefix competing for
+  the two slots. Loaded at the first turn: ~1.1k + 2k ≈ 3.1k tokens cold (~3.5 s) vs (B) ~1.2k (~1.3 s);
+  loaded mid-conversation with 8k of history: ~11k (~12 s) vs (B) ~1.2k. Variant «fixed per-pack prefixes»
+  has the same per-combination problem.
+
+**Decision: (B).** One mechanism for router and model loads, a prefix identical for every conversation of a
+surface (core + system, as today's full block is), the cost paid once per pack per conversation and only by
+the conversations that need it. (C) is kept as an **eval arm** in P1 (same code, the schemas only move): if
+(B)'s first-attempt argument validity or correct-tool rate is clearly worse (§180.9 thresholds), (C) is
+reconsidered for router preloads at the first turn only, where its cost is bounded.
+
+Estimated ERI Chat prefix with all packs of §180.4 in place (P2): core 3,516 + `load_tools` 126 + `use_tool`
+122 + pack index 153 ≈ **3.9k tokens of tools instead of 12.0k (−8.1k, −67 %)**. P1 (only the pilot pack
+out): 11.8k − 1.1k + 0.4k ≈ 11.1k: the pilot proves the mechanism, P2 brings the saving.
+
+### 180.4 Core and packs
+
+**Core of ERI Chat** (always declared, `CANONICAL` order kept, so the prefix up to each still-core tool is the
+old one): `ask_brain`, `remember`, `journal_note`, `contact_info`, `web_search`, `read_url`, `cerca_wiki`,
+`leggi_wiki`, `python`, `weather`, `load_skill`, `save_skill`, `consult_agent`, `delegate_task`,
+`background_task_status`, `artifact`, `ask_user` (17 tools, 3,516 tokens) + `load_tools`, `use_tool`. Owner
+list, plus from the data: `artifact` (most used tool of chat), `weather` (139 tokens, router-prefetched
+anyway), `contact_info` (72 tokens, people are Brain), `ask_user` (a conversation primitive, not a domain).
+`mostra_ui` (OpenUI, already an on-demand prompt block, #354) and the client-only offers keep their own
+rules.
+
+**Packs** (id, tools, tokens, index line for the system prompt, router preload triggers):
+
+| Pack | Tools | Tok | Index line (model-facing) | Router preload |
+|---|---|---|---|---|
+| `places` (**pilot**) | `nearby_places`, `percorso`, `isocrona`, `location` | 1,126 | `places — places nearby, open now, routes and travel times, where the user is` | rules `places`, `location` + route words («quanto ci metto», «percorso», «strada per», «come arrivo», «a piedi», «in macchina», «raggiungibile», «isocrona») |
+| `agenda` | `task_list`, `task_add`, `task_update`, `calendar_list`, `calendar_free`, `calendar_add`, `calendar_move`, `agenda_brief`, `timer`, `follow_up` | ~2.1k | `agenda — tasks, calendar, free slots, day overview, timers, follow-ups` | rules `tasks`, `calendar`, `DAY_PLAN`, «timer», «tra N minuti», «ricordami» |
+| `documents` | `elenca_documenti`, `conta_documenti`, `estrai_da_documenti`, `leggi_documento` | 2,167 | `documents — exact lists and counts of Brain documents, extraction over many documents, reading inside one document` | «quanti/elenca/tutti i documenti», «estrai», «tabella di», document words of the `brain` rule; any attached document |
+| `home` | `home_state`, `home_control`, `camera_look` | 509 | `home — lights, sensors, devices, cameras` | rules `home`, `camera` |
+| `mail` | `mail_search`, `mail_read`, `mail_triage`, `mail_send`, `mail_accounts`, `whatsapp_trust` | 767 | `mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts` | rule `mail` |
+| `server` | `stato_server`, `azione_server` | 537 | `server — server status and approved actions` | rule `ops` |
+| `research` | `deep_research`, `research_status`, `piano_lavoro` | 561 | `research — deep research, long jobs` | rules `research`, `background`; `/lavoro` |
+| `code` | `github_repo`, `code_task` | 709 | `code — GitHub/Forgejo repositories, ERI Code sessions` | a repository URL, «repo», «GitHub», «ERI Code» |
+| `filing` | `paperless_upload`, `nextcloud_upload` | 338 | `filing — file attachments to Paperless or Nextcloud` | files attached to the turn; rule `files` |
+
+The index is one block of the system prompt, generated from the packs the profile can see (owner-only and
+unconfigured tools drop out as today, so a pack whose tools are all filtered has no line), fixed per profile:
+`Tool packs (call load_tools first, then use_tool; never say a tool is missing before loading its pack):` then
+one line per pack (153 tokens for all nine). Each pack carries its tools' `hint`/`ability` lines (§114) in its
+text, not in the system prompt. A pack is defined in code (`assist/tools/packs.py`: id, tools, index line,
+trigger rules), so tests and the eval know it; a tool belongs to at most one pack.
+
+### 180.5 Loading mechanics
+
+- **Router preload (no extra step).** `route()` returns `packs` next to `prefetch`: a rule hit preloads its pack;
+  a prefetched read-only tool implies its pack (`task_list` → `agenda`). P2 may add an embedding match on the
+  pack index lines (as `consult.hint_block` does for agents, §154) for recall beyond keywords. The orchestrator
+  writes the preloaded packs' text as a **pinned block at the head of the user message** (before the context
+  block): `[Tool packs loaded: places. Call these tools with use_tool(name, args):` + one schema JSON line per
+  tool + hints `]`. The compacted history keeps that block as is, so the bytes up to its end are unchanged at
+  the next turn (the rest of the user message is compacted, as today).
+- **Model load.** `load_tools({"packs": [...]})` returns the same text (unknown pack → the index; a pack already
+  loaded → `Already loaded: <pack>. Call its tools with use_tool.`). Its result stays whole in the history like
+  a `load_skill` result (§42.8, `_compact_turn`).
+- **`use_tool`.** `use_tool({"name": …, "args": {…}})`: the name must be a tool of a loaded pack that the turn
+  may call (`visible`, `enabled`, spaces, agent allowlist, eval policy: the same checks as a native call).
+  Args are validated against the tool's JSON schema (required, types with the coercions the XML parser
+  already does — `"5"` → 5, `"true"` → true —, enums, unknown keys). Then the call runs through `_exec_tool`
+  as if native: same handler, timeouts, confirm cards, approvals, `toollog` line, step and sources; the log,
+  step UI, trace and `meta.tools` record the **inner name** (`nearby_places`), with `via: use_tool`. A name of
+  an allowed but **unloaded** pack: the pack is loaded and the call executed in the same step if the args
+  validate (its text is appended to the result). Errors are corrective and short, in English:
+  `use_tool: nearby_places: missing required "category". Parameters: category (string, required), …`; an
+  unknown name lists the loaded packs' tools. One retry per call is expected; a second failure on the same
+  call ends with the error like any failed tool.
+- **Persistence.** The packs loaded in a conversation are stored in the assistant message meta (`packs`: ids,
+  like `skills`), and replayed with the **current** text when the history is rebuilt from the store. When the
+  turn that loaded a pack leaves the window (trim, condensation §34), the next turn re-materializes the pack as
+  a pinned block: the prefix after the system prompt is broken by the trim anyway, so it costs only the pack
+  text. No unloading.
+- **Agents in a pack world.** An agent's turn preloads the packs of the tools in its allowlist at the
+  conversation's first turn (deterministic); the allowlist line of §17.3 stays.
+
+### 180.6 Skills and packs
+
+A skill may declare the packs it needs: front matter `packs: [places]` (ERI extension) or, for imported Agent
+Skills, the standard `allowed-tools` mapped to the packs that contain those tools (today it is ignored on
+import, `allowed_tools_ignored`). `load_skill` appends the text of the declared packs not yet loaded to the
+skill's text; an `always` skill's packs are preloaded at the first turn. This **grants nothing**: a pack only
+exposes tools the person already has (the `load_skill` description «it grants no tool or permission» stays
+true). `save_skill` records the packs of the tools used in the procedure it saves. More packs and skills can
+exist without growing the base prompt: past ~15 packs the index moves to a catalog mode like §42.8
+(`load_tools` with a query).
+
+### 180.7 Packs vs agents, and surfaces
+
+Rule: **a pack** when the work is short, needs the chat's context (the person, the place, the last answer)
+and its results are small; **an agent** when the work is long or noisy (many calls, large results that would
+flood the chat), needs its own instructions or model, or its own tool servers (Media, Unraid, Code, Chef,
+Finance, Health). A pack never carries instructions beyond its tools' hints. A domain can have both (`home`
+pack for «spegni la luce», an agent for a home-automation project).
+
+| Surface | Core | Packs | When |
+|---|---|---|---|
+| ERI Chat, plain ERI (`chat`, `app`) | §180.4 core | all, router + model | P1–P2 |
+| Agents (§17), consult sub-turns (§117) | role block as today, or core + allowlist packs | preloaded from the allowlist | P2, measured |
+| Closed channels (WhatsApp secretary, service tokens) | unchanged closed set | none | — |
+| Pill / voice (`assist`, `input_kind=voice`) | brain trio, `web_search`, `read_url`, `cerca_wiki`, `leggi_wiki`, `weather`, `home_state`, `home_control`, `timer`, `load_tools`, `use_tool` + the phone's tools (native: they are what the pill is for) | router preload only by default; model load allowed but costs ~1 s | P3 |
+
+The pill's core follows its data (home is a voice use: 45 of 51 recorded home calls) and gives it the offline
+wiki (Wikipedia, Stack Exchange, DevDocs…) it lacks today; P3 must keep the measured ~1.5 s to first audio.
+
+### 180.8 Telemetry (P0)
+
+Today the history keeps only turn totals (`history/service.py`: `timings` = `total`, `llm_total`, `steps`,
+`paid`; `trace.llm` = summed steps, ms, prompt and completion tokens). Added, per LLM step, in
+`meta.trace.llm_steps` (capped at 12 steps): `ms`, `first_token_ms`, `prompt_tokens`, `cached_tokens`
+(`usage.prompt_tokens_details.cached_tokens`), `completion_tokens`, `finish_reason`; per turn: `tools_tokens`
+(estimated size of the declared block), `packs` `{id: router|model|skill|replay}`, `use_tool_errors`. The
+step's first-token time and cache hit become visible per turn in «Non va» (§152) and queryable by the weekly
+review (§168). No content, only numbers and names.
+
+### 180.9 Evaluation and A/B
+
+Feature flag `TOOL_PACKS` = `off` (today) | `on`, per installation, with `TOOL_PACKS_USERS` to enable it for
+the owner first; `TOOL_PACKS_MODE` = `dispatch` (B) | `native` (C, eval only). The eval of §162 runs each set
+under `off`, `dispatch` and `native` on the same model, read-only (`places` tools are read-only and local:
+Valhalla and OpenStreetMap, deterministic given a position). The eval context passes a fixed position (a
+public city-centre coordinate in the set file), so `nearby_places` and `percorso` do not depend on the
+phone. The scorer unwraps `use_tool` (`expect.tools` names the inner tool).
+
+**Pilot set `places` (40 cases):** nearby / open now (12: «farmacia aperta vicino a me», «un bancomat qui
+vicino», «benzinaio sulla strada»…); route and travel time (10: «quanto ci metto a piedi alla stazione», «strada
+per X in macchina»); isochrone (5: «cosa raggiungo in 15 minuti in bici»); position (5: «dove sono?»); multi-turn
+(4: the second request reuses the loaded pack, no second `load_tools`); router misses (4: phrasings outside the
+keywords, the model must load by itself). **Negatives (6):** «parlami della storia di Torino» → `cerca_wiki`, not
+`places`; «ricetta della carbonara» → no tool; weather questions stay `weather`. **Core regression (25):** the
+existing example set plus brain, web, wiki, python, artifact and consult cases, run in all arms.
+
+Metrics per arm: correct tool (inner name) and correct pack loaded; first-attempt argument validity (`use_tool`
+validation passes); steps per turn; first-token ms of step 1 and turn total; prompt and cached tokens of step 1;
+cache ratio over a replayed conversation; router recall (pilot cases preloaded without a model load).
+**Acceptance for P1 → default:** correct tool ≥ the `off` arm − 2 points on the pilot and no regression on
+core; first-attempt validity ≥ 95 %; median turn time on pilot cases ≤ `off` + 0.5 s (the pack text prefill);
+router recall ≥ 80 %; the core prefix cached on ≥ 95 % of second turns. Then one week in production for the
+owner with the P0 telemetry before the flag goes on for everyone.
+
+### 180.10 Rollout
+
+- **P0 — telemetry and eval.** §180.8, the pilot and regression sets, the scorer's `use_tool` unwrap. No
+  behaviour change. Baseline numbers in this section.
+- **P1 — pilot pack `places` behind the flag.** `packs.py`, `load_tools`, `use_tool` with validation, router
+  preload, pinned block, persistence and replay, index block; `native` arm for the eval. Default off; on for
+  the owner after the eval passes.
+- **P2 — more packs**, by saving and ease of testing: `documents` (2.2k), `agenda` (2.1k; the router already
+  covers it), `home` (chat only), `code`, `server`, `research`, `filing`, then `mail` with its own cases on the
+  fake mailbox (`tests/fake_himalaya.py`). Decide whether each MCP/OpenAPI server becomes a pack (its tools
+  are per person and appended last today: a pack per server would keep a connected server from costing every
+  prompt). Embedding triggers if router recall is short. Agents on core + packs, measured against §17.3.
+- **P3 — the pill.** Voice profile of §180.7, router preload only, the latency budget measured on device
+  before and after (first audio ≤ today's + 0.2 s, else the pack stays native in the voice core).
+
+### 180.11 Risks and rollback
+
+- **The model answers «non posso» instead of loading a pack.** The index line says to load first; router
+  preload covers the common cases; the eval's router-miss and negative cases measure it.
+- **Arguments without grammar.** JSON shape is still guaranteed; validation + corrective error + one retry;
+  first-attempt validity is an acceptance metric; fallback (C) for the affected pack.
+- **The pack text drops out of the window.** Re-materialized from `meta.packs` (§180.5).
+- **Paths that check the declared tools** (`ctx.may_call`, agent allowlists, eval policy, phone-action
+  routing, step labels, `toollog`, the history's `tools` meta, the self-review): `use_tool` resolves to the
+  inner tool before every check, and device tools are not in packs before P3.
+- **Prefix changes once** when the flag goes on (the tool block shrinks): one cold prefix per slot.
+- **Rollback:** `TOOL_PACKS=off` restores the full block. Conversations that contain `use_tool` calls still
+  render (the template prints any tool call); `use_tool` stays registered and dispatches in `off` too, so a
+  replayed history cannot break a turn.
+
+**Open questions for the owner:** `agenda` as a pack (proposed: 2 uses in 30 days of chat, router-preloaded)
+or core; `artifact` (718 tokens) and `ask_user` in the chat core; MCP/OpenAPI servers as packs in P2; the pill's
+core including home and timer.
