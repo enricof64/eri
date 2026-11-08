@@ -136,3 +136,22 @@ def test_hardcoded_values_not_present(repo_root):
             # Check if "eri-nothink" appears as a string literal
             if '"eri-nothink"' in stripped or "'eri-nothink'" in stripped:
                 raise AssertionError(f"{script} line {i} contains 'eri-nothink' as a string literal")
+
+
+def test_pg_container_default_is_the_compose_name(scripts_secrets, monkeypatch):
+    """Without configuration the scripts exec into the repo's compose container."""
+    monkeypatch.delenv("PG_CONTAINER", raising=False)
+    monkeypatch.delenv("MEM0_PG_CONTAINER", raising=False)
+    assert scripts_secrets.pg_container() == "second_brain-postgres-1"
+    monkeypatch.setenv("PG_CONTAINER", "db-test")
+    assert scripts_secrets.pg_container() == "db-test"
+
+
+def test_maintenance_scripts_do_not_hardcode_the_container(repo_root):
+    """`docker exec` targets come from PG_CONTAINER, not a fixed historical name."""
+    for path in sorted((repo_root / "scripts").glob("*")):
+        if path.suffix not in (".py", ".sh"):
+            continue
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#")[0]
+            assert "postgresql16-mem0" not in code, f"{path.name}:{i} hardcodes the container"

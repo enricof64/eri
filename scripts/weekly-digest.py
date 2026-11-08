@@ -77,7 +77,7 @@ def main():
     urllib.request.urlopen(req, timeout=30)
 
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "Second Brain — weekly digest",
+                    "-s", "ERI — weekly digest",
                     "-d", digest[:600], "-i", "normal"], check=False)
 
 def _cron_push(job: str, rc: int, t0: int) -> None:

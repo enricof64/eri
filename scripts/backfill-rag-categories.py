@@ -61,7 +61,7 @@ def load_production_prompt():
 
 def sql(query):
     return subprocess.run(
-        ["docker", "exec", "-i", "postgresql16-mem0", "psql", "-U", "mem0",
+        ["docker", "exec", "-i", _secrets.pg_container(), "psql", "-U", "mem0",
          "-d", "mem0", "-t", "-A"],
         input=query, capture_output=True, text=True, check=True).stdout
 

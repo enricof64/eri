@@ -223,7 +223,7 @@ def hygiene_one(user, today):
     if _spaces.is_work(user):
         return          # the report names a space's memories: not for the host's notifications
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", f"Second Brain — memory hygiene ({user}, {today})",
+                    "-s", f"ERI — memory hygiene ({user}, {today})",
                     "-d", report[:600], "-i", "normal"], check=False)
 
 def _cron_push(job: str, rc: int, t0: int) -> None:

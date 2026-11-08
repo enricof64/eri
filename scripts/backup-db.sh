@@ -36,12 +36,17 @@ trap _exit_handler EXIT
 
 FAIL=0
 
-if docker exec postgresql16-mem0 pg_dump -U mem0 mem0 | gzip > "$OUT"; then
+# The postgres container: PG_CONTAINER, otherwise the name Compose gives the
+# repo's `postgres` service (project `second_brain`). The reference install
+# keeps its historical name: PG_CONTAINER=postgresql16-mem0.
+PG_CONTAINER="${PG_CONTAINER:-second_brain-postgres-1}"
+
+if docker exec "$PG_CONTAINER" pg_dump -U mem0 mem0 | gzip > "$OUT"; then
     find "$BACKUP_DIR" -name 'mem0-*.sql.gz' -mtime +$KEEP_DAYS -delete
 else
     rm -f "$OUT"
     /usr/local/emhttp/webGui/scripts/notify -s "Second Brain backup FAILED" \
-        -d "pg_dump of postgresql16-mem0 failed $(date)" -i alert
+        -d "pg_dump of $PG_CONTAINER failed $(date)" -i alert
     FAIL=1
 fi
 
