@@ -77,8 +77,8 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
-    // ERI Chat's own push (SPEC §4.A.3): same UnifiedPush connector as Second Brain
-    implementation(libs.unifiedpush.connector)
+    // ERI Chat's own push (SPEC §4.A.3): the shared UnifiedPush registration (:core:push)
+    implementation(project(":core:push"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -79,13 +79,13 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.core.ktx)
-    // ERI Task's own push for shared lists (SPEC §36.9): same UnifiedPush connector as the other apps
-    implementation(libs.unifiedpush.connector)
+    // ERI Task's own push for shared lists (SPEC §36.9): the shared UnifiedPush registration (:core:push)
+    implementation(project(":core:push"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Sync when the network comes back, also with the app closed (Apache-2.0, no GMS).
-    implementation(libs.androidx.work.runtime.ktx)
+    implementation(project(":core:sync"))  // brings WorkManager
     // «Oggi» home-screen widget with quick add (Jetpack Glance, as ERI Chat's widgets).
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)

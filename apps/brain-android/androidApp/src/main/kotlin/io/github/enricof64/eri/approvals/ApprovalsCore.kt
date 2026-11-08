@@ -3,11 +3,10 @@ package io.github.enricof64.eri.approvals
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.push.CodeOpenAction
 import io.github.enricof64.eri.push.Notifier
 import io.github.enricof64.eri.shared.model.ApprovalLogic
@@ -127,11 +126,5 @@ object ApprovalsCore {
         post(context, nid, b)
     }
 
-    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) {
-        try {
-            NotificationManagerCompat.from(context).notify(id, b.build())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "notifica rifiutata: ${e.message}")
-        }
-    }
+    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) = AppNotifications.post(context, id, b, TAG)
 }

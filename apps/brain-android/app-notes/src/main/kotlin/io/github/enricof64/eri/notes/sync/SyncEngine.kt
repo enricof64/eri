@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.notes.sync
 
+import io.github.enricof64.eri.core.sync.SyncOutcome
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.data.NoteStore
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -70,14 +71,14 @@ class SyncEngine(
         val restored: Int = 0,
         val failed: Int = 0,
         /** The server was unreachable: the sync stopped, everything is still queued. */
-        val offline: Boolean = false,
+        override val offline: Boolean = false,
         /** A server-side error that stops every sync (e.g. `notes.not_configured`). */
         val error: BrainApiException? = null,
         /** Local ids of the conflict copies made by this sync. */
         val conflictCopies: List<String> = emptyList(),
         /** Creates in doubt found on the server instead of being created twice. */
         val adopted: Int = 0,
-    ) {
+    ) : SyncOutcome {
         val ok: Boolean get() = !offline && error == null && failed == 0
     }
 

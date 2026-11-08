@@ -1,13 +1,11 @@
 package io.github.enricof64.eri.tasks.eri
 
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
-import androidx.core.net.toUri
-import io.github.enricof64.eri.shared.nav.BrainRoute
+import io.github.enricof64.eri.family.ChatHandoff
 
 /**
  * «Chiedi a ERI» on a task: opens ERI Chat on a NEW chat with a request about
@@ -18,23 +16,10 @@ import io.github.enricof64.eri.shared.nav.BrainRoute
  * person: they read it and press send.
  */
 object AskEri {
-    fun intent(chatPackage: String, draft: String): Intent =
-        Intent(Intent.ACTION_VIEW, "${BrainRoute.SCHEME}://chat".toUri())
-            .setPackage(chatPackage)
-            .putExtra(Intent.EXTRA_TEXT, draft)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    fun open(context: Context, chatPackage: String, draft: String): Boolean = try {
-        context.startActivity(intent(chatPackage, draft))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
+    fun open(context: Context, chatPackage: String, draft: String): Boolean = ChatHandoff.open(context, chatPackage, draft)
 
     /** `<server>/app/eri-chat/`, where the server publishes ERI Chat. */
-    fun downloadPage(serverUrl: String): String = serverUrl.trim().trimEnd('/') + "/app/eri-chat/"
+    fun downloadPage(serverUrl: String): String = ChatHandoff.downloadPage(serverUrl)
 }
 
 /**

@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.tasks.sync
 
+import io.github.enricof64.eri.core.sync.SyncOutcome
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.LocalList
@@ -70,8 +71,8 @@ class SyncEngine(
     private val clock: () -> Long,
     private val newId: () -> String,
 ) {
-    data class Report(val offline: Boolean = false, val error: String? = null, val pushed: Int = 0,
-                      val pulled: Int = 0, val merged: Int = 0)
+    data class Report(override val offline: Boolean = false, val error: String? = null, val pushed: Int = 0,
+                      val pulled: Int = 0, val merged: Int = 0) : SyncOutcome
 
     private val mutex = Mutex()
 

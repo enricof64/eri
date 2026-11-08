@@ -1,20 +1,15 @@
 package io.github.enricof64.eri.notes.push
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.notes.MainActivity
 import io.github.enricof64.eri.notes.R
+import io.github.enricof64.eri.shared.push.ChannelImportance
 import io.github.enricof64.eri.shared.push.PushMessage
 
 /** ERI Note's notifications from the server (SPEC §185). The tap opens the note, or the app. */
@@ -23,16 +18,13 @@ object NotesNotifier {
 
     /** The channel exists from the first start (visible in Android settings); its name follows the language. */
     fun createChannels(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(NotificationChannel(NotesPushChannel.ID, context.getString(R.string.channel_notes),
-            NotificationManager.IMPORTANCE_DEFAULT).apply { description = context.getString(R.string.channel_notes_desc) })
+        AppNotifications.createChannels(context, listOf(AppNotifications.Channel(NotesPushChannel.ID,
+            context.getString(R.string.channel_notes), context.getString(R.string.channel_notes_desc), ChannelImportance.DEFAULT)))
     }
 
-    fun hasPermission(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    fun hasPermission(context: Context): Boolean = AppNotifications.hasPermission(context)
 
-    fun canNotify(context: Context): Boolean = hasPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    fun canNotify(context: Context): Boolean = AppNotifications.canNotify(context)
 
     fun show(context: Context, msg: PushMessage, profileId: String?, profileName: String?) {
         if (!canNotify(context)) {
@@ -54,10 +46,6 @@ object NotesNotifier {
             .setSubText(profileName)
             .setContentIntent(pi)
             .setAutoCancel(true)
-        try {
-            NotificationManagerCompat.from(context).notify(id, b.build())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "notify refused: ${e.message}")
-        }
+        AppNotifications.post(context, id, b, TAG)
     }
 }

@@ -2,11 +2,8 @@ package io.github.enricof64.eri.chat.share
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -68,6 +65,7 @@ import io.github.enricof64.eri.chat.ChatContainer
 import io.github.enricof64.eri.chat.MainActivity
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.family.ShareIntake
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.chat.describeError
 import io.github.enricof64.eri.shared.assist.AssistTextSession
@@ -127,7 +125,7 @@ class ShareActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val input = readIntent(intent)
+        val input = ShareIntake.read(this, intent, TAG)
         val shortcut = AgentShortcutIds.decode(intent?.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
         setContent {
             BrainAppTheme(systemBars = false) {
@@ -145,62 +143,6 @@ class ShareActivity : ComponentActivity() {
         )
         finish()
     }
-
-    private fun readIntent(intent: Intent?): ShareInput {
-        val action = intent?.action ?: ""
-        val uris = buildList {
-            if (action == Intent.ACTION_SEND) intent?.streamExtra()?.let(::add)
-            if (action == Intent.ACTION_SEND_MULTIPLE) intent?.streamExtras()?.let(::addAll)
-            // some apps put the files only in the ClipData
-            if (isEmpty()) intent?.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let(::add) }
-        }.filter {
-            // content:// of OTHER apps only: no file:// (private paths, tokens included), not our own provider
-            it.scheme == "content" && it.authority?.startsWith(packageName) != true
-        }
-        return ShareInput(
-            action = action,
-            type = intent?.type,
-            text = intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
-            subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT),
-            items = uris.map { describe(it) },
-            from = referrerLabel(),
-        )
-    }
-
-    /** SPEC §165: the label of the app that shared (Activity referrer), best effort; never our own. */
-    private fun referrerLabel(): String? = runCatching {
-        val pkg = referrer?.takeIf { it.scheme == "android-app" }?.host
-        if (pkg.isNullOrEmpty() || pkg == packageName) null
-        else {
-            val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
-            else @Suppress("DEPRECATION") packageManager.getApplicationInfo(pkg, 0)
-            packageManager.getApplicationLabel(info).toString()
-        }
-    }.getOrNull()
-
-    private fun describe(uri: Uri): SharedItemInfo {
-        var name: String? = null
-        var size: Long? = null
-        runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
-                    c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
-                }
-            }
-        }.onFailure { Log.w(TAG, "metadata not readable: ${it.javaClass.simpleName}") }
-        return SharedItemInfo(uri.toString(), name ?: uri.lastPathSegment, runCatching { contentResolver.getType(uri) }.getOrNull(), size)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun Intent.streamExtra(): Uri? =
-        if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
-
-    @Suppress("DEPRECATION")
-    private fun Intent.streamExtras(): List<Uri>? =
-        if (Build.VERSION.SDK_INT >= 33) getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
 
     companion object {
         const val TAG = "ChatShare"
@@ -440,19 +382,8 @@ object SharedFiles {
         }
     }
 
-    fun readCapped(inp: java.io.InputStream, name: String): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        var total = 0L
-        while (true) {
-            val n = inp.read(buf)
-            if (n < 0) break
-            total += n
-            if (total > ShareLimits.MAX_FILE_BYTES) throw IOException("«$name» > ${humanSize(ShareLimits.MAX_FILE_BYTES)}")
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
+    fun readCapped(inp: java.io.InputStream, name: String): ByteArray =
+        ShareIntake.readCapped(inp) { "«$name» > ${humanSize(ShareLimits.MAX_FILE_BYTES)}" }
 
     /** Copies older than a day: their chat was sent (or abandoned) long ago. */
     fun sweep(context: Context, now: Long = System.currentTimeMillis()) {

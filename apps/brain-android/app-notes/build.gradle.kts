@@ -83,9 +83,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Sync when the network comes back, also with the app closed (Apache-2.0, no GMS).
-    implementation(libs.androidx.work.runtime.ktx)
-    // Own push (SPEC §185) and the home widget, as in ERI Task.
-    implementation(libs.unifiedpush.connector)
+    implementation(project(":core:sync"))  // brings WorkManager
+    // Own push (SPEC §185, the shared registration in :core:push) and the home widget, as in ERI Task.
+    implementation(project(":core:push"))
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(platform(libs.compose.bom))
