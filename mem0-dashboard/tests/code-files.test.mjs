@@ -74,7 +74,7 @@ test('previews: locked, large, image, markdown, text', () => {
 
 test('the UI: a «File» tab in the project page and a «File» pane in the session', () => {
   const pr = read('../js/tabs/progetti.js');
-  assert.match(pr, /'codice', 'file', 'architettura'/);
+  assert.match(pr, /'codice', 'mappe', 'file', 'architettura'/);
   assert.match(pr, /mountCodeFiles\(/);
   const code = read('../js/chat/code-ui.js');
   assert.match(code, /tabBtn\('files', 'tab\.chat\.code\.tab\.files'\)/);

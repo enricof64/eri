@@ -4324,7 +4324,8 @@
         "note": "Note",
         "documenti": "Documenti",
         "chat": "Chat",
-        "membri": "Membri"
+        "membri": "Membri",
+        "mappe": "Mappe"
       },
       "stat": {
         "open": "ticket aperti",
@@ -4468,7 +4469,60 @@
       "color": "Colore del progetto",
       "color_clear": "Nessun colore",
       "color_hint": "Anche la cartella chat del progetto prende questo colore",
-      "color_unavailable": "Il colore non è ancora disponibile su questo server"
+      "color_unavailable": "Il colore non è ancora disponibile su questo server",
+      "maps": {
+        "title": "Mappe",
+        "floorplan": "Mappa del codice (Floorplan)",
+        "phase": {
+          "none": "Nessuna mappa",
+          "active": "In corso",
+          "ready": "Pronta",
+          "failed": "Non riuscita",
+          "unavailable": "Non disponibile"
+        },
+        "queued": "In coda (posizione {position}).",
+        "queued_toast": "Mappa in coda (posizione {position}): parte appena il server è libero.",
+        "waiting": "In attesa: c’è una sessione di ERI Code in corso, la mappa parte subito dopo.",
+        "running": "In preparazione: {calls} chiamate al modello, {tokens} token finora.",
+        "none": "Questo progetto non ha ancora una mappa del codice.",
+        "none_generate": "Questo progetto non ha ancora una mappa del codice: «Genera» la prepara in ERI Code, sul server.",
+        "generate": "Genera",
+        "update": "Aggiorna",
+        "open": "Apri",
+        "commit": "Mappa del commit {commit} ({when})",
+        "behind_one": "il ramo principale è avanti di {count} commit",
+        "behind_other": "il ramo principale è avanti di {count} commit",
+        "behind_many": "il ramo principale è avanti di {count} commit",
+        "current": "aggiornata all’ultimo commit",
+        "model": "fatta con {model}",
+        "tokens": "{tokens} token",
+        "coverage": "{described} file descritti su {files}",
+        "health": "Salute: {count} avvisi importanti (segreti nel codice, endpoint aperti). Apri la mappa e premi «Health».",
+        "health_code_only": "L’elenco «Health» (dove stanno i segreti, endpoint aperti) è visibile solo a chi ha il permesso codice.",
+        "local_hint": "La mappa resta sul server, mai nel repository. Gli aggiornamenti usano il modello locale.",
+        "next_cloud": "Prima mappa con {model} (cloud): il codice del repository viene inviato al fornitore del modello. Gli aggiornamenti successivi usano il modello locale.",
+        "next_local": "Prima mappa con il modello locale: niente esce dal server. Su un progetto grande può richiedere più di un’ora.",
+        "next_refresh": "Aggiornamento con il modello locale: rilegge solo ciò che è cambiato.",
+        "force_local": "Prima mappa solo con il modello locale (niente codice al cloud)",
+        "frame_title": "Mappa del codice",
+        "generate_error": "Non è stato possibile: {message}",
+        "error": {
+          "timeout": "L’ultima generazione ha superato il tempo massimo.",
+          "token_cap": "L’ultima generazione ha superato il limite di token.",
+          "outside_changes": "L’ultima generazione ha toccato file fuori dalla mappa ed è stata scartata.",
+          "head_moved": "L’ultima generazione ha fatto un commit ed è stata scartata.",
+          "no_map": "L’ultima generazione non ha prodotto una mappa.",
+          "engine_failed": "L’ultima generazione si è interrotta.",
+          "interrupted": "L’ultima generazione è stata interrotta da un riavvio del server.",
+          "maps.network": "La rete delle mappe non è isolata: generazione rifiutata.",
+          "other": "L’ultima generazione non è riuscita ({code})."
+        },
+        "reason": {
+          "no_repo": "Questo progetto non ha un repository collegato.",
+          "no_local_repo": "Il repository del progetto non ha una copia locale sul server: la mappa si genera da lì.",
+          "not_configured": "Le mappe del codice non sono configurate su questo server."
+        }
+      }
     },
     "ticket": {
       "title": "Ticket",

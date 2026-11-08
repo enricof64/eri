@@ -66,7 +66,7 @@ services:
       ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
       DOCKER_PROXY_LISTEN: unix:///run/docker-proxy/docker.sock
       DOCKER_PROXY_IMAGES: "${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:"
-      DOCKER_PROXY_NETWORKS: code-sandbox
+      DOCKER_PROXY_NETWORKS: code-sandbox,code-maps
       DOCKER_PROXY_BIND_ROOTS: ${ERI_CODE_ROOT:?host folder of the projects},${ERI_CODE_STATE:?host folder of the runner state}
       # >= the runner's CODE_SANDBOX_* below, or the proxy refuses the sandbox.
       DOCKER_PROXY_MAX_MEMORY: ${CODE_SANDBOX_MEM:-6g}
@@ -98,6 +98,9 @@ services:
       CODE_FILE_GID: "${CODE_FILE_GID:-1000}"
       CODE_SANDBOX_IMAGE: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:${SB_TAG:-latest}
       CODE_SANDBOX_NETWORK: code-sandbox
+      # Code maps (SPEC §181): their own internal network, LLM egress only, in
+      # every regime (also when code-sandbox is not internal, full access §83)
+      CODE_MAPS_NETWORK: code-maps
       CODE_SANDBOX_MEM: ${CODE_SANDBOX_MEM:-6g}
       CODE_SANDBOX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
       CODE_EGRESS_URL: http://code-egress:8080/v1
@@ -120,9 +123,10 @@ services:
     pull_policy: missing
     restart: unless-stopped
     command: ["python", "-m", "code_runner.egress"]
-    # code-sandbox: the sandboxes' internal network; default: the model
-    # endpoint, brain-assist (priority) and the MCP servers.
-    networks: [code-sandbox, default]
+    # code-sandbox: the sandboxes' internal network; code-maps: the maps
+    # jobs' one (SPEC §181); default: the model endpoint, brain-assist
+    # (priority) and the MCP servers.
+    networks: [code-sandbox, code-maps, default]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -181,4 +185,8 @@ networks:
   # the proxy allows exactly this name.
   code-sandbox:
     name: code-sandbox
+    internal: true
+  # SPEC §181: maps jobs, always internal (the runner refuses a non-internal one)
+  code-maps:
+    name: code-maps
     internal: true

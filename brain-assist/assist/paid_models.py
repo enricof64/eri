@@ -420,6 +420,11 @@ def record(user_id: str, model_id: str, source: str, ref: Optional[str], input_t
             "currency": cur, "estimated": True}
 
 
+def recorded(source: str, ref: str) -> bool:
+    """A usage row of this source and ref exists (a job recorded once, SPEC §181)."""
+    return bool(_q("SELECT 1 FROM paid_usage WHERE source=? AND ref=? LIMIT 1", (source, ref)))
+
+
 def is_paid(model_id: Optional[str]) -> bool:
     return bool(model_id) and model(model_id) is not None
 

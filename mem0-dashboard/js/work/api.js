@@ -114,6 +114,10 @@ export const cleanForks = (sid, pid, paths) => app(sid, `${P(pid)}/forks/cleanup
 export const forksGraph = (sid, pid, include, limit) => app(sid, `${P(pid)}/forks/graph${qs({ include, limit })}`);
 /** Issue #355: the project's architecture diagram (Mermaid), `level` services | modules | files. Scope optional. */
 export const architecture = (sid, pid, level, scope) => app(sid, `${P(pid)}/architecture${qs({ level, ...(scope ? { scope } : {}) })}`);
+/** SPEC §181: the project's code maps (state), and «Genera / Aggiorna» (queues a job now). */
+export const maps = (sid, pid) => app(sid, `${P(pid)}/maps`);
+export const mapsSettings = (sid, pid, body) => app(sid, `${P(pid)}/maps/settings`, { method: 'PUT', body });
+export const mapsGenerate = (sid, pid, tool = 'floorplan') => app(sid, `${P(pid)}/maps/generate`, { body: { tool } });
 export const forksCommit = (sid, pid, sha) => app(sid, `${P(pid)}/forks/commit${qs({ sha })}`);
 export const linkCheck = (sid, pid, kind, ref) => app(sid, `${P(pid)}/links/check${qs({ kind, ref })}`);
 export const tracker = (sid, pid) => app(sid, `${P(pid)}/tracker`);

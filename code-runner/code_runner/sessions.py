@@ -75,7 +75,7 @@ import httpx
 
 from . import asklist, autorules, merging, netguard
 from . import engine as engines
-from . import forges, forks, fullauto, hostd, hostops, modes, pyexec, readonly, sandbox, shared, tokens, toolchains, workspace
+from . import forges, forks, fullauto, hostd, hostops, maps, modes, pyexec, readonly, sandbox, shared, tokens, toolchains, workspace
 from . import graph as graph_mod
 from . import openspec as ospec
 from .config import Settings, settings
@@ -4446,6 +4446,10 @@ class Manager:
         self.sessions.pop(sid, None)
 
     # ── maintenance (P3): orphans, stale worktrees ──────────────────────────
+    def any_busy(self) -> bool:
+        """An ERI Code prompt (or check) is running: maps jobs wait (SPEC §181)."""
+        return any(self._busy(x) for x in list(self.sessions.values()))
+
     def _busy(self, sess: Session) -> bool:
         return (sess.task_handle is not None and not sess.task_handle.done()) or sess.checking
 
@@ -4465,6 +4469,8 @@ class Manager:
                 continue
             if sid.startswith(pyexec.LABEL_PREFIX) and pyexec.pool().owns(c.get("name") or ""):
                 continue                    # SPEC §158: the python tool's workers
+            if sid.startswith(maps.LABEL_PREFIX) and maps.queue().owns(c.get("name") or ""):
+                continue                    # SPEC §181: the running maps job
             if sess is not None and self._busy(sess):
                 continue
             log.warning("orphan sandbox %s (session %s): killing", c.get("name"), sid[:12] or "?")
