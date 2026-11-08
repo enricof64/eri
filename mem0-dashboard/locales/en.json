@@ -2862,7 +2862,10 @@
           "copy": "Copy",
           "copied": "Path copied",
           "open_work": "Open the project",
-          "open_session_now": "Open session"
+          "open_session_now": "Open session",
+          "with_map": "Also make the code map (Maps tab)",
+          "map_queued": "Code map queued: you'll find it in the project's Maps tab.",
+          "map_failed": "The code map did not start: {message}. You can make it from the Maps tab."
         },
         "all_sessions": "All sessions",
         "delete": "Delete",
@@ -4469,6 +4472,7 @@
         "queued_toast": "Map queued (position {position}): it starts as soon as the server is free.",
         "waiting": "Waiting: an ERI Code session is running, the map starts right after.",
         "running": "Being made: {calls} model calls, {tokens} tokens so far.",
+        "translating": "The local model is translating the descriptions left in English: {done} of {total} batches.",
         "none": "This project has no code map yet.",
         "none_generate": "This project has no code map yet: «Generate» makes one in ERI Code, on the server.",
         "generate": "Generate",
@@ -4483,11 +4487,11 @@
         "coverage": "{described} of {files} files described",
         "health": "Health: {count} important warnings (secrets in the code, open endpoints). Open the map and press «Health».",
         "health_code_only": "The «Health» list (where secrets sit, open endpoints) is shown only to people with the code permission.",
-        "local_hint": "The map stays on the server, never in the repository. Updates use the local model.",
-        "next_cloud": "First map with {model} (cloud): the repository's code is sent to the model's provider. Later updates use the local model.",
-        "next_local": "First map with the local model: nothing leaves the server. On a large project it can take more than an hour.",
-        "next_refresh": "Update with the local model: it re-reads only what changed.",
-        "force_local": "First map with the local model only (no code to the cloud)",
+        "local_hint": "The map stays on the server, never in the repository.",
+        "next_cloud": "With {model} (cloud) the repository's code goes to Anthropic. Descriptions are more specific; a final check translates with the local model anything left in English.",
+        "next_local": "All local: nothing leaves the server. On a large project the first map can take more than an hour.",
+        "next_refresh": "All local: nothing leaves the server, it rereads only what changed.",
+        "force_local": "Local model only for this project (no code to the cloud)",
         "frame_title": "Code map",
         "generate_error": "That did not work: {message}",
         "error": {
@@ -4505,6 +4509,21 @@
           "no_repo": "This project has no linked repository.",
           "no_local_repo": "The project's repository has no local copy on the server: the map is made from it.",
           "not_configured": "Code maps are not configured on this server."
+        },
+        "choice": {
+          "model": "Model",
+          "local": "All local",
+          "haiku": "Claude Haiku (cloud)",
+          "language": "Map language",
+          "cloud_no_key": "Claude Haiku is not available: add a Claude key in Settings (the space's My models).",
+          "cloud_policy": "Claude Haiku is off: an admin chose the local model only for this project."
+        },
+        "lang": {
+          "it": "Italian",
+          "en": "English",
+          "fr": "French",
+          "es": "Spanish",
+          "de": "German"
         }
       }
     },

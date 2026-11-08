@@ -73,3 +73,41 @@ test('every Mappe string exists in Italian and English', () => {
   for (const e of ['timeout', 'token_cap', 'outside_changes', 'head_moved', 'no_map', 'engine_failed', 'interrupted'])
     assert.ok(it.tab.progetti.maps.error[e], e);
 });
+
+// ── the person's choice per run (SPEC §181 decision 9) ──────────────────────
+const CH = {
+  models: [{ id: 'local', available: true }, { id: 'cloud', available: true, label: 'Claude Haiku', vendor: 'anthropic' }],
+  default_model: 'cloud', languages: ['it', 'en', 'fr', 'es', 'de'], language: '',
+};
+
+test('mapsChoice: the default model, the UI language, the picks, an unavailable Haiku', () => {
+  assert.deepEqual(M.mapsChoice(CH, 'it'), { model: 'cloud', language: 'it', languages: CH.languages,
+    cloud: { available: true, reason: '', label: 'Claude Haiku' } });
+  assert.equal(M.mapsChoice(CH, 'en-GB').language, 'en');
+  assert.equal(M.mapsChoice({ ...CH, language: 'fr' }, 'it').language, 'fr');          // the project's last choice
+  assert.equal(M.mapsChoice({ ...CH, language: 'fr' }, 'it', { language: 'de' }).language, 'de');
+  assert.equal(M.mapsChoice(CH, 'pt').language, 'it');                                 // not offered: the first
+  assert.equal(M.mapsChoice(CH, 'it', { model: 'local' }).model, 'local');
+  const off = { ...CH, default_model: 'local', models: [CH.models[0], { id: 'cloud', available: false, reason: 'no_key' }] };
+  const c = M.mapsChoice(off, 'it', { model: 'cloud' });
+  assert.equal(c.model, 'local'); assert.equal(c.cloud.available, false); assert.equal(c.cloud.reason, 'no_key');
+  assert.equal(M.mapsChoice(null, 'it').model, 'local');
+  assert.equal(M.mapsChoice(null, 'it').cloud.reason, 'no_key');
+});
+
+test('mapsGenerateBody: the tool, local or cloud, a known language only', () => {
+  assert.deepEqual(M.mapsGenerateBody({ model: 'cloud', language: 'es' }), { tool: 'floorplan', model: 'cloud', language: 'es' });
+  assert.deepEqual(M.mapsGenerateBody({ model: 'x', language: 'xx' }), { tool: 'floorplan', model: 'local' });
+});
+
+test('the tab shows the choice and sends it; translating has its line', () => {
+  const src = read('../js/tabs/progetti.js');
+  assert.match(src, /data-maps-model/);
+  assert.match(src, /data-maps-lang/);
+  assert.match(src, /M\.mapsGenerateBody\(M\.mapsChoice\(/);
+  assert.equal(M.mapsState({ status: { state: 'running', translating: { done: 1, total: 4 } } }).translating.total, 4);
+  for (const l of M.MAPS_LANGUAGES) { assert.ok(it.tab.progetti.maps.lang[l], l); assert.ok(en.tab.progetti.maps.lang[l], l); }
+  assert.match(it.tab.progetti.maps.choice.cloud_no_key, /aggiungi una chiave Claude in Impostazioni/);
+  assert.match(it.tab.progetti.maps.next_cloud, /Anthropic/);
+  assert.equal(it.tab.progetti.maps.choice.local, 'Tutto in locale');
+});

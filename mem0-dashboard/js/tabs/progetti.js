@@ -633,7 +633,9 @@ async function tabMaps() {
   const rows = [];
   if (m.phase === 'active') {
     const pr = m.progress || {};
-    rows.push(note(m.state === 'running'
+    rows.push(note(m.translating
+      ? t('tab.progetti.maps.translating', { done: m.translating.done || 0, total: m.translating.total })
+      : m.state === 'running'
       ? t('tab.progetti.maps.running', { calls: pr.llm_calls || 0, tokens: M.mapsTokens((pr.input_tokens || 0) + (pr.output_tokens || 0), lang) || '0' })
       : m.state === 'waiting' ? t('tab.progetti.maps.waiting')
         : t('tab.progetti.maps.queued', { position: m.position || 1 })));
@@ -654,6 +656,7 @@ async function tabMaps() {
     ].filter(Boolean).join(' · ');
     const made = [
       meta.model ? t('tab.progetti.maps.model', { model: meta.model }) : '',
+      M.MAPS_LANGUAGES.includes(meta.language) ? t(`tab.progetti.maps.lang.${meta.language}`) : '',
       M.mapsDuration(meta.duration_s),
       M.mapsTokens((meta.input_tokens || 0) + (meta.output_tokens || 0), lang) ? t('tab.progetti.maps.tokens', { tokens: M.mapsTokens((meta.input_tokens || 0) + (meta.output_tokens || 0), lang) }) : '',
     ].filter(Boolean).join(' · ');
@@ -668,15 +671,10 @@ async function tabMaps() {
         <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
           title="${escHtml(t('tab.progetti.maps.frame_title'))}" src="${escHtml(url)}"></iframe></div>`;
   }
-  // SPEC §181 decisions 7/8: a first map may run on the space's Claude Haiku
-  // (the code goes to the provider); every refresh runs on the local model
-  const nr = d.next_run || null;
-  if (nr && m.action) {
-    rows.push(note(nr.cloud
-      ? t('tab.progetti.maps.next_cloud', { model: nr.label || nr.model })
-      : t(nr.kind === 'refresh' ? 'tab.progetti.maps.next_refresh' : 'tab.progetti.maps.next_local')));
-  }
-  if (d.can_manage && !d.meta && d.settings) {
+  // SPEC §181 decision 9: the person chooses the model (local or the space's
+  // Claude Haiku, the code then goes to Anthropic) and the map's language, per run
+  if (m.action) rows.push(mapsChoiceHtml(d, pid));
+  if (d.can_manage && d.settings) {
     const local = d.settings.initial_model === 'local';
     rows.push(`<label class="wk-check"><input type="checkbox" data-maps-local${local ? ' checked' : ''}>
       <span>${escHtml(t('tab.progetti.maps.force_local'))}</span></label>`);
@@ -699,6 +697,33 @@ async function tabMaps() {
     </section>`;
 }
 
+/** The person's pick for this project's next run (kept across the tab's polls). */
+function mapsPick(pid) {
+  if (!S.mapsPick || S.mapsPick.pid !== pid) S.mapsPick = { pid, model: '', language: '' };
+  return S.mapsPick;
+}
+
+function mapsChoiceHtml(d, pid) {
+  const pick = mapsPick(pid);
+  pick.choices = d.choices;
+  const ch = M.mapsChoice(d.choices, lang, pick);
+  const radio = (id, label, disabled) => `<label class="wk-check"><input type="radio" name="maps-model-${escHtml(pid)}"
+      value="${escHtml(id)}" data-maps-model${ch.model === id ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${escHtml(label)}</span></label>`;
+  const cloudLabel = ch.cloud.label || t('tab.progetti.maps.choice.haiku');
+  const localHtml = radio('local', t('tab.progetti.maps.choice.local'), false);
+  const cloudHtml = radio('cloud', cloudLabel, !ch.cloud.available);
+  const langsHtml = ch.languages.map(l => `<option value="${escHtml(l)}"${l === ch.language ? ' selected' : ''}>${escHtml(t(`tab.progetti.maps.lang.${l}`))}</option>`).join('');
+  const kind = d.meta ? 'refresh' : 'local';
+  return `<fieldset class="wk-maps-choice"><legend class="wk-row-meta">${escHtml(t('tab.progetti.maps.choice.model'))}</legend>
+      ${localHtml}
+      ${cloudHtml}
+      ${ch.cloud.available ? '' : note(t(`tab.progetti.maps.choice.cloud_${ch.cloud.reason === 'policy' ? 'policy' : 'no_key'}`))}
+      ${note(ch.model === 'cloud' ? t('tab.progetti.maps.next_cloud', { model: cloudLabel }) : t(`tab.progetti.maps.next_${kind}`))}
+      <label class="wk-row-meta">${escHtml(t('tab.progetti.maps.choice.language'))}
+        <select class="search-input" data-maps-lang aria-label="${escHtml(t('tab.progetti.maps.choice.language'))}">${langsHtml}</select></label>
+    </fieldset>`;
+}
+
 async function mapsSetLocal(on) {
   try {
     await W.mapsSettings(S.sid, S.pid, { initial_model: on ? 'local' : 'auto' });
@@ -711,7 +736,8 @@ async function mapsSetLocal(on) {
 async function mapsGenerate(btn) {
   btn.disabled = true;
   try {
-    const r = await W.mapsGenerate(S.sid, S.pid);
+    const pick = mapsPick(S.pid);
+    const r = await W.mapsGenerate(S.sid, S.pid, M.mapsGenerateBody(M.mapsChoice(pick.choices, lang, pick)));
     const job = (r && r.job) || {};
     toast(t('tab.progetti.maps.queued_toast', { position: job.position || 1 }));
   } catch (e) {
@@ -865,6 +891,10 @@ function onChange(e) {
   if (c) setColor(c.value);
   const ml = e.target.closest && e.target.closest('[data-maps-local]');
   if (ml) mapsSetLocal(ml.checked);
+  const mm = e.target.closest && e.target.closest('[data-maps-model]');
+  if (mm) { mapsPick(S.pid).model = mm.value; renderTab(); }
+  const mg = e.target.closest && e.target.closest('[data-maps-lang]');
+  if (mg) mapsPick(S.pid).language = mg.value;
 }
 
 function onInput(e) {

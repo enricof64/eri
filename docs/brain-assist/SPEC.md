@@ -17004,8 +17004,9 @@ docker exec -w /app brain-assist python -m assist.eval run --set agenda --tool-p
 
 ## 181. Code maps in ERI Work: Floorplan, Archify, Understand Anything, and «parla del progetto» (2026-11-08, branch `docs/work-code-maps`) — design, not implemented
 
-**Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`); the
-owner's decisions are in §181.11; P2–P6 are still design.** Owner wish of 2026-11-08:
+**Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`), with
+the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`); the owner's
+decisions are in §181.11; P2–P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -17066,8 +17067,9 @@ Estimates from the skills' workflows, not measured with an LLM yet (P0 measures 
 
 Pi has no native sub-agents: UA's 5 parallel analyzers run sequentially, and its 936-line orchestration skill is the
 riskiest for a 27B model. The everyday driver serves chat on the same two slots, so long jobs run one at a time,
-by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) runs only a project's
-first map, by decision 8 (§181.11), with the warning that the code then leaves the server.
+by default in the night window, and yield to interactive turns (§181.5). A BYOK cloud model (§73) runs when the
+person picks it for a run (decision 9, §181.11; by default only a project's first map), with the warning that the
+code then leaves the server.
 
 ### 181.4 Where the artefacts live
 
@@ -17171,9 +17173,10 @@ any conversation in that folder) is **about that project**:
 
 ### 181.9 Privacy and security
 
-- Tools run in the sandbox with LLM-only egress; refreshes always use the local model. A project's first map uses
-  the space's Claude Haiku when it has one (decision 8, §181.11: the code goes to Anthropic, said on screen),
-  unless the project forces the local model.
+- Tools run in the sandbox with LLM-only egress. The person chooses per run between the local model and the
+  space's Claude Haiku (decision 9, §181.11: the code goes to Anthropic, said on screen); without a choice a
+  first map uses Haiku when the space has it and a refresh the local model; a project set to `initial_model:
+  local` by an owner/admin never uses a cloud model.
 - The tools are pinned, checksum-verified and baked into the image; never `curl | bash`, never `npx -y` at run time.
 - Generated HTML is untrusted (it embeds model-written text from repository content): opaque-origin frame, no
   network, no storage.
@@ -17207,7 +17210,8 @@ The owner's answers to the open questions of this section (2026-11-08), plus one
 4. **Understand Anything**: deferred, no pilot now (P5 stays on the list, not scheduled).
 5. **Archify**: no Chromium in the generation image for now; `finalize` runs without the browser gate and
    the receipt says so (P4).
-6. **Language**: descriptions in Italian, the tools' own labels as the tools produce them.
+6. **Language**: descriptions in Italian, the tools' own labels as the tools produce them (superseded by
+   decision 9: the language is chosen per run).
 7. **Models**: the local model by default; a cloud model (BYOK, §73) only where decision 8 says so, with
    the warning on screen.
 8. **The first map on Claude Haiku** (owner decision after P0, supersedes «local only» for first maps): a
@@ -17216,6 +17220,24 @@ The owner's answers to the open questions of this section (2026-11-08), plus one
    runs on the local model. The owner accepts that for the initial map the repository's code is sent to
    Anthropic; the tab says so before «Genera» («Prima mappa con Claude Haiku (cloud)»), and a per-project
    override (`initial_model: local`, owners/admins) keeps even the first map local.
+9. **Model and language chosen per run** (owner decision of 2026-11-08, after the Haiku test; supersedes the
+   automatic part of 8 and decision 6): at «Genera» / «Aggiorna» (and «Crea anche la mappa» of a new
+   project) the person picks **the model** — «Tutto in locale» (the default when the space has no Claude
+   key, and for refreshes) or «Claude Haiku» (cloud, the work space's own BYOK Anthropic model, §73; with
+   no key the option is disabled with «aggiungi una chiave Claude in Impostazioni»; the screen says «il
+   codice va ad Anthropic») — and **the language** of every map text (descriptions, summaries, flows, the
+   tour): default the person's UI language, among it, en, fr, es, de. The agent writes directly in that
+   language (no separate translation step), the choice is kept in the project's maps settings and in
+   `meta.json`. `initial_model: local` (owners/admins) now means «never a cloud model for this project».
+   *Measured*: the local 27B writes clean Italian but generic descriptions (§181.12); Haiku writes much more
+   specific ones but, told to write Italian, mixed languages in its bulk-script passes (worksheets filled by
+   small scripts from the digests: 73 % of the descriptions came out English or half-English by the detector
+   of §181.14); Haiku's
+   content then translated by the local model gave the best map. Hence, for a cloud run in a language other
+   than English, the task adds «write every description in <language>, never in English; do not generate
+   descriptions with bulk scripts from summaries — read the files», and **every** run in a language other than
+   English gets an automatic post-check: more than **10 %** of the descriptions detected as English = a
+   translation pass with the **local** model before the map is installed (§181.14).
 
 ### 181.12 P0 results (2026-11-08)
 
@@ -17337,6 +17359,57 @@ read-only mount in ERI Code, the `progetto` tools, Archify, UA, the Android app'
 the same three routes), the project budget of §106 for maps (a cloud run is charged to the space's key
 budget only), clone-only projects (no local folder: `maps.no_local_repo`), personal-space projects
 (work spaces only, like «Architettura»).
+
+### 181.14 Model and language per run as built (branch `feat/maps-model-lang`)
+
+Decision 9 (§181.11).
+
+**code-runner** (`code_runner/maps.py`, `code_runner/maps_lang.py`):
+
+- `POST /maps/jobs` takes `language` (`it|en|fr|es|de`, `422 maps.bad_language`; empty = the project's last
+  choice, else `it`); the job keeps it, writes it to the project's `settings.json` (`{initial_model,
+  language}`, `language: ""` = not chosen yet) and to `meta.json` (`language`, `language_check`). `GET
+  /maps/{space}/{project}` adds `languages`; `PUT …/settings` accepts `language` too.
+- The task is built per run (`maps.task(language, cloud)`): «write … directly in <Language>» and the final report
+  in that language; a **cloud** run in a language other than English adds the no-English / no-bulk-script rule.
+- **Post-check** (`maps_lang.fix_language`, in `_finish` before `install`, never fails the run): the
+  descriptions are files' and routes' `d` in `graph.json`; a text «looks English» when it has more English
+  function words than the target's own, at least one — words both languages have («a», «in», German «also»,
+  French «on») count for neither (on the P0 Italian map 0 of 2,582 flagged; on the Haiku map with mixed
+  languages 73 %). Above 10 %, every English-looking entry — files and routes (`name`, `d`), nodes (`label`,
+  `summary`, `details`), flows and their steps, the tour, the project summary, by stable ids `f:<path>`,
+  `r:<file>|<METHOD> <path>`, `n:<id>`, `fl:<id>`, `fs:<id>:<i>`, `t:<i>`, `p` — goes to the **local model**
+  (`CODE_MAPS_MODEL`) through the egress proxy with its own short token (`maps-<job>-lang`, the proxy yields to
+  interactive turns as for the run), **30 entries per call**, JSON in and out: a reply is taken only with
+  exactly the batch's ids and fields as strings (two tries, else that batch stays as it was). The result goes
+  into `graph.json`, the data block of `index.html` (re-serialised, `</` escaped) and the sources a refresh
+  reads again (`descriptions/*.json`, `architecture.json`), so a refresh carries the translation over. The
+  status shows `translating {done, total}` meanwhile; `language_check` = `{target, descriptions, english,
+  share, translated?, failed_batches?, english_after?}`.
+
+**brain-assist** (`assist/code_maps.py`):
+
+| Route | |
+|---|---|
+| `GET …/maps` | adds `choices {models: [{id: local, available}, {id: cloud, available, label?, vendor?, reason?: no_key\|policy}], default_model, languages, language}` (`language` = the project's last choice, `""` = none yet) |
+| `POST …/maps/generate` `{tool, model?: local\|cloud, language?}` | the person's choice (`resolve_run`); none = the old default (`next_run`: a first map on Haiku when available, a refresh local). `422 maps.bad_model`, `maps.bad_language`, `maps.cloud_no_key` (no Claude BYOK model in the space), `maps.cloud_policy` (project set to local); a cloud run, first map or refresh, checks the budget (402) and is recorded on the space's key as before |
+| `GET /v1/app/spaces/{sid}/maps/options` | space members: the same `choices` for a project that does not exist yet (the «Nuovo progetto» dialog); nginx lets it through |
+
+**Web** (it/en): the Mappe tab shows, with «Genera» / «Aggiorna», the model as two radios («Tutto in locale»,
+«Claude Haiku (cloud)» disabled with the reason when unavailable), the matching note (cloud: «il codice del
+repository va ad Anthropic…»; local: nothing leaves the server) and «Lingua della mappa» (default the
+project's last choice, else the UI language); the pick survives the tab's polling (`mapsChoice`,
+`mapsGenerateBody` in `js/work/model.js`). The made-with line shows the map's language; a running job shows
+the translation pass. Owners/admins see «Solo modello locale per questo progetto» at any time. The «Nuovo
+progetto» dialog offers «Crea anche la mappa» with the same two choices for a **fork in a work space** (a
+repository that already has code, cloned on the server): when the project is created the dialog queues the
+map from the person's own client and says so on the done card. A new repository from scratch or a local folder
+starts empty, so nothing is offered there (the Mappe tab makes the map later); «Aggiungi progetto da un
+repository» in Spazi (a project linked to a repo that may have no local copy yet) does not offer it either.
+
+**Not in this change**: the Android app (parity follow-up: the same `choices` and `generate` body), a per-space
+default language other than the person's UI language, automatic (P2) runs, which will use the project's last
+language and the local model.
 
 ## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
 

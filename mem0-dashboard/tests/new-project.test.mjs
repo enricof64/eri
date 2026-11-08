@@ -305,3 +305,18 @@ test('doneView: a protocol-relative URL is not a dashboard path', () => {
   assert.equal(NP.doneView({ project_url: '//evil.example/x' }).projectUrl, null);
   assert.equal(NP.doneView({ project_url: '/\\evil.example' }).projectUrl, null);
 });
+
+test('«Crea anche la mappa»: offered for a fork in a work space, with the chosen model and language', () => {
+  assert.equal(NP.mapOffer({ kind: 'fork', spaceId: 'ws_1' }), true);
+  assert.equal(NP.mapOffer({ kind: 'scratch', spaceId: 'ws_1' }), false);
+  assert.equal(NP.mapOffer({ kind: 'fork', spaceId: 'personal:alice' }), false);
+  const opts = { models: [{ id: 'local', available: true }, { id: 'cloud', available: true, label: 'Claude Haiku' }],
+    default_model: 'cloud', languages: ['it', 'en', 'fr', 'es', 'de'], language: '' };
+  assert.equal(NP.mapRequest({ kind: 'fork', spaceId: 'ws_1', withMap: false }, opts), null);
+  assert.deepEqual(NP.mapRequest({ kind: 'fork', spaceId: 'ws_1', withMap: true }, opts, 'en'),
+    { tool: 'floorplan', model: 'cloud', language: 'en' });
+  assert.deepEqual(NP.mapRequest({ kind: 'fork', spaceId: 'ws_1', withMap: true, mapModel: 'local', mapLanguage: 'de' }, opts),
+    { tool: 'floorplan', model: 'local', language: 'de' });
+  assert.deepEqual(NP.mapRequest({ kind: 'fork', spaceId: 'ws_1', withMap: true, mapModel: 'cloud' }, null, 'it'),
+    { tool: 'floorplan', model: 'local', language: 'it' });             // no Claude key: local
+});

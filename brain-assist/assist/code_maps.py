@@ -8,24 +8,32 @@ is the permission gate and the viewer in front of it:
     the tab's state: the current/last job, the last map's meta (commit, when,
     model, tokens, coverage), how many commits the default branch moved since
     (`behind`), and what the caller may do (`can_generate`, `health`).
-``POST /v1/app/spaces/{sid}/projects/{pid}/maps/generate``  ``{tool: floorplan}``
+``POST /v1/app/spaces/{sid}/projects/{pid}/maps/generate``  ``{tool, model?: local|cloud, language?}``
     «Genera» / «Aggiorna»: queues a job now (code permission, from the
     person's own client: the ERI Code rule of SPEC §55.1).
+``GET  /v1/app/spaces/{sid}/maps/options``
+    the choices of a run before a project exists (the «Nuovo progetto»
+    dialog's «Crea anche la mappa»): the space's cloud model, the languages.
 ``GET  /v1/app/spaces/{sid}/projects/{pid}/maps/floorplan/view``
     the map as a page for a sandboxed iframe (the space comes from the path,
     as in «Architettura»).
 
 ``PUT  /v1/app/spaces/{sid}/projects/{pid}/maps/settings``  ``{initial_model: auto|local}``
-    the project's override (owner/admin of the space).
+    the project's override (owner/admin of the space): `local` = never a
+    cloud model for this project.
 
-The model of a run (owner decisions 7 and 8, 2026-11-08): a project's FIRST
-map (no map stored yet) runs on the configured initial model —
-CODE_MAPS_INITIAL_MODEL, default a Claude Haiku model among the work space's
-own BYOK models (SPEC §73), the code then leaves the server for the
-provider — unless the project forces `local`; with no such model it is the
-local model. Every refresh runs on the local model. A cloud run checks the
-provider's monthly budget first (402) and its tokens are recorded on the
-space's key once the run is done (`paid_usage`, source `maps`).
+The model of a run (owner decisions 7, 8 and 9, 2026-11-08): the person
+chooses per run between the local model («Tutto in locale») and the work
+space's own Claude Haiku BYOK model (SPEC §73; CODE_MAPS_INITIAL_MODEL, the
+code then leaves the server for the provider). Without a choice: a project's
+FIRST map on Haiku when the space has it, every refresh on the local model.
+No Haiku key in the space, or the project's `initial_model: local`, = the
+cloud choice is refused (422 `maps.cloud_no_key` / `maps.cloud_policy`). A
+cloud run checks the provider's monthly budget first (402) and its tokens are
+recorded on the space's key once the run is done (`paid_usage`, source
+`maps`). The language of the map's text is chosen per run too (LANGUAGES,
+default the project's last choice, else the person's UI language, which the
+client sends); the runner keeps it in the project's settings and meta.json.
 
 Permissions (owner decision 1, 2026-11-08): every reader of the project sees
 the map; the Health list (where secrets sit, open endpoints) and the agent's
@@ -63,6 +71,9 @@ END = ";</script>"
 #: meta fields a reader without the code permission does not get
 CODE_ONLY_META = ("summary",)
 MAX_HTML = 40 * 1024 * 1024
+#: the languages a map can be written in (code-runner's maps_lang.LANGUAGES)
+LANGUAGES = ("it", "en", "fr", "es", "de")
+MODELS = ("local", "cloud")
 
 
 def _ids(space_id: str, project_id: str) -> None:
@@ -135,6 +146,40 @@ def next_run(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: O
     return {"kind": "initial", "model": local_model, "cloud": False}
 
 
+def choices(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: Optional[Dict[str, Any]],
+            languages: Optional[list] = None) -> Dict[str, Any]:
+    """The two models a person may pick for a run, the default one, and the
+    languages: `cloud.available` false with `reason` no_key (no Claude key in
+    the space) or policy (the project keeps everything local)."""
+    policy = (settings_ or {}).get("initial_model", "auto") == "local"
+    c: Dict[str, Any] = {"id": "cloud", "available": bool(cloud) and not policy}
+    if cloud:
+        c.update(label=cloud["label"], vendor=cloud["vendor"])
+    if not c["available"]:
+        c["reason"] = "policy" if cloud else "no_key"
+    default = "cloud" if c["available"] and not meta else "local"
+    langs = [x for x in (languages or LANGUAGES) if x in LANGUAGES] or list(LANGUAGES)
+    return {"models": [{"id": "local", "available": True}, c], "default_model": default,
+            "languages": langs, "language": str((settings_ or {}).get("language") or "")}
+
+
+def resolve_run(choice: Optional[str], meta: Optional[Dict[str, Any]], settings_: Dict[str, Any],
+                cloud: Optional[Dict[str, Any]], local_model: str) -> Dict[str, Any]:
+    """The run for the person's choice (None = the default rule of `next_run`)."""
+    if choice is None:
+        return next_run(meta, settings_, cloud, local_model)
+    kind = "refresh" if meta else "initial"
+    if choice == "local":
+        return {"kind": kind, "model": local_model, "cloud": False}
+    opt = choices(meta, settings_, cloud)["models"][1]
+    if not opt["available"] or not cloud:
+        if opt.get("reason") == "no_key":
+            raise ApiError(422, "maps.cloud_no_key", "no Claude key in this space: add one in the settings")
+        raise ApiError(422, "maps.cloud_policy", "this project keeps its maps on the local model")
+    return {"kind": kind, "model": cloud["id"], "label": cloud["label"], "upstream": cloud["upstream"],
+            "vendor": cloud["vendor"], "cloud": True, "context_window": cloud["context_window"]}
+
+
 def _record_cloud(meta: Optional[Dict[str, Any]]) -> None:
     """Record a finished cloud run's tokens on the space's key, once."""
     from . import paid_models
@@ -172,8 +217,9 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
     st = await svc.runner("GET", f"/maps/{space_id}/{project_id}", params={"repo": folder})
     _record_cloud(st.get("meta"))
     settings_ = st.get("settings") or {"initial_model": "auto"}
-    nxt = next_run(st.get("meta"), settings_, initial_cloud(p), str(st.get("local_model") or ""))
-    return {**base, "available": True, "enabled": bool(st.get("enabled", True)),
+    cloud = initial_cloud(p)
+    nxt = next_run(st.get("meta"), settings_, cloud, str(st.get("local_model") or ""))
+    return {**base, "choices": choices(st.get("meta"), settings_, cloud, st.get("languages")), "available": True, "enabled": bool(st.get("enabled", True)),
             "can_generate": code and bool(st.get("enabled", True)),
             "can_manage": bool(p.space.manager), "settings": settings_, "next_run": nxt,
             "status": st.get("status"), "meta": _public_meta(st.get("meta"), code),
@@ -183,6 +229,8 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
 
 class GenerateIn(BaseModel):
     tool: str = "floorplan"
+    model: Optional[str] = None          # local | cloud; None = the default rule
+    language: Optional[str] = None       # LANGUAGES; None = the project's last choice
 
 
 @router.post("/spaces/{space_id}/projects/{project_id}/maps/generate")
@@ -193,6 +241,11 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
     _ids(space_id, project_id)
     if body.tool not in TOOLS:
         raise ApiError(422, "maps.bad_tool", f"unknown tool {body.tool!r}")
+    if body.model is not None and body.model not in MODELS:
+        raise ApiError(422, "maps.bad_model", "model: local or cloud")
+    language = (body.language or "").strip().lower()
+    if language and language not in LANGUAGES:
+        raise ApiError(422, "maps.bad_language", f"language: one of {', '.join(LANGUAGES)}")
     project = await _project(space_id, project_id, who)
     svc.require_code(p)
     if not p.space.code_in(project_id):
@@ -202,15 +255,26 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
         raise ApiError(422, "maps.no_local_repo",
                        "the project has no local copy of its repository on this server")
     st = await svc.runner("GET", f"/maps/{space_id}/{project_id}")
-    nxt = next_run(st.get("meta"), st.get("settings") or {}, initial_cloud(p), str(st.get("local_model") or ""))
+    nxt = resolve_run(body.model, st.get("meta"), st.get("settings") or {}, initial_cloud(p),
+                      str(st.get("local_model") or ""))
     job_in: Dict[str, Any] = {"space_id": space_id, "project_id": project_id, "repo": folder, "tool": body.tool,
                               "requested_by": spaces.person(p), "reason": "manual"}
+    if language:
+        job_in["language"] = language
     if nxt["cloud"]:
         from . import paid_models
         paid_models.ensure_budget(nxt["model"])        # 402 models.budget_exceeded
         job_in.update(model=nxt["model"], context_window=nxt.get("context_window") or 0, cloud=True)
     d = await svc.runner("POST", "/maps/jobs", json_body=job_in)
     return {"space_id": space_id, "project_id": project_id, "job": (d or {}).get("job"), "run": nxt}
+
+
+@router.get("/spaces/{space_id}/maps/options")
+async def maps_options(space_id: str, p: Principal = Depends(require_principal)):
+    """What a map of a NEW project could run on (before the project exists):
+    the same `choices` as a project without a map."""
+    _in_space(p, space_id)
+    return {"space_id": space_id, **choices(None, {}, initial_cloud(p))}
 
 
 class SettingsIn(BaseModel):
@@ -220,9 +284,10 @@ class SettingsIn(BaseModel):
 @router.put("/spaces/{space_id}/projects/{project_id}/maps/settings")
 async def project_maps_settings(space_id: str, project_id: str, body: SettingsIn,
                                 p: Principal = Depends(require_principal)):
-    """The project's override: `local` keeps even the first map on the local
-    model (nothing leaves the server); `auto` = the default rule. An owner or
-    admin of the space (it decides where the space's code goes)."""
+    """The project's override: `local` = never a cloud model for this
+    project, whoever generates (nothing leaves the server); `auto` = the
+    person chooses per run. An owner or admin of the space (it decides where
+    the space's code goes)."""
     from .code import service as svc
     who = _in_space(p, space_id)
     _ids(space_id, project_id)
