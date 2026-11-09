@@ -98,6 +98,9 @@ def test_argv_runs_the_archify_skill_with_its_update_check_off(env, monkeypatch)
     assert "never run `finalize`" in task and "--require-provenance" in task and "--repo-root /work" in task
     assert "Italian" in task and "/work/.eri-diagram/" in task and "never commit" in task
     assert "choose the best of the ten native types" in task
+    assert "never invent a URL" not in task                  # no commit known: no repository line
+    t2 = maps_archify.task("il login", "", "it", commit="a" * 40)
+    assert '"url": "local", "link_mode": "local-only", "revision": "' + "a" * 40 + '"' in t2
     assert "Diagram type: erd." in maps_archify.task("le tabelle", "erd", "en")
     assert "never in English" in maps_archify.task("x y z", "", "fr", cloud=True)
     assert "never in English" not in maps_archify.task("x y z", "", "en", cloud=True)
@@ -124,6 +127,9 @@ def test_questions_types_and_slugs():
         maps_archify.check_type("explainer")
     assert maps_archify.slugify("Flusso di un turno vocale: è lungo!") == "flusso-di-un-turno-vocale-e-lungo"
     assert maps_archify.slugify("…") == "diagramma" and len(maps_archify.slugify("a" * 99)) == 40
+    # cut at a word: «Un turno vocale di ERI: dalla voce dell'utente alla risposta parlata»
+    assert maps_archify.slugify("Un turno vocale di ERI: dalla voce dell'utente alla risposta") == \
+        "un-turno-vocale-di-eri-dalla-voce-dell"
     with pytest.raises(maps_archify.ArchifyError):
         maps_archify.check_slug("../x")
 
@@ -155,6 +161,7 @@ def test_a_diagram_is_verified_checked_and_stored_with_its_receipt(world):  # no
     assert rec["gates"]["browser_check"] == {"status": "not_run", "reason": maps_archify.NO_BROWSER}
     assert rec["gates"]["check"] == {"status": "pass", "checks": 2, "failed": []}
     assert seen and seen[0]["job_id"] == job["id"]
+    assert f'"revision": "{meta["commit"]}"' in eng.argvs[0][-1]      # the task names the mapped commit
     # the runner's own check ran on this job's copy
     assert len(chk.argvs) == 1 and _flag(chk.argvs[0], "--network") == ["none"]
     assert maps_archify.diagrams(store())[0]["slug"] == "flusso-di-un-turno-vocale"

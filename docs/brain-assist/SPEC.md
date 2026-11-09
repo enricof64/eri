@@ -17828,6 +17828,27 @@ remembered choice, the local policy, the project's budget), the IR and the sandb
 `test_code_diagram_tool.py`: the offer, draw through the tab's rules, list and read (layout stripped,
 untrusted). Dashboard `code-maps.test.mjs`; app-chat `CodeMapsTest`.
 
+**Test run (2026-11-09, at night, once).** This public repository (commit `6bd27b5`), the branch's runner code
+driving the real sandbox (an image with the Archify layer above, built locally), the real egress proxy (it
+yields to chat and voice turns), the local model `eri-nothink` (`qwen38-27b`), the GPU otherwise idle. Question:
+«Disegna il flusso di un turno vocale di ERI: dalla voce dell'utente nell'app Android fino alla risposta
+parlata (STT, orchestratore, strumenti, TTS)», type left to Archify.
+
+| | |
+|---|---|
+| Wall time | **11.3 min** (676 s) |
+| Model calls | 84 (114 tool calls) |
+| Tokens | input 132k not cached + 4.0 M cache reads, output **20k** |
+| Result | a `sequence`: 10 participants, 22 messages, 5 segments, 4 cards, 836 KB page; deliver, provenance and the runner's `check` (9 checks) pass, browser gate `not_run` |
+
+Quality: correct and specific, in Italian («frame PCM16 (16 kHz) + audio_end, dopo l'endpointing Silero»,
+«WAV → transcribe_speech (Whisper, contesto it)», `device_action` → `resume_turn`, «speech_stream (PCM 24
+kHz)», barge-in). Every participant carries source evidence with line ranges that match the code
+(`llm.py:341` is `transcribe_speech`). The report says what it left out (the offline branch, partial
+transcripts). Two fixes folded in: the agent **invented a forge URL** for `meta.repository` (the scratch copy
+has no remote) — the task now gives `{"url": "local", "link_mode": "local-only", "revision": <commit>}`;
+the slug was cut inside a word — it is now cut at a word.
+
 **Not in P4.** A browser gate (decision 5); explainer pages; deep links into a diagram (`#focus=`) from the
 chat's citations; the diagrams in ERI Code sessions' `/eri/maps` line (the folder is mounted, the context
 line names only Floorplan); the `progetto` pack (P3).

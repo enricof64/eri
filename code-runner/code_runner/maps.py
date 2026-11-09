@@ -734,7 +734,8 @@ class Queue:
         archify = job["tool"] == "archify"
         if archify:
             text = maps_archify.task(job["question"], job.get("diagram") or "",
-                                     job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")))
+                                     job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")),
+                                     str(job.get("commit") or ""))
         else:
             text = task(job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")),
                         recent=bool(os.path.isfile(os.path.join(agent, RECENT_FILE))))
