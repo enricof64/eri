@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# App Android "ERI Telefono" (apps/brain-android/app-phone) on MAIN → test, lint, APK.
+#
+# The steps live in _android-app.yml (shared by all the apps): read the header
+# there for versioning, signing and «build once, reuse on merge».
+#
+# Artifact `eri-phone-debug` with the file `eri-phone-<ver>-debug.apk` (SPEC brain-assist §188).
+# Not published nor released yet (`"release": false` in android-apps.json) until approved.
+#
+# Since 2026-10-20 pull requests do NOT run this file: pr.yml builds every app
+# the PR touches in one job, after the fast gates. Here: push on main (promote
+# the PR's APK or rebuild, then publish) and workflow_dispatch.
+#
+# Rebuilt when ERI Telefono or anything it uses changes (core/, build-logic/,
+# gradle/, root Gradle files) — not for changes to the other apps only nor for
+# .md files. Same scope as its entry in .github/android-apps.json.
+# ─────────────────────────────────────────────────────────────────────────────
+name: ✅ Android app (ERI Telefono)
+
+on:
+  # (GitHub limit: the filter looks at the first 300 files of the diff; for a
+  # huge merge that skips because of it: `gh workflow run android-phone-apk.yml`.)
+  push:
+    branches: [main]
+    paths:
+      - 'apps/brain-android/**'
+      - '!apps/brain-android/androidApp/**'
+      - '!apps/brain-android/app-chat/**'
+      - '!apps/brain-android/app-notes/**'
+      - '!apps/brain-android/app-tasks/**'
+      - '!apps/brain-android/**/*.md'
+      - '.github/workflows/android-phone-apk.yml'
+      - '.github/workflows/_android-app.yml'
+      - '.github/android-apps.json'
+      - '.github/gradle/**'
+      - '.github/actions/build-una-volta/**'
+      - '.github/scripts/build-una-volta.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+# On main a run is never cancelled: an interrupted merge run would leave main
+# without the APK of that merge. Runs of the same ref queue instead.
+concurrency:
+  group: eri-phone-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  eri-phone:
+    name: ERI Telefono
+    uses: ./.github/workflows/_android-app.yml
+    secrets: inherit
+    with:
+      # Module, tasks, artifact and path filter: .github/android-apps.json.
+      apps: eri-phone

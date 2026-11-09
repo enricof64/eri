@@ -9,6 +9,7 @@ Una build Gradle, **più app su un core comune** (vedi «Architettura» sotto):
 - **ERI Note** (`app-notes`): note offline-first sul Nextcloud Notes dell'utente
   (SPEC §24) — vedi «ERI Note» sotto;
 - **ERI Task** (`app-tasks`): attività offline-first — vedi «ERI Task» sotto.
+- **ERI Telefono** (`app-phone`, prototipo P1, non pubblicata): compositore secondario con T9, recenti, contatti, «Chiama con» WhatsApp per contatto, scheda del Brain, registrazione sperimentale via Shizuku — SPEC brain-assist §188.
 
 Android Auto: solo **ERI Chat** (SPEC §179); ERI Brain non compare nell'auto.
 Contratto con il server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).
@@ -92,6 +93,7 @@ androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsys
 app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push
 app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push, core:sync
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
+app-phone  (ERI Telefono) ──► core:onboarding, core:designsystem, core:network
 
 core:onboarding   (Android) ──► core:network, core:designsystem
 core:push         (Android) ──► core:network          (+ connector UnifiedPush)
@@ -114,6 +116,7 @@ core:model        (KMP)     ──► solo kotlinx.serialization
 | `androidApp` | app | ERI Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifiche, chiamate |
 | `app-chat` | app | ERI Chat: onboarding (anche «Usa il profilo di ERI Brain») + cronologia (`history/`), conversazione (`conversation/`), dati e cache offline (`data/`), UI (`ui/`) |
 | `app-tasks` | app | ERI Task: SQLite locale (`data/`), sync + merge (`sync/`), parser e viste (`domain/`), promemoria (`reminders/`), widget Glance (`widget/`), UI (`ui/`) |
+| `app-phone` | app | ERI Telefono: T9, piano di chiamata, onde, registrazione (`domain/`, puro e testato), rubrica/registro/Telecom (`data/`), registratore Shizuku (`recording/`, `src/main/aidl`), UI (`ui/`) |
 | `app-notes` | app | ERI Note: SQLite locale + FTS (`data/`), motore di sync + WorkManager (`sync/`), lista/editor/impostazioni (`ui/`), «Chiedi a ERI» (`eri/`) |
 
 Regole:

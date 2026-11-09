@@ -1,0 +1,206 @@
+package io.github.enricof64.eri.phone.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.PsychologyAlt
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.domain.CallChannel
+import io.github.enricof64.eri.phone.domain.PhoneContact
+import io.github.enricof64.eri.shared.model.CallerInfo
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainCardHeader
+import io.github.enricof64.eri.ui.components.BrainSegmented
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.Overline
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+
+/** The options of «Chiama con» this phone can actually use (SPEC §188.4). */
+fun channelOptions(installed: Set<String>): List<CallChannel> = buildList {
+    add(CallChannel.CELLULAR)
+    if ("com.whatsapp" in installed) add(CallChannel.WHATSAPP)
+    if ("com.whatsapp.w4b" in installed) add(CallChannel.WHATSAPP_BUSINESS)
+    if (installed.isNotEmpty()) add(CallChannel.WHATSAPP_ASK)
+}
+
+/**
+ * A contact: the numbers, «Chiama con» (cellular / WhatsApp / Business / «chiedi»
+ * for Samsung's Dual Messenger), and what the Brain knows — the same data as
+ * ERI Brain's caller card (`/v1/app/caller`), asked for this number only.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactSheet(
+    contact: PhoneContact,
+    channel: CallChannel,
+    installed: Set<String>,
+    brain: CallerInfo?,
+    connected: Boolean,
+    onChannel: (CallChannel) -> Unit,
+    onCall: (number: String, channel: CallChannel) -> Unit,
+    onPreview: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismiss, sheetState = state, containerColor = c.bg, contentColor = c.t1) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            ContactAvatar(contact.name, 84.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(contact.name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            brain?.contact?.relation?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3) }
+            Spacer(Modifier.height(18.dp))
+            val main = contact.numbers.first()
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BrainButton(stringResource(R.string.call), { onCall(main, CallChannel.CELLULAR) }, icon = Icons.Rounded.Call, height = 44.dp)
+                if (installed.isNotEmpty()) {
+                    val wa = if (channel.isWhatsApp) channel else CallChannel.WHATSAPP_ASK
+                    BrainButton(stringResource(channelShort(wa)), { onCall(main, wa) }, filled = false,
+                        icon = Icons.AutoMirrored.Rounded.Chat, height = 44.dp)
+                }
+                // v2 (§188.7): Meet / Nextcloud Talk; shown disabled so the layout is the final one
+                BrainButton(stringResource(R.string.video), {}, filled = false, icon = Icons.Rounded.Videocam, height = 44.dp, enabled = false)
+            }
+            Spacer(Modifier.height(18.dp))
+            val opts = channelOptions(installed)
+            if (opts.size > 1) {
+                Overline(stringResource(R.string.call_with), Modifier.fillMaxWidth().padding(bottom = 6.dp))
+                BrainSegmented(opts.map { stringResource(channelShort(it)) }, opts.indexOf(channel).coerceAtLeast(0), { onChannel(opts[it]) })
+                Text(stringResource(if (connected) R.string.call_with_synced else R.string.call_with_local), style = BrainType.meta,
+                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                if (channel == CallChannel.WHATSAPP_ASK) Text(stringResource(R.string.call_with_ask_hint), style = BrainType.meta,
+                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                Spacer(Modifier.height(16.dp))
+            }
+            contact.numbers.forEach { n ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(n, style = BrainType.mono.copy(fontSize = BrainType.body.fontSize), color = c.t1, modifier = Modifier.weight(1f))
+                    BrainButton(stringResource(R.string.call), { onCall(n, channel) }, filled = false, height = 34.dp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            BrainBrief(brain, connected)
+            Spacer(Modifier.height(10.dp))
+            BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false, icon = Icons.Rounded.PlayCircleOutline,
+                modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** What the Brain knows about the person on the phone: the caller card's data, compact. */
+@Composable
+fun BrainBrief(info: CallerInfo?, connected: Boolean) {
+    val c = BrainTheme.colors
+    BrainCard {
+        BrainCardHeader(stringResource(R.string.brain_card_title), trailing = { EriOrb(size = 22.dp, style = OrbStyle.Avatar, animate = false) })
+        Spacer(Modifier.height(8.dp))
+        val ct = info?.contact
+        when {
+            !connected -> Text(stringResource(R.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
+            info == null -> Text(stringResource(R.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
+            ct == null -> Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ct.lastTalk?.let { lt ->
+                    Text(stringResource(R.string.brain_last_talk, lt.date.orEmpty(), lt.text.orEmpty().take(160)),
+                        style = BrainType.bodySmall, color = c.t2)
+                }
+                ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
+                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.bodySmall, color = c.amber)
+                }
+                ct.openTasks.take(3).forEach { t -> Text("• " + t.title, style = BrainType.bodySmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ct.notes.firstOrNull()?.let { n ->
+                    Text(n.body.orEmpty().replace(Regex("<[^>]+>"), "").trim().take(160), style = BrainType.meta, color = c.t3, maxLines = 3)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * «Dopo la chiamata» (SPEC §188.6): a note, and three ERI actions on it. The
+ * summary of the call itself comes later, from the recording ERI Brain
+ * imports (P7b): the dialer does not record.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AfterCallSheet(
+    who: String,
+    connected: Boolean,
+    canNoteContact: Boolean,
+    onAction: (PhoneViewModel.AfterAction, String, (Boolean) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    var note by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    val saved = stringResource(R.string.after_saved)
+    val failed = stringResource(R.string.after_failed)
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg, contentColor = c.t1) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EriOrb(size = 36.dp, style = OrbStyle.Status)
+                Column {
+                    Text(stringResource(R.string.after_title), style = BrainType.cardTitle, color = c.t1)
+                    Text(who, style = BrainType.meta, color = c.t3)
+                }
+            }
+            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                placeholder = { Text(stringResource(R.string.after_hint)) })
+            if (!connected) Text(stringResource(R.string.brain_not_connected), style = BrainType.meta, color = c.t3)
+            fun run(a: PhoneViewModel.AfterAction) = onAction(a, note) { ok -> status = if (ok) saved else failed }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrainButton(stringResource(R.string.after_remember), { run(PhoneViewModel.AfterAction.REMEMBER) }, icon = Icons.Rounded.PsychologyAlt,
+                    enabled = connected && note.isNotBlank())
+                BrainButton(stringResource(R.string.after_task), { run(PhoneViewModel.AfterAction.TASK) }, filled = false, icon = Icons.Rounded.Checklist,
+                    enabled = connected)
+                BrainButton(stringResource(R.string.after_contact_note), { run(PhoneViewModel.AfterAction.CONTACT_NOTE) }, filled = false,
+                    icon = Icons.AutoMirrored.Rounded.StickyNote2, enabled = connected && canNoteContact && note.isNotBlank())
+            }
+            Text(stringResource(R.string.after_summary_hint), style = BrainType.meta, color = c.t3)
+            status?.let { s ->
+                LaunchedEffect(s) { kotlinx.coroutines.delay(2500); status = null }
+                Text(s, style = BrainType.label, color = c.t2)
+            }
+            Spacer(Modifier.size(12.dp))
+        }
+    }
+}

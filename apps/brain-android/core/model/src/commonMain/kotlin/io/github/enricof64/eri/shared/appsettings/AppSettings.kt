@@ -35,6 +35,8 @@ data class AppSettingsValues(
     @SerialName("notes_text_size") val notesTextSize: String? = null,
     @SerialName("notes_eri_reads") val notesEriReads: Boolean? = null,
     @SerialName("notes_list_hidden") val notesListHidden: Boolean? = null,
+    /** ERI Telefono (§188): number match key (last 9 digits) → `cell` | `whatsapp` | `whatsapp_business` | `whatsapp_ask`. Sent whole. */
+    @SerialName("phone_contact_channels") val phoneContactChannels: Map<String, String>? = null,
 )
 
 /** `GET /v1/app/settings`. */
@@ -69,11 +71,12 @@ object AppSettingsFields {
     const val NOTES_TEXT_SIZE = "notes_text_size"
     const val NOTES_ERI_READS = "notes_eri_reads"
     const val NOTES_LIST_HIDDEN = "notes_list_hidden"
+    const val PHONE_CONTACT_CHANNELS = "phone_contact_channels"
     val ALL = setOf(
         WAKE_PHRASE, EARCON_VOLUME, EARCON_MUTE_IN_DND, CALLS_WIFI_ONLY, SCREEN_EXCLUDED_APPS,
         THEME, VOICE_OFFLINE_MODE, VOICE_OFFLINE_LANG, VOICE_OFFLINE_WIFI_ONLY,
         CHAT_FOCUS_PORTRAIT, CHAT_FOCUS_LANDSCAPE, CHAT_GALLERY_RESUME_LAST,
-        NOTES_TEXT_SIZE, NOTES_ERI_READS, NOTES_LIST_HIDDEN,
+        NOTES_TEXT_SIZE, NOTES_ERI_READS, NOTES_LIST_HIDDEN, PHONE_CONTACT_CHANNELS,
     )
 }
 
@@ -116,6 +119,7 @@ object AppSettingsPlan {
             notesTextSize = v.notesTextSize.ifIn(AppSettingsFields.NOTES_TEXT_SIZE),
             notesEriReads = v.notesEriReads.ifIn(AppSettingsFields.NOTES_ERI_READS),
             notesListHidden = v.notesListHidden.ifIn(AppSettingsFields.NOTES_LIST_HIDDEN),
+            phoneContactChannels = v.phoneContactChannels.ifIn(AppSettingsFields.PHONE_CONTACT_CHANNELS),
         )
     }
 }

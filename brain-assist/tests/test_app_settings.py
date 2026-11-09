@@ -23,7 +23,8 @@ def test_defaults_and_nothing_stored(client, users):
                              "theme": "system", "voice_offline_mode": "auto", "voice_offline_lang": "auto",
                              "voice_offline_wifi_only": True, "chat_focus_portrait": False,
                              "chat_focus_landscape": False, "chat_gallery_resume_last": False,
-                             "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False}
+                             "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False,
+                             "phone_contact_channels": {}}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["jarvis", "ehi-eri"]
     assert d["defaults"] == d["settings"]
@@ -145,3 +146,27 @@ def test_stored_value_of_a_new_field_validated_on_read(client, users, tmp_path):
     d = client.get(URL, headers=A).json()
     assert d["settings"]["theme"] == "system" and d["settings"]["notes_eri_reads"] is True
     assert d["stored"] == ["notes_list_hidden"]
+
+
+def test_phone_contact_channels(client, users):
+    """§188: ERI Telefono's per-contact channel, keyed by the number's last 9 digits."""
+    body = {"phone_contact_channels": {"612345678": "whatsapp_business", "311234567": "whatsapp"}}
+    d = client.put(URL, json=body, headers=A).json()
+    assert d["settings"]["phone_contact_channels"] == body["phone_contact_channels"]
+    assert "phone_contact_channels" in d["stored"]
+    assert d["limits"]["phone_contact_channels"] == 500
+    # the map is replaced as a whole
+    d = client.put(URL, json={"phone_contact_channels": {"612345678": "cell"}}, headers=A).json()
+    assert d["settings"]["phone_contact_channels"] == {"612345678": "cell"}
+    assert client.get(URL, headers=B).json()["settings"]["phone_contact_channels"] == {}
+
+
+@pytest.mark.parametrize("value", [
+    {"+33612345678": "whatsapp"},
+    {"612345678": "telegram"},
+    {"612345678": 1},
+    ["612345678"],
+    {f"{100000000 + i}": "cell" for i in range(501)},
+])
+def test_phone_contact_channels_validation(client, users, value):
+    assert client.put(URL, json={"phone_contact_channels": value}, headers=A).status_code == 422

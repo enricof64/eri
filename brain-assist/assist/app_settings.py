@@ -49,6 +49,11 @@ THEMES = ("system", "light", "dark")                     # every app (core:desig
 VOICE_MODES = ("auto", "private")                        # ERI Brain offline voice (VoicePreference)
 VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's language (VoiceLang)
 NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
+# ERI Telefono (SPEC §188): how to call each contact. Key = the number's match key (its last
+# 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
+PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask")
+MAX_PHONE_CHANNELS = 500
+_MATCH_KEY = re.compile(r"^[0-9]{9}$")
 CHOICES: Dict[str, tuple] = {
     "wake_phrase": WAKE_PHRASES,
     "theme": THEMES,
@@ -75,6 +80,7 @@ DEFAULTS: Dict[str, Any] = {
     "notes_text_size": NOTES_TEXT_SIZES[0],
     "notes_eri_reads": True,
     "notes_list_hidden": False,
+    "phone_contact_channels": {},
 }
 
 _LOCK = asyncio.Lock()
@@ -131,7 +137,14 @@ def _valid(name: str, value: Any) -> bool:
         return isinstance(value, bool)
     if name == "screen_excluded_apps":
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if name == "phone_contact_channels":
+        return _valid_channels(value)
     return False
+
+
+def _valid_channels(value: Any) -> bool:
+    return (isinstance(value, dict) and len(value) <= MAX_PHONE_CHANNELS
+            and all(isinstance(k, str) and _MATCH_KEY.match(k) and v in PHONE_CHANNELS for k, v in value.items()))
 
 
 def _mine(data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
@@ -158,7 +171,7 @@ def view(user_id: str) -> Dict[str, Any]:
         "stored": stored,
         "defaults": DEFAULTS,
         "choices": {k: list(v) for k, v in CHOICES.items()},
-        "limits": {"screen_excluded_apps": MAX_EXCLUDED_APPS},
+        "limits": {"screen_excluded_apps": MAX_EXCLUDED_APPS, "phone_contact_channels": MAX_PHONE_CHANNELS},
         "devices": _devices(mine),
     }
 
@@ -225,6 +238,15 @@ class SettingsIn(BaseModel):
     notes_text_size: Optional[str] = Field(None, pattern=_one_of(NOTES_TEXT_SIZES))
     notes_eri_reads: Optional[bool] = None
     notes_list_hidden: Optional[bool] = None
+    # the whole map: a PUT replaces it (the phone sends every contact it has a choice for)
+    phone_contact_channels: Optional[Dict[str, str]] = None
+
+    @field_validator("phone_contact_channels")
+    @classmethod
+    def _channels(cls, v: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+        if v is not None and not _valid_channels(v):
+            raise ValueError(f"keys: 9 digits; values: {', '.join(PHONE_CHANNELS)}; at most {MAX_PHONE_CHANNELS}")
+        return v
 
     @field_validator("screen_excluded_apps")
     @classmethod

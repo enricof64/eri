@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ERI Telefono, P1 (SPEC brain-assist §188): a SECONDARY dialer. It places calls through the
+     system (Telecom) and does not ask for the default-dialer role: no InCallService, no
+     ConnectionService yet (P2). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- call through Telecom (without it the system dialer opens pre-filled) -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- the address book and the call log, read on the phone only -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- idle / ringing / off-hook: the live companion and «dopo la chiamata» -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- the Brain's caller card, «Chiama con» sync, after-call actions, recordings upload -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- a phone without telephony (tablet) can still install it for WhatsApp -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+        <!-- «Chiama con»: WhatsApp and WhatsApp Business (SPEC §188.4) -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <!-- experimental recording: Shizuku (SPEC §188.8) -->
+        <package android:name="moe.shizuku.privileged.api" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" android:host="wa.me" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".PhoneApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Phone">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- «Componi con…» and tel: links: the number is pre-filled, never dialled by itself.
+                 These two filters are also what RoleManager checks for ROLE_DIALER (P2). -->
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity>
+
+        <!-- Shizuku hands its binder to the app through this provider (SPEC §188.8). The
+             permission is the one Shizuku's own documentation asks for: only the system
+             (and Shizuku, which runs as shell/root) can call it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
+            tools:ignore="ExportedContentProvider" />
+    </application>
+</manifest>
