@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.CallPhase
 import io.github.enricof64.eri.phone.domain.InCallOrb
-import io.github.enricof64.eri.phone.domain.LevelHistory
+import io.github.enricof64.eri.phone.domain.LevelBars
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.TalkLevels
@@ -77,8 +77,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 internal class Talk {
     var levels = TalkLevels(0f, 0f)
     var remote = true
-    val you = LevelHistory()
-    val them = LevelHistory()
+    val you = LevelBars()
+    val them = LevelBars()
     var frame by mutableLongStateOf(0L)
 }
 
@@ -146,10 +146,10 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             val l = measured ?: motion.levels(phase, if (phase == CallPhase.ACTIVE) activeT else t, muted)
             talk.levels = l
             talk.remote = InCallOrb.remoteDominant(l, talk.remote)
-            val a = talk.you.advance(dt, l.you)
-            val b = talk.them.advance(dt, l.them)
+            talk.you.advance(dt, l.you, t)
+            talk.them.advance(dt, l.them, t)
             seconds = liveNow?.let { (System.currentTimeMillis() - it.sinceMillis) / 1000 } ?: activeT.toLong()
-            if (a || b) talk.frame = now
+            talk.frame = now
         }
     }
     // read the frame so the ring follows the voices
@@ -192,16 +192,17 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
         // the keypad REPLACES orb, waves and controls (owner, 09/11: it used to slide under the waves)
         if (keypad) KeypadSheet(dtmf, { dtmf += it }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
         else {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // §189.34: always a square — a crowded screen must shrink the ring, never flatten it
+                val diameter = minOf(220.dp, maxWidth, maxHeight)
                 // §189.30: the orb grows in on a spring (still with animations off)
                 Box(Modifier.graphicsLayer { val sc = mix(0.6f, 1f, enter.value); scaleX = sc; scaleY = sc; alpha = mix(0.3f, 1f, enter.value) }) {
                     // §189.32: the ring around the contact replaces the big orb
-                    CallRingAvatar(name, null, 220.dp, io.github.enricof64.eri.phone.domain.CallRing.state(phase),
+                    CallRingAvatar(name, null, diameter, io.github.enricof64.eri.phone.domain.CallRing.state(phase),
                         breath = { io.github.enricof64.eri.phone.domain.CallRing.breath(talk.levels) })
                 }
             }
-            DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
-                them = name.substringBefore(' '), you = stringResource(R.string.you))
+            DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), you = stringResource(R.string.you))
             Spacer(Modifier.height(18.dp))
             Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (live == null) {
@@ -324,9 +325,14 @@ internal fun InCallPad(dtmf: String, onKey: (Char) -> Unit) {
     }
 }
 
-/** Their voice above the line (lilac → aqua), yours below (amber): the newest bar on the right, older ones fade. */
+/**
+ * §189.34: their voice above the line (lilac → aqua), yours below (amber) — as the iPhone's
+ * Dynamic Island voice pill, not the classic in-call scrolling wave: every bar holds its x
+ * position for the whole call, only its height follows the level. The caller's name is not
+ * repeated here (it is already shown large above); only «Tu» labels the lower half.
+ */
 @Composable
-internal fun DualWave(talk: Talk, modifier: Modifier, them: String, you: String) {
+internal fun DualWave(talk: Talk, modifier: Modifier, you: String) {
     val c = BrainTheme.colors
     val lilac = c.lilac
     val aqua = c.aqua
@@ -335,7 +341,7 @@ internal fun DualWave(talk: Talk, modifier: Modifier, them: String, you: String)
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE") val tick = talk.frame
-            val n = talk.them.size
+            val n = talk.them.n
             val gap = size.width / n
             val bar = gap * 0.55f
             val mid = size.height / 2f
@@ -343,19 +349,17 @@ internal fun DualWave(talk: Talk, modifier: Modifier, them: String, you: String)
             drawLine(line, Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
             for (i in 0 until n) {
                 val x = gap * i + gap / 2f
-                val age = 0.35f + 0.65f * (i / (n - 1f))
                 val a = talk.them[i]
                 val b = talk.you[i]
                 if (a > 0.02f) drawLine(
                     Brush.verticalGradient(listOf(aqua, lilac), startY = mid - max, endY = mid),
-                    Offset(x, mid - 2.dp.toPx()), Offset(x, mid - 2.dp.toPx() - max * a), bar, StrokeCap.Round, alpha = age,
+                    Offset(x, mid - 2.dp.toPx()), Offset(x, mid - 2.dp.toPx() - max * a), bar, StrokeCap.Round,
                 )
                 if (b > 0.02f) drawLine(
-                    amber, Offset(x, mid + 2.dp.toPx()), Offset(x, mid + 2.dp.toPx() + max * b), bar, StrokeCap.Round, alpha = age,
+                    amber, Offset(x, mid + 2.dp.toPx()), Offset(x, mid + 2.dp.toPx() + max * b), bar, StrokeCap.Round,
                 )
             }
         }
-        Text(them, style = BrainType.navLabel, color = c.t3, modifier = Modifier.align(Alignment.TopStart))
         Text(you, style = BrainType.navLabel, color = c.t3, modifier = Modifier.align(Alignment.BottomStart))
     }
 }

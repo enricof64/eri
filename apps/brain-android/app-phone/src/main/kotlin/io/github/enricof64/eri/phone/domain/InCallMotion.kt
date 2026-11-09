@@ -106,6 +106,32 @@ class LevelHistory(val size: Int = 48, private val stepSeconds: Float = 0.06f) {
     operator fun get(i: Int): Float = bars[(head + i) % size]
 }
 
+/**
+ * §189.34: the call's live voice meter, Dynamic-Island style — [n] bars **fixed in place**,
+ * only their height follows the level. [LevelHistory] scrolled newest-right, which read as a
+ * lateral motion (reported as motion sickness); this one never shifts a bar's position.
+ * Each bar eases toward the current level with its own small phase offset, so they rise and
+ * fall together but not in perfect lockstep — organic without ever translating sideways.
+ */
+class LevelBars(val n: Int = 5, seed: Int = 0) {
+    private val heights = FloatArray(n)
+    private val phase = FloatArray(n) { i -> ((i * 37 + seed * 101) % 100) / 100f }
+
+    /** Feeds [dt] seconds at [level] (0..1) and the shared clock [t] (seconds); quick to rise, slower to fall. */
+    fun advance(dt: Float, level: Float, t: Float) {
+        val lv = level.coerceIn(0f, 1f)
+        for (i in 0 until n) {
+            val wobble = 0.55f + 0.45f * sin(2f * PI.toFloat() * (0.9f + 0.15f * i) * t + phase[i] * 2f * PI.toFloat())
+            val target = (lv * wobble).coerceIn(0f, 1f)
+            val rate = if (target > heights[i]) 18f else 6f
+            heights[i] += (target - heights[i]) * (1f - kotlin.math.exp(-rate * dt))
+        }
+    }
+
+    /** Bar [i]'s current height, 0..1. Its position never depends on time or history. */
+    operator fun get(i: Int): Float = heights[i]
+}
+
 /** The orb follows the voice that is speaking: theirs = SPEAKING (lilac), yours = LISTENING (amber). */
 object InCallOrb {
     fun remoteDominant(l: TalkLevels, wasRemote: Boolean): Boolean = when {

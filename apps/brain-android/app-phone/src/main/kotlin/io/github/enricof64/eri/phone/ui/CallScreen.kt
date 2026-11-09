@@ -63,10 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.R
@@ -182,9 +184,9 @@ fun CallScreen(
             val l = measured ?: motion.levels(phaseNow, t, mutedNow)
             talk.levels = l
             talk.remote = InCallOrb.remoteDominant(l, talk.remote)
-            val a = talk.you.advance(dt, l.you); val b = talk.them.advance(dt, l.them)
+            talk.you.advance(dt, l.you, t); talk.them.advance(dt, l.them, t)
             seconds = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else 0
-            if (a || b) talk.frame = now
+            talk.frame = now
         }
     }
     @Suppress("UNUSED_VARIABLE") val tick = talk.frame
@@ -229,7 +231,17 @@ fun CallScreen(
             }), style = BrainType.overline, color = c.t2)
         }
         if (!real && phase == CallPhase.ACTIVE) meterStatus?.let { ms -> meterReason(ms)?.let { r ->
-            Text(stringResource(r), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
+            // §189.34: NO_SHIZUKU said why but offered no way out — one tap opens Shizuku, same as the recorder's own help
+            val ctx = LocalContext.current
+            val tappable = ms == io.github.enricof64.eri.phone.recording.MeterStatus.NO_SHIZUKU
+            Text(stringResource(r), style = BrainType.meta, color = if (tappable) c.t2 else c.t3,
+                textDecoration = if (tappable) TextDecoration.Underline else null,
+                modifier = Modifier.padding(top = 2.dp).then(
+                    if (!tappable) Modifier else Modifier.clickable {
+                        ctx.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)
+                            ?.let { runCatching { ctx.startActivity(it) } }
+                    }
+                ))
         } }
         waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
             SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
@@ -301,8 +313,11 @@ fun CallScreen(
             Spacer(Modifier.height(24.dp))
             return@Column
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.onGloballyPositioned { orbCenter = it.boundsInWindow().center }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // §189.34: always a square, however little height a crowded screen leaves it — a non-square
+            // box turned the photo into a stadium shape and clipped most of the ring's breathing glow
+            val diameter = minOf(200.dp, maxWidth, maxHeight)
+            Box(Modifier.size(diameter).onGloballyPositioned { orbCenter = it.boundsInWindow().center }
                 .graphicsLayer {
                     // §189.30/§189.32: the ring grows out of the call button or the avatar the call came from
                     val t = enter.value
@@ -315,13 +330,15 @@ fun CallScreen(
                     sc *= 1f + 0.05f * ring.floatValue
                     scaleX = sc; scaleY = sc
                 }
-                .clip(CircleShape).combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
-                CallRingAvatar(p.name ?: p.number, photoUri, 200.dp, ringState,
+                // no outer clip here: CallRingAvatar already clips its own photo to a circle, and the
+                // ring's halo draws a little past its radius on purpose (clipping it here hid the breathing)
+                .combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
+                CallRingAvatar(p.name ?: p.number, photoUri, diameter, ringState,
                     breath = { CallRing.breath(talk.levels) }, pulse = { ring.floatValue })
             }
         }
         if (phase != CallPhase.INCOMING) DualWave(talk, Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp),
-            them = p.title.substringBefore(' '), you = stringResource(R.string.you))
+            you = stringResource(R.string.you))
         Spacer(Modifier.height(14.dp))
 
         if (phase == CallPhase.INCOMING) {
