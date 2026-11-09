@@ -29,5 +29,8 @@
     <string name="maps_next_cloud">Con %1$s (cloud) il codice del repository va ad Anthropic.</string>
     <string name="maps_history">Mappe precedenti</string>
     <string name="maps_error_load">Impossibile caricare le mappe: %1$s</string>
-    <string name="maps_web_note">L’impostazione «solo locale» del progetto si cambia sul web (Progetti → Mappe).</string>
+    <string name="maps_local_only">Solo locale per questo progetto</string>
+    <string name="maps_local_only_body">Mai un modello cloud, chiunque generi la mappa: il codice non lascia il server.</string>
+    <string name="maps_local_only_set">Per questo progetto un amministratore ha scelto solo il modello locale.</string>
+    <string name="maps_close">Chiudi</string>
 </resources>

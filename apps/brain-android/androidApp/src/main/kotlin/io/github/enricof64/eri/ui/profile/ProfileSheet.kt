@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.profile
 
+import io.github.enricof64.eri.container
+
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -163,6 +165,11 @@ fun ProfileSheet(
             Spacer(Modifier.height(Space.md))
             NotificationsCard(state)
             Spacer(Modifier.height(Space.md))
+            // SPEC brain-assist §188.1: notification channels and proactive ERI, the same as on the web
+            io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(ctx.container.profiles, ctx.container.http, Modifier.padding(horizontal = Space.lg))
+            Spacer(Modifier.height(Space.md))
+            io.github.enricof64.eri.ui.prefs.ProactivePrefsCard(ctx.container.profiles, ctx.container.http, Modifier.padding(horizontal = Space.lg))
+            Spacer(Modifier.height(Space.md))
             // Posizione: «Condividi la mia posizione con la famiglia» (consenso sul server)
             LocationSharingCard(state.active?.id)
             Spacer(Modifier.height(Space.md))
@@ -182,6 +189,10 @@ fun ProfileSheet(
             Spacer(Modifier.height(Space.md))
             // SPEC §89: «Connetti GitHub», skill di sistema, collegamento account
             LinksCard(state.active?.id)
+            Spacer(Modifier.height(Space.md))
+            // SPEC brain-assist §188.3: «I miei modelli», memory access, linked apps (Spazi has its own page)
+            io.github.enricof64.eri.ui.prefs.AccountPagesCard(ctx.container.profiles, ctx.container.http,
+                Modifier.padding(horizontal = Space.lg), showSpaces = false)
             Spacer(Modifier.height(Space.md))
             // P4b: voce offline (STT/TTS sul telefono, modalità privata, parola di attivazione)
             OfflineVoiceCard()

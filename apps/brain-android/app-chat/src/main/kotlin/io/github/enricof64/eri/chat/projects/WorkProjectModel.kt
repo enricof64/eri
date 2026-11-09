@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat.projects
 
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.spaces.Space
+import io.github.enricof64.eri.shared.work.CodeMaps
 
 enum class WorkTab { CHAT, MAPS, SETTINGS }
 

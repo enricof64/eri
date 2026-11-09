@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CloseFullscreen
@@ -190,6 +191,7 @@ fun NoteEditorPane(
     LaunchedEffect(st.externalRev) { if (st.note != null) text.external(st.text) }
 
     var confirmDelete by remember { mutableStateOf(false) }
+    var reminderDialog by remember { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf(false) }
     var chatMissing by remember { mutableStateOf(false) }
     val untitled = stringResource(R.string.untitled)
@@ -377,6 +379,7 @@ fun NoteEditorPane(
         onResolveConflict = vm::resolveConflict,
         onImage = ::addImage,
         onDraw = { openDrawing(null) },
+        onRemind = n?.remoteId?.let { { reminderDialog = true } },
         onMic = ::toggleDictation,
         onOrb = { if (eriOn == false) eri.show() else eri.open() },
         eriActions = EriActions(
@@ -408,6 +411,11 @@ fun NoteEditorPane(
         },
         modifier = modifier,
     )
+
+    val remindRemote = n?.remoteId
+    if (reminderDialog && n != null && remindRemote != null) {
+        NoteReminderDialog(app, remindRemote, n.title.ifBlank { untitled }, online, onDismiss = { reminderDialog = false })
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -503,6 +511,8 @@ internal fun NoteEditorContent(
     image: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit,
     modifier: Modifier = Modifier,
     nowSeconds: Long = System.currentTimeMillis() / 1000,
+    /** SPEC brain-assist §188.2 «Ricordamelo»: null when the note is not on the server yet. */
+    onRemind: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val readOnly = note?.readonly == true
@@ -558,6 +568,11 @@ internal fun NoteEditorContent(
                         DropdownMenuItem(text = { Text(stringResource(R.string.ask_eri, assistantName)) },
                             leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null) },
                             onClick = { menu = false; onAskChat() })
+                        if (note != null && onRemind != null) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.remind_me)) },
+                                leadingIcon = { Icon(Icons.Rounded.Alarm, null) },
+                                onClick = { menu = false; onRemind() })
+                        }
                         if (note != null && !readOnly) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.move_folder)) },
                                 leadingIcon = { Icon(Icons.Rounded.DriveFileMove, null) },
