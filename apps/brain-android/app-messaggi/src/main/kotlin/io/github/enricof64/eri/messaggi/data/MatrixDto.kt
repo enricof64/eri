@@ -1,0 +1,96 @@
+package io.github.enricof64.eri.messaggi.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+// Matrix Client-Server API (v1.12) wire types — only the fields ERI Messaggi
+// reads or writes. Every model is lenient (`BrainJson`: ignoreUnknownKeys,
+// coerceInputValues) so a Synapse/mautrix field we don't model is just dropped.
+
+@Serializable
+data class LoginRequest(
+    val type: String = "m.login.password",
+    val identifier: LoginIdentifier,
+    val password: String,
+    @SerialName("initial_device_display_name") val initialDeviceDisplayName: String = "ERI Messaggi",
+)
+
+@Serializable
+data class LoginIdentifier(val type: String = "m.id.user", val user: String)
+
+@Serializable
+data class LoginResponse(
+    @SerialName("user_id") val userId: String,
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("home_server") val homeServer: String? = null,
+)
+
+/** A `GET /sync` reply. `rooms` is null on an empty/initial reply with nothing joined yet. */
+@Serializable
+data class SyncResponse(
+    @SerialName("next_batch") val nextBatch: String,
+    val rooms: SyncRooms? = null,
+)
+
+@Serializable
+data class SyncRooms(val join: Map<String, JoinedRoom> = emptyMap())
+
+@Serializable
+data class JoinedRoom(
+    val state: EventChunk? = null,
+    val timeline: Timeline? = null,
+    @SerialName("unread_notifications") val unreadNotifications: UnreadNotifications? = null,
+)
+
+@Serializable
+data class EventChunk(val events: List<MatrixEvent> = emptyList())
+
+@Serializable
+data class Timeline(
+    val events: List<MatrixEvent> = emptyList(),
+    val limited: Boolean = false,
+    @SerialName("prev_batch") val prevBatch: String? = null,
+)
+
+@Serializable
+data class UnreadNotifications(@SerialName("notification_count") val notificationCount: Int = 0)
+
+@Serializable
+data class MatrixEvent(
+    val type: String,
+    val sender: String? = null,
+    @SerialName("event_id") val eventId: String? = null,
+    @SerialName("origin_server_ts") val originServerTs: Long = 0,
+    @SerialName("state_key") val stateKey: String? = null,
+    val content: JsonObject = JsonObject(emptyMap()),
+)
+
+/** `GET /rooms/{id}/messages?dir=b` reply, used to back-fill older history. */
+@Serializable
+data class MessagesResponse(
+    val chunk: List<MatrixEvent> = emptyList(),
+    val start: String? = null,
+    val end: String? = null,
+)
+
+@Serializable
+data class SendMessageRequest(val msgtype: String = "m.text", val body: String)
+
+@Serializable
+data class SendMessageResponse(@SerialName("event_id") val eventId: String)
+
+@Serializable
+data class MatrixError(val errcode: String? = null, val error: String? = null)
+
+// --- small JsonObject accessors (the content maps are untyped on purpose: a
+// bridge adds fields no client should need to know the full shape of). ---
+
+fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject

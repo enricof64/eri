@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.messaggi.appName). -->
+    <string name="login_subtitle">Sign in with your Matrix account to see WhatsApp and SMS/RCS in one place.</string>
+    <string name="login_homeserver">Homeserver</string>
+    <string name="login_username">Username</string>
+    <string name="login_password">Password</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="sign_out">Sign out</string>
+    <string name="no_chats">No chats yet.</string>
+    <string name="sync_error">Sync problem: %1$s</string>
+    <string name="back">Back</string>
+    <string name="send">Send</string>
+    <string name="message_hint">Message</string>
+</resources>

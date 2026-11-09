@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_subtitle">Accedi con il tuo account Matrix per vedere WhatsApp e SMS/RCS in un unico posto.</string>
+    <string name="login_homeserver">Homeserver</string>
+    <string name="login_username">Nome utente</string>
+    <string name="login_password">Password</string>
+    <string name="login_sign_in">Accedi</string>
+    <string name="sign_out">Esci</string>
+    <string name="no_chats">Nessuna chat ancora.</string>
+    <string name="sync_error">Problema di sincronizzazione: %1$s</string>
+    <string name="back">Indietro</string>
+    <string name="send">Invia</string>
+    <string name="message_hint">Messaggio</string>
+</resources>
