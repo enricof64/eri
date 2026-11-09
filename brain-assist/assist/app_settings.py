@@ -51,7 +51,7 @@ VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's la
 NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
 # ERI Telefono (SPEC §189): how to call each contact. Key = the number's match key (its last
 # 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
-PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask")
+PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask", "whatsapp_clone")
 MAX_PHONE_CHANNELS = 500
 _MATCH_KEY = re.compile(r"^[0-9]{9}$")
 CHOICES: Dict[str, tuple] = {

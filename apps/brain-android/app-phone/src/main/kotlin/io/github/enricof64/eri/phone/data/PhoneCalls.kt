@@ -64,7 +64,12 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         voipRow = { pkg -> provider.whatsAppVoipRow(pkg, number) },
         defaultDialer = RoleGate.isDefault(app),
         simId = simId,
+        clone = channel == CallChannel.WHATSAPP_CLONE && WhatsAppClone.find(app) != null,
+        shell = channel == CallChannel.WHATSAPP_CLONE && shell?.shellReady() == true,
     )
+
+    /** The Shizuku shell (set by the container): opens the clone's chat. */
+    var shell: io.github.enricof64.eri.phone.recording.CallRecorderClient? = null
 
     @SuppressLint("MissingPermission") // checked by the plan (prefillOnly = no CALL_PHONE)
     fun execute(action: DialAction): Outcome = try {
@@ -79,6 +84,12 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
                 Intent(Intent.ACTION_VIEW).setDataAndType(provider.voipRowUri(action.dataId), provider.mimeOf(action.dataId))
                     .setPackage(action.packageName),
             )
+            is DialAction.WhatsAppClone -> {
+                val c = WhatsAppClone.find(app) ?: return Outcome.Failed("no_app")
+                val uri = "https://wa.me/${action.digits}"
+                if (action.viaShell) shell?.openChatInUser(uri, "com.whatsapp", c.userId) { ok -> if (!ok) WhatsAppClone.openMain(app, c) }
+                else if (!WhatsAppClone.openMain(app, c)) return Outcome.Failed("no_app")
+            }
             is DialAction.WhatsAppChat -> start(
                 Intent(Intent.ACTION_VIEW, "https://wa.me/${action.digits}".toUri()).apply { action.packageName?.let { setPackage(it) } },
             )

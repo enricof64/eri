@@ -110,7 +110,8 @@ class LiveControls(
  * real levels, and the badge says which.
  */
 @Composable
-fun InCallScreen(name: String, number: String, live: LiveControls? = null, onEnd: () -> Unit) {
+fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain: io.github.enricof64.eri.shared.model.CallerInfo? = null,
+                 onEnd: () -> Unit) {
     val c = BrainTheme.colors
     val view = LocalView.current
     var phase by remember { mutableStateOf(if (live != null) CallPhase.ACTIVE else CallPhase.DIALING) }
@@ -177,6 +178,7 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, onEnd
         Spacer(Modifier.height(18.dp))
         Text(name, style = BrainType.display, color = c.t1, maxLines = 1)
         Text(number, style = BrainType.mono, color = c.t3)
+        CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         Spacer(Modifier.height(6.dp))
         AnimatedContent(phase, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "phase") { p ->
             Text(
@@ -190,39 +192,42 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, onEnd
                 style = BrainType.label, color = if (p == CallPhase.HOLD) c.amber else c.t2,
             )
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (keypad) InCallPad(dtmf) { dtmf += it }
-            else VoiceOrb(visuals, size = 260.dp, style = OrbStyle.VoiceMode)
-        }
-        DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
-            them = name.substringBefore(' '), you = stringResource(R.string.you))
-        Spacer(Modifier.height(18.dp))
-        Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (live == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), muted) { muted = !muted }
-                    Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad) { keypad = !keypad }
-                    Control(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.ctl_speaker), speaker) { speaker = !speaker }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), phase == CallPhase.HOLD) {
-                        phase = if (phase == CallPhase.HOLD) CallPhase.ACTIVE else if (phase == CallPhase.ACTIVE) CallPhase.HOLD else phase
+        // the keypad REPLACES orb, waves and controls (owner, 09/11: it used to slide under the waves)
+        if (keypad) KeypadSheet(dtmf, { dtmf += it }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
+        else {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                VoiceOrb(visuals, size = 260.dp, style = OrbStyle.VoiceMode)
+            }
+            DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
+                them = name.substringBefore(' '), you = stringResource(R.string.you))
+            Spacer(Modifier.height(18.dp))
+            Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (live == null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), muted) { muted = !muted }
+                        Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad) { keypad = !keypad }
+                        Control(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.ctl_speaker), speaker) { speaker = !speaker }
                     }
-                    Control(Icons.Rounded.FiberManualRecord, stringResource(R.string.ctl_record), false, dim = true) { why = true }
-                    Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = true) { why = true }
-                }
-            } else {
-                val canRecord = live.recorder == RecorderAvailability.READY
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Control(Icons.Rounded.FiberManualRecord, stringResource(if (live.recording) R.string.ctl_record_stop else R.string.ctl_record),
-                        live.recording, dim = !canRecord, tint = if (live.recording) null else c.rose.takeIf { canRecord }) {
-                        if (canRecord) live.onRecord() else live.onRecorderHelp()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), phase == CallPhase.HOLD) {
+                            phase = if (phase == CallPhase.HOLD) CallPhase.ACTIVE else if (phase == CallPhase.ACTIVE) CallPhase.HOLD else phase
+                        }
+                        Control(Icons.Rounded.FiberManualRecord, stringResource(R.string.ctl_record), false, dim = true) { why = true }
+                        Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = true) { why = true }
                     }
-                    Control(Icons.Rounded.PhoneInTalk, stringResource(R.string.ctl_system_screen), false) { live.onSystemScreen() }
-                    Control(Icons.Rounded.Close, stringResource(R.string.close), false) { live.onClose() }
+                } else {
+                    val canRecord = live.recorder == RecorderAvailability.READY
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Control(Icons.Rounded.FiberManualRecord, stringResource(if (live.recording) R.string.ctl_record_stop else R.string.ctl_record),
+                            live.recording, dim = !canRecord, tint = if (live.recording) null else c.rose.takeIf { canRecord }) {
+                            if (canRecord) live.onRecord() else live.onRecorderHelp()
+                        }
+                        Control(Icons.Rounded.PhoneInTalk, stringResource(R.string.ctl_system_screen), false) { live.onSystemScreen() }
+                        Control(Icons.Rounded.Close, stringResource(R.string.close), false) { live.onClose() }
+                    }
+                    if (!canRecord) Text(stringResource(recorderReason(live.recorder)), style = BrainType.meta, color = c.t3,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
-                if (!canRecord) Text(stringResource(recorderReason(live.recorder)), style = BrainType.meta, color = c.t3,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
         Spacer(Modifier.height(22.dp))
@@ -260,6 +265,29 @@ internal fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean
             Icon(icon, label, tint = tint ?: if (on) c.bg else if (dim) c.t3 else c.t1, modifier = Modifier.size(26.dp))
         }
         Text(label, style = BrainType.navLabel, color = if (dim) c.t3 else c.t2)
+    }
+}
+
+/** The in-call keypad as a sheet over the lower half, with «Nascondi»: keys size to the space. */
+@Composable
+internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val key = ((maxHeight - 120.dp) / 4 - 12.dp).coerceIn(44.dp, 72.dp)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Text(dtmf.ifEmpty { " " }, style = BrainType.screenTitle, color = c.t1, maxLines = 1)
+            listOf("123", "456", "789", "*0#").forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    row.forEach { k ->
+                        Box(Modifier.size(key).clip(CircleShape).background(c.s2).clickable { onKey(k) }, contentAlignment = Alignment.Center) {
+                            Text(k.toString(), style = BrainType.screenTitle, color = c.t1)
+                        }
+                    }
+                }
+            }
+            Text(stringResource(R.string.hide), style = BrainType.label, color = c.t2,
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onHide).padding(horizontal = 18.dp, vertical = 10.dp))
+        }
     }
 }
 

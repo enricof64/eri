@@ -151,4 +151,43 @@
         <item quantity="one">%1$d missed call</item>
         <item quantity="other">%1$d missed calls</item>
     </plurals>
+    <string name="channel_wa_clone">WhatsApp 2</string>
+    <string name="call_with_clone_hint">The Dual Messenger copy: with Shizuku ERI opens the chat directly; without it, the copy opens on its chat list.</string>
+    <string name="hide">Hide</string>
+    <string name="show">Show</string>
+    <string name="clear_all_title">Clear all calls?</string>
+    <string name="clear_all_body">The whole call log of this phone is deleted. This cannot be undone.</string>
+    <string name="call_deleted">Call deleted</string>
+    <string name="undo">Undo</string>
+    <string name="new_contact">New contact</string>
+    <string name="edit_contact">Edit</string>
+    <string name="delete_contact">Delete</string>
+    <string name="delete_contact_title">Delete %1$s?</string>
+    <string name="delete_contact_body">The contact is deleted from this phone and from the account it syncs with (Google, Nextcloud…).</string>
+    <string name="save">Save</string>
+    <string name="save_in">Save in</string>
+    <string name="first_name">First name</string>
+    <string name="last_name">Last name</string>
+    <string name="phones">Phone numbers</string>
+    <string name="add_phone">Add a number</string>
+    <string name="emails">E-mail</string>
+    <string name="add_email">Add an e-mail</string>
+    <string name="company">Company</string>
+    <string name="notes">Notes</string>
+    <string name="photo_later">The photo is set from the Contacts app for now.</string>
+    <string name="label_mobile">Mobile</string>
+    <string name="label_home">Home</string>
+    <string name="label_work">Work</string>
+    <string name="label_other">Other</string>
+    <string name="account_local">This phone</string>
+    <string name="contact_save_failed">The contact could not be saved.</string>
+    <string name="contact_write_denied">ERI Telefono needs the permission to edit contacts.</string>
+    <plurals name="t9_matches">
+        <item quantity="one">%1$d contact</item>
+        <item quantity="other">%1$d contacts</item>
+    </plurals>
+    <plurals name="open_tasks">
+        <item quantity="one">%1$d open task</item>
+        <item quantity="other">%1$d open tasks</item>
+    </plurals>
 </resources>

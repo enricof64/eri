@@ -1,6 +1,13 @@
 package io.github.enricof64.eri.phone.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +24,8 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.PsychologyAlt
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
@@ -54,9 +63,10 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 /** The options of «Chiama con» this phone can actually use (SPEC §189.4). */
-fun channelOptions(installed: Set<String>): List<CallChannel> = buildList {
+fun channelOptions(installed: Set<String>, clone: Boolean = false): List<CallChannel> = buildList {
     add(CallChannel.CELLULAR)
     if ("com.whatsapp" in installed) add(CallChannel.WHATSAPP)
+    if (clone) add(CallChannel.WHATSAPP_CLONE)
     if ("com.whatsapp.w4b" in installed) add(CallChannel.WHATSAPP_BUSINESS)
     if (installed.isNotEmpty()) add(CallChannel.WHATSAPP_ASK)
 }
@@ -84,6 +94,9 @@ fun ContactSheet(
     /** Set for a number that is not a contact yet (a recent): «Aggiungi ai contatti». */
     onAddContact: (() -> Unit)? = null,
     onPill: () -> Unit = {},
+    hasClone: Boolean = false,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -107,13 +120,15 @@ fun ContactSheet(
                 BrainButton(stringResource(R.string.video), {}, filled = false, icon = Icons.Rounded.Videocam, height = 44.dp, enabled = false)
             }
             Spacer(Modifier.height(18.dp))
-            val opts = channelOptions(installed)
+            val opts = channelOptions(installed, hasClone)
             if (opts.size > 1) {
                 Overline(stringResource(R.string.call_with), Modifier.fillMaxWidth().padding(bottom = 6.dp))
                 BrainSegmented(opts.map { stringResource(channelShort(it)) }, opts.indexOf(channel).coerceAtLeast(0), { onChannel(opts[it]) })
                 Text(stringResource(if (connected) R.string.call_with_synced else R.string.call_with_local), style = BrainType.meta,
                     color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 if (channel == CallChannel.WHATSAPP_ASK) Text(stringResource(R.string.call_with_ask_hint), style = BrainType.meta,
+                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                if (channel == CallChannel.WHATSAPP_CLONE) Text(stringResource(R.string.call_with_clone_hint), style = BrainType.meta,
                     color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
                 Spacer(Modifier.height(16.dp))
             }
@@ -126,6 +141,13 @@ fun ContactSheet(
             }
             onAddContact?.let { add ->
                 BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+            }
+            if (onEdit != null || onDelete != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onEdit?.let { BrainButton(stringResource(R.string.edit_contact), it, filled = false, icon = Icons.Rounded.Edit, modifier = Modifier.weight(1f)) }
+                    onDelete?.let { BrainButton(stringResource(R.string.delete_contact), it, filled = false, icon = Icons.Rounded.DeleteOutline, modifier = Modifier.weight(1f)) }
+                }
                 Spacer(Modifier.height(12.dp))
             }
             contact.numbers.forEach { n ->
@@ -222,6 +244,42 @@ fun AfterCallSheet(
                 Text(s, style = BrainType.label, color = c.t2)
             }
             Spacer(Modifier.size(12.dp))
+        }
+    }
+}
+
+/**
+ * The Brain's caller card in the call screens (SPEC §189.19): one line (relation · last talk ·
+ * birthday) that expands on tap into the last talk, open tasks and the latest note — the
+ * same data as ERI Brain's overlay. Nothing when the Brain does not know the number.
+ */
+@Composable
+fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier) {
+    val ct = info?.contact ?: return
+    val c = BrainTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val summary = listOfNotNull(
+        ct.relation?.takeIf { it.isNotBlank() },
+        ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) },
+        ct.birthdayInDays?.takeIf { it in 0..14 }?.let { pluralStringResource(R.plurals.brain_birthday, it, it) },
+        ct.openTasks.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.open_tasks, it, it) },
+    ).joinToString(" · ")
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2.copy(alpha = 0.7f)).clickable { open = !open }
+        .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EriOrb(size = 18.dp, style = OrbStyle.Avatar, animate = false)
+            Text(summary.ifBlank { stringResource(R.string.brain_card_title) }, style = BrainType.bodySmall, color = c.t1,
+                maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = c.t3, modifier = Modifier.size(18.dp))
+        }
+        AnimatedVisibility(open) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ct.lastTalk?.let { lt -> Text(stringResource(R.string.brain_last_talk, lt.date.orEmpty(), lt.text.orEmpty().take(200)), style = BrainType.meta, color = c.t2) }
+                ct.openTasks.take(3).forEach { t -> Text("• " + t.title, style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ct.notes.firstOrNull()?.body?.replace(Regex("<[^>]+>"), "")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    Text(it.take(200), style = BrainType.meta, color = c.t3, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

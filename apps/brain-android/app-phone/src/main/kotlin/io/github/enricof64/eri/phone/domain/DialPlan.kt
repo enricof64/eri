@@ -18,7 +18,14 @@ enum class CallChannel(val wire: String, val packageName: String?) {
      * cannot target another Android user itself (INTERACT_ACROSS_USERS is
      * signature-only), so this is the only way to reach the clone.
      */
-    WHATSAPP_ASK("whatsapp_ask", null);
+    WHATSAPP_ASK("whatsapp_ask", null),
+    /**
+     * The Samsung Dual Messenger copy of WhatsApp (another Android user, usually 95). Not
+     * reachable by package from this user: through Shizuku (`am start --user N`, the shell
+     * may start activities in other users) to the chat, else the clone's main screen via
+     * LauncherApps (SPEC §189.17).
+     */
+    WHATSAPP_CLONE("whatsapp_clone", null);
 
     val isWhatsApp: Boolean get() = this != CELLULAR
 
@@ -41,6 +48,8 @@ sealed interface DialAction {
     data class Emergency(val number: String, val viaTelecom: Boolean = false) : DialAction
     /** WhatsApp's own «voice call» row of the contact (what the system Contacts app fires). */
     data class WhatsAppVoip(val packageName: String, val dataId: Long) : DialAction
+    /** The Dual Messenger clone: [viaShell] = the chat through Shizuku; else its main screen (LauncherApps). */
+    data class WhatsAppClone(val digits: String, val viaShell: Boolean) : DialAction
     /** The chat (`https://wa.me/<digits>`) in [packageName] or, null, in the chooser: one tap on the phone icon from there. */
     data class WhatsAppChat(val packageName: String?, val digits: String) : DialAction
     data class Invalid(val number: String) : DialAction
@@ -64,6 +73,10 @@ object DialPlan {
         defaultDialer: Boolean = false,
         /** The SIM (PhoneAccountHandle id) chosen for this call or contact; null = the system's. */
         simId: String? = null,
+        /** A Dual Messenger WhatsApp exists (LauncherApps sees it in another profile). */
+        clone: Boolean = false,
+        /** Shizuku is running and allows ERI (the shell can open the clone's chat). */
+        shell: Boolean = false,
     ): DialAction {
         val n = number.trim()
         if (isEmergency) return DialAction.Emergency(n, viaTelecom = defaultDialer)
@@ -73,6 +86,13 @@ object DialPlan {
         // wa.me wants the international digits without + or 00
         val e164 = PhoneNumbers.toE164(n, defaultCc) ?: return cell(channel)
         val digits = e164.removePrefix("+")
+        if (channel == CallChannel.WHATSAPP_CLONE) {
+            return when {
+                clone -> DialAction.WhatsAppClone(digits, viaShell = shell)
+                installed.any { it in CallChannel.WHATSAPP_PACKAGES } -> DialAction.WhatsAppChat(null, digits)
+                else -> cell(channel)
+            }
+        }
         return when (val pkg = channel.packageName) {
             null -> if (installed.any { it in CallChannel.WHATSAPP_PACKAGES }) DialAction.WhatsAppChat(null, digits) else cell(channel)
             else -> if (pkg !in installed) cell(channel)
